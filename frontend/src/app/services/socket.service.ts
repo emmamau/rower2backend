@@ -20,7 +20,7 @@ export interface LiveRacerMetric {
   elapsedTime?: number;
   ready?: boolean;
   pinValidated?: boolean;
-  connectionState?: 'CONNECTED' | 'READY' | 'PENDING_PIN';
+  connectionState?: 'CONNECTED' | 'READY';
   isBot?: boolean;
   isPaired?: boolean;
   kayak?: KayakCustomization;
