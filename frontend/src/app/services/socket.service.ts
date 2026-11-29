@@ -64,6 +64,17 @@ export interface DuelSocketEventPayload {
   slotFreed?: boolean;
 }
 
+export interface PublicParticipantJoinedPayload {
+  raceId: string;
+  userId: string;
+  userName?: string;
+  lane: number;
+  deviceId?: string;
+  deviceToken?: string;
+  isPaired?: boolean;
+  isPublicRace?: boolean;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -72,6 +83,7 @@ export class SocketService {
   private leaderboardSubject = new Subject<LeaderboardUpdatePayload>();
   private statusSubject = new Subject<{ raceId: string; status: string; details?: any }>();
   private privateRoomUpdateSubject = new Subject<PrivateRoomUpdatePayload>();
+  private publicParticipantJoinedSubject = new Subject<PublicParticipantJoinedPayload>();
   private duelEventSubject = new Subject<DuelSocketEventPayload>();
   private settingsUpdatedSubject = new Subject<{ overtakeThresholdM?: number; inactivityAbandonSec?: number; raceCanvasMode?: string }>();
   private garminPairedSubject = new Subject<{
@@ -121,6 +133,10 @@ export class SocketService {
 
     this.socket.on('race:private_update', (data: PrivateRoomUpdatePayload) => {
       this.privateRoomUpdateSubject.next(data);
+    });
+
+    this.socket.on('race:public_participant_joined', (data: PublicParticipantJoinedPayload) => {
+      this.publicParticipantJoinedSubject.next(data);
     });
 
     this.socket.on('settings:updated', (data: any) => {
@@ -197,6 +213,10 @@ export class SocketService {
 
   public onPrivateRoomUpdate(): Observable<PrivateRoomUpdatePayload> {
     return this.privateRoomUpdateSubject.asObservable();
+  }
+
+  public onPublicParticipantJoined(): Observable<PublicParticipantJoinedPayload> {
+    return this.publicParticipantJoinedSubject.asObservable();
   }
 
   public onDuelEvent(): Observable<DuelSocketEventPayload> {

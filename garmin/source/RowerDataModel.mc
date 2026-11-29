@@ -593,7 +593,8 @@ class RowerDataModel {
 
         if (_isFirstPacketAfterConnect) {
             _isFirstPacketAfterConnect = false;
-            liveMovementDetected = false;
+            var firstPacketMoving = (packetWatts > 10) || (packetSpm > 0.0f) || (packetPace > 0 && packetPace < 360);
+            liveMovementDetected = firstPacketMoving;
             if (!workoutStarted || !hasStartedRowing) {
                 _baselineRawDistance = rawDistance;
                 _baselineRawStrokes = rawStrokes;
@@ -602,13 +603,15 @@ class RowerDataModel {
                 _distanceOffset = 0;
                 _strokesOffset = 0;
                 remainingTime = rawRemaining;
-                applyIdleState();
-                return;
+                if (!firstPacketMoving) {
+                    applyIdleState();
+                    return;
+                }
             }
         }
 
         // Track live physical movement even before workout starts (for false-start guard)
-        liveMovementDetected = (rawDistance > _lastRawDistance) || (rawStrokes > _lastRawStrokes) || (packetSpm > 0.0f && packetWatts > 10);
+        liveMovementDetected = (rawDistance > _lastRawDistance) || (rawStrokes > _lastRawStrokes) || (packetSpm > 0.0f && packetWatts > 10) || (packetWatts > 10) || (packetPace > 0 && packetPace < 360);
 
         if (!workoutStarted) {
             _baselineRawDistance = rawDistance;
@@ -627,6 +630,20 @@ class RowerDataModel {
             if (packetPace > 0) {
                 instantPace = packetPace;
                 speedCmS = (50000 / packetPace).toNumber();
+                if (instantPower <= 0 && packetPace < 600) {
+                    var srPre = packetPace.toFloat() / 500.0f;
+                    var denomPre = srPre * srPre * srPre;
+                    if (denomPre > 0.0f) {
+                        instantPower = ((2.80f / denomPre) + 0.5f).toNumber();
+                    }
+                }
+            } else if (instantPower > 0 && instantPace <= 0) {
+                var crPre = Math.pow(2.80f / instantPower.toFloat(), 1.0f / 3.0f).toFloat();
+                var dpPre = ((500.0f * crPre) + 0.5f).toNumber();
+                if (dpPre >= 60 && dpPre < 600) {
+                    instantPace = dpPre;
+                    speedCmS = (50000 / instantPace).toNumber();
+                }
             }
             return;
         }

@@ -1438,11 +1438,17 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         // 2. Pre-start: tare distance to zero and do not accumulate race distance before green light
         if (state == RowerView.STATE_WAITING_START || state == RowerView.STATE_COUNTDOWN_5S || state == RowerView.STATE_LOBBY) {
             var cd = view.getCountdown();
-            var isMoving = (_model.strokeRate > 0 || _model.instantPower > 0 || _model.liveMovementDetected);
+            var isMoving = (_model.strokeRate > 0 || _model.instantPower > 0 || _model.instantPace > 0 || _model.liveMovementDetected);
             if (!_isBleRowerReady && isMoving && _isRaceEngaged && _activityId.length() > 0) {
                 _isBleRowerReady = true;
                 _syncManager.notifyRoomReady(_activityId, true, _userId);
                 view.setWaitingStatusMessage(I18n.getText("BLE_READY_WAIT_START"));
+            }
+            // En mode Solo ou Duel contre un Bot (départ au 1er coup de rame), lancer immédiatement la session dès la détection du 1er coup
+            var isFirstStrokeAutoStart = (_raceMode.equals("solo") || view.getPrivateGameMode().equals("solo") || (_isBotDuel && _isWaitingForReadyOrHost));
+            if (isFirstStrokeAutoStart && isMoving && _activityStatus.equals("waiting") && state != RowerView.STATE_COUNTDOWN_5S) {
+                handleRaceStartTrigger(view, false);
+                return;
             }
             if (!_isWaitingForReadyOrHost && cd <= 15 && cd > 0 && isMoving) {
                 view.setFalseStartLocked(true);
@@ -1762,6 +1768,14 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
             view.setLobbyInfo(countdown, players, targetDist);
 
+            // Si la montre attendait la fin d'une course en cours (wait_next) et qu'un nouveau lobby public vient de s'ouvrir, rejoindre immédiatement
+            if (!isPriv && !isRunning && !_isRaceEngaged && _activityStatus.equals("waiting") &&
+                (curState == RowerView.STATE_WAITING_START || curState == RowerView.STATE_LOBBY)) {
+                var displayPseudo = UserManager.getDisplayPseudo();
+                _syncManager.joinRace(_userId, displayPseudo, "join");
+                return;
+            }
+
             if (isRunning && _isRaceEngaged &&
                 (curState == RowerView.STATE_LOBBY || curState == RowerView.STATE_WAITING_START || curState == RowerView.STATE_COUNTDOWN_5S || curState == RowerView.STATE_PENDING_APPROVAL)) {
                 var isRowing = (_model.strokeRate > 0 || _model.instantPower > 0);
@@ -1890,6 +1904,11 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     private function launchSessionNow() as Void {
+        var triggerPower = _model.instantPower;
+        var triggerSpm = _model.strokeRate;
+        var triggerPace = _model.instantPace;
+        var hadFirstStrokeTrigger = (triggerPower > 0 || triggerSpm > 0.0f || triggerPace > 0 || _model.liveMovementDetected);
+
         _activityStatus = "in_progress";
         _progressPercent = 0.0f;
         _lastSentStrokeCount = 0;
@@ -1903,6 +1922,43 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
         // Tare model cleanly
         _model.startWorkout();
+
+        // Conserver l'impulsion du 1er coup de rame ayant déclenché le départ (Solo / Duel Bot)
+        if (hadFirstStrokeTrigger) {
+            if (triggerPower <= 0 && triggerPace > 0 && triggerPace < 600) {
+                var sr0 = triggerPace.toFloat() / 500.0f;
+                var denom0 = sr0 * sr0 * sr0;
+                if (denom0 > 0.0f) {
+                    triggerPower = ((2.80f / denom0) + 0.5f).toNumber();
+                }
+            }
+            if (triggerPace <= 0 && triggerPower > 0) {
+                var cr0 = Math.pow(2.80f / triggerPower.toFloat(), 1.0f / 3.0f).toFloat();
+                var dp0 = ((500.0f * cr0) + 0.5f).toNumber();
+                if (dp0 >= 60 && dp0 < 600) {
+                    triggerPace = dp0;
+                }
+            }
+            if (triggerPower > 0) {
+                _model.instantPower = triggerPower;
+                _model.avgPower = triggerPower;
+                _model.maxPower = triggerPower;
+            }
+            if (triggerSpm > 0.0f) {
+                _model.strokeRate = triggerSpm;
+                _model.avgStrokeRate = triggerSpm;
+                _model.maxStrokeRate = triggerSpm;
+            } else if (triggerPower > 0) {
+                _model.strokeRate = 20.0f;
+                _model.avgStrokeRate = 20.0f;
+            }
+            if (triggerPace > 0) {
+                _model.instantPace = triggerPace;
+                _model.avgPace = triggerPace;
+                _model.speedCmS = (50000 / triggerPace).toNumber();
+            }
+            _model.strokeCount = 1;
+        }
 
         // Réveil immédiat de la poulie / rameur au départ pour garantir l'arrivée des données dès le 1er coup
         if (_model.connectionState == RowerDataModel.STATE_CONNECTED_SMARTROW) {
@@ -1940,8 +1996,18 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 view.setFalseStartLocked(false);
             }
             view.resetRacePages();
-            view.updateRowerData(_model, 0, 0.0f);
+            view.updateRowerData(_model, _model.totalDistance, 0.0f);
             view.setAppState(RowerView.STATE_RACING);
+        }
+
+        // Envoyer immédiatement le paquet de départ au backend (/boost) pour déclencher la course et le bot sans attendre un 2e coup
+        if (!_raceMode.equals("solo") && _activityId.length() > 0 && !_isFalseStartPenalized) {
+            _pendingStrokeSync = true;
+            _syncManager.syncActivity(
+                _activityId, _userId, UserManager.getDisplayPseudo(), _raceMode,
+                _activityStatus, _targetDistance, _model,
+                _model.deviceName, false
+            );
         }
     }
 
@@ -2399,7 +2465,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         } else if (data.hasKey("guestName") && data.get("guestName") != null) {
             welcomeToast = "Bienvenue " + data.get("guestName").toString() + " ! Kayak Ligne " + assignedLane;
         }
-        _userId = UserManager.getUserId();
+        if (_userId.length() == 0 || _userId.equals("anonymous")) {
+            _userId = UserManager.getUserId();
+        }
         _isBleRowerReady = (_model.instantPower > 0 || _model.strokeRate > 0.0f);
         if (_isBleRowerReady && _activityId.length() > 0) {
             _syncManager.notifyRoomReady(_activityId, true, _userId);

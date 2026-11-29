@@ -1227,6 +1227,8 @@
       const baseEmail = document.getElementById("seedBaseEmail").value.trim() || "emmanuel.maurice@gmail.com";
       const onlyEnabled = document.getElementById("seedOnlyEnabled").checked;
       const realNames = document.getElementById("seedRealNames").checked;
+      const adminLogin = document.getElementById("resetAdminLogin")?.value.trim() || "";
+      const adminPassword = document.getElementById("resetAdminPassword")?.value || "";
 
       if (!pwd || pwd.length < 8) {
         return showToast("Le mot de passe doit comporter au moins 8 caractères.", "error");
@@ -1237,7 +1239,7 @@
       btn.disabled = true;
 
       try {
-        showToast(`Création de ${count} comptes avec mot de passe commun en cours...`, "info");
+        showToast(`Création de ${count} comptes abonnés Club / Élite en cours...`, "info");
         const res = await fetch("/api/seed-users", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1247,7 +1249,9 @@
             prefix: prefix,
             base_email: baseEmail,
             only_enabled: onlyEnabled,
-            real_names: realNames
+            real_names: realNames,
+            admin_login: adminLogin || null,
+            admin_password: adminPassword || null
           })
         });
         const data = await res.json();

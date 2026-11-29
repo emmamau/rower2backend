@@ -31,15 +31,18 @@ test('Caméra suiveuse : échelle 16 px/m et kayak suivi à 25 % de l\'écran', 
   assert.equal(cam.boatScreenX(500, 7800), 200); // 25 % de 800
 });
 
-test('Caméra suiveuse : bornée au départ (>= 0) et à l\'arrivée (<= raceDistance*16 - 85 % largeur)', async () => {
+test('Caméra suiveuse : bornée au départ (>= -START_LINE_OFFSET_PX) et à l\'arrivée (<= raceDistance*16 - 85 % largeur)', async () => {
   const cam = await loadCamera();
-  assert.equal(cam.computeFollowCameraTarget(0, 2000, 800), 0);
-  assert.equal(cam.computeFollowCameraTarget(5, 2000, 800), 0);
+  assert.equal(cam.START_LINE_OFFSET_PX, 104);
+  assert.equal(cam.computeFollowCameraTarget(0, 2000, 800), -cam.START_LINE_OFFSET_PX);
+  assert.equal(cam.computeFollowCameraTarget(5, 2000, 800), -cam.START_LINE_OFFSET_PX);
+  // Au départ, la ligne 0m est visible à START_LINE_OFFSET_PX (104px) du bord gauche pour voir le kayak en entier
+  assert.equal(cam.boatScreenX(0, cam.computeFollowCameraTarget(0, 2000, 800)), cam.START_LINE_OFFSET_PX);
   const maxCam = 2000 * 16 - 800 * 0.85;
   assert.equal(cam.computeFollowCameraTarget(2000, 2000, 800), maxCam);
   assert.equal(cam.computeFollowCameraTarget(1999, 2000, 800), maxCam);
-  // Course très courte par rapport à l'écran : jamais négatif
-  assert.equal(cam.computeFollowCameraTarget(10, 20, 4000), 0);
+  // Course très courte par rapport à l'écran : bornée à -START_LINE_OFFSET_PX
+  assert.equal(cam.computeFollowCameraTarget(10, 20, 4000), -cam.START_LINE_OFFSET_PX);
 });
 
 test('Caméra suiveuse : lissage exponentiel sans dépassement de la cible', async () => {

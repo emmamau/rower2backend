@@ -229,13 +229,21 @@ export class SessionService {
 
         let userId = ticket?.userId || "";
         if (!userId) {
-          if (existingPairing && existingPairing.userId && !existingPairing.userId.startsWith("guest_")) {
+          const hostPart = (race.hostUserId && race.hostUserId !== "anonymous")
+            ? race.participants?.get(race.hostUserId)
+            : undefined;
+          const hostClaimed = Boolean(
+            hostPart && (hostPart.deviceToken || (hostPart.pinValidated !== false && hostPart.connectionState !== "PENDING_PIN"))
+          );
+
+          if ((race.isBotDuel || race.isSolo) && race.hostUserId && race.hostUserId !== "anonymous" && !hostClaimed) {
+            userId = race.hostUserId;
+            guestName = race.hostUserName || guestName;
+          } else if (existingPairing && existingPairing.userId && !existingPairing.userId.startsWith("guest_") && !existingPairing.userId.startsWith("usr_")) {
             userId = existingPairing.userId;
           } else if (race.isDuel1v1) {
             const ch = db.duelChallenges ? await db.duelChallenges.findOne({ where: { roomId: race.id } }) : null;
             const chAny = ch as any;
-            const hostPart = race.hostUserId ? race.participants?.get(race.hostUserId) : undefined;
-            const hostClaimed = Boolean(hostPart && hostPart.pinValidated !== false && hostPart.connectionState !== "PENDING_PIN");
             const challengedUid = chAny?.challengedUserId || chAny?.challengedId;
             const challengedPart = challengedUid ? race.participants?.get(challengedUid) : undefined;
             const challengedClaimed = Boolean(challengedPart && challengedPart.pinValidated !== false && challengedPart.connectionState !== "PENDING_PIN");
@@ -249,8 +257,6 @@ export class SessionService {
               userId = `guest_${cleanCode.toLowerCase()}`;
             }
           } else if (race.hostUserId && race.hostUserId !== "anonymous") {
-            const hostPart = race.participants?.get(race.hostUserId);
-            const hostClaimed = Boolean(hostPart && (hostPart.deviceToken || (hostPart.pinValidated !== false && hostPart.connectionState !== "PENDING_PIN")));
             const customLower = customGuestPseudo ? String(customGuestPseudo).trim().toLowerCase() : "";
             const isMatchesHostPseudo =
               !customLower ||
@@ -260,10 +266,14 @@ export class SessionService {
             if (!hostClaimed && (race.isBotDuel || race.isSolo || isMatchesHostPseudo)) {
               userId = race.hostUserId;
               guestName = race.hostUserName || guestName;
+            } else if (existingPairing && existingPairing.userId && !existingPairing.userId.startsWith("guest_")) {
+              userId = existingPairing.userId;
             } else {
               const guestSuffix = (race.participants?.size || 0) + 1;
               userId = `guest_${cleanCode.toLowerCase()}_${guestSuffix}`;
             }
+          } else if (existingPairing && existingPairing.userId && !existingPairing.userId.startsWith("guest_")) {
+            userId = existingPairing.userId;
           } else {
             const guestSuffix = (race.participants?.size || 0) + 1;
             userId = `guest_${cleanCode.toLowerCase()}_${guestSuffix}`;
@@ -366,12 +376,7 @@ export class SessionService {
             }
           } catch {}
           try {
-            const memRows = userStore.findActivitiesByRaceId(race.id);
-            let rows: any[] = memRows;
-            try {
-              const dbRows = await Activities.findAll({ where: { activityId: race.id } });
-              if (dbRows.length > 0) rows = dbRows;
-            } catch {}
+            const rows = await raceManager.getMergedRaceActivities(race.id);
             if (rows.length > 0) {
               const sorted = RaceManager.sortRanking(rows as any);
               socketGateway.broadcastLeaderboard(race.id, RaceManager.toLiveMetrics(sorted, race));
@@ -687,6 +692,13 @@ export class SessionService {
             const existing = await Activities.findByPk(compositeId);
             if (!existing) {
               await Activities.create(actDefaults as any);
+            }
+          } catch {}
+          try {
+            const rows = await raceManager.getMergedRaceActivities(attachedRace.id);
+            if (rows.length > 0) {
+              const sorted = RaceManager.sortRanking(rows as any);
+              socketGateway.broadcastLeaderboard(attachedRace.id, RaceManager.toLiveMetrics(sorted, attachedRace));
             }
           } catch {}
         }

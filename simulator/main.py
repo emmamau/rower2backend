@@ -79,6 +79,8 @@ class SeedUsersRequest(BaseModel):
     base_email: Optional[str] = "emmanuel.maurice@gmail.com"
     only_enabled: Optional[bool] = False
     real_names: Optional[bool] = False
+    admin_login: Optional[str] = None
+    admin_password: Optional[str] = None
 
 class ResetUsersRequest(BaseModel):
     admin_login: str
@@ -441,7 +443,9 @@ async def seed_users(req: Optional[SeedUsersRequest] = None):
         login_prefix=prefix,
         base_email=base_email,
         only_enabled=only_enabled,
-        real_names=bool(req and req.real_names)
+        real_names=bool(req and req.real_names),
+        admin_login=req.admin_login if req else None,
+        admin_password=req.admin_password if req else None,
     )
     return res
 

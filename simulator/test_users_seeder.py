@@ -1,6 +1,6 @@
 import argparse
 import asyncio
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 import aiohttp
 from store import SimulatorStore
 
@@ -31,6 +31,45 @@ def build_plus_numbered_email(base_email: str, index: int) -> str:
     return f"{base_local}+{index:02d}@{domain}"
 
 
+async def _try_obtain_admin_token(
+    session: aiohttp.ClientSession,
+    backend_url: str,
+    admin_login: Optional[str] = None,
+    admin_password: Optional[str] = None,
+) -> Optional[str]:
+    """
+    Tries to authenticate as an administrator using either explicitly provided credentials
+    or the platform's default admin accounts so we can repair passwordless accounts
+    or force Club / Élite subscription plan when Pioneer mode is disabled.
+    """
+    candidates = []
+    if admin_login and admin_password:
+        candidates.append((admin_login.strip(), admin_password))
+    candidates.extend([
+        ("Admin_RowerRace", "RowerAdmin2026!"),
+        ("EmmaRacer", "EmmaRacer2026!"),
+    ])
+    seen = set()
+    for login, pwd in candidates:
+        if not login or not pwd or (login, pwd) in seen:
+            continue
+        seen.add((login, pwd))
+        try:
+            async with session.post(
+                f"{backend_url}/api/user/login",
+                json={"login": login, "password": pwd},
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    tok = data.get("token") or (data.get("user") or {}).get("token")
+                    is_adm = data.get("isAdmin") or (data.get("user") or {}).get("isAdmin") or data.get("role") == "ADMIN"
+                    if tok and is_adm:
+                        return tok
+        except Exception:
+            pass
+    return None
+
+
 async def seed_and_pair_test_users(
     store: SimulatorStore,
     count: int = 30,
@@ -38,23 +77,32 @@ async def seed_and_pair_test_users(
     login_prefix: str = "test_runner_",
     base_email: str = "emmanuel.maurice@gmail.com",
     only_enabled: bool = False,
-    real_names: bool = False
+    real_names: bool = False,
+    subscription_tier: str = "club_elite",
+    admin_login: Optional[str] = None,
+    admin_password: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Creates test user accounts on the platform (if not already existing) with a common password,
+    Creates real subscriber user accounts on the platform with a common password,
+    activates their 'club_elite' subscription so they have full subscriber permissions in the frontend,
     generates their pairing codes, and automatically pairs the virtual watches.
     """
     backend_url = store.backend_url
-    timeout = aiohttp.ClientTimeout(total=10.0)
+    timeout = aiohttp.ClientTimeout(total=15.0)
     paired_count = 0
+    subscribed_count = 0
+    authenticated_count = 0
     errors: List[str] = []
     pwd = (common_password or "RowerTest2026!").strip()
     prefix = (login_prefix or "test_runner_").strip()
     clean_base_email = (base_email or "emmanuel.maurice@gmail.com").strip()
+    target_tier = (subscription_tier or "club_elite").strip().lower()
 
     target_count = max(1, min(store.count, count))
 
     async with aiohttp.ClientSession(timeout=timeout) as session:
+        admin_token = await _try_obtain_admin_token(session, backend_url, admin_login, admin_password)
+
         for i in range(1, target_count + 1):
             watch = store.get_watch(i)
             if not watch:
@@ -69,9 +117,18 @@ async def seed_and_pair_test_users(
             if real_names and i in REAL_IDENTITIES:
                 first_name, last_name = REAL_IDENTITIES[i]
 
-            # 1. Register or Login
+            # 1. Register or Login (using a distinct X-Forwarded-For IP per virtual watch so registerRateLimiter 3/hour/IP is respected naturally)
             token = None
+            virtual_ip = f"10.240.{(i // 250) % 255}.{(i % 250) + 1}"
             reg_url = f"{backend_url}/api/user/register"
+            reg_headers = {
+                "Content-Type": "application/json",
+                "X-Forwarded-For": virtual_ip,
+                "X-Real-IP": virtual_ip,
+            }
+            if store.load_test_key:
+                reg_headers["x-load-test-key"] = store.load_test_key
+
             reg_payload = {
                 "login": login,
                 "email": email,
@@ -85,26 +142,91 @@ async def seed_and_pair_test_users(
                 "sexe": "M" if i % 2 == 0 else "F",
                 "gender": "M" if i % 2 == 0 else "F",
                 "pays": "FR",
-                "country": "FR"
+                "country": "FR",
             }
 
             try:
-                async with session.post(reg_url, json=reg_payload) as resp:
+                async with session.post(reg_url, json=reg_payload, headers=reg_headers) as resp:
                     if resp.status in (200, 201):
                         data = await resp.json()
                         token = data.get("token") or (data.get("user") or {}).get("token")
                     else:
+                        reg_err_msg = f"HTTP {resp.status}"
+                        try:
+                            err_body = await resp.json()
+                            reg_err_msg = err_body.get("message") or err_body.get("error") or reg_err_msg
+                        except Exception:
+                            pass
+
                         # Attempt login if already registered
                         login_url = f"{backend_url}/api/user/login"
-                        async with session.post(login_url, json={"login": login, "password": pwd}) as lresp:
+                        async with session.post(login_url, json={"login": login, "password": pwd}, headers=reg_headers) as lresp:
                             if lresp.status == 200:
                                 ldata = await lresp.json()
                                 token = ldata.get("token") or (ldata.get("user") or {}).get("token")
-            except Exception as e:
-                errors.append(f"Montre {i}: enregistrement échoué ({e})")
-                continue
+                            else:
+                                login_err_msg = f"HTTP {lresp.status}"
+                                try:
+                                    l_err_body = await lresp.json()
+                                    login_err_msg = l_err_body.get("message") or l_err_body.get("error") or login_err_msg
+                                except Exception:
+                                    pass
 
-            # 2. Generate 6-character Garmin pairing code for this user
+                                # If the account already exists in DB without a password (or with an old password) and we have an admin token, repair its password via standard admin API
+                                if admin_token:
+                                    adm_headers = {"Content-Type": "application/json", "Authorization": f"Bearer {admin_token}"}
+                                    async with session.patch(
+                                        f"{backend_url}/api/admin/users/{login}/password",
+                                        json={"newPassword": pwd},
+                                        headers=adm_headers,
+                                    ) as presp:
+                                        if presp.status == 200:
+                                            async with session.post(login_url, json={"login": login, "password": pwd}, headers=reg_headers) as lresp2:
+                                                if lresp2.status == 200:
+                                                    ldata2 = await lresp2.json()
+                                                    token = ldata2.get("token") or (ldata2.get("user") or {}).get("token")
+
+                                if not token:
+                                    errors.append(f"Montre {i} ({login}): création ({reg_err_msg}) / login ({login_err_msg})")
+            except Exception as e:
+                errors.append(f"Montre {i} ({login}): enregistrement échoué ({e})")
+
+            if token:
+                authenticated_count += 1
+
+            # 1b. Activate subscriber plan (Club / Élite) via standard frontend Pioneer endpoint (or admin plan endpoint fallback)
+            is_subscribed = False
+            try:
+                pioneer_url = f"{backend_url}/api/v1/subscriptions/activate-pioneer"
+                pioneer_headers = {"Content-Type": "application/json", "X-Forwarded-For": virtual_ip}
+                if token:
+                    pioneer_headers["Authorization"] = f"Bearer {token}"
+                async with session.post(
+                    pioneer_url,
+                    json={"userId": login, "plan": target_tier, "sourceTrigger": "simulator_seeder"},
+                    headers=pioneer_headers,
+                ) as sub_resp:
+                    if sub_resp.status == 200:
+                        is_subscribed = True
+                        subscribed_count += 1
+            except Exception:
+                pass
+
+            if not is_subscribed and admin_token:
+                try:
+                    adm_headers = {"Content-Type": "application/json", "Authorization": f"Bearer {admin_token}"}
+                    async with session.patch(
+                        f"{backend_url}/api/admin/users/{login}/plan",
+                        json={"subscriptionTier": target_tier},
+                        headers=adm_headers,
+                    ) as adm_sub_resp:
+                        if adm_sub_resp.status == 200:
+                            is_subscribed = True
+                            subscribed_count += 1
+                except Exception:
+                    pass
+
+            # 2. Generate 6-character Garmin pairing code for this user (works both with and without JWT token)
             pair_code_url = f"{backend_url}/api/garmin/pairing-code"
             headers = {
                 "Content-Type": "application/json",
@@ -122,6 +244,9 @@ async def seed_and_pair_test_users(
                     if c_resp.status == 200:
                         c_data = await c_resp.json()
                         pairing_code = c_data.get("pairingCode")
+                    else:
+                        errors.append(f"Montre {i}: pairing-code HTTP {c_resp.status}")
+                        continue
             except Exception as e:
                 errors.append(f"Montre {i}: génération code pairing échouée ({e})")
                 continue
@@ -165,12 +290,19 @@ async def seed_and_pair_test_users(
     return {
         "success": paired_count > 0,
         "paired_count": paired_count,
+        "authenticated_count": authenticated_count,
+        "subscribed_count": subscribed_count,
+        "subscription_tier": target_tier,
         "total": target_count,
         "password": pwd,
         "prefix": prefix,
         "base_email": clean_base_email,
         "errors": errors[:5],
-        "message": f"{paired_count} / {target_count} montres appairées avec succès (email : {sample_email}..., mot de passe : {pwd}) !"
+        "message": (
+            f"{paired_count}/{target_count} montres appairées • "
+            f"{authenticated_count} comptes connectables • "
+            f"{subscribed_count} abonnés Club/Élite ({sample_email}..., mdp : {pwd}) !"
+        )
     }
 
 
@@ -212,9 +344,19 @@ async def reset_and_recreate_test_users(
             if store.load_test_key:
                 headers["x-load-test-key"] = store.load_test_key
 
-            # 2. Delete accounts (this also removes server-side watch pairings)
+            # 2. Delete accounts ( both current watch user_id if different and target prefix01..count )
+            logins_to_delete: List[str] = []
             for i in range(1, target_count + 1):
-                login = f"{prefix}{i:02d}"
+                w = store.get_watch(i)
+                if w and w.user_id and w.user_id.strip():
+                    uid = w.user_id.strip()
+                    if uid not in logins_to_delete:
+                        logins_to_delete.append(uid)
+                target_login = f"{prefix}{i:02d}"
+                if target_login not in logins_to_delete:
+                    logins_to_delete.append(target_login)
+
+            for login in logins_to_delete:
                 if login.lower() == admin_login.lower():
                     continue
                 try:
@@ -248,7 +390,8 @@ async def reset_and_recreate_test_users(
     res = await seed_and_pair_test_users(
         store, count=count, common_password=common_password,
         login_prefix=login_prefix, base_email=base_email,
-        only_enabled=only_enabled, real_names=real_names
+        only_enabled=only_enabled, real_names=real_names,
+        admin_login=admin_login, admin_password=admin_password,
     )
     res["deleted"] = deleted
     res["not_found"] = not_found

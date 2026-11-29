@@ -438,7 +438,13 @@ export class TelemetryController {
           isCountdownAlmostOver
         )
       ) {
-        if (actualDistance > 0 || actualPower > 0 || actualSpm > 0) {
+        const hasStrokeSignal =
+          actualDistance > 0 ||
+          actualPower > 0 ||
+          actualSpm > 0 ||
+          Number(body.strokeCount) > 0 ||
+          ((matchedRace.isSolo || matchedRace.isBotDuel) && body.status === "in_progress");
+        if (hasStrokeSignal) {
           const startNow = new Date(nowMs);
           matchedRace.status = "RUNNING";
           matchedRace.startedAt = startNow;

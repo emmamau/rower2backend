@@ -5,6 +5,8 @@
 
 /** Échelle réelle : 1 mètre = 16 px (un kayak de 8 à 10 m ≈ 130 à 160 px). */
 export const PIXELS_PER_METER = 16;
+/** Décalage à gauche de la ligne de départ (px) pour voir les kayaks alignés derrière 0 m et les badges L1/L2. */
+export const START_LINE_OFFSET_PX = 104;
 /** Le kayak suivi est placé à 25 % depuis le bord gauche de l'écran. */
 export const FOLLOW_ANCHOR_RATIO = 0.25;
 /** En fin de course, la ligne d'arrivée s'immobilise à 85 % de la largeur. */
@@ -31,8 +33,9 @@ export function computeFollowCameraTarget(
   canvasWidth: number
 ): number {
   const desired = followedDistM * PIXELS_PER_METER - canvasWidth * FOLLOW_ANCHOR_RATIO;
-  const maxCam = Math.max(0, raceDistanceM * PIXELS_PER_METER - canvasWidth * FINISH_VIEW_RATIO);
-  return clamp(desired, 0, maxCam);
+  const minCam = -START_LINE_OFFSET_PX;
+  const maxCam = Math.max(minCam, raceDistanceM * PIXELS_PER_METER - canvasWidth * FINISH_VIEW_RATIO);
+  return clamp(desired, minCam, maxCam);
 }
 
 /** Lissage exponentiel indépendant du framerate. */

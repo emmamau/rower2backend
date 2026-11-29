@@ -634,9 +634,9 @@ export class RoomController {
 
       const { race, participant, countdownTriggered, allReady, waitingStatusMessage } = outcome;
 
-      // Mettre à jour et diffuser le leaderboard live avec l'état READY
+      // Mettre à jour et diffuser le leaderboard live avec l'état READY (fusion mémoire + SQL + participants)
       try {
-        const rows = await Activities.findAll({ where: { activityId: race.id } });
+        const rows = await raceManager.getMergedRaceActivities(race.id);
         if (rows.length > 0) {
           const sorted = RaceManager.sortRanking(rows as any);
           socketGateway.broadcastLeaderboard(race.id, RaceManager.toLiveMetrics(sorted, race));

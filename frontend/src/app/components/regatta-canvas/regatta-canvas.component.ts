@@ -29,6 +29,7 @@ import { RaceCanvasModeService, RaceCanvasMode, DEFAULT_RACE_CANVAS_MODE } from 
 import { RaceMinimapComponent, MinimapFrame } from './race-minimap.component';
 import {
   PIXELS_PER_METER,
+  START_LINE_OFFSET_PX,
   BUOY_SPACING_M,
   DISTANCE_MARK_M,
   SIGN_MARK_M,
@@ -875,9 +876,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     const boatCount = Math.max(1, visibleBoats.length);
 
     const isCompact = this.cssWidth < 520;
-    const baseMarginX = isCompact ? 36 : 64;
+    const baseMarginX = isCompact ? 76 : 112;
     const marginX = followMode ? 0 : Math.round(baseMarginX + (zoom - 1) * (isCompact ? 12 : 18));
-    const rightPad = isCompact ? 24 : 40;
+    const rightPad = isCompact ? 34 : 52;
     const trackW = followMode ? Math.max(1, this.targetDistance || 2000) * PIXELS_PER_METER : Math.max(120, this.cssWidth - marginX - rightPad);
 
     const isSmallLandscape = (typeof window !== 'undefined' && window.innerHeight <= 500) || this.cssHeight <= 320;
@@ -891,13 +892,17 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       ? Math.max(baseLaneH * zoom * 0.95, baseLaneH + (zoom - 1) * (isSmallLandscape ? 16 : 22))
       : baseLaneH;
 
+    const boatScale = zoom > 1 ? Math.min(2.1, 1 + (zoom - 1) * 0.42) : 1;
+    const kScale = followMode ? (isCompact ? 1.32 : 1.55) : boatScale;
+    const hullRx = (isCompact ? 17 : 21) * kScale;
+
     let foundBoat: BoatRenderState | null = null;
 
     for (let idx = 0; idx < visibleBoats.length; idx++) {
       const boat = visibleBoats[idx];
       const y = topOffset + (idx + 0.5) * laneH - this.scrollY;
       const progress = Math.min(1.0, Math.max(0, boat.currentDisplayDist / (this.targetDistance || 2000)));
-      const rawX = marginX + trackW * progress;
+      const rawX = marginX + trackW * progress - hullRx;
       const x = rawX - this.cameraX;
 
       if (Math.abs(clickY - y) <= laneH * 0.75 && Math.abs(clickX - x) <= (followMode ? 80 : 60 * Math.min(1.8, zoom))) {
@@ -1415,12 +1420,24 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       ctx.restore();
     }
 
-    // Bouées de couloir tous les 25 m
+    // Câbles de lignes d'eau tendus et bouées de couloir tous les 25 m
     const buoyR = p.isSmallLandscape ? 2.2 : 3.2;
     const buoyMarks = multiplesInRange(BUOY_SPACING_M, startM, endM, raceDist);
+    const cableStartX = Math.max(-10, boatScreenX(0, p.camOffset));
+    const cableEndX = Math.min(p.w + 10, p.finishX);
     for (let l = 0; l <= p.boatCount; l++) {
       const by = p.topOffset + l * p.laneH - this.scrollY;
       if (by < p.topOffset - 20 || by > p.h + 20) continue;
+      if (cableEndX > cableStartX) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(cableStartX, by);
+        ctx.lineTo(cableEndX, by);
+        ctx.stroke();
+        ctx.restore();
+      }
       for (const m of buoyMarks) {
         const color = buoyColorAt(m, raceDist);
         ctx.fillStyle = color === 'red' ? '#ff0055' : color === 'yellow' ? '#ffe600' : '#f8fafc';
@@ -1430,26 +1447,39 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       }
     }
 
-    // Ponton de départ à 0 m
+    // Ponton de départ derrière les kayaks et ligne de départ à 0 m
     const startX = boatScreenX(0, p.camOffset);
-    if (startX > -60 && startX < p.w + 10) {
-      ctx.fillStyle = '#6b4a2f';
-      ctx.fillRect(startX - 30, yTop, 30, yBot - yTop);
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+    if (startX > -120 && startX < p.w + 40) {
+      const dockRightX = startX - START_LINE_OFFSET_PX * 0.58;
+      const dockW = 24;
+      ctx.fillStyle = '#5c3d24';
+      ctx.fillRect(dockRightX - dockW, yTop, dockW, yBot - yTop);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.38)';
       ctx.lineWidth = 1;
-      for (let py = yTop; py < yBot; py += 10) {
+      for (let py = yTop; py < yBot; py += 9) {
         ctx.beginPath();
-        ctx.moveTo(startX - 30, py);
-        ctx.lineTo(startX, py);
+        ctx.moveTo(dockRightX - dockW, py);
+        ctx.lineTo(dockRightX, py);
         ctx.stroke();
       }
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(startX - 1.5, yTop, 3, yBot - yTop);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.fillRect(dockRightX - 1.5, yTop, 1.5, yBot - yTop);
+
+      // Ligne de départ 0 m (proue des kayaks alignée juste derrière)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.85)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(startX, yTop);
+      ctx.lineTo(startX, yBot);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Ligne d'arrivée en damier
-    if (p.finishX > -20 && p.finishX < p.w + 20) {
-      const s = 8;
+    if (p.finishX > -30 && p.finishX < p.w + 40) {
+      const s = 7;
       const rows = Math.ceil((yBot - yTop) / s);
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < 2; c++) {
@@ -1457,6 +1487,69 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
           ctx.fillRect(p.finishX - s + c * s, yTop + r * s, s, s);
         }
       }
+    }
+  }
+
+  /** Dessine un drapeau à damier flottant après la ligne d'arrivée */
+  private drawCheckeredFlagAfterFinish(
+    ctx: CanvasRenderingContext2D,
+    finishX: number,
+    yTop: number,
+    yBot: number,
+    laneH: number,
+    boatCount: number,
+    nowSec: number,
+    scale = 1
+  ): void {
+    const flagPoleX = finishX + Math.round(10 * scale);
+    const flagW = Math.round(22 * Math.min(1.4, Math.max(0.85, scale)));
+    const flagH = Math.round(14 * Math.min(1.4, Math.max(0.85, scale)));
+    const cols = 4;
+    const rows = 3;
+    const cellW = flagW / cols;
+    const cellH = flagH / rows;
+
+    const drawSingleFlag = (poleX: number, centerY: number) => {
+      const poleTop = centerY - flagH * 0.72;
+      const poleBot = centerY + flagH * 0.78;
+      ctx.save();
+      // Mât du drapeau
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(poleX, poleTop);
+      ctx.lineTo(poleX, poleBot);
+      ctx.stroke();
+
+      // Pommeau doré en haut du mât
+      ctx.fillStyle = '#ffe600';
+      ctx.beginPath();
+      ctx.arc(poleX, poleTop, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Toile du drapeau à damier avec légère ondulation au vent
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const waveY = Math.sin(nowSec * 5.2 - c * 0.85) * 1.3 * ((c + 1) / cols);
+          const cx = poleX + 1.5 + c * cellW;
+          const cy = poleTop + 1 + r * cellH + waveY;
+          ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#090d16';
+          ctx.fillRect(cx, cy, cellW + 0.4, cellH + 0.4);
+        }
+      }
+
+      // Contour fin du drapeau
+      ctx.strokeStyle = 'rgba(255, 230, 0, 0.75)';
+      ctx.lineWidth = 0.9;
+      ctx.strokeRect(poleX + 1.5, poleTop + 1, flagW, flagH);
+      ctx.restore();
+    };
+
+    // Un drapeau à damier dans chaque couloir juste après la ligne d'arrivée
+    for (let l = 0; l < boatCount; l++) {
+      const cy = yTop + (l + 0.5) * laneH;
+      drawSingleFlag(flagPoleX, cy);
     }
   }
 
@@ -1687,9 +1780,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     const boatCount = Math.max(1, Math.max(visibleBoats.length, maxAssigned));
 
     const isSmallLandscape = (typeof window !== 'undefined' && window.innerHeight <= 500) || h <= 320;
-    const baseMarginX = isCompact ? 36 : 64;
+    const baseMarginX = isCompact ? 76 : 112;
     const marginX = followMode ? 0 : Math.round(baseMarginX + (zoom - 1) * (isCompact ? 12 : 18));
-    const rightPad = isCompact ? 24 : 40;
+    const rightPad = isCompact ? 34 : 52;
     const trackW = followMode ? Math.max(1, this.targetDistance || 2000) * PIXELS_PER_METER : Math.max(120, w - marginX - rightPad);
 
     const baseTopOffset = isSmallLandscape ? 24 : (isCompact ? 38 : 46);
@@ -1732,6 +1825,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     const boatScale = zoom > 1
       ? Math.min(2.1, 1 + (zoom - 1) * 0.42)
       : 1;
+    const kScale = followMode ? (isCompact ? 1.32 : 1.55) : boatScale;
+    const hullRx = (isCompact ? 17 : 21) * kScale;
+    const hullRy = Math.min(laneH * 0.28, Math.max(4.5, hullRx * 0.26));
 
     // Calcul de la caméra pour centrage sur le joueur actif ou le bateau suivi
     const targetUserId = this.effectiveFocusedUserId;
@@ -1740,7 +1836,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     if (followMode) {
       this.updateFollowCamera(targetBoat, w);
     } else if (targetBoat && isCompact) {
-      const targetBoatX = marginX + trackW * Math.min(1.0, Math.max(0, targetBoat.currentDisplayDist / (this.targetDistance || 2000)));
+      const targetBoatX = marginX + trackW * Math.min(1.0, Math.max(0, targetBoat.currentDisplayDist / (this.targetDistance || 2000))) - hullRx;
       const desiredCamX = targetBoatX - (w * 0.42);
       const clampedCamX = Math.max(0, Math.min(trackW * 0.4, desiredCamX));
       this.cameraX += (clampedCamX - this.cameraX) * 0.08;
@@ -1749,6 +1845,10 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     }
 
     const camOffset = this.cameraX;
+    const startLineScreenX = marginX - camOffset;
+    const finishX = marginX + trackW - camOffset;
+    const yTrackTop = topOffset - this.scrollY;
+    const yTrackBot = topOffset + boatCount * laneH - this.scrollY;
 
     // 2. Zone scrollable du plan d'eau (lignes, bouées, couloirs et kayaks)
     ctx.save();
@@ -1756,54 +1856,114 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     ctx.rect(0, topOffset, w, h - topOffset);
     ctx.clip();
 
+    // 2.1. Fond des couloirs avec alternance subtile et dégradé d'eau réaliste
+    for (let l = 0; l < boatCount; l++) {
+      const laneTopY = topOffset + l * laneH - this.scrollY;
+      if (laneTopY + laneH < topOffset - 10 || laneTopY > h + 10) continue;
+      const boatInLane = this.dynamicLaneMode ? visibleBoats[l] : visibleBoats.find(b => (b.assignedLane || b.lane || 1) === (l + 1));
+      const isPlayerLane = boatInLane?.userId === this.activeUserId;
+
+      const laneGrad = ctx.createLinearGradient(0, laneTopY, 0, laneTopY + laneH);
+      if (isPlayerLane) {
+        laneGrad.addColorStop(0, 'rgba(0, 240, 255, 0.09)');
+        laneGrad.addColorStop(0.5, 'rgba(0, 240, 255, 0.04)');
+        laneGrad.addColorStop(1, 'rgba(0, 240, 255, 0.09)');
+      } else if (l % 2 === 0) {
+        laneGrad.addColorStop(0, 'rgba(15, 34, 68, 0.42)');
+        laneGrad.addColorStop(0.5, 'rgba(9, 21, 44, 0.25)');
+        laneGrad.addColorStop(1, 'rgba(15, 34, 68, 0.42)');
+      } else {
+        laneGrad.addColorStop(0, 'rgba(7, 16, 34, 0.45)');
+        laneGrad.addColorStop(0.5, 'rgba(4, 10, 22, 0.25)');
+        laneGrad.addColorStop(1, 'rgba(7, 16, 34, 0.45)');
+      }
+      ctx.fillStyle = laneGrad;
+      ctx.fillRect(0, laneTopY, w, laneH);
+    }
+
     const markers: number[] = followMode ? [] : (w < 380 ? [0, 0.5, 1.0] : [0, 0.25, 0.5, 0.75, 1.0]);
     const markerFontPx = Math.round((isCompact ? 10 : 11) * Math.min(1.85, 1 + (zoom - 1) * 0.4));
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.16)';
-    ctx.lineWidth = 1;
 
     markers.forEach((pct) => {
       const x = marginX + trackW * pct - camOffset;
       if (x < -20 || x > w + 20) return;
+      ctx.save();
+      if (pct === 0) {
+        // Ligne de départ (0 m) nette derrière laquelle s'alignent les proues des kayaks
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+      } else {
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.16)';
+        ctx.lineWidth = 1;
+      }
       ctx.beginPath();
-      ctx.moveTo(x, topOffset - this.scrollY);
-      ctx.lineTo(x, topOffset + boatCount * laneH - this.scrollY);
+      ctx.moveTo(x, yTrackTop);
+      ctx.lineTo(x, yTrackBot);
       ctx.stroke();
+      ctx.restore();
     });
 
-    // Ligne d'arrivée
-    const finishX = marginX + trackW - camOffset;
+    // Ligne d'arrivée dorée + damier en mode global_fit
     ctx.strokeStyle = '#ffe600';
     ctx.lineWidth = 2.5 * Math.min(1.5, boatScale);
     ctx.beginPath();
-    ctx.moveTo(finishX, topOffset - this.scrollY);
-    ctx.lineTo(finishX, topOffset + boatCount * laneH - this.scrollY);
+    ctx.moveTo(finishX, yTrackTop);
+    ctx.lineTo(finishX, yTrackBot);
     ctx.stroke();
 
-    // Bouées de balisage le long des couloirs et de la ligne d'arrivée
-    const buoyRadius = (isSmallLandscape ? 1.5 : 2.5) * Math.min(1.6, boatScale);
-    const finishBuoyRadius = (isSmallLandscape ? 2.0 : 3.0) * Math.min(1.6, boatScale);
-    for (let l = 0; l <= boatCount; l++) {
-      const buoyY = topOffset + l * laneH - this.scrollY;
-      if (buoyY < topOffset - 20 || buoyY > h + 20) continue;
-      markers.forEach((pct) => {
-        const bx = marginX + trackW * pct - camOffset;
-        if (bx >= -10 && bx <= w + 10) {
-          ctx.fillStyle = '#ff0055';
+    // Câbles de lignes d'eau tendus et bouées de balisage régulières en mode global_fit
+    const buoyRadius = (isSmallLandscape ? 1.7 : 2.5) * Math.min(1.6, boatScale);
+    const finishBuoyRadius = (isSmallLandscape ? 2.2 : 3.2) * Math.min(1.6, boatScale);
+    if (!followMode) {
+      const cableLeft = Math.max(0, startLineScreenX);
+      const cableRight = Math.min(w, finishX);
+      const numSubBuoys = isCompact ? 16 : 28;
+      for (let l = 0; l <= boatCount; l++) {
+        const buoyY = topOffset + l * laneH - this.scrollY;
+        if (buoyY < topOffset - 20 || buoyY > h + 20) continue;
+
+        // Câble flottant tendu le long du couloir
+        if (cableRight > cableLeft) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(0, 240, 255, 0.24)';
+          ctx.lineWidth = zoom > 1 ? 1.4 : 1.1;
           ctx.beginPath();
-          ctx.arc(bx, buoyY, buoyRadius, 0, Math.PI * 2);
+          ctx.moveTo(cableLeft, buoyY);
+          ctx.lineTo(cableRight, buoyY);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Petites bouées de ligne d'eau connectées sur le câble
+        for (let bIdx = 0; bIdx <= numSubBuoys; bIdx++) {
+          const pct = bIdx / numSubBuoys;
+          const bx = startLineScreenX + trackW * pct;
+          if (bx < -10 || bx > w + 10) continue;
+          const isRedZone = pct <= 0.08 || pct >= 0.875;
+          const isMajor = bIdx % (numSubBuoys / 4) === 0;
+          ctx.fillStyle = pct === 1 ? '#ffe600' : (isRedZone ? '#ff0055' : (bIdx % 2 === 0 ? '#ffe600' : '#f8fafc'));
+          ctx.beginPath();
+          ctx.arc(bx, buoyY, isMajor ? buoyRadius * 1.15 : buoyRadius * 0.78, 0, Math.PI * 2);
           ctx.fill();
         }
-      });
-      if (finishX >= -10 && finishX <= w + 10) {
-        ctx.fillStyle = '#ffe600';
-        ctx.beginPath();
-        ctx.arc(finishX, buoyY, finishBuoyRadius, 0, Math.PI * 2);
-        ctx.fill();
+
+        if (finishX >= -10 && finishX <= w + 10) {
+          ctx.fillStyle = '#ffe600';
+          ctx.beginPath();
+          ctx.arc(finishX, buoyY, finishBuoyRadius, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
 
     if (followMode) {
       this.drawFollowTrackDecor(ctx, { w, h, topOffset, laneH, boatCount, camOffset, finishX, isSmallLandscape });
+    }
+
+    // Drapeau à damier flottant après la ligne d'arrivée (visible dans tous les modes)
+    if (finishX > -30 && finishX < w + 40) {
+      this.drawCheckeredFlagAfterFinish(ctx, finishX, yTrackTop, yTrackBot, laneH, boatCount, nowSec, boatScale);
     }
 
     if (visibleBoats.length === 0) {
@@ -1817,34 +1977,49 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       return;
     }
 
-    // 3. Couloirs visibles du plan d'eau (police maximisée avec le zoom)
-    const laneFontPx = Math.min(Math.floor(laneH * 0.45), Math.round((isCompact ? 10 : 11.5) * fontScale));
+    // 3. Couloirs visibles du plan d'eau : badges L1/L2 encadrés à gauche
+    const laneFontPx = Math.min(Math.floor(laneH * 0.42), Math.round((isCompact ? 9.5 : 11) * fontScale));
     for (let l = 0; l < boatCount; l++) {
       const laneY = topOffset + (l + 0.5) * laneH - this.scrollY;
       if (laneY < topOffset - laneH || laneY > h + laneH) continue;
       const boatInLane = this.dynamicLaneMode ? visibleBoats[l] : visibleBoats.find(b => (b.assignedLane || b.lane || 1) === (l + 1));
+      const isPlayerLane = boatInLane?.userId === this.activeUserId;
       const displayLaneNum = (zoom > 1 || this.dynamicLaneMode)
         ? (startIndex + l + 1)
         : (l + 1);
-      const laneLabel = isCompact
-        ? (startIndex === 0 ? `L${l + 1}` : `L${displayLaneNum}`)
-        : `${this.i18n.t('CANVAS_LANE')} ${displayLaneNum}`;
-      ctx.font = `bold ${Math.max(9, laneFontPx)}px monospace`;
-      ctx.fillStyle = boatInLane?.userId === this.activeUserId ? '#00f0ff' : 'rgba(0, 240, 255, 0.72)';
-      ctx.fillText(laneLabel, Math.round(12 + 4 * boatScale), laneY + Math.round(laneFontPx * 0.35));
+      const laneLabel = startIndex === 0 ? `L${l + 1}` : `L${displayLaneNum}`;
 
-      // Séparateur de couloir
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
-      ctx.lineWidth = zoom > 1 ? 1.4 : 1;
-      ctx.beginPath();
-      ctx.moveTo(marginX, topOffset + (l + 1) * laneH - this.scrollY);
-      ctx.lineTo(finishX + camOffset, topOffset + (l + 1) * laneH - this.scrollY);
-      ctx.stroke();
+      ctx.save();
+      ctx.font = `800 ${Math.max(9, laneFontPx)}px monospace`;
+      const lblW = ctx.measureText(laneLabel).width;
+      const pillPadX = isCompact ? 4 : 6;
+      const pillW = lblW + pillPadX * 2;
+      const pillH = Math.min(laneH * 0.62, Math.max(15, laneFontPx + 6));
+      const pillX = Math.round((isCompact ? 14 : 18) + 2 * boatScale);
+      const pillY = Math.round(laneY - pillH / 2);
+
+      ctx.fillStyle = isPlayerLane ? 'rgba(0, 240, 255, 0.18)' : 'rgba(6, 15, 33, 0.82)';
+      ctx.strokeStyle = isPlayerLane ? '#00f0ff' : 'rgba(0, 240, 255, 0.38)';
+      ctx.lineWidth = isPlayerLane ? 1.3 : 1;
+      if (typeof ctx.roundRect === 'function') {
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, 4);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillRect(pillX, pillY, pillW, pillH);
+        ctx.strokeRect(pillX, pillY, pillW, pillH);
+      }
+      ctx.fillStyle = isPlayerLane ? '#00f0ff' : 'rgba(226, 232, 240, 0.88)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(laneLabel, pillX + pillW / 2, laneY);
+      ctx.restore();
     }
 
-    // 3.5. Incrustation géante transparente (Watermark) sur la ligne d'eau du joueur
-    // Au départ (< 50% de la distance), affichée à droite de la ligne pour rester visible ;
-    // dès que le kayak du joueur franchit 50% de la distance, bascule à gauche au début de la ligne.
+    // 3.5. Incrustation transparente (Watermark) sur la ligne d'eau du joueur
+    // Toujours visible et se déplace en même temps que le kayak à droite dans la ligne d'eau ;
+    // à l'arrivée, lorsque le kayak du joueur commence à passer dessus, elle se positionne à gauche.
     const watermarkKey = this.regattaPreferences?.watermarkMetric || 'chrono';
     if (watermarkKey && watermarkKey !== 'none') {
       const activeBoat = this.boatsMap.get(this.activeUserId);
@@ -1861,7 +2036,6 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
             const val = this.formatMetricValue(watermarkKey, activeBoat);
             if (val) {
               ctx.save();
-              // Taille réduite (~70% de la hauteur du couloir) pour ne jamais sortir de la ligne d'eau
               const baseFontPx = Math.max(16, Math.floor(laneH * 0.92));
               ctx.font = `900 ${baseFontPx}px "Exo 2", monospace, sans-serif`;
               const m = ctx.measureText(val);
@@ -1872,7 +2046,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
 
               // Occupe ~70% de la hauteur du couloir avec une marge verticale franche
               const scaleH = (laneH * 0.70) / actualGlyphH;
-              const maxW = trackW * 0.44;
+              const maxW = Math.min(w * 0.38, trackW * 0.44);
               const scaleW = textWidth * scaleH > maxW ? maxW / textWidth : scaleH;
               const finalScale = Math.min(scaleH, scaleW);
               const watermarkFontPx = Math.max(13, Math.round(baseFontPx * finalScale));
@@ -1880,27 +2054,38 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
               ctx.font = `900 ${watermarkFontPx}px "Exo 2", monospace, sans-serif`;
               const finalTextW = ctx.measureText(val).width;
               ctx.textBaseline = 'middle';
-              ctx.fillStyle = 'rgba(0, 240, 255, 0.28)';
+              ctx.fillStyle = 'rgba(0, 240, 255, 0.34)';
               ctx.shadowColor = '#00f0ff';
               ctx.shadowBlur = 10;
 
+              // Position écran du kayak du joueur (proue alignée sur 0 m au départ -> centre à x - hullRx)
               const activeProgress = Math.min(1.0, Math.max(0, activeBoat.currentDisplayDist / (this.targetDistance || 2000)));
-              const isPastHalfway = activeProgress >= 0.5;
-              const padSide = Math.round((isCompact ? 10 : 18) * Math.min(1.5, boatScale));
-              const trackLeftScreen = Math.max(marginX - camOffset + padSide, marginX * 0.85);
-              const trackRightScreen = Math.min(w - rightPad - padSide, finishX - padSide);
+              const activeCenterX = marginX + trackW * activeProgress - hullRx - camOffset;
+              const activeBowX = activeCenterX + hullRx;
+              const activeSternX = activeCenterX - hullRx;
+
+              const padSide = Math.round((isCompact ? 10 : 16) * Math.min(1.5, boatScale));
+              const maxRightEdge = Math.min(w - padSide, finishX - padSide);
+              const minLeftEdge = Math.max(padSide + 38, startLineScreenX + padSide);
+
+              // Position cible à droite : accompagne le kayak vers l'avant tout en restant dans la fenêtre visible avant la ligne d'arrivée
+              const followLeadOffset = Math.max(hullRx * 2.4 + 95, Math.min(w * 0.36, 210));
+              const desiredRightX = Math.min(maxRightEdge, Math.max(activeBowX + followLeadOffset + finalTextW, minLeftEdge + finalTextW));
+              const watermarkLeftIfRight = desiredRightX - finalTextW;
+
+              // Dès que la proue du kayak (avec une légère marge pour sa bulle/pointe) commence à empiéter sur la data incrustée à l'arrivée, basculer à gauche derrière le kayak
+              const kayakOverlapsWatermarkAtFinish = activeBowX + padSide >= watermarkLeftIfRight;
 
               const finalCenterY = Math.round(watermarkY);
-              if (isPastHalfway) {
-                // Kayak >= 50% : affiché à gauche au début de la ligne d'eau
-                ctx.textAlign = 'left';
-                const leftX = Math.max(marginX * 0.75, Math.min(w - finalTextW - 10, trackLeftScreen));
-                ctx.fillText(val, Math.round(leftX), finalCenterY);
-              } else {
-                // Kayak < 50% (au départ) : affiché à droite de la ligne d'eau
+              if (kayakOverlapsWatermarkAtFinish) {
+                // Positionné à gauche du kayak (et toujours visible à l'écran)
                 ctx.textAlign = 'right';
-                const rightX = Math.min(w - 10, Math.max(marginX + finalTextW + 10, trackRightScreen));
-                ctx.fillText(val, Math.round(rightX), finalCenterY);
+                const leftAnchorRightEdge = Math.max(minLeftEdge + finalTextW, Math.min(activeSternX - padSide * 1.5, maxRightEdge));
+                ctx.fillText(val, Math.round(leftAnchorRightEdge), finalCenterY);
+              } else {
+                // Toujours à droite du kayak, se déplaçant avec lui et borné avant la ligne d'arrivée
+                ctx.textAlign = 'right';
+                ctx.fillText(val, Math.round(desiredRightX), finalCenterY);
               }
               ctx.restore();
             }
@@ -1909,11 +2094,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       }
     }
 
-    // 4. Dessin des kayaks visibles : proportions harmonieuses K1 / Skiff (~4:1) sans étirement excessif
-    const kScale = followMode ? (isCompact ? 1.32 : 1.55) : boatScale;
-    const hullRx = (isCompact ? 17 : 21) * kScale;
-    const hullRy = Math.min(laneH * 0.28, Math.max(4.5, hullRx * 0.26));
-
+    // 4. Dessin des kayaks visibles : proue alignée juste derrière la ligne de départ à 0 m
     visibleBoats.forEach((boat, visibleIdx) => {
       // Si zoom actif (> 1), positionner chaque kayak visible dans son couloir zoomé (0..visibleCount-1)
       const effectiveLaneIdx = zoom > 1
@@ -1924,7 +2105,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       const y = topOffset + (effectiveLaneIdx + 0.5) * laneH - this.scrollY;
       if (y < topOffset - laneH * 1.5 || y > h + laneH * 1.5) return;
       const progress = Math.min(1.0, Math.max(0, boat.currentDisplayDist / (this.targetDistance || 2000)));
-      const rawX = marginX + trackW * progress;
+      const rawX = marginX + trackW * progress - hullRx;
       const x = rawX - camOffset;
 
       const isUser = boat.userId === this.activeUserId;
@@ -2191,13 +2372,12 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       // BULLE DU NOM DU KAYAK ET BULLE DE DONNÉES DE LIGNE D'EAU CONFIGURABLES
       // - Position du nom paramétrable : auto, above, below, front, back, none
       // - Bulle de données un peu réduite pour rester strictement dans la ligne d'eau
-      // - Bascule automatique à 50% de la distance : à droite (devant) au départ (< 50%),
-      //   puis à gauche (derrière) dès que le kayak franchit la moitié de la distance (>= 50%).
+      // - Reste à droite (devant le kayak) tant qu'elle est visible avant la ligne d'arrivée ;
+      //   à l'arrivée, lorsque le kayak commence à passer dessus / manquer de place devant, bascule à gauche.
       // =========================================================================
-      const isPastHalfway = progress >= 0.5;
       const gap = Math.round((isCompact ? 7 : 10) * boatScale);
-      const minXBound = Math.max(4, Math.round(marginX * 0.55));
-      const maxXBound = w - 6;
+      const minXBound = Math.max(4, Math.round((isCompact ? 34 : 44) * Math.min(1.4, boatScale)));
+      const maxXBound = Math.min(w - 6, Math.max(minXBound + 60, finishX - 4));
 
       // 1. Préparation de la bulle de données de ligne d'eau (Donnée 1 · Donnée 2)
       const shouldShowDataBadge = this.isRaceActive || (boat.currentDisplayDist > 0 && boat.status !== 'finished') || boat.status === 'finished';
@@ -2232,13 +2412,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       } else if (dataPosPref === 'back') {
         resolvedDataSide = (x - hullRx - gap - badgeW < minXBound && x + hullRx + gap + badgeW <= maxXBound) ? 'front' : 'back';
       } else {
-        // 'auto' : à droite (devant) au départ (< 50% de la distance), bascule à gauche (derrière) dès 50% franchis
-        resolvedDataSide = isPastHalfway ? 'back' : 'front';
-        if (resolvedDataSide === 'front' && x + hullRx + gap + badgeW > maxXBound && x - hullRx - gap - badgeW >= minXBound) {
-          resolvedDataSide = 'back';
-        } else if (resolvedDataSide === 'back' && x - hullRx - gap - badgeW < minXBound && x + hullRx + gap + badgeW <= maxXBound) {
-          resolvedDataSide = 'front';
-        }
+        // 'auto' : reste toujours à droite (devant) tant qu'il y a la place avant la ligne d'arrivée / le bord droit ;
+        // bascule à gauche (derrière) à l'arrivée lorsque le kayak commence à passer dessus.
+        resolvedDataSide = (x + hullRx + gap + badgeW > maxXBound && x - hullRx - gap - badgeW >= minXBound) ? 'back' : 'front';
       }
 
       // 2. Préparation de la bulle du nom du kayak

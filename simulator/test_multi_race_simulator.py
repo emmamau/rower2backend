@@ -16,6 +16,11 @@ class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
         self.boost_calls = []
 
         app = web.Application()
+        app.router.add_post("/api/user/register", self.handle_user_register)
+        app.router.add_post("/api/user/login", self.handle_user_login)
+        app.router.add_post("/api/v1/subscriptions/activate-pioneer", self.handle_activate_pioneer)
+        app.router.add_post("/api/garmin/pairing-code", self.handle_pairing_code)
+        app.router.add_post("/api/garmin/pair", self.handle_pair_watch)
         app.router.add_post("/api/rooms/join", self.handle_room_join)
         app.router.add_post("/api/garmin/claim-ticket", self.handle_room_join)
         app.router.add_post("/api/rooms/{room_id}/status", self.handle_room_status)
@@ -51,6 +56,41 @@ class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
         import os
         if os.path.exists("simulator/test_virtual_watches.json"):
             os.remove("simulator/test_virtual_watches.json")
+
+    async def handle_user_register(self, request):
+        body = await request.json()
+        login = body.get("login", "")
+        # Simulate prod rate-limiter returning 429 on accounts > 3
+        if login.endswith("04") or login.endswith("05"):
+            return web.json_response({"success": False, "message": "Limite atteinte"}, status=429)
+        return web.json_response({"success": True, "token": f"jwt_{login}"}, status=201)
+
+    async def handle_user_login(self, request):
+        body = await request.json()
+        login = body.get("login", "")
+        if login in ("Admin_RowerRace", "EmmaRacer"):
+            return web.json_response({"success": True, "token": "jwt_admin", "isAdmin": True, "role": "ADMIN"}, status=200)
+        if login.endswith("04") or login.endswith("05"):
+            return web.json_response({"success": False, "message": "Identifiants invalides"}, status=401)
+        return web.json_response({"success": True, "token": f"jwt_{login}"}, status=200)
+
+    async def handle_activate_pioneer(self, request):
+        body = await request.json()
+        return web.json_response({
+            "success": True,
+            "tier": body.get("plan", "club_elite"),
+            "isPioneer": True,
+        }, status=200)
+
+    async def handle_pairing_code(self, request):
+        body = await request.json()
+        uid = body.get("userId", "user")
+        return web.json_response({"success": True, "pairingCode": f"P{uid[-2:].upper()}999", "userId": uid})
+
+    async def handle_pair_watch(self, request):
+        body = await request.json()
+        dev_id = body.get("deviceId", "SIM_01")
+        return web.json_response({"success": True, "deviceToken": f"tok_{dev_id}"})
 
     async def handle_room_join(self, request):
         body = await request.json()
@@ -222,6 +262,32 @@ class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
             build_plus_numbered_email("emmanuel.maurice+01@gmail.com", 12),
             "emmanuel.maurice+12@gmail.com",
         )
+
+    async def test_seed_and_pair_always_pairs_watches_even_if_prod_rate_limits_register(self):
+        # Reset pairing state on first 5 watches
+        for i in range(1, 6):
+            w = self.store.get_watch(i)
+            w.is_paired = False
+            w.user_id = None
+            w.device_token = None
+
+        res = await seed_and_pair_test_users(
+            self.store,
+            count=5,
+            common_password="RowerTest2026!",
+            login_prefix="simu_",
+            base_email="emmanuel.maurice@gmail.com",
+            real_names=True,
+        )
+        self.assertTrue(res["success"])
+        self.assertEqual(res["paired_count"], 5)
+        self.assertEqual(res["subscribed_count"], 5)
+        self.assertEqual(res["subscription_tier"], "club_elite")
+        for i in range(1, 6):
+            w = self.store.get_watch(i)
+            self.assertTrue(w.is_paired)
+            self.assertEqual(w.user_id, f"simu_{i:02d}")
+            self.assertIsNotNone(w.device_token)
 
 
 if __name__ == "__main__":

@@ -255,6 +255,7 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
 
     if (state.pauseEndsAt && state.pauseEndsAt.getTime() > now.getTime()) {
       const pauseRemaining = Math.max(0, Math.ceil((state.pauseEndsAt.getTime() - now.getTime()) / 1000));
+      raceManager.enqueuePendingNextPublicParticipant(userId, cleanUserName, deviceId, deviceToken, identity.isPaired);
       res.status(200).json({
         success: true,
         action: "wait_next",
@@ -271,7 +272,8 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
     }
 
     if (isRunning && action === "wait_next") {
-      // La prochaine partie publique démarre après la fin de celle-ci ; on indique le temps restant
+      // La prochaine partie publique démarre après la fin de celle-ci ; on pré-inscrit le joueur et on indique le temps restant
+      raceManager.enqueuePendingNextPublicParticipant(userId, cleanUserName, deviceId, deviceToken, identity.isPaired);
       res.status(200).json({
         success: true,
         action: "wait_next",
@@ -299,8 +301,26 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
       userName: cleanUserName,
     });
 
-    // Dès que la course publique est lancée (RUNNING), aucun nouveau joueur non engagé ne peut la rejoindre
+    // Dès que la course publique est lancée (RUNNING), aucun nouveau joueur non engagé ne peut rejoindre la course en cours :
+    // si l'action est "join" (depuis le menu "Course publique" de la montre), pré-inscrire automatiquement pour la prochaine course publique.
     if (isRunning && !existingEngagement.engaged) {
+      if (action === "join") {
+        raceManager.enqueuePendingNextPublicParticipant(userId, cleanUserName, deviceId, deviceToken, identity.isPaired);
+        res.status(200).json({
+          success: true,
+          action: "wait_next",
+          userId,
+          userName: cleanUserName,
+          isPaired: identity.isPaired,
+          deviceToken: deviceToken || undefined,
+          currentRaceRunning: true,
+          remainingSeconds: timing.remainingSeconds,
+          secondsRemaining: timing.remainingSeconds + (config.raceIntervalMinutes || 15) * 60,
+          formattedCountdown: formatMinSec(timing.remainingSeconds + (config.raceIntervalMinutes || 15) * 60),
+          message: "Course en cours. Pré-inscrit pour le prochain départ.",
+        });
+        return;
+      }
       res.status(409).json({
         success: false,
         error: "La course publique est déjà en cours. Les inscriptions sont fermées.",
@@ -409,15 +429,31 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
 
     const assignedLane = state.participants?.get(userId)?.lane || 1;
 
-    // Diffuser immédiatement la liste des kayaks mise à jour aux clients web via WebSocket
+    // Diffuser immédiatement la liste des kayaks mise à jour (mémoire + DB) aux clients web via WebSocket
     try {
-      const rows = await Activities.findAll({
-        where: { activityId: actualRaceId, status: { [Op.ne]: "abandoned" } },
+      const rows = await raceManager.getMergedRaceActivities(actualRaceId);
+      const activeRows = rows.filter((r: any) => {
+        const st = typeof r.get === "function" ? r.get("status") : r.status;
+        return st !== "abandoned";
       });
-      if (rows.length > 0) {
-        const sorted = RaceManager.sortRanking(rows as any);
+      if (activeRows.length > 0) {
+        const sorted = RaceManager.sortRanking(activeRows as any);
         socketGateway.broadcastLeaderboard(actualRaceId, RaceManager.toLiveMetrics(sorted, state));
       }
+    } catch {}
+
+    // Notifier instantanément le front web de l'engagement du kayak sur la course publique
+    try {
+      socketGateway.broadcast("race:public_participant_joined", {
+        raceId: actualRaceId,
+        userId,
+        userName: cleanUserName,
+        lane: assignedLane,
+        deviceId,
+        deviceToken: deviceToken || undefined,
+        isPaired: identity.isPaired,
+        isPublicRace: true,
+      });
     } catch {}
 
     // Inscrire/actualiser l'utilisateur sans données personnelles (uniquement comptes enregistrés permanents, pas d'invité anonyme)
@@ -574,21 +610,31 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
     }
 
     let activities: any[] = [];
+    const mergedActsMap = new Map<string, any>();
+    const memActs = userStore.findActivitiesByRaceId(cleanId);
+    for (const m of memActs) {
+      const uid = String(typeof m.get === "function" ? m.get("userId") : m.userId);
+      if (uid) mergedActsMap.set(uid, m);
+    }
     try {
-      activities = await Activities.findAll({
+      const dbActs = await Activities.findAll({
         where: { activityId: cleanId },
       });
+      for (const r of dbActs) {
+        const uid = String(typeof r.get === "function" ? r.get("userId") : (r as any).userId);
+        if (uid) {
+          const mem = mergedActsMap.get(uid);
+          const rDist = Number((typeof r.get === "function" ? r.get("netDistance") : (r as any).netDistance) || 0);
+          const memDist = mem ? Number((typeof mem.get === "function" ? mem.get("netDistance") : mem.netDistance) || 0) : 0;
+          if (!mem || rDist >= memDist) {
+            mergedActsMap.set(uid, r);
+          }
+        }
+      }
     } catch {
       // Tolérance DB hors-ligne
     }
-
-    if (activities.length === 0) {
-      // Tolérance in-memory / userStore
-      const memActs = userStore.findActivitiesByRaceId(cleanId);
-      if (memActs.length > 0) {
-        activities = memActs as any;
-      }
-    }
+    activities = Array.from(mergedActsMap.values());
 
     const managedForParts = raceManager.getRaceById(cleanId) || raceManager.findPrivateRace(cleanId);
     if (managedForParts && managedForParts.participants) {

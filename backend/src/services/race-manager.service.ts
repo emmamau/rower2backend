@@ -323,6 +323,7 @@ export class RaceManager {
   private privateRacesById: Map<string, RaceState> = new Map(); // raceId -> RaceState
   private pinToRaceMap: Map<string, { raceId: string; lane: number }> = new Map(); // 4-5 chars PIN -> race
   private guestTicketsByPin: Map<string, GuestBoardingTicket> = new Map(); // 5-char ticketPin -> GuestBoardingTicket
+  private pendingNextPublicParticipants: Map<string, { userId: string; userName?: string; deviceId?: string; deviceToken?: string; isPaired?: boolean }> = new Map();
   private loopTimer: NodeJS.Timeout | null = null;
   private loopBusy = false;
   private publicTickChain: Promise<void> = Promise.resolve();
@@ -865,6 +866,10 @@ export class RaceManager {
     return !(age > RaceManager.HUMAN_INACTIVE_MS);
   }
 
+  public async getMergedRaceActivities(raceId: string): Promise<any[]> {
+    return this.loadRaceActivities(raceId);
+  }
+
   private async loadRaceActivities(raceId: string): Promise<any[]> {
     const mergedMap = new Map<string, any>();
     const memRows = userStore.findActivitiesByRaceId(raceId);
@@ -889,6 +894,40 @@ export class RaceManager {
       }
     } catch {
       // Tolérance DB hors ligne
+    }
+    const managed = this.getRaceById(raceId) || this.findPrivateRace(raceId);
+    if (managed && managed.participants) {
+      for (const p of managed.participants.values()) {
+        if (!p.userId || p.hasLeft || p.status === "abandoned") continue;
+        const isBot = RaceManager.isBotParticipant(p.userId, p);
+        if (!isBot && managed.type === "PRIVATE_INVITE" && (p.connectionState === "PENDING_PIN" || p.pinValidated === false)) {
+          continue;
+        }
+        if (!mergedMap.has(p.userId)) {
+          const fallbackAct: Record<string, any> = {
+            id: `${raceId}_${p.userId}`,
+            activityId: raceId,
+            userId: p.userId,
+            userName: p.userName || p.guestName || p.userId,
+            country: p.country,
+            lane: p.lane || 1,
+            status: managed.status === "RUNNING" ? "in_progress" : "waiting",
+            netDistance: 0,
+            currentDistance: 0,
+            progressPercent: 0,
+            lastPower: 0,
+            lastStrokeRate: 0,
+            lastPace: isBot ? (managed.botMaxPace || 120) : 0,
+            avgPower: 0,
+            avgPace: isBot ? (managed.botMaxPace || 120) : 0,
+            avgStrokeRate: 0,
+            elapsedTime: 0,
+            isBot,
+          };
+          fallbackAct.get = (k: string) => fallbackAct[k];
+          mergedMap.set(p.userId, fallbackAct);
+        }
+      }
     }
     return Array.from(mergedMap.values());
   }
@@ -1766,6 +1805,66 @@ export class RaceManager {
       ).catch(() => {});
     }
 
+    // Engager automatiquement les joueurs pré-inscrits qui attendaient la fin de la course précédente
+    if (this.pendingNextPublicParticipants.size > 0) {
+      const pendingEntries = Array.from(this.pendingNextPublicParticipants.values());
+      this.pendingNextPublicParticipants.clear();
+      for (const pending of pendingEntries) {
+        const accepted = this.notifyPlayerJoinedPublic(
+          pending.userId,
+          pending.userName,
+          pending.deviceId,
+          pending.deviceToken,
+          pending.isPaired
+        );
+        if (accepted) {
+          const assignedLane = this.currentPublicRace.participants?.get(pending.userId)?.lane || 1;
+          const compositeId = `${raceId}_${pending.userId}`;
+          const finalName = pending.userName || `Racer_${String(pending.userId).slice(-4)}`;
+          const actRecord = {
+            id: compositeId,
+            activityId: raceId,
+            userId: pending.userId,
+            userName: finalName,
+            raceMode: "race",
+            targetDistance,
+            status: "waiting",
+            initialDistance: 0,
+            currentDistance: 0,
+            netDistance: 0,
+            progressPercent: 0,
+            lastStrokeRate: 0,
+            lastStrokeCount: 0,
+            lastPower: 0,
+            lastPace: 0,
+            lastHeartRate: 0,
+            lastResistance: 1,
+            avgPower: 0,
+            avgPace: 0,
+            avgStrokeRate: 0,
+            totalStrokes: 0,
+            totalEnergy: 0,
+            elapsedTime: 0,
+            avgSpeedKmh: 0,
+            isBot: false,
+            isPaired: Boolean(pending.isPaired),
+          };
+          userStore.recordActivity(actRecord);
+          Activities.create(actRecord as any).catch(() => {});
+          socketGateway.broadcast("race:public_participant_joined", {
+            raceId,
+            userId: pending.userId,
+            userName: finalName,
+            lane: assignedLane,
+            deviceId: pending.deviceId,
+            deviceToken: pending.deviceToken,
+            isPaired: Boolean(pending.isPaired),
+            isPublicRace: true,
+          });
+        }
+      }
+    }
+
     console.log(`[RaceManager] New Public Race scheduled: ${raceId} | PIN: ${pin} | Target: ${targetDistance}m | Lobby until: ${lobbyEndsAt.toISOString()}`);
     socketGateway.broadcastRaceStatus(raceId, "LOBBY", { lobbyEndsAt });
     try {
@@ -1868,6 +1967,23 @@ export class RaceManager {
       oldRaceId,
       newRace
     };
+  }
+
+  public enqueuePendingNextPublicParticipant(
+    userId: string,
+    userName?: string,
+    deviceId?: string,
+    deviceToken?: string,
+    isPaired?: boolean
+  ): void {
+    if (!userId || userId === "anonymous") return;
+    this.pendingNextPublicParticipants.set(userId, {
+      userId,
+      userName,
+      deviceId,
+      deviceToken,
+      isPaired,
+    });
   }
 
   public notifyPlayerJoinedPublic(userId: string, userName?: string, deviceId?: string, deviceToken?: string, isPaired?: boolean): boolean {
@@ -3627,8 +3743,25 @@ export class RaceManager {
     const now = new Date();
 
     if (race.status === "LOBBY" && ready) {
+      // Mode 0 : Duel contre un Bot ou Solo en départ au 1er coup de rame -> la notification READY de la montre signale le 1er coup de rame physique
+      if ((race.isBotDuel || race.isSolo) && race.botStartMode === "first_stroke") {
+        race.status = "RUNNING";
+        race.startedAt = now;
+        race.autoStart = true;
+        targetParticipant.lastRowedAtMs = now.getTime();
+        userStore.updateActivitiesWhere(race.id, "waiting", { status: "in_progress", updatedAt: now });
+        Races.update({ status: "in_progress", startTime: now }, { where: { id: race.id } }).catch(() => {});
+        Activities.update(
+          { status: "in_progress" },
+          { where: { activityId: race.id, status: "waiting" } }
+        ).catch(() => {});
+        socketGateway.broadcastRaceStatus(race.id, "RUNNING", {
+          startedAt: now,
+          reason: "first_stroke_ble_ready"
+        });
+      }
       // Mode 1 : Duel 1v1 Joueur vs Joueur -> dès que les DEUX joueurs humains sont à l'état READY, décompte 15s automatique
-      if (race.isDuel1v1 && humanParticipantsList.length === 2 && allReady) {
+      else if (race.isDuel1v1 && humanParticipantsList.length === 2 && allReady) {
         race.status = "COUNTDOWN";
         race.autoStart = true;
         race.lobbyEndsAt = new Date(now.getTime() + 15 * 1000);

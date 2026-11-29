@@ -872,11 +872,13 @@ export class PairingService {
    */
   public async findPairingByDeviceId(deviceId: string): Promise<StoredPairing | null> {
     const cleanDeviceId = String(deviceId || "").trim();
+    const upperDeviceId = cleanDeviceId.toUpperCase();
     if (
       !cleanDeviceId ||
-      cleanDeviceId === "GARMIN_DEVICE" ||
-      cleanDeviceId === "GARMIN_GUEST" ||
-      cleanDeviceId === "UNKNOWN"
+      upperDeviceId === "GARMIN_DEVICE" ||
+      upperDeviceId === "GARMIN_GUEST" ||
+      upperDeviceId === "GARMIN_WATCH" ||
+      upperDeviceId === "UNKNOWN"
     ) {
       return null;
     }
@@ -1065,10 +1067,12 @@ export class PairingService {
       if (publicRace.participants) {
         for (const [uid, p] of publicRace.participants.entries()) {
           if (uid === cleanNewId) continue;
+          const upperDevId = cleanDevId.toUpperCase();
           const sameDevice =
             cleanDevId &&
-            cleanDevId !== "GARMIN_DEVICE" &&
-            cleanDevId !== "GARMIN_GUEST" &&
+            upperDevId !== "GARMIN_DEVICE" &&
+            upperDevId !== "GARMIN_GUEST" &&
+            upperDevId !== "GARMIN_WATCH" &&
             p.deviceId === cleanDevId;
           const sameToken = cleanToken && p.deviceToken === cleanToken;
           if (sameDevice || sameToken) {
@@ -1124,11 +1128,13 @@ export class PairingService {
 
       // Diffuser la mise à jour du classement en direct aux clients web
       try {
-        const rows = await Activities.findAll({
-          where: { activityId: publicRace.id, status: { [Op.ne]: "abandoned" } },
+        const rows = await raceManager.getMergedRaceActivities(publicRace.id);
+        const activeRows = rows.filter((r: any) => {
+          const st = typeof r.get === "function" ? r.get("status") : r.status;
+          return st !== "abandoned";
         });
-        if (rows.length > 0) {
-          const sorted = RaceManager.sortRanking(rows as any);
+        if (activeRows.length > 0) {
+          const sorted = RaceManager.sortRanking(activeRows as any);
           socketGateway.broadcastLeaderboard(
             publicRace.id,
             RaceManager.toLiveMetrics(sorted, publicRace)

@@ -1222,6 +1222,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private socketSub?: Subscription;
   private statusSub?: Subscription;
   private privateUpdateSub?: Subscription;
+  private publicJoinSub?: Subscription;
   private duelEventSub?: Subscription;
   private countdownTickerSub?: Subscription;
   private joinedSocketRaceId: string | null = null;
@@ -1636,6 +1637,10 @@ export class AppComponent implements OnInit, OnDestroy {
       this.privateUpdateSub.unsubscribe();
       this.privateUpdateSub = undefined;
     }
+    if (this.publicJoinSub) {
+      this.publicJoinSub.unsubscribe();
+      this.publicJoinSub = undefined;
+    }
     if (this.countdownTickerSub) {
       this.countdownTickerSub.unsubscribe();
       this.countdownTickerSub = undefined;
@@ -1872,7 +1877,7 @@ export class AppComponent implements OnInit, OnDestroy {
               for (const p of roomParts) {
                 if (!p.userId) continue;
                 const isBot = Boolean(p.isBot) || String(p.userId).startsWith('bot_');
-                const isUserValidated = isBot || Boolean(p.pinValidated === true && p.connectionState !== 'PENDING_PIN');
+                const isUserValidated = isBot || Boolean((p.pinValidated === true || p.connectionState === 'READY') && p.connectionState !== 'PENDING_PIN');
                 // Dans tout salon privé ou duel, un kayak humain n'apparaît sur une ligne d'eau QUE lorsque le joueur a validé son code PIN sur sa montre
                 if (isPrivateRoom && !isUserValidated && (p.netDistance || 0) <= 0) {
                   continue;
@@ -5292,6 +5297,45 @@ export class AppComponent implements OnInit, OnDestroy {
 
     const racerKayak = this.committedKayakCustomization || this.currentKayakCustomization;
     const isRaceActive = Boolean(this.isRaceActive || this.activePrivateRoom?.race?.status === 'RUNNING');
+    this.lastSocketUpdateAtMs = Date.now();
+
+    // Synchroniser également la liste locale des participants du salon privé pour que les polls HTTP / WebSocket ultérieurs conservent le kayak engagé
+    const syncRoomParticipants = (roomObj: any) => {
+      if (!roomObj?.race) return;
+      if (!Array.isArray(roomObj.race.participants)) {
+        roomObj.race.participants = [];
+      }
+      const parts: any[] = roomObj.race.participants;
+      const existingPartIdx = parts.findIndex((p: any) =>
+        p && (p.userId === targetUserId || (!this.isBotRacer(p) && Number(p.lane) === assigned))
+      );
+      const updatedPart = {
+        ...(existingPartIdx >= 0 ? parts[existingPartIdx] : {}),
+        userId: targetUserId,
+        userName: displayName,
+        name: displayName,
+        lane: assigned,
+        ready: true,
+        pinValidated: true,
+        connectionState: 'READY',
+        isBot: false,
+        isPaired: true,
+        kayak: racerKayak
+      };
+      if (existingPartIdx >= 0) {
+        parts[existingPartIdx] = updatedPart;
+      } else {
+        parts.push(updatedPart);
+      }
+    };
+    if (this.activePrivateRoom) {
+      syncRoomParticipants(this.activePrivateRoom);
+      // Purger d'éventuels bots de la course publique précédente (bot_pub_*)
+      this.liveMetricsList = this.liveMetricsList.filter(m => !String(m.userId || '').startsWith('bot_pub_'));
+    }
+    if (this.nextRaceInfo) {
+      syncRoomParticipants(this.nextRaceInfo);
+    }
 
     // Mettre à jour ou insérer dans liveMetricsList pour affichage immédiat sur le plan d'eau
     const existingIndex = this.liveMetricsList.findIndex(m => m.userId === targetUserId || m.lane === assigned);
@@ -5323,8 +5367,8 @@ export class AppComponent implements OnInit, OnDestroy {
       this.liveMetricsList = [...this.liveMetricsList, metricEntry];
     }
 
-    // Persistance du salon par défaut
-    if (roomId) {
+    // Persistance du salon par défaut (uniquement pour un salon privé PRIV_*, jamais pour une course publique RACE_*)
+    if (roomId && !String(roomId).startsWith('RACE_')) {
       try {
         if (typeof localStorage !== 'undefined') {
           localStorage.setItem('rower_active_private_room_id', roomId);
@@ -6066,13 +6110,14 @@ export class AppComponent implements OnInit, OnDestroy {
           return updated;
         });
 
-        // Maintien continu des participants du salon sur la ligne de départ (anti-clignotement socket)
-        const roomParts = this.activePrivateRoom?.race?.participants || [];
+        // Maintien continu des participants sur la ligne de départ (anti-clignotement socket en salon privé comme en course publique)
+        const roomParts = this.activePrivateRoom?.race?.participants || (this.nextRaceInfo?.race as any)?.participants || [];
         if (roomParts.length > 0 && (!this.isRaceActive || this.isPreStartCountdown)) {
           for (const p of roomParts) {
             if (!p.userId) continue;
             const isBot = Boolean((p as any).isBot) || String(p.userId).startsWith('bot_');
-            const isEngaged = isBot || Boolean(p.pinValidated !== false && p.connectionState !== 'PENDING_PIN');
+            const isPrivate = Boolean(this.activePrivateRoom || (this.nextRaceInfo?.race as any)?.type === 'PRIVATE_INVITE');
+            const isEngaged = isBot || !isPrivate || Boolean(p.pinValidated !== false && p.connectionState !== 'PENDING_PIN');
             if (!isEngaged) continue;
             if (!this.liveMetricsList.some(m => m.userId === p.userId)) {
               this.liveMetricsList.push({
@@ -6086,6 +6131,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 ready: p.ready !== false,
                 connectionState: p.connectionState || 'CONNECTED',
                 isBot,
+                isPaired: Boolean(p.isPaired || p.deviceToken),
                 kayak: p.kayak
               } as any);
             }
@@ -6703,6 +6749,52 @@ export class AppComponent implements OnInit, OnDestroy {
             this.setSiteView('regatta');
           }
         }
+      }
+    });
+
+    if (this.publicJoinSub) {
+      this.publicJoinSub.unsubscribe();
+    }
+    this.publicJoinSub = this.socketService.onPublicParticipantJoined().subscribe((data) => {
+      if (!data || !data.userId) return;
+      const myIds = new Set(
+        [
+          this.activeUserId,
+          this.currentUser?.id,
+          this.currentUser?.login,
+          this.currentUser?.watchUserId,
+          this.currentUser?.name,
+          this.guestSessionId,
+        ]
+          .filter(Boolean)
+          .map((x) => String(x).trim().toLowerCase())
+      );
+      const isDeviceMatch = Boolean(data.deviceToken && this.deviceToken && data.deviceToken === this.deviceToken);
+      const isUserMatch = Boolean(
+        myIds.has(String(data.userId).trim().toLowerCase()) ||
+        (data.userName && myIds.has(String(data.userName).trim().toLowerCase()))
+      );
+
+      if (isDeviceMatch || isUserMatch) {
+        if (data.deviceToken) {
+          this.isPaired = true;
+          this.isWatchConfirmed = true;
+          this.deviceToken = data.deviceToken;
+          try {
+            localStorage.setItem('rower_is_paired', 'true');
+            localStorage.setItem('rower_watch_confirmed', 'true');
+            localStorage.setItem('rower_device_token', data.deviceToken);
+          } catch {}
+        }
+        // Si le joueur était resté sur un salon privé en aperçu ou non engagé, revenir immédiatement sur la course publique
+        if (this.activePrivateRoom) {
+          this.exitPrivateRoomToPublic(true);
+          this.loadNextRaceInfo();
+        }
+        this.installKayakOnWaterLane(data.lane || 1, data.userId, data.userName || data.userId, data.raceId);
+      } else if (!this.activePrivateRoom && this.nextRaceInfo?.race?.id === data.raceId) {
+        // Un autre participant vient de rejoindre la course publique : rafraîchir le plan d'eau
+        this.loadNextRaceInfo();
       }
     });
 
@@ -7416,6 +7508,8 @@ export class AppComponent implements OnInit, OnDestroy {
     const prevRoomId = this.activePrivateRoom?.race?.id;
     if (!prevRoomId || prevRoomId !== room.race?.id) {
       this.myActivity = null;
+      this.racers = [];
+      this.liveMetricsList = [];
       this.finishedRacerIds.clear();
       this.hasCelebratedFinish = false;
       this.showFinishCelebration = false;

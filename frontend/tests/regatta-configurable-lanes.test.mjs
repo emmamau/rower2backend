@@ -80,9 +80,10 @@ test('Task 3: RegattaCanvasComponent renders giant watermark in player water lan
   const canvasPath = path.join(rootDir, 'src/app/components/regatta-canvas/regatta-canvas.component.ts');
   const canvasContent = fs.readFileSync(canvasPath, 'utf-8');
 
-  // Must check watermarkMetric and draw at center of screen width
+  // Must check watermarkMetric and draw inside the player's water lane, moving right with kayak and flipping left at finish
   assert.match(canvasContent, /watermarkMetric/);
-  assert.match(canvasContent, /w\s*\*\s*0\.5/);
+  assert.match(canvasContent, /kayakOverlapsWatermarkAtFinish/);
+  assert.match(canvasContent, /drawCheckeredFlagAfterFinish/);
 });
 
 test('Task 4: Adaptive VOUS banner defaults to front in water lane and configurable lane data badges with auto-flip', () => {

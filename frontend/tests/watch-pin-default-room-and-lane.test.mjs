@@ -87,3 +87,19 @@ test('5. pollActiveRaceSource preserves participant with pinValidated in duel an
     'installKayakOnWaterLane doit définir pinValidated: true'
   );
 });
+
+test('6. Selecting public race from paired watch immediately installs kayak on water lane and switches to regatta view', () => {
+  const appTs = fs.readFileSync(path.join(frontendAppDir, 'app.ts'), 'utf8');
+  const socketTs = fs.readFileSync(path.join(frontendAppDir, 'services/socket.service.ts'), 'utf8');
+
+  assert.match(
+    socketTs,
+    /race:public_participant_joined/,
+    'socket.service.ts doit écouter race:public_participant_joined'
+  );
+  assert.match(
+    appTs,
+    /onPublicParticipantJoined\(\)\.subscribe\([\s\S]*?installKayakOnWaterLane\(/,
+    'app.ts doit écouter onPublicParticipantJoined et installer le kayak sur sa ligne d eau'
+  );
+});
