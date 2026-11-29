@@ -41,6 +41,7 @@ export interface RowerData {
 export interface PrivateRoomParticipant {
   userId: string;
   userName: string;
+  name?: string;
   joinedAt: string;
   lane?: number;
   ready?: boolean;

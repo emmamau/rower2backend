@@ -1872,7 +1872,7 @@ export class AppComponent implements OnInit, OnDestroy {
             this.totalActiveRacers = activeList.length;
             const isPrivateRoom = Boolean(this.activePrivateRoom || (raceData.race as any)?.type === 'PRIVATE_INVITE');
             const roomParts = this.activePrivateRoom?.race?.participants || (raceData.race as any)?.participants || [];
-            const findRoomParticipant = (uid?: string) => {
+            const findRoomParticipant = (uid?: string): any => {
               if (!uid || !Array.isArray(roomParts)) return undefined;
               const lower = String(uid).trim().toLowerCase();
               return roomParts.find((p: any) => p && String(p.userId || '').trim().toLowerCase() === lower);
@@ -1914,7 +1914,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 const existingMetric = this.liveMetricsList.find(m => String(m.userId || '').trim().toLowerCase() === rLower);
                 const hasValidatedPin = Boolean(
                   (partInfo && partInfo.pinValidated !== false && partInfo.connectionState !== 'PENDING_PIN') ||
-                  (!partInfo && existingMetric && existingMetric.pinValidated === true && existingMetric.connectionState !== 'PENDING_PIN')
+                  (!partInfo && existingMetric && existingMetric.pinValidated === true)
                 );
                 return hasValidatedPin || (r.netDistance || 0) > 0 || (r.lastPower || 0) > 0;
               });
