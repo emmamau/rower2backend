@@ -8,6 +8,8 @@ const initRoomRoutes = require('../dist/routes/room.routes').default;
 const initGarminRoutes = require('../dist/routes/garmin.routes').default;
 const initSessionRoutes = require('../dist/routes/session.routes').default;
 const initTelemetryRoutes = require('../dist/routes/telemetry.routes').default;
+const initRaceRoutes = require('../dist/routes/race.routes').default;
+const pairingService = require('../dist/services/pairing.service').default;
 const userStore = require('../dist/services/user-store.service').default;
 const socketGateway = require('../dist/websocket/socket.gateway').default;
 const db = require('../dist/models').default;
@@ -17,6 +19,18 @@ test.before(async () => {
     id: 'usr_multi_term',
     login: 'multi_term_player',
     name: 'MultiTermPlayer',
+    isSubscriber: true,
+  });
+  await userStore.createUser({
+    id: 'usr_host_multi',
+    login: 'HostMulti',
+    name: 'HostMulti',
+    isSubscriber: true,
+  });
+  await userStore.createUser({
+    id: 'usr_player2_multi',
+    login: 'Player2Multi',
+    name: 'Player2Multi',
     isSubscriber: true,
   });
 });
@@ -34,6 +48,7 @@ function createTestServer() {
   initRoomRoutes(app);
   initGarminRoutes(app);
   initSessionRoutes(app);
+  initRaceRoutes(app);
   const server = http.createServer(app);
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
@@ -172,6 +187,99 @@ test('1. Entering PIN on watch makes race the immediate default race across term
   } finally {
     socketGateway.broadcastPrivateRoomUpdate = origBroadcastPrivate;
     socketGateway.broadcast = origBroadcast;
+    await close();
+  }
+});
+
+test('2. Multiplayer room with requireApproval=true: kayaks engaged via watch PIN stay persisted in participants and leaderboard across 12s HTTP polls', async () => {
+  const { baseUrl, close } = await createTestServer();
+  try {
+    // 1. Host creates a multiplayer private race (requireApproval defaults to true in multi mode)
+    const multiRace = raceManager.createPrivateRace({
+      title: 'Régate Multi PIN Persistence',
+      targetDistance: 2000,
+      maxParticipants: 4,
+      gameMode: 'multi',
+      hostUserId: 'HostMulti',
+      hostUserName: 'HostMulti',
+      requireApproval: true,
+    });
+    assert.equal(multiRace.requireApproval, true, 'Multiplayer room defaults to requireApproval=true');
+
+    // 2. Host enters the room PIN on Watch 1 (with lowercase userId to also verify case-insensitive host seat resolution)
+    const hostPair = await pairingService.pairDeviceDirectly('hostmulti', 'GARMIN_HOST_MULTI_01');
+    const hostJoinRes = await fetch(`${baseUrl}/api/rooms/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: multiRace.pinCode,
+        deviceToken: hostPair.deviceToken,
+      }),
+    });
+    assert.equal(hostJoinRes.status, 200);
+    const hostJoinData = await hostJoinRes.json();
+    assert.equal(hostJoinData.success, true);
+    assert.equal(hostJoinData.lane, 1, 'Host must be placed on Lane 1 (reusing initial PENDING_PIN seat)');
+    assert.ok(!hostJoinData.pending, 'Host PIN entry must never be pending');
+
+    // 3. Player 2 (paired watch) enters the room PIN via /api/rooms/join
+    const p2Pair = await pairingService.pairDeviceDirectly('Player2Multi', 'GARMIN_P2_MULTI_02');
+    const p2JoinRes = await fetch(`${baseUrl}/api/rooms/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: multiRace.pinCode,
+        deviceToken: p2Pair.deviceToken,
+      }),
+    });
+    assert.equal(p2JoinRes.status, 200);
+    const p2JoinData = await p2JoinRes.json();
+    assert.equal(p2JoinData.success, true);
+    assert.equal(p2JoinData.lane, 2, 'Player 2 must be assigned Lane 2');
+    assert.ok(!p2JoinData.pending, 'Player 2 joining with valid room PIN must bypass approval queue');
+
+    // 4. Player 3 (guest watch) enters the room PIN via /api/session/claim
+    const p3ClaimRes = await fetch(`${baseUrl}/api/session/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: multiRace.pinCode,
+        deviceId: 'GARMIN_P3_MULTI_03',
+        playerName: 'Guest3Multi',
+      }),
+    });
+    assert.equal(p3ClaimRes.status, 200);
+    const p3ClaimData = await p3ClaimRes.json();
+    assert.equal(p3ClaimData.success, true);
+    assert.equal(p3ClaimData.lane, 3, 'Player 3 must be assigned Lane 3');
+
+    // 5. Simulate the 10-15s HTTP safety sync polls: GET /api/v1/races/private/:code and GET /api/races/:id/leaderboard
+    const roomPollRes = await fetch(`${baseUrl}/api/v1/races/private/${encodeURIComponent(multiRace.code)}`);
+    assert.equal(roomPollRes.status, 200);
+    const roomPollData = await roomPollRes.json();
+    const roomParts = roomPollData.race.participants || [];
+    assert.equal(roomParts.length, 3, 'All 3 players must be present in race.participants (none trapped in pendingParticipants)');
+    assert.equal((roomPollData.race.pendingParticipants || []).length, 0, 'pendingParticipants must be empty for PIN holders');
+
+    for (const expectedLane of [1, 2, 3]) {
+      const p = roomParts.find((x) => Number(x.lane) === expectedLane);
+      assert.ok(p, `Participant on lane ${expectedLane} must exist in GET /api/v1/races/private/:code`);
+      assert.equal(p.pinValidated, true, `Participant on lane ${expectedLane} must have pinValidated=true`);
+      assert.notEqual(p.connectionState, 'PENDING_PIN', `Participant on lane ${expectedLane} must not be PENDING_PIN`);
+    }
+
+    const lbPollRes = await fetch(`${baseUrl}/api/races/${encodeURIComponent(multiRace.id)}/leaderboard`);
+    assert.equal(lbPollRes.status, 200);
+    const lbPollData = await lbPollRes.json();
+    const lbList = lbPollData.leaderboard || [];
+    assert.equal(lbList.length, 3, 'GET /api/races/:id/leaderboard must return all 3 engaged kayaks');
+
+    for (const item of lbList) {
+      const matchingPart = roomParts.find((p) => p.userId.toLowerCase() === item.userId.toLowerCase());
+      assert.ok(matchingPart, `Leaderboard racer ${item.userId} must match a validated participant in roomParts so the 12s poll never filters it out`);
+      assert.equal(matchingPart.pinValidated, true);
+    }
+  } finally {
     await close();
   }
 });

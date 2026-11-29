@@ -637,6 +637,18 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
     activities = Array.from(mergedActsMap.values());
 
     const managedForParts = raceManager.getRaceById(cleanId) || raceManager.findPrivateRace(cleanId);
+    const findManagedParticipant = (uid?: string) => {
+      if (!uid || !managedForParts?.participants) return undefined;
+      const direct = managedForParts.participants.get(uid);
+      if (direct) return direct;
+      const lower = String(uid).trim().toLowerCase();
+      for (const [k, p] of managedForParts.participants.entries()) {
+        if (k.toLowerCase() === lower || (p.userId && p.userId.toLowerCase() === lower)) {
+          return p;
+        }
+      }
+      return undefined;
+    };
     if (managedForParts && managedForParts.participants) {
       if (managedForParts.type === "PRIVATE_INVITE") {
         activities = activities.filter((a: any) => {
@@ -647,22 +659,22 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
           const power = Number((typeof a.get === "function" ? a.get("lastPower") : a.lastPower) || 0);
           const spm = Number((typeof a.get === "function" ? a.get("lastStrokeRate") : a.lastStrokeRate) || 0);
           if (dist > 0 || power > 0 || spm > 0) return true;
-          const pInfo = managedForParts.participants?.get(uid);
+          const pInfo = findManagedParticipant(uid);
           if (pInfo && (pInfo.connectionState === "PENDING_PIN" || pInfo.pinValidated === false)) {
             return false;
           }
           return true;
         });
       }
-      const existingIds = new Set(
-        activities.map((a: any) => (typeof a.get === "function" ? a.get("userId") : a.userId))
+      const existingLowerIds = new Set(
+        activities.map((a: any) => String((typeof a.get === "function" ? a.get("userId") : a.userId) || "").toLowerCase())
       );
       for (const p of managedForParts.participants.values()) {
         const isBot = Boolean((p as any).isBot) || String(p.userId || "").startsWith("bot_");
         if (!isBot && managedForParts.type === "PRIVATE_INVITE" && (p.connectionState === "PENDING_PIN" || p.pinValidated === false)) {
           continue;
         }
-        if (!existingIds.has(p.userId)) {
+        if (p.userId && !existingLowerIds.has(p.userId.toLowerCase())) {
           const fallbackObj: Record<string, any> = {
             id: `${cleanId}_${p.userId}`,
             activityId: cleanId,
@@ -685,6 +697,7 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
           };
           fallbackObj.get = (k: string) => fallbackObj[k];
           activities.push(fallbackObj);
+          existingLowerIds.add(p.userId.toLowerCase());
         }
       }
     }
@@ -726,12 +739,16 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
         const dist = Number(getVal("netDistance")) || 0;
         const rank = Number(getVal("finalRank")) || (idx + 1);
         const isBot = Boolean(getVal("isBot"));
-        const userId = getVal("userId") || `athlete_${idx + 1}`;
+        const rawUserId = getVal("userId") || `athlete_${idx + 1}`;
+        const participantInfo = findManagedParticipant(rawUserId);
+        const userId = participantInfo?.userId || rawUserId;
         const storedUser = !isBot ? await userStore.findUser(userId) : null;
-        const userName = storedUser ? storedUser.login : (getVal("userName") || userId);
+        const userName = storedUser ? storedUser.login : (participantInfo?.userName || getVal("userName") || userId);
         const isPaired = !isBot && Boolean(
           getVal("isPaired") ||
-          pairingService.isParticipantPaired({ userId, deviceId: getVal("deviceId"), deviceToken: getVal("deviceToken") }) ||
+          participantInfo?.isPaired ||
+          participantInfo?.deviceToken ||
+          pairingService.isParticipantPaired({ userId, deviceId: getVal("deviceId") || participantInfo?.deviceId, deviceToken: getVal("deviceToken") || participantInfo?.deviceToken }) ||
           Boolean(storedUser)
         );
 
@@ -780,7 +797,6 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
           league = getLeagueByPoints(pts);
         }
 
-        const participantInfo = managedForParts?.participants?.get(userId);
         const kayak = storedUser?.kayakCustomization || participantInfo?.kayak;
 
         // Points attribués pour la course (0 si abandon ou DNF)

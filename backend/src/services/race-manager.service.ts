@@ -703,10 +703,28 @@ export class RaceManager {
       for (const [uid, p] of race.participants.entries()) {
         if (p.lane && p.lane > 0) {
           preassignedLanes.set(uid, p.lane);
+          preassignedLanes.set(uid.toLowerCase(), p.lane);
+          if (p.userId) {
+            preassignedLanes.set(p.userId, p.lane);
+            preassignedLanes.set(p.userId.toLowerCase(), p.lane);
+          }
           usedLanes.add(p.lane);
         }
       }
     }
+
+    const findParticipantInfo = (uid?: string): PrivateParticipantInfo | undefined => {
+      if (!uid || !race?.participants) return undefined;
+      const direct = race.participants.get(uid);
+      if (direct) return direct;
+      const lower = String(uid).trim().toLowerCase();
+      for (const [k, p] of race.participants.entries()) {
+        if (k.toLowerCase() === lower || (p.userId && p.userId.toLowerCase() === lower)) {
+          return p;
+        }
+      }
+      return undefined;
+    };
 
     let nextFreeLane = 1;
     const allocNextLane = (): number => {
@@ -729,7 +747,7 @@ export class RaceManager {
         const watts = Number(getVal("lastPower") || 0);
         const spm = Number(getVal("lastStrokeRate") || 0);
         if (dist > 0 || watts > 0 || spm > 0) return true;
-        const pInfo = race.participants?.get(userId);
+        const pInfo = findParticipantInfo(userId);
         if (pInfo && (pInfo.connectionState === "PENDING_PIN" || pInfo.pinValidated === false)) {
           return false;
         }
@@ -739,10 +757,12 @@ export class RaceManager {
 
     return filteredRows.map((r: any, idx: number) => {
       const getVal = (f: string) => (typeof r.get === "function" ? r.get(f) : r[f]);
-      const userId = getVal("userId");
+      const rawUserId = getVal("userId");
+      const participantInfo = findParticipantInfo(rawUserId);
+      const userId = participantInfo?.userId || rawUserId;
       const isBot = Boolean(getVal("isBot")) || String(userId || "").startsWith("bot_");
 
-      let lane = preassignedLanes.get(userId) || 0;
+      let lane = preassignedLanes.get(userId) || preassignedLanes.get(String(userId || "").toLowerCase()) || 0;
       if (!lane) {
         if (race?.isBotDuel) {
           lane = isBot ? 2 : allocNextLane();
@@ -754,7 +774,6 @@ export class RaceManager {
         }
       }
 
-      const participantInfo = race?.participants?.get(userId);
       if (participantInfo && (!participantInfo.lane || participantInfo.lane <= 0)) {
         participantInfo.lane = lane;
       }
@@ -898,13 +917,14 @@ export class RaceManager {
     }
     const managed = this.getRaceById(raceId) || this.findPrivateRace(raceId);
     if (managed && managed.participants) {
+      const existingLowerIds = new Set(Array.from(mergedMap.keys()).map((k) => k.toLowerCase()));
       for (const p of managed.participants.values()) {
         if (!p.userId || p.hasLeft || p.status === "abandoned") continue;
         const isBot = RaceManager.isBotParticipant(p.userId, p);
         if (!isBot && managed.type === "PRIVATE_INVITE" && (p.connectionState === "PENDING_PIN" || p.pinValidated === false)) {
           continue;
         }
-        if (!mergedMap.has(p.userId)) {
+        if (!mergedMap.has(p.userId) && !existingLowerIds.has(p.userId.toLowerCase())) {
           const fallbackAct: Record<string, any> = {
             id: `${raceId}_${p.userId}`,
             activityId: raceId,
@@ -927,6 +947,7 @@ export class RaceManager {
           };
           fallbackAct.get = (k: string) => fallbackAct[k];
           mergedMap.set(p.userId, fallbackAct);
+          existingLowerIds.add(p.userId.toLowerCase());
         }
       }
     }
@@ -3445,26 +3466,63 @@ export class RaceManager {
       }
     }
 
-    if ((race.isBotDuel || race.isSolo) && isHost) {
+    // Rechercher une entrée existante pour ce joueur dans race.participants (insensible à la casse, par fallbackUserId, deviceToken, deviceId ou siège hôte)
+    let matchedExistingKey = race.participants.has(cleanUserId) ? cleanUserId : "";
+    if (!matchedExistingKey) {
+      const cleanLower = cleanUserId.toLowerCase();
+      const fallbackLower = cleanFallbackId ? cleanFallbackId.toLowerCase() : "";
+      const tokenOpt = options?.deviceToken ? String(options.deviceToken).trim() : "";
+      const devIdOpt = options?.deviceId ? String(options.deviceId).trim() : "";
+      const hostLower = race.hostUserId ? race.hostUserId.toLowerCase() : "";
+      const origHostLower = race.originalHostUserId ? race.originalHostUserId.toLowerCase() : "";
+      for (const [k, p] of race.participants.entries()) {
+        if (RaceManager.isBotParticipant(k, p)) continue;
+        const kLower = k.toLowerCase();
+        const pUidLower = (p.userId || "").toLowerCase();
+        if (
+          kLower === cleanLower ||
+          pUidLower === cleanLower ||
+          (fallbackLower && (kLower === fallbackLower || pUidLower === fallbackLower)) ||
+          (tokenOpt && p.deviceToken && p.deviceToken === tokenOpt) ||
+          (devIdOpt && p.deviceId && p.deviceId === devIdOpt) ||
+          (isHost && ((hostLower && (kLower === hostLower || pUidLower === hostLower)) || (origHostLower && (kLower === origHostLower || pUidLower === origHostLower))))
+        ) {
+          matchedExistingKey = k;
+          break;
+        }
+      }
+    }
+
+    if (matchedExistingKey && matchedExistingKey !== cleanUserId && race.participants.has(matchedExistingKey)) {
+      const oldEntry = race.participants.get(matchedExistingKey)!;
+      race.participants.delete(matchedExistingKey);
+      race.participants.set(cleanUserId, {
+        ...oldEntry,
+        userId: cleanUserId,
+        userName: cleanName || oldEntry.userName || (isHost ? race.hostUserName : undefined) || cleanUserId,
+        joinedAt: oldEntry.joinedAt || new Date(),
+        country: country || oldEntry.country,
+        lane: oldEntry.lane || 1
+      });
+      userStore.deleteActivityById(`${race.id}_${matchedExistingKey}`);
+      try {
+        (Activities as any).destroy({ where: { id: `${race.id}_${matchedExistingKey}` } }).catch(() => {});
+      } catch {}
+    }
+
+    if (isHost) {
       const oldHostId = race.hostUserId;
       if (!race.originalHostUserId && oldHostId) {
         race.originalHostUserId = oldHostId;
       }
-      if (oldHostId && oldHostId !== cleanUserId && race.participants.has(oldHostId)) {
-        const oldEntry = race.participants.get(oldHostId);
-        race.participants.delete(oldHostId);
-        race.participants.set(cleanUserId, {
-          userId: cleanUserId,
-          userName: cleanName || oldEntry?.userName || race.hostUserName || cleanUserId,
-          joinedAt: oldEntry?.joinedAt || new Date(),
-          country: country || oldEntry?.country,
-          lane: 1
-        });
+      if ((race.isBotDuel || race.isSolo) || (oldHostId && oldHostId.toLowerCase() === cleanUserId.toLowerCase())) {
+        race.hostUserId = cleanUserId;
       }
-      race.hostUserId = cleanUserId;
-      race.botDuelSeatClaimed = true;
-      alreadyApproved = race.participants.has(cleanUserId);
+      if (race.isBotDuel || race.isSolo) {
+        race.botDuelSeatClaimed = true;
+      }
     }
+    alreadyApproved = race.participants.has(cleanUserId);
 
     // Exception Administrateur : le créateur avec rôle Admin peut agir en pur régulateur/spectateur sans occuper de ligne d'eau (hors Duel 1v1 Bot et Solo)
     if (!race.isBotDuel && !race.isSolo && race.adminAsSpectator && (isHost || options?.isAdmin)) {
@@ -3546,8 +3604,8 @@ export class RaceManager {
       }
     }
 
-    // If host requires approval, player is not host, and not yet approved -> put in pending queue
-    if (race.requireApproval && !isHost && !alreadyApproved && !options?.bypassApproval) {
+    // If host requires approval, player is not host, and not yet approved (and did not enter the secret room PIN) -> put in pending queue
+    if (race.requireApproval && !isHost && !alreadyApproved && !options?.bypassApproval && !options?.viaPin) {
       const pendingInfo: PrivateParticipantInfo = {
         userId: cleanUserId,
         userName: cleanName,
@@ -3567,6 +3625,11 @@ export class RaceManager {
 
     // Moving to approved: remove from pending
     race.pendingParticipants.delete(cleanUserId);
+    for (const pendKey of Array.from(race.pendingParticipants.keys())) {
+      if (pendKey.toLowerCase() === cleanUserId.toLowerCase()) {
+        race.pendingParticipants.delete(pendKey);
+      }
+    }
 
     const isReady = options?.ready !== undefined
       ? Boolean(options.ready)
@@ -3620,19 +3683,21 @@ export class RaceManager {
       }
     }
 
+    const existingBeforeSet = race.participants.get(cleanUserId);
     race.participants.set(cleanUserId, {
+      ...(existingBeforeSet || {}),
       userId: cleanUserId,
-      userName: cleanName,
-      joinedAt: nowDate,
-      pinClaimedAt: (options?.viaPin && options?.isDeviceAuthenticated) ? nowDate : undefined,
-      country,
+      userName: cleanName || existingBeforeSet?.userName || cleanUserId,
+      joinedAt: existingBeforeSet?.joinedAt || nowDate,
+      pinClaimedAt: options?.viaPin ? nowDate : existingBeforeSet?.pinClaimedAt,
+      country: country || existingBeforeSet?.country,
       lane: assignedLane,
       ready: isReady,
       pinValidated: isPinValidated,
       connectionState,
-      socketId: options?.socketId,
-      deviceToken: options?.deviceToken,
-      deviceId: options?.deviceId
+      socketId: options?.socketId || existingBeforeSet?.socketId,
+      deviceToken: options?.deviceToken || existingBeforeSet?.deviceToken,
+      deviceId: options?.deviceId || existingBeforeSet?.deviceId
     });
     race.totalParticipants = Math.max(race.totalParticipants || 0, race.participants.size);
     if (race.pinCode) {

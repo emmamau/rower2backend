@@ -1872,17 +1872,23 @@ export class AppComponent implements OnInit, OnDestroy {
             this.totalActiveRacers = activeList.length;
             const isPrivateRoom = Boolean(this.activePrivateRoom || (raceData.race as any)?.type === 'PRIVATE_INVITE');
             const roomParts = this.activePrivateRoom?.race?.participants || (raceData.race as any)?.participants || [];
+            const findRoomParticipant = (uid?: string) => {
+              if (!uid || !Array.isArray(roomParts)) return undefined;
+              const lower = String(uid).trim().toLowerCase();
+              return roomParts.find((p: any) => p && String(p.userId || '').trim().toLowerCase() === lower);
+            };
             // Maintien continu des participants du salon sur la ligne de départ (anti-clignotement)
             if (roomParts && roomParts.length > 0 && (!this.isRaceActive || isRaceWaitingOrCountdown)) {
               for (const p of roomParts) {
                 if (!p.userId) continue;
                 const isBot = Boolean(p.isBot) || String(p.userId).startsWith('bot_');
-                const isUserValidated = isBot || Boolean((p.pinValidated === true || p.connectionState === 'READY') && p.connectionState !== 'PENDING_PIN');
+                const isUserValidated = isBot || Boolean((p.pinValidated !== false || p.connectionState === 'READY') && p.connectionState !== 'PENDING_PIN');
                 // Dans tout salon privé ou duel, un kayak humain n'apparaît sur une ligne d'eau QUE lorsque le joueur a validé son code PIN sur sa montre
                 if (isPrivateRoom && !isUserValidated && (p.netDistance || 0) <= 0) {
                   continue;
                 }
-                if (!activeList.some(r => r.userId === p.userId)) {
+                const pLower = String(p.userId).trim().toLowerCase();
+                if (!activeList.some(r => String(r.userId || '').trim().toLowerCase() === pLower)) {
                   activeList.push({
                     userId: p.userId,
                     userName: p.name || p.userName || p.userId,
@@ -1903,17 +1909,23 @@ export class AppComponent implements OnInit, OnDestroy {
               activeList = activeList.filter(r => {
                 const isBot = this.isBotRacer(r) || String(r.userId || '').startsWith('bot_');
                 if (isBot) return true;
-                const partInfo = roomParts.find((p: any) => p.userId === r.userId);
-                const hasValidatedPin = Boolean(partInfo && partInfo.pinValidated !== false && partInfo.connectionState !== 'PENDING_PIN');
+                const partInfo = findRoomParticipant(r.userId);
+                const rLower = String(r.userId || '').trim().toLowerCase();
+                const existingMetric = this.liveMetricsList.find(m => String(m.userId || '').trim().toLowerCase() === rLower);
+                const hasValidatedPin = Boolean(
+                  (partInfo && partInfo.pinValidated !== false && partInfo.connectionState !== 'PENDING_PIN') ||
+                  (!partInfo && existingMetric && existingMetric.pinValidated === true && existingMetric.connectionState !== 'PENDING_PIN')
+                );
                 return hasValidatedPin || (r.netDistance || 0) > 0 || (r.lastPower || 0) > 0;
               });
             }
             // S'assurer que le kayak du joueur local reste positionné sur sa ligne d'eau attribuée (uniquement si engagé dans un salon privé)
-            if (this.activeUserId && !activeList.some(r => r.userId === this.activeUserId) && (!this.isRaceActive || isRaceWaitingOrCountdown)) {
-              const myPart = isPrivateRoom ? roomParts.find((p: any) => p.userId === this.activeUserId) : null;
+            const myActiveLower = String(this.activeUserId || '').trim().toLowerCase();
+            if (this.activeUserId && !activeList.some(r => String(r.userId || '').trim().toLowerCase() === myActiveLower) && (!this.isRaceActive || isRaceWaitingOrCountdown)) {
+              const myPart = isPrivateRoom ? findRoomParticipant(this.activeUserId) : null;
               const canKeepLocalKayak = !isPrivateRoom || Boolean(myPart && myPart.pinValidated !== false && myPart.connectionState !== 'PENDING_PIN');
               if (canKeepLocalKayak) {
-                const myMetric = this.liveMetricsList.find(m => m.userId === this.activeUserId);
+                const myMetric = this.liveMetricsList.find(m => String(m.userId || '').trim().toLowerCase() === myActiveLower);
                 if (myMetric && (!isPrivateRoom || (myMetric.lane && myMetric.lane > 0))) {
                   activeList.push({
                     userId: myMetric.userId,
@@ -1931,12 +1943,13 @@ export class AppComponent implements OnInit, OnDestroy {
               }
             }
             this.liveMetricsList = activeList.map((r, idx) => {
-              const isMe = r.userId === this.activeUserId;
-              const assignedLane = Number((r as any).lane) || (isMe && this.myAssignedLane ? this.myAssignedLane : (idx + 1));
-              if (isMe && (r as any).lane) {
-                this.myAssignedLane = Number((r as any).lane);
+              const rLower = String(r.userId || '').trim().toLowerCase();
+              const isMe = Boolean(myActiveLower && rLower === myActiveLower);
+              const partInfo = findRoomParticipant(r.userId);
+              const assignedLane = Number((r as any).lane) || Number(partInfo?.lane) || (isMe && this.myAssignedLane ? this.myAssignedLane : (idx + 1));
+              if (isMe && assignedLane) {
+                this.myAssignedLane = assignedLane;
               }
-              const partInfo = roomParts.find((p: any) => p.userId === r.userId);
               const isRowerAwake = (r.lastPower || 0) > 0 || (r.lastStrokeRate || 0) > 0 || (r.netDistance || 0) > 0;
               const readyVal = partInfo && partInfo.ready !== undefined ? partInfo.ready : (isRowerAwake || Boolean(r.userId?.startsWith('bot_')));
               const wattsVal = r.lastPower || r.avgPower || 0;
@@ -1944,13 +1957,13 @@ export class AppComponent implements OnInit, OnDestroy {
               const c2Split = wattsVal > 0
                 ? Math.max(60, Math.min(360, Math.round(500 / Math.cbrt(wattsVal / 2.80))))
                 : (rawSplit > 0 ? rawSplit : 120);
-              const existingMetric = this.liveMetricsList.find(m => m.userId === r.userId);
+              const existingMetric = this.liveMetricsList.find(m => String(m.userId || '').trim().toLowerCase() === rLower);
               const rawKayak = r.kayak || existingMetric?.kayak || partInfo?.kayak || (isMe ? this.committedKayakCustomization : undefined);
               const kayak = rawKayak ? sanitizeKayakCustomization(rawKayak) : undefined;
               return {
                 lane: assignedLane,
                 userId: r.userId,
-                name: r.userName || r.userId,
+                name: r.userName || partInfo?.userName || partInfo?.name || r.userId,
                 dist: r.netDistance || 0,
                 split: c2Split,
                 watts: wattsVal,
@@ -1958,6 +1971,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 heartRate: r.lastHeartRate,
                 status: r.status || 'in_progress',
                 ready: readyVal,
+                pinValidated: partInfo ? partInfo.pinValidated !== false : true,
                 connectionState: readyVal ? 'READY' : 'CONNECTED',
                 isBot: this.isBotRacer(r) || Boolean(partInfo?.isBot),
                 isPaired: this.isPairedRacer(r) || Boolean(partInfo?.isPaired),
@@ -6154,7 +6168,8 @@ export class AppComponent implements OnInit, OnDestroy {
             const isPrivate = Boolean(this.activePrivateRoom || (this.nextRaceInfo?.race as any)?.type === 'PRIVATE_INVITE');
             const isEngaged = isBot || !isPrivate || Boolean(p.pinValidated !== false && p.connectionState !== 'PENDING_PIN');
             if (!isEngaged) continue;
-            if (!this.liveMetricsList.some(m => m.userId === p.userId)) {
+            const pLower = String(p.userId).trim().toLowerCase();
+            if (!this.liveMetricsList.some(m => String(m.userId || '').trim().toLowerCase() === pLower)) {
               this.liveMetricsList.push({
                 lane: p.lane || (this.liveMetricsList.length + 1),
                 userId: p.userId,
@@ -6164,6 +6179,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 watts: 0,
                 spm: 0,
                 ready: p.ready !== false,
+                pinValidated: p.pinValidated !== false,
                 connectionState: p.connectionState || 'CONNECTED',
                 isBot,
                 isPaired: Boolean(p.isPaired || p.deviceToken),
@@ -6590,14 +6606,21 @@ export class AppComponent implements OnInit, OnDestroy {
       const updateRawUserId = update?.['rawUserId'] ? String(update['rawUserId']).trim() : '';
       const updateUserName = String(update?.['guestName'] || update?.userName || '').trim();
       const incomingPin = String(update?.['ticketPin'] || update?.['pinCode'] || update?.['code'] || '').toUpperCase();
-      const currentPin = String(this.activeFullscreenPinCode || this.pairingCode || this.activePrivateRoom?.pinCode || this.activePrivateRoom?.race?.pinCode || this.activePrivateRoom?.code || this.activePrivateRoom?.race?.code || '').toUpperCase();
-      const isPinMatch = Boolean(incomingPin && currentPin && (incomingPin === currentPin || currentPin.includes(incomingPin) || incomingPin.includes(currentPin)));
+      // Ne comparer qu'avec un code d'appairage personnel généré sur CE terminal (pairingCode), JAMAIS avec le pinCode partagé du salon
+      const personalPin = String(this.pairingCode || '').trim().toUpperCase();
+      const isPersonalPinMatch = Boolean(incomingPin && personalPin && incomingPin === personalPin);
+      const isMySocketEvent = Boolean(mySocketId && update?.['socketId'] && update['socketId'] === mySocketId);
       const isDeviceMatch = Boolean(update?.['deviceToken'] && this.deviceToken && update['deviceToken'] === this.deviceToken);
+      const isSoloOrBotCreatorClaim = Boolean(
+        (update?.['isBotDuel'] || update?.['isSolo']) &&
+        updateHostId &&
+        myIds.has(updateHostId.toLowerCase())
+      );
       const isUserMatch = Boolean(
         (updateUserId && myIds.has(updateUserId.toLowerCase())) ||
         (updateRawUserId && myIds.has(updateRawUserId.toLowerCase())) ||
-        (updateHostId && myIds.has(updateHostId.toLowerCase())) ||
-        (updateUserName && myIds.has(updateUserName.toLowerCase()))
+        (updateUserName && myIds.has(updateUserName.toLowerCase())) ||
+        isSoloOrBotCreatorClaim
       );
 
       // Si le joueur a quitté la course depuis un autre terminal ou depuis sa montre : synchroniser le retour à la course publique par défaut sur ce terminal (sauf s'il a basculé sur une nouvelle course par PIN)
@@ -6620,12 +6643,8 @@ export class AppComponent implements OnInit, OnDestroy {
       }
 
       const isMyGuestTicketClaim = Boolean(
-        (update?.['ticketClaimed'] || isPinMatch || isDeviceMatch) &&
-        ((mySocketId && update?.['socketId'] === mySocketId) ||
-          isUserMatch ||
-          (this.activePrivateRoom && (this.activePrivateRoom.race?.id === update.raceId || this.activePrivateRoom.code === update.raceId)) ||
-          isPinMatch ||
-          isDeviceMatch)
+        (update?.['ticketClaimed'] || isPersonalPinMatch || isDeviceMatch || isMySocketEvent) &&
+        (isMySocketEvent || isUserMatch || isPersonalPinMatch || isDeviceMatch)
       );
       const isPinValidatedJoin = Boolean(
         update?.['pinValidated'] === true ||
@@ -6637,9 +6656,87 @@ export class AppComponent implements OnInit, OnDestroy {
         update &&
         update.type === 'PARTICIPANT_JOINED' &&
         (isMyGuestTicketClaim ||
-          (isPinValidatedJoin && (isUserMatch || isDeviceMatch)) ||
-          (this.activePrivateRoom && (this.activePrivateRoom.race?.id === update.raceId || this.activePrivateRoom.code === update.raceId) && (isUserMatch || isPinMatch || isDeviceMatch)))
+          (isPinValidatedJoin && (isUserMatch || isDeviceMatch || isMySocketEvent)) ||
+          (this.activePrivateRoom && (this.activePrivateRoom.race?.id === update.raceId || this.activePrivateRoom.code === update.raceId) && (isUserMatch || isPersonalPinMatch || isDeviceMatch || isMySocketEvent)))
       );
+
+      // Si un AUTRE joueur vient de rejoindre le salon privé actuellement ouvert sur ce terminal :
+      // ajouter immédiatement son kayak sur sa ligne d'eau sans écraser l'identité locale (activeUserId / myAssignedLane)
+      const isOtherParticipantJoinedActiveRoom = Boolean(
+        update &&
+        update.type === 'PARTICIPANT_JOINED' &&
+        !isMyRoomJoin &&
+        !isMyGuestTicketClaim &&
+        updateUserId &&
+        assignedLaneVal > 0 &&
+        this.activePrivateRoom &&
+        (this.activePrivateRoom.race?.id === update.raceId || this.activePrivateRoom.code === update.raceId)
+      );
+      if (isOtherParticipantJoinedActiveRoom) {
+        const otherDisplayName = updateUserName || updateUserId || `Kayakiste L${assignedLaneVal}`;
+        const otherUidLower = updateUserId.toLowerCase();
+        const isOtherReady = update?.['ready'] === true || update?.['connectionState'] === 'READY';
+        this.lastSocketUpdateAtMs = Date.now();
+        const syncOtherInRoom = (roomObj: any) => {
+          if (!roomObj?.race) return;
+          if (!Array.isArray(roomObj.race.participants)) {
+            roomObj.race.participants = [];
+          }
+          const parts: any[] = roomObj.race.participants;
+          const idx = parts.findIndex((p: any) =>
+            p && (String(p.userId || '').trim().toLowerCase() === otherUidLower || (!this.isBotRacer(p) && Number(p.lane) === assignedLaneVal))
+          );
+          const updatedPart = {
+            ...(idx >= 0 ? parts[idx] : {}),
+            userId: updateUserId,
+            userName: otherDisplayName,
+            name: otherDisplayName,
+            lane: assignedLaneVal,
+            ready: isOtherReady,
+            pinValidated: true,
+            connectionState: isOtherReady ? 'READY' : 'CONNECTED',
+            isBot: false,
+            isPaired: true
+          };
+          if (idx >= 0) {
+            parts[idx] = updatedPart;
+          } else {
+            parts.push(updatedPart);
+          }
+        };
+        syncOtherInRoom(this.activePrivateRoom);
+        if (this.nextRaceInfo) {
+          syncOtherInRoom(this.nextRaceInfo);
+        }
+        const existingMetricIdx = this.liveMetricsList.findIndex(m =>
+          String(m.userId || '').trim().toLowerCase() === otherUidLower || (!m.isBot && m.lane === assignedLaneVal)
+        );
+        const otherMetric: LiveRacerMetric = {
+          lane: assignedLaneVal,
+          userId: updateUserId,
+          name: otherDisplayName,
+          dist: 0,
+          split: 120,
+          watts: 0,
+          spm: 0,
+          status: (this.isRaceActive || this.activePrivateRoom?.race?.status === 'RUNNING') ? 'in_progress' : 'waiting',
+          ready: isOtherReady,
+          pinValidated: true,
+          connectionState: isOtherReady ? 'READY' : 'CONNECTED',
+          isBot: false,
+          isPaired: true
+        };
+        if (existingMetricIdx >= 0) {
+          this.liveMetricsList[existingMetricIdx] = {
+            ...this.liveMetricsList[existingMetricIdx],
+            ...otherMetric
+          };
+          this.liveMetricsList = [...this.liveMetricsList];
+        } else {
+          this.liveMetricsList = [...this.liveMetricsList, otherMetric];
+        }
+        this.cdr.markForCheck();
+      }
 
       if (isMyGuestTicketClaim) {
         this.isPrivateRoomPreview = false;
@@ -6789,8 +6886,10 @@ export class AppComponent implements OnInit, OnDestroy {
         const mySocketId = this.socketService.getSocketId();
         const claimedRoomId = data.raceId || (data as any).roomId;
         const incomingPin = String((data as any).code || (data as any).pinCode || (data as any).ticketPin || '').toUpperCase();
-        const currentPin = String(this.activeFullscreenPinCode || this.pairingCode || this.activePrivateRoom?.pinCode || this.activePrivateRoom?.race?.pinCode || this.activePrivateRoom?.code || this.activePrivateRoom?.race?.code || '').toUpperCase();
-        const isPinMatch = Boolean(incomingPin && currentPin && (incomingPin === currentPin || currentPin.includes(incomingPin) || incomingPin.includes(currentPin)));
+        // Ne comparer qu'avec un code d'appairage personnel généré sur CE terminal (pairingCode), JAMAIS avec le pinCode partagé du salon
+        const personalPin = String(this.pairingCode || '').trim().toUpperCase();
+        const isPersonalPinMatch = Boolean(incomingPin && personalPin && incomingPin === personalPin);
+        const isMySocketEvent = Boolean(mySocketId && data.socketId && data.socketId === mySocketId);
         const isDeviceMatch = Boolean(data.deviceToken && this.deviceToken && data.deviceToken === this.deviceToken);
         const isUserMatch = Boolean(
           (data.userId && myIds.has(String(data.userId).trim().toLowerCase())) ||
@@ -6798,13 +6897,9 @@ export class AppComponent implements OnInit, OnDestroy {
         );
         const isMyTicket = Boolean(
           (data.ticketClaimed || (data as any).ticketPin || data.roomCode) &&
-          ((mySocketId && data.socketId === mySocketId) ||
-           (this.activePrivateRoom && (this.activePrivateRoom.race?.id === claimedRoomId || this.activePrivateRoom.code === data.roomCode)) ||
-           isUserMatch ||
-           isPinMatch ||
-           isDeviceMatch)
+          (isMySocketEvent || isUserMatch || isPersonalPinMatch || isDeviceMatch)
         );
-        if (!this.isPaired || isUserMatch || isMyTicket || isPinMatch || isDeviceMatch) {
+        if (isMySocketEvent || isUserMatch || isMyTicket || isPersonalPinMatch || isDeviceMatch) {
           this.onWatchPairedSuccess(data.deviceToken, data.userId);
           const claimedTarget = claimedRoomId || data.roomCode;
           if (claimedTarget) {

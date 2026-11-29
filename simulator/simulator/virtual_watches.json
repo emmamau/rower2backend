@@ -8,7 +8,7 @@
     "1": {
       "user_id": "simu_01",
       "user_name": "Léa Martin",
-      "device_token": "f003c1af-0522-4fe8-b86a-6755373de9d2",
+      "device_token": "3dd910b7-47fb-4466-b8cc-2158f36704d6",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 98.0,
@@ -22,7 +22,7 @@
     "2": {
       "user_id": "simu_02",
       "user_name": "Lucas Bernard",
-      "device_token": "9135c330-4292-4629-a557-4e1d73d77d44",
+      "device_token": "807583df-6b36-4f4a-8b30-e6e7a77ebb63",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 109.0,
@@ -36,7 +36,7 @@
     "3": {
       "user_id": "simu_03",
       "user_name": "Emma Dubois",
-      "device_token": "b4ba72f2-3347-4585-9b09-92fb83b99a5b",
+      "device_token": "fc6cfe85-8ae0-4fad-bbea-05e3e3415333",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 90.0,
@@ -50,7 +50,7 @@
     "4": {
       "user_id": "simu_04",
       "user_name": "Hugo Thomas",
-      "device_token": "0bf167db-a2f2-4673-8fbd-4d3d9d111004",
+      "device_token": "83b27e7b-ac6d-4f1a-89b0-fdff224f9780",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 130.9,
@@ -64,7 +64,7 @@
     "5": {
       "user_id": "simu_05",
       "user_name": "Chloé Robert",
-      "device_token": "17229457-0d4f-4a7e-88a2-87d79bf08386",
+      "device_token": "24c47088-7996-45cb-b1b8-1d4fd6dc51dd",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 142.1,
@@ -78,7 +78,7 @@
     "6": {
       "user_id": "simu_06",
       "user_name": "Louis Richard",
-      "device_token": "47277bb9-c91e-4044-99ac-d48111c815ac",
+      "device_token": "fad8bb11-5d38-4493-8483-beea89888760",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 105.6,
@@ -92,7 +92,7 @@
     "7": {
       "user_id": "simu_07",
       "user_name": "Manon Petit",
-      "device_token": "7ce6f32c-279c-4261-b3e4-fbab698d4298",
+      "device_token": "8490df0c-09ba-466e-87c0-35766599fc21",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 107.1,
@@ -106,7 +106,7 @@
     "8": {
       "user_id": "simu_08",
       "user_name": "Gabriel Durand",
-      "device_token": "3ecfde42-32c9-446f-93b4-bf431ea9bf4f",
+      "device_token": "8c6474bc-b5bc-4012-b098-2cd094204e1b",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 108.6,
@@ -120,7 +120,7 @@
     "9": {
       "user_id": "simu_09",
       "user_name": "Camille Leroy",
-      "device_token": "bd622ef4-f45c-4a1b-b3ef-32db107b2857",
+      "device_token": "b93fc4a7-5cea-42d1-9e7b-19b19bb613ab",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 110.1,
@@ -134,7 +134,7 @@
     "10": {
       "user_id": "simu_10",
       "user_name": "Arthur Moreau",
-      "device_token": "b011e007-b144-45b2-b0a7-d2d3a2ef74c7",
+      "device_token": "d6a9b72e-5038-4c0c-a2a2-d33d7b66fb2a",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 111.7,
@@ -148,7 +148,7 @@
     "11": {
       "user_id": "simu_11",
       "user_name": "Inès Simon",
-      "device_token": "71e8946d-e730-48fe-ad11-932f8027840d",
+      "device_token": "23ae3336-3d9b-46c6-9eeb-757b242578b0",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 113.2,
@@ -162,7 +162,7 @@
     "12": {
       "user_id": "simu_12",
       "user_name": "Jules Laurent",
-      "device_token": "21b451f1-8fe2-4f59-b2eb-1637f0123438",
+      "device_token": "ec47cb7c-6ca5-481a-950b-2a7d17bc862b",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 114.7,
@@ -176,7 +176,7 @@
     "13": {
       "user_id": "simu_13",
       "user_name": "Sarah Lefebvre",
-      "device_token": "d4c035cf-7ee4-4dd7-9713-6766fe7e6b84",
+      "device_token": "a53f3975-87d7-4655-ab72-7075889d5e7e",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 116.2,
@@ -190,7 +190,7 @@
     "14": {
       "user_id": "simu_14",
       "user_name": "Raphaël Michel",
-      "device_token": "fa26ffa9-493f-4c4d-8978-9e1f3005199c",
+      "device_token": "25e7c3c3-676a-4989-8b3f-70296f01e248",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 117.6,
@@ -204,7 +204,7 @@
     "15": {
       "user_id": "simu_15",
       "user_name": "Jade Garcia",
-      "device_token": "a8cd5c1d-4fa1-4998-b302-bcae9bf1dcec",
+      "device_token": "9aa82055-ff2b-48a5-8ead-959fa9f11dae",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 119.1,
@@ -218,7 +218,7 @@
     "16": {
       "user_id": "simu_16",
       "user_name": "Nathan David",
-      "device_token": "07b45382-0a57-43ab-b718-55fbe073728a",
+      "device_token": "9a247026-5928-41f0-b6c5-6ccad8cae4bb",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 120.7,
@@ -232,7 +232,7 @@
     "17": {
       "user_id": "simu_17",
       "user_name": "Louise Bertrand",
-      "device_token": "a4993712-9afc-4eb7-ba7d-97ddeb91b2e3",
+      "device_token": "3164b13c-ab92-4353-91c0-5622eb342b3f",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 122.4,
@@ -246,7 +246,7 @@
     "18": {
       "user_id": "simu_18",
       "user_name": "Adam Roux",
-      "device_token": "fdc236af-10c6-4367-b69a-aa385258bfc0",
+      "device_token": "61c8996f-6689-4cfd-9385-ce53832c2d19",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 123.9,
@@ -260,7 +260,7 @@
     "19": {
       "user_id": "simu_19",
       "user_name": "Alice Vincent",
-      "device_token": "45c283a0-05ce-4106-8f32-8feb826b853c",
+      "device_token": "7eef70e6-a6bf-412d-a10b-d24c3d266733",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 125.3,
@@ -274,7 +274,7 @@
     "20": {
       "user_id": "simu_20",
       "user_name": "Maxime Fournier",
-      "device_token": "855102d0-4758-4e3a-8b90-88fdbd097db6",
+      "device_token": "53fab59d-6bd3-47ed-a16e-6c10ef5c16b3",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 126.7,
@@ -288,7 +288,7 @@
     "21": {
       "user_id": "simu_21",
       "user_name": "Juliette Morel",
-      "device_token": "95802f91-6475-4862-9b16-a4e3515fdde5",
+      "device_token": "7d58e2c0-3d93-4121-87e5-fa12296bb9a0",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 128.2,
@@ -302,7 +302,7 @@
     "22": {
       "user_id": "simu_22",
       "user_name": "Théo Girard",
-      "device_token": "2d2bc8eb-3260-4fbf-aa1c-5a705d9923af",
+      "device_token": "d6afae46-d923-4d2d-ad7d-62bd684c5d29",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 129.8,
@@ -316,7 +316,7 @@
     "23": {
       "user_id": "simu_23",
       "user_name": "Clara André",
-      "device_token": "73e9cf84-da33-4cbd-83a1-02a63222fb90",
+      "device_token": "4f321336-db09-4e4f-a0c6-cf1072f2b137",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 131.5,
@@ -330,7 +330,7 @@
     "24": {
       "user_id": "simu_24",
       "user_name": "Antoine Lefèvre",
-      "device_token": "4e6df239-2420-4ba4-a81f-4af2a69563bf",
+      "device_token": "7f0f887c-b4e5-450e-a39d-5899f4731579",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 132.9,
@@ -344,7 +344,7 @@
     "25": {
       "user_id": "simu_25",
       "user_name": "Océane Mercier",
-      "device_token": "6b403d51-bf6a-49d5-bf57-8372a7a59295",
+      "device_token": "3f2dd050-0392-4e0c-a5e3-4e1cc8d97e39",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 134.5,
@@ -358,7 +358,7 @@
     "26": {
       "user_id": "simu_26",
       "user_name": "Paul Dupont",
-      "device_token": "47627b73-d2cd-4622-b070-f223f4398000",
+      "device_token": "48926b4f-b19c-4b15-94c0-5285a7941330",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 136.0,
@@ -372,7 +372,7 @@
     "27": {
       "user_id": "simu_27",
       "user_name": "Margaux Lambert",
-      "device_token": "9105ff02-aa13-4197-93fd-be8430cc833d",
+      "device_token": "d671fd46-0eb8-48e3-8a83-bc105edaf2a0",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 137.4,
@@ -386,7 +386,7 @@
     "28": {
       "user_id": "simu_28",
       "user_name": "Tom Bonnet",
-      "device_token": "9192ef36-1553-4381-ad00-0d2134b265d7",
+      "device_token": "57463ad1-7e8a-41b6-b81a-790338dac09a",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 139.1,
@@ -400,7 +400,7 @@
     "29": {
       "user_id": "simu_29",
       "user_name": "Pauline François",
-      "device_token": "2f118c26-6e70-4bc1-912f-1f32e0bf90d0",
+      "device_token": "0421da67-622b-4c35-83e2-0995831960ef",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 140.6,
@@ -414,7 +414,7 @@
     "30": {
       "user_id": "simu_30",
       "user_name": "Baptiste Martinez",
-      "device_token": "dd2f74bc-9f20-47fe-894f-44e1415652c4",
+      "device_token": "86f21a83-99cf-4d2f-bca9-2a86412f3344",
       "is_paired": true,
       "is_enabled": true,
       "target_split": 142.1,

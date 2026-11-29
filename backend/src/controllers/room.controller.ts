@@ -317,6 +317,7 @@ export class RoomController {
           userLeague,
           isDeviceAuthenticated,
           viaPin,
+          bypassApproval: Boolean(viaPin || isDeviceAuthenticated),
           sameAccountAsHost,
           fallbackUserId: bodyUserId || undefined,
           ready: explicitReady,
@@ -330,6 +331,24 @@ export class RoomController {
           success: false,
           error: joinResult.error,
           message: joinResult.error
+        });
+        return;
+      }
+
+      if (joinResult.pending) {
+        res.status(200).json({
+          success: true,
+          pending: true,
+          status: "pending_approval",
+          approvalStatus: "pending",
+          id: race.id,
+          raceId: race.id,
+          code: race.code,
+          pinCode: race.pinCode,
+          lane: joinResult.lane,
+          targetDistance: race.targetDistance,
+          requireApproval: true,
+          message: "En attente de validation par l'hôte"
         });
         return;
       }

@@ -2017,18 +2017,6 @@ export class TelemetryController {
       );
 
       if (userId) {
-        if (isHost && race.participants) {
-          const hostEntry = race.participants.get(race.hostUserId || userId) || race.participants.get(userId);
-          if (hostEntry) {
-            hostEntry.pinValidated = true;
-            if (hostEntry.connectionState === "PENDING_PIN") {
-              hostEntry.connectionState = hostEntry.ready ? "READY" : "CONNECTED";
-            }
-          }
-        }
-      }
-
-      if (userId && !isHost) {
         if (race.status === "COMPLETED" || race.status === "ABANDONED" || race.status === "STOPPED" || race.status === "CANCELLED") {
           res.status(410).json({
             error: "Ce salon est déjà terminé.",
@@ -2038,136 +2026,92 @@ export class TelemetryController {
           });
           return;
         }
-        if (race.status === "RUNNING" && (!race.participants || !race.participants.has(userId))) {
-          res.status(410).json({
-            error: "Cette course a déjà été lancée.",
+
+        const joined = raceManager.joinPrivateRace(race.id, userId, userName || undefined, undefined, {
+          viaPin: true,
+          bypassApproval: true
+        });
+        if ("error" in joined) {
+          res.status(joined.statusCode).json({
+            error: joined.error,
             status: "rejected",
             approvalStatus: "rejected",
             raceId: race.id
           });
           return;
         }
+        matched.lane = joined.lane;
 
-        if (race.isBotDuel || race.isSolo) {
-          const currentHost = String(race.hostUserId || "");
-          const isWebSessionHost =
-            !currentHost ||
-            currentHost === "anonymous" ||
-            currentHost.startsWith("guest_") ||
-            currentHost.startsWith("usr_");
-          if (isWebSessionHost && !race.botDuelSeatClaimed) {
-            const oldHostId = race.hostUserId;
-            if (!race.originalHostUserId && oldHostId) {
-              race.originalHostUserId = oldHostId;
-            }
-            race.hostUserId = userId;
-            race.hostUserName = userName || race.hostUserName;
-            race.botDuelSeatClaimed = true;
-            if (race.participants && oldHostId) {
-              const oldInfo = race.participants.get(oldHostId);
-              race.participants.delete(oldHostId);
-              race.participants.set(userId, {
-                userId,
-                userName: userName || race.hostUserName || userId,
-                joinedAt: oldInfo?.joinedAt || new Date(),
-                lane: 1,
-                ready: false,
-                pinValidated: true,
-                connectionState: "CONNECTED"
-              });
-            }
-          } else {
-            res.status(403).json({
-              error: race.isSolo ? "Cette course solo est réservée à son créateur" : "Ce duel contre un bot est réservé à son créateur",
-              status: "rejected",
-              approvalStatus: "rejected",
-              raceId: race.id
-            });
-            return;
-          }
-        }
-
-        const engagedHumans = raceManager.getEngagedHumanCount(race);
-        const maxHumans = raceManager.getEffectiveMaxHumanParticipants(race);
-        const isDuel1v1 = Boolean(race.isDuel1v1);
-        if (isDuel1v1 && race.participants && !race.participants.has(userId) && engagedHumans >= 2) {
-          res.status(409).json({
-            error: "Salon complet - quota atteint",
-            status: "rejected",
-            approvalStatus: "rejected",
-            raceId: race.id
-          });
-          return;
-        }
-
-        if (race.participants && !race.participants.has(userId) && engagedHumans >= maxHumans) {
-          res.status(409).json({
-            error: "Salon complet - quota atteint",
-            status: "rejected",
-            approvalStatus: "rejected",
-            raceId: race.id
-          });
-          return;
-        }
-
-        if (race.rejectedParticipants && race.rejectedParticipants.has(userId)) {
-          res.status(403).json({
-            error: "Demande de connexion refusée par l'organisateur",
-            status: "rejected",
-            approvalStatus: "rejected",
-            raceId: race.id
-          });
-          return;
-        }
-
-        const isApproved = race.participants && race.participants.has(userId);
-
-        if (race.requireApproval && !isApproved) {
-          // Register in pending participants queue
-          if (!race.pendingParticipants) {
-            race.pendingParticipants = new Map();
-          }
-          const pendingInfo = {
+        if (joined.lane > 0) {
+          const cleanName = userName || (isHost ? race.hostUserName : undefined) || `Racer_${userId.slice(-4)}`;
+          const compositeId = `${race.id}_${userId}`;
+          const playerStatus = race.status === "RUNNING" ? "in_progress" : "waiting";
+          const actDefaults = {
+            id: compositeId,
+            activityId: race.id,
             userId,
-            userName: userName || `Racer_${userId.slice(-4)}`,
-            joinedAt: new Date()
-          };
-          race.pendingParticipants.set(userId, pendingInfo);
-          socketGateway.broadcastPrivateRoomUpdate(race.id, {
-            type: "PARTICIPANT_PENDING",
-            userId,
-            userName: pendingInfo.userName
-          });
-
-          res.status(200).json({
-            success: true,
-            status: "pending_approval",
-            approvalStatus: "pending",
-            id: race.id,
-            raceId: race.id,
-            title: race.title,
+            userName: cleanName,
+            raceMode: "race",
             targetDistance: race.targetDistance,
-            requireApproval: true,
-            pinCode: race.pinCode,
-            message: "En attente de validation par l'hôte"
-          });
-          return;
-        }
-
-        if (!isApproved && !race.requireApproval) {
-          const joined = raceManager.joinPrivateRace(race.id, userId, userName || undefined, undefined, {
-            viaPin: true
-          });
-          if ("error" in joined) {
-            res.status(joined.statusCode).json({
-              error: joined.error,
-              status: "rejected",
-              approvalStatus: "rejected",
-              raceId: race.id
-            });
-            return;
+            status: playerStatus,
+            initialDistance: 0,
+            currentDistance: 0,
+            netDistance: 0,
+            progressPercent: 0,
+            lastStrokeRate: 0,
+            lastStrokeCount: 0,
+            lastPower: 0,
+            lastPace: 0,
+            lastHeartRate: 0,
+            lastResistance: 1,
+            avgPower: 0,
+            avgPace: 0,
+            avgStrokeRate: 0,
+            totalStrokes: 0,
+            totalEnergy: 0,
+            elapsedTime: 0,
+            avgSpeedKmh: 0,
+            isBot: false
+          };
+          if (!userStore.findActivityById(compositeId)) {
+            userStore.recordActivity(actDefaults);
           }
-          matched.lane = joined.lane;
+          try {
+            const existing = await Activities.findByPk(compositeId);
+            if (!existing) {
+              await Activities.create(actDefaults as any);
+            }
+          } catch {}
+          try {
+            const rows = await raceManager.getMergedRaceActivities(race.id);
+            if (rows.length > 0) {
+              const sorted = RaceManager.sortRanking(rows as any);
+              socketGateway.broadcastLeaderboard(race.id, RaceManager.toLiveMetrics(sorted, race));
+            }
+          } catch {}
+
+          socketGateway.broadcastPrivateRoomUpdate(race.id, {
+            type: "PARTICIPANT_JOINED",
+            userId,
+            hostUserId: race.originalHostUserId || race.hostUserId,
+            userName: cleanName,
+            guestName: cleanName,
+            code: race.code,
+            pinCode: race.pinCode,
+            ticketPin: rawPin,
+            pinValidated: true,
+            lane: joined.lane,
+            botLane: race.isBotDuel ? 2 : undefined,
+            raceId: race.id,
+            ready: joined.ready !== false,
+            connectionState: joined.connectionState || "CONNECTED",
+            isBotDuel: Boolean(race.isBotDuel),
+            isDuel1v1: Boolean(race.isDuel1v1),
+            isSolo: Boolean(race.isSolo),
+            gameMode: race.gameMode || (race.isSolo ? "solo" : race.isBotDuel ? "bot_duel" : race.isDuel1v1 ? "duel_1v1" : "multi"),
+            startMode: race.startMode || "manual",
+            status: race.status
+          });
         }
       }
 
