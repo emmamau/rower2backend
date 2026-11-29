@@ -1388,13 +1388,13 @@ export class TelemetryController {
 
       const payload = await buildPrivateRacePayload(race);
 
-      // Déterminer si le joueur a déjà une ligne d'eau avec montre appairée / engagée
+      // Déterminer si le joueur a déjà une ligne d'eau avec montre appairée / engagée (code PIN saisi sur la montre)
       const cleanUid = userId ? String(userId).trim() : "";
       const cleanTok = deviceToken ? String(deviceToken).trim() : "";
       let playerParticipant: PrivateParticipantInfo | null = null;
       if (race.participants) {
         for (const [pUserId, p] of race.participants.entries()) {
-          if (cleanUid && (pUserId === cleanUid || p.userId === cleanUid)) {
+          if (cleanUid && (pUserId.toLowerCase() === cleanUid.toLowerCase() || p.userId.toLowerCase() === cleanUid.toLowerCase())) {
             playerParticipant = p;
             break;
           }
@@ -1405,17 +1405,25 @@ export class TelemetryController {
         }
       }
 
+      const isPinValidatedOnWatch = Boolean(
+        playerParticipant &&
+        playerParticipant.pinValidated === true &&
+        playerParticipant.connectionState !== "PENDING_PIN"
+      );
+
       const isWaterLaneAssigned = Boolean(
         playerParticipant &&
         playerParticipant.lane !== undefined &&
         playerParticipant.lane > 0 &&
-        (playerParticipant.isPaired || playerParticipant.deviceToken || playerParticipant.deviceId)
+        (isPinValidatedOnWatch || playerParticipant.isPaired || playerParticipant.deviceToken || playerParticipant.deviceId)
       );
 
       const isAwaitingWatchPin = !isWaterLaneAssigned;
       const activeRoom = {
         ...payload,
+        lane: isWaterLaneAssigned ? (playerParticipant?.lane || payload.lane || 1) : 0,
         isDefaultRace: true,
+        isPinValidatedOnWatch,
         isAwaitingWatchPin,
         hasPlayerJoinedWaterLane: isWaterLaneAssigned,
         pinCode: race.pinCode || race.code || payload.pinCode || payload.code

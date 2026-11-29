@@ -259,7 +259,7 @@ export class GarminController {
 
       if (!ticket && (!userId || userId.startsWith("guest_"))) {
         const existingPairing = !ticket ? await pairingService.findPairingByDeviceId(deviceId) : null;
-        if (existingPairing?.userId && !existingPairing.userId.startsWith("guest_")) {
+        if (existingPairing?.userId) {
           userId = existingPairing.userId;
           const u = await userStore.findUser(userId);
           if (u?.name) guestName = u.name;
@@ -322,6 +322,7 @@ export class GarminController {
         ready: false,
         socketId,
         deviceToken: paired.deviceToken,
+        deviceId,
         bypassApproval: true
       });
 
@@ -343,6 +344,7 @@ export class GarminController {
         p.deviceToken = paired.deviceToken;
         if (socketId) p.socketId = socketId;
         p.pinValidated = true;
+        p.pinClaimedAt = new Date();
         race.participants.set(userId, p);
       }
 
@@ -410,8 +412,11 @@ export class GarminController {
         type: "PARTICIPANT_JOINED",
         ticketClaimed: true,
         ticketPin: rawPin,
+        pinCode: race.pinCode,
+        pinValidated: true,
         socketId,
         userId,
+        hostUserId: race.originalHostUserId || race.hostUserId,
         userName: guestName,
         guestName,
         deviceToken: paired.deviceToken,

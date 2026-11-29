@@ -21,6 +21,7 @@ export interface PrivateParticipantInfo {
   userName: string;
   guestName?: string;
   joinedAt: Date;
+  pinClaimedAt?: Date;
   country?: string;
   lane?: number;
   ready?: boolean;
@@ -2945,6 +2946,8 @@ export class RaceManager {
     const nowMs = Date.now();
 
     // Catégories de courses
+    const pinClaimedRunningRaces: { race: RaceState; pinClaimedMs: number }[] = [];
+    const pinClaimedLobbyOrScheduledRaces: { race: RaceState; pinClaimedMs: number; isScheduledSoon: boolean; scheduledMs: number }[] = [];
     const runningRaces: RaceState[] = [];
     const scheduledUpcomingRaces: { race: RaceState; scheduledMs: number }[] = [];
     const openLobbyRaces: RaceState[] = [];
@@ -2964,7 +2967,7 @@ export class RaceManager {
       let participant: PrivateParticipantInfo | null = null;
       if (race.participants) {
         for (const [pUserId, p] of race.participants.entries()) {
-          if (cleanUserId && (pUserId === cleanUserId || p.userId === cleanUserId)) {
+          if (cleanUserId && (pUserId.toLowerCase() === cleanUserId.toLowerCase() || p.userId.toLowerCase() === cleanUserId.toLowerCase())) {
             participant = p;
             break;
           }
@@ -2977,7 +2980,7 @@ export class RaceManager {
 
       if (!participant && race.pendingParticipants) {
         for (const [pUserId, p] of race.pendingParticipants.entries()) {
-          if (cleanUserId && (pUserId === cleanUserId || p.userId === cleanUserId)) {
+          if (cleanUserId && (pUserId.toLowerCase() === cleanUserId.toLowerCase() || p.userId.toLowerCase() === cleanUserId.toLowerCase())) {
             participant = p;
             break;
           }
@@ -2988,7 +2991,11 @@ export class RaceManager {
         }
       }
 
-      const isHost = Boolean(cleanUserId && (race.hostUserId === cleanUserId || race.originalHostUserId === cleanUserId));
+      const isHost = Boolean(
+        cleanUserId &&
+        ((race.hostUserId && race.hostUserId.toLowerCase() === cleanUserId.toLowerCase()) ||
+          (race.originalHostUserId && race.originalHostUserId.toLowerCase() === cleanUserId.toLowerCase()))
+      );
 
       if (!participant && !isHost) {
         continue;
@@ -3005,13 +3012,37 @@ export class RaceManager {
         }
       }
 
+      const hasValidatedPin = Boolean(
+        participant &&
+        participant.pinValidated === true &&
+        participant.connectionState !== "PENDING_PIN"
+      );
+      const pinClaimedMs = participant?.pinClaimedAt
+        ? new Date(participant.pinClaimedAt).getTime()
+        : 0;
+
       // 1. Course en direct
       if (race.status === "RUNNING" || race.status === "COUNTDOWN") {
-        runningRaces.push(race);
+        if (hasValidatedPin) {
+          pinClaimedRunningRaces.push({ race, pinClaimedMs });
+        } else {
+          runningRaces.push(race);
+        }
         continue;
       }
 
-      // 2. Course programmée (startMode === 'scheduled')
+      // 2. Course où le joueur a saisi le code PIN sur sa montre (LOBBY ou programmée) : prioritaire comme course par défaut
+      if (hasValidatedPin && race.status === "LOBBY") {
+        const scheduledMs = (race.startMode === "scheduled" && race.scheduledStartTime)
+          ? new Date(race.scheduledStartTime).getTime()
+          : 0;
+        const diffMs = scheduledMs > 0 ? scheduledMs - nowMs : Infinity;
+        const isScheduledSoon = scheduledMs > 0 && diffMs >= -15 * 60 * 1000 && diffMs <= 15 * 60 * 1000;
+        pinClaimedLobbyOrScheduledRaces.push({ race, pinClaimedMs, isScheduledSoon, scheduledMs });
+        continue;
+      }
+
+      // 3. Course programmée (startMode === 'scheduled')
       if (race.startMode === "scheduled" && race.scheduledStartTime) {
         const scheduledMs = new Date(race.scheduledStartTime).getTime();
         const diffMs = scheduledMs - nowMs;
@@ -3025,36 +3056,59 @@ export class RaceManager {
         continue;
       }
 
-      // 3. Course terminée
+      // 4. Course terminée
       if (race.status === "COMPLETED") {
         completedRaces.push(race);
         continue;
       }
 
-      // 4. Salon ouvert (LOBBY)
+      // 5. Salon ouvert (LOBBY)
       if (race.status === "LOBBY") {
         openLobbyRaces.push(race);
         continue;
       }
     }
 
-    // Priorité 1 : Course en direct
+    // Priorité 1 : Course en direct avec code PIN validé (la plus récemment rejointe par PIN d'abord)
+    if (pinClaimedRunningRaces.length > 0) {
+      pinClaimedRunningRaces.sort((a, b) => b.pinClaimedMs - a.pinClaimedMs);
+      return pinClaimedRunningRaces[0].race;
+    }
+
+    // Priorité 1b : Course en direct standard
     if (runningRaces.length > 0) {
       return runningRaces[0];
     }
 
-    // Priorité 2 : Course programmée imminente (triée par heure de départ la plus proche de maintenant)
+    // Priorité 2 : Course dont le code PIN a été saisi sur la montre (si plusieurs programmées imminentes, la plus proche ; sinon la dernière saisie par PIN)
+    if (pinClaimedLobbyOrScheduledRaces.length > 0) {
+      pinClaimedLobbyOrScheduledRaces.sort((a, b) => {
+        if (b.pinClaimedMs !== a.pinClaimedMs) {
+          return b.pinClaimedMs - a.pinClaimedMs;
+        }
+        if (a.isScheduledSoon && b.isScheduledSoon) {
+          return Math.abs(a.scheduledMs - nowMs) - Math.abs(b.scheduledMs - nowMs);
+        }
+        if (a.isScheduledSoon !== b.isScheduledSoon) {
+          return a.isScheduledSoon ? -1 : 1;
+        }
+        return 0;
+      });
+      return pinClaimedLobbyOrScheduledRaces[0].race;
+    }
+
+    // Priorité 3 : Course programmée imminente (triée par heure de départ la plus proche de maintenant)
     if (scheduledUpcomingRaces.length > 0) {
       scheduledUpcomingRaces.sort((a, b) => Math.abs(a.scheduledMs - nowMs) - Math.abs(b.scheduledMs - nowMs));
       return scheduledUpcomingRaces[0].race;
     }
 
-    // Priorité 3 : Salon ouvert (LOBBY)
+    // Priorité 4 : Salon ouvert (LOBBY)
     if (openLobbyRaces.length > 0) {
       return openLobbyRaces[0];
     }
 
-    // Priorité 4 : Course terminée non quittée
+    // Priorité 5 : Course terminée non quittée
     if (completedRaces.length > 0) {
       return completedRaces[0];
     }
@@ -3331,6 +3385,7 @@ export class RaceManager {
       ready?: boolean;
       socketId?: string;
       deviceToken?: string;
+      deviceId?: string;
       bypassApproval?: boolean;
     }
   ): { race: RaceState; lane: number; alreadyJoined: boolean; pending?: boolean; rejected?: boolean; ready?: boolean; connectionState?: "CONNECTED" | "READY" } | { error: string; statusCode: number } {
@@ -3518,18 +3573,66 @@ export class RaceManager {
       : (Boolean(options?.viaPin) && (race.isDuel1v1 || (race.isBotDuel && race.botStartMode !== "first_stroke")) ? true : false);
     const connectionState: "CONNECTED" | "READY" = isReady ? "READY" : "CONNECTED";
     const isPinValidated = options?.viaPin !== undefined ? Boolean(options.viaPin) : true;
+    const nowDate = new Date();
+
+    // Si le joueur saisit le code PIN d'une course sur sa montre (viaPin && isDeviceAuthenticated),
+    // libérer automatiquement tout couloir sur une autre course encore en attente (LOBBY) où il avait précédemment saisi un code PIN,
+    // afin que la nouvelle course devienne immédiatement sa course par défaut unique.
+    if (options?.viaPin && options?.isDeviceAuthenticated) {
+      const cleanToken = options.deviceToken ? String(options.deviceToken).trim() : "";
+      const cleanDevId = options.deviceId ? String(options.deviceId).trim() : "";
+      for (const otherRace of this.privateRacesById.values()) {
+        if (otherRace.id === race.id || otherRace.status !== "LOBBY" || !otherRace.participants) continue;
+        // Ne pas libérer automatiquement une course programmée différente si elle n'a pas encore eu son PIN saisi, mais libérer celles où le PIN avait été saisi
+        for (const [otherUid, otherP] of Array.from(otherRace.participants.entries())) {
+          const isSameUser =
+            (cleanUserId && cleanUserId !== "anonymous" && (otherUid.toLowerCase() === cleanUserId.toLowerCase() || otherP.userId.toLowerCase() === cleanUserId.toLowerCase())) ||
+            (cleanToken && otherP.deviceToken && otherP.deviceToken === cleanToken) ||
+            (cleanDevId && otherP.deviceId && otherP.deviceId === cleanDevId);
+          if (isSameUser && otherP.pinValidated === true && otherP.pinClaimedAt) {
+            const isOtherHost = Boolean(
+              otherRace.hostUserId &&
+              (otherRace.hostUserId.toLowerCase() === otherUid.toLowerCase() ||
+               (otherRace.originalHostUserId && otherRace.originalHostUserId.toLowerCase() === otherUid.toLowerCase()))
+            );
+            if (isOtherHost) {
+              otherP.pinValidated = false;
+              otherP.pinClaimedAt = undefined;
+              otherP.ready = false;
+              otherP.connectionState = "PENDING_PIN";
+              otherRace.participants.set(otherUid, otherP);
+            } else {
+              otherRace.participants.delete(otherUid);
+              otherRace.totalParticipants = otherRace.participants.size;
+            }
+            userStore.deleteActivityById(`${otherRace.id}_${otherUid}`);
+            try {
+              (Activities as any).destroy({ where: { activityId: otherRace.id, userId: otherUid } }).catch(() => {});
+            } catch {}
+            socketGateway.broadcastPrivateRoomUpdate(otherRace.id, {
+              type: "PARTICIPANT_LEFT",
+              userId: otherUid,
+              reason: "switched_pin_race",
+              remainingParticipants: otherRace.participants.size
+            });
+          }
+        }
+      }
+    }
 
     race.participants.set(cleanUserId, {
       userId: cleanUserId,
       userName: cleanName,
-      joinedAt: new Date(),
+      joinedAt: nowDate,
+      pinClaimedAt: (options?.viaPin && options?.isDeviceAuthenticated) ? nowDate : undefined,
       country,
       lane: assignedLane,
       ready: isReady,
       pinValidated: isPinValidated,
       connectionState,
       socketId: options?.socketId,
-      deviceToken: options?.deviceToken
+      deviceToken: options?.deviceToken,
+      deviceId: options?.deviceId
     });
     race.totalParticipants = Math.max(race.totalParticipants || 0, race.participants.size);
     if (race.pinCode) {
@@ -4243,60 +4346,96 @@ export class RaceManager {
 
     const cleanUserId = String(userId || "").trim();
 
-    const p = race.participants?.get(cleanUserId);
+    let p = race.participants?.get(cleanUserId);
+    let resolvedKey = cleanUserId;
+    if (!p && race.participants) {
+      for (const [k, part] of race.participants.entries()) {
+        if (
+          k.toLowerCase() === cleanUserId.toLowerCase() ||
+          part.userId.toLowerCase() === cleanUserId.toLowerCase() ||
+          (part.deviceToken && part.deviceToken === cleanUserId)
+        ) {
+          p = part;
+          resolvedKey = k;
+          break;
+        }
+      }
+    }
+    const leavingDeviceToken = p?.deviceToken;
+    const leavingUserName = p?.userName || p?.guestName;
     if (p) {
       p.hasLeft = true;
     }
-    const pendingP = race.pendingParticipants?.get(cleanUserId);
+    const pendingP = race.pendingParticipants?.get(cleanUserId) || race.pendingParticipants?.get(resolvedKey);
     if (pendingP) {
       pendingP.hasLeft = true;
     }
-    if (race.hostUserId === cleanUserId || race.originalHostUserId === cleanUserId) {
+    if (
+      (race.hostUserId && race.hostUserId.toLowerCase() === cleanUserId.toLowerCase()) ||
+      (race.originalHostUserId && race.originalHostUserId.toLowerCase() === cleanUserId.toLowerCase())
+    ) {
       race.hostHasLeft = true;
     }
 
     if (race.status === "COMPLETED") {
       const remainingParticipants = race.participants
-        ? Array.from(race.participants.values()).filter((part) => !part.hasLeft).length
+        ? Array.from(race.participants.values()).filter((part) => !part.hasLeft && !RaceManager.isBotParticipant(part.userId, part)).length
         : 0;
       race.totalParticipants = remainingParticipants;
+
+      socketGateway.broadcastPrivateRoomUpdate(race.id, {
+        type: "PARTICIPANT_LEFT",
+        userId: resolvedKey,
+        rawUserId: cleanUserId,
+        userName: leavingUserName,
+        deviceToken: leavingDeviceToken,
+        remainingParticipants,
+        roomClosed: !isPublic && remainingParticipants === 0
+      });
 
       if (!isPublic && remainingParticipants === 0) {
         this.removePrivateRaceInternal(race);
         return { success: true, roomClosed: true, remainingParticipants: 0 };
       }
 
-      socketGateway.broadcastPrivateRoomUpdate(race.id, {
-        type: "PARTICIPANT_LEFT",
-        userId: cleanUserId,
-        remainingParticipants
-      });
-
       return { success: true, roomClosed: false, remainingParticipants };
     }
 
     if (race.participants) {
       race.participants.delete(cleanUserId);
+      race.participants.delete(resolvedKey);
     }
     if (race.pendingParticipants) {
       race.pendingParticipants.delete(cleanUserId);
+      race.pendingParticipants.delete(resolvedKey);
     }
 
     const isRunning = race.status === "RUNNING";
     if (isRunning) {
       // Course commencée : marquer l'activité en abandoned
+      userStore.recordActivity({
+        id: `${race.id}_${resolvedKey}`,
+        activityId: race.id,
+        userId: resolvedKey,
+        status: "abandoned",
+        isDnf: true,
+        lastPower: 0,
+        lastStrokeRate: 0
+      });
       (Activities as any).update(
         { status: "abandoned", speed: 0, powerWatts: 0, strokeRate: 0 },
-        { where: { activityId: race.id, userId: cleanUserId } }
+        { where: { activityId: race.id, userId: resolvedKey } }
       ).catch((err: any) => {
-        console.error(`[RaceManager] Error marking activity abandoned for user ${cleanUserId} in race ${race.id}:`, err);
+        console.error(`[RaceManager] Error marking activity abandoned for user ${resolvedKey} in race ${race.id}:`, err);
       });
     } else {
       // Course non commencée : libérer le couloir sans considérer que c'est un abandon
+      userStore.deleteActivityById(`${race.id}_${resolvedKey}`);
+      userStore.deleteActivityById(`${race.id}_${cleanUserId}`);
       (Activities as any).destroy({
-        where: { activityId: race.id, userId: cleanUserId }
+        where: { activityId: race.id, userId: resolvedKey }
       }).catch((err: any) => {
-        console.error(`[RaceManager] Error removing activity for user ${cleanUserId} before race start:`, err);
+        console.error(`[RaceManager] Error removing activity for user ${resolvedKey} before race start:`, err);
       });
     }
 
@@ -4306,7 +4445,10 @@ export class RaceManager {
     // Si d'autres participants restent ou si le salon reste ouvert en attente
     socketGateway.broadcastPrivateRoomUpdate(race.id, {
       type: "PARTICIPANT_LEFT",
-      userId: cleanUserId,
+      userId: resolvedKey,
+      rawUserId: cleanUserId,
+      userName: leavingUserName,
+      deviceToken: leavingDeviceToken,
       remainingParticipants
     });
 

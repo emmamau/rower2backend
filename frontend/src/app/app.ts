@@ -3447,7 +3447,10 @@ export class AppComponent implements OnInit, OnDestroy {
     this.lastFetchedLeaderboardRaceId = null;
     this.selectedRaceLeaderboard = [];
     this.myActivity = null;
-    if (!this.activePrivateRoom) {
+    if (this.activePrivateRoom) {
+      this.isPrivateRoomCompleted = false;
+      this.exitPrivateRoomToPublic(true);
+    } else {
       this.isPrivateRoomCompleted = false;
     }
     if (this.finishCelebrationTimer) {
@@ -4831,6 +4834,30 @@ export class AppComponent implements OnInit, OnDestroy {
       clearTimeout(this.finishCelebrationTimer);
       this.finishCelebrationTimer = null;
     }
+
+    const activeRoomId = this.activePrivateRoom?.race?.id || this.activePrivateRoom?.id;
+    const isCompletedActivePrivateRoom = Boolean(
+      this.activePrivateRoom &&
+      (!closedRaceId || !activeRoomId || closedRaceId === activeRoomId) &&
+      (this.isPrivateRoomCompleted ||
+       this.activePrivateRoom.status === 'COMPLETED' ||
+       this.activePrivateRoom.status === 'finished' ||
+       this.activePrivateRoom.race?.status === 'COMPLETED' ||
+       this.activePrivateRoom.race?.status === 'finished')
+    );
+
+    if (isCompletedActivePrivateRoom) {
+      this.isPrivateRoomCompleted = false;
+      this.isPostRaceRankingActive = false;
+      this.showFinishCelebration = false;
+      this.selectedRaceLeaderboard = [];
+      this.selectedRaceInfo = null;
+      this.exitPrivateRoomToPublic(true);
+      this.initGameLoop();
+      this.cdr.markForCheck();
+      return;
+    }
+
     if (!this.isPostRaceDisplayActive) {
       this.isPostRaceRankingActive = false;
       this.showFinishCelebration = false;
@@ -5266,8 +5293,7 @@ export class AppComponent implements OnInit, OnDestroy {
               }
             }
           } catch {}
-          this.activatePrivateRoom(active, false);
-          this.setSiteView('regatta');
+          this.activatePrivateRoom(active, false, Boolean(active.isAwaitingWatchPin));
           if (isCompleted && active.race?.id) {
             this.openRaceLeaderboard(active.race.id);
           }
@@ -5279,7 +5305,13 @@ export class AppComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  public installKayakOnWaterLane(laneNumber: number, userId?: string, playerName?: string, roomId?: string): void {
+  public installKayakOnWaterLane(
+    laneNumber: number,
+    userId?: string,
+    playerName?: string,
+    roomId?: string,
+    options?: { preserveSiteView?: boolean }
+  ): void {
     const assigned = Number(laneNumber) || this.myAssignedLane || 1;
     this.myAssignedLane = assigned;
 
@@ -5380,11 +5412,14 @@ export class AppComponent implements OnInit, OnDestroy {
       } catch {}
     }
 
-    // Basculer immédiatement sur la vue régate et fermer les overlays
+    // Positionner la course comme plan d'eau par défaut sans forcer la navigation si preserveSiteView est activé
     this.isAwaitingWatchPin = false;
     this.isPrivateModalOpen = false;
     this.isPrivateRoomPreview = false;
-    this.setSiteView('regatta');
+    this.isPublicRacePreview = false;
+    if (!options?.preserveSiteView) {
+      this.setSiteView('regatta');
+    }
 
     // Toast de confirmation avec numéro de ligne attribuée
     this.triggerFinishToast(`Kayak installé sur la ligne ${assigned} — Prêt pour le départ !`);
@@ -6534,37 +6569,81 @@ export class AppComponent implements OnInit, OnDestroy {
       this.privateUpdateSub.unsubscribe();
     }
     this.privateUpdateSub = this.socketService.onPrivateRoomUpdate().subscribe((update) => {
-      // Si la montre liée ou l'utilisateur actif vient de rejoindre le salon via PIN ou Ticket Invité 5 caractères
+      // Si la montre liée ou l'utilisateur actif vient de rejoindre ou quitter le salon via PIN ou sur un autre terminal
       const currentActiveId = this.activeUserId || this.currentUser?.id || this.guestSessionId;
+      const myIds = new Set(
+        [
+          this.activeUserId,
+          this.currentUser?.id,
+          this.currentUser?.login,
+          this.currentUser?.watchUserId,
+          this.currentUser?.name,
+          this.guestSessionId,
+        ]
+          .filter(Boolean)
+          .map((x) => String(x).trim().toLowerCase())
+      );
       const mySocketId = this.socketService.getSocketId();
       const assignedLaneVal = Number(update?.['lane'] || 0);
-      const updateHostId = update?.['hostUserId'] ? String(update['hostUserId']) : '';
+      const updateHostId = update?.['hostUserId'] ? String(update['hostUserId']).trim() : '';
+      const updateUserId = update?.userId ? String(update.userId).trim() : '';
+      const updateRawUserId = update?.['rawUserId'] ? String(update['rawUserId']).trim() : '';
+      const updateUserName = String(update?.['guestName'] || update?.userName || '').trim();
       const incomingPin = String(update?.['ticketPin'] || update?.['pinCode'] || update?.['code'] || '').toUpperCase();
       const currentPin = String(this.activeFullscreenPinCode || this.pairingCode || this.activePrivateRoom?.pinCode || this.activePrivateRoom?.race?.pinCode || this.activePrivateRoom?.code || this.activePrivateRoom?.race?.code || '').toUpperCase();
       const isPinMatch = Boolean(incomingPin && currentPin && (incomingPin === currentPin || currentPin.includes(incomingPin) || incomingPin.includes(currentPin)));
       const isDeviceMatch = Boolean(update?.['deviceToken'] && this.deviceToken && update['deviceToken'] === this.deviceToken);
+      const isUserMatch = Boolean(
+        (updateUserId && myIds.has(updateUserId.toLowerCase())) ||
+        (updateRawUserId && myIds.has(updateRawUserId.toLowerCase())) ||
+        (updateHostId && myIds.has(updateHostId.toLowerCase())) ||
+        (updateUserName && myIds.has(updateUserName.toLowerCase()))
+      );
+
+      // Si le joueur a quitté la course depuis un autre terminal ou depuis sa montre : synchroniser le retour à la course publique par défaut sur ce terminal (sauf s'il a basculé sur une nouvelle course par PIN)
+      if (
+        update &&
+        update.type === 'PARTICIPANT_LEFT' &&
+        update?.['reason'] !== 'switched_pin_race' &&
+        (isUserMatch || isDeviceMatch) &&
+        this.activePrivateRoom &&
+        (this.activePrivateRoom.race?.id === update.raceId || this.activePrivateRoom.code === update.raceId)
+      ) {
+        if (this.isRaceLeaderboardModalOpen) {
+          this.closeRaceLeaderboardModal();
+        }
+        this.isPrivateRoomCompleted = false;
+        this.exitPrivateRoomToPublic(true, undefined, true);
+        this.initGameLoop();
+        this.cdr.markForCheck();
+        return;
+      }
 
       const isMyGuestTicketClaim = Boolean(
         (update?.['ticketClaimed'] || isPinMatch || isDeviceMatch) &&
         ((mySocketId && update?.['socketId'] === mySocketId) ||
-          (update.userId && update.userId === currentActiveId) ||
+          isUserMatch ||
           (this.activePrivateRoom && (this.activePrivateRoom.race?.id === update.raceId || this.activePrivateRoom.code === update.raceId)) ||
           isPinMatch ||
           isDeviceMatch)
+      );
+      const isPinValidatedJoin = Boolean(
+        update?.['pinValidated'] === true ||
+        update?.['ticketClaimed'] === true ||
+        Boolean(update?.['ticketPin']) ||
+        Boolean(update?.['deviceToken'])
       );
       const isMyRoomJoin = Boolean(
         update &&
         update.type === 'PARTICIPANT_JOINED' &&
         (isMyGuestTicketClaim ||
-          (update.userId && (update.userId === currentActiveId || update.userId === this.currentUser?.id)) ||
-          (updateHostId && (updateHostId === currentActiveId || updateHostId === this.currentUser?.id)) ||
-          (this.activePrivateRoom && (this.activePrivateRoom.race?.id === update.raceId || this.activePrivateRoom.code === update.raceId)) ||
-          isPinMatch ||
-          isDeviceMatch)
+          (isPinValidatedJoin && (isUserMatch || isDeviceMatch)) ||
+          (this.activePrivateRoom && (this.activePrivateRoom.race?.id === update.raceId || this.activePrivateRoom.code === update.raceId) && (isUserMatch || isPinMatch || isDeviceMatch)))
       );
 
       if (isMyGuestTicketClaim) {
         this.isPrivateRoomPreview = false;
+        this.isPublicRacePreview = false;
         if (update.raceId) {
           try {
             if (typeof localStorage !== 'undefined') {
@@ -6589,11 +6668,19 @@ export class AppComponent implements OnInit, OnDestroy {
         if (assignedLaneVal > 0) {
           this.myAssignedLane = assignedLaneVal;
         }
-        this.installKayakOnWaterLane(assignedLaneVal || this.myAssignedLane, update.userId, String(update?.['guestName'] || update.userName), update.raceId);
+        this.installKayakOnWaterLane(
+          assignedLaneVal || this.myAssignedLane,
+          update.userId,
+          String(update?.['guestName'] || update.userName),
+          update.raceId,
+          { preserveSiteView: true }
+        );
       }
 
       if (isMyRoomJoin) {
-        if (assignedLaneVal > 0 && (isMyGuestTicketClaim || update.userId === currentActiveId || updateHostId === currentActiveId || Boolean(update?.['isBotDuel']))) {
+        this.isPrivateRoomPreview = false;
+        this.isPublicRacePreview = false;
+        if (assignedLaneVal > 0 && (isMyGuestTicketClaim || isUserMatch || isDeviceMatch || Boolean(update?.['isBotDuel']))) {
           this.myAssignedLane = assignedLaneVal;
         }
         const updateStatus = String(update?.['status'] || update?.['internalStatus'] || '').toUpperCase();
@@ -6602,21 +6689,29 @@ export class AppComponent implements OnInit, OnDestroy {
           this.countdownSeconds = cdSec;
           this.syncCountdownUI();
         }
-        if (Boolean(update?.['isBotDuel']) || isMyGuestTicketClaim) {
-          this.setSiteView('regatta');
-        }
         if (!this.activePrivateRoom || (this.activePrivateRoom.race?.id !== update.raceId && this.activePrivateRoom.code !== update.raceId)) {
           this.rowerService.getPrivateRace(update.raceId).subscribe({
             next: (room: PrivateRacePayload) => {
               (room as any).lane = assignedLaneVal || this.myAssignedLane;
-              this.activatePrivateRoom(room, false);
-              this.installKayakOnWaterLane(assignedLaneVal || (room as any).lane || this.myAssignedLane, update.userId, String(update?.['guestName'] || update.userName), update.raceId);
-              this.setSiteView('regatta');
+              this.activatePrivateRoom(room, false, false);
+              this.installKayakOnWaterLane(
+                assignedLaneVal || (room as any).lane || this.myAssignedLane,
+                update.userId,
+                String(update?.['guestName'] || update.userName),
+                update.raceId,
+                { preserveSiteView: true }
+              );
               this.cdr.markForCheck();
             }
           });
         } else {
-          this.installKayakOnWaterLane(assignedLaneVal || this.myAssignedLane, update.userId, String(update?.['guestName'] || update.userName), update.raceId);
+          this.installKayakOnWaterLane(
+            assignedLaneVal || this.myAssignedLane,
+            update.userId,
+            String(update?.['guestName'] || update.userName),
+            update.raceId,
+            { preserveSiteView: true }
+          );
         }
       }
 
@@ -6679,26 +6774,42 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     this.garminPairedSub = this.socketService.onGarminPaired().subscribe((data) => {
       if (data && data.deviceToken) {
-        const currentId = this.activeUserId || this.currentUser?.id || this.guestSessionId;
+        const myIds = new Set(
+          [
+            this.activeUserId,
+            this.currentUser?.id,
+            this.currentUser?.login,
+            this.currentUser?.watchUserId,
+            this.currentUser?.name,
+            this.guestSessionId,
+          ]
+            .filter(Boolean)
+            .map((x) => String(x).trim().toLowerCase())
+        );
         const mySocketId = this.socketService.getSocketId();
         const claimedRoomId = data.raceId || (data as any).roomId;
         const incomingPin = String((data as any).code || (data as any).pinCode || (data as any).ticketPin || '').toUpperCase();
         const currentPin = String(this.activeFullscreenPinCode || this.pairingCode || this.activePrivateRoom?.pinCode || this.activePrivateRoom?.race?.pinCode || this.activePrivateRoom?.code || this.activePrivateRoom?.race?.code || '').toUpperCase();
         const isPinMatch = Boolean(incomingPin && currentPin && (incomingPin === currentPin || currentPin.includes(incomingPin) || incomingPin.includes(currentPin)));
         const isDeviceMatch = Boolean(data.deviceToken && this.deviceToken && data.deviceToken === this.deviceToken);
+        const isUserMatch = Boolean(
+          (data.userId && myIds.has(String(data.userId).trim().toLowerCase())) ||
+          (data.guestName && myIds.has(String(data.guestName).trim().toLowerCase()))
+        );
         const isMyTicket = Boolean(
           (data.ticketClaimed || (data as any).ticketPin || data.roomCode) &&
           ((mySocketId && data.socketId === mySocketId) ||
            (this.activePrivateRoom && (this.activePrivateRoom.race?.id === claimedRoomId || this.activePrivateRoom.code === data.roomCode)) ||
-           (data.userId && data.userId === currentId) ||
+           isUserMatch ||
            isPinMatch ||
            isDeviceMatch)
         );
-        if (!this.isPaired || data.userId === currentId || isMyTicket || isPinMatch || isDeviceMatch) {
+        if (!this.isPaired || isUserMatch || isMyTicket || isPinMatch || isDeviceMatch) {
           this.onWatchPairedSuccess(data.deviceToken, data.userId);
           const claimedTarget = claimedRoomId || data.roomCode;
           if (claimedTarget) {
             this.isPrivateRoomPreview = false;
+            this.isPublicRacePreview = false;
             try {
               if (typeof localStorage !== 'undefined') {
                 if (claimedRoomId) {
@@ -6718,9 +6829,15 @@ export class AppComponent implements OnInit, OnDestroy {
               if (data.lane) {
                 this.myAssignedLane = data.lane;
               }
-              this.installKayakOnWaterLane(data.lane || this.myAssignedLane, data.userId, data.guestName, claimedRoomId);
+              this.installKayakOnWaterLane(
+                data.lane || this.myAssignedLane,
+                data.userId,
+                data.guestName,
+                claimedRoomId,
+                { preserveSiteView: true }
+              );
             } else {
-              // Si la page web était restée sur la course publique, la saisie du PIN sur la montre bascule vers le salon
+              // La saisie du PIN sur la montre positionne immédiatement le plan d'eau par défaut de tous les terminaux du joueur sur cette course
               const targetCode = data.roomCode || claimedRoomId;
               this.rowerService.getPrivateRace(targetCode).subscribe({
                 next: (room) => {
@@ -6733,7 +6850,13 @@ export class AppComponent implements OnInit, OnDestroy {
                     this.userLoginInput = data.guestName;
                   }
                   this.activatePrivateRoom(room, false, false);
-                  this.installKayakOnWaterLane(data.lane || (room as any).lane || this.myAssignedLane, data.userId, data.guestName, claimedRoomId || room.race?.id);
+                  this.installKayakOnWaterLane(
+                    data.lane || (room as any).lane || this.myAssignedLane,
+                    data.userId,
+                    data.guestName,
+                    claimedRoomId || room.race?.id,
+                    { preserveSiteView: true }
+                  );
                 }
               });
             }
@@ -6746,7 +6869,6 @@ export class AppComponent implements OnInit, OnDestroy {
               this.myAssignedLane = data.lane;
             }
             this.isPrivateModalOpen = false;
-            this.setSiteView('regatta');
           }
         }
       }
@@ -7334,8 +7456,7 @@ export class AppComponent implements OnInit, OnDestroy {
               }
             }
           } catch {}
-          this.activatePrivateRoom(active, false, false);
-          this.setSiteView('regatta');
+          this.activatePrivateRoom(active, false, Boolean(active.isAwaitingWatchPin));
           if (isCompleted && active.race?.id) {
             this.openRaceLeaderboard(active.race.id);
           }
@@ -7616,10 +7737,10 @@ export class AppComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  exitPrivateRoomToPublic(resetUrl: boolean, notFoundMessage?: string): void {
+  exitPrivateRoomToPublic(resetUrl: boolean, notFoundMessage?: string, skipServerLeave: boolean = false): void {
     this.isPrivateRoomPreview = false;
     this.isPublicRacePreview = false;
-    if (this.activePrivateRoom) {
+    if (this.activePrivateRoom && !skipServerLeave) {
       const roomIdent = this.activePrivateRoom.race?.id || this.activePrivateRoom.code;
       if (roomIdent && this.activeUserId) {
         this.rowerService.leaveRoom(roomIdent, this.activeUserId).subscribe({

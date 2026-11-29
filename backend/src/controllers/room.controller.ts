@@ -413,6 +413,12 @@ export class RoomController {
         userId: String(userId),
         hostUserId: race.originalHostUserId || race.hostUserId,
         userName: cleanName,
+        guestName: cleanName,
+        deviceToken: deviceToken ? String(deviceToken) : undefined,
+        code: race.code,
+        pinCode: race.pinCode,
+        ticketPin: viaPin ? rawCode.toUpperCase() : undefined,
+        pinValidated: Boolean(viaPin || isDeviceAuthenticated),
         lane: assignedLane,
         botLane: race.isBotDuel ? 2 : undefined,
         raceId: race.id,
@@ -433,6 +439,21 @@ export class RoomController {
         lobbyEndsAt: race.lobbyEndsAt ? race.lobbyEndsAt.toISOString() : undefined,
         waitingStatusMessage
       });
+
+      if ((viaPin || isDeviceAuthenticated) && assignedLane > 0) {
+        socketGateway.broadcast("session_claimed", {
+          code: rawCode.toUpperCase(),
+          type: "room_pin",
+          mode: "room",
+          userId: String(userId),
+          playerName: cleanName,
+          lane: assignedLane,
+          roomId: race.id,
+          deviceToken: deviceToken ? String(deviceToken) : undefined,
+          roomCode: race.code,
+          pinCode: race.pinCode,
+        });
+      }
 
       res.status(200).json({
         success: true,

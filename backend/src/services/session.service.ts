@@ -239,7 +239,7 @@ export class SessionService {
           if ((race.isBotDuel || race.isSolo) && race.hostUserId && race.hostUserId !== "anonymous" && !hostClaimed) {
             userId = race.hostUserId;
             guestName = race.hostUserName || guestName;
-          } else if (existingPairing && existingPairing.userId && !existingPairing.userId.startsWith("guest_") && !existingPairing.userId.startsWith("usr_")) {
+          } else if (existingPairing && existingPairing.userId) {
             userId = existingPairing.userId;
           } else if (race.isDuel1v1) {
             const ch = db.duelChallenges ? await db.duelChallenges.findOne({ where: { roomId: race.id } }) : null;
@@ -266,13 +266,13 @@ export class SessionService {
             if (!hostClaimed && (race.isBotDuel || race.isSolo || isMatchesHostPseudo)) {
               userId = race.hostUserId;
               guestName = race.hostUserName || guestName;
-            } else if (existingPairing && existingPairing.userId && !existingPairing.userId.startsWith("guest_")) {
+            } else if (existingPairing && existingPairing.userId) {
               userId = existingPairing.userId;
             } else {
               const guestSuffix = (race.participants?.size || 0) + 1;
               userId = `guest_${cleanCode.toLowerCase()}_${guestSuffix}`;
             }
-          } else if (existingPairing && existingPairing.userId && !existingPairing.userId.startsWith("guest_")) {
+          } else if (existingPairing && existingPairing.userId) {
             userId = existingPairing.userId;
           } else {
             const guestSuffix = (race.participants?.size || 0) + 1;
@@ -302,6 +302,7 @@ export class SessionService {
           ready: false,
           socketId: ticket?.socketId || undefined,
           deviceToken,
+          deviceId: cleanDeviceId,
           bypassApproval: true,
         });
 
@@ -318,6 +319,7 @@ export class SessionService {
           p.ready = false;
           p.connectionState = "CONNECTED";
           p.pinValidated = true;
+          p.pinClaimedAt = new Date();
           p.deviceToken = deviceToken;
           if (ticket?.socketId) p.socketId = ticket.socketId;
           race.participants.set(userId, p);
@@ -536,6 +538,7 @@ export class SessionService {
           if (race.participants && race.participants.has(targetUserId)) {
             const p = race.participants.get(targetUserId)!;
             p.pinValidated = true;
+            p.pinClaimedAt = new Date();
             p.deviceToken = deviceToken;
             race.participants.set(targetUserId, p);
           }
@@ -575,6 +578,7 @@ export class SessionService {
           if (race.participants && race.participants.has(targetUserId)) {
             const p = race.participants.get(targetUserId)!;
             p.pinValidated = true;
+            p.pinClaimedAt = new Date();
             p.deviceToken = deviceToken;
             race.participants.set(targetUserId, p);
           }
@@ -607,14 +611,17 @@ export class SessionService {
 
     // Notification WebSocket immédiate vers le front web
     try {
+      const targetRace = roomId ? raceManager.getRaceById(roomId) : null;
       socketGateway.broadcast("session_claimed", {
         code: cleanCode,
         type,
         mode,
         userId: targetUserId,
-        playerName,
+        playerName: finalPlayerName,
         lane,
         roomId,
+        roomCode: targetRace?.code,
+        pinCode: targetRace?.pinCode,
         deviceId: cleanDeviceId,
         deviceToken,
         guestPairingToken: context.guestPairingToken,
@@ -624,9 +631,14 @@ export class SessionService {
       if (roomId) {
         socketGateway.broadcastPrivateRoomUpdate(roomId, {
           type: "PARTICIPANT_JOINED",
-          code: cleanCode,
+          code: targetRace?.code || cleanCode,
+          pinCode: targetRace?.pinCode,
+          ticketPin: cleanCode,
+          pinValidated: true,
           userId: targetUserId,
-          userName: playerName,
+          hostUserId: targetRace?.originalHostUserId || targetRace?.hostUserId,
+          userName: finalPlayerName,
+          guestName: finalPlayerName,
           deviceToken,
           deviceId: cleanDeviceId,
           lane,
