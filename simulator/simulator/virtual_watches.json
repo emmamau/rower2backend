@@ -13,10 +13,10 @@
       "is_enabled": true,
       "target_split": 98.0,
       "target_power": 372,
-      "race_pin": "D3TZ3",
-      "race_id": "PRIV_wjulnxlvr",
-      "race_title": "Duel 1v1 contre un Ami",
-      "race_mode": "DUEL",
+      "race_pin": "4CO71",
+      "race_id": "PRIV_qssktyylg",
+      "race_title": "Salon simu_01",
+      "race_mode": "PRIVATE",
       "target_distance": 2000
     },
     "2": {
@@ -27,10 +27,10 @@
       "is_enabled": true,
       "target_split": 85.0,
       "target_power": 570,
-      "race_pin": "D3TZ3",
-      "race_id": "PRIV_wjulnxlvr",
-      "race_title": "Duel 1v1 contre un Ami",
-      "race_mode": "DUEL",
+      "race_pin": "4CO71",
+      "race_id": "PRIV_qssktyylg",
+      "race_title": "Salon simu_01",
+      "race_mode": "PRIVATE",
       "target_distance": 2000
     },
     "3": {

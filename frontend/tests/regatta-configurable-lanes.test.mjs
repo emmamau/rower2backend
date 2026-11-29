@@ -76,12 +76,16 @@ test('Task 2: RegattaCanvasComponent defines 5m overtake threshold, regattaPrefe
   );
 });
 
-test('Task 3: RegattaCanvasComponent renders giant watermark in player water lane', () => {
+test('Task 3: RegattaCanvasComponent renders giant watermark in player water lane without overlapping front/back badges and with optical vertical centering', () => {
   const canvasPath = path.join(rootDir, 'src/app/components/regatta-canvas/regatta-canvas.component.ts');
   const canvasContent = fs.readFileSync(canvasPath, 'utf-8');
 
-  // Must check watermarkMetric and draw inside the player's water lane, moving right with kayak and flipping left at finish
+  // Must check watermarkMetric and draw inside the player's water lane, moving right after front badges and flipping left of back badges at finish
   assert.match(canvasContent, /watermarkMetric/);
+  assert.match(canvasContent, /frontClustersRightEdge/);
+  assert.match(canvasContent, /backClustersLeftEdge/);
+  assert.match(canvasContent, /watermarkGap/);
+  assert.match(canvasContent, /finalBaselineY\s*=\s*Math\.round\(\(watermarkY\s*\+\s*\(finalAscent\s*-\s*finalDescent\)\s*\/\s*2\)\s*\*\s*2\)\s*\/\s*2/);
   assert.match(canvasContent, /kayakOverlapsWatermarkAtFinish/);
   assert.match(canvasContent, /drawCheckeredFlagAfterFinish/);
 });

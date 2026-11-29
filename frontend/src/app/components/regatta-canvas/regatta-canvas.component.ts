@@ -2018,8 +2018,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     }
 
     // 3.5. Incrustation transparente (Watermark) sur la ligne d'eau du joueur
-    // Toujours visible et se déplace en même temps que le kayak à droite dans la ligne d'eau ;
-    // à l'arrivée, lorsque le kayak du joueur commence à passer dessus, elle se positionne à gauche.
+    // Placée juste après les bulles de nom et de données devant le kayak (avec un écart fixe),
+    // alignée verticalement par boîte englobante optique des glyphes dans la ligne d'eau,
+    // et basculant à gauche de tout l'ensemble (kayak + bulles arrière) près de l'arrivée.
     const watermarkKey = this.regattaPreferences?.watermarkMetric || 'chrono';
     if (watermarkKey && watermarkKey !== 'none') {
       const activeBoat = this.boatsMap.get(this.activeUserId);
@@ -2044,16 +2045,27 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
               const actualGlyphH = Math.max(8, glyphAscent + glyphDescent);
               const textWidth = Math.max(10, m.width);
 
-              // Occupe ~70% de la hauteur du couloir avec une marge verticale franche
-              const scaleH = (laneH * 0.70) / actualGlyphH;
+              // Occupe ~68% de la hauteur du couloir avec une marge verticale égale en haut et en bas
+              const scaleH = (laneH * 0.68) / actualGlyphH;
               const maxW = Math.min(w * 0.38, trackW * 0.44);
               const scaleW = textWidth * scaleH > maxW ? maxW / textWidth : scaleH;
               const finalScale = Math.min(scaleH, scaleW);
-              const watermarkFontPx = Math.max(13, Math.round(baseFontPx * finalScale));
+              const watermarkFontPx = Math.max(12, Math.round(baseFontPx * finalScale));
 
               ctx.font = `900 ${watermarkFontPx}px "Exo 2", monospace, sans-serif`;
-              const finalTextW = ctx.measureText(val).width;
-              ctx.textBaseline = 'middle';
+              const fm = ctx.measureText(val);
+              const finalTextW = fm.width;
+              const finalAscent = fm.actualBoundingBoxAscent !== undefined && fm.actualBoundingBoxAscent > 0
+                ? fm.actualBoundingBoxAscent
+                : (watermarkFontPx * 0.72);
+              const finalDescent = fm.actualBoundingBoxDescent !== undefined
+                ? fm.actualBoundingBoxDescent
+                : (watermarkFontPx * 0.08);
+
+              // Centrage optique exact des glyphes sur l'axe médian de la ligne d'eau (watermarkY)
+              ctx.textBaseline = 'alphabetic';
+              const finalBaselineY = Math.round((watermarkY + (finalAscent - finalDescent) / 2) * 2) / 2;
+
               ctx.fillStyle = 'rgba(0, 240, 255, 0.34)';
               ctx.shadowColor = '#00f0ff';
               ctx.shadowBlur = 10;
@@ -2064,28 +2076,128 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
               const activeBowX = activeCenterX + hullRx;
               const activeSternX = activeCenterX - hullRx;
 
+              // Calcul de l'encombrement exact des bulles (nom + données) devant et derrière le kayak du joueur
+              const gap = Math.round((isCompact ? 7 : 10) * boatScale);
+              const minXBound = Math.max(4, Math.round((isCompact ? 34 : 44) * Math.min(1.4, boatScale)));
+              const maxXBound = Math.min(w - 6, Math.max(minXBound + 60, finishX - 4));
+
+              // 1) Bulle de données du joueur
+              const shouldShowDataBadge = this.isRaceActive || (activeBoat.currentDisplayDist > 0 && activeBoat.status !== 'finished') || activeBoat.status === 'finished';
+              const mKeys = this.regattaPreferences?.myLaneMetrics || ['position', 'distRemaining'];
+              const dataPosPref = this.regattaPreferences?.myLanePosition || 'auto';
+              const dVal1 = shouldShowDataBadge ? this.formatMetricValue(mKeys[0], activeBoat) : '';
+              const dVal2 = shouldShowDataBadge ? this.formatMetricValue(mKeys[1], activeBoat) : '';
+              const dItems = [dVal1, dVal2].filter(Boolean);
+              const badgeFontPx = Math.min(Math.floor(laneH * 0.33), Math.max(8.5, Math.round((isCompact ? 8.5 : 10) * fontScale)));
+              const badgePadX = Math.round((isCompact ? 5 : 6.5) * Math.min(1.5, fontScale));
+              let activeBadgeW = 0;
+              if (dItems.length > 0) {
+                ctx.save();
+                ctx.font = `bold ${badgeFontPx}px sans-serif`;
+                activeBadgeW = ctx.measureText(dItems.join(' · ')).width + badgePadX * 2;
+                ctx.restore();
+              }
+              let resolvedDataSide: 'front' | 'back' = 'front';
+              if (dataPosPref === 'back') {
+                resolvedDataSide = (activeCenterX - hullRx - gap - activeBadgeW < minXBound && activeCenterX + hullRx + gap + activeBadgeW <= maxXBound) ? 'front' : 'back';
+              } else {
+                resolvedDataSide = (activeCenterX + hullRx + gap + activeBadgeW > maxXBound && activeCenterX - hullRx - gap - activeBadgeW >= minXBound) ? 'back' : 'front';
+              }
+
+              // 2) Bulle du nom du joueur
+              const rawNamePosPref: KayakNamePosition = this.regattaPreferences?.myNamePosition || 'auto';
+              const shortName = isCompact && activeBoat.name.length > 10 ? `${activeBoat.name.slice(0, 9)}…` : activeBoat.name;
+              const baseLabelPx = isCompact ? 9 : 10.5;
+              const labelFontPx = Math.min(Math.floor(laneH * 0.33), Math.max(8.5, Math.round(baseLabelPx * fontScale)));
+              const namePadX = Math.round((isCompact ? 5 : 6.5) * Math.min(1.5, fontScale));
+              const nameBoxH = Math.min(Math.floor(laneH * 0.62), Math.max(14, Math.round(labelFontPx + 5 * Math.min(1.4, fontScale))));
+              const myHeaderKey = this.regattaPreferences?.myHeaderMetric || 'distCovered';
+              const myHeaderVal = this.formatMetricValue(myHeaderKey, activeBoat);
+              const nameBannerLabel = `${this.i18n.t('CANVAS_BADGE_YOU')} : ${shortName}${myHeaderVal ? ' · ' + myHeaderVal : ''}`;
+              ctx.save();
+              ctx.font = `bold ${labelFontPx}px sans-serif`;
+              const activeNameBoxW = ctx.measureText(nameBannerLabel).width + namePadX * 2;
+              ctx.restore();
+
+              let resolvedNamePos: 'above' | 'below' | 'front' | 'back' | 'none' = 'front';
+              if (rawNamePosPref === 'none') {
+                resolvedNamePos = 'none';
+              } else if (rawNamePosPref === 'above') {
+                resolvedNamePos = (effectiveLaneIdx === 0 || (watermarkY - hullRy - nameBoxH - 4 < topOffset)) ? 'below' : 'above';
+              } else if (rawNamePosPref === 'below') {
+                resolvedNamePos = (watermarkY + hullRy + nameBoxH + 4 > h - 2) ? 'above' : 'below';
+              } else if (rawNamePosPref === 'back') {
+                resolvedNamePos = (activeCenterX - hullRx - gap - activeNameBoxW < minXBound && activeCenterX + hullRx + gap + activeNameBoxW <= maxXBound) ? 'front' : 'back';
+              } else {
+                resolvedNamePos = (activeCenterX + hullRx + gap + activeNameBoxW > maxXBound && activeCenterX - hullRx - gap - activeNameBoxW >= minXBound) ? 'back' : 'front';
+              }
+
+              let frontClustersRightEdge = activeBowX;
+              let backClustersLeftEdge = activeSternX;
+              let occupiedFrontOffset = 0;
+              let occupiedBackOffset = 0;
+
+              if (resolvedNamePos === 'front' && nameBannerLabel) {
+                const nameBoxX = Math.min(maxXBound - activeNameBoxW, activeBowX + gap);
+                frontClustersRightEdge = Math.max(frontClustersRightEdge, nameBoxX + activeNameBoxW);
+                occupiedFrontOffset = activeNameBoxW + Math.round(5 * boatScale);
+              } else if (resolvedNamePos === 'back' && nameBannerLabel) {
+                const nameBoxX = Math.max(minXBound, activeSternX - gap - activeNameBoxW);
+                backClustersLeftEdge = Math.min(backClustersLeftEdge, nameBoxX);
+                occupiedBackOffset = activeNameBoxW + Math.round(5 * boatScale);
+              }
+
+              if (activeBadgeW > 0) {
+                const frontBadgeX = activeBowX + gap + occupiedFrontOffset;
+                const backBadgeX = activeSternX - gap - occupiedBackOffset - activeBadgeW;
+                let badgeSide: 'front' | 'back' = resolvedDataSide;
+                let badgeX = resolvedDataSide === 'front' ? frontBadgeX : backBadgeX;
+                if (resolvedDataSide === 'front' && frontBadgeX + activeBadgeW > maxXBound) {
+                  if (occupiedFrontOffset > 0 && backBadgeX >= minXBound) {
+                    badgeX = backBadgeX;
+                    badgeSide = 'back';
+                  } else {
+                    badgeX = Math.max(minXBound, maxXBound - activeBadgeW);
+                    badgeSide = 'front';
+                  }
+                } else if (resolvedDataSide === 'back' && backBadgeX < minXBound) {
+                  if (occupiedBackOffset > 0 && frontBadgeX + activeBadgeW <= maxXBound) {
+                    badgeX = frontBadgeX;
+                    badgeSide = 'front';
+                  } else {
+                    badgeX = minXBound;
+                    badgeSide = 'back';
+                  }
+                }
+                if (badgeSide === 'front') {
+                  frontClustersRightEdge = Math.max(frontClustersRightEdge, badgeX + activeBadgeW);
+                } else {
+                  backClustersLeftEdge = Math.min(backClustersLeftEdge, badgeX);
+                }
+              }
+
               const padSide = Math.round((isCompact ? 10 : 16) * Math.min(1.5, boatScale));
+              const watermarkGap = Math.round((isCompact ? 14 : 20) * Math.min(1.4, boatScale));
               const maxRightEdge = Math.min(w - padSide, finishX - padSide);
               const minLeftEdge = Math.max(padSide + 38, startLineScreenX + padSide);
 
-              // Position cible à droite : accompagne le kayak vers l'avant tout en restant dans la fenêtre visible avant la ligne d'arrivée
-              const followLeadOffset = Math.max(hullRx * 2.4 + 95, Math.min(w * 0.36, 210));
-              const desiredRightX = Math.min(maxRightEdge, Math.max(activeBowX + followLeadOffset + finalTextW, minLeftEdge + finalTextW));
-              const watermarkLeftIfRight = desiredRightX - finalTextW;
+              // Position cible à droite : juste après la dernière bulle située devant le kayak (avec un écart fixe watermarkGap)
+              const desiredLeftIfFront = Math.max(minLeftEdge, frontClustersRightEdge + watermarkGap);
+              const desiredRightX = desiredLeftIfFront + finalTextW;
 
-              // Dès que la proue du kayak (avec une légère marge pour sa bulle/pointe) commence à empiéter sur la data incrustée à l'arrivée, basculer à gauche derrière le kayak
-              const kayakOverlapsWatermarkAtFinish = activeBowX + padSide >= watermarkLeftIfRight;
+              // Dès que le Watermark n'a plus la place entre le bord droit des bulles avant et la ligne d'arrivée / le bord droit de l'écran,
+              // il bascule à gauche de l'ensemble (kayak + bulles passées à gauche)
+              const kayakOverlapsWatermarkAtFinish = desiredRightX > maxRightEdge;
 
-              const finalCenterY = Math.round(watermarkY);
               if (kayakOverlapsWatermarkAtFinish) {
-                // Positionné à gauche du kayak (et toujours visible à l'écran)
+                // Positionné à gauche de tout l'ensemble (kayak + bulles arrière)
                 ctx.textAlign = 'right';
-                const leftAnchorRightEdge = Math.max(minLeftEdge + finalTextW, Math.min(activeSternX - padSide * 1.5, maxRightEdge));
-                ctx.fillText(val, Math.round(leftAnchorRightEdge), finalCenterY);
+                const leftAnchorRightEdge = Math.max(minLeftEdge + finalTextW, Math.min(backClustersLeftEdge - watermarkGap, maxRightEdge));
+                ctx.fillText(val, Math.round(leftAnchorRightEdge), finalBaselineY);
               } else {
-                // Toujours à droite du kayak, se déplaçant avec lui et borné avant la ligne d'arrivée
+                // Toujours à droite des bulles avant du kayak, se déplaçant avec elles sans aucun chevauchement
                 ctx.textAlign = 'right';
-                ctx.fillText(val, Math.round(desiredRightX), finalCenterY);
+                ctx.fillText(val, Math.round(desiredRightX), finalBaselineY);
               }
               ctx.restore();
             }
