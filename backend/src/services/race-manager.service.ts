@@ -4517,6 +4517,20 @@ export class RaceManager {
       remainingParticipants
     });
 
+    if (isPublic) {
+      try {
+        socketGateway.broadcast("race:public_participant_left", {
+          raceId: race.id,
+          userId: resolvedKey,
+          rawUserId: cleanUserId,
+          userName: leavingUserName,
+          deviceToken: leavingDeviceToken,
+          remainingParticipants,
+          isPublicRace: true,
+        });
+      } catch {}
+    }
+
     return { success: true, roomClosed: false, remainingParticipants };
   }
 

@@ -2070,12 +2070,10 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         _model.isPaused = false;
         _activityStatus = "completed";
 
-        if (_raceMode.equals("race") && _activityId.length() > 0) {
-            _syncManager.syncActivity(
-                _activityId, _userId, UserManager.getDisplayPseudo(), _raceMode,
-                _activityStatus, _targetDistance, _model,
-                _model.deviceName, true
-            );
+        var actId = _activityId;
+
+        if (_raceMode.equals("race") && actId.length() > 0) {
+            _syncManager.leaveRoom(actId, _userId);
         } else if (_view != null) {
             (_view as RowerView).setFinishResults(1, [] as Array<Dictionary>);
         }
@@ -2096,12 +2094,10 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         _model.resetMetrics();
         _activityStatus = "abandoned";
 
-        if (_raceMode.equals("race") && _activityId.length() > 0) {
-            _syncManager.syncActivity(
-                _activityId, _userId, UserManager.getDisplayPseudo(), _raceMode,
-                _activityStatus, _targetDistance, _model,
-                _model.deviceName, true
-            );
+        var actId = _activityId;
+
+        if (_raceMode.equals("race") && actId.length() > 0) {
+            _syncManager.leaveRoom(actId, _userId);
         }
         _activityId = "";
 
@@ -2127,14 +2123,8 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         var isPriv = isInPrivateRace();
         var actId = _activityId;
 
-        if (isPriv && actId.length() > 0) {
+        if ((isPriv || _raceMode.equals("race")) && actId.length() > 0) {
             _syncManager.leaveRoom(actId, _userId);
-        } else if (_raceMode.equals("race") && actId.length() > 0) {
-            _syncManager.syncActivity(
-                actId, _userId, UserManager.getDisplayPseudo(), _raceMode,
-                "abandoned", _targetDistance, _model,
-                _model.deviceName, true
-            );
         }
 
         _activityId = "";
