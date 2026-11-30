@@ -375,7 +375,8 @@
       [isRegisteredUser]="isRegisteredUser"
       (closeStatisticsModalRequest)="closeStatisticsModal()"
       (openSubscriptionModalRequest)="openSubscriptionModal()"
-      (openAccountLoginRequest)="openAccountModal('login')">
+      (openAccountLoginRequest)="openAccountModal('login')"
+      (filterDemographicChange)="loadUserStatistics($event)">
     </app-statistics-modal>
   }
 

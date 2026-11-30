@@ -483,8 +483,9 @@ export class RowerService {
   }
 
   // Espace statistiques & Analyses de courses (abonnés = illimité, comptes gratuits = 10 jours)
-  getUserStatistics(userId: string): Observable<any> {
-    return this.http.get<any>(`${this.apiUrl}/api/user/statistics/${encodeURIComponent(userId.trim())}`);
+  getUserStatistics(userId: string, filterDemographic = false): Observable<any> {
+    const query = filterDemographic ? '?filterDemographic=true' : '';
+    return this.http.get<any>(`${this.apiUrl}/api/user/statistics/${encodeURIComponent(userId.trim())}${query}`);
   }
 
   private getAuthHeaders(): HttpHeaders {

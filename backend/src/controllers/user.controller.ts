@@ -12,6 +12,12 @@ import pairingService from "../services/pairing.service";
 import { getLeagueByPoints, WEEKLY_LEAGUES, LeagueTier } from "../utils/league.util";
 import { ensureCurrentWeek } from "../services/league-db.service";
 import duelService, { sanitizeDuelPreferences } from "../services/duel.service";
+import lastRaceTraceService from "../services/last-race-trace.service";
+import {
+  buildPeriodAggregates,
+  buildCategoryComparison,
+  buildCoachingReport,
+} from "../services/statistics-analytics.service";
 
 const Activities = db.activities;
 
@@ -1451,8 +1457,14 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
 
     let totalDist = 0;
     let totalSec = 0;
+    let totalCaloriesKcal = 0;
+    let totalWorkKj = 0;
     let sumWatts = 0;
     let wattsCount = 0;
+    let sumSpeed = 0;
+    let speedCount = 0;
+    let sumHr = 0;
+    let hrCount = 0;
     let bestPace = 0;
     let wins = 0;
     let podiums = 0;
@@ -1465,16 +1477,30 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
       const pace = Number(getActField(act, "avgPace") || getActField(act, "lastPace")) || 0;
       const spm = Number(getActField(act, "avgStrokeRate") || getActField(act, "lastStrokeRate")) || 0;
       const strokes = Number(getActField(act, "totalStrokes") || getActField(act, "lastStrokeCount")) || 0;
-      const energy = Number(getActField(act, "totalEnergy")) || 0;
+      const workKj = Number(getActField(act, "totalWorkKj")) || (pwr > 0 && elSec > 0 ? Number(((pwr * elSec) / 1000).toFixed(1)) : 0);
+      const energy = Number(getActField(act, "totalEnergy")) || (workKj > 0 || elSec > 0 ? Math.round(workKj + (elSec / 3600) * 300) : 0);
+      const speedKmh = Number(getActField(act, "avgSpeedKmh")) || (pace > 0 ? Number(((500 / pace) * 3.6).toFixed(1)) : 0);
+      const avgHr = Number(getActField(act, "avgHeartRate") || getActField(act, "lastHeartRate")) || 0;
+      const maxHr = Number(getActField(act, "maxHeartRate")) || avgHr;
       const rawRank = getActField(act, "finalRank");
       const rank = rawRank !== undefined && rawRank !== null ? Number(rawRank) : undefined;
       const status = String(getActField(act, "status") || "finished");
 
       totalDist += netDist;
       totalSec += elSec;
+      totalCaloriesKcal += energy;
+      totalWorkKj += workKj;
       if (pwr > 0) {
         sumWatts += pwr;
         wattsCount++;
+      }
+      if (speedKmh > 0) {
+        sumSpeed += speedKmh;
+        speedCount++;
+      }
+      if (avgHr > 0) {
+        sumHr += avgHr;
+        hrCount++;
       }
       if (pace > 0 && (bestPace === 0 || pace < bestPace)) {
         bestPace = pace;
@@ -1491,9 +1517,13 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
         elapsedTime: elSec,
         avgPower: pwr,
         avgPace: pace,
+        avgSpeedKmh: speedKmh,
         avgStrokeRate: spm,
+        avgHeartRate: avgHr,
+        maxHeartRate: maxHr,
         totalStrokes: strokes,
         totalEnergy: energy,
+        totalWorkKj: workKj,
         finalRank: rank,
         status,
         watchModel: getActField(act, "watchModel"),
@@ -1502,6 +1532,24 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
     });
 
     const avgPower = wattsCount > 0 ? Math.round(sumWatts / wattsCount) : 0;
+    const avgSpeedKmh = speedCount > 0 ? Number((sumSpeed / speedCount).toFixed(1)) : 0;
+    const avgHeartRateBpm = hrCount > 0 ? Math.round(sumHr / hrCount) : 0;
+
+    let aggregates: ReturnType<typeof buildPeriodAggregates> | null = null;
+    let lastRace: Awaited<ReturnType<typeof lastRaceTraceService.getLastRaceTrace>> = null;
+    let categoryComparison: Awaited<ReturnType<typeof buildCategoryComparison>> | null = null;
+    let coaching: ReturnType<typeof buildCoachingReport> | null = null;
+
+    if (isSubscriber) {
+      const filterDemographic = String(req.query?.filterDemographic || "").toLowerCase() === "true";
+      aggregates = buildPeriodAggregates(filteredActivities);
+      lastRace = await lastRaceTraceService.getLastRaceTrace(
+        user.id,
+        [user.login || "", user.watchUserId || ""].filter(Boolean)
+      );
+      categoryComparison = await buildCategoryComparison(user, filteredActivities, filterDemographic);
+      coaching = buildCoachingReport(user, filteredActivities, aggregates.weekly, lastRace, categoryComparison);
+    }
 
     res.status(200).json({
       success: true,
@@ -1515,11 +1563,19 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
         totalDistanceMeters: totalDist,
         totalDurationSeconds: totalSec,
         avgPowerWatts: avgPower,
+        avgSpeedKmh,
+        avgHeartRateBpm,
+        totalCaloriesKcal,
+        totalWorkKj: Number(totalWorkKj.toFixed(1)),
         bestPaceSec: bestPace,
         totalWins: wins,
         podiums,
       },
       activities: mapped,
+      aggregates,
+      lastRace,
+      categoryComparison,
+      coaching,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);

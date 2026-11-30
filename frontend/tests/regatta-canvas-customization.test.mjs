@@ -31,8 +31,9 @@ test('RegattaCanvasComponent: kayak customization rendering logic', () => {
   assert.match(content, /const effectivePattern = custom\?\.pattern \|\| \(isUser \? 'racing-stripe' : 'solid'\);/, 'Must resolve effectivePattern');
   assert.match(content, /hexToRgba\(effectiveGlowColor/, 'Must tint boat wake with effectiveGlowColor');
 
-  // 5. Glow / Halo
-  assert.match(content, /if\s*\(isUser \|\| isFocused \|\| custom\)\s*\{[^}]*ctx\.shadowColor = effectiveGlowColor;/s, 'Must apply dynamic halo with effectiveGlowColor');
+  // 5. Glow / Halo (only for connected/focused player, never for all customized boats)
+  assert.match(content, /if\s*\(isUser \|\| isFocused\)\s*\{[^}]*ctx\.shadowColor = effectiveGlowColor;/s, 'Must apply dynamic halo only for isUser || isFocused with effectiveGlowColor');
+  assert.doesNotMatch(content, /if\s*\(isUser \|\| isFocused \|\| custom\)/, 'Must not apply halo to all customized boats');
 
   // 6. Blades
   assert.match(content, /ctx\.fillStyle = effectiveBladeColor;/, 'Oar blades must be filled with effectiveBladeColor');

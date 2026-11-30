@@ -4175,7 +4175,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  loadUserStatistics(): void {
+  loadUserStatistics(filterDemographic = false): void {
     this.isLoadingStatistics = true;
     this.statisticsError = '';
     const userIdToQuery = String(this.activeUserId || this.currentUser?.id || this.currentUser?.login || '').trim();
@@ -4185,7 +4185,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.cdr.markForCheck();
       return;
     }
-    this.rowerService.getUserStatistics(userIdToQuery).subscribe({
+    this.rowerService.getUserStatistics(userIdToQuery, filterDemographic).subscribe({
       next: (res) => {
         this.isLoadingStatistics = false;
         this.userStatisticsData = res;

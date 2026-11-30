@@ -13,6 +13,7 @@ import pairingService from "../services/pairing.service";
 import { calculateRacePointsEarned, calculateRacePointsBreakdown, getLeagueByPoints } from "../utils/league.util";
 import { ensureCurrentWeek, getTodayRewardedBotRaces } from "../services/league-db.service";
 import duelService from "../services/duel.service";
+import lastRaceTraceService from "../services/last-race-trace.service";
 
 const Activities = db.activities;
 const Races = db.races;
@@ -642,6 +643,27 @@ export class TelemetryController {
         }
       }
 
+      const explicitCalories = Number(body.metrics?.calories ?? body.calories ?? body.kcal ?? body.totalEnergy ?? 0);
+      const computedSpeedKmh = actualSplit > 0 ? Number(((500 / actualSplit) * 3.6).toFixed(1)) : 0;
+      const traceStats = activityStatus === "abandoned"
+        ? { avgHeartRate: 0, maxHeartRate: 0, totalWorkKj: 0, totalEnergy: 0 }
+        : lastRaceTraceService.recordTick({
+            raceId,
+            userId,
+            elapsedSec: nextExactElapsed,
+            distanceM: effectiveDistance,
+            powerWatts: actualPower,
+            paceSec: actualSplit,
+            speedKmh: computedSpeedKmh,
+            strokeRate: actualSpm,
+            heartRate,
+            explicitCalories: explicitCalories > 0 ? explicitCalories : undefined,
+            isFinished,
+          });
+      if (activityStatus === "abandoned") {
+        lastRaceTraceService.clearBuffer(raceId, userId);
+      }
+
       if (!activity) {
         try {
           activity = await Activities.create({
@@ -668,8 +690,11 @@ export class TelemetryController {
             elapsedTime: currentElapsed,
             lastStrokeCount: Number(body.seq || 1),
             lastResistance: 1,
-            totalEnergy: 0,
-            avgSpeedKmh: actualSplit > 0 ? Number(((500 / actualSplit) * 3.6).toFixed(1)) : 0,
+            totalEnergy: traceStats.totalEnergy,
+            totalWorkKj: traceStats.totalWorkKj,
+            avgHeartRate: traceStats.avgHeartRate,
+            maxHeartRate: traceStats.maxHeartRate,
+            avgSpeedKmh: computedSpeedKmh,
             watchModel,
             rowerModel
           });
@@ -703,7 +728,11 @@ export class TelemetryController {
             avgPace: newAvgSplit,
             totalStrokes: Number(body.seq || (activity.get("totalStrokes") as number) + 1),
             elapsedTime: currentElapsed,
-            avgSpeedKmh: actualSplit > 0 ? Number(((500 / actualSplit) * 3.6).toFixed(1)) : 0,
+            totalEnergy: traceStats.totalEnergy || (activity.get("totalEnergy") as number) || 0,
+            totalWorkKj: traceStats.totalWorkKj || (activity.get("totalWorkKj") as number) || 0,
+            avgHeartRate: traceStats.avgHeartRate || (activity.get("avgHeartRate") as number) || 0,
+            maxHeartRate: traceStats.maxHeartRate || (activity.get("maxHeartRate") as number) || 0,
+            avgSpeedKmh: computedSpeedKmh,
             finishedAt: isFinished ? new Date() : (activity.get("finishedAt") as Date),
             watchModel,
             rowerModel
@@ -734,12 +763,34 @@ export class TelemetryController {
           avgPower: actualPower,
           avgPace: actualSplit,
           avgStrokeRate: actualSpm,
+          avgSpeedKmh: computedSpeedKmh,
+          totalEnergy: traceStats.totalEnergy,
+          totalWorkKj: traceStats.totalWorkKj,
+          avgHeartRate: traceStats.avgHeartRate,
+          maxHeartRate: traceStats.maxHeartRate,
           status: activityStatus,
           isBot: false,
           rowerModel,
           watchModel,
         });
       } catch {}
+
+      if (isFinished && !wasAlreadyFinished) {
+        const canonicalIds = [user?.id, user?.login, user?.watchUserId, userId].filter((v): v is string => Boolean(v));
+        lastRaceTraceService.finalizeLastRaceTrace({
+          raceId,
+          userId,
+          canonicalUserIds: canonicalIds,
+          targetDistance: targetDist,
+          netDistance: effectiveDistance,
+          elapsedTime: Math.max(1, Math.round(nextExactElapsed)),
+          avgPower: actualPower,
+          avgPace: actualSplit,
+          avgSpeedKmh: computedSpeedKmh,
+          avgStrokeRate: actualSpm,
+          finalRank: activity ? (activity.get("finalRank") as number | null) : null,
+        }).catch(() => {});
+      }
 
       // Sync equipment to user profile if user exists
       if (userId && userId !== "anonymous") {

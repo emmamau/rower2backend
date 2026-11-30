@@ -2296,12 +2296,12 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       // =========================================================================
       // MISE EN VALEUR JOUEUR CONNECTÉ : Halo lumineux / Contour fluo (Glow)
       // =========================================================================
-      if (isUser || isFocused || custom) {
+      if (isUser || isFocused) {
         ctx.save();
         ctx.shadowColor = effectiveGlowColor;
-        ctx.shadowBlur = (isUser || isFocused) ? (14 + Math.sin(nowSec * 5) * 5) : 8;
+        ctx.shadowBlur = 14 + Math.sin(nowSec * 5) * 5;
         ctx.strokeStyle = effectiveGlowColor;
-        ctx.lineWidth = ((isUser || isFocused) ? 2.2 : 1.4) * Math.min(1.5, kScale);
+        ctx.lineWidth = 2.2 * Math.min(1.5, kScale);
         ctx.beginPath();
         ctx.ellipse(x, y, hullRx + 3.5 * kScale, hullRy + 2.5 * kScale, 0, 0, Math.PI * 2);
         ctx.stroke();

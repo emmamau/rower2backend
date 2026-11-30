@@ -1,4 +1,4 @@
-<!-- MODALE ESPACE STATISTIQUES & ANALYSES DE COURSES (Abonnés = Illimité, Gratuit = 10j) -->
+<!-- MODALE ESPACE STATISTIQUES & ANALYSES DE COURSES (Abonnés = Illimité + Graphiques + Coaching, Gratuit = 10j) -->
 <div class="modal-overlay" *ngIf="isStatisticsModalOpen">
   <div class="modal-card modal-large modal-statistics" (click)="$event.stopPropagation()">
     <div class="modal-header-row">
@@ -6,7 +6,7 @@
         <h3>📊 {{ i18n.t('STATS_MODAL_TITLE') }}</h3>
         @if (userStatisticsData?.isSubscriber) {
           <span class="badge-role-tag is-sub">
-            ⭐ {{ i18n.t('STATS_BADGE_SUB') }} ({{ userStatisticsData?.subscriptionTier === 'premium' ? i18n.t('ACCOUNT_BADGE_PRO') : i18n.t('ACCOUNT_BADGE_CLUB') }}) · {{ i18n.t('STATS_BADGE_UNLIMITED') }}
+            ⭐ {{ i18n.t('STATS_BADGE_SUB') }} ({{ userStatisticsData?.subscriptionTier === 'premium' || userStatisticsData?.subscriptionTier === 'club_elite' ? i18n.t('ACCOUNT_BADGE_PRO') : i18n.t('ACCOUNT_BADGE_CLUB') }}) · {{ i18n.t('STATS_BADGE_UNLIMITED') }}
           </span>
         } @else {
           <span class="badge-role-tag is-guest">
@@ -45,96 +45,342 @@
         </div>
       </div>
     } @else if (userStatisticsData) {
-      <!-- KPIs Résumés -->
-      <div class="stats-summary-grid">
-        <div class="stats-kpi-card highlight">
-          <span class="kpi-label">{{ i18n.t('KPI_ANALYZED_RACES') }}</span>
-          <span class="kpi-value">{{ userStatisticsData.summary?.totalRaces || 0 }}</span>
-          <span class="kpi-sub">
-            {{ userStatisticsData.isSubscriber ? i18n.t('STATS_KPI_TOTAL_HIST') : i18n.t('STATS_KPI_LAST_10_DAYS') }}
-          </span>
-        </div>
-        <div class="stats-kpi-card">
-          <span class="kpi-label">{{ i18n.t('STATS_KPI_TOTAL_DIST') }}</span>
-          <span class="kpi-value">{{ ((userStatisticsData.summary?.totalDistanceMeters || 0) / 1000) | number:'1.1-2' }} <span class="unit">KM</span></span>
-          <span class="kpi-sub">{{ userStatisticsData.summary?.totalDistanceMeters || 0 }} {{ i18n.t('STATS_METERS_UNIT') }}</span>
-        </div>
-        <div class="stats-kpi-card">
-          <span class="kpi-label">{{ i18n.t('KPI_TOTAL_TIME') }}</span>
-          <span class="kpi-value">{{ formatTime(userStatisticsData.summary?.totalDurationSeconds) }}</span>
-          <span class="kpi-sub">{{ i18n.t('STATS_KPI_OFFICIAL_EFFORT') }}</span>
-        </div>
-        <div class="stats-kpi-card">
-          <span class="kpi-label">{{ i18n.t('STATS_KPI_AVG_POWER') }}</span>
-          <span class="kpi-value">{{ userStatisticsData.summary?.avgPowerWatts || 0 }} <span class="unit">WATTS</span></span>
-          <span class="kpi-sub">{{ i18n.t('KPI_AVG_POWER') }}</span>
-        </div>
-        <div class="stats-kpi-card">
-          <span class="kpi-label">{{ i18n.t('STATS_KPI_BEST_PACE') }}</span>
-          <span class="kpi-value">{{ formatPace(userStatisticsData.summary?.bestPaceSec) }}</span>
-          <span class="kpi-sub">{{ i18n.t('STATS_KPI_RECORD_500M') }}</span>
-        </div>
-        <div class="stats-kpi-card">
-          <span class="kpi-label">{{ i18n.t('STATS_KPI_WINS_PODIUMS') }}</span>
-          <span class="kpi-value">🥇 {{ userStatisticsData.summary?.totalWins || 0 }} <span class="kpi-sub-podiums">({{ userStatisticsData.summary?.podiums || 0 }} {{ i18n.t('STATS_KPI_TOP3') }})</span></span>
-          <span class="kpi-sub">{{ i18n.t('STATS_KPI_OFFICIAL_REGATTAS') }}</span>
-        </div>
+      <!-- Onglets -->
+      <div class="stats-tabs-bar" role="tablist">
+        <button type="button" class="stats-tab-btn" [class.active]="activeTab === 'overview'" (click)="setTab('overview')">
+          📈 {{ i18n.t('STATS_TAB_OVERVIEW') }}
+        </button>
+        <button type="button" class="stats-tab-btn" [class.active]="activeTab === 'lastRace'" (click)="setTab('lastRace')">
+          🏁 {{ i18n.t('STATS_TAB_LAST_RACE') }}
+          @if (!userStatisticsData.isSubscriber) { <span class="stats-tab-lock">🔒</span> }
+        </button>
+        <button type="button" class="stats-tab-btn" [class.active]="activeTab === 'category'" (click)="setTab('category')">
+          🏅 {{ i18n.t('STATS_TAB_CATEGORY') }}
+          @if (!userStatisticsData.isSubscriber) { <span class="stats-tab-lock">🔒</span> }
+        </button>
+        <button type="button" class="stats-tab-btn" [class.active]="activeTab === 'coaching'" (click)="setTab('coaching')">
+          🧠 {{ i18n.t('STATS_TAB_COACHING') }}
+          @if (!userStatisticsData.isSubscriber) { <span class="stats-tab-lock">🔒</span> }
+        </button>
       </div>
 
-      <!-- Tableau des courses précédentes détaillées -->
-      <div class="stats-activities-section">
-        <h4>{{ i18n.t('STATS_TITLE') }}</h4>
-        <div class="stats-table-wrapper" tabindex="0">
-          <table class="stats-table">
-            <thead>
-              <tr>
-                <th scope="col">{{ i18n.t('STATS_COL_DATE') }}</th>
-                <th scope="col">{{ i18n.t('STATS_COL_DISTANCE') }}</th>
-                <th scope="col">{{ i18n.t('STATS_COL_TIME') }}</th>
-                <th scope="col">{{ i18n.t('STATS_COL_AVG_PACE') }}</th>
-                <th scope="col">{{ i18n.t('STATS_COL_POWER') }}</th>
-                <th scope="col">{{ i18n.t('STATS_COL_CADENCE') }}</th>
-                <th scope="col">{{ i18n.t('STATS_COL_STROKES') }}</th>
-                <th scope="col">{{ i18n.t('STATS_COL_ENERGY') }}</th>
-                <th scope="col">{{ i18n.t('STATS_COL_RANK') }}</th>
-                <th scope="col">{{ i18n.t('STATS_COL_HARDWARE') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (act of userStatisticsData.activities; track act.id) {
-                <tr>
-                  <td class="col-date">{{ act.createdAt | date:'short' }}</td>
-                  <td class="col-dist"><strong>{{ act.netDistance }} m</strong> / {{ act.targetDistance }} m</td>
-                  <td class="col-time">{{ formatTime(act.elapsedTime) }}</td>
-                  <td class="col-pace">{{ formatPace(act.avgPace) }} /500m</td>
-                  <td class="col-power"><span class="power-badge">{{ act.avgPower }} W</span></td>
-                  <td class="col-spm">{{ act.avgStrokeRate }} SPM</td>
-                  <td class="col-strokes">{{ act.totalStrokes || '--' }}</td>
-                  <td class="col-kcal">{{ act.totalEnergy ? (act.totalEnergy + ' kcal') : '--' }}</td>
-                  <td class="col-rank">
-                    @if (act.finalRank === 1) { 🥇 {{ i18n.formatRankOrdinal(1) }} }
-                    @else if (act.finalRank === 2) { 🥈 {{ i18n.formatRankOrdinal(2) }} }
-                    @else if (act.finalRank === 3) { 🥉 {{ i18n.formatRankOrdinal(3) }} }
-                    @else if (act.finalRank) { #{{ act.finalRank }} }
-                    @else { -- }
-                  </td>
-                  <td class="col-hardware">
-                    <span class="hw-tag" [title]="act.rowerModel || i18n.t('STATS_ROWER_TIP')">
-                      🚣 {{ act.rowerModel || i18n.t('STATS_ROWER_FALLBACK') }}
-                    </span>
-                  </td>
-                </tr>
-              } @empty {
-                <tr>
-                  <td colspan="10" class="empty-state">
-                    {{ i18n.t('STATS_EMPTY') }}
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
+      <!-- ONGLET 1 : VUE GLOBALE & CUMULS -->
+      @if (activeTab === 'overview') {
+        <div class="stats-summary-grid">
+          <div class="stats-kpi-card highlight">
+            <span class="kpi-label">{{ i18n.t('KPI_ANALYZED_RACES') }}</span>
+            <span class="kpi-value">{{ userStatisticsData.summary?.totalRaces || 0 }}</span>
+            <span class="kpi-sub">
+              {{ userStatisticsData.isSubscriber ? i18n.t('STATS_KPI_TOTAL_HIST') : i18n.t('STATS_KPI_LAST_10_DAYS') }}
+            </span>
+          </div>
+          <div class="stats-kpi-card">
+            <span class="kpi-label">{{ i18n.t('STATS_KPI_TOTAL_DIST') }}</span>
+            <span class="kpi-value">{{ ((userStatisticsData.summary?.totalDistanceMeters || 0) / 1000) | number:'1.1-2' }} <span class="unit">KM</span></span>
+            <span class="kpi-sub">{{ userStatisticsData.summary?.totalDistanceMeters || 0 }} {{ i18n.t('STATS_METERS_UNIT') }}</span>
+          </div>
+          <div class="stats-kpi-card">
+            <span class="kpi-label">{{ i18n.t('KPI_TOTAL_TIME') }}</span>
+            <span class="kpi-value">{{ formatTime(userStatisticsData.summary?.totalDurationSeconds) }}</span>
+            <span class="kpi-sub">{{ i18n.t('STATS_KPI_OFFICIAL_EFFORT') }}</span>
+          </div>
+          <div class="stats-kpi-card">
+            <span class="kpi-label">{{ i18n.t('STATS_KPI_AVG_POWER') }}</span>
+            <span class="kpi-value">{{ userStatisticsData.summary?.avgPowerWatts || 0 }} <span class="unit">W</span></span>
+            <span class="kpi-sub">{{ userStatisticsData.summary?.avgSpeedKmh || 0 }} km/h · {{ userStatisticsData.summary?.avgHeartRateBpm || '--' }} BPM</span>
+          </div>
+          <div class="stats-kpi-card">
+            <span class="kpi-label">{{ i18n.t('STATS_KPI_BEST_PACE') }}</span>
+            <span class="kpi-value">{{ formatPace(userStatisticsData.summary?.bestPaceSec) }}</span>
+            <span class="kpi-sub">{{ i18n.t('STATS_KPI_RECORD_500M') }}</span>
+          </div>
+          <div class="stats-kpi-card">
+            <span class="kpi-label">{{ i18n.t('STATS_KPI_ENERGY_WORK') }}</span>
+            <span class="kpi-value">{{ userStatisticsData.summary?.totalCaloriesKcal || 0 }} <span class="unit">kcal</span></span>
+            <span class="kpi-sub">{{ userStatisticsData.summary?.totalWorkKj || 0 }} kJ {{ i18n.t('STATS_WORK_UNIT') }}</span>
+          </div>
+          <div class="stats-kpi-card">
+            <span class="kpi-label">{{ i18n.t('STATS_KPI_WINS_PODIUMS') }}</span>
+            <span class="kpi-value">🥇 {{ userStatisticsData.summary?.totalWins || 0 }} <span class="kpi-sub-podiums">({{ userStatisticsData.summary?.podiums || 0 }} {{ i18n.t('STATS_KPI_TOP3') }})</span></span>
+            <span class="kpi-sub">{{ i18n.t('STATS_KPI_OFFICIAL_REGATTAS') }}</span>
+          </div>
         </div>
-      </div>
+
+        <!-- Graphiques de cumuls (Hebdo / Mensuel / Annuel) pour abonnés -->
+        @if (userStatisticsData.isSubscriber && userStatisticsData.aggregates) {
+          <div class="stats-chart-card">
+            <div class="stats-controls-row">
+              <div class="stats-pill-group">
+                <button type="button" class="stats-pill-btn" [class.active]="aggregatePeriod === 'weekly'" (click)="setAggregatePeriod('weekly')">{{ i18n.t('STATS_PERIOD_WEEKLY') }}</button>
+                <button type="button" class="stats-pill-btn" [class.active]="aggregatePeriod === 'monthly'" (click)="setAggregatePeriod('monthly')">{{ i18n.t('STATS_PERIOD_MONTHLY') }}</button>
+                <button type="button" class="stats-pill-btn" [class.active]="aggregatePeriod === 'annual'" (click)="setAggregatePeriod('annual')">{{ i18n.t('STATS_PERIOD_ANNUAL') }}</button>
+              </div>
+              <div class="stats-pill-group">
+                <button type="button" class="stats-pill-btn" [class.active]="aggregateGroup === 'volume'" (click)="setAggregateGroup('volume')">{{ i18n.t('STATS_GROUP_VOLUME') }}</button>
+                <button type="button" class="stats-pill-btn" [class.active]="aggregateGroup === 'performance'" (click)="setAggregateGroup('performance')">{{ i18n.t('STATS_GROUP_PERF') }}</button>
+                <button type="button" class="stats-pill-btn" [class.active]="aggregateGroup === 'physiology'" (click)="setAggregateGroup('physiology')">{{ i18n.t('STATS_GROUP_PHYSIO') }}</button>
+              </div>
+            </div>
+            <div class="stats-chart-canvas-wrap">
+              <canvas #aggregatesCanvas></canvas>
+            </div>
+          </div>
+        }
+
+        <!-- Tableau des courses précédentes -->
+        <div class="stats-activities-section">
+          <h4>{{ i18n.t('STATS_TITLE') }}</h4>
+          <div class="stats-table-wrapper" tabindex="0">
+            <table class="stats-table">
+              <thead>
+                <tr>
+                  <th scope="col">{{ i18n.t('STATS_COL_DATE') }}</th>
+                  <th scope="col">{{ i18n.t('STATS_COL_DISTANCE') }}</th>
+                  <th scope="col">{{ i18n.t('STATS_COL_TIME') }}</th>
+                  <th scope="col">{{ i18n.t('STATS_COL_AVG_PACE') }}</th>
+                  <th scope="col">{{ i18n.t('STATS_COL_POWER') }}</th>
+                  <th scope="col">{{ i18n.t('STATS_COL_CADENCE') }}</th>
+                  <th scope="col">{{ i18n.t('STATS_COL_HR') }}</th>
+                  <th scope="col">{{ i18n.t('STATS_COL_ENERGY') }}</th>
+                  <th scope="col">{{ i18n.t('STATS_COL_RANK') }}</th>
+                  <th scope="col">{{ i18n.t('STATS_COL_HARDWARE') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (act of userStatisticsData.activities; track act.id) {
+                  <tr>
+                    <td class="col-date">{{ act.createdAt | date:'short' }}</td>
+                    <td class="col-dist"><strong>{{ act.netDistance }} m</strong> / {{ act.targetDistance }} m</td>
+                    <td class="col-time">{{ formatTime(act.elapsedTime) }}</td>
+                    <td class="col-pace">{{ formatPace(act.avgPace) }} /500m ({{ act.avgSpeedKmh || 0 }} km/h)</td>
+                    <td class="col-power"><span class="power-badge">{{ act.avgPower }} W</span></td>
+                    <td class="col-spm">{{ act.avgStrokeRate }} SPM</td>
+                    <td class="col-strokes">{{ act.avgHeartRate ? (act.avgHeartRate + ' bpm') : '--' }}</td>
+                    <td class="col-kcal">{{ act.totalEnergy ? (act.totalEnergy + ' kcal') : '--' }} / {{ act.totalWorkKj || 0 }} kJ</td>
+                    <td class="col-rank">
+                      @if (act.finalRank === 1) { 🥇 {{ i18n.formatRankOrdinal(1) }} }
+                      @else if (act.finalRank === 2) { 🥈 {{ i18n.formatRankOrdinal(2) }} }
+                      @else if (act.finalRank === 3) { 🥉 {{ i18n.formatRankOrdinal(3) }} }
+                      @else if (act.finalRank) { #{{ act.finalRank }} }
+                      @else { -- }
+                    </td>
+                    <td class="col-hardware">
+                      <span class="hw-tag" [title]="act.rowerModel || i18n.t('STATS_ROWER_TIP')">
+                        🚣 {{ act.rowerModel || i18n.t('STATS_ROWER_FALLBACK') }}
+                      </span>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="10" class="empty-state">
+                      {{ i18n.t('STATS_EMPTY') }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+
+      <!-- ONGLET 2 : DERNIÈRE COURSE (COURBES HAUTE PRÉCISION) -->
+      @if (activeTab === 'lastRace') {
+        @if (!userStatisticsData.isSubscriber) {
+          <div class="stats-locked-panel">
+            <h4>🔒 {{ i18n.t('STATS_SUB_ONLY_TITLE') }}</h4>
+            <p>{{ i18n.t('STATS_SUB_ONLY_DESC') }}</p>
+            <button type="button" class="btn-upgrade-stats" (click)="openSubscriptionModalRequest.emit()">{{ i18n.t('STATS_UNLOCK_BTN') }}</button>
+          </div>
+        } @else if (!userStatisticsData.lastRace || !userStatisticsData.lastRace.samples?.length) {
+          <div class="stats-locked-panel">
+            <h4>🏁 {{ i18n.t('STATS_LAST_RACE_EMPTY_TITLE') }}</h4>
+            <p>{{ i18n.t('STATS_LAST_RACE_EMPTY_DESC') }}</p>
+          </div>
+        } @else {
+          <div class="stats-summary-grid">
+            <div class="stats-kpi-card highlight">
+              <span class="kpi-label">{{ i18n.t('STATS_COL_DISTANCE') }}</span>
+              <span class="kpi-value">{{ userStatisticsData.lastRace.netDistance }} m</span>
+              <span class="kpi-sub">{{ formatTime(userStatisticsData.lastRace.elapsedTime) }}</span>
+            </div>
+            <div class="stats-kpi-card">
+              <span class="kpi-label">{{ i18n.t('STATS_KPI_AVG_POWER') }}</span>
+              <span class="kpi-value">{{ userStatisticsData.lastRace.avgPower }} W</span>
+              <span class="kpi-sub">{{ userStatisticsData.lastRace.avgStrokeRate }} SPM</span>
+            </div>
+            <div class="stats-kpi-card">
+              <span class="kpi-label">{{ i18n.t('STATS_COL_AVG_PACE') }}</span>
+              <span class="kpi-value">{{ formatPace(userStatisticsData.lastRace.avgPace) }}</span>
+              <span class="kpi-sub">{{ userStatisticsData.lastRace.avgSpeedKmh }} km/h</span>
+            </div>
+            <div class="stats-kpi-card">
+              <span class="kpi-label">{{ i18n.t('STATS_COL_HR') }}</span>
+              <span class="kpi-value">{{ userStatisticsData.lastRace.avgHeartRate || '--' }} <span class="unit">bpm</span></span>
+              <span class="kpi-sub">Max: {{ userStatisticsData.lastRace.maxHeartRate || '--' }} bpm</span>
+            </div>
+            <div class="stats-kpi-card">
+              <span class="kpi-label">{{ i18n.t('STATS_KPI_ENERGY_WORK') }}</span>
+              <span class="kpi-value">{{ userStatisticsData.lastRace.totalEnergy }} <span class="unit">kcal</span></span>
+              <span class="kpi-sub">{{ userStatisticsData.lastRace.totalWorkKj }} kJ</span>
+            </div>
+          </div>
+
+          <div class="stats-charts-grid-2">
+            <div class="stats-chart-card">
+              <h4>⚡ {{ i18n.t('STATS_CHART_POWER_HR_TITLE') }}</h4>
+              <div class="stats-chart-canvas-wrap">
+                <canvas #lastRacePowerHrCanvas></canvas>
+              </div>
+            </div>
+            <div class="stats-chart-card">
+              <h4>🚀 {{ i18n.t('STATS_CHART_SPEED_PACE_TITLE') }}</h4>
+              <div class="stats-chart-canvas-wrap">
+                <canvas #lastRaceSpeedPaceCanvas></canvas>
+              </div>
+            </div>
+          </div>
+          <div class="stats-chart-card">
+            <h4>🔥 {{ i18n.t('STATS_CHART_ENERGY_WORK_TITLE') }}</h4>
+            <div class="stats-chart-canvas-wrap">
+              <canvas #lastRaceEnergyWorkCanvas></canvas>
+            </div>
+          </div>
+        }
+      }
+
+      <!-- ONGLET 3 : COMPARAISON CATÉGORIE -->
+      @if (activeTab === 'category') {
+        @if (!userStatisticsData.isSubscriber) {
+          <div class="stats-locked-panel">
+            <h4>🔒 {{ i18n.t('STATS_SUB_ONLY_TITLE') }}</h4>
+            <p>{{ i18n.t('STATS_SUB_ONLY_DESC') }}</p>
+            <button type="button" class="btn-upgrade-stats" (click)="openSubscriptionModalRequest.emit()">{{ i18n.t('STATS_UNLOCK_BTN') }}</button>
+          </div>
+        } @else if (userStatisticsData.categoryComparison) {
+          <div class="stats-category-header">
+            <div>
+              <strong>{{ i18n.t('STATS_CAT_LEAGUE') }}: {{ userStatisticsData.categoryComparison.league }}</strong>
+              <span class="kpi-sub"> ({{ userStatisticsData.categoryComparison.sampleSizePlayers }} {{ i18n.t('STATS_CAT_PLAYERS') }})</span>
+            </div>
+            <label class="stats-toggle-label">
+              <input type="checkbox" [checked]="filterDemographic" (change)="toggleDemographicFilter($any($event.target).checked)" />
+              {{ i18n.t('STATS_CAT_FILTER_DEMO') }}
+            </label>
+          </div>
+
+          <div class="stats-percentiles-row">
+            <div class="stats-percentile-card">
+              <div class="stats-percentile-val">Top {{ 100 - userStatisticsData.categoryComparison.percentiles.power }}%</div>
+              <div class="stats-percentile-lbl">{{ i18n.t('STATS_CHART_POWER_W') }}</div>
+            </div>
+            <div class="stats-percentile-card">
+              <div class="stats-percentile-val">Top {{ 100 - userStatisticsData.categoryComparison.percentiles.pace }}%</div>
+              <div class="stats-percentile-lbl">{{ i18n.t('STATS_CHART_PACE_500M') }}</div>
+            </div>
+            <div class="stats-percentile-card">
+              <div class="stats-percentile-val">Top {{ 100 - userStatisticsData.categoryComparison.percentiles.distance }}%</div>
+              <div class="stats-percentile-lbl">{{ i18n.t('STATS_CAT_WEEKLY_VOL') }}</div>
+            </div>
+          </div>
+
+          <div class="stats-chart-card">
+            <h4>📊 {{ i18n.t('STATS_CAT_CHART_TITLE') }}</h4>
+            <div class="stats-chart-canvas-wrap">
+              <canvas #categoryCompareCanvas></canvas>
+            </div>
+          </div>
+        }
+      }
+
+      <!-- ONGLET 4 : COACHING AVANCÉ -->
+      @if (activeTab === 'coaching') {
+        @if (!userStatisticsData.isSubscriber) {
+          <div class="stats-locked-panel">
+            <h4>🔒 {{ i18n.t('STATS_SUB_ONLY_TITLE') }}</h4>
+            <p>{{ i18n.t('STATS_SUB_ONLY_DESC') }}</p>
+            <button type="button" class="btn-upgrade-stats" (click)="openSubscriptionModalRequest.emit()">{{ i18n.t('STATS_UNLOCK_BTN') }}</button>
+          </div>
+        } @else if (userStatisticsData.coaching) {
+          <div class="coaching-grid">
+            <div class="coaching-card">
+              <h4>🔋 {{ i18n.t('COACH_READINESS_TITLE') }}</h4>
+              <div class="coaching-score-row">
+                <div class="coaching-score-badge">{{ userStatisticsData.coaching.readinessScore }}</div>
+                <div>
+                  <div><strong>{{ i18n.t('COACH_LOAD_TREND_' + userStatisticsData.coaching.loadTrend.toUpperCase()) }}</strong></div>
+                  <div class="kpi-sub">{{ i18n.t('COACH_WEEKLY_RATIO', { ratio: userStatisticsData.coaching.weeklyLoadRatio }) }}</div>
+                </div>
+              </div>
+            </div>
+
+            @if (userStatisticsData.coaching.lastRaceAnalysis) {
+              <div class="coaching-card">
+                <h4>🏁 {{ i18n.t('COACH_LAST_RACE_TITLE') }}</h4>
+                <ul class="coaching-list">
+                  <li>{{ i18n.t('COACH_PACING_STRATEGY') }}: <strong>{{ i18n.t('COACH_SPLIT_' + userStatisticsData.coaching.lastRaceAnalysis.pacingStrategy.toUpperCase()) }}</strong> ({{ userStatisticsData.coaching.lastRaceAnalysis.splitDeltaSec }}s)</li>
+                  <li>{{ i18n.t('COACH_POWER_STABILITY') }}: <strong>{{ userStatisticsData.coaching.lastRaceAnalysis.powerStabilityPct }}%</strong></li>
+                  @if (userStatisticsData.coaching.lastRaceAnalysis.cardiacDriftPct !== null) {
+                    <li>{{ i18n.t('COACH_CARDIAC_DRIFT') }}: <strong>{{ userStatisticsData.coaching.lastRaceAnalysis.cardiacDriftPct }}%</strong></li>
+                  }
+                  <li>{{ i18n.t('COACH_DOMINANT_ZONE') }}: <strong>{{ i18n.t('COACH_ZONE_' + userStatisticsData.coaching.lastRaceAnalysis.dominantZone) }}</strong></li>
+                </ul>
+              </div>
+            }
+
+            <div class="coaching-card">
+              <h4>💪 {{ i18n.t('COACH_STRENGTHS_TITLE') }}</h4>
+              <ul class="coaching-list">
+                @for (s of userStatisticsData.coaching.strengths; track s.code) {
+                  <li>{{ i18n.t(s.code, s.params) }}</li>
+                } @empty {
+                  <li>{{ i18n.t('COACH_EMPTY_STRENGTHS') }}</li>
+                }
+              </ul>
+            </div>
+
+            <div class="coaching-card">
+              <h4>🎯 {{ i18n.t('COACH_IMPROVEMENTS_TITLE') }}</h4>
+              <ul class="coaching-list">
+                @for (imp of userStatisticsData.coaching.improvements; track imp.code) {
+                  <li>{{ i18n.t(imp.code, imp.params) }}</li>
+                } @empty {
+                  <li>{{ i18n.t('COACH_EMPTY_IMPROVEMENTS') }}</li>
+                }
+              </ul>
+            </div>
+          </div>
+
+          <div class="coaching-next-session">
+            <h4>🚣 {{ i18n.t('COACH_NEXT_SESSION_TITLE') }} — {{ i18n.t(userStatisticsData.coaching.nextSession.focusCode) }}</h4>
+            <div class="coaching-targets-grid">
+              <div class="coaching-target-pill">
+                <span class="lbl">{{ i18n.t('STATS_COL_DISTANCE') }}</span>
+                <span class="val">{{ userStatisticsData.coaching.nextSession.recommendedDistanceM }} m</span>
+              </div>
+              <div class="coaching-target-pill">
+                <span class="lbl">{{ i18n.t('STATS_COL_TIME') }}</span>
+                <span class="val">~{{ userStatisticsData.coaching.nextSession.durationMin }} min</span>
+              </div>
+              <div class="coaching-target-pill">
+                <span class="lbl">{{ i18n.t('STATS_COL_POWER') }}</span>
+                <span class="val">{{ userStatisticsData.coaching.nextSession.targetPowerWatts }} W</span>
+              </div>
+              <div class="coaching-target-pill">
+                <span class="lbl">{{ i18n.t('STATS_COL_AVG_PACE') }}</span>
+                <span class="val">{{ formatPace(userStatisticsData.coaching.nextSession.targetPaceSec) }}</span>
+              </div>
+              <div class="coaching-target-pill">
+                <span class="lbl">{{ i18n.t('STATS_COL_CADENCE') }}</span>
+                <span class="val">{{ userStatisticsData.coaching.nextSession.targetSpm }} SPM</span>
+              </div>
+              <div class="coaching-target-pill">
+                <span class="lbl">{{ i18n.t('STATS_COL_HR') }}</span>
+                <span class="val">{{ userStatisticsData.coaching.nextSession.targetHrMin }}-{{ userStatisticsData.coaching.nextSession.targetHrMax }} bpm</span>
+              </div>
+            </div>
+          </div>
+        }
+      }
     }
 
     <div class="modal-buttons">

@@ -30,6 +30,9 @@ export interface ActivityAttributes {
   avgStrokeRate: number;    // average SPM
   totalStrokes: number;     // strokes during this session
   totalEnergy: number;      // calories kcal
+  totalWorkKj?: number;     // mechanical work in kJ (Watts * seconds / 1000)
+  avgHeartRate?: number;    // average BPM
+  maxHeartRate?: number;    // peak BPM
   elapsedTime: number;      // total active seconds
   avgSpeedKmh: number;      // computed average km/h
 
@@ -147,6 +150,21 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Act
       },
       totalEnergy: {
         type: DataTypes.INTEGER,
+        defaultValue: 0,
+      },
+      totalWorkKj: {
+        type: DataTypes.FLOAT,
+        field: "total_work_kj",
+        defaultValue: 0,
+      },
+      avgHeartRate: {
+        type: DataTypes.INTEGER,
+        field: "avg_heart_rate",
+        defaultValue: 0,
+      },
+      maxHeartRate: {
+        type: DataTypes.INTEGER,
+        field: "max_heart_rate",
         defaultValue: 0,
       },
       elapsedTime: {
