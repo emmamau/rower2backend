@@ -4476,6 +4476,7 @@ export class RaceManager {
     }
 
     const isRunning = race.status === "RUNNING";
+    let dbOp: Promise<any> = Promise.resolve();
     if (isRunning) {
       // Course commencée : marquer l'activité en abandoned
       userStore.recordActivity({
@@ -4487,7 +4488,7 @@ export class RaceManager {
         lastPower: 0,
         lastStrokeRate: 0
       });
-      (Activities as any).update(
+      dbOp = (Activities as any).update(
         { status: "abandoned", speed: 0, powerWatts: 0, strokeRate: 0 },
         { where: { activityId: race.id, userId: resolvedKey } }
       ).catch((err: any) => {
@@ -4497,7 +4498,7 @@ export class RaceManager {
       // Course non commencée : libérer le couloir sans considérer que c'est un abandon
       userStore.deleteActivityById(`${race.id}_${resolvedKey}`);
       userStore.deleteActivityById(`${race.id}_${cleanUserId}`);
-      (Activities as any).destroy({
+      dbOp = (Activities as any).destroy({
         where: { activityId: race.id, userId: resolvedKey }
       }).catch((err: any) => {
         console.error(`[RaceManager] Error removing activity for user ${resolvedKey} before race start:`, err);
@@ -4532,6 +4533,7 @@ export class RaceManager {
 
       (async () => {
         try {
+          await dbOp;
           const rows = await this.getMergedRaceActivities(race.id);
           const activeRows = rows.filter((r: any) => {
             const st = typeof r.get === "function" ? r.get("status") : r.status;
