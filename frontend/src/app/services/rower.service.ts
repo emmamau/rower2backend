@@ -455,14 +455,6 @@ export class RowerService {
     return this.http.get<any>(`${this.apiUrl}/api/v1/subscriptions/status/${encodeURIComponent(userId)}`);
   }
 
-  activatePioneerPlan(userId: string, plan: string, sourceTrigger: string = 'pioneer_modal'): Observable<any> {
-    return this.http.post<any>(`${this.apiUrl}/api/v1/subscriptions/activate-pioneer`, {
-      userId,
-      plan,
-      sourceTrigger
-    });
-  }
-
   createSubscriptionCheckout(
     userId: string,
     tier: string,

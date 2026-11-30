@@ -4996,12 +4996,6 @@ export class AppComponent implements OnInit, OnDestroy {
     }) || null;
   }
 
-  isPioneerEnabledForTier(tierId: string): boolean {
-    if (String(tierId || '').toLowerCase().trim() === 'free') return false;
-    const tier = this.findSubscriptionTier(tierId);
-    return tier ? tier.isPioneerEnabled === true : false;
-  }
-
   isPaidEnabledForTier(tierId: string): boolean {
     if (String(tierId || '').toLowerCase().trim() === 'free') return true;
     const tier = this.findSubscriptionTier(tierId);
@@ -5010,7 +5004,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   isTierActive(tierId: string): boolean {
     if (String(tierId || '').toLowerCase().trim() === 'free') return true;
-    return this.isPioneerEnabledForTier(tierId) || this.isPaidEnabledForTier(tierId);
+    return this.isPaidEnabledForTier(tierId);
   }
 
   subscribeToTier(tierId: string): void {
@@ -5036,38 +5030,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.subscriptionLoading = true;
     this.subscriptionError = '';
 
-    // En mode Pionnier : activation gratuite instantanée sans Stripe
-    if (normalizedTier !== 'free' && this.isPioneerEnabledForTier(normalizedTier)) {
-      this.rowerService.activatePioneerPlan(this.activeUserId, normalizedTier).subscribe({
-        next: (res) => {
-          this.subscriptionLoading = false;
-          if (res.success) {
-            this.subscriptionSuccessMessage = res.message || 'Accès Pionnier activé avec succès !';
-            this.currentUser.isSubscriber = true;
-            this.currentUser.subscriptionTier = res.tier || normalizedTier;
-            if (this.subscriptionStatus) {
-              this.subscriptionStatus.tier = res.tier || normalizedTier;
-              this.subscriptionStatus.isSubscriber = true;
-              this.subscriptionStatus.isPioneer = true;
-              this.subscriptionStatus.limits = res.limits;
-            }
-            if (typeof localStorage !== 'undefined') {
-              localStorage.setItem('rower_subscription_tier', res.tier || normalizedTier);
-              localStorage.setItem('rower_is_subscriber', 'true');
-            }
-            this.cdr.markForCheck();
-          }
-        },
-        error: (err) => {
-          this.subscriptionLoading = false;
-          this.subscriptionError = this.i18n.translateError(err.error?.message ? err : 'ERR_SUB_CHECKOUT');
-          this.cdr.markForCheck();
-        }
-      });
-      return;
-    }
-
-    // Hors mode Pionnier ou retour au plan gratuit : checkout standard
+    // Checkout standard via Stripe
     this.rowerService.createSubscriptionCheckout(this.activeUserId, normalizedTier).subscribe({
       next: (res) => {
         this.subscriptionLoading = false;
@@ -5080,7 +5043,7 @@ export class AppComponent implements OnInit, OnDestroy {
           this.cdr.markForCheck();
         }
       },
-      error: (err) => {
+      error: (err: any) => {
         this.subscriptionLoading = false;
         this.subscriptionError = this.i18n.translateError(err.error?.message ? err : 'ERR_SUB_CHECKOUT');
         this.cdr.markForCheck();

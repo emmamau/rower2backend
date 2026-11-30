@@ -386,7 +386,7 @@ export const en: Record<string, string> = {
   // Subscriptions & Pricing Modal
   'SUB_TITLE': 'Rower Race Subscription Plans',
   'SUB_SECURE_BADGE': 'Secure payments',
-  'SUB_DESC': 'Choose the plan that fits your training. Enjoy free Pioneer Access during the entire launch phase!',
+  'SUB_DESC': 'Choose the plan that fits your training.',
   'SUB_FREE_TITLE': 'Discovery',
   'SUB_FREE_PERIOD': 'Free',
   'SUB_FREE_FEAT_1': 'Unlimited public races (Bronze League)',

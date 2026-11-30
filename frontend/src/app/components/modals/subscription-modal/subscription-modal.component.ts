@@ -14,7 +14,6 @@ export class SubscriptionModalComponent {
   @Input() subscriptionStatus: any = null;
   @Input() subscriptionLoading = false;
   @Input() subscriptionTiers: any[] = [];
-  @Input() pioneerMode = true;
   @Input() subscriptionSuccessMessage = '';
   @Input() subscriptionError = '';
 
@@ -55,15 +54,6 @@ export class SubscriptionModalComponent {
     }) || null;
   }
 
-  /** Accès Pionnier gratuit proposé pour cette offre. */
-  isPioneerTier(tierId: string): boolean {
-    const clean = String(tierId || '').toLowerCase().trim();
-    if (clean === 'free') return false;
-    const tier = this.findTier(tierId);
-    if (!tier) return this.pioneerMode;
-    return tier.isPioneerEnabled === true;
-  }
-
   /** Souscription payante autorisée pour cette offre. */
   isPaidTier(tierId: string): boolean {
     const clean = String(tierId || '').toLowerCase().trim();
@@ -73,11 +63,11 @@ export class SubscriptionModalComponent {
     return (tier.isPaidEnabled ?? tier.isActive) !== false;
   }
 
-  /** Offre disponible : Découverte toujours, sinon payant OU Pionnier. */
+  /** Offre disponible : Découverte toujours, sinon payant activé. */
   isTierActive(tierId: string): boolean {
     const clean = String(tierId || '').toLowerCase().trim();
     if (clean === 'free') return true;
-    return this.isPioneerTier(tierId) || this.isPaidTier(tierId);
+    return this.isPaidTier(tierId);
   }
 
   hasPaidTierActive(): boolean {

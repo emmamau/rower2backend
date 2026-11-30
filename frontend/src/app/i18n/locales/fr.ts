@@ -386,7 +386,7 @@ export const fr: Record<string, string> = {
   // Subscriptions & Pricing Modal
   'SUB_TITLE': 'Offres d\'Abonnement Rower Race',
   'SUB_SECURE_BADGE': 'Paiements sécurisés',
-  'SUB_DESC': 'Choisissez l\'offre qui correspond à votre pratique. Profitez de l\'Accès Pionnier offert pendant toute la phase de lancement !',
+  'SUB_DESC': 'Choisissez l\'offre qui correspond à votre pratique.',
   'SUB_FREE_TITLE': 'Découverte',
   'SUB_FREE_PERIOD': 'Gratuit',
   'SUB_FREE_FEAT_1': 'Courses publiques illimitées (Ligue Bronze)',
