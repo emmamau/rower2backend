@@ -79,6 +79,7 @@ class SeedUsersRequest(BaseModel):
     base_email: Optional[str] = "emmanuel.maurice@gmail.com"
     only_enabled: Optional[bool] = False
     real_names: Optional[bool] = False
+    human_login: Optional[bool] = False
     admin_login: Optional[str] = None
     admin_password: Optional[str] = None
 
@@ -91,6 +92,7 @@ class ResetUsersRequest(BaseModel):
     base_email: Optional[str] = "emmanuel.maurice@gmail.com"
     only_enabled: Optional[bool] = False
     real_names: Optional[bool] = False
+    human_login: Optional[bool] = False
 
 class BulkEngageRequest(BaseModel):
     watch_ids: List[int]
@@ -443,7 +445,8 @@ async def seed_users(req: Optional[SeedUsersRequest] = None):
         login_prefix=prefix,
         base_email=base_email,
         only_enabled=only_enabled,
-        real_names=bool(req and req.real_names),
+        real_names=bool(req and (req.real_names or req.human_login)),
+        human_login=bool(req and req.human_login),
         admin_login=req.admin_login if req else None,
         admin_password=req.admin_password if req else None,
     )
@@ -460,7 +463,8 @@ async def reset_users(req: ResetUsersRequest):
         login_prefix=req.prefix or "test_runner_",
         base_email=req.base_email or "emmanuel.maurice@gmail.com",
         only_enabled=bool(req.only_enabled),
-        real_names=bool(req.real_names),
+        real_names=bool(req.real_names or req.human_login),
+        human_login=bool(req.human_login),
     )
 
 if __name__ == "__main__":

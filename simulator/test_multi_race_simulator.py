@@ -4,7 +4,7 @@ from aiohttp import web
 
 from store import SimulatorStore
 from engine import SimulationEngine
-from test_users_seeder import build_plus_numbered_email, seed_and_pair_test_users
+from test_users_seeder import build_human_login, build_plus_numbered_email, seed_and_pair_test_users
 
 
 class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
@@ -14,6 +14,7 @@ class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
         self.room_statuses = {"PRIV_PIN01": "LOBBY", "PRIV_PIN02": "LOBBY"}
         self.ready_calls = []
         self.boost_calls = []
+        self.taken_logins = set()
 
         app = web.Application()
         app.router.add_post("/api/user/register", self.handle_user_register)
@@ -60,6 +61,8 @@ class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
     async def handle_user_register(self, request):
         body = await request.json()
         login = body.get("login", "")
+        if login in self.taken_logins:
+            return web.json_response({"success": False, "message": "Ce login est déjà utilisé"}, status=409)
         # Simulate prod rate-limiter returning 429 on accounts > 3
         if login.endswith("04") or login.endswith("05"):
             return web.json_response({"success": False, "message": "Limite atteinte"}, status=429)
@@ -68,6 +71,8 @@ class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
     async def handle_user_login(self, request):
         body = await request.json()
         login = body.get("login", "")
+        if login in self.taken_logins:
+            return web.json_response({"success": False, "message": "Mot de passe incorrect"}, status=401)
         if login in ("Admin_RowerRace", "EmmaRacer"):
             return web.json_response({"success": True, "token": "jwt_admin", "isAdmin": True, "role": "ADMIN"}, status=200)
         if login.endswith("04") or login.endswith("05"):
@@ -288,6 +293,39 @@ class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(w.is_paired)
             self.assertEqual(w.user_id, f"simu_{i:02d}")
             self.assertIsNotNone(w.device_token)
+
+    def test_build_human_login(self):
+        self.assertEqual(build_human_login("Léa", "Martin", "fallback_01"), "lea_martin")
+        self.assertEqual(build_human_login("Antoine", "Lefèvre", "fallback_24"), "antoine_lefevre")
+        self.assertEqual(build_human_login("Pauline", "François", "fallback_29"), "pauline_francois")
+        self.assertEqual(build_human_login("Théo", "Girard", "fallback_22"), "theo_girard")
+        self.assertEqual(build_human_login("", "", "fallback_01"), "fallback_01")
+
+    async def test_seed_and_pair_with_human_login_and_conflict_suffix(self):
+        self.taken_logins = {"lea_martin"}
+        for i in range(1, 4):
+            w = self.store.get_watch(i)
+            w.is_paired = False
+            w.user_id = None
+            w.user_name = None
+            w.device_token = None
+
+        res = await seed_and_pair_test_users(
+            self.store,
+            count=3,
+            common_password="RowerTest2026!",
+            login_prefix="simu_",
+            base_email="emmanuel.maurice@gmail.com",
+            human_login=True,
+        )
+        self.assertTrue(res["success"])
+        self.assertEqual(res["paired_count"], 3)
+        self.assertEqual(self.store.get_watch(1).user_id, "lea_martin_01")
+        self.assertEqual(self.store.get_watch(1).user_name, "Léa Martin")
+        self.assertEqual(self.store.get_watch(2).user_id, "lucas_bernard")
+        self.assertEqual(self.store.get_watch(2).user_name, "Lucas Bernard")
+        self.assertEqual(self.store.get_watch(3).user_id, "emma_dubois")
+        self.assertEqual(self.store.get_watch(3).user_name, "Emma Dubois")
 
 
 if __name__ == "__main__":

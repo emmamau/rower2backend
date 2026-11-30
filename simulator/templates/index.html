@@ -263,8 +263,12 @@
           <label for="seedOnlyEnabled" style="font-size: 12px; cursor: pointer;">Créer/Appairer uniquement pour les kayaks ACTIVÉS</label>
         </div>
         <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
-          <input type="checkbox" id="seedRealNames" style="accent-color: var(--accent-blue); width: 16px; height: 16px;">
-          <label for="seedRealNames" style="font-size: 12px; cursor: pointer;">Utiliser de vrais prénoms (ex: Léa Martin, Lucas Bernard) — le login reste test_runner_XX</label>
+          <input type="checkbox" id="seedRealNames" onchange="onSeedRealNamesChange()" style="accent-color: var(--accent-blue); width: 16px; height: 16px;">
+          <label for="seedRealNames" style="font-size: 12px; cursor: pointer;">Utiliser de vrais prénoms (ex: Léa Martin, Lucas Bernard)</label>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
+          <input type="checkbox" id="seedHumanLogin" onchange="onSeedHumanLoginChange()" style="accent-color: var(--accent-blue); width: 16px; height: 16px;">
+          <label for="seedHumanLogin" style="font-size: 12px; cursor: pointer;">Utiliser un login humain (<code>prenom_nom</code>, ex: <code>lea_martin</code>, <code>lucas_bernard</code>)</label>
         </div>
         <div class="modal-field" style="border-top:1px solid #333; padding-top:10px;">          <label>♻️ Reset complet : compte ADMIN requis pour supprimer les anciens comptes</label>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
@@ -1220,13 +1224,41 @@
       if (modal) modal.style.display = show ? "flex" : "none";
     }
 
+    function onSeedRealNamesChange() {
+      const realNamesEl = document.getElementById("seedRealNames");
+      const humanLoginEl = document.getElementById("seedHumanLogin");
+      if (realNamesEl && humanLoginEl && !realNamesEl.checked) {
+        humanLoginEl.checked = false;
+      }
+      updateSeedPrefixState();
+    }
+
+    function onSeedHumanLoginChange() {
+      const realNamesEl = document.getElementById("seedRealNames");
+      const humanLoginEl = document.getElementById("seedHumanLogin");
+      if (realNamesEl && humanLoginEl && humanLoginEl.checked) {
+        realNamesEl.checked = true;
+      }
+      updateSeedPrefixState();
+    }
+
+    function updateSeedPrefixState() {
+      const humanLoginEl = document.getElementById("seedHumanLogin");
+      const prefixEl = document.getElementById("seedPrefix");
+      if (humanLoginEl && prefixEl) {
+        prefixEl.disabled = humanLoginEl.checked;
+        prefixEl.style.opacity = humanLoginEl.checked ? "0.55" : "1";
+      }
+    }
+
     async function executeSeedUsers() {
       const pwd = document.getElementById("seedCommonPassword").value.trim();
       const count = parseInt(document.getElementById("seedCount").value) || 30;
       const prefix = document.getElementById("seedPrefix").value.trim() || "test_runner_";
       const baseEmail = document.getElementById("seedBaseEmail").value.trim() || "emmanuel.maurice@gmail.com";
       const onlyEnabled = document.getElementById("seedOnlyEnabled").checked;
-      const realNames = document.getElementById("seedRealNames").checked;
+      const humanLogin = document.getElementById("seedHumanLogin").checked;
+      const realNames = document.getElementById("seedRealNames").checked || humanLogin;
       const adminLogin = document.getElementById("resetAdminLogin")?.value.trim() || "";
       const adminPassword = document.getElementById("resetAdminPassword")?.value || "";
 
@@ -1250,6 +1282,7 @@
             base_email: baseEmail,
             only_enabled: onlyEnabled,
             real_names: realNames,
+            human_login: humanLogin,
             admin_login: adminLogin || null,
             admin_password: adminPassword || null
           })
@@ -1272,12 +1305,16 @@
       const prefix = document.getElementById("seedPrefix").value.trim() || "test_runner_";
       const baseEmail = document.getElementById("seedBaseEmail").value.trim() || "emmanuel.maurice@gmail.com";
       const onlyEnabled = document.getElementById("seedOnlyEnabled").checked;
-      const realNames = document.getElementById("seedRealNames").checked;
+      const humanLogin = document.getElementById("seedHumanLogin").checked;
+      const realNames = document.getElementById("seedRealNames").checked || humanLogin;
       const adminLogin = document.getElementById("resetAdminLogin").value.trim();
       const adminPassword = document.getElementById("resetAdminPassword").value;
       if (!adminLogin || !adminPassword) return showToast("Login et mot de passe admin requis.", "error");
       if (!pwd || pwd.length < 8) return showToast("Le mot de passe doit comporter au moins 8 caractères.", "error");
-      if (!confirm(`Supprimer définitivement les comptes ${prefix}01 à ${prefix}${String(count).padStart(2, "0")} puis les recréer et réappairer ?`)) return;
+      const targetDesc = humanLogin
+        ? `les ${count} comptes de simulation (logins humains prenom_nom et ${prefix}01..${String(count).padStart(2, "0")})`
+        : `les comptes ${prefix}01 à ${prefix}${String(count).padStart(2, "0")}`;
+      if (!confirm(`Supprimer définitivement ${targetDesc} puis les recréer et réappairer ?`)) return;
 
       const btn = document.getElementById("btnExecuteReset");
       const label = btn.innerText;
@@ -1287,7 +1324,7 @@
         const res = await fetch("/api/reset-users", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ admin_login: adminLogin, admin_password: adminPassword, count, password: pwd, prefix, base_email: baseEmail, only_enabled: onlyEnabled, real_names: realNames })
+          body: JSON.stringify({ admin_login: adminLogin, admin_password: adminPassword, count, password: pwd, prefix, base_email: baseEmail, only_enabled: onlyEnabled, real_names: realNames, human_login: humanLogin })
         });
         const data = await res.json();
         showToast(data.message || "Reset terminé", data.success ? "success" : "error");

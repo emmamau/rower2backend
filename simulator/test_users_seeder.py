@@ -1,6 +1,8 @@
 import argparse
 import asyncio
-from typing import Dict, Any, List, Optional
+import re
+import unicodedata
+from typing import Dict, Any, List, Optional, Tuple
 import aiohttp
 from store import SimulatorStore
 
@@ -29,6 +31,28 @@ def build_plus_numbered_email(base_email: str, index: int) -> str:
     base_local = local_part.split("+", 1)[0].strip() or "emmanuel.maurice"
     domain = domain.strip() or "gmail.com"
     return f"{base_local}+{index:02d}@{domain}"
+
+
+def _slugify_login_part(value: str) -> str:
+    """Normalizes a name part to lowercase ASCII characters allowed in backend logins."""
+    normalized = unicodedata.normalize("NFKD", (value or "").strip())
+    ascii_only = "".join(ch for ch in normalized if not unicodedata.combining(ch))
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "_", ascii_only.lower())
+    return re.sub(r"_+", "_", cleaned).strip("_-")
+
+
+def build_human_login(first_name: str, last_name: str, fallback_login: str = "") -> str:
+    """
+    Builds a backend-compatible human login ('prenom_nom', 3-32 chars of [a-zA-Z0-9_-])
+    from a first and last name, falling back to fallback_login if invalid.
+    """
+    first_part = _slugify_login_part(first_name)
+    last_part = _slugify_login_part(last_name)
+    parts = [p for p in (first_part, last_part) if p]
+    candidate = "_".join(parts)[:32].rstrip("_-")
+    if len(candidate) >= 3 and re.fullmatch(r"[a-zA-Z0-9_-]{3,32}", candidate):
+        return candidate
+    return fallback_login
 
 
 async def _try_obtain_admin_token(
@@ -70,6 +94,96 @@ async def _try_obtain_admin_token(
     return None
 
 
+async def _try_single_register_or_login(
+    session: aiohttp.ClientSession,
+    backend_url: str,
+    candidate_login: str,
+    pwd: str,
+    reg_payload: Dict[str, Any],
+    reg_headers: Dict[str, str],
+) -> Tuple[Optional[str], str, str]:
+    """Attempts to register a candidate login, or log in with pwd if already registered."""
+    reg_url = f"{backend_url}/api/user/register"
+    login_url = f"{backend_url}/api/user/login"
+    payload = {**reg_payload, "login": candidate_login}
+    async with session.post(reg_url, json=payload, headers=reg_headers) as resp:
+        if resp.status in (200, 201):
+            data = await resp.json()
+            token = data.get("token") or (data.get("user") or {}).get("token")
+            return token, "", ""
+        reg_err_msg = f"HTTP {resp.status}"
+        try:
+            err_body = await resp.json()
+            reg_err_msg = err_body.get("message") or err_body.get("error") or reg_err_msg
+        except Exception:
+            pass
+
+    async with session.post(login_url, json={"login": candidate_login, "password": pwd}, headers=reg_headers) as lresp:
+        if lresp.status == 200:
+            ldata = await lresp.json()
+            token = ldata.get("token") or (ldata.get("user") or {}).get("token")
+            return token, "", ""
+        login_err_msg = f"HTTP {lresp.status}"
+        try:
+            l_err_body = await lresp.json()
+            login_err_msg = l_err_body.get("message") or l_err_body.get("error") or login_err_msg
+        except Exception:
+            pass
+    return None, reg_err_msg, login_err_msg
+
+
+async def _register_or_login_account(
+    session: aiohttp.ClientSession,
+    backend_url: str,
+    base_login: str,
+    pwd: str,
+    reg_payload: Dict[str, Any],
+    reg_headers: Dict[str, str],
+    human_login: bool,
+    admin_token: Optional[str],
+) -> Tuple[str, Optional[str], Optional[str]]:
+    """
+    Registers or logs in an account. When human_login is True and the base login is already
+    taken with another password, tries numeric suffixes (_01.._09) before falling back to admin repair.
+    """
+    token, reg_err, login_err = await _try_single_register_or_login(
+        session, backend_url, base_login, pwd, reg_payload, reg_headers
+    )
+    if token:
+        return base_login, token, None
+
+    if human_login:
+        for suffix in range(1, 10):
+            suffixed = f"{base_login[:29].rstrip('_-')}_{suffix:02d}"
+            token, s_reg_err, s_login_err = await _try_single_register_or_login(
+                session, backend_url, suffixed, pwd, reg_payload, reg_headers
+            )
+            if token:
+                return suffixed, token, None
+            reg_err, login_err = s_reg_err or reg_err, s_login_err or login_err
+
+    if admin_token:
+        adm_headers = {"Content-Type": "application/json", "Authorization": f"Bearer {admin_token}"}
+        async with session.patch(
+            f"{backend_url}/api/admin/users/{base_login}/password",
+            json={"newPassword": pwd},
+            headers=adm_headers,
+        ) as presp:
+            if presp.status == 200:
+                async with session.post(
+                    f"{backend_url}/api/user/login",
+                    json={"login": base_login, "password": pwd},
+                    headers=reg_headers,
+                ) as lresp2:
+                    if lresp2.status == 200:
+                        ldata2 = await lresp2.json()
+                        token = ldata2.get("token") or (ldata2.get("user") or {}).get("token")
+                        if token:
+                            return base_login, token, None
+
+    return base_login, None, f"création ({reg_err}) / login ({login_err})"
+
+
 async def seed_and_pair_test_users(
     store: SimulatorStore,
     count: int = 30,
@@ -78,6 +192,7 @@ async def seed_and_pair_test_users(
     base_email: str = "emmanuel.maurice@gmail.com",
     only_enabled: bool = False,
     real_names: bool = False,
+    human_login: bool = False,
     subscription_tier: str = "club_elite",
     admin_login: Optional[str] = None,
     admin_password: Optional[str] = None,
@@ -97,6 +212,7 @@ async def seed_and_pair_test_users(
     prefix = (login_prefix or "test_runner_").strip()
     clean_base_email = (base_email or "emmanuel.maurice@gmail.com").strip()
     target_tier = (subscription_tier or "club_elite").strip().lower()
+    effective_real_names = bool(real_names or human_login)
 
     target_count = max(1, min(store.count, count))
 
@@ -110,17 +226,21 @@ async def seed_and_pair_test_users(
             if only_enabled and not watch.is_enabled:
                 continue
 
-            login = f"{prefix}{i:02d}"
+            default_login = f"{prefix}{i:02d}"
             email = build_plus_numbered_email(clean_base_email, i)
             first_name = "Rameur"
             last_name = f"Test {i:02d}"
-            if real_names and i in REAL_IDENTITIES:
+            if effective_real_names and i in REAL_IDENTITIES:
                 first_name, last_name = REAL_IDENTITIES[i]
+            login = (
+                build_human_login(first_name, last_name, default_login)
+                if (human_login and i in REAL_IDENTITIES)
+                else default_login
+            )
 
             # 1. Register or Login (using a distinct X-Forwarded-For IP per virtual watch so registerRateLimiter 3/hour/IP is respected naturally)
             token = None
             virtual_ip = f"10.240.{(i // 250) % 255}.{(i % 250) + 1}"
-            reg_url = f"{backend_url}/api/user/register"
             reg_headers = {
                 "Content-Type": "application/json",
                 "X-Forwarded-For": virtual_ip,
@@ -146,48 +266,18 @@ async def seed_and_pair_test_users(
             }
 
             try:
-                async with session.post(reg_url, json=reg_payload, headers=reg_headers) as resp:
-                    if resp.status in (200, 201):
-                        data = await resp.json()
-                        token = data.get("token") or (data.get("user") or {}).get("token")
-                    else:
-                        reg_err_msg = f"HTTP {resp.status}"
-                        try:
-                            err_body = await resp.json()
-                            reg_err_msg = err_body.get("message") or err_body.get("error") or reg_err_msg
-                        except Exception:
-                            pass
-
-                        # Attempt login if already registered
-                        login_url = f"{backend_url}/api/user/login"
-                        async with session.post(login_url, json={"login": login, "password": pwd}, headers=reg_headers) as lresp:
-                            if lresp.status == 200:
-                                ldata = await lresp.json()
-                                token = ldata.get("token") or (ldata.get("user") or {}).get("token")
-                            else:
-                                login_err_msg = f"HTTP {lresp.status}"
-                                try:
-                                    l_err_body = await lresp.json()
-                                    login_err_msg = l_err_body.get("message") or l_err_body.get("error") or login_err_msg
-                                except Exception:
-                                    pass
-
-                                # If the account already exists in DB without a password (or with an old password) and we have an admin token, repair its password via standard admin API
-                                if admin_token:
-                                    adm_headers = {"Content-Type": "application/json", "Authorization": f"Bearer {admin_token}"}
-                                    async with session.patch(
-                                        f"{backend_url}/api/admin/users/{login}/password",
-                                        json={"newPassword": pwd},
-                                        headers=adm_headers,
-                                    ) as presp:
-                                        if presp.status == 200:
-                                            async with session.post(login_url, json={"login": login, "password": pwd}, headers=reg_headers) as lresp2:
-                                                if lresp2.status == 200:
-                                                    ldata2 = await lresp2.json()
-                                                    token = ldata2.get("token") or (ldata2.get("user") or {}).get("token")
-
-                                if not token:
-                                    errors.append(f"Montre {i} ({login}): création ({reg_err_msg}) / login ({login_err_msg})")
+                login, token, err_detail = await _register_or_login_account(
+                    session=session,
+                    backend_url=backend_url,
+                    base_login=login,
+                    pwd=pwd,
+                    reg_payload=reg_payload,
+                    reg_headers=reg_headers,
+                    human_login=human_login,
+                    admin_token=admin_token,
+                )
+                if err_detail:
+                    errors.append(f"Montre {i} ({login}): {err_detail}")
             except Exception as e:
                 errors.append(f"Montre {i} ({login}): enregistrement échoué ({e})")
 
@@ -275,7 +365,7 @@ async def seed_and_pair_test_users(
                         p_data = await p_resp.json()
                         dev_token = p_data.get("deviceToken")
                         watch.user_id = login
-                        watch.user_name = f"{first_name} {last_name}" if real_names else f"{first_name} {i:02d}"
+                        watch.user_name = f"{first_name} {last_name}" if effective_real_names else f"{first_name} {i:02d}"
                         watch.device_token = dev_token
                         watch.is_paired = True
                         watch.error_message = None
@@ -315,7 +405,8 @@ async def reset_and_recreate_test_users(
     login_prefix: str = "test_runner_",
     base_email: str = "emmanuel.maurice@gmail.com",
     only_enabled: bool = False,
-    real_names: bool = False
+    real_names: bool = False,
+    human_login: bool = False,
 ) -> Dict[str, Any]:
     """
     Deletes every simulator test account (via the admin API), clears the local watch pairings,
@@ -355,6 +446,10 @@ async def reset_and_recreate_test_users(
                 target_login = f"{prefix}{i:02d}"
                 if target_login not in logins_to_delete:
                     logins_to_delete.append(target_login)
+                if human_login and i in REAL_IDENTITIES:
+                    h_login = build_human_login(*REAL_IDENTITIES[i], fallback_login=target_login)
+                    if h_login not in logins_to_delete:
+                        logins_to_delete.append(h_login)
 
             for login in logins_to_delete:
                 if login.lower() == admin_login.lower():
@@ -390,7 +485,8 @@ async def reset_and_recreate_test_users(
     res = await seed_and_pair_test_users(
         store, count=count, common_password=common_password,
         login_prefix=login_prefix, base_email=base_email,
-        only_enabled=only_enabled, real_names=real_names,
+        only_enabled=only_enabled, real_names=bool(real_names or human_login),
+        human_login=human_login,
         admin_login=admin_login, admin_password=admin_password,
     )
     res["deleted"] = deleted
@@ -406,6 +502,7 @@ if __name__ == "__main__":
     parser.add_argument("--prefix", type=str, default="test_runner_", help="Login prefix (e.g. test_runner_)")
     parser.add_argument("--email", type=str, default="emmanuel.maurice@gmail.com", help="Base email (generates base+01@domain, base+02@domain, ...)")
     parser.add_argument("--real-names", action="store_true", help="Use realistic first/last names")
+    parser.add_argument("--human-login", action="store_true", help="Use human logins (prenom_nom) derived from real names")
     parser.add_argument("--backend", type=str, default=None, help="Target backend URL override")
     args = parser.parse_args()
 
@@ -414,7 +511,7 @@ if __name__ == "__main__":
         st.backend_url = args.backend.rstrip("/")
 
     print(f"Création de {args.count} comptes sur {st.backend_url} avec l'email '{args.email}' (+XX) et le mot de passe '{args.password}'...")
-    res = asyncio.run(seed_and_pair_test_users(st, count=args.count, common_password=args.password, login_prefix=args.prefix, base_email=args.email, real_names=args.real_names))
+    res = asyncio.run(seed_and_pair_test_users(st, count=args.count, common_password=args.password, login_prefix=args.prefix, base_email=args.email, real_names=args.real_names, human_login=args.human_login))
     print(res["message"])
     if res["errors"]:
         print("Erreurs rencontrées:", res["errors"])
