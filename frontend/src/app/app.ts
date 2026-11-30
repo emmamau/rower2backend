@@ -4996,6 +4996,12 @@ export class AppComponent implements OnInit, OnDestroy {
     }) || null;
   }
 
+  isPioneerEnabledForTier(tierId: string): boolean {
+    if (String(tierId || '').toLowerCase().trim() === 'free') return false;
+    const tier = this.findSubscriptionTier(tierId);
+    return tier ? tier.isPioneerEnabled === true : false;
+  }
+
   isPaidEnabledForTier(tierId: string): boolean {
     if (String(tierId || '').toLowerCase().trim() === 'free') return true;
     const tier = this.findSubscriptionTier(tierId);
