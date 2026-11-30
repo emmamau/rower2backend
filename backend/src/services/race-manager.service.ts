@@ -4529,6 +4529,18 @@ export class RaceManager {
           isPublicRace: true,
         });
       } catch {}
+
+      (async () => {
+        try {
+          const rows = await this.getMergedRaceActivities(race.id);
+          const activeRows = rows.filter((r: any) => {
+            const st = typeof r.get === "function" ? r.get("status") : r.status;
+            return st !== "abandoned";
+          });
+          const sorted = RaceManager.sortRanking(activeRows as any);
+          socketGateway.broadcastLeaderboard(race.id, RaceManager.toLiveMetrics(sorted, race));
+        } catch {}
+      })();
     }
 
     return { success: true, roomClosed: false, remainingParticipants };
