@@ -384,7 +384,6 @@ export class AppComponent implements OnInit, OnDestroy {
   // Offres d'abonnement
   isSubscriptionModalOpen = false;
   subscriptionTiers: any[] = [];
-  pioneerMode = true;
   subscriptionStatus: any = null;
   subscriptionLoading = false;
   subscriptionError = '';
@@ -4966,7 +4965,6 @@ export class AppComponent implements OnInit, OnDestroy {
       next: (res) => {
         if (res.success) {
           this.subscriptionTiers = res.tiers;
-          this.pioneerMode = res.pioneerMode !== false;
         }
         this.cdr.markForCheck();
       }
@@ -4996,12 +4994,6 @@ export class AppComponent implements OnInit, OnDestroy {
         (clean === 'intermediate' && (code === 'standard' || code === 'competitor')) ||
         (clean === 'premium' && (code === 'elite_pro' || code === 'club_elite'));
     }) || null;
-  }
-
-  isPioneerEnabledForTier(tierId: string): boolean {
-    if (String(tierId || '').toLowerCase().trim() === 'free') return false;
-    const tier = this.findSubscriptionTier(tierId);
-    return tier ? tier.isPioneerEnabled === true : this.pioneerMode;
   }
 
   isPaidEnabledForTier(tierId: string): boolean {

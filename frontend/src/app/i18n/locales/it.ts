@@ -638,7 +638,6 @@ export const it: Record<string, string> = {
   'ADMIN_PLANS_INACTIVE': 'Disattivato',
   'ADMIN_PLANS_BTN_DEACTIVATE': 'Disattiva',
   'ADMIN_PLANS_PAID_MODE': 'Paid subscription',
-  'ADMIN_PLANS_PIONEER_MODE': 'Free Pioneer access',
   'ADMIN_PLANS_BLOCKED': 'Plan blocked: no subscription possible',
   'ADMIN_PLANS_ALWAYS_AVAILABLE': 'Always available',
   'ADMIN_PLANS_BTN_ACTIVATE': 'Attiva',

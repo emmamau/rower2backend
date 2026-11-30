@@ -1248,7 +1248,6 @@ export class AdminController {
         canCreateDuel1v1: canCreateDuel1v1 !== undefined ? Boolean(canCreateDuel1v1) : true,
         canScheduleRaces: canScheduleRaces !== undefined ? Boolean(canScheduleRaces) : false,
         isActive: isActive !== undefined ? Boolean(isActive) : true,
-        isPioneerEnabled: req.body?.isPioneerEnabled !== undefined ? Boolean(req.body.isPioneerEnabled) : (process.env.LAUNCH_PIONEER_MODE !== "false"),
       });
 
       subscriptionPlanService.invalidateCache();
@@ -1315,16 +1314,14 @@ export class AdminController {
 
   /**
    * PATCH /api/admin/plans/:id/toggle
-   * Body : { isActive?: boolean, mode?: "paid" | "pioneer" }
-   * - mode "paid" (défaut) : active/désactive la souscription payante (Stripe)
-   * - mode "pioneer" : active/désactive l'accès Pionnier gratuit
+   * Body : { isActive?: boolean }
+   * Active/désactive la souscription payante (Stripe)
    * La Découverte (FREE) n'a pas d'interrupteur : elle reste toujours disponible.
    */
   public static async togglePlan(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
       const { isActive } = req.body || {};
-      const mode = String(req.body?.mode || "paid").toLowerCase() === "pioneer" ? "pioneer" : "paid";
       const cleanCode = (id || "").trim().toUpperCase();
 
       let plan: any = null;
@@ -1350,38 +1347,28 @@ export class AdminController {
         return;
       }
 
-      const field = mode === "pioneer" ? "isPioneerEnabled" : "isActive";
-      const snakeField = mode === "pioneer" ? "is_pioneer_enabled" : "is_active";
-
       let newValue = false;
       let planName = cleanCode;
       let planJson: any = null;
 
       if (plan) {
-        const current = Boolean(plan.get(field) ?? plan.get(snakeField) ?? true);
+        const current = Boolean(plan.get("isActive") ?? plan.get("is_active") ?? true);
         newValue = isActive !== undefined ? Boolean(isActive) : !current;
-        await plan.update({ [field]: newValue });
+        await plan.update({ isActive: newValue });
         planName = plan.get("name") || cleanCode;
         planJson = typeof plan.toJSON === "function" ? plan.toJSON() : plan;
-        if (mode === "pioneer") {
-          await subscriptionPlanService.setPlanPioneerEnabled(cleanCode, newValue);
-        } else {
-          await subscriptionPlanService.setPlanActive(cleanCode, newValue);
-        }
+        await subscriptionPlanService.setPlanActive(cleanCode, newValue);
       } else {
-        newValue = mode === "pioneer"
-          ? await subscriptionPlanService.setPlanPioneerEnabled(cleanCode, isActive)
-          : await subscriptionPlanService.setPlanActive(cleanCode, isActive);
+        newValue = await subscriptionPlanService.setPlanActive(cleanCode, isActive);
         planName = cleanCode === "STANDARD" ? "Offre Club" : (cleanCode === "PREMIUM" ? "Offre Élite Pro" : cleanCode);
-        planJson = { code: cleanCode, name: planName, [field]: newValue };
+        planJson = { code: cleanCode, name: planName, isActive: newValue };
       }
 
       subscriptionPlanService.invalidateCache();
 
-      const label = mode === "pioneer" ? "Accès Pionnier" : "Souscription payante";
       res.status(200).json({
         success: true,
-        message: `${label} de l'offre '${planName}' ${newValue ? "activé(e)" : "désactivé(e)"} avec succès.`,
+        message: `Souscription payante de l'offre '${planName}' ${newValue ? "activée" : "désactivée"} avec succès.`,
         plan: planJson,
       });
     } catch (err: unknown) {
@@ -1734,10 +1721,6 @@ export class AdminController {
       const message = err instanceof Error ? err.message : String(err);
       res.status(500).json({ success: false, message: `Erreur réinitialisation anti-triche: ${message}` });
     }
-  }
-
-  public static async getPioneerStats(req: Request, res: Response): Promise<void> {
-    return subscriptionController.getPioneerStats(req, res);
   }
 
 }

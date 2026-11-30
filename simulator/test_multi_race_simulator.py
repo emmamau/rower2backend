@@ -19,7 +19,6 @@ class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
         app = web.Application()
         app.router.add_post("/api/user/register", self.handle_user_register)
         app.router.add_post("/api/user/login", self.handle_user_login)
-        app.router.add_post("/api/v1/subscriptions/activate-pioneer", self.handle_activate_pioneer)
         app.router.add_post("/api/garmin/pairing-code", self.handle_pairing_code)
         app.router.add_post("/api/garmin/pair", self.handle_pair_watch)
         app.router.add_post("/api/rooms/join", self.handle_room_join)
@@ -78,14 +77,6 @@ class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
         if login.endswith("04") or login.endswith("05"):
             return web.json_response({"success": False, "message": "Identifiants invalides"}, status=401)
         return web.json_response({"success": True, "token": f"jwt_{login}"}, status=200)
-
-    async def handle_activate_pioneer(self, request):
-        body = await request.json()
-        return web.json_response({
-            "success": True,
-            "tier": body.get("plan", "club_elite"),
-            "isPioneer": True,
-        }, status=200)
 
     async def handle_pairing_code(self, request):
         body = await request.json()

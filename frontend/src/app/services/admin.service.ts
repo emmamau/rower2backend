@@ -194,25 +194,6 @@ export interface SubscriptionPlanItem {
   canCreateDuel1v1: boolean;
   canScheduleRaces: boolean;
   isActive: boolean;
-  isPioneerEnabled?: boolean;
-}
-
-export interface PioneerUserItem {
-  id: string;
-  name: string;
-  email: string;
-  subscriptionTier: string;
-  pioneerActivatedAt: string | null;
-  createdAt: string | null;
-}
-
-export interface AdminPioneerStatsResponse {
-  success: boolean;
-  totalPioneers: number;
-  competitorCount: number;
-  clubEliteCount: number;
-  pioneers: PioneerUserItem[];
-  recentInterests?: any[];
 }
 
 @Injectable({
@@ -433,10 +414,10 @@ export class AdminService {
     );
   }
 
-  togglePlan(planId: number | string, isActive?: boolean, mode: 'paid' | 'pioneer' = 'paid'): Observable<{ success: boolean; message: string; plan: SubscriptionPlanItem }> {
+  togglePlan(planId: number | string, isActive?: boolean): Observable<{ success: boolean; message: string; plan: SubscriptionPlanItem }> {
     return this.http.patch<{ success: boolean; message: string; plan: SubscriptionPlanItem }>(
       `${this.apiUrl}/api/admin/plans/${planId}/toggle`,
-      { isActive, mode },
+      { isActive },
       { headers: this.getAuthHeaders() }
     );
   }
@@ -444,13 +425,6 @@ export class AdminService {
   deletePlan(planId: number | string): Observable<{ success: boolean; message: string }> {
     return this.http.delete<{ success: boolean; message: string }>(
       `${this.apiUrl}/api/admin/plans/${planId}`,
-      { headers: this.getAuthHeaders() }
-    );
-  }
-
-  getPioneerStats(): Observable<AdminPioneerStatsResponse> {
-    return this.http.get<AdminPioneerStatsResponse>(
-      `${this.apiUrl}/api/admin/pioneer/stats`,
       { headers: this.getAuthHeaders() }
     );
   }

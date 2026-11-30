@@ -185,20 +185,17 @@ export const getSubscriptionTiers = async (_req: Request, res: Response): Promis
       ...tierConfig,
       isActive: true,
       isPaidEnabled: true,
-      isPioneerEnabled: false,
       isAvailable: true,
     });
 
-    // Offres payantes : 2 interrupteurs (Payant / Pionnier). Bloquée si les deux sont désactivés.
+    // Offres payantes : interrupteur Payant.
     const formatTier = (tierConfig: SubscriptionTierConfig, row: any) => {
       const isPaidEnabled = readFlag(row, "isActive", "is_active");
-      const isPioneerEnabled = readFlag(row, "isPioneerEnabled", "is_pioneer_enabled");
       return {
         ...tierConfig,
         isActive: isPaidEnabled,
         isPaidEnabled,
-        isPioneerEnabled,
-        isAvailable: isPaidEnabled || isPioneerEnabled,
+        isAvailable: isPaidEnabled,
       };
     };
 
@@ -210,18 +207,15 @@ export const getSubscriptionTiers = async (_req: Request, res: Response): Promis
 
     res.status(200).json({
       success: true,
-      // Conservé pour compatibilité : vrai si au moins une offre propose le mode Pionnier
-      pioneerMode: tiers.some((t) => t.isPioneerEnabled),
       tiers,
     });
   } catch {
     res.status(200).json({
       success: true,
-      pioneerMode: true,
       tiers: [
-        { ...SUBSCRIPTION_TIERS.free, isActive: true, isPaidEnabled: true, isPioneerEnabled: false, isAvailable: true },
-        { ...SUBSCRIPTION_TIERS.competitor, isActive: true, isPaidEnabled: true, isPioneerEnabled: true, isAvailable: true },
-        { ...SUBSCRIPTION_TIERS.club_elite, isActive: true, isPaidEnabled: true, isPioneerEnabled: true, isAvailable: true },
+        { ...SUBSCRIPTION_TIERS.free, isActive: true, isPaidEnabled: true, isAvailable: true },
+        { ...SUBSCRIPTION_TIERS.competitor, isActive: true, isPaidEnabled: true, isAvailable: true },
+        { ...SUBSCRIPTION_TIERS.club_elite, isActive: true, isPaidEnabled: true, isAvailable: true },
       ],
     });
   }
@@ -259,8 +253,6 @@ export const getUserSubscriptionStatus = async (req: Request, res: Response): Pr
       tier: tierId,
       status: isEmma ? "active" : user?.subscriptionStatus || (isSub ? "active" : "none"),
       isSubscriber: isSub,
-      isPioneer: Boolean(user?.isPioneer || (user as any)?.is_pioneer),
-      pioneerActivatedAt: user?.pioneerActivatedAt || (user as any)?.pioneer_activated_at || null,
       isAdmin: Boolean(user?.isAdmin || isEmma),
       limits: tierConfig,
       lemonCustomerId: user?.lemonCustomerId || null,
@@ -814,124 +806,6 @@ export const handleStripeWebhook = async (req: Request, res: Response): Promise<
   }
 };
 
-/**
- * POST /api/v1/subscriptions/activate-pioneer
- * Active immédiatement un plan en mode « Accès Pionnier gratuit » (sans Stripe)
- */
-export const activatePioneer = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { userId, plan, sourceTrigger } = req.body || {};
-    const cleanUserId = String(userId || "").trim();
-    if (!cleanUserId) {
-      res.status(400).json({ success: false, message: "Identifiant utilisateur manquant." });
-      return;
-    }
-
-    const user = await userStore.findUser(cleanUserId);
-    if (!user) {
-      res.status(404).json({ success: false, message: "Utilisateur introuvable." });
-      return;
-    }
-
-    const normalizedPlan = normalizeTier(plan);
-    if (normalizedPlan === "free") {
-      res.status(400).json({ success: false, message: "Veuillez sélectionner l'offre Compétiteur ou Club / Élite." });
-      return;
-    }
-
-    if (!(await subscriptionPlanService.isPioneerEnabledForTier(normalizedPlan))) {
-      res.status(403).json({
-        success: false,
-        message: "L'accès Pionnier n'est pas disponible pour cette offre actuellement.",
-      });
-      return;
-    }
-
-    const updatedUser = await userStore.updateUser(user.id, {
-      subscriptionTier: normalizedPlan,
-      subscriptionStatus: "active",
-      isSubscriber: true,
-      isPioneer: true,
-      pioneerActivatedAt: new Date(),
-    });
-
-    // Journalisation de l'intention d'upgrade / activation
-    try {
-      if (db.planUpgradeInterests) {
-        await db.planUpgradeInterests.create({
-          userId: user.id,
-          targetPlan: normalizedPlan,
-          sourceTrigger: sourceTrigger || "pioneer_modal",
-        });
-      }
-    } catch (dbErr) {
-      console.warn("[Subscription] Impossible d'enregistrer plan_upgrade_interests:", dbErr);
-    }
-
-    const tierConfig = SUBSCRIPTION_TIERS[normalizedPlan] || SUBSCRIPTION_TIERS.competitor;
-
-    res.status(200).json({
-      success: true,
-      message: `Accès Pionnier activé avec succès pour le plan ${tierConfig.name} !`,
-      tier: normalizedPlan,
-      isPioneer: true,
-      pioneerActivatedAt: updatedUser?.pioneerActivatedAt || new Date(),
-      limits: tierConfig,
-    });
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    res.status(500).json({ success: false, message: "Erreur activation Pionnier: " + msg });
-  }
-};
-
-/**
- * GET /api/v1/subscriptions/pioneer-stats
- * Retourne le récapitulatif des activations Pionniers pour le back-office
- */
-export const getPioneerStats = async (_req: Request, res: Response): Promise<void> => {
-  try {
-    const allUsers = await userStore.getAllUsers();
-    const pioneerUsers = allUsers.filter((u: any) => Boolean(u.isPioneer || u.is_pioneer));
-
-    let competitorCount = 0;
-    let clubEliteCount = 0;
-    for (const u of pioneerUsers) {
-      const tier = normalizeTier(u.subscriptionTier || (u as any).subscription_tier);
-      if (tier === "competitor") competitorCount++;
-      else if (tier === "club_elite") clubEliteCount++;
-    }
-
-    let interests: any[] = [];
-    try {
-      if (db.planUpgradeInterests) {
-        interests = await db.planUpgradeInterests.findAll({
-          order: [["createdAt", "DESC"]],
-          limit: 50,
-        });
-      }
-    } catch {}
-
-    res.status(200).json({
-      success: true,
-      totalPioneers: pioneerUsers.length,
-      competitorCount,
-      clubEliteCount,
-      pioneers: pioneerUsers.map((u: any) => ({
-        id: u.id,
-        name: u.name || u.login,
-        email: u.email || "",
-        subscriptionTier: normalizeTier(u.subscriptionTier || u.subscription_tier),
-        pioneerActivatedAt: u.pioneerActivatedAt || u.pioneer_activated_at || null,
-        createdAt: u.createdAt || null,
-      })),
-      recentInterests: interests,
-    });
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    res.status(500).json({ success: false, message: "Erreur stats pionniers: " + msg });
-  }
-};
-
 export default {
   SUBSCRIPTION_TIERS,
   getFrontendBaseUrl,
@@ -943,7 +817,5 @@ export default {
   createStripeCheckoutSession,
   createStripePortalSession,
   handleStripeWebhook,
-  activatePioneer,
-  getPioneerStats,
   normalizeTier,
 };

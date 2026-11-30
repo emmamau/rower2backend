@@ -44,7 +44,6 @@ export default (app: Application): void => {
   router.put("/plans/:id", AdminController.updatePlan);
   router.patch("/plans/:id/toggle", AdminController.togglePlan);
   router.delete("/plans/:id", AdminController.deletePlan);
-  router.get("/pioneer/stats", AdminController.getPioneerStats);
 
   // 7. Gestion de l'Anti-Triche & Mode Tests de Charge
   router.get("/anti-cheat/status", AdminController.getAntiCheatStatus);

@@ -28,8 +28,6 @@ export interface StoredUser {
   isSubscriber: boolean;
   subscriptionTier?: "free" | "competitor" | "club_elite" | "intermediate" | "premium" | string;
   subscriptionStatus?: "active" | "canceled" | "past_due" | "none" | string;
-  isPioneer?: boolean;
-  pioneerActivatedAt?: Date;
   lemonCustomerId?: string;
   lemonSubscriptionId?: string;
   stripeCustomerId?: string;

@@ -14,7 +14,6 @@ export class SubscriptionModalComponent {
   @Input() subscriptionStatus: any = null;
   @Input() subscriptionLoading = false;
   @Input() subscriptionTiers: any[] = [];
-  @Input() pioneerMode = true;
   @Input() subscriptionSuccessMessage = '';
   @Input() subscriptionError = '';
 
@@ -53,15 +52,6 @@ export class SubscriptionModalComponent {
         (clean === 'intermediate' && (code === 'standard' || code === 'competitor')) ||
         (clean === 'premium' && (code === 'elite_pro' || code === 'club_elite'));
     }) || null;
-  }
-
-  /** Accès Pionnier gratuit proposé pour cette offre. */
-  isPioneerTier(tierId: string): boolean {
-    const clean = String(tierId || '').toLowerCase().trim();
-    if (clean === 'free') return false;
-    const tier = this.findTier(tierId);
-    if (!tier) return this.pioneerMode;
-    return tier.isPioneerEnabled === true;
   }
 
   /** Souscription payante autorisée pour cette offre. */

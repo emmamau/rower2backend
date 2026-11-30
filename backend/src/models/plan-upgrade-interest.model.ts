@@ -33,7 +33,7 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Pla
       sourceTrigger: {
         type: DataTypes.STRING(64),
         field: "source_trigger",
-        defaultValue: "pioneer_modal",
+        defaultValue: "subscription_modal",
       },
     },
     {

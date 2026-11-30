@@ -64,7 +64,7 @@ async def _try_obtain_admin_token(
     """
     Tries to authenticate as an administrator using either explicitly provided credentials
     or the platform's default admin accounts so we can repair passwordless accounts
-    or force Club / Élite subscription plan when Pioneer mode is disabled.
+    or force Club / Élite subscription plan.
     """
     candidates = []
     if admin_login and admin_password:
@@ -284,25 +284,9 @@ async def seed_and_pair_test_users(
             if token:
                 authenticated_count += 1
 
-            # 1b. Activate subscriber plan (Club / Élite) via standard frontend Pioneer endpoint (or admin plan endpoint fallback)
+            # 1b. Activate subscriber plan (Club / Élite) via admin plan endpoint
             is_subscribed = False
-            try:
-                pioneer_url = f"{backend_url}/api/v1/subscriptions/activate-pioneer"
-                pioneer_headers = {"Content-Type": "application/json", "X-Forwarded-For": virtual_ip}
-                if token:
-                    pioneer_headers["Authorization"] = f"Bearer {token}"
-                async with session.post(
-                    pioneer_url,
-                    json={"userId": login, "plan": target_tier, "sourceTrigger": "simulator_seeder"},
-                    headers=pioneer_headers,
-                ) as sub_resp:
-                    if sub_resp.status == 200:
-                        is_subscribed = True
-                        subscribed_count += 1
-            except Exception:
-                pass
-
-            if not is_subscribed and admin_token:
+            if admin_token:
                 try:
                     adm_headers = {"Content-Type": "application/json", "Authorization": f"Bearer {admin_token}"}
                     async with session.patch(

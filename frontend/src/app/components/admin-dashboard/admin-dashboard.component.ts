@@ -123,8 +123,6 @@ export class AdminDashboardComponent implements OnInit {
   plansList: SubscriptionPlanItem[] = [];
   isLoadingPlans = false;
   isPlanModalOpen = false;
-  pioneerStats: AdminPioneerStatsResponse | null = null;
-  isLoadingPioneer = false;
   editingPlan: SubscriptionPlanItem = {
     code: '',
     name: '',
@@ -845,42 +843,21 @@ export class AdminDashboardComponent implements OnInit {
     }
   }
 
-  togglePlanStatus(plan: SubscriptionPlanItem, mode: 'paid' | 'pioneer' = 'paid', targetState?: boolean): void {
+  togglePlanStatus(plan: SubscriptionPlanItem, targetState?: boolean): void {
     if (!plan || (!plan.id && !plan.code)) return;
     if (String(plan.code || '').toUpperCase() === 'FREE') return;
     const planIdentifier = plan.id || plan.code;
-    const currentActive = mode === 'pioneer' ? plan.isPioneerEnabled !== false : Boolean(plan.isActive);
+    const currentActive = Boolean(plan.isActive);
     const newActive = targetState !== undefined ? targetState : !currentActive;
 
-    this.adminService.togglePlan(planIdentifier, newActive, mode).subscribe({
+    this.adminService.togglePlan(planIdentifier, newActive).subscribe({
       next: (res) => {
         this.feedbackMessage = res.message;
-        if (mode === 'pioneer') {
-          plan.isPioneerEnabled = newActive;
-        } else {
-          plan.isActive = newActive;
-        }
+        plan.isActive = newActive;
         this.cdr.markForCheck();
       },
       error: (err) => {
         this.errorMessage = this.formatAdminError(err, 'ADMIN_ERR_TOGGLE_PLAN');
-        this.cdr.markForCheck();
-      }
-    });
-  }
-
-  loadPioneerStats(): void {
-    this.isLoadingPioneer = true;
-    this.adminService.getPioneerStats().subscribe({
-      next: (res) => {
-        this.isLoadingPioneer = false;
-        if (res && res.success) {
-          this.pioneerStats = res;
-        }
-        this.cdr.markForCheck();
-      },
-      error: () => {
-        this.isLoadingPioneer = false;
         this.cdr.markForCheck();
       }
     });
