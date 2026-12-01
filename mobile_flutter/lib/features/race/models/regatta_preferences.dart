@@ -181,12 +181,14 @@ class RegattaPreferences {
   final List<RegattaMetricKey> selectedMetrics;
   final KayakNamePosition myNamePosition;
   final KayakNamePosition opponentNamePosition;
+  final bool showAllLanes;
 
   const RegattaPreferences({
     this.zoomLevel = 1.0,
     this.selectedMetrics = defaultRegattaMetrics,
     this.myNamePosition = KayakNamePosition.auto,
     this.opponentNamePosition = KayakNamePosition.auto,
+    this.showAllLanes = false,
   });
 
   RegattaPreferences copyWith({
@@ -194,12 +196,14 @@ class RegattaPreferences {
     List<RegattaMetricKey>? selectedMetrics,
     KayakNamePosition? myNamePosition,
     KayakNamePosition? opponentNamePosition,
+    bool? showAllLanes,
   }) {
     return RegattaPreferences(
       zoomLevel: zoomLevel ?? this.zoomLevel,
       selectedMetrics: selectedMetrics ?? this.selectedMetrics,
       myNamePosition: myNamePosition ?? this.myNamePosition,
       opponentNamePosition: opponentNamePosition ?? this.opponentNamePosition,
+      showAllLanes: showAllLanes ?? this.showAllLanes,
     );
   }
 
@@ -220,6 +224,7 @@ class RegattaPreferences {
       selectedMetrics: metrics.isNotEmpty ? metrics : defaultRegattaMetrics,
       myNamePosition: KayakNamePosition.fromString(map['myNamePosition']?.toString()),
       opponentNamePosition: KayakNamePosition.fromString(map['opponentNamePosition']?.toString()),
+      showAllLanes: map['showAllLanes'] == true,
     );
   }
 
@@ -228,6 +233,7 @@ class RegattaPreferences {
         'selectedMetrics': selectedMetrics.map((m) => m.name).toList(),
         'myNamePosition': myNamePosition.name,
         'opponentNamePosition': opponentNamePosition.name,
+        'showAllLanes': showAllLanes,
       };
 }
 
@@ -286,6 +292,11 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       myNamePosition: mine,
       opponentNamePosition: opponent,
     );
+    _save();
+  }
+
+  void setShowAllLanes(bool showAll) {
+    state = state.copyWith(showAllLanes: showAll);
     _save();
   }
 

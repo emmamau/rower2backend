@@ -141,6 +141,41 @@ class RegattaSettingsSheet extends ConsumerWidget {
                     ),
                 ],
               ),
+              const SizedBox(height: 16),
+              Text(
+                isFr ? 'Lignes d\'eau affichées :' : 'Water lanes display:',
+                style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    selected: !prefs.showAllLanes,
+                    label: Text(isFr ? '🎯 Autour de moi (actifs)' : '🎯 Around me (active)'),
+                    labelStyle: TextStyle(
+                      color: !prefs.showAllLanes ? const Color(0xFF060D1D) : Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    selectedColor: AppColors.cyan,
+                    backgroundColor: const Color(0xFF1E2638),
+                    onSelected: (_) => notifier.setShowAllLanes(false),
+                  ),
+                  ChoiceChip(
+                    selected: prefs.showAllLanes,
+                    label: Text(isFr ? '📋 Toutes les lignes' : '📋 All lanes'),
+                    labelStyle: TextStyle(
+                      color: prefs.showAllLanes ? const Color(0xFF060D1D) : Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    selectedColor: AppColors.cyan,
+                    backgroundColor: const Color(0xFF1E2638),
+                    onSelected: (_) => notifier.setShowAllLanes(true),
+                  ),
+                ],
+              ),
             ],
           ),
         ),

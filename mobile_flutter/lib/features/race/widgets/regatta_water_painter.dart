@@ -53,8 +53,11 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
   bool _isManualPan = false;
   double _cameraX = -kStartLineOffsetPx;
   double _lastCanvasWidth = 360.0;
+  double _lastCanvasHeight = 320.0;
+  final Map<String, double> _visibleLanePos = {};
 
   static const double _minimapHeight = 44.0;
+  static const double _minLaneHeightPx = 46.0;
 
   final List<Color> _defaultBoatColors = const [
     Color(0xFFFF0055),
@@ -195,6 +198,85 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
     }
 
     _boatsMap.removeWhere((id, _) => !activeIds.contains(id));
+    _visibleLanePos.removeWhere((id, _) => !activeIds.contains(id));
+  }
+
+  ({List<BoatRenderState> visible, int hiddenAbove, int hiddenBelow}) _computeVisibleWindow(
+    List<BoatRenderState> allBoats,
+    String followedId,
+    double availableH,
+  ) {
+    if (allBoats.isEmpty) {
+      return (visible: const [], hiddenAbove: 0, hiddenBelow: 0);
+    }
+
+    final bool raceStarted = allBoats.any(
+      (b) =>
+          b.status == 'racing' ||
+          b.status == 'completed' ||
+          b.status == 'finished' ||
+          b.currentDisplayDist > 0 ||
+          b.targetPacketDist > 0,
+    );
+
+    final List<BoatRenderState> candidates;
+    if (widget.regattaPreferences.showAllLanes || !raceStarted) {
+      candidates = List<BoatRenderState>.from(allBoats);
+    } else {
+      candidates = allBoats.where((b) {
+        if (b.userId == widget.myUserId || b.userId == followedId) return true;
+        final isDisconnected =
+            b.connectionState.toUpperCase() == 'DISCONNECTED' || b.status == 'disconnected';
+        if (isDisconnected) return false;
+        final isActive =
+            b.currentDisplayDist > 0 ||
+            b.targetPacketDist > 0 ||
+            b.watts > 0 ||
+            b.spm > 0 ||
+            b.status == 'racing' ||
+            b.status == 'completed' ||
+            b.status == 'finished';
+        return isActive;
+      }).toList();
+    }
+
+    if (_dynamicLaneMode) {
+      candidates.sort((a, b) {
+        final cmp = b.currentDisplayDist.compareTo(a.currentDisplayDist);
+        if (cmp != 0) return cmp;
+        return a.assignedLane.compareTo(b.assignedLane);
+      });
+    } else {
+      candidates.sort((a, b) {
+        final cmp = a.assignedLane.compareTo(b.assignedLane);
+        if (cmp != 0) return cmp;
+        return a.userId.compareTo(b.userId);
+      });
+    }
+
+    if (widget.regattaPreferences.showAllLanes) {
+      return (visible: candidates, hiddenAbove: 0, hiddenBelow: 0);
+    }
+
+    final maxVisible = (availableH / _minLaneHeightPx).floor().clamp(3, 7);
+    if (candidates.length <= maxVisible) {
+      return (visible: candidates, hiddenAbove: 0, hiddenBelow: 0);
+    }
+
+    int anchorIdx = candidates.indexWhere((b) => b.userId == followedId);
+    if (anchorIdx < 0) {
+      anchorIdx = candidates.indexWhere((b) => b.userId == widget.myUserId);
+    }
+    if (anchorIdx < 0) anchorIdx = 0;
+
+    final half = maxVisible ~/ 2;
+    final start = (anchorIdx - half).clamp(0, candidates.length - maxVisible);
+    final end = start + maxVisible;
+    return (
+      visible: candidates.sublist(start, end),
+      hiddenAbove: start,
+      hiddenBelow: candidates.length - end,
+    );
   }
 
   void _updatePhysics(double deltaT) {
@@ -234,7 +316,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
       b.currentDisplayDist = math.max(prevDisplay, b.currentDisplayDist);
     }
 
-    // Mise à jour fluide de la caméra suiveuse
+      // Mise à jour fluide de la caméra suiveuse
     if (_cameraMode == RaceCanvasMode.followCamera && !_isManualPan) {
       final followed = _boatsMap[_effectiveFollowedId];
       final followedDist = followed?.currentDisplayDist ?? 0.0;
@@ -248,6 +330,22 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
     }
   }
 
+  void _updateVisibleLanePositions(List<BoatRenderState> visibleBoats, double deltaT) {
+    final visibleIds = <String>{};
+    for (int i = 0; i < visibleBoats.length; i++) {
+      final b = visibleBoats[i];
+      visibleIds.add(b.userId);
+      final target = i.toDouble();
+      final current = _visibleLanePos[b.userId];
+      if (current == null || (target - current).abs() < 0.005) {
+        _visibleLanePos[b.userId] = target;
+      } else {
+        _visibleLanePos[b.userId] = current + (target - current) * math.min(1.0, deltaT * 3.5);
+      }
+    }
+    _visibleLanePos.removeWhere((id, _) => !visibleIds.contains(id));
+  }
+
   @override
   Widget build(BuildContext context) {
     _syncRacers();
@@ -258,6 +356,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
     return LayoutBuilder(
       builder: (context, constraints) {
         _lastCanvasWidth = math.max(120.0, constraints.maxWidth);
+        _lastCanvasHeight = math.max(120.0, constraints.maxHeight);
 
         return AnimatedBuilder(
           animation: _ticker,
@@ -268,23 +367,31 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
 
             _updatePhysics(deltaT);
 
-            final boats = _boatsMap.values.toList();
+            final allBoats = _boatsMap.values.toList();
             final targetDist = _effectiveTargetDistance;
             final pxPerM = _effectivePxPerMeter;
             final followedId = _effectiveFollowedId;
             final followedBoat = _boatsMap[followedId];
             final followedDist = followedBoat?.currentDisplayDist ?? 0.0;
 
+            final topExtra = isFollow ? _minimapHeight : 0.0;
+            final topMargin = topExtra + 52.0;
+            const bottomMargin = 20.0;
+            final availableH = math.max(40.0, _lastCanvasHeight - topMargin - bottomMargin);
+            final window = _computeVisibleWindow(allBoats, followedId, availableH);
+            final visibleBoats = window.visible;
+            _updateVisibleLanePositions(visibleBoats, deltaT);
+
             final visRange = visibleRangeM(_cameraX, _lastCanvasWidth, pxPerMeter: pxPerM);
             final minimapFrame = MinimapFrame(
               racers: [
-                for (int i = 0; i < boats.length; i++)
+                for (int i = 0; i < allBoats.length; i++)
                   MinimapRacer(
-                    userId: boats[i].userId,
-                    name: boats[i].name,
-                    dist: boats[i].currentDisplayDist,
-                    color: _defaultBoatColors[i % _defaultBoatColors.length],
-                    isSelf: boats[i].userId == widget.myUserId,
+                    userId: allBoats[i].userId,
+                    name: allBoats[i].name,
+                    dist: allBoats[i].currentDisplayDist,
+                    color: _defaultBoatColors[math.max(0, allBoats[i].assignedLane - 1) % _defaultBoatColors.length],
+                    isSelf: allBoats[i].userId == widget.myUserId,
                   ),
               ],
               targetDistance: targetDist,
@@ -296,7 +403,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
             final offscreen = isFollow
                 ? computeOffscreenBadges(
                     [
-                      for (final b in boats)
+                      for (final b in allBoats)
                         OffscreenCandidate(userId: b.userId, name: b.name, dist: b.currentDisplayDist),
                     ],
                     followedId,
@@ -314,19 +421,15 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                   behavior: HitTestBehavior.opaque,
                   onTapUp: (details) {
                     final localPos = details.localPosition;
-                    final topExtra = isFollow ? _minimapHeight : 0.0;
-                    final topMargin = topExtra + 52.0;
-                    const bottomMargin = 20.0;
-                    final box = context.findRenderObject() as RenderBox?;
-                    final canvasH = box?.size.height ?? 300.0;
-                    final boatCount = math.max(1, boats.length);
-                    final availableH = math.max(40.0, canvasH - topMargin - bottomMargin);
+                    final boatCount = math.max(1, visibleBoats.length);
                     final laneH = availableH / boatCount;
 
                     BoatRenderState? hitBoat;
                     double bestDist = 42.0;
-                    for (final b in boats) {
-                      final by = topMargin + (b.currentLaneIndex + 0.5) * laneH;
+                    for (int i = 0; i < visibleBoats.length; i++) {
+                      final b = visibleBoats[i];
+                      final lanePos = _visibleLanePos[b.userId] ?? i.toDouble();
+                      final by = topMargin + (lanePos + 0.5) * laneH;
                       final bx = isFollow
                           ? boatScreenX(b.currentDisplayDist, _cameraX, pxPerMeter: pxPerM)
                           : (54.0 + math.max(80.0, _lastCanvasWidth - 86.0) * math.min(1.0, math.max(0.0, b.currentDisplayDist / targetDist)));
@@ -361,7 +464,8 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                   child: CustomPaint(
                     size: Size.infinite,
                     painter: _RegattaCustomPainter(
-                      boats: boats,
+                      boats: visibleBoats,
+                      visibleLanePositions: Map<String, double>.from(_visibleLanePos),
                       targetDistance: targetDist,
                       myUserId: widget.myUserId,
                       followedUserId: followedId,
@@ -491,6 +595,31 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                             child: _OffscreenBadgeChip(label: '+${offscreen.hiddenRight} autres'),
                           ),
                       ],
+                    ),
+                  ),
+
+                // 6. Indicateurs discrets des lignes masquées (haut / bas)
+                if (window.hiddenAbove > 0)
+                  Positioned(
+                    top: topMargin - 20,
+                    right: 10,
+                    child: IgnorePointer(
+                      child: _OffscreenBadgeChip(
+                        label: '▲ +${window.hiddenAbove} ${window.hiddenAbove > 1 ? 'autres' : 'autre'}',
+                      ),
+                    ),
+                  ),
+                if (window.hiddenBelow > 0)
+                  Positioned(
+                    bottom: 6,
+                    left: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      child: Center(
+                        child: _OffscreenBadgeChip(
+                          label: '▼ +${window.hiddenBelow} ${window.hiddenBelow > 1 ? 'autres' : 'autre'}',
+                        ),
+                      ),
                     ),
                   ),
               ],
@@ -661,6 +790,7 @@ class _OffscreenBadgeChip extends StatelessWidget {
 
 class _RegattaCustomPainter extends CustomPainter {
   final List<BoatRenderState> boats;
+  final Map<String, double> visibleLanePositions;
   final int targetDistance;
   final String myUserId;
   final String followedUserId;
@@ -676,6 +806,7 @@ class _RegattaCustomPainter extends CustomPainter {
 
   _RegattaCustomPainter({
     required this.boats,
+    required this.visibleLanePositions,
     required this.targetDistance,
     required this.myUserId,
     required this.followedUserId,
@@ -807,7 +938,8 @@ class _RegattaCustomPainter extends CustomPainter {
     // Embarcations
     for (int i = 0; i < boats.length; i++) {
       final boat = boats[i];
-      final y = topMargin + (boat.currentLaneIndex + 0.5) * laneH;
+      final lanePos = visibleLanePositions[boat.userId] ?? i.toDouble();
+      final y = topMargin + (lanePos + 0.5) * laneH;
       final isMe = boat.userId == myUserId;
       final isFollowed = boat.userId == followedUserId;
 
@@ -822,7 +954,7 @@ class _RegattaCustomPainter extends CustomPainter {
           boat: boat,
           isMe: isMe,
           isFollowed: isFollowed,
-          defaultColor: defaultColors[i % defaultColors.length],
+          defaultColor: defaultColors[math.max(0, boat.assignedLane - 1) % defaultColors.length],
           minXBound: 48.0,
           maxXBound: w - 6.0,
         );
@@ -886,7 +1018,8 @@ class _RegattaCustomPainter extends CustomPainter {
 
     for (int i = 0; i < boats.length; i++) {
       final boat = boats[i];
-      final y = topMargin + (boat.currentLaneIndex + 0.5) * laneH;
+      final lanePos = visibleLanePositions[boat.userId] ?? i.toDouble();
+      final y = topMargin + (lanePos + 0.5) * laneH;
       final isMe = boat.userId == myUserId;
 
       _drawLaneBadgeAndLed(canvas, y, boat, isMe);
@@ -901,7 +1034,7 @@ class _RegattaCustomPainter extends CustomPainter {
         boat: boat,
         isMe: isMe,
         isFollowed: isMe,
-        defaultColor: defaultColors[i % defaultColors.length],
+        defaultColor: defaultColors[math.max(0, boat.assignedLane - 1) % defaultColors.length],
         minXBound: leftMargin,
         maxXBound: w - 6,
       );

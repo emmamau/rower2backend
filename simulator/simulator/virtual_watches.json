@@ -13,11 +13,11 @@
       "is_enabled": true,
       "target_split": 103.0,
       "target_power": 320,
-      "race_pin": "R3PIM",
-      "race_id": "PRIV_awzbxhfrc",
-      "race_title": "Salon Manu",
-      "race_mode": "PRIVATE",
-      "target_distance": 500
+      "race_pin": "II12Z",
+      "race_id": "RACE_20261201170940",
+      "race_title": "Régate Publique 17h09",
+      "race_mode": "PUBLIC",
+      "target_distance": 1000
     },
     "2": {
       "user_id": "lucas_bernard",
@@ -27,11 +27,11 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": "R3PIM",
-      "race_id": "PRIV_awzbxhfrc",
-      "race_title": "Salon Manu",
-      "race_mode": "PRIVATE",
-      "target_distance": 500
+      "race_pin": "II12Z",
+      "race_id": "RACE_20261201170940",
+      "race_title": "Régate Publique 17h09",
+      "race_mode": "PUBLIC",
+      "target_distance": 1000
     },
     "3": {
       "user_id": "emma_dubois",
@@ -41,11 +41,11 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": "R3PIM",
-      "race_id": "PRIV_awzbxhfrc",
-      "race_title": "Salon Manu",
-      "race_mode": "PRIVATE",
-      "target_distance": 500
+      "race_pin": "II12Z",
+      "race_id": "RACE_20261201170940",
+      "race_title": "Régate Publique 17h09",
+      "race_mode": "PUBLIC",
+      "target_distance": 1000
     },
     "4": {
       "user_id": "hugo_thomas",
@@ -55,11 +55,11 @@
       "is_enabled": true,
       "target_split": 102.6,
       "target_power": 324,
-      "race_pin": "R3PIM",
-      "race_id": "PRIV_awzbxhfrc",
-      "race_title": "Salon Manu",
-      "race_mode": "PRIVATE",
-      "target_distance": 500
+      "race_pin": "II12Z",
+      "race_id": "RACE_20261201170940",
+      "race_title": "Régate Publique 17h09",
+      "race_mode": "PUBLIC",
+      "target_distance": 1000
     },
     "5": {
       "user_id": "chloe_robert",
@@ -69,11 +69,11 @@
       "is_enabled": true,
       "target_split": 104.1,
       "target_power": 310,
-      "race_pin": "R3PIM",
-      "race_id": "PRIV_awzbxhfrc",
-      "race_title": "Salon Manu",
-      "race_mode": "PRIVATE",
-      "target_distance": 500
+      "race_pin": "II12Z",
+      "race_id": "RACE_20261201170940",
+      "race_title": "Régate Publique 17h09",
+      "race_mode": "PUBLIC",
+      "target_distance": 1000
     },
     "6": {
       "user_id": "simu_06",
@@ -83,11 +83,11 @@
       "is_enabled": true,
       "target_split": 105.6,
       "target_power": 297,
-      "race_pin": "R3PIM",
-      "race_id": "PRIV_awzbxhfrc",
-      "race_title": "Salon Manu",
-      "race_mode": "PRIVATE",
-      "target_distance": 500
+      "race_pin": "PUBLIC",
+      "race_id": "RACE_20261201170940",
+      "race_title": "Course Publique",
+      "race_mode": "PUBLIC",
+      "target_distance": 2000
     },
     "7": {
       "user_id": "simu_07",
@@ -97,11 +97,11 @@
       "is_enabled": true,
       "target_split": 107.1,
       "target_power": 285,
-      "race_pin": "R3PIM",
-      "race_id": "PRIV_awzbxhfrc",
-      "race_title": "Salon Manu",
-      "race_mode": "PRIVATE",
-      "target_distance": 500
+      "race_pin": "II12Z",
+      "race_id": "RACE_20261201170940",
+      "race_title": "Régate Publique 17h09",
+      "race_mode": "PUBLIC",
+      "target_distance": 1000
     },
     "8": {
       "user_id": "simu_08",
@@ -111,11 +111,11 @@
       "is_enabled": true,
       "target_split": 108.6,
       "target_power": 273,
-      "race_pin": "R3PIM",
-      "race_id": "PRIV_awzbxhfrc",
-      "race_title": "Salon Manu",
-      "race_mode": "PRIVATE",
-      "target_distance": 500
+      "race_pin": "II12Z",
+      "race_id": "RACE_20261201170940",
+      "race_title": "Régate Publique 17h09",
+      "race_mode": "PUBLIC",
+      "target_distance": 1000
     },
     "9": {
       "user_id": "simu_09",
@@ -139,11 +139,11 @@
       "is_enabled": true,
       "target_split": 111.7,
       "target_power": 251,
-      "race_pin": "R3PIM",
-      "race_id": "PRIV_awzbxhfrc",
-      "race_title": "Salon Manu",
-      "race_mode": "PRIVATE",
-      "target_distance": 500
+      "race_pin": "PUBLIC",
+      "race_id": "RACE_20261201170940",
+      "race_title": "Course Publique",
+      "race_mode": "PUBLIC",
+      "target_distance": 2000
     },
     "11": {
       "user_id": "simu_11",
