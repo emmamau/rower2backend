@@ -1,7 +1,9 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../controllers/auth_controller.dart';
 
@@ -23,7 +25,6 @@ class ClaimCodeModal extends ConsumerStatefulWidget {
 
 class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
   final _codeController = TextEditingController();
-  final _pseudoController = TextEditingController();
 
   bool _isLoading = false;
   String? _errorMessage;
@@ -31,19 +32,41 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
   @override
   void dispose() {
     _codeController.dispose();
-    _pseudoController.dispose();
     super.dispose();
+  }
+
+  String _extractErrorMessage(Object e, bool isFr) {
+    if (e is DioException) {
+      final data = e.response?.data;
+      if (data is Map) {
+        final msg = data['message'] ?? data['error'];
+        if (msg != null && msg.toString().trim().isNotEmpty) {
+          return msg.toString().trim();
+        }
+      }
+      return isFr
+          ? 'Impossible de rejoindre le salon. Vérifiez le code PIN.'
+          : 'Unable to join room. Check the PIN code.';
+    }
+    return e.toString().replaceAll('Exception:', '').trim();
   }
 
   Future<void> _submit() async {
     final code = _codeController.text.trim().toUpperCase();
-    final pseudo = _pseudoController.text.trim();
+    final isFr = ref.read(i18nProvider) == 'fr';
 
-    if (code.length != 5) {
-      final isFr = ref.read(i18nProvider) == 'fr';
+    if (code.length < 4) {
       setState(() => _errorMessage = isFr
-          ? 'Le code doit comporter exactement 5 caractères.'
-          : 'Code must be exactly 5 characters.');
+          ? 'Veuillez saisir le code PIN du salon (au moins 4 caractères).'
+          : 'Please enter the room PIN code (at least 4 characters).');
+      return;
+    }
+
+    final user = ref.read(authControllerProvider).valueOrNull;
+    if (user == null) {
+      setState(() => _errorMessage = isFr
+          ? 'Vous devez être connecté pour rejoindre un salon privé.'
+          : 'You must be logged in to join a private room.');
       return;
     }
 
@@ -53,15 +76,29 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
     });
 
     try {
-      final res = await ref.read(authControllerProvider.notifier).claimSessionCode(
-            code,
-            customPseudo: pseudo.isNotEmpty ? pseudo : null,
+      final devToken = await ref.read(authControllerProvider.notifier).ensureDeviceToken(
+            guestName: user.displayPseudo,
           );
-      if (mounted) Navigator.of(context).pop(res);
+
+      final res = await ref.read(apiClientProvider).joinRoom(
+            code: code,
+            userId: user.id,
+            userName: user.displayPseudo,
+            deviceToken: devToken.isNotEmpty ? devToken : user.deviceToken,
+            ready: false,
+          );
+
+      if (res.statusCode == 200 && res.data is Map) {
+        final data = Map<String, dynamic>.from(res.data as Map);
+        data['userId'] = data['userId'] ?? user.id;
+        if (mounted) Navigator.of(context).pop(data);
+      } else {
+        throw Exception(isFr ? 'Code PIN invalide ou salon expiré.' : 'Invalid PIN code or expired room.');
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = e.toString().replaceAll('Exception:', '').trim();
+          _errorMessage = _extractErrorMessage(e, isFr);
           _isLoading = false;
         });
       }
@@ -89,7 +126,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              isFr ? 'Rejoindre avec un Code' : 'Join with Code',
+              isFr ? 'Rejoindre un Salon Privé' : 'Join Private Room',
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
@@ -99,33 +136,35 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
             const SizedBox(height: 4),
             Text(
               isFr
-                  ? 'Saisissez le code à 5 caractères du salon privé ou de votre session.'
-                  : 'Enter the 5-character private room code or session code.',
+                  ? 'Saisissez le code PIN du salon privé créé sur la plateforme web.'
+                  : 'Enter the PIN code of the private room created on the web platform.',
               style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
             const SizedBox(height: 20),
 
             Center(
               child: SizedBox(
-                width: 220,
+                width: 240,
                 child: TextField(
                   controller: _codeController,
                   textAlign: TextAlign.center,
-                  maxLength: 5,
+                  maxLength: 8,
                   textCapitalization: TextCapitalization.characters,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _isLoading ? null : _submit(),
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
                   ],
                   style: const TextStyle(
-                    fontSize: 32,
+                    fontSize: 28,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 10,
+                    letterSpacing: 6,
                     color: AppColors.yellow,
                   ),
                   decoration: InputDecoration(
                     counterText: '',
-                    hintText: '•••••',
-                    hintStyle: TextStyle(color: AppColors.cyan.withOpacity(0.3)),
+                    hintText: 'PIN',
+                    hintStyle: TextStyle(color: AppColors.cyan.withOpacity(0.3), letterSpacing: 4),
                     filled: true,
                     fillColor: AppColors.surfaceLight,
                     border: OutlineInputBorder(
@@ -137,19 +176,6 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
               ),
             ),
             const SizedBox(height: 16),
-
-            TextField(
-              controller: _pseudoController,
-              decoration: InputDecoration(
-                labelText: isFr
-                    ? 'Votre pseudo (facultatif si déjà connecté)'
-                    : 'Your nickname (optional if logged in)',
-                filled: true,
-                fillColor: AppColors.surfaceLight,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-            const SizedBox(height: 12),
 
             if (_errorMessage != null)
               Padding(

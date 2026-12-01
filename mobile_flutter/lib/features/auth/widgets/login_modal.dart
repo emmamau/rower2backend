@@ -1,15 +1,15 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
-import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../controllers/auth_controller.dart';
 
 class LoginModal extends ConsumerStatefulWidget {
   const LoginModal({super.key});
 
-  static Future<void> show(BuildContext context) {
-    return showModalBottomSheet(
+  static Future<bool?> show(BuildContext context) {
+    return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -24,36 +24,41 @@ class LoginModal extends ConsumerStatefulWidget {
 class _LoginModalState extends ConsumerState<LoginModal> {
   final _loginController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _urlController = TextEditingController();
 
   bool _isLoading = false;
-  bool _showSettings = false;
   String? _errorMessage;
-
-  @override
-  void initState() {
-    super.initState();
-    ref.read(apiClientProvider).getEffectiveBaseUrl().then((url) {
-      if (mounted) _urlController.text = url;
-    });
-  }
 
   @override
   void dispose() {
     _loginController.dispose();
     _passwordController.dispose();
-    _urlController.dispose();
     super.dispose();
+  }
+
+  String _extractErrorMessage(Object e, bool isFr) {
+    if (e is DioException) {
+      final data = e.response?.data;
+      if (data is Map) {
+        final msg = data['message'] ?? data['error'];
+        if (msg != null && msg.toString().trim().isNotEmpty) {
+          return msg.toString().trim();
+        }
+      }
+      return isFr
+          ? 'Impossible de joindre le serveur. Vérifiez votre connexion.'
+          : 'Unable to reach server. Check your connection.';
+    }
+    return e.toString().replaceAll('Exception:', '').trim();
   }
 
   Future<void> _submit() async {
     final login = _loginController.text.trim();
     final password = _passwordController.text;
+    final isFr = ref.read(i18nProvider) == 'fr';
 
     if (login.isEmpty || password.isEmpty) {
-      final isFr = ref.read(i18nProvider) == 'fr';
       setState(() => _errorMessage = isFr
-          ? 'Veuillez saisir votre login et mot de passe.'
+          ? 'Veuillez saisir votre identifiant et mot de passe.'
           : 'Please enter your username and password.');
       return;
     }
@@ -64,16 +69,12 @@ class _LoginModalState extends ConsumerState<LoginModal> {
     });
 
     try {
-      if (_showSettings && _urlController.text.trim().isNotEmpty) {
-        await ref.read(apiClientProvider).updateBaseUrl(_urlController.text.trim());
-      }
-
       await ref.read(authControllerProvider.notifier).login(login, password);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = e.toString().replaceAll('Exception:', '').trim();
+          _errorMessage = _extractErrorMessage(e, isFr);
           _isLoading = false;
         });
       }
@@ -82,6 +83,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
 
   @override
   Widget build(BuildContext context) {
+    final isFr = ref.watch(i18nProvider) == 'fr';
     final i18n = ref.read(i18nProvider.notifier);
 
     return Container(
@@ -100,49 +102,26 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  i18n.t('login_title'),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.cyan,
-                  ),
-                ),
-                IconButton(
-                  icon: Icon(
-                    _showSettings ? Icons.close : Icons.settings,
-                    color: AppColors.textMuted,
-                  ),
-                  onPressed: () => setState(() => _showSettings = !_showSettings),
-                ),
-              ],
+            Text(
+              i18n.t('login_title'),
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: AppColors.cyan,
+              ),
             ),
             const SizedBox(height: 4),
             Text(
-              i18n.t('login_desc'),
+              isFr
+                  ? 'Connectez-vous avec votre compte créé sur la plateforme web.'
+                  : 'Log in with the account you created on the web platform.',
               style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
             const SizedBox(height: 16),
 
-            if (_showSettings) ...[
-              TextField(
-                controller: _urlController,
-                decoration: InputDecoration(
-                  labelText: 'URL Serveur API (Render)',
-                  labelStyle: const TextStyle(color: AppColors.cyan),
-                  filled: true,
-                  fillColor: AppColors.surfaceLight,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-
             TextField(
               controller: _loginController,
+              textInputAction: TextInputAction.next,
               decoration: InputDecoration(
                 labelText: i18n.t('login_field_username'),
                 filled: true,
@@ -155,11 +134,37 @@ class _LoginModalState extends ConsumerState<LoginModal> {
             TextField(
               controller: _passwordController,
               obscureText: true,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _isLoading ? null : _submit(),
               decoration: InputDecoration(
                 labelText: i18n.t('login_field_password'),
                 filled: true,
                 fillColor: AppColors.surfaceLight,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceLight,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.white10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.language, color: AppColors.cyan, size: 16),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      isFr
+                          ? 'Pas encore de compte ? Créez votre compte et gérez vos salons sur la plateforme web.'
+                          : 'No account yet? Create your account and manage rooms on the web platform.',
+                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12),

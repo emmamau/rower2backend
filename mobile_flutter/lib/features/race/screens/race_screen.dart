@@ -16,13 +16,15 @@ import '../widgets/podium_finish_modal.dart';
 /// Gère le verrouillage plein écran, Wakelock, PopScope DNF,
 /// l'affichage du plan d'eau ou du cockpit, et les alertes anti-triche.
 class RaceScreen extends ConsumerStatefulWidget {
+  final RaceEntryMode mode;
   final String roomId;
   final double targetDistance;
 
   const RaceScreen({
     super.key,
-    required this.roomId,
-    this.targetDistance = 500.0,
+    this.mode = RaceEntryMode.publicRace,
+    this.roomId = '',
+    this.targetDistance = 2000.0,
   });
 
   @override
@@ -30,12 +32,15 @@ class RaceScreen extends ConsumerStatefulWidget {
 }
 
 class _RaceScreenState extends ConsumerState<RaceScreen> {
-  bool _isCockpitView = false;
+  late bool _isCockpitView;
   bool _showPodiumModal = false;
+
+  bool get _isOffline => widget.mode == RaceEntryMode.offlineSolo;
 
   @override
   void initState() {
     super.initState();
+    _isCockpitView = _isOffline;
     // Activer Wakelock et mode immersif
     WakelockPlus.enable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -43,6 +48,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     // Initialiser la session de course
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(raceControllerProvider.notifier).startSession(
+            mode: widget.mode,
             roomId: widget.roomId,
             targetDistance: widget.targetDistance,
           );
@@ -57,6 +63,11 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   }
 
   Future<bool> _onWillPop() async {
+    if (_isOffline) {
+      ref.read(raceControllerProvider.notifier).reset();
+      return true;
+    }
+
     final state = ref.read(raceControllerProvider);
     if (state.phase == RacePhase.finished ||
         state.phase == RacePhase.abandoned ||
@@ -80,7 +91,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
           ),
         ),
         content: const Text(
-          'Si vous quittez maintenant, la course sera enregistrée en DNF (0 point de ligue). Êtes-vous sûr de vouloir abandonner ?',
+          'Si vous quittez maintenant, la course sera enregistrée en DNF. Êtes-vous sûr de vouloir abandonner ?',
           style: TextStyle(color: Colors.white70, fontSize: 14),
         ),
         actions: [
@@ -112,11 +123,37 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     final authState = ref.watch(authControllerProvider);
     final myUserId = authState.value?.id ?? 'usr_me';
 
-    // Détection de fin de course pour ouvrir automatiquement le podium
-    if ((sessionState.isFinished || sessionState.isDnf) && !_showPodiumModal) {
+    // Détection de fin de course pour ouvrir automatiquement le podium (hors mode hors-ligne)
+    if (!_isOffline && (sessionState.isFinished || sessionState.isDnf) && !_showPodiumModal) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         setState(() => _showPodiumModal = true);
       });
+    }
+
+    if (_isOffline) {
+      return PopScope(
+        canPop: true,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) {
+            ref.read(raceControllerProvider.notifier).reset();
+          }
+        },
+        child: Scaffold(
+          backgroundColor: const Color(0xFF0F141E),
+          body: FullscreenCockpitView(
+            metrics: sessionState.myMetrics,
+            raceState: sessionState,
+            onToggleRegatta: () {},
+            onResetOffline: () {
+              ref.read(raceControllerProvider.notifier).resetOfflineSession();
+            },
+            onStopOffline: () {
+              ref.read(raceControllerProvider.notifier).reset();
+              Navigator.of(context).pop();
+            },
+          ),
+        ),
+      );
     }
 
     return PopScope(
@@ -251,7 +288,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                   Row(
                     children: [
                       Text(
-                        'SALON #${widget.roomId}',
+                        widget.roomId.isNotEmpty
+                            ? 'SALON #${widget.roomId}'
+                            : (state.raceId.isNotEmpty ? 'COURSE #${state.raceId}' : 'RÉGATE'),
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w900,
@@ -279,7 +318,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                     ],
                   ),
                   Text(
-                    'OBJECTIF : ${widget.targetDistance.toStringAsFixed(0)}m',
+                    'OBJECTIF : ${state.targetDistance > 0 ? state.targetDistance : widget.targetDistance.toInt()}m',
                     style: const TextStyle(
                       color: Colors.white54,
                       fontSize: 11,

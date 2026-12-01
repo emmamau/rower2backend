@@ -98,8 +98,8 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       final completeProfile = UserProfile.fromMap(userMap, deviceToken: devToken);
       state = AsyncValue.data(completeProfile);
       return completeProfile;
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
+    } catch (e) {
+      state = const AsyncValue.data(null);
       rethrow;
     }
   }

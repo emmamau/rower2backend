@@ -10,6 +10,12 @@ import '../../ble/services/ble_ftms_service.dart';
 import '../models/live_racer_metric.dart';
 import '../models/race_session_state.dart';
 
+enum RaceEntryMode {
+  offlineSolo,
+  publicRace,
+  privateRoom,
+}
+
 final raceControllerProvider = StateNotifierProvider<RaceController, RaceSessionState>((ref) {
   final apiClient = ref.watch(apiClientProvider);
   final socketService = ref.watch(realtimeSocketServiceProvider);
@@ -103,26 +109,39 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
     if (res.statusCode == 200 && res.data is Map) {
       final data = Map<String, dynamic>.from(res.data as Map);
+      if (data['action'] == 'wait_next') {
+        final msg = data['message']?.toString() ??
+            'Course en cours. Réessayez au prochain départ.';
+        throw Exception(msg);
+      }
+
       final raceId = data['raceId']?.toString() ?? data['id']?.toString() ?? '';
       final lane = data['lane'] is num ? (data['lane'] as num).toInt() : 1;
       final cd = data['secondsRemaining'] is num ? (data['secondsRemaining'] as num).toInt() : 0;
-      final target = data['race']?['targetDistance'] is num
-          ? (data['race']['targetDistance'] as num).toInt()
-          : 2000;
+      final rawTarget = data['targetDistance'] ?? data['race']?['targetDistance'];
+      final target = rawTarget is num ? rawTarget.toInt() : 2000;
+
+      _sessionChronometerSec = 0;
+      _lastSentDistance = -1;
+      _lastSentStrokeCount = -1;
 
       state = state.copyWith(
         phase: cd > 0 && cd <= 15 ? RacePhase.countdown15s : RacePhase.lobbyWaiting,
         raceId: raceId,
         myAssignedLane: lane,
         countdownSeconds: cd,
+        localElapsedSeconds: 0,
         targetDistance: target,
         isPrivateSalon: false,
         gameMode: 'multi',
         isBleRowerReady: false,
+        isAbandoned: false,
       );
 
       _socketService.connect(userId: userId);
       _socketService.joinRace(raceId);
+    } else {
+      throw Exception('Impossible de rejoindre la course publique.');
     }
   }
 
@@ -153,21 +172,35 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _socketService.joinRace(raceId);
   }
 
-  /// Démarre une session d'entraînement libre / solo
-  void startSoloSession({int targetDistance = 2000}) {
+  /// Démarre une session d'entraînement hors-ligne 100% locale
+  void startSoloSession({int targetDistance = 0}) {
     _bleService.reTareToZero();
     _sessionChronometerSec = 0;
+    _lastSentDistance = -1;
+    _lastSentStrokeCount = -1;
     state = state.copyWith(
       phase: RacePhase.solo,
-      raceId: 'solo_${DateTime.now().millisecondsSinceEpoch}',
-      title: 'Cockpit / Entraînement Libre',
+      raceId: 'offline_solo',
+      title: 'Mode Hors-Ligne',
       targetDistance: targetDistance,
+      localElapsedSeconds: 0,
       myAssignedLane: 1,
       gameMode: 'solo',
       isPrivateSalon: false,
       isBleRowerReady: true,
+      isAbandoned: false,
       myRank: 1,
       totalRacers: 1,
+    );
+  }
+
+  /// Remet à zéro les compteurs locaux en mode hors-ligne
+  void resetOfflineSession() {
+    _bleService.reTareToZero();
+    _sessionChronometerSec = 0;
+    state = state.copyWith(
+      localElapsedSeconds: 0,
+      myMetrics: _bleService.currentMetrics,
     );
   }
 
@@ -175,11 +208,23 @@ class RaceController extends StateNotifier<RaceSessionState> {
   // MACHINE À ÉTATS BLE & ANTI-TRICHE
   // ==========================================
 
-  void startSession({required String roomId, double targetDistance = 2000.0}) {
-    if (roomId.contains('solo')) {
-      startSoloSession(targetDistance: targetDistance.toInt());
-    } else {
-      joinPublicRace();
+  void startSession({
+    required RaceEntryMode mode,
+    String? roomId,
+    double targetDistance = 2000.0,
+  }) {
+    switch (mode) {
+      case RaceEntryMode.offlineSolo:
+        startSoloSession(targetDistance: 0);
+        break;
+      case RaceEntryMode.privateRoom:
+        // Déjà initialisé via setupFromPrivateRoom()
+        break;
+      case RaceEntryMode.publicRace:
+        if (state.raceId.isEmpty || state.phase == RacePhase.idle) {
+          joinPublicRace();
+        }
+        break;
     }
   }
 
@@ -188,7 +233,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
   }
 
   void reset() {
-    state = const RaceSessionState();
+    _sessionChronometerSec = 0;
+    _lastSentDistance = -1;
+    _lastSentStrokeCount = -1;
+    state = RaceSessionState(myMetrics: _bleService.currentMetrics);
   }
 
   void _onBleMetricsReceived(RowingMetrics metrics) {
@@ -233,8 +281,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
       }
     }
 
-    // 4. Session de course active : émission de télémétrie coup par coup vers /boost
-    if (state.phase == RacePhase.racing || state.phase == RacePhase.solo) {
+    // 4. Session de course active en ligne : émission de télémétrie coup par coup vers /boost
+    // En mode hors-ligne (RacePhase.solo), zéro appel réseau.
+    if (state.phase == RacePhase.racing) {
       _checkDistanceProgressAndSync(metrics);
     }
   }
@@ -296,9 +345,13 @@ class RaceController extends StateNotifier<RaceSessionState> {
       }
     } else if (state.phase == RacePhase.racing || state.phase == RacePhase.solo) {
       _sessionChronometerSec++;
-      if (state.gameRemainingSeconds > 0) {
-        state = state.copyWith(gameRemainingSeconds: state.gameRemainingSeconds - 1);
-      }
+      final nextRemaining = state.gameRemainingSeconds > 0
+          ? state.gameRemainingSeconds - 1
+          : state.gameRemainingSeconds;
+      state = state.copyWith(
+        localElapsedSeconds: _sessionChronometerSec,
+        gameRemainingSeconds: nextRemaining,
+      );
     }
   }
 

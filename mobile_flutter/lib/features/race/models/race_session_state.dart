@@ -25,6 +25,7 @@ class RaceSessionState {
   final int myAssignedLane;
   final int countdownSeconds;
   final int gameRemainingSeconds;
+  final int localElapsedSeconds;
   final String waitingStatusMessage;
   final bool isPrivateSalon;
   final String gameMode; // 'multi' | 'solo' | 'bot_duel' | 'duel_1v1'
@@ -50,6 +51,7 @@ class RaceSessionState {
     this.myAssignedLane = 1,
     this.countdownSeconds = 0,
     this.gameRemainingSeconds = 3300,
+    this.localElapsedSeconds = 0,
     this.waitingStatusMessage = 'En attente des rameurs...',
     this.isPrivateSalon = false,
     this.gameMode = 'multi',
@@ -75,7 +77,7 @@ class RaceSessionState {
   bool get isCountingDownWarning => isFalseStartWarningActive;
   bool get isStartBlockedWarning => isFalseStartPenaltyLocked;
   List<LiveRacerMetric> get leaderboard => racers;
-  int get elapsedTimeSeconds => 3300 - gameRemainingSeconds;
+  int get elapsedTimeSeconds => localElapsedSeconds > 0 ? localElapsedSeconds : (3300 - gameRemainingSeconds);
   double get myDistance => myMetrics.distanceMeters;
 
   // Gaps calculés
@@ -97,6 +99,7 @@ class RaceSessionState {
     int? myAssignedLane,
     int? countdownSeconds,
     int? gameRemainingSeconds,
+    int? localElapsedSeconds,
     String? waitingStatusMessage,
     bool? isPrivateSalon,
     String? gameMode,
@@ -122,6 +125,7 @@ class RaceSessionState {
       myAssignedLane: myAssignedLane ?? this.myAssignedLane,
       countdownSeconds: countdownSeconds ?? this.countdownSeconds,
       gameRemainingSeconds: gameRemainingSeconds ?? this.gameRemainingSeconds,
+      localElapsedSeconds: localElapsedSeconds ?? this.localElapsedSeconds,
       waitingStatusMessage: waitingStatusMessage ?? this.waitingStatusMessage,
       isPrivateSalon: isPrivateSalon ?? this.isPrivateSalon,
       gameMode: gameMode ?? this.gameMode,

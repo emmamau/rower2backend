@@ -45,20 +45,6 @@ class PodiumFinishModal extends ConsumerWidget {
     final totalRacers = sessionState.totalRacers;
     final isDnf = sessionState.isDnf;
 
-    // Calcul des points gagnés (basé sur le rang et finish)
-    int pointsEarned = 0;
-    if (!isDnf && sessionState.isFinished) {
-      if (myRank == 1) {
-        pointsEarned = 50;
-      } else if (myRank == 2) {
-        pointsEarned = 35;
-      } else if (myRank == 3) {
-        pointsEarned = 25;
-      } else {
-        pointsEarned = 10;
-      }
-    }
-
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -206,11 +192,6 @@ class PodiumFinishModal extends ConsumerWidget {
                     label: 'CHRONO',
                     value: _formatDuration(sessionState.elapsedTimeSeconds),
                     color: Colors.white,
-                  ),
-                  _MetricStat(
-                    label: 'POINTS',
-                    value: '+$pointsEarned pts',
-                    color: Colors.amberAccent,
                   ),
                 ],
               ),
