@@ -263,12 +263,12 @@
           <label for="seedOnlyEnabled" style="font-size: 12px; cursor: pointer;">Créer/Appairer uniquement pour les kayaks ACTIVÉS</label>
         </div>
         <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
-          <input type="checkbox" id="seedRealNames" onchange="onSeedRealNamesChange()" style="accent-color: var(--accent-blue); width: 16px; height: 16px;">
+          <input type="checkbox" id="seedRealNames" checked onchange="onSeedRealNamesChange()" style="accent-color: var(--accent-blue); width: 16px; height: 16px;">
           <label for="seedRealNames" style="font-size: 12px; cursor: pointer;">Utiliser de vrais prénoms (ex: Léa Martin, Lucas Bernard)</label>
         </div>
         <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
-          <input type="checkbox" id="seedHumanLogin" onchange="onSeedHumanLoginChange()" style="accent-color: var(--accent-blue); width: 16px; height: 16px;">
-          <label for="seedHumanLogin" style="font-size: 12px; cursor: pointer;">Utiliser un login humain (<code>prenom_nom</code>, ex: <code>lea_martin</code>, <code>lucas_bernard</code>)</label>
+          <input type="checkbox" id="seedHumanLogin" checked onchange="onSeedHumanLoginChange()" style="accent-color: var(--accent-blue); width: 16px; height: 16px;">
+          <label for="seedHumanLogin" style="font-size: 12px; cursor: pointer;">Utiliser un pseudonyme (<code>prenom_XX</code>, ex: <code>lea_01</code>, <code>lucas_02</code>)</label>
         </div>
         <div class="modal-field" style="border-top:1px solid #333; padding-top:10px;">          <label>♻️ Reset complet : compte ADMIN requis pour supprimer les anciens comptes</label>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
@@ -1312,7 +1312,7 @@
       if (!adminLogin || !adminPassword) return showToast("Login et mot de passe admin requis.", "error");
       if (!pwd || pwd.length < 8) return showToast("Le mot de passe doit comporter au moins 8 caractères.", "error");
       const targetDesc = humanLogin
-        ? `les ${count} comptes de simulation (logins humains prenom_nom et ${prefix}01..${String(count).padStart(2, "0")})`
+        ? `les ${count} comptes de simulation (pseudonymes prenom_XX, anciens logins prenom_nom et ${prefix}01..${String(count).padStart(2, "0")})`
         : `les comptes ${prefix}01 à ${prefix}${String(count).padStart(2, "0")}`;
       if (!confirm(`Supprimer définitivement ${targetDesc} puis les recréer et réappairer ?`)) return;
 
@@ -1470,6 +1470,7 @@
     }
 
     // Polling 1s
+    updateSeedPrefixState();
     setInterval(fetchState, 1000);
     fetchState();
   </script>

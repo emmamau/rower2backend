@@ -4,7 +4,13 @@ from aiohttp import web
 
 from store import SimulatorStore
 from engine import SimulationEngine
-from test_users_seeder import build_human_login, build_plus_numbered_email, seed_and_pair_test_users
+from test_users_seeder import (
+    build_human_login,
+    build_plus_numbered_email,
+    build_pseudo_login,
+    reset_and_recreate_test_users,
+    seed_and_pair_test_users,
+)
 
 
 class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
@@ -15,10 +21,12 @@ class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
         self.ready_calls = []
         self.boost_calls = []
         self.taken_logins = set()
+        self.deleted_logins = []
 
         app = web.Application()
         app.router.add_post("/api/user/register", self.handle_user_register)
         app.router.add_post("/api/user/login", self.handle_user_login)
+        app.router.add_delete("/api/admin/users/{login}", self.handle_admin_delete_user)
         app.router.add_post("/api/garmin/pairing-code", self.handle_pairing_code)
         app.router.add_post("/api/garmin/pair", self.handle_pair_watch)
         app.router.add_post("/api/rooms/join", self.handle_room_join)
@@ -77,6 +85,11 @@ class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
         if login.endswith("04") or login.endswith("05"):
             return web.json_response({"success": False, "message": "Identifiants invalides"}, status=401)
         return web.json_response({"success": True, "token": f"jwt_{login}"}, status=200)
+
+    async def handle_admin_delete_user(self, request):
+        login = request.match_info.get("login", "")
+        self.deleted_logins.append(login)
+        return web.json_response({"success": True}, status=200)
 
     async def handle_pairing_code(self, request):
         body = await request.json()
@@ -292,8 +305,15 @@ class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(build_human_login("Théo", "Girard", "fallback_22"), "theo_girard")
         self.assertEqual(build_human_login("", "", "fallback_01"), "fallback_01")
 
+    def test_build_pseudo_login(self):
+        self.assertEqual(build_pseudo_login("Léa", 1, "fallback_01"), "lea_01")
+        self.assertEqual(build_pseudo_login("Antoine", 24, "fallback_24"), "antoine_24")
+        self.assertEqual(build_pseudo_login("Pauline", 29, "fallback_29"), "pauline_29")
+        self.assertEqual(build_pseudo_login("Théo", 22, "fallback_22"), "theo_22")
+        self.assertEqual(build_pseudo_login("", 1, "fallback_01"), "fallback_01")
+
     async def test_seed_and_pair_with_human_login_and_conflict_suffix(self):
-        self.taken_logins = {"lea_martin"}
+        self.taken_logins = {"lea_01"}
         for i in range(1, 4):
             w = self.store.get_watch(i)
             w.is_paired = False
@@ -311,12 +331,32 @@ class TestSimulatorMultiRace(unittest.IsolatedAsyncioTestCase):
         )
         self.assertTrue(res["success"])
         self.assertEqual(res["paired_count"], 3)
-        self.assertEqual(self.store.get_watch(1).user_id, "lea_martin_01")
+        self.assertEqual(self.store.get_watch(1).user_id, "lea_31")
         self.assertEqual(self.store.get_watch(1).user_name, "Léa Martin")
-        self.assertEqual(self.store.get_watch(2).user_id, "lucas_bernard")
+        self.assertEqual(self.store.get_watch(2).user_id, "lucas_02")
         self.assertEqual(self.store.get_watch(2).user_name, "Lucas Bernard")
-        self.assertEqual(self.store.get_watch(3).user_id, "emma_dubois")
+        self.assertEqual(self.store.get_watch(3).user_id, "emma_03")
         self.assertEqual(self.store.get_watch(3).user_name, "Emma Dubois")
+
+    async def test_reset_deletes_pseudo_and_legacy_logins(self):
+        res = await reset_and_recreate_test_users(
+            self.store,
+            admin_login="Admin_RowerRace",
+            admin_password="RowerAdmin2026!",
+            count=2,
+            common_password="RowerTest2026!",
+            login_prefix="simu_",
+            base_email="emmanuel.maurice@gmail.com",
+            human_login=True,
+        )
+        self.assertTrue(res["success"])
+        self.assertIn("lea_01", self.deleted_logins)
+        self.assertIn("lea_martin", self.deleted_logins)
+        self.assertIn("simu_01", self.deleted_logins)
+        self.assertIn("lucas_02", self.deleted_logins)
+        self.assertIn("lucas_bernard", self.deleted_logins)
+        self.assertEqual(self.store.get_watch(1).user_id, "lea_01")
+        self.assertEqual(self.store.get_watch(2).user_id, "lucas_02")
 
 
 if __name__ == "__main__":

@@ -43,13 +43,32 @@ def _slugify_login_part(value: str) -> str:
 
 def build_human_login(first_name: str, last_name: str, fallback_login: str = "") -> str:
     """
-    Builds a backend-compatible human login ('prenom_nom', 3-32 chars of [a-zA-Z0-9_-])
+    Builds a backend-compatible legacy human login ('prenom_nom', 3-32 chars of [a-zA-Z0-9_-])
     from a first and last name, falling back to fallback_login if invalid.
     """
     first_part = _slugify_login_part(first_name)
     last_part = _slugify_login_part(last_name)
     parts = [p for p in (first_part, last_part) if p]
     candidate = "_".join(parts)[:32].rstrip("_-")
+    if len(candidate) >= 3 and re.fullmatch(r"[a-zA-Z0-9_-]{3,32}", candidate):
+        return candidate
+    return fallback_login
+
+
+def build_pseudo_login(first_name: str, watch_index: int, fallback_login: str = "") -> str:
+    """
+    Builds a backend-compatible pseudonym login ('prenom_XX', 3-32 chars of [a-zA-Z0-9_-])
+    from a first name and a 2-digit watch number, falling back to fallback_login if invalid.
+    """
+    first_part = _slugify_login_part(first_name)
+    if not first_part:
+        return fallback_login
+    suffix = f"_{watch_index:02d}"
+    max_first_len = 32 - len(suffix)
+    stem = first_part[:max_first_len].rstrip("_-")
+    if not stem:
+        return fallback_login
+    candidate = f"{stem}{suffix}"
     if len(candidate) >= 3 and re.fullmatch(r"[a-zA-Z0-9_-]{3,32}", candidate):
         return candidate
     return fallback_login
@@ -101,16 +120,18 @@ async def _try_single_register_or_login(
     pwd: str,
     reg_payload: Dict[str, Any],
     reg_headers: Dict[str, str],
-) -> Tuple[Optional[str], str, str]:
+) -> Tuple[Optional[str], str, str, int]:
     """Attempts to register a candidate login, or log in with pwd if already registered."""
     reg_url = f"{backend_url}/api/user/register"
     login_url = f"{backend_url}/api/user/login"
     payload = {**reg_payload, "login": candidate_login}
+    reg_status = 0
     async with session.post(reg_url, json=payload, headers=reg_headers) as resp:
+        reg_status = resp.status
         if resp.status in (200, 201):
             data = await resp.json()
             token = data.get("token") or (data.get("user") or {}).get("token")
-            return token, "", ""
+            return token, "", "", reg_status
         reg_err_msg = f"HTTP {resp.status}"
         try:
             err_body = await resp.json()
@@ -122,14 +143,14 @@ async def _try_single_register_or_login(
         if lresp.status == 200:
             ldata = await lresp.json()
             token = ldata.get("token") or (ldata.get("user") or {}).get("token")
-            return token, "", ""
+            return token, "", "", reg_status
         login_err_msg = f"HTTP {lresp.status}"
         try:
             l_err_body = await lresp.json()
             login_err_msg = l_err_body.get("message") or l_err_body.get("error") or login_err_msg
         except Exception:
             pass
-    return None, reg_err_msg, login_err_msg
+    return None, reg_err_msg, login_err_msg, reg_status
 
 
 async def _register_or_login_account(
@@ -144,23 +165,27 @@ async def _register_or_login_account(
 ) -> Tuple[str, Optional[str], Optional[str]]:
     """
     Registers or logs in an account. When human_login is True and the base login is already
-    taken with another password, tries numeric suffixes (_01.._09) before falling back to admin repair.
+    taken with another password (HTTP 409), tries numbered variants (_31.._99 on the first-name
+    stem) before falling back to admin password repair.
     """
-    token, reg_err, login_err = await _try_single_register_or_login(
+    token, reg_err, login_err, reg_status = await _try_single_register_or_login(
         session, backend_url, base_login, pwd, reg_payload, reg_headers
     )
     if token:
         return base_login, token, None
 
-    if human_login:
-        for suffix in range(1, 10):
-            suffixed = f"{base_login[:29].rstrip('_-')}_{suffix:02d}"
-            token, s_reg_err, s_login_err = await _try_single_register_or_login(
+    if human_login and reg_status == 409:
+        stem = re.sub(r"_\d{2}$", "", base_login)[:29].rstrip("_-") or base_login[:29].rstrip("_-")
+        for suffix in range(31, 100):
+            suffixed = f"{stem}_{suffix:02d}"
+            token, s_reg_err, s_login_err, s_reg_status = await _try_single_register_or_login(
                 session, backend_url, suffixed, pwd, reg_payload, reg_headers
             )
             if token:
                 return suffixed, token, None
             reg_err, login_err = s_reg_err or reg_err, s_login_err or login_err
+            if s_reg_status != 409:
+                break
 
     if admin_token:
         adm_headers = {"Content-Type": "application/json", "Authorization": f"Bearer {admin_token}"}
@@ -233,7 +258,7 @@ async def seed_and_pair_test_users(
             if effective_real_names and i in REAL_IDENTITIES:
                 first_name, last_name = REAL_IDENTITIES[i]
             login = (
-                build_human_login(first_name, last_name, default_login)
+                build_pseudo_login(first_name, i, default_login)
                 if (human_login and i in REAL_IDENTITIES)
                 else default_login
             )
@@ -431,9 +456,12 @@ async def reset_and_recreate_test_users(
                 if target_login not in logins_to_delete:
                     logins_to_delete.append(target_login)
                 if human_login and i in REAL_IDENTITIES:
-                    h_login = build_human_login(*REAL_IDENTITIES[i], fallback_login=target_login)
-                    if h_login not in logins_to_delete:
-                        logins_to_delete.append(h_login)
+                    for candidate in (
+                        build_pseudo_login(REAL_IDENTITIES[i][0], i, fallback_login=target_login),
+                        build_human_login(*REAL_IDENTITIES[i], fallback_login=target_login),
+                    ):
+                        if candidate not in logins_to_delete:
+                            logins_to_delete.append(candidate)
 
             for login in logins_to_delete:
                 if login.lower() == admin_login.lower():
@@ -486,7 +514,7 @@ if __name__ == "__main__":
     parser.add_argument("--prefix", type=str, default="test_runner_", help="Login prefix (e.g. test_runner_)")
     parser.add_argument("--email", type=str, default="emmanuel.maurice@gmail.com", help="Base email (generates base+01@domain, base+02@domain, ...)")
     parser.add_argument("--real-names", action="store_true", help="Use realistic first/last names")
-    parser.add_argument("--human-login", action="store_true", help="Use human logins (prenom_nom) derived from real names")
+    parser.add_argument("--human-login", action="store_true", help="Use pseudonym logins (prenom_XX) derived from first names and watch numbers")
     parser.add_argument("--backend", type=str, default=None, help="Target backend URL override")
     args = parser.parse_args()
 
