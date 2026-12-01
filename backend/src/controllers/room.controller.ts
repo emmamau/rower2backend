@@ -162,13 +162,15 @@ export class RoomController {
       const isHostEmma = race.hostUserId ? isEmmaAdminUser(race.hostUserId, hostUser?.name) : false;
       const isHostAdmin = Boolean(hostUser?.isAdmin || isHostEmma);
 
-      let organizerCapacity = race.organizerCapacity || race.maxParticipants || 20;
+      const hostTierConfig = hostUser
+        ? await subscriptionPlanService.getLimitsForTier(hostUser)
+        : null;
+      const planMaxParticipants = Math.min(100, Math.max(2, Number(hostTierConfig?.maxParticipants) || (hostUser?.isSubscriber ? 5 : 2)));
+      let organizerCapacity = race.organizerCapacity || race.maxParticipants || 100;
       if (isHostAdmin) {
-        organizerCapacity = 20;
+        organizerCapacity = Math.min(100, Math.max(30, hostTierConfig ? planMaxParticipants : 30));
       } else if (hostUser) {
-        const tierKey = (hostUser.subscriptionTier || (hostUser.isSubscriber ? "intermediate" : "free")) as string;
-        const tierConfig = await subscriptionPlanService.getLimitsForTier(hostUser || tierKey);
-        organizerCapacity = tierConfig ? tierConfig.maxParticipants : (hostUser.isSubscriber ? 5 : 2);
+        organizerCapacity = planMaxParticipants;
       }
 
       race.organizerCapacity = organizerCapacity;
@@ -191,7 +193,7 @@ export class RoomController {
 
       const engagedHumans = raceManager.getEngagedHumanCount(race);
 
-      if (!alreadyApproved && !isHost && !race.isSolo && !race.isBotDuel && !race.isDuel1v1 && engagedHumans >= organizerCapacity && engagedHumans < (race.maxParticipants || 20)) {
+      if (!alreadyApproved && !isHost && !race.isSolo && !race.isBotDuel && !race.isDuel1v1 && engagedHumans >= organizerCapacity && engagedHumans < (race.maxParticipants || 100)) {
         res.status(409).json({
           success: false,
           error: "Capacité maximale atteinte pour ce salon",
@@ -864,17 +866,19 @@ export class RoomController {
           return;
         }
       } else {
-        // Multi-joueurs : quota selon l'abonnement de l'organisateur
+        // Multi-joueurs : quota selon l'abonnement de l'organisateur (humains uniquement, les bots s'ajoutent en plus)
         const limits = await subscriptionPlanService.getLimitsForTier(hostUser || "free");
         planName = limits.name;
-        // Capacité max de participants autorisée pour l'offre, moins l'hôte (1), moins les bots prévus
-        const botCount = race.botCount || 0;
-        maxAllowedInvitations = Math.max(1, (limits.maxParticipants || 2) - 1 - botCount);
+        const isHostAdmin = Boolean(hostUser?.isAdmin || (race.hostUserId ? isEmmaAdminUser(race.hostUserId, hostUser?.name) : false) || isEmma);
+        const planMax = Math.min(100, Math.max(2, Number(limits.maxParticipants) || 2));
+        const maxCapacity = isHostAdmin ? Math.min(100, Math.max(30, planMax)) : planMax;
+        const hostTakesSlot = Boolean(race.hostParticipates !== false && !race.adminAsSpectator);
+        maxAllowedInvitations = Math.max(1, maxCapacity - (hostTakesSlot ? 1 : 0));
 
         if (cleanEmails.length > maxAllowedInvitations) {
           res.status(403).json({
             success: false,
-            error: `Votre forfait (${planName}) autorise au maximum ${limits.maxParticipants} participants (${maxAllowedInvitations} invitation(s) restante(s)). Veuillez réduire le nombre de destinataires ou surclasser votre abonnement.`,
+            error: `Votre forfait (${isHostAdmin ? "Administrateur" : planName}) autorise au maximum ${maxCapacity} participants (${maxAllowedInvitations} invitation(s) restante(s)). Veuillez réduire le nombre de destinataires ou surclasser votre abonnement.`,
             maxAllowed: maxAllowedInvitations,
             submittedCount: cleanEmails.length,
             code: "INVITE_QUOTA_EXCEEDED"

@@ -175,11 +175,14 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   }
 
   get maxParticipantsAllowed(): number {
+    if (this.quotaInfo?.maxParticipants !== undefined) {
+      const quotaMax = Math.min(100, Math.max(2, Number(this.quotaInfo.maxParticipants) || 2));
+      return this.isUserAdmin ? Math.max(30, quotaMax) : quotaMax;
+    }
     if (this.isUserAdmin) return 30;
-    if (this.quotaInfo?.maxParticipants !== undefined) return this.quotaInfo.maxParticipants;
     const rawTier = String(this.userSubscriptionTier || (this.isSubscriber ? 'intermediate' : 'free')).toLowerCase().trim();
-    if (rawTier === 'pro' || rawTier === 'elite_pro' || rawTier === 'premium') return 10;
-    if (rawTier === 'club' || rawTier === 'standard' || rawTier === 'intermediate') return 5;
+    if (rawTier === 'pro' || rawTier === 'elite_pro' || rawTier === 'premium' || rawTier === 'club_elite') return 10;
+    if (rawTier === 'club' || rawTier === 'standard' || rawTier === 'intermediate' || rawTier === 'competitor') return 5;
     return this.isSubscriber ? 5 : 2;
   }
 
@@ -2255,18 +2258,14 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
 
   get maxAllowedInvitations(): number {
     if (this.isDuelRoom) return 1;
-    let maxParticipants = 2;
-    if (this.quotaInfo?.maxParticipants !== undefined) {
-      maxParticipants = this.quotaInfo.maxParticipants;
-    } else {
-      const rawTier = String(this.userSubscriptionTier || (this.isSubscriber ? 'intermediate' : 'free')).toLowerCase().trim();
-      if (rawTier === 'pro' || rawTier === 'elite_pro' || rawTier === 'premium') maxParticipants = 10;
-      else if (rawTier === 'club' || rawTier === 'standard' || rawTier === 'intermediate') maxParticipants = 5;
-      else if (this.isUserAdmin) maxParticipants = 30;
-      else maxParticipants = this.isSubscriber ? 5 : 2;
-    }
-    const bots = this.activeRoom?.race?.botCount || (this.activeRoom as any)?.botCount || 0;
-    return Math.max(1, maxParticipants - 1 - bots);
+    const maxParticipants = this.maxParticipantsAllowed;
+    const race = this.activeRoom?.race as any;
+    const activeAdminSpectator = race?.adminAsSpectator ?? (this.activeRoom as any)?.adminAsSpectator;
+    const activeHostParticipates = race?.hostParticipates ?? (this.activeRoom as any)?.hostParticipates;
+    const hostTakesSlot = activeHostParticipates !== undefined || activeAdminSpectator !== undefined
+      ? Boolean(activeHostParticipates !== false && !activeAdminSpectator)
+      : !this.isUserAdmin;
+    return Math.max(1, maxParticipants - (hostTakesSlot ? 1 : 0));
   }
 
   get remainingInvitationsCount(): number {

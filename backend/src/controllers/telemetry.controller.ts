@@ -208,6 +208,8 @@ async function buildPrivateRacePayload(race: RaceState) {
     duelChallenge: duelChallengeInfo,
     isSolo: Boolean(race.isSolo),
     gameMode: race.gameMode || (race.isSolo ? "solo" : race.isBotDuel ? "bot_duel" : race.isDuel1v1 ? "duel_1v1" : "multi"),
+    adminAsSpectator: Boolean(race.adminAsSpectator),
+    hostParticipates: race.hostParticipates !== false,
     waitingStatusMessage: getWaitingStatusMessage(race, new Date(nowMs)),
     originalHostUserId: race.originalHostUserId,
     status: apiStatus,
@@ -234,6 +236,8 @@ async function buildPrivateRacePayload(race: RaceState) {
     duelChallenge: duelChallengeInfo,
     isSolo: Boolean(race.isSolo),
     gameMode: race.gameMode || (race.isSolo ? "solo" : race.isBotDuel ? "bot_duel" : race.isDuel1v1 ? "duel_1v1" : "multi"),
+    adminAsSpectator: Boolean(race.adminAsSpectator),
+    hostParticipates: race.hostParticipates !== false,
     startMode: race.startMode || "manual",
     scheduledStartTime: race.scheduledStartTime ? race.scheduledStartTime.toISOString() : undefined,
     scheduledStartTimeEpoch: race.scheduledStartTime ? Math.floor(race.scheduledStartTime.getTime() / 1000) : undefined,
@@ -1198,7 +1202,8 @@ export class TelemetryController {
         ? false
         : (isUserAdmin ? (adminAsSpectator !== undefined ? Boolean(adminAsSpectator) : true) : false);
 
-      const maxAllowed = isSolo ? 1 : (isBotDuel || isDuel1v1) ? 2 : (isUserAdmin ? 30 : (limits.maxParticipants || 5));
+      const planMax = Math.min(100, Math.max(2, Number(limits.maxParticipants) || 5));
+      const maxAllowed = isSolo ? 1 : (isBotDuel || isDuel1v1) ? 2 : (isUserAdmin ? Math.max(30, planMax) : planMax);
       const distAllowed = isUserAdmin ? 100000 : (isBotDuel ? 10000 : (limits.maxDistance || 2000));
       const botsAllowed = isSolo ? 0 : isBotDuel ? 1 : isDuel1v1 ? 0 : (isUserAdmin ? 20 : (limits.maxBots !== undefined ? limits.maxBots : 3));
 
@@ -1257,6 +1262,7 @@ export class TelemetryController {
         title: title || (isBotDuel ? "Duel 1v1 contre un Bot" : "Régate Privée"),
         targetDistance: finalDist,
         maxParticipants: finalMax,
+        organizerCapacity: maxAllowed,
         hostUserId: hostUserId || "anonymous",
         hostUserName,
         startMode: startMode === "scheduled" ? "scheduled" : "manual",
@@ -1368,7 +1374,9 @@ export class TelemetryController {
         tier: (isUserAdmin && !user?.subscriptionTier) ? "admin" : tierId,
         tierName: (isUserAdmin && !user?.subscriptionTier) ? "Administrateur" : tierConfig.name,
         maxBots: (isUserAdmin && !user?.subscriptionTier) ? 20 : (tierConfig.maxBots || (tierId === "club_elite" ? 5 : (tierId === "competitor" ? 3 : 1))),
-        maxParticipants: (isUserAdmin && !user?.subscriptionTier) ? 30 : (tierConfig.maxParticipants || (tierId === "club_elite" ? 10 : (tierId === "competitor" ? 5 : 2))),
+        maxParticipants: isUserAdmin
+          ? Math.min(100, Math.max(30, Number(tierConfig.maxParticipants) || 0))
+          : Math.min(100, tierConfig.maxParticipants || (tierId === "club_elite" ? 10 : (tierId === "competitor" ? 5 : 2))),
         maxDistance: isUserAdmin ? 100000 : (tierConfig.maxDistance || (tierId === "club_elite" ? 10000 : (tierId === "competitor" ? 5000 : 2000))),
         canCreateDuel1v1: isUserAdmin ? true : Boolean(tierConfig.canCreateDuel1v1 ?? true),
         concurrent: {

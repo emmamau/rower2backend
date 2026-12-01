@@ -2413,6 +2413,7 @@ export class RaceManager {
     title: string;
     targetDistance: number;
     maxParticipants?: number;
+    organizerCapacity?: number;
     maxDurationMinutes?: number;
     hostUserId: string;
     hostUserName?: string;
@@ -2479,7 +2480,16 @@ export class RaceManager {
       ? 1
       : isBotDuel || isDuel1v1
       ? 2
-      : (Number.isFinite(rawMax) ? Math.min(30, Math.max(2, Math.round(rawMax))) : 8);
+      : (Number.isFinite(rawMax) ? Math.min(100, Math.max(2, Math.round(rawMax))) : 8);
+
+    const rawOrganizerCap = Number(options.organizerCapacity);
+    const organizerCapacity = isSolo
+      ? 1
+      : isBotDuel || isDuel1v1
+      ? 2
+      : (Number.isFinite(rawOrganizerCap) && rawOrganizerCap > 0
+          ? Math.min(100, Math.max(2, Math.round(rawOrganizerCap)))
+          : undefined);
 
     const startMode: "manual" | "scheduled" = options.startMode === "scheduled" ? "scheduled" : "manual";
     let scheduledDate: Date | undefined;
@@ -2605,6 +2615,7 @@ export class RaceManager {
       hostParticipates,
       requiredLeague: options.requiredLeague,
       requiresSubscription: options.requiresSubscription,
+      organizerCapacity,
       totalParticipants: participants.size,
       createdAt: now,
       requireApproval,
