@@ -21,6 +21,7 @@ class SecureStorageService {
   static const String _keyLastBleDeviceName = 'last_ble_device_name';
   static const String _keyCustomApiUrl = 'custom_api_url';
   static const String _keyLanguage = 'user_language';
+  static const String _keyCockpitMetrics = 'cockpit_metrics';
 
   /// Récupère ou génère un UUID matériel unique pour l'appareil mobile
   Future<String> getOrCreateDeviceId() async {
@@ -62,6 +63,10 @@ class SecureStorageService {
 
   Future<String?> getLanguage() => _storage.read(key: _keyLanguage);
   Future<void> saveLanguage(String lang) => _storage.write(key: _keyLanguage, value: lang);
+
+  Future<String?> getCockpitMetrics() => _storage.read(key: _keyCockpitMetrics);
+  Future<void> saveCockpitMetrics(String jsonStr) =>
+      _storage.write(key: _keyCockpitMetrics, value: jsonStr);
 
   /// Efface la session joueur (déconnexion)
   Future<void> clearUserSession() async {

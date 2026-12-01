@@ -2,6 +2,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/live_racer_metric.dart';
+import 'race_camera.dart';
+import 'race_minimap.dart';
+
+enum RaceCanvasMode { followCamera, globalFit }
 
 class RegattaWaterView extends StatefulWidget {
   final List<LiveRacerMetric> racers;
@@ -9,6 +13,7 @@ class RegattaWaterView extends StatefulWidget {
   final String myUserId;
   final bool dynamicLaneMode;
   final double zoomLevel; // 1.0 à 3.0
+  final RaceCanvasMode initialCameraMode;
 
   const RegattaWaterView({
     super.key,
@@ -17,6 +22,7 @@ class RegattaWaterView extends StatefulWidget {
     required this.myUserId,
     this.dynamicLaneMode = true,
     this.zoomLevel = 1.0,
+    this.initialCameraMode = RaceCanvasMode.followCamera,
   });
 
   @override
@@ -27,6 +33,17 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
   late final AnimationController _ticker;
   final Map<String, BoatRenderState> _boatsMap = {};
   double _lastTimestamp = 0.0;
+
+  late RaceCanvasMode _cameraMode;
+  late bool _dynamicLaneMode;
+  late double _zoomLevel;
+
+  String? _followedUserId;
+  bool _isManualPan = false;
+  double _cameraX = -kStartLineOffsetPx;
+  double _lastCanvasWidth = 360.0;
+
+  static const double _minimapHeight = 44.0;
 
   final List<Color> _defaultBoatColors = const [
     Color(0xFFFF0055),
@@ -42,14 +59,63 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
   @override
   void initState() {
     super.initState();
+    _cameraMode = widget.initialCameraMode;
+    _dynamicLaneMode = widget.dynamicLaneMode;
+    _zoomLevel = widget.zoomLevel.clamp(1.0, 3.0);
+    _followedUserId = widget.myUserId;
     _ticker = AnimationController(vsync: this, duration: const Duration(seconds: 1))
       ..repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant RegattaWaterView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.myUserId != widget.myUserId && _followedUserId == oldWidget.myUserId) {
+      _followedUserId = widget.myUserId;
+    }
   }
 
   @override
   void dispose() {
     _ticker.dispose();
     super.dispose();
+  }
+
+  int get _effectiveTargetDistance => widget.targetDistance > 0 ? widget.targetDistance : 2000;
+
+  double get _effectivePxPerMeter {
+    // En mode caméra suiveuse, le zoom ajuste l'échelle métrique (x1 = 10 px/m mobile-friendly, x3 = 30 px/m)
+    return 10.0 * _zoomLevel;
+  }
+
+  String get _effectiveFollowedId {
+    if (_followedUserId != null && _boatsMap.containsKey(_followedUserId)) {
+      return _followedUserId!;
+    }
+    if (_boatsMap.containsKey(widget.myUserId)) {
+      return widget.myUserId;
+    }
+    return _boatsMap.keys.firstOrNull ?? widget.myUserId;
+  }
+
+  void _recenterOnMyBoat() {
+    setState(() {
+      _followedUserId = widget.myUserId;
+      _isManualPan = false;
+    });
+  }
+
+  void _selectFollowedRacer(String userId) {
+    setState(() {
+      _followedUserId = userId;
+      _isManualPan = false;
+    });
+  }
+
+  void _stepZoom(double delta) {
+    setState(() {
+      _zoomLevel = (_zoomLevel + delta).clamp(1.0, 3.0);
+    });
   }
 
   void _syncRacers() {
@@ -107,9 +173,8 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
   }
 
   void _updatePhysics(double deltaT) {
-    if (widget.dynamicLaneMode && _boatsMap.length > 1) {
+    if (_dynamicLaneMode && _boatsMap.length > 1) {
       final list = _boatsMap.values.toList();
-      // Tri par distance actuelle
       list.sort((a, b) => b.currentDisplayDist.compareTo(a.currentDisplayDist));
       for (int i = 0; i < list.length; i++) {
         list[i].dynamicLaneIndex = i;
@@ -117,7 +182,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
     }
 
     for (final b in _boatsMap.values) {
-      final targetLaneIdx = widget.dynamicLaneMode
+      final targetLaneIdx = _dynamicLaneMode
           ? b.dynamicLaneIndex.toDouble()
           : (b.assignedLane - 1).toDouble();
 
@@ -128,7 +193,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
         b.currentLaneIndex += diffY * math.min(1.0, deltaT * 3.5);
       }
 
-      // Règle d'or : le kayak ne recule jamais sur l'eau (monotonie absolue)
+      // Règle d'or : le kayak ne recule jamais sur l'eau
       final prevDisplay = b.currentDisplayDist;
       final diffX = b.targetPacketDist - b.currentDisplayDist;
       if (diffX > 0) {
@@ -143,33 +208,398 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
       }
       b.currentDisplayDist = math.max(prevDisplay, b.currentDisplayDist);
     }
+
+    // Mise à jour fluide de la caméra suiveuse
+    if (_cameraMode == RaceCanvasMode.followCamera && !_isManualPan) {
+      final followed = _boatsMap[_effectiveFollowedId];
+      final followedDist = followed?.currentDisplayDist ?? 0.0;
+      final targetCam = computeFollowCameraTarget(
+        followedDist,
+        _effectiveTargetDistance.toDouble(),
+        _lastCanvasWidth,
+        pxPerMeter: _effectivePxPerMeter,
+      );
+      _cameraX = smoothCameraX(_cameraX, targetCam, deltaT);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     _syncRacers();
 
-    return AnimatedBuilder(
-      animation: _ticker,
-      builder: (context, _) {
-        final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
-        final deltaT = _lastTimestamp == 0.0 ? 0.016 : math.min(0.1, now - _lastTimestamp);
-        _lastTimestamp = now;
+    final isFollow = _cameraMode == RaceCanvasMode.followCamera;
+    final showRecenter = isFollow && (_isManualPan || (_followedUserId != null && _followedUserId != widget.myUserId));
 
-        _updatePhysics(deltaT);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _lastCanvasWidth = math.max(120.0, constraints.maxWidth);
 
-        return CustomPaint(
-          size: Size.infinite,
-          painter: _RegattaCustomPainter(
-            boats: _boatsMap.values.toList(),
-            targetDistance: widget.targetDistance > 0 ? widget.targetDistance : 2000,
-            myUserId: widget.myUserId,
-            zoomLevel: widget.zoomLevel,
-            nowSec: now,
-            defaultColors: _defaultBoatColors,
-          ),
+        return AnimatedBuilder(
+          animation: _ticker,
+          builder: (context, _) {
+            final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+            final deltaT = _lastTimestamp == 0.0 ? 0.016 : math.min(0.1, now - _lastTimestamp);
+            _lastTimestamp = now;
+
+            _updatePhysics(deltaT);
+
+            final boats = _boatsMap.values.toList();
+            final targetDist = _effectiveTargetDistance;
+            final pxPerM = _effectivePxPerMeter;
+            final followedId = _effectiveFollowedId;
+            final followedBoat = _boatsMap[followedId];
+            final followedDist = followedBoat?.currentDisplayDist ?? 0.0;
+
+            final visRange = visibleRangeM(_cameraX, _lastCanvasWidth, pxPerMeter: pxPerM);
+            final minimapFrame = MinimapFrame(
+              racers: [
+                for (int i = 0; i < boats.length; i++)
+                  MinimapRacer(
+                    userId: boats[i].userId,
+                    name: boats[i].name,
+                    dist: boats[i].currentDisplayDist,
+                    color: _defaultBoatColors[i % _defaultBoatColors.length],
+                    isSelf: boats[i].userId == widget.myUserId,
+                  ),
+              ],
+              targetDistance: targetDist,
+              followedId: followedId,
+              viewStartM: visRange.startM,
+              viewEndM: visRange.endM,
+            );
+
+            final offscreen = isFollow
+                ? computeOffscreenBadges(
+                    [
+                      for (final b in boats)
+                        OffscreenCandidate(userId: b.userId, name: b.name, dist: b.currentDisplayDist),
+                    ],
+                    followedId,
+                    followedDist,
+                    _cameraX,
+                    _lastCanvasWidth,
+                    pxPerMeter: pxPerM,
+                  )
+                : (left: <OffscreenBadge>[], right: <OffscreenBadge>[], hiddenLeft: 0, hiddenRight: 0);
+
+            return Stack(
+              children: [
+                // 1. Plan d'eau 2D avec panoramique tactile en mode follow_camera
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragStart: isFollow
+                      ? (_) {
+                          if (!_isManualPan) {
+                            setState(() => _isManualPan = true);
+                          }
+                        }
+                      : null,
+                  onHorizontalDragUpdate: isFollow
+                      ? (details) {
+                          final minCam = minCameraX();
+                          final maxCam = maxCameraX(
+                            targetDist.toDouble(),
+                            _lastCanvasWidth,
+                            pxPerMeter: pxPerM,
+                          );
+                          _cameraX = clampDouble(_cameraX - details.delta.dx, minCam, maxCam);
+                        }
+                      : null,
+                  child: CustomPaint(
+                    size: Size.infinite,
+                    painter: _RegattaCustomPainter(
+                      boats: boats,
+                      targetDistance: targetDist,
+                      myUserId: widget.myUserId,
+                      followedUserId: followedId,
+                      cameraMode: _cameraMode,
+                      cameraX: _cameraX,
+                      pxPerMeter: pxPerM,
+                      zoomLevel: _zoomLevel,
+                      topExtraPadding: isFollow ? _minimapHeight : 0.0,
+                      nowSec: now,
+                      defaultColors: _defaultBoatColors,
+                    ),
+                  ),
+                ),
+
+                // 2. Mini-map tactique en haut (mode follow_camera)
+                if (isFollow)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: RaceMinimap(
+                      frame: minimapFrame,
+                      heightPx: _minimapHeight,
+                      onRacerSelect: _selectFollowedRacer,
+                    ),
+                  ),
+
+                // 3. Barre d'outils compacte en haut à gauche (Mode Caméra, Couloirs, Zoom)
+                Positioned(
+                  top: (isFollow ? _minimapHeight : 0.0) + 8,
+                  left: 8,
+                  right: 8,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          _OverlayPillButton(
+                            icon: isFollow ? '📹' : '🗺️',
+                            label: isFollow ? 'Caméra' : 'Globale',
+                            active: isFollow,
+                            onTap: () {
+                              setState(() {
+                                _cameraMode = isFollow ? RaceCanvasMode.globalFit : RaceCanvasMode.followCamera;
+                                _isManualPan = false;
+                              });
+                            },
+                          ),
+                          _OverlayPillButton(
+                            icon: _dynamicLaneMode ? '⚡' : '⚓',
+                            label: _dynamicLaneMode ? 'Dynamique' : 'Fixe',
+                            active: _dynamicLaneMode,
+                            onTap: () => setState(() => _dynamicLaneMode = !_dynamicLaneMode),
+                          ),
+                          _ZoomPillControl(
+                            zoomLevel: _zoomLevel,
+                            onZoomOut: _zoomLevel > 1.0 ? () => _stepZoom(-0.5) : null,
+                            onZoomIn: _zoomLevel < 3.0 ? () => _stepZoom(0.5) : null,
+                          ),
+                        ],
+                      ),
+                      if (showRecenter)
+                        _OverlayPillButton(
+                          icon: '🎯',
+                          label: 'Recentrer',
+                          active: true,
+                          highlightBorder: true,
+                          onTap: _recenterOnMyBoat,
+                        ),
+                    ],
+                  ),
+                ),
+
+                // 4. Badges hors-champ à gauche (mode follow_camera)
+                if (isFollow && offscreen.left.isNotEmpty)
+                  Positioned(
+                    left: 8,
+                    bottom: 12,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final b in offscreen.left)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: _OffscreenBadgeChip(
+                              label: b.label,
+                              onTap: () => _selectFollowedRacer(b.userId),
+                            ),
+                          ),
+                        if (offscreen.hiddenLeft > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: _OffscreenBadgeChip(label: '+${offscreen.hiddenLeft} autres'),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                // 5. Badges hors-champ à droite (mode follow_camera)
+                if (isFollow && offscreen.right.isNotEmpty)
+                  Positioned(
+                    right: 8,
+                    bottom: 12,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final b in offscreen.right)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: _OffscreenBadgeChip(
+                              label: b.label,
+                              onTap: () => _selectFollowedRacer(b.userId),
+                            ),
+                          ),
+                        if (offscreen.hiddenRight > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: _OffscreenBadgeChip(label: '+${offscreen.hiddenRight} autres'),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
         );
       },
+    );
+  }
+}
+
+class _OverlayPillButton extends StatelessWidget {
+  final String icon;
+  final String label;
+  final bool active;
+  final bool highlightBorder;
+  final VoidCallback onTap;
+
+  const _OverlayPillButton({
+    required this.icon,
+    required this.label,
+    required this.active,
+    this.highlightBorder = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xCC060D1D),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: highlightBorder
+                  ? AppColors.yellow
+                  : (active ? AppColors.cyan.withOpacity(0.7) : Colors.white24),
+              width: highlightBorder ? 1.4 : 1.0,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(icon, style: const TextStyle(fontSize: 12)),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  color: highlightBorder ? AppColors.yellow : (active ? AppColors.cyan : Colors.white70),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ZoomPillControl extends StatelessWidget {
+  final double zoomLevel;
+  final VoidCallback? onZoomOut;
+  final VoidCallback? onZoomIn;
+
+  const _ZoomPillControl({
+    required this.zoomLevel,
+    required this.onZoomOut,
+    required this.onZoomIn,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xCC060D1D),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: onZoomOut,
+            borderRadius: const BorderRadius.horizontal(left: Radius.circular(18)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              child: Text(
+                '−',
+                style: TextStyle(
+                  color: onZoomOut != null ? Colors.white : Colors.white24,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ),
+          Text(
+            'x${zoomLevel.toStringAsFixed(zoomLevel % 1 == 0 ? 0 : 1)}',
+            style: TextStyle(
+              color: zoomLevel > 1.0 ? AppColors.cyan : Colors.white70,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              fontFamily: 'monospace',
+            ),
+          ),
+          InkWell(
+            onTap: onZoomIn,
+            borderRadius: const BorderRadius.horizontal(right: Radius.circular(18)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              child: Text(
+                '+',
+                style: TextStyle(
+                  color: onZoomIn != null ? Colors.white : Colors.white24,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OffscreenBadgeChip extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+
+  const _OffscreenBadgeChip({required this.label, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xD9060D1D),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.cyan.withOpacity(0.5)),
+          ),
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'monospace',
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -178,7 +608,12 @@ class _RegattaCustomPainter extends CustomPainter {
   final List<BoatRenderState> boats;
   final int targetDistance;
   final String myUserId;
+  final String followedUserId;
+  final RaceCanvasMode cameraMode;
+  final double cameraX;
+  final double pxPerMeter;
   final double zoomLevel;
+  final double topExtraPadding;
   final double nowSec;
   final List<Color> defaultColors;
 
@@ -186,7 +621,12 @@ class _RegattaCustomPainter extends CustomPainter {
     required this.boats,
     required this.targetDistance,
     required this.myUserId,
+    required this.followedUserId,
+    required this.cameraMode,
+    required this.cameraX,
+    required this.pxPerMeter,
     required this.zoomLevel,
+    required this.topExtraPadding,
     required this.nowSec,
     required this.defaultColors,
   });
@@ -206,16 +646,137 @@ class _RegattaCustomPainter extends CustomPainter {
     canvas.drawRect(Rect.fromLTWH(0, 0, w, h), bgPaint);
 
     final boatCount = math.max(1, boats.length);
-    const topMargin = 38.0;
-    const bottomMargin = 16.0;
-    const leftMargin = 54.0;
-    const rightMargin = 32.0;
-
-    final trackW = math.max(80.0, w - leftMargin - rightMargin);
+    final topMargin = topExtraPadding + 52.0;
+    const bottomMargin = 20.0;
     final availableH = math.max(40.0, h - topMargin - bottomMargin);
     final laneH = availableH / boatCount;
 
-    // 2. Lignes d'eau et repères de distance
+    if (cameraMode == RaceCanvasMode.followCamera) {
+      _paintFollowCamera(canvas, size, boatCount, topMargin, laneH);
+    } else {
+      _paintGlobalFit(canvas, size, boatCount, topMargin, laneH);
+    }
+  }
+
+  void _paintFollowCamera(Canvas canvas, Size size, int boatCount, double topMargin, double laneH) {
+    final w = size.width;
+    final vis = visibleRangeM(cameraX, w, marginPx: 80, pxPerMeter: pxPerMeter);
+
+    final startScreenX = boatScreenX(0, cameraX, pxPerMeter: pxPerMeter);
+    final finishScreenX = boatScreenX(targetDistance.toDouble(), cameraX, pxPerMeter: pxPerMeter);
+    final waterLeft = math.max(0.0, startScreenX);
+    final waterRight = math.min(w, finishScreenX);
+
+    // Repères de distance tous les 100 m & panneaux marquants tous les 500 m
+    final markerPaint = Paint()
+      ..color = const Color(0x2800F0FF)
+      ..strokeWidth = 1.0;
+
+    final marks100 = multiplesInRange(kDistanceMarkM, vis.startM, vis.endM, targetDistance);
+    for (final m in marks100) {
+      final sx = boatScreenX(m.toDouble(), cameraX, pxPerMeter: pxPerMeter);
+      if (sx < -20 || sx > w + 20) continue;
+
+      final isSign = m % kSignMarkM == 0 && m > 0 && m < targetDistance;
+      canvas.drawLine(
+        Offset(sx, topMargin),
+        Offset(sx, topMargin + boatCount * laneH),
+        isSign ? (Paint()..color = const Color(0x5500F0FF)..strokeWidth = 1.5) : markerPaint,
+      );
+
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '${m}m',
+          style: TextStyle(
+            color: isSign ? AppColors.yellow : const Color(0xBB00F0FF),
+            fontSize: isSign ? 11 : 10,
+            fontWeight: FontWeight.w800,
+            fontFamily: 'monospace',
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(sx - tp.width / 2, topMargin - 18));
+    }
+
+    // Ligne de départ (0 m)
+    if (startScreenX >= -10 && startScreenX <= w + 10) {
+      canvas.drawLine(
+        Offset(startScreenX, topMargin),
+        Offset(startScreenX, topMargin + boatCount * laneH),
+        Paint()
+          ..color = const Color(0xAAFFFFFF)
+          ..strokeWidth = 2.0,
+      );
+    }
+
+    // Ligne d'arrivée dorée
+    if (finishScreenX >= -10 && finishScreenX <= w + 10) {
+      canvas.drawLine(
+        Offset(finishScreenX, topMargin),
+        Offset(finishScreenX, topMargin + boatCount * laneH),
+        Paint()
+          ..color = AppColors.yellow
+          ..strokeWidth = 3.0,
+      );
+    }
+
+    // Séparateurs de couloirs et bouées tous les 25 m
+    final separatorPaint = Paint()
+      ..color = const Color(0x1FFFFFFF)
+      ..strokeWidth = 1.0;
+    final buoys = multiplesInRange(kBuoySpacingM, vis.startM, vis.endM, targetDistance);
+
+    for (int l = 0; l <= boatCount; l++) {
+      final y = topMargin + l * laneH;
+      if (waterRight > waterLeft) {
+        canvas.drawLine(Offset(waterLeft, y), Offset(waterRight, y), separatorPaint);
+      }
+      for (final bm in buoys) {
+        final bx = boatScreenX(bm.toDouble(), cameraX, pxPerMeter: pxPerMeter);
+        if (bx < -10 || bx > w + 10) continue;
+        final colorType = buoyColorAt(bm, targetDistance);
+        final color = switch (colorType) {
+          BuoyColor.red => AppColors.red,
+          BuoyColor.yellow => AppColors.yellow,
+          BuoyColor.white => Colors.white,
+        };
+        canvas.drawCircle(Offset(bx, y), bm == targetDistance ? 3.2 : 2.3, Paint()..color = color);
+      }
+    }
+
+    // Embarcations
+    for (int i = 0; i < boats.length; i++) {
+      final boat = boats[i];
+      final y = topMargin + (boat.currentLaneIndex + 0.5) * laneH;
+      final isMe = boat.userId == myUserId;
+      final isFollowed = boat.userId == followedUserId;
+
+      _drawLaneBadgeAndLed(canvas, y, boat, isMe);
+
+      final x = boatScreenX(boat.currentDisplayDist, cameraX, pxPerMeter: pxPerMeter);
+      if (x >= -120 && x <= w + 120) {
+        _drawKayak(
+          canvas: canvas,
+          x: x,
+          y: y,
+          boat: boat,
+          isMe: isMe,
+          isFollowed: isFollowed,
+          defaultColor: defaultColors[i % defaultColors.length],
+          minXBound: 48.0,
+          maxXBound: w - 6.0,
+        );
+      }
+    }
+  }
+
+  void _paintGlobalFit(Canvas canvas, Size size, int boatCount, double topMargin, double laneH) {
+    final w = size.width;
+    const leftMargin = 54.0;
+    const rightMargin = 32.0;
+    final trackW = math.max(80.0, w - leftMargin - rightMargin);
+
     final markerPaint = Paint()
       ..color = const Color(0x2800F0FF)
       ..strokeWidth = 1.0;
@@ -225,28 +786,30 @@ class _RegattaCustomPainter extends CustomPainter {
       final x = leftMargin + trackW * pct;
       canvas.drawLine(Offset(x, topMargin), Offset(x, topMargin + boatCount * laneH), markerPaint);
 
-      // Texte de repère kilométrique
-      final textSpan = TextSpan(
-        text: '${(pct * targetDistance).round()}m',
-        style: const TextStyle(
-          color: Color(0xBB00F0FF),
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          fontFamily: 'monospace',
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '${(pct * targetDistance).round()}m',
+          style: const TextStyle(
+            color: Color(0xBB00F0FF),
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            fontFamily: 'monospace',
+          ),
         ),
-      );
-      final tp = TextPainter(text: textSpan, textDirection: TextDirection.ltr)..layout();
+        textDirection: TextDirection.ltr,
+      )..layout();
       tp.paint(canvas, Offset(x - tp.width / 2, topMargin - 18));
     }
 
-    // Ligne d'arrivée dorée
     final finishX = leftMargin + trackW;
-    final finishPaint = Paint()
-      ..color = AppColors.yellow
-      ..strokeWidth = 2.5;
-    canvas.drawLine(Offset(finishX, topMargin), Offset(finishX, topMargin + boatCount * laneH), finishPaint);
+    canvas.drawLine(
+      Offset(finishX, topMargin),
+      Offset(finishX, topMargin + boatCount * laneH),
+      Paint()
+        ..color = AppColors.yellow
+        ..strokeWidth = 2.5,
+    );
 
-    // Séparateurs de couloirs et témoins d'état BLE
     final separatorPaint = Paint()
       ..color = const Color(0x1FFFFFFF)
       ..strokeWidth = 1.0;
@@ -255,7 +818,6 @@ class _RegattaCustomPainter extends CustomPainter {
       final y = topMargin + l * laneH;
       canvas.drawLine(Offset(leftMargin, y), Offset(finishX, y), separatorPaint);
 
-      // Bouées de balisage rouges
       for (final pct in markerPcts) {
         final bx = leftMargin + trackW * pct;
         final buoyPaint = Paint()..color = (pct == 1.0 ? AppColors.yellow : AppColors.red);
@@ -263,49 +825,61 @@ class _RegattaCustomPainter extends CustomPainter {
       }
     }
 
-    // 3. Dessin des embarcations
     for (int i = 0; i < boats.length; i++) {
       final boat = boats[i];
       final y = topMargin + (boat.currentLaneIndex + 0.5) * laneH;
-
-      // Numéro de ligne d'eau
-      final laneLabel = 'L${boat.assignedLane}';
       final isMe = boat.userId == myUserId;
-      final laneTp = TextPainter(
-        text: TextSpan(
-          text: laneLabel,
-          style: TextStyle(
-            color: isMe ? AppColors.cyan : AppColors.textMuted,
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            fontFamily: 'monospace',
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      laneTp.paint(canvas, Offset(18, y - laneTp.height / 2));
 
-      // Voyant lumineux BLE : Orange = CONNECTED (attente rameur), Vert = READY (rameur réveillé)
-      final isReady = boat.ready && boat.connectionState != 'CONNECTED';
-      final statusPaint = Paint()..color = isReady ? AppColors.green : AppColors.orange;
-      canvas.drawCircle(Offset(10, y), 3.5, statusPaint);
+      _drawLaneBadgeAndLed(canvas, y, boat, isMe);
 
-      // Calcul de la position X
       final progress = math.min(1.0, math.max(0.0, boat.currentDisplayDist / targetDistance));
       final x = leftMargin + trackW * progress;
 
-      // Rendu du kayak
       _drawKayak(
         canvas: canvas,
         x: x,
         y: y,
         boat: boat,
         isMe: isMe,
+        isFollowed: isMe,
         defaultColor: defaultColors[i % defaultColors.length],
         minXBound: leftMargin,
         maxXBound: w - 6,
       );
     }
+  }
+
+  void _drawLaneBadgeAndLed(Canvas canvas, double y, BoatRenderState boat, bool isMe) {
+    final laneLabel = 'L${boat.assignedLane}';
+    final laneTp = TextPainter(
+      text: TextSpan(
+        text: laneLabel,
+        style: TextStyle(
+          color: isMe ? AppColors.cyan : AppColors.textMuted,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          fontFamily: 'monospace',
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    // Fond discret pour lisibilité lors du défilement
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(4, y - 9, 38, 18),
+        const Radius.circular(6),
+      ),
+      Paint()..color = const Color(0xAA060D1D),
+    );
+
+    final isReady = boat.ready && boat.connectionState != 'CONNECTED';
+    canvas.drawCircle(
+      Offset(11, y),
+      3.5,
+      Paint()..color = isReady ? AppColors.green : AppColors.orange,
+    );
+    laneTp.paint(canvas, Offset(18, y - laneTp.height / 2));
   }
 
   void _drawKayak({
@@ -314,26 +888,28 @@ class _RegattaCustomPainter extends CustomPainter {
     required double y,
     required BoatRenderState boat,
     required bool isMe,
+    required bool isFollowed,
     required Color defaultColor,
     required double minXBound,
     required double maxXBound,
   }) {
-    const hullRx = 16.0;
-    const hullRy = 4.5;
+    final scale = cameraMode == RaceCanvasMode.followCamera ? (1.0 + (zoomLevel - 1.0) * 0.25) : 1.0;
+    final hullRx = 16.0 * scale;
+    final hullRy = 4.5 * scale;
 
     final hullColor = isMe ? AppColors.cyan : defaultColor;
 
     // Sillage d'eau
     final wakePaint = Paint()..color = isMe ? const Color(0x4400F0FF) : const Color(0x2200F0FF);
     canvas.drawOval(
-      Rect.fromCenter(center: Offset(x - hullRx - 6, y), width: 22, height: 8),
+      Rect.fromCenter(center: Offset(x - hullRx - 6 * scale, y), width: 22 * scale, height: 8 * scale),
       wakePaint,
     );
 
-    // Halo lumineux si c'est le joueur connecté
-    if (isMe) {
+    // Halo lumineux si c'est le joueur ou le kayak suivi
+    if (isMe || isFollowed) {
       final glowPaint = Paint()
-        ..color = AppColors.cyan.withOpacity(0.4)
+        ..color = (isMe ? AppColors.cyan : AppColors.yellow).withOpacity(0.45)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
@@ -348,7 +924,7 @@ class _RegattaCustomPainter extends CustomPainter {
     final freq = spm > 0 ? spm / 60.0 : 0.0;
     final strokeAngle = freq > 0 ? math.sin(nowSec * freq * math.pi * 2 + boat.lane) * 0.55 : 0.0;
 
-    const oarLen = 8.5;
+    final oarLen = 8.5 * scale;
     final dxOar = math.sin(strokeAngle) * oarLen;
     final dyOar = math.cos(strokeAngle) * oarLen;
 
@@ -359,38 +935,44 @@ class _RegattaCustomPainter extends CustomPainter {
     canvas.drawLine(Offset(x - dxOar, y - dyOar), Offset(x + dxOar, y + dyOar), oarPaint);
 
     // Coque du kayak
-    final hullPaint = Paint()..color = hullColor;
-    final borderPaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = isMe ? 1.4 : 1.0;
-
     final hullRect = Rect.fromCenter(center: Offset(x, y), width: hullRx * 2, height: hullRy * 2);
-    canvas.drawOval(hullRect, hullPaint);
-    canvas.drawOval(hullRect, borderPaint);
+    canvas.drawOval(hullRect, Paint()..color = hullColor);
+    canvas.drawOval(
+      hullRect,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = isMe ? 1.4 : 1.0,
+    );
 
     // Cockpit & Rameur
-    final cockpitPaint = Paint()..color = const Color(0xFF060913);
-    canvas.drawOval(Rect.fromCenter(center: Offset(x - 1, y), width: 10, height: 4), cockpitPaint);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(x - 1, y), width: 10 * scale, height: 4 * scale),
+      Paint()..color = const Color(0xFF060913),
+    );
+    canvas.drawCircle(
+      Offset(x - 2, y),
+      2.5 * scale,
+      Paint()..color = isMe ? AppColors.yellow : const Color(0xFFFCD34D),
+    );
 
-    final rowerPaint = Paint()..color = isMe ? AppColors.yellow : const Color(0xFFFCD34D);
-    canvas.drawCircle(Offset(x - 2, y), 2.5, rowerPaint);
-
-    // Bannière pseudo placée par défaut devant le kayak dans la ligne d'eau (et bascule derrière près de l'arrivée)
+    // Bannière pseudo
     final shortName = boat.name.length > 12 ? '${boat.name.substring(0, 11)}…' : boat.name;
     final bannerText = isMe
         ? '★ VOUS : $shortName · ${boat.currentDisplayDist.round()}m'
         : '$shortName · ${boat.currentDisplayDist.round()}m';
 
-    final textSpan = TextSpan(
-      text: bannerText,
-      style: TextStyle(
-        color: isMe ? AppColors.cyan : Colors.white,
-        fontSize: isMe ? 11 : 10,
-        fontWeight: isMe ? FontWeight.w900 : FontWeight.w700,
+    final tp = TextPainter(
+      text: TextSpan(
+        text: bannerText,
+        style: TextStyle(
+          color: isMe ? AppColors.cyan : Colors.white,
+          fontSize: isMe ? 11 : 10,
+          fontWeight: isMe ? FontWeight.w900 : FontWeight.w700,
+        ),
       ),
-    );
-    final tp = TextPainter(text: textSpan, textDirection: TextDirection.ltr)..layout();
+      textDirection: TextDirection.ltr,
+    )..layout();
 
     const gap = 8.0;
     final boxW = tp.width + 8;
@@ -400,18 +982,21 @@ class _RegattaCustomPainter extends CustomPainter {
         : math.min(maxXBound - tp.width - 4, x + hullRx + gap + 4);
     final by = y - tp.height / 2;
 
-    final bgBox = Paint()..color = isMe ? const Color(0xEE060F21) : const Color(0xD6060F21);
-    final borderBox = Paint()
-      ..color = isMe ? AppColors.cyan : const Color(0x73FFFFFF)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = isMe ? 1.2 : 0.9;
-
     final rect = RRect.fromRectAndRadius(
       Rect.fromLTWH(bx - 4, by - 2, tp.width + 8, tp.height + 4),
       const Radius.circular(4),
     );
-    canvas.drawRRect(rect, bgBox);
-    canvas.drawRRect(rect, borderBox);
+    canvas.drawRRect(
+      rect,
+      Paint()..color = isMe ? const Color(0xEE060F21) : const Color(0xD6060F21),
+    );
+    canvas.drawRRect(
+      rect,
+      Paint()
+        ..color = isMe ? AppColors.cyan : const Color(0x73FFFFFF)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = isMe ? 1.2 : 0.9,
+    );
 
     tp.paint(canvas, Offset(bx, by));
   }

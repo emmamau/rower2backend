@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/rower_race_logo.dart';
 import '../controllers/auth_controller.dart';
 
 class LoginModal extends ConsumerStatefulWidget {
@@ -102,13 +103,21 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              i18n.t('login_title'),
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: AppColors.cyan,
-              ),
+            Row(
+              children: [
+                const RowerRaceLogo(size: 36, showTitle: false),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    i18n.t('login_title'),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.cyan,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 4),
             Text(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
+import '../../../core/widgets/rower_race_logo.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
 import '../../auth/widgets/login_modal.dart';
@@ -141,20 +142,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       appBar: AppBar(
         backgroundColor: const Color(0xFF141A28),
         elevation: 0,
-        title: const Row(
-          children: [
-            Icon(Icons.rowing, color: Colors.cyanAccent),
-            SizedBox(width: 8),
-            Text(
-              'ROWERRACE',
-              style: TextStyle(
-                fontWeight: FontWeight.w900,
-                letterSpacing: 2.0,
-                fontSize: 18,
-              ),
-            ),
-          ],
-        ),
+        title: const RowerRaceLogo(size: 32, fontSize: 18),
         actions: [
           // Sélecteur de langue (FR / EN)
           IconButton(

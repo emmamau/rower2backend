@@ -1,0 +1,206 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/storage/secure_storage_service.dart';
+import '../../../core/theme/app_theme.dart';
+
+/// Métriques disponibles dans la vue cockpit plein écran.
+enum CockpitMetricType {
+  instantPower,
+  pace500m,
+  strokeRate,
+  distance,
+  heartRate,
+  strokeCount,
+  chrono,
+  calories,
+  speedKmh,
+  liveRanking,
+}
+
+extension CockpitMetricTypeX on CockpitMetricType {
+  String label(bool isFr) {
+    switch (this) {
+      case CockpitMetricType.instantPower:
+        return isFr ? 'Puissance instantanée' : 'Instant Power';
+      case CockpitMetricType.pace500m:
+        return isFr ? 'Allure / 500m' : 'Pace / 500m';
+      case CockpitMetricType.strokeRate:
+        return isFr ? 'Cadence (SPM)' : 'Stroke Rate (SPM)';
+      case CockpitMetricType.distance:
+        return isFr ? 'Distance parcourue' : 'Distance';
+      case CockpitMetricType.heartRate:
+        return isFr ? 'Fréquence cardiaque' : 'Heart Rate';
+      case CockpitMetricType.strokeCount:
+        return isFr ? 'Coups de rame' : 'Total Strokes';
+      case CockpitMetricType.chrono:
+        return isFr ? 'Chronomètre' : 'Chrono';
+      case CockpitMetricType.calories:
+        return isFr ? 'Calories' : 'Calories';
+      case CockpitMetricType.speedKmh:
+        return isFr ? 'Vitesse (km/h)' : 'Speed (km/h)';
+      case CockpitMetricType.liveRanking:
+        return isFr ? 'Classement en direct' : 'Live Ranking';
+    }
+  }
+
+  IconData get icon {
+    switch (this) {
+      case CockpitMetricType.instantPower:
+        return Icons.bolt;
+      case CockpitMetricType.pace500m:
+        return Icons.speed;
+      case CockpitMetricType.strokeRate:
+        return Icons.waves;
+      case CockpitMetricType.distance:
+        return Icons.straighten;
+      case CockpitMetricType.heartRate:
+        return Icons.favorite;
+      case CockpitMetricType.strokeCount:
+        return Icons.rowing;
+      case CockpitMetricType.chrono:
+        return Icons.timer;
+      case CockpitMetricType.calories:
+        return Icons.local_fire_department;
+      case CockpitMetricType.speedKmh:
+        return Icons.shutter_speed;
+      case CockpitMetricType.liveRanking:
+        return Icons.leaderboard;
+    }
+  }
+
+  Color get accentColor {
+    switch (this) {
+      case CockpitMetricType.instantPower:
+      case CockpitMetricType.chrono:
+      case CockpitMetricType.speedKmh:
+        return AppColors.cyan;
+      case CockpitMetricType.distance:
+      case CockpitMetricType.liveRanking:
+        return AppColors.yellow;
+      case CockpitMetricType.heartRate:
+        return AppColors.green;
+      case CockpitMetricType.calories:
+        return AppColors.orange;
+      case CockpitMetricType.pace500m:
+      case CockpitMetricType.strokeRate:
+      case CockpitMetricType.strokeCount:
+        return Colors.white;
+    }
+  }
+}
+
+const int maxCockpitMetrics = 6;
+const int minCockpitMetrics = 1;
+
+const List<CockpitMetricType> defaultCockpitMetrics = [
+  CockpitMetricType.instantPower,
+  CockpitMetricType.pace500m,
+  CockpitMetricType.strokeRate,
+  CockpitMetricType.distance,
+  CockpitMetricType.liveRanking,
+  CockpitMetricType.chrono,
+];
+
+final cockpitConfigProvider =
+    StateNotifierProvider<CockpitConfigNotifier, List<CockpitMetricType>>((ref) {
+  final storage = ref.watch(secureStorageServiceProvider);
+  return CockpitConfigNotifier(storage);
+});
+
+class CockpitConfigNotifier extends StateNotifier<List<CockpitMetricType>> {
+  final SecureStorageService _storage;
+
+  CockpitConfigNotifier(this._storage) : super(defaultCockpitMetrics) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final raw = await _storage.getCockpitMetrics();
+      if (raw == null || raw.trim().isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      final parsed = <CockpitMetricType>[];
+      for (final item in decoded) {
+        if (item is String) {
+          for (final type in CockpitMetricType.values) {
+            if (type.name == item && !parsed.contains(type)) {
+              parsed.add(type);
+              break;
+            }
+          }
+        }
+      }
+      if (parsed.isNotEmpty) {
+        state = parsed.take(maxCockpitMetrics).toList();
+      }
+    } catch (_) {
+      // Conserve la configuration par défaut en cas de données corrompues
+    }
+  }
+
+  Future<void> _persist(List<CockpitMetricType> metrics) async {
+    try {
+      final encoded = jsonEncode(metrics.map((m) => m.name).toList());
+      await _storage.saveCockpitMetrics(encoded);
+    } catch (_) {
+      // Ignore les erreurs d'écriture silencieusement
+    }
+  }
+
+  Future<void> toggleMetric(CockpitMetricType metric) async {
+    final current = List<CockpitMetricType>.from(state);
+    if (current.contains(metric)) {
+      if (current.length <= minCockpitMetrics) return;
+      current.remove(metric);
+    } else {
+      if (current.length >= maxCockpitMetrics) return;
+      current.add(metric);
+    }
+    state = current;
+    await _persist(current);
+  }
+
+  Future<void> reorder(int oldIndex, int newIndex) async {
+    final current = List<CockpitMetricType>.from(state);
+    if (newIndex > oldIndex) newIndex -= 1;
+    if (oldIndex < 0 ||
+        oldIndex >= current.length ||
+        newIndex < 0 ||
+        newIndex >= current.length) {
+      return;
+    }
+    final item = current.removeAt(oldIndex);
+    current.insert(newIndex, item);
+    state = current;
+    await _persist(current);
+  }
+
+  Future<void> resetToDefault() async {
+    state = List<CockpitMetricType>.from(defaultCockpitMetrics);
+    await _persist(state);
+  }
+}
+
+/// Résout la liste effective des métriques à afficher selon le mode (hors-ligne ou régate).
+List<CockpitMetricType> resolveVisibleCockpitMetrics(
+  List<CockpitMetricType> configured, {
+  required bool isOffline,
+}) {
+  if (!isOffline) return configured;
+
+  final result = <CockpitMetricType>[];
+  for (final metric in configured) {
+    if (metric == CockpitMetricType.liveRanking) {
+      // En mode hors-ligne, remplace le classement par la FC si elle n'est pas déjà affichée
+      if (!configured.contains(CockpitMetricType.heartRate) &&
+          !result.contains(CockpitMetricType.heartRate)) {
+        result.add(CockpitMetricType.heartRate);
+      }
+    } else {
+      result.add(metric);
+    }
+  }
+  return result.isEmpty ? [CockpitMetricType.instantPower] : result;
+}
