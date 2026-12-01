@@ -3301,7 +3301,15 @@ export class AppComponent implements OnInit, OnDestroy {
 
   get isPrivateRoomStartLocked(): boolean {
     if (!this.activePrivateRoom) return false;
-    const race = this.activePrivateRoom.race || this.activePrivateRoom;
+    const race: any = this.activePrivateRoom.race || this.activePrivateRoom;
+    const isDuel1v1 = Boolean(
+      race?.isDuel1v1 ||
+      (this.activePrivateRoom as any)?.isDuel1v1 ||
+      race?.gameMode === 'duel_1v1' ||
+      (this.activePrivateRoom as any)?.gameMode === 'duel_1v1'
+    );
+    // En mode Duel 1v1 programmé, l'organisateur peut démarrer de manière anticipée à tout moment dès que les 2 joueurs sont engagés
+    if (isDuel1v1) return false;
     const startMode = race.startMode || (this.activePrivateRoom as any).startMode;
     const scheduledTime = race.scheduledStartTime || (this.activePrivateRoom as any).scheduledStartTime;
     if (startMode === 'scheduled' && scheduledTime) {

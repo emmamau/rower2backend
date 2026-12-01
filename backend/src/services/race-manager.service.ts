@@ -91,6 +91,8 @@ export interface RaceState {
   /** Mode de départ d'un duel contre un bot : décompte automatique ou attente du premier coup de rame */
   botStartMode?: "countdown" | "first_stroke";
   autoStart?: boolean;
+  /** True when the organizer manually launched the race (e.g. early start on a scheduled duel). */
+  manualStartTriggered?: boolean;
   hasBots?: boolean;
   isBotDuel?: boolean;
   isDuel1v1?: boolean;
@@ -217,7 +219,8 @@ export function getWaitingStatusMessage(race: RaceState, now: Date = new Date())
     const sec = Math.max(0, Math.ceil((race.lobbyEndsAt.getTime() - now.getTime()) / 1000));
     return `Départ dans ${sec}s`;
   }
-  if (race.isDuel1v1) {
+  const isScheduledDuel = Boolean(race.isDuel1v1 && race.startMode === "scheduled" && race.scheduledStartTime);
+  if (race.isDuel1v1 && !isScheduledDuel) {
     const count = race.participants ? race.participants.size : 0;
     if (count < 2) {
       return "En attente de l'adversaire...";
@@ -265,6 +268,24 @@ export function getWaitingStatusMessage(race: RaceState, now: Date = new Date())
     const tzLabel = formatTimezoneAbbr(race.scheduledStartTime, targetTz);
 
     if (msUntilStart <= 0) {
+      if (race.isDuel1v1) {
+        const engagedHumans = race.participants
+          ? Array.from(race.participants.values()).filter(
+              (p) =>
+                !RaceManager.isBotParticipant(p.userId, p) &&
+                !p.hasLeft &&
+                p.status !== "abandoned" &&
+                p.pinValidated !== false &&
+                p.connectionState !== "PENDING_PIN"
+            )
+          : [];
+        if (engagedHumans.length < 2) {
+          return `En attente de l'adversaire (prévu à ${timeStr}${tzLabel})`;
+        }
+        if (engagedHumans.some((p) => p.ready === false)) {
+          return `Adversaire en cours de connexion au rameur (prévu à ${timeStr}${tzLabel})`;
+        }
+      }
       return `Départ imminent (prévu à ${timeStr}${tzLabel})`;
     }
 
@@ -1503,15 +1524,39 @@ export class RaceManager {
 
       // Course planifiée : déclenchement automatique du compte à rebours 15s avant l'heure prévue
       // Verrouillé par le statut BLE "READY" de tous les compétiteurs connectés (Section 4.2 & 7.3)
-      if ((race.status === "LOBBY" || race.status === "COUNTDOWN") && race.startMode === "scheduled" && race.scheduledStartTime) {
+      // Si l'organisateur a déclenché un démarrage manuel anticipé, son décompte va à son terme sans être annulé.
+      if (
+        (race.status === "LOBBY" || race.status === "COUNTDOWN") &&
+        race.startMode === "scheduled" &&
+        race.scheduledStartTime &&
+        !race.manualStartTriggered
+      ) {
         const msUntilStart = race.scheduledStartTime.getTime() - now.getTime();
-        const hasConnectedParticipants = Boolean(race.participants && race.participants.size > 0);
-        const anyConnectedWatchNotReady =
-          hasConnectedParticipants &&
-          Array.from(race.participants!.values()).some(
-            (p) => !RaceManager.isBotParticipant(p.userId, p) && p.connectionState === "CONNECTED" && p.ready === false
-          );
-        const allParticipantsReady = hasConnectedParticipants && !anyConnectedWatchNotReady;
+        let allParticipantsReady: boolean;
+
+        if (race.isDuel1v1) {
+          const engagedHumans = race.participants
+            ? Array.from(race.participants.values()).filter(
+                (p) =>
+                  !RaceManager.isBotParticipant(p.userId, p) &&
+                  !p.hasLeft &&
+                  p.status !== "abandoned" &&
+                  p.pinValidated !== false &&
+                  p.connectionState !== "PENDING_PIN"
+              )
+            : [];
+          allParticipantsReady =
+            engagedHumans.length === 2 && engagedHumans.every((p) => p.ready === true);
+        } else {
+          const hasConnectedParticipants = Boolean(race.participants && race.participants.size > 0);
+          const anyConnectedWatchNotReady =
+            hasConnectedParticipants &&
+            Array.from(race.participants!.values()).some(
+              (p) => !RaceManager.isBotParticipant(p.userId, p) && p.connectionState === "CONNECTED" && p.ready === false
+            );
+          allParticipantsReady = hasConnectedParticipants && !anyConnectedWatchNotReady;
+        }
+
         if (race.status === "COUNTDOWN" && !allParticipantsReady) {
           race.status = "LOBBY";
           race.autoStart = false;
@@ -1523,24 +1568,56 @@ export class RaceManager {
             lobbyEndsAt: race.lobbyEndsAt,
             countdownSeconds: Math.max(1, Math.ceil(msUntilStart / 1000))
           });
+        } else if (race.isDuel1v1 && race.status === "LOBBY" && msUntilStart <= 0 && allParticipantsReady) {
+          // Horaire programmé dépassé et les 2 joueurs sont désormais engagés et prêts -> décompte de 15s (pas de départ brutal à 0s)
+          race.status = "COUNTDOWN";
+          race.autoStart = true;
+          race.lobbyEndsAt = new Date(now.getTime() + 15 * 1000);
+          socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
+            lobbyEndsAt: race.lobbyEndsAt,
+            secondsUntilStart: 15,
+            countdownSeconds: 15,
+            reason: "scheduled_duel_overdue_both_players_ready"
+          });
         }
       }
 
       if ((race.status === "COUNTDOWN" || (race.status === "LOBBY" && race.autoStart)) && now >= race.lobbyEndsAt) {
-        // En mode programmé, départ automatique uniquement s'il y a des participants connectés ET tous à l'état READY
-        if ((race.status === "LOBBY" && race.autoStart) || race.startMode === "scheduled") {
+        // En mode programmé (hors démarrage manuel anticipé), départ automatique uniquement si les conditions de présence et READY sont réunies
+        if (!race.manualStartTriggered && ((race.status === "LOBBY" && race.autoStart) || race.startMode === "scheduled")) {
           const rows = await this.loadRaceActivities(race.id);
-          const hasParticipants =
-            (race.participants && race.participants.size > 0) ||
-            rows.some((r: any) => !r.get("isBot") && ["waiting", "in_progress"].includes(r.get("status")));
-          const anyConnectedWatchNotReady =
-            Boolean(race.participants && race.participants.size > 0) &&
-            Array.from(race.participants!.values()).some(
-              (p) => !RaceManager.isBotParticipant(p.userId, p) && p.connectionState === "CONNECTED" && p.ready === false
-            );
-          const allParticipantsReady = Boolean(race.participants && race.participants.size > 0) && !anyConnectedWatchNotReady;
-          if (!hasParticipants || !allParticipantsReady) {
-            // Pas encore de participant ou au moins un rameur en veille (CONNECTED), on laisse le lobby ouvert
+          let canAutoLaunch: boolean;
+
+          if (race.isDuel1v1 && race.startMode === "scheduled") {
+            const engagedHumans = race.participants
+              ? Array.from(race.participants.values()).filter(
+                  (p) =>
+                    !RaceManager.isBotParticipant(p.userId, p) &&
+                    !p.hasLeft &&
+                    p.status !== "abandoned" &&
+                    p.pinValidated !== false &&
+                    p.connectionState !== "PENDING_PIN"
+                )
+              : [];
+            canAutoLaunch =
+              race.status === "COUNTDOWN" &&
+              engagedHumans.length === 2 &&
+              engagedHumans.every((p) => p.ready === true);
+          } else {
+            const hasParticipants =
+              (race.participants && race.participants.size > 0) ||
+              rows.some((r: any) => !r.get("isBot") && ["waiting", "in_progress"].includes(r.get("status")));
+            const anyConnectedWatchNotReady =
+              Boolean(race.participants && race.participants.size > 0) &&
+              Array.from(race.participants!.values()).some(
+                (p) => !RaceManager.isBotParticipant(p.userId, p) && p.connectionState === "CONNECTED" && p.ready === false
+              );
+            const allParticipantsReady = Boolean(race.participants && race.participants.size > 0) && !anyConnectedWatchNotReady;
+            canAutoLaunch = hasParticipants && allParticipantsReady;
+          }
+
+          if (!canAutoLaunch) {
+            // Pas encore assez de participants ou au moins un rameur en veille (CONNECTED), on laisse le lobby ouvert
             if (race.startMode === "scheduled") {
               race.status = "LOBBY";
             }
@@ -3712,20 +3789,45 @@ export class RaceManager {
     const humanParticipants = Array.from(race.participants.values()).filter(
       (p) => !RaceManager.isBotParticipant(p.userId, p) && !p.hasLeft && p.status !== "abandoned"
     );
-    const allParticipantsReady = humanParticipants.length > 0 && humanParticipants.every((p) => Boolean(p.ready));
+    const engagedHumanParticipants = humanParticipants.filter(
+      (p) => p.pinValidated !== false && p.connectionState !== "PENDING_PIN"
+    );
+    const allParticipantsReady =
+      engagedHumanParticipants.length > 0 && engagedHumanParticipants.every((p) => Boolean(p.ready));
 
     // 4. Logiques de départ
-    // Duel 1v1 Joueur vs Joueur : déclenchement automatique du décompte de 15 s dès que les 2 joueurs sont READY sur leur ligne
-    if (isDuel1v1 && humanParticipants.length === 2 && allParticipantsReady && race.status === "LOBBY") {
+    // Duel 1v1 Joueur vs Joueur :
+    // - Mode manuel : déclenchement automatique du décompte de 15 s dès que les 2 joueurs sont READY sur leur ligne
+    // - Mode programmé : ne pas démarrer avant l'heure prévue (sauf action manuelle de l'organisateur) ; décompte auto à H-15s ou 15s si l'horaire est déjà dépassé
+    if (isDuel1v1 && engagedHumanParticipants.length === 2 && allParticipantsReady && race.status === "LOBBY") {
       const startNow = new Date();
-      race.status = "COUNTDOWN";
-      race.autoStart = true;
-      race.lobbyEndsAt = new Date(startNow.getTime() + 15 * 1000);
-      socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
-        lobbyEndsAt: race.lobbyEndsAt,
-        secondsUntilStart: 15,
-        countdownSeconds: 15
-      });
+      const isScheduledDuel = race.startMode === "scheduled" && Boolean(race.scheduledStartTime);
+      if (!isScheduledDuel) {
+        race.status = "COUNTDOWN";
+        race.autoStart = true;
+        race.lobbyEndsAt = new Date(startNow.getTime() + 15 * 1000);
+        socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
+          lobbyEndsAt: race.lobbyEndsAt,
+          secondsUntilStart: 15,
+          countdownSeconds: 15
+        });
+      } else {
+        const msUntilScheduled = race.scheduledStartTime!.getTime() - startNow.getTime();
+        if (msUntilScheduled <= 15000) {
+          const countdownSec = msUntilScheduled > 0 ? Math.max(1, Math.ceil(msUntilScheduled / 1000)) : 15;
+          race.status = "COUNTDOWN";
+          race.autoStart = true;
+          race.lobbyEndsAt = msUntilScheduled > 0
+            ? race.scheduledStartTime!
+            : new Date(startNow.getTime() + 15 * 1000);
+          socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
+            lobbyEndsAt: race.lobbyEndsAt,
+            secondsUntilStart: countdownSec,
+            countdownSeconds: countdownSec,
+            reason: "scheduled_duel_both_players_ready"
+          });
+        }
+      }
     } else if (race.isBotDuel && race.botStartMode !== "first_stroke" && (options?.viaPin || options?.isDeviceAuthenticated) && race.status === "LOBBY") {
       const startNow = new Date();
       race.status = "COUNTDOWN";
@@ -3904,13 +4006,20 @@ export class RaceManager {
     const humanParticipantsList = Array.from(race.participants.values()).filter(
       (p) => !RaceManager.isBotParticipant(p.userId, p) && !p.hasLeft && p.status !== "abandoned"
     );
+    const engagedHumansList = humanParticipantsList.filter(
+      (p) => p.pinValidated !== false && p.connectionState !== "PENDING_PIN"
+    );
     const allReady =
       humanParticipantsList.length > 0 && humanParticipantsList.every((p) => Boolean(p.ready));
+    const allEngagedReady =
+      engagedHumansList.length > 0 && engagedHumansList.every((p) => Boolean(p.ready));
 
     let countdownTriggered = false;
+    let triggeredCountdownSeconds: number | undefined = undefined;
     const now = new Date();
 
     if (race.status === "LOBBY" && ready) {
+      const isScheduled = race.startMode === "scheduled" && Boolean(race.scheduledStartTime);
       // Mode 0 : Duel contre un Bot ou Solo en départ au 1er coup de rame -> la notification READY de la montre signale le 1er coup de rame physique
       if ((race.isBotDuel || race.isSolo) && race.botStartMode === "first_stroke") {
         race.status = "RUNNING";
@@ -3928,12 +4037,13 @@ export class RaceManager {
           reason: "first_stroke_ble_ready"
         });
       }
-      // Mode 1 : Duel 1v1 Joueur vs Joueur -> dès que les DEUX joueurs humains sont à l'état READY, décompte 15s automatique
-      else if (race.isDuel1v1 && humanParticipantsList.length === 2 && allReady) {
+      // Mode 1 : Duel 1v1 manuel (sans horaire programmé) -> dès que les DEUX joueurs humains sont à l'état READY, décompte 15s automatique
+      else if (race.isDuel1v1 && !isScheduled && engagedHumansList.length === 2 && allEngagedReady) {
         race.status = "COUNTDOWN";
         race.autoStart = true;
         race.lobbyEndsAt = new Date(now.getTime() + 15 * 1000);
         countdownTriggered = true;
+        triggeredCountdownSeconds = 15;
         socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
           lobbyEndsAt: race.lobbyEndsAt,
           secondsUntilStart: 15,
@@ -3941,15 +4051,36 @@ export class RaceManager {
           reason: "both_players_ble_ready"
         });
       }
-      // Mode 2 : Salon Privé programmé -> si l'heure programmée (-15s) est déjà atteinte et que tous les compétiteurs passent à READY
-      else if (race.startMode === "scheduled" && race.scheduledStartTime && allReady) {
-        const msUntilScheduled = race.scheduledStartTime.getTime() - now.getTime();
+      // Mode 1b : Duel 1v1 programmé -> respecter l'horaire programmé (décompte auto uniquement à H-15s ou 15s si l'horaire est dépassé)
+      else if (race.isDuel1v1 && isScheduled && engagedHumansList.length === 2 && allEngagedReady) {
+        const msUntilScheduled = race.scheduledStartTime!.getTime() - now.getTime();
+        if (msUntilScheduled <= 15000) {
+          const countdownSec = msUntilScheduled > 0 ? Math.max(1, Math.ceil(msUntilScheduled / 1000)) : 15;
+          race.status = "COUNTDOWN";
+          race.autoStart = true;
+          race.lobbyEndsAt = msUntilScheduled > 0
+            ? race.scheduledStartTime!
+            : new Date(now.getTime() + 15 * 1000);
+          countdownTriggered = true;
+          triggeredCountdownSeconds = countdownSec;
+          socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
+            lobbyEndsAt: race.lobbyEndsAt,
+            secondsUntilStart: countdownSec,
+            countdownSeconds: countdownSec,
+            reason: "scheduled_duel_both_players_ble_ready"
+          });
+        }
+      }
+      // Mode 2 : Salon Privé programmé (hors duel) -> si l'heure programmée (-15s) est déjà atteinte et que tous les compétiteurs passent à READY
+      else if (!race.isDuel1v1 && isScheduled && allReady) {
+        const msUntilScheduled = race.scheduledStartTime!.getTime() - now.getTime();
         if (msUntilScheduled <= 15000) {
           const countdownSec = msUntilScheduled > 0 ? Math.max(1, Math.ceil(msUntilScheduled / 1000)) : 15;
           race.status = "COUNTDOWN";
           race.autoStart = true;
           race.lobbyEndsAt = new Date(now.getTime() + countdownSec * 1000);
           countdownTriggered = true;
+          triggeredCountdownSeconds = countdownSec;
           socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
             lobbyEndsAt: race.lobbyEndsAt,
             secondsUntilStart: countdownSec,
@@ -3973,7 +4104,7 @@ export class RaceManager {
       countdownTriggered,
       status: race.status,
       lobbyEndsAt: race.lobbyEndsAt ? race.lobbyEndsAt.toISOString() : undefined,
-      countdownSeconds: countdownTriggered ? 15 : undefined,
+      countdownSeconds: countdownTriggered ? triggeredCountdownSeconds : undefined,
       waitingStatusMessage
     });
 
@@ -4221,7 +4352,7 @@ export class RaceManager {
 
     const now = new Date();
 
-    if (!options.reset && race.startMode === "scheduled" && race.scheduledStartTime) {
+    if (!options.reset && !race.isDuel1v1 && race.startMode === "scheduled" && race.scheduledStartTime) {
       const scheduledMs = race.scheduledStartTime.getTime();
       const earliestStartMs = scheduledMs - 5 * 60 * 1000; // Déverrouillage 5 minutes avant
       if (now.getTime() < earliestStartMs) {
@@ -4237,6 +4368,7 @@ export class RaceManager {
     if (options.reset) {
       race.status = "LOBBY";
       race.autoStart = false;
+      race.manualStartTriggered = false;
       race.startedAt = undefined;
       race.endedAt = undefined;
       race.lobbyEndsAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
@@ -4319,6 +4451,7 @@ export class RaceManager {
     if (countdownSec <= 0) {
       race.status = "RUNNING";
       race.autoStart = true;
+      race.manualStartTriggered = true;
       race.startedAt = now;
       race.endedAt = undefined;
       race.lobbyEndsAt = now;
@@ -4327,6 +4460,7 @@ export class RaceManager {
     } else {
       race.status = "COUNTDOWN";
       race.autoStart = true;
+      race.manualStartTriggered = true;
       race.startedAt = undefined;
       race.endedAt = undefined;
       race.lobbyEndsAt = new Date(now.getTime() + countdownSec * 1000);

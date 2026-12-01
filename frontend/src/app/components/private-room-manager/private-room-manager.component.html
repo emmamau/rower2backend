@@ -294,7 +294,7 @@
               [disabled]="isActionBusy || isStartLocked"
               [title]="startLockTooltip"
               (click)="triggerStart(15)">
-              🚀 Démarrer (15s)
+              {{ startButtonLabel }}
             </button>
           } @else if (isActiveRoomRunning) {
             <button
@@ -1428,7 +1428,7 @@
                   [disabled]="isActionBusy || isStartLocked"
                   [title]="startLockTooltip"
                   (click)="triggerStart(15)">
-                  🚀 Démarrer (15s)
+                  {{ startButtonLabel }}
                 </button>
                 @if (isBotDuelRoom || isSoloRoom) {
                   <button

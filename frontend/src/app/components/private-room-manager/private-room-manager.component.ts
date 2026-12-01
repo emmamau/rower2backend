@@ -686,7 +686,12 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   }
 
   get isDuel1v1Room(): boolean {
-    return Boolean(this.activeRoom?.race?.isDuel1v1 || (this.activeRoom as any)?.isDuel1v1);
+    return Boolean(
+      this.activeRoom?.race?.isDuel1v1 ||
+      (this.activeRoom as any)?.isDuel1v1 ||
+      (this.activeRoom?.race as any)?.gameMode === 'duel_1v1' ||
+      (this.activeRoom as any)?.gameMode === 'duel_1v1'
+    );
   }
 
   formatPlayerDisplay(name?: string, login?: string, email?: string): string {
@@ -1229,12 +1234,28 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     return this.engagedKayaksCount >= this.minRequiredKayaksForStart;
   }
 
+  get isScheduledDuelBeforeStart(): boolean {
+    if (!this.isDuel1v1Room) return false;
+    const scheduledTime = this.activeRoomScheduledStartTime;
+    if (!scheduledTime) return false;
+    const startMs = new Date(scheduledTime).getTime();
+    return Number.isFinite(startMs) && Date.now() < startMs;
+  }
+
+  get startButtonLabel(): string {
+    if (this.isScheduledDuelBeforeStart) {
+      return '🚀 Démarrer en avance (15s)';
+    }
+    return '🚀 Démarrer (15s)';
+  }
+
   get isStartLocked(): boolean {
     if (!this.activeRoom) return false;
     const race = this.activeRoom.race || this.activeRoom;
     const startMode = race.startMode || (this.activeRoom as any).startMode;
     const scheduledTime = race.scheduledStartTime || (this.activeRoom as any).scheduledStartTime;
-    if (startMode === 'scheduled' && scheduledTime) {
+    // Le verrou des 5 minutes ne s'applique pas aux duels 1v1 : l'organisateur peut démarrer en avance dès que les 2 kayaks sont engagés
+    if (!this.isDuel1v1Room && startMode === 'scheduled' && scheduledTime) {
       const startMs = new Date(scheduledTime).getTime();
       if (Number.isFinite(startMs)) {
         const unlockMs = startMs - 5 * 60 * 1000;
@@ -1273,6 +1294,15 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         return `Salon programmé : démarrage déverrouillé 5 min avant l'horaire (à partir de ${timeStr})`;
       }
       return `Salon programmé : démarrage verrouillé jusqu'à 5 min avant l'horaire prévu`;
+    }
+    if (this.isScheduledDuelBeforeStart) {
+      const scheduledTime = this.activeRoomScheduledStartTime;
+      const timeStr = scheduledTime
+        ? new Date(scheduledTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : '';
+      return timeStr
+        ? `Départ prévu à ${timeStr} — Cliquer pour démarrer le duel de manière anticipée (décompte de 15s)`
+        : 'Cliquer pour démarrer le duel de manière anticipée (décompte de 15s)';
     }
     return 'Lancer le compte à rebours de 15s';
   }
