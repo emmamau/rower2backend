@@ -3,6 +3,7 @@ import 'package:crypto/crypto.dart';
 
 class AppConfig {
   static const String _defaultApiUrl = 'https://rower-api-service.onrender.com';
+  static const String _defaultWebUrl = 'https://rowerrace.com';
   static const String _defaultFlutterAppSecret = 'ROWER_FLUTTER_MOBILE_SECURE_KEY_2026';
 
   /// URL d'API définie au moment de la compilation via --dart-define=API_URL=...
@@ -13,6 +14,30 @@ class AppConfig {
       return fromEnv.trim().replaceAll(RegExp(r'/+$'), '');
     }
     return _defaultApiUrl;
+  }
+
+  /// URL de la plateforme web définie via --dart-define=WEB_URL=...
+  /// ou retombée sur https://rowerrace.com.
+  static String get webBaseUrl {
+    const fromEnv = String.fromEnvironment('WEB_URL');
+    if (fromEnv.isNotEmpty) {
+      return sanitizeUrl(fromEnv);
+    }
+    return _defaultWebUrl;
+  }
+
+  /// Construit l'URI complète vers l'application web avec la langue active.
+  static Uri buildWebUri({String path = '', String? lang}) {
+    final base = Uri.parse(webBaseUrl);
+    final cleanPath = path.replaceAll(RegExp(r'^/+'), '');
+    final queryParameters = Map<String, String>.from(base.queryParameters);
+    if (lang != null && lang.trim().isNotEmpty) {
+      queryParameters['lang'] = lang.trim();
+    }
+    return base.replace(
+      path: cleanPath.isEmpty ? base.path : '/$cleanPath',
+      queryParameters: queryParameters.isEmpty ? null : queryParameters,
+    );
   }
 
   /// Secret partagé pour la signature HMAC anti-triche Flutter, défini via

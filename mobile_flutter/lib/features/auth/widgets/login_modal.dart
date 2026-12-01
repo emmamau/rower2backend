@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/rower_race_logo.dart';
+import '../../../core/widgets/web_platform_link_banner.dart';
 import '../controllers/auth_controller.dart';
 
 class LoginModal extends ConsumerStatefulWidget {
@@ -154,27 +155,11 @@ class _LoginModalState extends ConsumerState<LoginModal> {
             ),
             const SizedBox(height: 12),
 
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceLight,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white10),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.language, color: AppColors.cyan, size: 16),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      isFr
-                          ? 'Pas encore de compte ? Créez votre compte et gérez vos salons sur la plateforme web.'
-                          : 'No account yet? Create your account and manage rooms on the web platform.',
-                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                    ),
-                  ),
-                ],
-              ),
+            WebPlatformLinkBanner(
+              text: isFr
+                  ? 'Pas encore de compte ? Créer un compte sur la plateforme web.'
+                  : 'No account yet? Create an account on the web platform.',
+              lang: isFr ? 'fr' : 'en',
             ),
             const SizedBox(height: 12),
 

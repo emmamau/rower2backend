@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
+import '../../../core/utils/web_launcher.dart';
 import '../../../core/widgets/rower_race_logo.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
@@ -304,6 +305,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 accentColor: Colors.amberAccent,
                 onTap: _joinOfflineCockpit,
               ),
+              const SizedBox(height: 24),
+
+              Text(
+                currentLang == 'fr' ? 'COMPTE, SALONS & STATS' : 'ACCOUNT, ROOMS & STATS',
+                style: const TextStyle(
+                  color: Colors.white54,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.5,
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // Carte 4 : Plateforme Web (Compte, Salon privé, Statistiques, Classements)
+              _ActionCard(
+                title: currentLang == 'fr'
+                    ? 'PLATEFORME WEB (ROWERRACE.COM)'
+                    : 'WEB PLATFORM (ROWERRACE.COM)',
+                subtitle: currentLang == 'fr'
+                    ? 'Créer un compte, créer un salon privé, consulter vos statistiques et les classements.'
+                    : 'Create an account, create a private room, view your stats and leaderboards.',
+                icon: Icons.language,
+                accentColor: Colors.greenAccent,
+                trailingIcon: Icons.open_in_new,
+                onTap: () => openWebPlatform(context, lang: currentLang),
+              ),
             ],
           ),
         ),
@@ -406,6 +433,7 @@ class _ActionCard extends StatelessWidget {
   final Color accentColor;
   final VoidCallback onTap;
   final bool isLoading;
+  final IconData trailingIcon;
 
   const _ActionCard({
     required this.title,
@@ -414,6 +442,7 @@ class _ActionCard extends StatelessWidget {
     required this.accentColor,
     required this.onTap,
     this.isLoading = false,
+    this.trailingIcon = Icons.arrow_forward_ios,
   });
 
   @override
@@ -479,7 +508,7 @@ class _ActionCard extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 2, color: accentColor),
               )
             else
-              const Icon(Icons.arrow_forward_ios, color: Colors.white38, size: 16),
+              Icon(trailingIcon, color: Colors.white38, size: 16),
           ],
         ),
       ),

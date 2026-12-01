@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/web_platform_link_banner.dart';
 import '../controllers/auth_controller.dart';
 
 class ClaimCodeModal extends ConsumerStatefulWidget {
@@ -174,6 +175,14 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
                   ),
                 ),
               ),
+            ),
+            const SizedBox(height: 16),
+
+            WebPlatformLinkBanner(
+              text: isFr
+                  ? 'Pas encore de code PIN ? Créer un salon privé sur la plateforme web.'
+                  : 'No PIN code yet? Create a private room on the web platform.',
+              lang: isFr ? 'fr' : 'en',
             ),
             const SizedBox(height: 16),
 
