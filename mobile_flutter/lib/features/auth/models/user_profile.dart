@@ -1,3 +1,5 @@
+import '../../race/models/regatta_preferences.dart';
+
 enum LeagueTier {
   bronze,
   silver,
@@ -52,6 +54,7 @@ class UserProfile {
   final bool isSubscriber;
   final bool isAdmin;
   final String? deviceToken;
+  final KayakCustomization kayakCustomization;
 
   const UserProfile({
     required this.id,
@@ -66,6 +69,7 @@ class UserProfile {
     this.isSubscriber = false,
     this.isAdmin = false,
     this.deviceToken,
+    this.kayakCustomization = const KayakCustomization(),
   });
 
   /// Nom d'affichage prioritaire (login du compte sans jamais d'ID technique)
@@ -79,6 +83,7 @@ class UserProfile {
     final rawLeague = userMap['currentLeague']?.toString() ?? userMap['league']?.toString();
     final pts = userMap['points'] is num ? (userMap['points'] as num).toInt() : 0;
 
+    final rawKayak = userMap['kayakCustomization'] ?? userMap['kayak'];
     return UserProfile(
       id: userMap['id']?.toString() ?? rawLogin,
       login: rawLogin,
@@ -92,6 +97,9 @@ class UserProfile {
       isSubscriber: userMap['isSubscriber'] == true,
       isAdmin: userMap['isAdmin'] == true,
       deviceToken: deviceToken ?? userMap['deviceToken']?.toString(),
+      kayakCustomization: rawKayak is Map
+          ? KayakCustomization.fromMap(Map<String, dynamic>.from(rawKayak))
+          : const KayakCustomization(),
     );
   }
 }

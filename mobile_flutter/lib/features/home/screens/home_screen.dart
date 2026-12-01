@@ -73,7 +73,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Future<void> _joinPublicRace() async {
     if (_isJoiningPublic) return;
     if (!await _ensureAuthenticated()) return;
-    if (!await _ensureBleConnected()) return;
     if (!mounted) return;
 
     setState(() => _isJoiningPublic = true);

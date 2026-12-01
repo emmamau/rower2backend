@@ -68,6 +68,9 @@ class SecureStorageService {
   Future<void> saveCockpitMetrics(String jsonStr) =>
       _storage.write(key: _keyCockpitMetrics, value: jsonStr);
 
+  Future<String?> readString(String key) => _storage.read(key: key);
+  Future<void> writeString(String key, String value) => _storage.write(key: key, value: value);
+
   /// Efface la session joueur (déconnexion)
   Future<void> clearUserSession() async {
     await _storage.delete(key: _keyJwtToken);

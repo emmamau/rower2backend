@@ -93,7 +93,21 @@ class RaceController extends StateNotifier<RaceSessionState> {
   // ACTIONS D'ENTRÉE EN COURSE
   // ==========================================
 
-  /// Rejoint la course publique
+  List<LiveRacerMetric> _parseParticipantsList(dynamic rawList) {
+    if (rawList is! List) return [];
+    final result = <LiveRacerMetric>[];
+    for (final item in rawList) {
+      if (item is Map) {
+        final m = LiveRacerMetric.fromMap(Map<String, dynamic>.from(item));
+        if (m.userId.isNotEmpty && m.status != 'abandoned') {
+          result.add(m);
+        }
+      }
+    }
+    return result;
+  }
+
+  /// Rejoint la course publique (ou passe en spectateur pré-inscrit si une course est déjà RUNNING)
   Future<void> joinPublicRace({String action = 'join'}) async {
     final deviceId = await _storage.getOrCreateDeviceId();
     final deviceToken = await _storage.getDeviceToken();
@@ -109,36 +123,137 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
     if (res.statusCode == 200 && res.data is Map) {
       final data = Map<String, dynamic>.from(res.data as Map);
+      final canonicalUserId = data['userId']?.toString().trim().isNotEmpty == true
+          ? data['userId'].toString().trim()
+          : userId;
+
       if (data['action'] == 'wait_next') {
-        final msg = data['message']?.toString() ??
-            'Course en cours. Réessayez au prochain départ.';
-        throw Exception(msg);
+        // Course en cours ou pause : basculer en spectateur pré-inscrit sur le plan d'eau
+        String runningRaceId = '';
+        int target = 2000;
+        int remSec = data['remainingSeconds'] is num ? (data['remainingSeconds'] as num).toInt() : 0;
+        int cd = data['secondsRemaining'] is num ? (data['secondsRemaining'] as num).toInt() : 0;
+        int overtakeM = 5;
+        List<LiveRacerMetric> initialRacers = [];
+        bool isRunning = data['currentRaceRunning'] == true;
+
+        try {
+          final nextRes = await _apiClient.getNextPublicRace();
+          if (nextRes.statusCode == 200 && nextRes.data is Map) {
+            final nextData = Map<String, dynamic>.from(nextRes.data as Map);
+            final raceObj = nextData['race'] is Map ? Map<String, dynamic>.from(nextData['race'] as Map) : null;
+            runningRaceId = raceObj?['id']?.toString() ?? '';
+            if (raceObj?['targetDistance'] is num) {
+              target = (raceObj!['targetDistance'] as num).toInt();
+            }
+            if (nextData['overtakeThresholdM'] is num) {
+              overtakeM = (nextData['overtakeThresholdM'] as num).toInt();
+            }
+            initialRacers = _parseParticipantsList(raceObj?['participants']);
+            if (nextData['remainingSeconds'] is num) {
+              remSec = (nextData['remainingSeconds'] as num).toInt();
+            }
+            if (nextData['secondsRemaining'] is num) {
+              cd = (nextData['secondsRemaining'] as num).toInt();
+            }
+          }
+        } catch (_) {}
+
+        _sessionChronometerSec = 0;
+        _lastSentDistance = -1;
+        _lastSentStrokeCount = -1;
+
+        state = state.copyWith(
+          phase: isRunning ? RacePhase.racing : RacePhase.lobbyWaiting,
+          raceId: runningRaceId,
+          myUserId: canonicalUserId,
+          myAssignedLane: 1,
+          countdownSeconds: cd,
+          gameRemainingSeconds: remSec > 0 ? remSec : 3300,
+          localElapsedSeconds: 0,
+          targetDistance: target,
+          isPrivateSalon: false,
+          isSpectatorOnly: true,
+          gameMode: 'multi',
+          isBleRowerReady: false,
+          isAbandoned: false,
+          isRaceStoppedByOrganizer: false,
+          racers: initialRacers,
+          totalRacers: initialRacers.length,
+          overtakeThresholdM: overtakeM,
+          waitingStatusMessage: data['message']?.toString() ??
+              'Course en cours — Pré-inscrit pour le prochain départ',
+        );
+
+        _socketService.connect(userId: canonicalUserId);
+        if (runningRaceId.isNotEmpty) {
+          _socketService.joinRace(runningRaceId);
+        }
+        return;
       }
 
-      final raceId = data['raceId']?.toString() ?? data['id']?.toString() ?? '';
+      final raceObj = data['race'] is Map ? Map<String, dynamic>.from(data['race'] as Map) : null;
+      final raceId = data['raceId']?.toString() ?? data['id']?.toString() ?? raceObj?['id']?.toString() ?? '';
       final lane = data['lane'] is num ? (data['lane'] as num).toInt() : 1;
       final cd = data['secondsRemaining'] is num ? (data['secondsRemaining'] as num).toInt() : 0;
-      final rawTarget = data['targetDistance'] ?? data['race']?['targetDistance'];
+      final remSec = data['remainingSeconds'] is num ? (data['remainingSeconds'] as num).toInt() : 3300;
+      final elapsedSec = data['elapsedSeconds'] is num ? (data['elapsedSeconds'] as num).toInt() : 0;
+      final rawTarget = data['targetDistance'] ?? raceObj?['targetDistance'];
       final target = rawTarget is num ? rawTarget.toInt() : 2000;
+      final overtakeM = raceObj?['overtakeThresholdM'] is num
+          ? (raceObj!['overtakeThresholdM'] as num).toInt()
+          : 5;
+      final isInProgress = data['isRaceInProgress'] == true || raceObj?['status'] == 'in_progress';
 
-      _sessionChronometerSec = 0;
+      var initialRacers = _parseParticipantsList(raceObj?['participants']);
+      final hasMe = initialRacers.any((r) => r.userId == canonicalUserId);
+      if (!hasMe && canonicalUserId.isNotEmpty) {
+        initialRacers = [
+          ...initialRacers,
+          LiveRacerMetric(
+            lane: lane,
+            userId: canonicalUserId,
+            name: data['userName']?.toString() ?? _userDisplayName,
+            dist: 0,
+            split: 120,
+            watts: 0,
+            spm: 0.0,
+            status: isInProgress ? 'in_progress' : 'waiting',
+            ready: false,
+            connectionState: 'CONNECTED',
+            isBot: false,
+            isPaired: data['isPaired'] == true,
+          ),
+        ];
+      }
+
+      _sessionChronometerSec = elapsedSec;
       _lastSentDistance = -1;
       _lastSentStrokeCount = -1;
 
       state = state.copyWith(
-        phase: cd > 0 && cd <= 15 ? RacePhase.countdown15s : RacePhase.lobbyWaiting,
+        phase: isInProgress
+            ? RacePhase.racing
+            : (cd > 0 && cd <= 15 ? RacePhase.countdown15s : RacePhase.lobbyWaiting),
         raceId: raceId,
+        myUserId: canonicalUserId,
         myAssignedLane: lane,
         countdownSeconds: cd,
-        localElapsedSeconds: 0,
+        gameRemainingSeconds: remSec,
+        localElapsedSeconds: elapsedSec,
         targetDistance: target,
         isPrivateSalon: false,
+        isSpectatorOnly: false,
         gameMode: 'multi',
         isBleRowerReady: false,
         isAbandoned: false,
+        isRaceStoppedByOrganizer: false,
+        racers: initialRacers,
+        totalRacers: initialRacers.length,
+        overtakeThresholdM: overtakeM,
       );
 
-      _socketService.connect(userId: userId);
+      _socketService.connect(userId: canonicalUserId);
       _socketService.joinRace(raceId);
     } else {
       throw Exception('Impossible de rejoindre la course publique.');
@@ -147,28 +262,50 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   /// Initialise l'état à partir d'un salon privé validé (ex: retour de ClaimCodeModal)
   void setupFromPrivateRoom(Map<String, dynamic> data) {
-    final raceId = data['raceId']?.toString() ?? data['id']?.toString() ?? data['roomId']?.toString() ?? '';
+    final raceObj = data['race'] is Map ? Map<String, dynamic>.from(data['race'] as Map) : null;
+    final raceId = data['raceId']?.toString() ?? data['id']?.toString() ?? data['roomId']?.toString() ?? raceObj?['id']?.toString() ?? '';
     final lane = data['lane'] is num ? (data['lane'] as num).toInt() : 1;
     final cd = data['countdownSeconds'] is num
         ? (data['countdownSeconds'] as num).toInt()
         : (data['secondsRemaining'] is num ? (data['secondsRemaining'] as num).toInt() : 0);
-    final target = data['targetDistance'] is num ? (data['targetDistance'] as num).toInt() : 2000;
+    final target = data['targetDistance'] is num
+        ? (data['targetDistance'] as num).toInt()
+        : (raceObj?['targetDistance'] is num ? (raceObj!['targetDistance'] as num).toInt() : 2000);
     final mode = data['gameMode']?.toString() ?? 'multi';
     final waitMsg = data['waitingStatusMessage']?.toString() ?? 'Ligne $lane attribuée - Donnez un coup de rame';
+    final canonicalUserId = data['userId']?.toString() ?? '';
+    final pin = data['pinCode']?.toString() ?? raceObj?['pinCode']?.toString() ?? '';
+    final code = data['code']?.toString() ?? raceObj?['code']?.toString() ?? '';
+    final sched = data['scheduledStartTime']?.toString() ?? raceObj?['scheduledStartTime']?.toString();
+    final isOrg = data['isOrganizer'] == true || data['isHost'] == true;
+    final overtakeM = raceObj?['overtakeThresholdM'] is num
+        ? (raceObj!['overtakeThresholdM'] as num).toInt()
+        : 5;
+    final initialRacers = _parseParticipantsList(raceObj?['participants'] ?? data['participants']);
 
     state = state.copyWith(
       phase: cd > 0 && cd <= 15 ? RacePhase.countdown15s : RacePhase.lobbyWaiting,
       raceId: raceId,
+      myUserId: canonicalUserId,
       myAssignedLane: lane,
       countdownSeconds: cd,
       targetDistance: target,
       isPrivateSalon: true,
+      isSpectatorOnly: false,
       gameMode: mode,
       waitingStatusMessage: waitMsg,
       isBleRowerReady: false,
+      isRaceStoppedByOrganizer: false,
+      privateRoomPin: pin,
+      privateRoomCode: code,
+      scheduledStartTime: sched,
+      isOrganizer: isOrg,
+      overtakeThresholdM: overtakeM,
+      racers: initialRacers,
+      totalRacers: initialRacers.length,
     );
 
-    _socketService.connect(userId: data['userId']?.toString());
+    _socketService.connect(userId: canonicalUserId);
     _socketService.joinRace(raceId);
   }
 
@@ -244,15 +381,18 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   void _onBleMetricsReceived(RowingMetrics metrics) {
     state = state.copyWith(myMetrics: metrics);
+    if (state.isSpectatorOnly) return;
     final isRowingAwake = metrics.instantPower > 0 || metrics.strokeRate > 0.0 || metrics.isMoving;
 
-    // 1. Passage automatique CONNECTED -> READY au premier coup de rame
-    if (isRowingAwake && !state.isBleRowerReady && state.raceId.isNotEmpty && state.isPrivateSalon) {
+    // 1. Passage automatique CONNECTED -> READY au premier coup de rame (public ou privé)
+    if (isRowingAwake && !state.isBleRowerReady && state.raceId.isNotEmpty) {
       state = state.copyWith(
         isBleRowerReady: true,
         waitingStatusMessage: 'Rameur prêt - En attente du départ',
       );
-      _notifyServerRowerReady(true);
+      if (state.isPrivateSalon) {
+        _notifyServerRowerReady(true);
+      }
     }
 
     // 2. Anti-Triche pendant les 15 secondes précédant le départ (0 < T <= 15s)
@@ -549,9 +689,55 @@ class RaceController extends StateNotifier<RaceSessionState> {
           phase: RacePhase.racing,
           countdownSeconds: 0,
         );
-        _bleService.reTareToZero();
+        if (!state.isSpectatorOnly) {
+          _bleService.reTareToZero();
+        }
       }
+    } else if (newStatus == 'finished' || newStatus == 'completed' || newStatus == 'stopped') {
+      state = state.copyWith(
+        phase: RacePhase.finished,
+        isRaceStoppedByOrganizer: newStatus == 'stopped',
+      );
+      fetchFullLeaderboard();
     }
+  }
+
+  /// Démarre un salon privé (organisateur)
+  Future<void> startPrivateRace() async {
+    if (state.raceId.isEmpty) return;
+    final uid = state.myUserId.isNotEmpty ? state.myUserId : await _storage.getUserId();
+    await _apiClient.startPrivateRace(state.raceId, userId: uid);
+  }
+
+  /// Arrête la course en cours (organisateur / admin)
+  Future<void> stopActiveRace() async {
+    if (state.raceId.isEmpty) return;
+    final uid = state.myUserId.isNotEmpty ? state.myUserId : await _storage.getUserId();
+    await _apiClient.stopRace(raceId: state.raceId, userId: uid);
+    state = state.copyWith(
+      phase: RacePhase.finished,
+      isRaceStoppedByOrganizer: true,
+    );
+    await fetchFullLeaderboard();
+  }
+
+  /// Récupère le classement général complet de la manche
+  Future<void> fetchFullLeaderboard() async {
+    if (state.raceId.isEmpty || state.raceId == 'offline_solo') return;
+    try {
+      final res = await _apiClient.getRaceLeaderboard(state.raceId);
+      if (res.statusCode == 200 && res.data is Map) {
+        final d = Map<String, dynamic>.from(res.data as Map);
+        final rawList = d['leaderboard'] ?? d['rankings'] ?? d['participants'];
+        if (rawList is List) {
+          final parsed = rawList
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+          state = state.copyWith(finalLeaderboard: parsed);
+        }
+      }
+    } catch (_) {}
   }
 
   void _onPrivateUpdateReceived(Map<String, dynamic> data) {

@@ -44,6 +44,13 @@ class PodiumFinishModal extends ConsumerWidget {
     final myRank = sessionState.myRank;
     final totalRacers = sessionState.totalRacers;
     final isDnf = sessionState.isDnf;
+    final hasOfficialBoard = sessionState.finalLeaderboard.isNotEmpty;
+
+    final titleText = isDnf
+        ? (isFr ? 'COURSE ABANDONNÉE (DNF)' : 'RACE ABANDONED (DNF)')
+        : (sessionState.isRaceStoppedByOrganizer
+            ? (isFr ? 'COURSE ARRÊTÉE' : 'RACE STOPPED')
+            : (isFr ? 'COURSE TERMINÉE' : 'RACE FINISHED'));
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -77,9 +84,7 @@ class PodiumFinishModal extends ConsumerWidget {
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  isDnf
-                      ? (isFr ? 'COURSE ABANDONNÉE (DNF)' : 'RACE ABANDONED (DNF)')
-                      : (isFr ? 'COURSE TERMINÉE' : 'RACE FINISHED'),
+                  titleText,
                   style: TextStyle(
                     color: isDnf ? Colors.redAccent : Colors.white,
                     fontSize: 20,
@@ -91,11 +96,11 @@ class PodiumFinishModal extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
 
-            // Podium Top 3 (ou liste compacte)
-            if (racers.isNotEmpty) ...[
-              const Text(
-                'CLASSEMENT FINAL',
-                style: TextStyle(
+            // Classement complet (officiel si disponible, sinon temps réel)
+            if (hasOfficialBoard || racers.isNotEmpty) ...[
+              Text(
+                isFr ? 'CLASSEMENT GÉNÉRAL' : 'FINAL LEADERBOARD',
+                style: const TextStyle(
                   color: Colors.white54,
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -104,70 +109,169 @@ class PodiumFinishModal extends ConsumerWidget {
               ),
               const SizedBox(height: 10),
               Container(
-                constraints: const BoxConstraints(maxHeight: 180),
+                constraints: const BoxConstraints(maxHeight: 220),
                 decoration: BoxDecoration(
                   color: const Color(0xFF141A28),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: Colors.white10),
                 ),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  itemCount: racers.length > 5 ? 5 : racers.length,
-                  separatorBuilder: (_, __) => const Divider(color: Colors.white10, height: 1),
-                  itemBuilder: (context, index) {
-                    final r = racers[index];
-                    final rank = index + 1;
-                    final isMe = r.isMe;
+                child: hasOfficialBoard
+                    ? ListView.separated(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        itemCount: sessionState.finalLeaderboard.length,
+                        separatorBuilder: (_, __) => const Divider(color: Colors.white10, height: 1),
+                        itemBuilder: (context, index) {
+                          final entry = sessionState.finalLeaderboard[index];
+                          final rank = entry['position'] is num ? (entry['position'] as num).toInt() : (index + 1);
+                          final uid = entry['userId']?.toString() ?? '';
+                          final isMe = uid.isNotEmpty && uid == sessionState.myUserId;
+                          final isBot = entry['isBot'] == true || uid.toLowerCase().startsWith('bot_');
+                          final name = entry['userName']?.toString() ?? entry['name']?.toString() ?? uid;
+                          final timeStr = entry['formattedDuration']?.toString() ??
+                              entry['chrono']?.toString() ??
+                              (entry['elapsedTime'] is num ? _formatDuration((entry['elapsedTime'] as num).toInt()) : '--');
+                          final gapStr = entry['gap']?.toString() ?? '--';
+                          final pts = entry['points'] is num ? (entry['points'] as num).toInt() : 0;
 
-                    Color rankColor = Colors.white70;
-                    if (rank == 1) rankColor = Colors.amber;
-                    if (rank == 2) rankColor = const Color(0xFFC0C0C0);
-                    if (rank == 3) rankColor = const Color(0xFFCD7F32);
+                          Color rankColor = Colors.white70;
+                          if (rank == 1) rankColor = Colors.amber;
+                          if (rank == 2) rankColor = const Color(0xFFC0C0C0);
+                          if (rank == 3) rankColor = const Color(0xFFCD7F32);
 
-                    return Container(
-                      color: isMe ? Colors.cyanAccent.withOpacity(0.08) : Colors.transparent,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 26,
-                            alignment: Alignment.center,
-                            child: Text(
-                              '$rank',
-                              style: TextStyle(
-                                color: rankColor,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 16,
-                              ),
+                          return Container(
+                            color: isMe ? Colors.cyanAccent.withOpacity(0.12) : Colors.transparent,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 26,
+                                  child: Text(
+                                    '#$rank',
+                                    style: TextStyle(
+                                      color: rankColor,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                if (isBot)
+                                  const Padding(
+                                    padding: EdgeInsets.only(right: 4),
+                                    child: Text('🤖', style: TextStyle(fontSize: 12)),
+                                  ),
+                                Expanded(
+                                  child: Text(
+                                    name,
+                                    style: TextStyle(
+                                      color: isMe ? Colors.cyanAccent : Colors.white,
+                                      fontWeight: isMe ? FontWeight.w900 : FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                Text(
+                                  timeStr,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontFamily: 'monospace',
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                SizedBox(
+                                  width: 44,
+                                  child: Text(
+                                    gapStr,
+                                    textAlign: TextAlign.right,
+                                    style: const TextStyle(
+                                      color: Colors.white54,
+                                      fontFamily: 'monospace',
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                                if (pts > 0) ...[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '+${pts}p',
+                                    style: const TextStyle(
+                                      color: Colors.amberAccent,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              r.displayName,
-                              style: TextStyle(
-                                color: isMe ? Colors.cyanAccent : Colors.white,
-                                fontWeight: isMe ? FontWeight.w900 : FontWeight.w600,
-                                fontSize: 14,
-                              ),
-                              overflow: TextOverflow.ellipsis,
+                          );
+                        },
+                      )
+                    : ListView.separated(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        itemCount: racers.length,
+                        separatorBuilder: (_, __) => const Divider(color: Colors.white10, height: 1),
+                        itemBuilder: (context, index) {
+                          final r = racers[index];
+                          final rank = index + 1;
+                          final isMe = r.userId == sessionState.myUserId || r.isMe;
+
+                          Color rankColor = Colors.white70;
+                          if (rank == 1) rankColor = Colors.amber;
+                          if (rank == 2) rankColor = const Color(0xFFC0C0C0);
+                          if (rank == 3) rankColor = const Color(0xFFCD7F32);
+
+                          return Container(
+                            color: isMe ? Colors.cyanAccent.withOpacity(0.08) : Colors.transparent,
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 26,
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    '$rank',
+                                    style: TextStyle(
+                                      color: rankColor,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                if (r.isBot)
+                                  const Padding(
+                                    padding: EdgeInsets.only(right: 4),
+                                    child: Text('🤖', style: TextStyle(fontSize: 12)),
+                                  ),
+                                Expanded(
+                                  child: Text(
+                                    r.displayName,
+                                    style: TextStyle(
+                                      color: isMe ? Colors.cyanAccent : Colors.white,
+                                      fontWeight: isMe ? FontWeight.w900 : FontWeight.w600,
+                                      fontSize: 14,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                Text(
+                                  r.isFinished ? _formatDuration(r.finishTimeSeconds ?? 0) : '${r.distance}m',
+                                  style: TextStyle(
+                                    color: r.isFinished ? Colors.white : Colors.white54,
+                                    fontFamily: 'monospace',
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          Text(
-                            r.isFinished ? _formatDuration(r.finishTimeSeconds ?? 0) : '${r.distance.toStringAsFixed(0)}m',
-                            style: TextStyle(
-                              color: r.isFinished ? Colors.white : Colors.white54,
-                              fontFamily: 'monospace',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
               ),
               const SizedBox(height: 16),
             ],
@@ -184,7 +288,7 @@ class PodiumFinishModal extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
                   _MetricStat(
-                    label: 'RANG',
+                    label: isFr ? 'RANG' : 'RANK',
                     value: isDnf ? 'DNF' : (totalRacers > 0 ? '$myRank / $totalRacers' : '$myRank'),
                     color: isDnf ? Colors.redAccent : Colors.cyanAccent,
                   ),
@@ -193,6 +297,17 @@ class PodiumFinishModal extends ConsumerWidget {
                     value: _formatDuration(sessionState.elapsedTimeSeconds),
                     color: Colors.white,
                   ),
+                  _MetricStat(
+                    label: isFr ? 'ALLURE MOY' : 'AVG PACE',
+                    value: _formatPace(sessionState.myMetrics.avgPace),
+                    color: Colors.white,
+                  ),
+                  if (sessionState.pointsEarned > 0)
+                    _MetricStat(
+                      label: 'POINTS',
+                      value: '+${sessionState.pointsEarned}',
+                      color: Colors.amberAccent,
+                    ),
                 ],
               ),
             ),

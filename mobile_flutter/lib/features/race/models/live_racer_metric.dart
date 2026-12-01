@@ -43,23 +43,40 @@ class LiveRacerMetric {
   int? get finishTimeSeconds => elapsedTime;
 
   factory LiveRacerMetric.fromMap(Map<String, dynamic> map) {
+    final uid = map['userId']?.toString() ?? '';
+    final rawName = map['name']?.toString() ?? map['userName']?.toString() ?? uid;
+    final rawDist = map['dist'] ?? map['netDistance'] ?? map['currentDistance'] ?? 0;
+    final rawSplit = map['split'] ?? map['lastPace'] ?? map['avgPace'] ?? 120;
+    final rawWatts = map['watts'] ?? map['lastPower'] ?? map['avgPower'] ?? 0;
+    final rawSpm = map['spm'] ?? map['lastStrokeRate'] ?? map['strokeRate'] ?? 0.0;
+    final rawKayak = map['kayak'] ?? map['kayakCustomization'];
+    final botFlag = map['isBot'] == true ||
+        uid.toLowerCase().startsWith('bot_') ||
+        RegExp(r'\(bot\)', caseSensitive: false).hasMatch(rawName);
+    final pairedFlag = !botFlag &&
+        (map['isPaired'] == true ||
+            (map['deviceToken'] != null && map['deviceToken'].toString().isNotEmpty));
+    final connState = map['connectionState']?.toString() ??
+        (map['ready'] == false ? 'CONNECTED' : 'READY');
+    final isReady = botFlag ? true : (map['ready'] != false && connState != 'CONNECTED');
+
     return LiveRacerMetric(
       lane: map['lane'] is num ? (map['lane'] as num).toInt() : 1,
-      userId: map['userId']?.toString() ?? '',
-      name: map['name']?.toString() ?? '',
-      dist: map['dist'] is num ? (map['dist'] as num).toInt() : 0,
-      split: map['split'] is num ? (map['split'] as num).toInt() : 120,
-      watts: map['watts'] is num ? (map['watts'] as num).toInt() : 0,
-      spm: map['spm'] is num ? (map['spm'] as num).toDouble() : 0.0,
+      userId: uid,
+      name: rawName,
+      dist: rawDist is num ? rawDist.round() : 0,
+      split: rawSplit is num ? rawSplit.round() : 120,
+      watts: rawWatts is num ? rawWatts.round() : 0,
+      spm: rawSpm is num ? rawSpm.toDouble() : 0.0,
       heartRate: map['heartRate'] is num ? (map['heartRate'] as num).toInt() : null,
       country: map['country']?.toString(),
       status: map['status']?.toString() ?? 'waiting',
       elapsedTime: map['elapsedTime'] is num ? (map['elapsedTime'] as num).toInt() : null,
-      ready: map['ready'] != false && map['connectionState'] != 'CONNECTED',
-      connectionState: map['connectionState']?.toString() ?? (map['ready'] == false ? 'CONNECTED' : 'READY'),
-      isBot: map['isBot'] == true,
-      isPaired: map['isPaired'] == true,
-      kayak: map['kayak'] is Map ? Map<String, dynamic>.from(map['kayak'] as Map) : null,
+      ready: isReady,
+      connectionState: connState,
+      isBot: botFlag,
+      isPaired: pairedFlag,
+      kayak: rawKayak is Map ? Map<String, dynamic>.from(rawKayak) : null,
     );
   }
 }

@@ -42,6 +42,15 @@ class RaceSessionState {
   final int pointsEarned;
   final bool isAbandoned;
   final RowingMetrics myMetrics;
+  final String myUserId;
+  final bool isSpectatorOnly;
+  final String privateRoomPin;
+  final String privateRoomCode;
+  final String? scheduledStartTime;
+  final bool isOrganizer;
+  final bool isRaceStoppedByOrganizer;
+  final List<Map<String, dynamic>> finalLeaderboard;
+  final int overtakeThresholdM;
 
   const RaceSessionState({
     this.phase = RacePhase.idle,
@@ -68,6 +77,15 @@ class RaceSessionState {
     this.pointsEarned = 0,
     this.isAbandoned = false,
     this.myMetrics = const RowingMetrics(),
+    this.myUserId = '',
+    this.isSpectatorOnly = false,
+    this.privateRoomPin = '',
+    this.privateRoomCode = '',
+    this.scheduledStartTime,
+    this.isOrganizer = false,
+    this.isRaceStoppedByOrganizer = false,
+    this.finalLeaderboard = const [],
+    this.overtakeThresholdM = 5,
   });
 
   // Getters de compatibilité
@@ -116,6 +134,15 @@ class RaceSessionState {
     int? pointsEarned,
     bool? isAbandoned,
     RowingMetrics? myMetrics,
+    String? myUserId,
+    bool? isSpectatorOnly,
+    String? privateRoomPin,
+    String? privateRoomCode,
+    String? scheduledStartTime,
+    bool? isOrganizer,
+    bool? isRaceStoppedByOrganizer,
+    List<Map<String, dynamic>>? finalLeaderboard,
+    int? overtakeThresholdM,
   }) {
     return RaceSessionState(
       phase: phase ?? this.phase,
@@ -142,6 +169,15 @@ class RaceSessionState {
       pointsEarned: pointsEarned ?? this.pointsEarned,
       isAbandoned: isAbandoned ?? this.isAbandoned,
       myMetrics: myMetrics ?? this.myMetrics,
+      myUserId: myUserId ?? this.myUserId,
+      isSpectatorOnly: isSpectatorOnly ?? this.isSpectatorOnly,
+      privateRoomPin: privateRoomPin ?? this.privateRoomPin,
+      privateRoomCode: privateRoomCode ?? this.privateRoomCode,
+      scheduledStartTime: scheduledStartTime ?? this.scheduledStartTime,
+      isOrganizer: isOrganizer ?? this.isOrganizer,
+      isRaceStoppedByOrganizer: isRaceStoppedByOrganizer ?? this.isRaceStoppedByOrganizer,
+      finalLeaderboard: finalLeaderboard ?? this.finalLeaderboard,
+      overtakeThresholdM: overtakeThresholdM ?? this.overtakeThresholdM,
     );
   }
 }

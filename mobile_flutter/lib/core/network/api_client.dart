@@ -239,4 +239,30 @@ class ApiClient {
   Future<Response> sendBoostTelemetry(Map<String, dynamic> payload) async {
     return _dio.post('/boost', data: payload);
   }
+
+  /// Classement complet d'une course (GET /api/races/:id/leaderboard)
+  Future<Response> getRaceLeaderboard(String raceId) async {
+    return _dio.get('/api/races/${Uri.encodeComponent(raceId.trim())}/leaderboard');
+  }
+
+  /// Démarre un salon privé (organisateur) (POST /api/rooms/:identifier/start)
+  Future<Response> startPrivateRace(String identifier, {String? userId}) async {
+    return _dio.post(
+      '/api/rooms/${Uri.encodeComponent(identifier.trim())}/start',
+      data: {
+        if (userId != null && userId.isNotEmpty) 'userId': userId,
+      },
+    );
+  }
+
+  /// Arrête une course active (organisateur/admin) (POST /api/race/stop)
+  Future<Response> stopRace({required String raceId, String? userId}) async {
+    return _dio.post(
+      '/api/race/stop',
+      data: {
+        'raceId': raceId.trim(),
+        if (userId != null && userId.isNotEmpty) 'userId': userId,
+      },
+    );
+  }
 }
