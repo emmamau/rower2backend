@@ -188,6 +188,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         _socketService.connect(userId: canonicalUserId);
         if (runningRaceId.isNotEmpty) {
           _socketService.joinRace(runningRaceId);
+          _hydrateRacersFromLeaderboard(runningRaceId);
         }
         return;
       }
@@ -253,11 +254,55 @@ class RaceController extends StateNotifier<RaceSessionState> {
         overtakeThresholdM: overtakeM,
       );
 
+      if (!isInProgress) {
+        _bleService.reTareToZero();
+      }
       _socketService.connect(userId: canonicalUserId);
       _socketService.joinRace(raceId);
+      _hydrateRacersFromLeaderboard(raceId);
     } else {
       throw Exception('Impossible de rejoindre la course publique.');
     }
+  }
+
+  /// Hydrate la liste des concurrents (bots + humains) via GET /api/races/:id/leaderboard
+  Future<void> _hydrateRacersFromLeaderboard(String raceId) async {
+    if (raceId.isEmpty || raceId == 'offline_solo') return;
+    try {
+      final res = await _apiClient.getRaceLeaderboard(raceId);
+      if (res.statusCode == 200 && res.data is Map) {
+        final d = Map<String, dynamic>.from(res.data as Map);
+        final rawList = d['leaderboard'] ?? d['rankings'] ?? d['participants'];
+        final parsed = _parseParticipantsList(rawList);
+        if (parsed.isNotEmpty && (state.raceId == raceId || state.raceId.isEmpty)) {
+          final merged = List<LiveRacerMetric>.from(parsed);
+          if (!state.isSpectatorOnly &&
+              state.myUserId.isNotEmpty &&
+              !merged.any((r) => r.userId == state.myUserId)) {
+            merged.add(
+              LiveRacerMetric(
+                lane: state.myAssignedLane,
+                userId: state.myUserId,
+                name: _userDisplayName,
+                dist: 0,
+                split: 120,
+                watts: 0,
+                spm: 0.0,
+                status: state.isRacing ? 'in_progress' : 'waiting',
+                ready: state.isBleRowerReady,
+                connectionState: state.isBleRowerReady ? 'READY' : 'CONNECTED',
+                isBot: false,
+                isPaired: true,
+              ),
+            );
+          }
+          state = state.copyWith(
+            racers: merged,
+            totalRacers: merged.length,
+          );
+        }
+      }
+    } catch (_) {}
   }
 
   /// Initialise l'état à partir d'un salon privé validé (ex: retour de ClaimCodeModal)
@@ -305,8 +350,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
       totalRacers: initialRacers.length,
     );
 
+    _bleService.reTareToZero();
     _socketService.connect(userId: canonicalUserId);
     _socketService.joinRace(raceId);
+    _hydrateRacersFromLeaderboard(raceId);
   }
 
   /// Démarre une session d'entraînement hors-ligne 100% locale
@@ -393,6 +440,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
       if (state.isPrivateSalon) {
         _notifyServerRowerReady(true);
       }
+    }
+
+    // 1b. En salle d'attente (avant les 15s), la distance doit rester strictement à 0 m
+    if (state.phase == RacePhase.lobbyWaiting) {
+      if (metrics.totalDistance > 0 || metrics.strokeCount > 0) {
+        _bleService.reTareToZero();
+      }
+      return;
     }
 
     // 2. Anti-Triche pendant les 15 secondes précédant le départ (0 < T <= 15s)
@@ -484,6 +539,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
           _sessionChronometerSec = 0;
         } else {
           state = state.copyWith(countdownSeconds: newCd);
+          if (state.phase == RacePhase.lobbyWaiting && newCd % 5 == 0 && state.raceId.isNotEmpty) {
+            _hydrateRacersFromLeaderboard(state.raceId);
+          }
         }
       }
     } else if (state.phase == RacePhase.racing || state.phase == RacePhase.solo) {
