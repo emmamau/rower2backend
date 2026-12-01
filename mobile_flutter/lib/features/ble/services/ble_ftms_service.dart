@@ -474,9 +474,9 @@ class BleFtmsService {
       _charNotificationsSub = rowerDataChar!.onValueReceived.listen(_onFtmsDataReceived);
       await _enableNotificationsWithRetry(rowerDataChar);
 
-      // Initialisation non-bloquante du FTMS Control Point (0x2AD9) après abonnement à 0x2AD1
+      // Initialisation séquentielle du FTMS Control Point (0x2AD9) après abonnement à 0x2AD1
       if (controlPointChar != null) {
-        unawaited(_initFtmsControlPoint(controlPointChar));
+        await _initFtmsControlPoint(controlPointChar);
       }
 
       _startWatchdogTimer();
