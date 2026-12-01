@@ -188,9 +188,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
       gameMode: 'solo',
       isPrivateSalon: false,
       isBleRowerReady: true,
+      isFalseStartWarningActive: false,
+      isFalseStartPenaltyLocked: false,
       isAbandoned: false,
       myRank: 1,
       totalRacers: 1,
+      myMetrics: _bleService.currentMetrics,
     );
   }
 

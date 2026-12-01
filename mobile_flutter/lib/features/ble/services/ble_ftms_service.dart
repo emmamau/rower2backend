@@ -53,6 +53,7 @@ class BleFtmsService {
   static final Guid smartRowDataCharUuid = Guid('00001236-0000-1000-8000-00805f9b34fb');
 
   BluetoothDevice? _connectedDevice;
+  BluetoothCharacteristic? _activeDataChar;
   BluetoothCharacteristic? _srWriteChar;
   StreamSubscription? _adapterStateSub;
   StreamSubscription? _scanResultsSub;
@@ -83,6 +84,9 @@ class BleFtmsService {
   // État du handshake V2/V3 et file d'écriture SmartRow Direct
   final List<List<int>> _srWriteQueue = <List<int>>[];
   bool _srWriteBusy = false;
+  bool _srPreferWithoutResponse = true;
+  bool _hasReceivedAnyPacket = false;
+  bool _isRetryingNotify = false;
   int _srHandshakeState = 0; // 0 = non initialisé, 1 = init envoyée, 2 = challenge demandé, 3 = déverrouillé
   bool _srChallengeRequested = false;
   String _srRxBuffer = '';
@@ -373,10 +377,9 @@ class BleFtmsService {
       _decoder.reset();
       _decoder.isFirstPacket = true;
 
-      // Négociation MTU étendue (optionnelle, évite la troncature des trames FTMS > 20 octets sur Android)
-      try {
-        await device.requestMtu(247).timeout(const Duration(seconds: 2));
-      } catch (_) {}
+      // Laisser la pile GATT Android se stabiliser après connect() (qui négocie déjà le MTU)
+      // avant discoverServices() : évite les états GATT_BUSY sur les poulies BLE 4.x (SmartRow).
+      await Future.delayed(const Duration(milliseconds: 250));
 
       // Découverte des services GATT (avec second essai si le cache GATT tarde à répondre)
       BluetoothCharacteristic? rowerDataChar;
@@ -436,13 +439,17 @@ class BleFtmsService {
       });
 
       _secondsWithoutData = 0;
+      _hasReceivedAnyPacket = false;
+      _isRetryingNotify = false;
 
       // =======================================================================
       // MODE 1 : POULIE WATERROWER SMARTROW DIRECTE (Service 0x1234 / Char 0x1236)
       // =======================================================================
       if (srDataChar != null) {
         _isSmartRowDirect = true;
+        _activeDataChar = srDataChar;
         _srWriteChar = srWriteChar;
+        _srPreferWithoutResponse = srWriteChar?.properties.writeWithoutResponse ?? false;
         _srWriteQueue.clear();
         _srWriteBusy = false;
         _srHandshakeState = 0;
@@ -453,6 +460,8 @@ class BleFtmsService {
         _charNotificationsSub?.cancel();
         _charNotificationsSub = srDataChar.onValueReceived.listen(_onSmartRowDataReceived);
         await _enableNotificationsWithRetry(srDataChar);
+        // Laisser le CCCD (0x2902) se stabiliser côté poulie avant d'envoyer $\r et V@\r
+        await Future.delayed(const Duration(milliseconds: 200));
 
         // Séquence de réveil et demande de version SmartRow ("$\r" puis "V@\r")
         _initSmartRowDirect();
@@ -460,7 +469,7 @@ class BleFtmsService {
 
         _setStatus(BleConnectionStatus.connected);
         _metricsController.add(_currentMetrics);
-        _bleLog('SmartRow direct connecte, notifications actives');
+        _bleLog('SmartRow direct connecte, notifications actives (noResp=$_srPreferWithoutResponse)');
         return true;
       }
 
@@ -468,6 +477,7 @@ class BleFtmsService {
       // MODE 2 : RAMEUR FTMS STANDARD & BROADCAST EXR SMARTROW (Service 0x1826 / Char 0x2AD1)
       // =======================================================================
       _isSmartRowDirect = false;
+      _activeDataChar = rowerDataChar;
       _srWriteChar = null;
 
       _charNotificationsSub?.cancel();
@@ -557,24 +567,32 @@ class BleFtmsService {
 
     _srWriteBusy = true;
     try {
-      final bool preferWithoutResponse =
-          !writeChar.properties.write && writeChar.properties.writeWithoutResponse;
+      final bool canWriteWithoutResp = writeChar.properties.writeWithoutResponse;
+      final bool canWriteWithResp = writeChar.properties.write;
+      final bool useWithoutResponse = canWriteWithoutResp && (_srPreferWithoutResponse || !canWriteWithResp);
       try {
         await writeChar
-            .write(bytes, withoutResponse: preferWithoutResponse)
+            .write(bytes, withoutResponse: useWithoutResponse)
             .timeout(const Duration(seconds: 2));
       } catch (_) {
-        if (!preferWithoutResponse && writeChar.properties.writeWithoutResponse) {
+        final bool fallbackWithoutResponse = !useWithoutResponse;
+        if ((fallbackWithoutResponse && canWriteWithoutResp) ||
+            (!fallbackWithoutResponse && canWriteWithResp)) {
+          _srPreferWithoutResponse = fallbackWithoutResponse;
           await writeChar
-              .write(bytes, withoutResponse: true)
+              .write(bytes, withoutResponse: fallbackWithoutResponse)
               .timeout(const Duration(seconds: 2));
         }
       }
     } catch (e) {
       _bleLog('SmartRow write error: $e');
     } finally {
-      _srWriteBusy = false;
       if (_srWriteQueue.isNotEmpty) {
+        // Cadencement Android BLE : éviter d'empiler deux écritures 0x1235 à 0 ms d'écart
+        await Future.delayed(const Duration(milliseconds: 100));
+      }
+      _srWriteBusy = false;
+      if (_srWriteQueue.isNotEmpty && _srWriteChar != null) {
         final next = _srWriteQueue.removeAt(0);
         unawaited(_executeSmartRowWrite(next));
       }
@@ -583,6 +601,7 @@ class BleFtmsService {
 
   void _onFtmsDataReceived(List<int> value) {
     if (value.isEmpty) return;
+    _hasReceivedAnyPacket = true;
     _secondsWithoutData = 0;
     _bleLog('FTMS rx: ${_hex(value)}');
     _currentMetrics = _decoder.decode(value, _currentMetrics);
@@ -591,10 +610,12 @@ class BleFtmsService {
 
   void _onSmartRowDataReceived(List<int> value) {
     if (value.isEmpty) return;
+    _hasReceivedAnyPacket = true;
     _secondsWithoutData = 0;
     _bleLog('SmartRow rx (hs=$_srHandshakeState): ${_hex(value)}');
 
     // 1. Accumulation ASCII imprimable pour détecter les messages de version V3 et KEYLOCK= fragmentés
+    final bool hasRawLineBreak = value.any((b) => (b & 0xFF) == 0x0D || (b & 0xFF) == 0x0A);
     final StringBuffer chunkBuf = StringBuffer();
     for (final int b in value) {
       final int byte = b & 0xFF;
@@ -626,7 +647,7 @@ class BleFtmsService {
           _sendSmartRowPacket(const <int>[0x23]); // '#' = redemander le challenge
         }
         return;
-      } else if (!rem.contains('\r') && !rem.contains('\n')) {
+      } else if (!hasRawLineBreak) {
         // Attendre la notification BLE suivante pour compléter les 16 caractères du challenge KEYLOCK
         return;
       } else {
@@ -653,7 +674,9 @@ class BleFtmsService {
     // 4. Vérifier si la trame de télémétrie reçue est encore verrouillée V3 (octets 1..5 dans 0x40..0x49)
     if (BleFtmsDecoder.isSmartRowV3LockedFrame(value)) {
       _srHandshakeState = 2;
-      if (!_srChallengeRequested) {
+      _srV3LockTicks++;
+      if (!_srChallengeRequested ||
+          (_srV3LockTicks >= 2 && _srWriteQueue.isEmpty && !_srWriteBusy)) {
         _srChallengeRequested = true;
         _sendSmartRowPacket(const <int>[0x23]);
       }
@@ -690,6 +713,25 @@ class BleFtmsService {
 
       _secondsWithoutData++;
 
+      // Si aucun paquet BLE n'a encore été reçu depuis la connexion, réactiver CCCD toutes les 4s
+      // (aligné sur la logique éprouvée de BleDelegate.mc)
+      if (!_hasReceivedAnyPacket &&
+          _secondsWithoutData >= 4 &&
+          (_secondsWithoutData % 4 == 0) &&
+          _activeDataChar != null &&
+          !_isRetryingNotify) {
+        _isRetryingNotify = true;
+        unawaited(() async {
+          try {
+            await _activeDataChar?.setNotifyValue(true);
+            _bleLog('CCCD notification re-enabled after silence');
+          } catch (_) {
+          } finally {
+            _isRetryingNotify = false;
+          }
+        }());
+      }
+
       // Remise à zéro des métriques instantanées après 4s de silence radio (arrêt du rameur)
       if (_secondsWithoutData >= 4 &&
           (_currentMetrics.instantPower > 0 ||
@@ -713,6 +755,13 @@ class BleFtmsService {
               (_secondsWithoutData % 3 == 0) &&
               _srWriteQueue.isEmpty &&
               !_srWriteBusy) {
+            // Si aucun paquet n'a encore été reçu et que 0x1235 supporte les deux modes d'écriture,
+            // alterner writeWithoutResponse / writeWithResponse pour couvrir toutes les révisions firmware.
+            if (!_hasReceivedAnyPacket &&
+                _srWriteChar!.properties.write &&
+                _srWriteChar!.properties.writeWithoutResponse) {
+              _srPreferWithoutResponse = !_srPreferWithoutResponse;
+            }
             _initSmartRowDirect();
           } else if (_srV3LockTicks >= 3 &&
               (_srV3LockTicks % 3 == 0) &&
@@ -747,8 +796,11 @@ class BleFtmsService {
     _connectionStateSub?.cancel();
     _srWriteQueue.clear();
     _srWriteBusy = false;
+    _activeDataChar = null;
     _srWriteChar = null;
     _isSmartRowDirect = false;
+    _hasReceivedAnyPacket = false;
+    _isRetryingNotify = false;
     try {
       await _connectedDevice?.disconnect();
     } catch (_) {}
@@ -761,8 +813,11 @@ class BleFtmsService {
     _charNotificationsSub?.cancel();
     _srWriteQueue.clear();
     _srWriteBusy = false;
+    _activeDataChar = null;
     _srWriteChar = null;
     _isSmartRowDirect = false;
+    _hasReceivedAnyPacket = false;
+    _isRetryingNotify = false;
     _connectedDevice = null;
     _setStatus(BleConnectionStatus.disconnected);
   }

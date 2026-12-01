@@ -30,6 +30,7 @@ class BleFtmsDecoder {
   bool _hasNativeSmartRowWatts = false;
   final List<int> _srRxFrameBytes = <int>[];
   bool _srRxIsRecord = false;
+  bool _srAtLineStart = true;
 
   bool get isDecimeterDistance => _isDecimeterDistance;
   int get baselineRawDistance => _baselineRawDistance;
@@ -64,6 +65,7 @@ class BleFtmsDecoder {
     _hasNativeSmartRowWatts = false;
     _srRxFrameBytes.clear();
     _srRxIsRecord = false;
+    _srAtLineStart = true;
   }
 
   void reTareToZero() {
@@ -469,8 +471,13 @@ class BleFtmsDecoder {
         }
         _srRxFrameBytes.clear();
         _srRxIsRecord = false;
+        _srAtLineStart = true;
       } else {
         if (_srRxFrameBytes.isEmpty) {
+          if (!_srAtLineStart) {
+            continue;
+          }
+          _srAtLineStart = false;
           _srRxIsRecord = (b == 0x61 ||
               b == 0x62 ||
               b == 0x63 ||
@@ -506,6 +513,7 @@ class BleFtmsDecoder {
       updated = decodeSmartRowString(frame, updated);
       _srRxFrameBytes.clear();
       _srRxIsRecord = false;
+      _srAtLineStart = true;
     }
 
     return updated;
