@@ -454,14 +454,18 @@ class RaceController extends StateNotifier<RaceSessionState> {
     // 2. Anti-Triche pendant les 15 secondes précédant le départ (0 < T <= 15s)
     if (state.phase == RacePhase.countdown15s && state.countdownSeconds > 0 && state.countdownSeconds <= 15) {
       if (isRowingAwake) {
-        state = state.copyWith(isFalseStartWarningActive: true);
+        if (!state.isFalseStartWarningActive) {
+          state = state.copyWith(isFalseStartWarningActive: true);
+        }
         HapticFeedback.heavyImpact();
       } else {
         if (state.isFalseStartWarningActive) {
           state = state.copyWith(isFalseStartWarningActive: false);
         }
       }
-      _bleService.reTareToZero(); // Force la distance à rester à 0 m
+      if (metrics.totalDistance > 0 || metrics.strokeCount > 0) {
+        _bleService.reTareToZero(); // Force la distance à rester à 0 m sans boucle infinie
+      }
       return;
     }
 
@@ -471,10 +475,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
       final isCompletelyStopped = metrics.instantPower == 0 && metrics.strokeRate == 0.0;
       if (isCompletelyStopped) {
         state = state.copyWith(isFalseStartPenaltyLocked: false);
-        _bleService.reTareToZero();
+        if (metrics.totalDistance > 0 || metrics.strokeCount > 0) {
+          _bleService.reTareToZero();
+        }
         HapticFeedback.vibrate();
       } else {
-        _bleService.reTareToZero(); // Bloque l'avancement de distance à 0 m
+        if (metrics.totalDistance > 0 || metrics.strokeCount > 0) {
+          _bleService.reTareToZero(); // Bloque l'avancement de distance à 0 m
+        }
         HapticFeedback.heavyImpact();
         return;
       }

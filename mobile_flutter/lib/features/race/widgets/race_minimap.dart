@@ -106,7 +106,12 @@ class _RaceMinimapPainter extends CustomPainter {
   static TextPainter _cachedText(String key, String text, TextStyle style) {
     final existing = _textCache[key];
     if (existing != null) return existing;
-    if (_textCache.length > 64) _textCache.clear();
+    if (_textCache.length > 64) {
+      for (final old in _textCache.values) {
+        old.dispose();
+      }
+      _textCache.clear();
+    }
     final tp = TextPainter(
       text: TextSpan(text: text, style: style),
       textDirection: TextDirection.ltr,

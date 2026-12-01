@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,6 +49,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   bool _isPrivateBannerCollapsed = false;
   bool _isPinCopied = false;
   String? _followedUserId;
+  bool _showGoFlash = false;
+  Timer? _goFlashTimer;
 
   bool get _isOffline => widget.mode == RaceEntryMode.offlineSolo;
 
@@ -69,6 +72,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
 
   @override
   void dispose() {
+    _goFlashTimer?.cancel();
     WakelockPlus.disable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -233,6 +237,21 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<RaceSessionState>(raceControllerProvider, (prev, next) {
+      if (prev?.phase == RacePhase.countdown15s && next.phase == RacePhase.racing) {
+        _goFlashTimer?.cancel();
+        if (mounted) {
+          setState(() => _showGoFlash = true);
+          _goFlashTimer = Timer(const Duration(milliseconds: 1000), () {
+            if (mounted) setState(() => _showGoFlash = false);
+          });
+        }
+      } else if (next.phase != RacePhase.racing && _showGoFlash) {
+        _goFlashTimer?.cancel();
+        if (mounted) setState(() => _showGoFlash = false);
+      }
+    });
+
     final sessionState = ref.watch(raceControllerProvider);
     final authState = ref.watch(authControllerProvider);
     final regattaPrefs = ref.watch(regattaPreferencesProvider);
@@ -378,6 +397,16 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               ],
             ),
 
+            // Décompte géant 3 - 2 - 1 - GO ! au centre de l'écran (comme sur le front web)
+            if (!_showPodiumModal &&
+                !sessionState.isFalseStartWarningActive &&
+                !sessionState.isFalseStartPenaltyLocked &&
+                ((sessionState.phase == RacePhase.countdown15s &&
+                        sessionState.countdownSeconds >= 1 &&
+                        sessionState.countdownSeconds <= 3) ||
+                    _showGoFlash))
+              _buildThreeSecCountdownOverlay(sessionState, isFr),
+
             // Alerte Anti-triche (Faux départ)
             FalseStartOverlay(
               isCountingDownWarning: sessionState.isFalseStartWarningActive,
@@ -427,7 +456,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         }
         break;
       case RacePhase.countdown15s:
-        statusLabel = '${isFr ? "DÉPART" : "START"} ${state.countdownSeconds}s';
+        statusLabel = '${isFr ? "DÉPART" : "START"} ${_formatMinSec(state.countdownSeconds)}';
         statusColor = Colors.redAccent;
         break;
       case RacePhase.racing:
@@ -456,7 +485,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
 
     final timerText = state.isRacing
         ? _formatMinSec(state.gameRemainingSeconds)
-        : (state.countdownSeconds > 0 ? '${state.countdownSeconds}s' : '');
+        : (state.countdownSeconds > 0 ? _formatMinSec(state.countdownSeconds) : '');
 
     LiveRacerMetric? followedRacer;
     if (_followedUserId != null && _followedUserId!.isNotEmpty) {
@@ -470,42 +499,39 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
 
     return Container(
       color: const Color(0xFF101726),
-      padding: const EdgeInsets.fromLTRB(6, 3, 6, 4),
+      padding: const EdgeInsets.fromLTRB(4, 3, 4, 3),
       child: SafeArea(
         bottom: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Ligne 1 ultra-compacte : Quitter · Salon/Statut/Distance/Couloir · Chrono · Cockpit
-            Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white70, size: 19),
-                  tooltip: isFr ? 'Quitter la course' : 'Leave race',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 30),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () async {
-                    final allow = await _onWillPop();
-                    if (allow && mounted) {
-                      Navigator.of(context).pop();
-                    }
-                  },
-                ),
-                const SizedBox(width: 2),
-                Expanded(
+        child: SizedBox(
+          height: 32,
+          child: Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.close, color: Colors.white70, size: 19),
+                tooltip: isFr ? 'Quitter la course' : 'Leave race',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                visualDensity: VisualDensity.compact,
+                onPressed: () async {
+                  final allow = await _onWillPop();
+                  if (allow && mounted) {
+                    Navigator.of(context).pop();
+                  }
+                },
+              ),
+              const SizedBox(width: 2),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      Flexible(
-                        child: Text(
-                          '$roomLabel · ${goalDist}m · L${state.myAssignedLane}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 11.5,
-                            letterSpacing: 0.3,
-                          ),
-                          overflow: TextOverflow.ellipsis,
+                      Text(
+                        '$roomLabel · ${goalDist}m · L${state.myAssignedLane}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 11.5,
+                          letterSpacing: 0.3,
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -525,113 +551,164 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                if (timerText.isNotEmpty) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF14213B),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: state.isRacing ? AppColors.cyan.withOpacity(0.5) : Colors.white24,
-                      ),
-                    ),
-                    child: Text(
-                      '⏱ $timerText',
-                      style: TextStyle(
-                        color: state.isRacing ? AppColors.cyan : Colors.white70,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        fontFamily: 'monospace',
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 2),
-                IconButton(
-                  icon: Icon(
-                    _isCockpitView ? Icons.water_outlined : Icons.speed,
-                    color: Colors.cyanAccent,
-                    size: 20,
-                  ),
-                  tooltip: _isCockpitView ? 'Vue Régate' : 'Vue Cockpit',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 30),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () {
-                    setState(() => _isCockpitView = !_isCockpitView);
-                  },
-                ),
-              ],
-            ),
-
-            // Ligne 2 compacte : actions rapides régate
-            if (!_isCockpitView) ...[
-              const SizedBox(height: 3),
-              SizedBox(
-                height: 26,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    _QuickActionChip(
-                      icon: '🏆',
-                      label: '${isFr ? "Classement" : "Rank"} (${state.racers.length})',
-                      active: _isLeaderboardOpen,
-                      onTap: () => setState(() => _isLeaderboardOpen = !_isLeaderboardOpen),
-                    ),
-                    const SizedBox(width: 5),
-                    _QuickActionChip(
-                      icon: '🎥',
-                      label: followedRacer != null
-                          ? followedRacer.name
-                          : (isFr ? 'Mon kayak' : 'My kayak'),
-                      active: followedRacer != null && followedRacer.userId != myUserId,
-                      onTap: () => _openCameraSelector(state, myUserId, isFr),
-                    ),
-                    const SizedBox(width: 5),
-                    _QuickActionChip(
-                      icon: '⚙️',
-                      label: '${isFr ? "Données" : "Data"} (${prefs.selectedMetrics.length})',
-                      active: false,
-                      onTap: _openSettingsSheet,
-                    ),
-                    if (bleStatus != BleConnectionStatus.connected) ...[
-                      const SizedBox(width: 5),
-                      _QuickActionChip(
-                        icon: '📡',
-                        label: isFr ? 'Rameur' : 'Rower',
-                        active: true,
-                        accentColor: AppColors.orange,
-                        onTap: () => BleScannerSheet.show(context),
-                      ),
-                    ],
-                    if (state.isPrivateSalon && state.isOrganizer) ...[
-                      const SizedBox(width: 5),
-                      if (state.isRacing)
-                        _QuickActionChip(
-                          icon: '🛑',
-                          label: isFr ? 'Arrêter' : 'Stop',
-                          active: true,
-                          accentColor: AppColors.red,
-                          onTap: () => ref.read(raceControllerProvider.notifier).stopActiveRace(),
-                        )
-                      else
-                        _QuickActionChip(
-                          icon: '🚀',
-                          label: isFr ? 'Démarrer' : 'Start',
-                          active: true,
-                          accentColor: AppColors.green,
-                          onTap: () => ref.read(raceControllerProvider.notifier).startPrivateRace(),
+                      if (timerText.isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF14213B),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: state.isRacing ? AppColors.cyan.withOpacity(0.5) : Colors.white24,
+                            ),
+                          ),
+                          child: Text(
+                            '⏱ $timerText',
+                            style: TextStyle(
+                              color: state.isRacing ? AppColors.cyan : Colors.white70,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
                         ),
+                      ],
+                      if (!_isCockpitView) ...[
+                        const SizedBox(width: 8),
+                        _QuickActionChip(
+                          icon: '🏆',
+                          label: '${isFr ? "Classement" : "Rank"} (${state.racers.length})',
+                          active: _isLeaderboardOpen,
+                          onTap: () => setState(() => _isLeaderboardOpen = !_isLeaderboardOpen),
+                        ),
+                        const SizedBox(width: 5),
+                        _QuickActionChip(
+                          icon: '🎥',
+                          label: followedRacer != null
+                              ? followedRacer.name
+                              : (isFr ? 'Mon kayak' : 'My kayak'),
+                          active: followedRacer != null && followedRacer.userId != myUserId,
+                          onTap: () => _openCameraSelector(state, myUserId, isFr),
+                        ),
+                        const SizedBox(width: 5),
+                        _QuickActionChip(
+                          icon: '⚙️',
+                          label: '${isFr ? "Données" : "Data"} (${prefs.selectedMetrics.length})',
+                          active: false,
+                          onTap: _openSettingsSheet,
+                        ),
+                        if (bleStatus != BleConnectionStatus.connected) ...[
+                          const SizedBox(width: 5),
+                          _QuickActionChip(
+                            icon: '📡',
+                            label: isFr ? 'Rameur' : 'Rower',
+                            active: true,
+                            accentColor: AppColors.orange,
+                            onTap: () => BleScannerSheet.show(context),
+                          ),
+                        ],
+                        if (state.isPrivateSalon && state.isOrganizer) ...[
+                          const SizedBox(width: 5),
+                          if (state.isRacing)
+                            _QuickActionChip(
+                              icon: '🛑',
+                              label: isFr ? 'Arrêter' : 'Stop',
+                              active: true,
+                              accentColor: AppColors.red,
+                              onTap: () => ref.read(raceControllerProvider.notifier).stopActiveRace(),
+                            )
+                          else
+                            _QuickActionChip(
+                              icon: '🚀',
+                              label: isFr ? 'Démarrer' : 'Start',
+                              active: true,
+                              accentColor: AppColors.green,
+                              onTap: () => ref.read(raceControllerProvider.notifier).startPrivateRace(),
+                            ),
+                        ],
+                      ],
                     ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 2),
+              IconButton(
+                icon: Icon(
+                  _isCockpitView ? Icons.water_outlined : Icons.speed,
+                  color: Colors.cyanAccent,
+                  size: 20,
+                ),
+                tooltip: _isCockpitView ? 'Vue Régate' : 'Vue Cockpit',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                visualDensity: VisualDensity.compact,
+                onPressed: () {
+                  setState(() => _isCockpitView = !_isCockpitView);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildThreeSecCountdownOverlay(RaceSessionState state, bool isFr) {
+    final isGo = _showGoFlash || state.countdownSeconds <= 0;
+    final displayText = isGo ? 'GO !' : '${state.countdownSeconds}';
+    final mainColor = isGo ? AppColors.green : AppColors.cyan;
+
+    return IgnorePointer(
+      child: Container(
+        color: Colors.black.withOpacity(0.28),
+        alignment: Alignment.center,
+        child: TweenAnimationBuilder<double>(
+          key: ValueKey(displayText),
+          tween: Tween(begin: 1.25, end: 1.0),
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutBack,
+          builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!isGo)
+                Text(
+                  isFr ? 'DÉPART IMMINENT' : 'STARTING SOON',
+                  style: const TextStyle(
+                    color: AppColors.yellow,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 3.0,
+                    shadows: [Shadow(color: Colors.black87, blurRadius: 8)],
+                  ),
+                ),
+              Text(
+                displayText,
+                style: TextStyle(
+                  color: mainColor,
+                  fontSize: isGo ? 96 : 124,
+                  fontWeight: FontWeight.w900,
+                  height: 1.05,
+                  letterSpacing: isGo ? 4.0 : 0.0,
+                  shadows: [
+                    Shadow(color: mainColor.withOpacity(0.85), blurRadius: 28),
+                    const Shadow(color: Colors.black, blurRadius: 12),
                   ],
                 ),
               ),
+              if (!isGo)
+                Text(
+                  isFr ? 'PRÉPAREZ-VOUS !' : 'GET READY!',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2.2,
+                    shadows: [Shadow(color: Colors.black87, blurRadius: 8)],
+                  ),
+                ),
             ],
-          ],
+          ),
         ),
       ),
     );

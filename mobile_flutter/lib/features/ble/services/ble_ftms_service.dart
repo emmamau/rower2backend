@@ -832,12 +832,18 @@ class BleFtmsService {
   /// Réinitialise la tare matérielle à zéro (au départ de course T=0 ou après alerte faux départ)
   void reTareToZero() {
     _decoder.reTareToZero();
+    final alreadyZero = _currentMetrics.totalDistance == 0 &&
+        _currentMetrics.strokeCount == 0 &&
+        _currentMetrics.elapsedTime == 0;
+    if (alreadyZero) return;
     _currentMetrics = _currentMetrics.copyWith(
       totalDistance: 0,
       strokeCount: 0,
       elapsedTime: 0,
     );
-    _metricsController.add(_currentMetrics);
+    if (!_metricsController.isClosed) {
+      _metricsController.add(_currentMetrics);
+    }
   }
 
   /// Aligne la distance avec une valeur officielle renvoyée par le serveur
