@@ -43,6 +43,7 @@ class RaceScreen extends ConsumerStatefulWidget {
 class _RaceScreenState extends ConsumerState<RaceScreen> {
   late bool _isCockpitView;
   bool _showPodiumModal = false;
+  bool _podiumTriggerScheduled = false;
   bool _isLeaderboardOpen = false;
   bool _isPrivateBannerCollapsed = false;
   bool _isPinCopied = false;
@@ -243,10 +244,15 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         : (authState.value?.id ?? 'usr_me');
     final myKayak = authState.value?.kayakCustomization ?? const KayakCustomization();
 
-    if (!_isOffline && (sessionState.isFinished || sessionState.isDnf) && !_showPodiumModal) {
+    if (!_isOffline &&
+        (sessionState.isFinished || sessionState.isDnf) &&
+        !_showPodiumModal &&
+        !_podiumTriggerScheduled) {
+      _podiumTriggerScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
         ref.read(raceControllerProvider.notifier).fetchFullLeaderboard();
-        if (mounted) setState(() => _showPodiumModal = true);
+        setState(() => _showPodiumModal = true);
       });
     }
 
@@ -291,20 +297,16 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
           children: [
             Column(
               children: [
-                // 1. Barre Supérieure
-                _buildTopBar(sessionState, isFr),
+                // 1. Bandeau supérieur fusionné & ultra-compact (Statut + Actions rapides)
+                _buildCompactHeader(
+                  sessionState,
+                  myUserId,
+                  regattaPrefs,
+                  bleStatus,
+                  isFr,
+                ),
 
-                // 2. Barre d'action rapide Régate (Classement, Caméra, Réglages, BLE, Organisateur, Chrono)
-                if (!_isCockpitView)
-                  _buildQuickNavBar(
-                    sessionState,
-                    myUserId,
-                    regattaPrefs,
-                    bleStatus,
-                    isFr,
-                  ),
-
-                // 3. Bannière Salon Privé (PIN copiable + compte à rebours)
+                // 2. Bannière Salon Privé (PIN copiable + compte à rebours, masquée dès le départ)
                 if (!_isCockpitView &&
                     sessionState.isPrivateSalon &&
                     !sessionState.isRacing &&
@@ -385,12 +387,15 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
 
             // Modal Podium & Classement complet
             if (_showPodiumModal)
-              PodiumFinishModal(
-                sessionState: sessionState,
-                onQuit: () {
-                  ref.read(raceControllerProvider.notifier).reset();
-                  Navigator.of(context).pop();
-                },
+              Container(
+                color: Colors.black54,
+                child: PodiumFinishModal(
+                  sessionState: sessionState,
+                  onQuit: () {
+                    ref.read(raceControllerProvider.notifier).reset();
+                    Navigator.of(context).pop();
+                  },
+                ),
               ),
           ],
         ),
@@ -398,20 +403,26 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     );
   }
 
-  Widget _buildTopBar(RaceSessionState state, bool isFr) {
-    String statusLabel = isFr ? 'ATTENTE JOUEURS' : 'WAITING';
+  Widget _buildCompactHeader(
+    RaceSessionState state,
+    String myUserId,
+    RegattaPreferences prefs,
+    BleConnectionStatus bleStatus,
+    bool isFr,
+  ) {
+    String statusLabel = isFr ? 'ATTENTE' : 'WAITING';
     Color statusColor = Colors.orangeAccent;
 
     switch (state.phase) {
       case RacePhase.idle:
       case RacePhase.lobbyWaiting:
         if (state.isSpectatorOnly) {
-          statusLabel = isFr ? 'PRÉ-INSCRIT' : 'PRE-REGISTERED';
+          statusLabel = isFr ? 'PRÉ-INSCRIT' : 'PRE-REG';
           statusColor = Colors.amberAccent;
         } else {
           statusLabel = state.isBleRowerReady
-              ? (isFr ? 'PRÊT (READY)' : 'READY')
-              : (isFr ? 'EN ATTENTE' : 'WAITING');
+              ? (isFr ? 'PRÊT' : 'READY')
+              : (isFr ? 'ATTENTE' : 'WAITING');
           statusColor = state.isBleRowerReady ? Colors.greenAccent : Colors.orangeAccent;
         }
         break;
@@ -438,95 +449,15 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         break;
     }
 
-    return Container(
-      color: const Color(0xFF141A28),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: SafeArea(
-        bottom: false,
-        child: Row(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.close, color: Colors.white70),
-              tooltip: isFr ? 'Quitter la course' : 'Leave race',
-              visualDensity: VisualDensity.compact,
-              onPressed: () async {
-                final allow = await _onWillPop();
-                if (allow && mounted) {
-                  Navigator.of(context).pop();
-                }
-              },
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          widget.roomId.isNotEmpty
-                              ? 'SALON #${widget.roomId}'
-                              : (state.raceId.isNotEmpty ? 'COURSE #${state.raceId}' : 'RÉGATE'),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 13,
-                            letterSpacing: 0.8,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: statusColor.withOpacity(0.18),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(color: statusColor, width: 0.8),
-                        ),
-                        child: Text(
-                          statusLabel,
-                          style: TextStyle(
-                            color: statusColor,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    '${isFr ? "OBJECTIF" : "GOAL"} : ${state.targetDistance > 0 ? state.targetDistance : widget.targetDistance.toInt()}m · L${state.myAssignedLane}',
-                    style: const TextStyle(color: Colors.white54, fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              icon: Icon(
-                _isCockpitView ? Icons.water_outlined : Icons.speed,
-                color: Colors.cyanAccent,
-              ),
-              tooltip: _isCockpitView ? 'Vue Régate' : 'Vue Cockpit',
-              onPressed: () {
-                setState(() => _isCockpitView = !_isCockpitView);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+    final goalDist = state.targetDistance > 0 ? state.targetDistance : widget.targetDistance.toInt();
+    final roomLabel = widget.roomId.isNotEmpty
+        ? '#${widget.roomId}'
+        : (state.raceId.isNotEmpty ? '#${state.raceId}' : 'RÉGATE');
 
-  Widget _buildQuickNavBar(
-    RaceSessionState state,
-    String myUserId,
-    RegattaPreferences prefs,
-    BleConnectionStatus bleStatus,
-    bool isFr,
-  ) {
+    final timerText = state.isRacing
+        ? _formatMinSec(state.gameRemainingSeconds)
+        : (state.countdownSeconds > 0 ? '${state.countdownSeconds}s' : '');
+
     LiveRacerMetric? followedRacer;
     if (_followedUserId != null && _followedUserId!.isNotEmpty) {
       for (final r in state.racers) {
@@ -537,89 +468,166 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       }
     }
 
-    final timerText = state.isRacing
-        ? '${isFr ? "Fin" : "End"} ${_formatMinSec(state.gameRemainingSeconds)}'
-        : (state.countdownSeconds > 0
-            ? '${isFr ? "Départ" : "Start"} ${_formatMinSec(state.countdownSeconds)}'
-            : '');
-
     return Container(
-      color: const Color(0xFF0E1525),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
+      color: const Color(0xFF101726),
+      padding: const EdgeInsets.fromLTRB(6, 3, 6, 4),
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            _QuickActionChip(
-              icon: '🏆',
-              label: '${isFr ? "Classement" : "Ranking"} (${state.racers.length})',
-              active: _isLeaderboardOpen,
-              onTap: () => setState(() => _isLeaderboardOpen = !_isLeaderboardOpen),
-            ),
-            const SizedBox(width: 6),
-            _QuickActionChip(
-              icon: '🎥',
-              label: followedRacer != null
-                  ? followedRacer.name
-                  : (isFr ? 'Mon kayak' : 'My kayak'),
-              active: followedRacer != null && followedRacer.userId != myUserId,
-              onTap: () => _openCameraSelector(state, myUserId, isFr),
-            ),
-            const SizedBox(width: 6),
-            _QuickActionChip(
-              icon: '⚙️',
-              label: '${isFr ? "Données" : "Data"} (${prefs.selectedMetrics.length})',
-              active: false,
-              onTap: _openSettingsSheet,
-            ),
-            if (bleStatus != BleConnectionStatus.connected) ...[
-              const SizedBox(width: 6),
-              _QuickActionChip(
-                icon: '📡',
-                label: isFr ? 'Connecter Rameur' : 'Connect Rower',
-                active: true,
-                accentColor: AppColors.orange,
-                onTap: () => BleScannerSheet.show(context),
-              ),
-            ],
-            if (state.isPrivateSalon && state.isOrganizer) ...[
-              const SizedBox(width: 6),
-              if (state.isRacing)
-                _QuickActionChip(
-                  icon: '🛑',
-                  label: isFr ? 'Arrêter' : 'Stop',
-                  active: true,
-                  accentColor: AppColors.red,
-                  onTap: () => ref.read(raceControllerProvider.notifier).stopActiveRace(),
-                )
-              else
-                _QuickActionChip(
-                  icon: '🚀',
-                  label: isFr ? 'Démarrer' : 'Start',
-                  active: true,
-                  accentColor: AppColors.green,
-                  onTap: () => ref.read(raceControllerProvider.notifier).startPrivateRace(),
+            // Ligne 1 ultra-compacte : Quitter · Salon/Statut/Distance/Couloir · Chrono · Cockpit
+            Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white70, size: 19),
+                  tooltip: isFr ? 'Quitter la course' : 'Leave race',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 30),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () async {
+                    final allow = await _onWillPop();
+                    if (allow && mounted) {
+                      Navigator.of(context).pop();
+                    }
+                  },
                 ),
-            ],
-            if (timerText.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF14213B),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: state.isRacing ? AppColors.cyan.withOpacity(0.5) : Colors.white24,
+                const SizedBox(width: 2),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          '$roomLabel · ${goalDist}m · L${state.myAssignedLane}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 11.5,
+                            letterSpacing: 0.3,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                        decoration: BoxDecoration(
+                          color: statusColor.withOpacity(0.18),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: statusColor, width: 0.8),
+                        ),
+                        child: Text(
+                          statusLabel,
+                          style: TextStyle(
+                            color: statusColor,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 9.5,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                child: Text(
-                  '⏱️ $timerText',
-                  style: TextStyle(
-                    color: state.isRacing ? AppColors.cyan : Colors.white70,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    fontFamily: 'monospace',
+                if (timerText.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF14213B),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: state.isRacing ? AppColors.cyan.withOpacity(0.5) : Colors.white24,
+                      ),
+                    ),
+                    child: Text(
+                      '⏱ $timerText',
+                      style: TextStyle(
+                        color: state.isRacing ? AppColors.cyan : Colors.white70,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
                   ),
+                ],
+                const SizedBox(width: 2),
+                IconButton(
+                  icon: Icon(
+                    _isCockpitView ? Icons.water_outlined : Icons.speed,
+                    color: Colors.cyanAccent,
+                    size: 20,
+                  ),
+                  tooltip: _isCockpitView ? 'Vue Régate' : 'Vue Cockpit',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 30),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    setState(() => _isCockpitView = !_isCockpitView);
+                  },
+                ),
+              ],
+            ),
+
+            // Ligne 2 compacte : actions rapides régate
+            if (!_isCockpitView) ...[
+              const SizedBox(height: 3),
+              SizedBox(
+                height: 26,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    _QuickActionChip(
+                      icon: '🏆',
+                      label: '${isFr ? "Classement" : "Rank"} (${state.racers.length})',
+                      active: _isLeaderboardOpen,
+                      onTap: () => setState(() => _isLeaderboardOpen = !_isLeaderboardOpen),
+                    ),
+                    const SizedBox(width: 5),
+                    _QuickActionChip(
+                      icon: '🎥',
+                      label: followedRacer != null
+                          ? followedRacer.name
+                          : (isFr ? 'Mon kayak' : 'My kayak'),
+                      active: followedRacer != null && followedRacer.userId != myUserId,
+                      onTap: () => _openCameraSelector(state, myUserId, isFr),
+                    ),
+                    const SizedBox(width: 5),
+                    _QuickActionChip(
+                      icon: '⚙️',
+                      label: '${isFr ? "Données" : "Data"} (${prefs.selectedMetrics.length})',
+                      active: false,
+                      onTap: _openSettingsSheet,
+                    ),
+                    if (bleStatus != BleConnectionStatus.connected) ...[
+                      const SizedBox(width: 5),
+                      _QuickActionChip(
+                        icon: '📡',
+                        label: isFr ? 'Rameur' : 'Rower',
+                        active: true,
+                        accentColor: AppColors.orange,
+                        onTap: () => BleScannerSheet.show(context),
+                      ),
+                    ],
+                    if (state.isPrivateSalon && state.isOrganizer) ...[
+                      const SizedBox(width: 5),
+                      if (state.isRacing)
+                        _QuickActionChip(
+                          icon: '🛑',
+                          label: isFr ? 'Arrêter' : 'Stop',
+                          active: true,
+                          accentColor: AppColors.red,
+                          onTap: () => ref.read(raceControllerProvider.notifier).stopActiveRace(),
+                        )
+                      else
+                        _QuickActionChip(
+                          icon: '🚀',
+                          label: isFr ? 'Démarrer' : 'Start',
+                          active: true,
+                          accentColor: AppColors.green,
+                          onTap: () => ref.read(raceControllerProvider.notifier).startPrivateRace(),
+                        ),
+                    ],
+                  ],
                 ),
               ),
             ],
@@ -631,39 +639,40 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
 
   Widget _buildPrivateRoomBanner(RaceSessionState state, bool isFr) {
     final pin = state.privateRoomPin.isNotEmpty ? state.privateRoomPin : state.privateRoomCode;
+    final autoCollapsed = _isPrivateBannerCollapsed || state.countdownSeconds > 0;
     return Container(
       color: const Color(0xFF132038),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       child: Row(
         children: [
-          const Text('🔒', style: TextStyle(fontSize: 13)),
-          const SizedBox(width: 6),
+          const Text('🔒', style: TextStyle(fontSize: 12)),
+          const SizedBox(width: 5),
           if (pin.isNotEmpty)
             InkWell(
               onTap: () => _copyPin(pin),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: const Color(0xFF1B2E4E),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(5),
                   border: Border.all(color: AppColors.cyan.withOpacity(0.45)),
                 ),
                 child: Text(
-                  _isPinCopied ? '✓ PIN copié' : '🔑 PIN : $pin',
+                  _isPinCopied ? '✓ PIN copié' : '🔑 $pin',
                   style: const TextStyle(
                     color: AppColors.cyan,
-                    fontSize: 11,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
             ),
           const SizedBox(width: 8),
-          if (!_isPrivateBannerCollapsed)
+          if (!autoCollapsed)
             Expanded(
               child: Text(
                 state.waitingStatusMessage,
-                style: const TextStyle(color: Colors.white70, fontSize: 11),
+                style: const TextStyle(color: Colors.white70, fontSize: 10.5),
                 overflow: TextOverflow.ellipsis,
               ),
             )
@@ -671,9 +680,12 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             const Spacer(),
           InkWell(
             onTap: () => setState(() => _isPrivateBannerCollapsed = !_isPrivateBannerCollapsed),
-            child: Text(
-              _isPrivateBannerCollapsed ? '▼' : '▲',
-              style: const TextStyle(color: Colors.white54, fontSize: 12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Text(
+                autoCollapsed ? '▼' : '▲',
+                style: const TextStyle(color: Colors.white54, fontSize: 11),
+              ),
             ),
           ),
         ],
@@ -728,10 +740,10 @@ class _QuickActionChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
           color: active ? accentColor.withOpacity(0.18) : const Color(0xFF141E33),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: active ? accentColor : Colors.white24,
             width: 1,
@@ -740,13 +752,13 @@ class _QuickActionChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(icon, style: const TextStyle(fontSize: 12)),
-            const SizedBox(width: 5),
+            Text(icon, style: const TextStyle(fontSize: 11)),
+            const SizedBox(width: 4),
             Text(
               label,
               style: TextStyle(
                 color: active ? accentColor : Colors.white,
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w700,
               ),
             ),

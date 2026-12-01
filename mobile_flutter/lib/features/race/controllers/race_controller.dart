@@ -427,6 +427,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   }
 
   void _onBleMetricsReceived(RowingMetrics metrics) {
+    if (!mounted) return;
     state = state.copyWith(myMetrics: metrics);
     if (state.isSpectatorOnly) return;
     final isRowingAwake = metrics.instantPower > 0 || metrics.strokeRate > 0.0 || metrics.isMoving;
@@ -502,6 +503,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   /// Tick 1 Hz pour la gestion des comptes à rebours et l'anti-triche T=0
   void _onOneSecondTick() {
+    if (!mounted) return;
     if (state.phase == RacePhase.lobbyWaiting || state.phase == RacePhase.countdown15s) {
       if (state.countdownSeconds > 0) {
         final newCd = state.countdownSeconds - 1;
@@ -610,6 +612,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       };
 
       final res = await _apiClient.sendBoostTelemetry(payload);
+      if (!mounted) return;
       if (res.statusCode == 200 && res.data is Map) {
         final d = Map<String, dynamic>.from(res.data as Map);
         _updateLiveRankFromBoost(d);
@@ -647,8 +650,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   /// Finalise la course et envoie le paquet final
   Future<void> _finishRace(RowingMetrics m) async {
+    if (!mounted) return;
     state = state.copyWith(phase: RacePhase.finished);
-    HapticFeedback.vibrate();
+    try {
+      HapticFeedback.vibrate();
+    } catch (_) {}
 
     try {
       final userId = (await _storage.getUserId()) ?? _userDisplayName;
@@ -680,15 +686,24 @@ class RaceController extends StateNotifier<RaceSessionState> {
       };
 
       final res = await _apiClient.sendBoostTelemetry(payload);
+      if (!mounted) return;
       if (res.statusCode == 200 && res.data is Map) {
         final d = Map<String, dynamic>.from(res.data as Map);
-        final top3 = d['top3'] is List ? List<Map<String, dynamic>>.from(d['top3'] as List) : <Map<String, dynamic>>[];
-        final pts = d['pointsEarned'] is num ? (d['pointsEarned'] as num).toInt() : 0;
+        final top3 = d['top3'] is List
+            ? (d['top3'] as List)
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+            : <Map<String, dynamic>>[];
+        final rawPts = d['pointsEarned'];
+        final pts = (rawPts is num && rawPts.isFinite) ? rawPts.toInt() : 0;
+        final rawRank = d['finalRank'];
+        final finalRank = (rawRank is num && rawRank.isFinite) ? rawRank.toInt() : state.myRank;
 
         state = state.copyWith(
           podiumTop3: top3,
           pointsEarned: pts,
-          myRank: d['finalRank'] is num ? (d['finalRank'] as num).toInt() : state.myRank,
+          myRank: finalRank,
         );
       }
     } catch (_) {}
@@ -731,6 +746,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   // ==========================================
 
   void _onLeaderboardReceived(LeaderboardPayload payload) {
+    if (!mounted) return;
     if (payload.raceId != state.raceId && state.raceId.isNotEmpty) return;
 
     state = state.copyWith(
@@ -740,6 +756,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   }
 
   void _onStatusChangeReceived(Map<String, dynamic> data) {
+    if (!mounted) return;
     final newStatus = data['status']?.toString();
     if (newStatus == 'in_progress' || newStatus == 'RUNNING') {
       if (state.phase == RacePhase.lobbyWaiting || state.phase == RacePhase.countdown15s) {
@@ -781,9 +798,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   /// Récupère le classement général complet de la manche
   Future<void> fetchFullLeaderboard() async {
-    if (state.raceId.isEmpty || state.raceId == 'offline_solo') return;
+    if (!mounted || state.raceId.isEmpty || state.raceId == 'offline_solo') return;
     try {
       final res = await _apiClient.getRaceLeaderboard(state.raceId);
+      if (!mounted) return;
       if (res.statusCode == 200 && res.data is Map) {
         final d = Map<String, dynamic>.from(res.data as Map);
         final rawList = d['leaderboard'] ?? d['rankings'] ?? d['participants'];
@@ -799,6 +817,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   }
 
   void _onPrivateUpdateReceived(Map<String, dynamic> data) {
+    if (!mounted) return;
     if (data['secondsRemaining'] is num) {
       final cd = (data['secondsRemaining'] as num).toInt();
       if (cd > 0 && cd <= 15 && state.phase != RacePhase.racing && state.phase != RacePhase.finished) {

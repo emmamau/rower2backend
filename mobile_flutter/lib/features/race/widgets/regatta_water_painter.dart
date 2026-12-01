@@ -56,7 +56,18 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
   double _lastCanvasHeight = 320.0;
   final Map<String, double> _visibleLanePos = {};
 
-  static const double _minimapHeight = 44.0;
+  ({List<OffscreenBadge> left, List<OffscreenBadge> right, int hiddenLeft, int hiddenRight})
+      _cachedOffscreen = (left: const [], right: const [], hiddenLeft: 0, hiddenRight: 0);
+  double _lastOffscreenUpdateSec = 0.0;
+  String _lastOffscreenFollowedId = '';
+  int _lastOffscreenBoatCount = -1;
+  Set<String> _prevLeftIds = const {};
+  Set<String> _prevRightIds = const {};
+
+  MinimapFrame? _cachedMinimapFrame;
+  double _lastMinimapUpdateSec = 0.0;
+
+  static const double _minimapHeight = 40.0;
   static const double _minLaneHeightPx = 46.0;
 
   final List<Color> _defaultBoatColors = const [
@@ -383,36 +394,57 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
             _updateVisibleLanePositions(visibleBoats, deltaT);
 
             final visRange = visibleRangeM(_cameraX, _lastCanvasWidth, pxPerMeter: pxPerM);
-            final minimapFrame = MinimapFrame(
-              racers: [
-                for (int i = 0; i < allBoats.length; i++)
-                  MinimapRacer(
-                    userId: allBoats[i].userId,
-                    name: allBoats[i].name,
-                    dist: allBoats[i].currentDisplayDist,
-                    color: _defaultBoatColors[math.max(0, allBoats[i].assignedLane - 1) % _defaultBoatColors.length],
-                    isSelf: allBoats[i].userId == widget.myUserId,
-                  ),
-              ],
-              targetDistance: targetDist,
-              followedId: followedId,
-              viewStartM: visRange.startM,
-              viewEndM: visRange.endM,
-            );
+            if (_cachedMinimapFrame == null ||
+                (now - _lastMinimapUpdateSec) >= 0.16 ||
+                followedId != _lastOffscreenFollowedId ||
+                allBoats.length != _lastOffscreenBoatCount) {
+              _lastMinimapUpdateSec = now;
+              _cachedMinimapFrame = MinimapFrame(
+                racers: [
+                  for (int i = 0; i < allBoats.length; i++)
+                    MinimapRacer(
+                      userId: allBoats[i].userId,
+                      name: allBoats[i].name,
+                      dist: allBoats[i].currentDisplayDist,
+                      color: _defaultBoatColors[math.max(0, allBoats[i].assignedLane - 1) % _defaultBoatColors.length],
+                      isSelf: allBoats[i].userId == widget.myUserId,
+                    ),
+                ],
+                targetDistance: targetDist,
+                followedId: followedId,
+                viewStartM: visRange.startM,
+                viewEndM: visRange.endM,
+              );
+            }
+            final minimapFrame = _cachedMinimapFrame!;
 
-            final offscreen = isFollow
-                ? computeOffscreenBadges(
-                    [
-                      for (final b in allBoats)
-                        OffscreenCandidate(userId: b.userId, name: b.name, dist: b.currentDisplayDist),
-                    ],
-                    followedId,
-                    followedDist,
-                    _cameraX,
-                    _lastCanvasWidth,
-                    pxPerMeter: pxPerM,
-                  )
-                : (left: <OffscreenBadge>[], right: <OffscreenBadge>[], hiddenLeft: 0, hiddenRight: 0);
+            if (!isFollow) {
+              _cachedOffscreen = (left: const [], right: const [], hiddenLeft: 0, hiddenRight: 0);
+              _prevLeftIds = const {};
+              _prevRightIds = const {};
+            } else if ((now - _lastOffscreenUpdateSec) >= 0.30 ||
+                followedId != _lastOffscreenFollowedId ||
+                allBoats.length != _lastOffscreenBoatCount) {
+              _lastOffscreenUpdateSec = now;
+              _lastOffscreenFollowedId = followedId;
+              _lastOffscreenBoatCount = allBoats.length;
+              _cachedOffscreen = computeOffscreenBadges(
+                [
+                  for (final b in allBoats)
+                    OffscreenCandidate(userId: b.userId, name: b.name, dist: b.currentDisplayDist),
+                ],
+                followedId,
+                followedDist,
+                _cameraX,
+                _lastCanvasWidth,
+                pxPerMeter: pxPerM,
+                previouslyLeftIds: _prevLeftIds,
+                previouslyRightIds: _prevRightIds,
+              );
+              _prevLeftIds = _cachedOffscreen.left.map((b) => b.userId).toSet();
+              _prevRightIds = _cachedOffscreen.right.map((b) => b.userId).toSet();
+            }
+            final offscreen = _cachedOffscreen;
 
             return Stack(
               children: [
@@ -461,9 +493,10 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                           _cameraX = clampDouble(_cameraX - details.delta.dx, minCam, maxCam);
                         }
                       : null,
-                  child: CustomPaint(
-                    size: Size.infinite,
-                    painter: _RegattaCustomPainter(
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      size: Size.infinite,
+                      painter: _RegattaCustomPainter(
                       boats: visibleBoats,
                       visibleLanePositions: Map<String, double>.from(_visibleLanePos),
                       targetDistance: targetDist,
@@ -479,6 +512,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                       myKayakCustomization: widget.myKayakCustomization,
                       regattaPreferences: widget.regattaPreferences,
                     ),
+                  ),
                   ),
                 ),
 
@@ -780,6 +814,7 @@ class _OffscreenBadgeChip extends StatelessWidget {
               fontSize: 10,
               fontWeight: FontWeight.w700,
               fontFamily: 'monospace',
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
         ),
@@ -789,6 +824,20 @@ class _OffscreenBadgeChip extends StatelessWidget {
 }
 
 class _RegattaCustomPainter extends CustomPainter {
+  static final Map<String, TextPainter> _textCache = {};
+
+  static TextPainter _cachedText(String key, String text, TextStyle style) {
+    final existing = _textCache[key];
+    if (existing != null) return existing;
+    if (_textCache.length > 160) _textCache.clear();
+    final tp = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    _textCache[key] = tp;
+    return tp;
+  }
+
   final List<BoatRenderState> boats;
   final Map<String, double> visibleLanePositions;
   final int targetDistance;
@@ -874,18 +923,16 @@ class _RegattaCustomPainter extends CustomPainter {
         isSign ? (Paint()..color = const Color(0x5500F0FF)..strokeWidth = 1.5) : markerPaint,
       );
 
-      final tp = TextPainter(
-        text: TextSpan(
-          text: '${m}m',
-          style: TextStyle(
-            color: isSign ? AppColors.yellow : const Color(0xBB00F0FF),
-            fontSize: isSign ? 11 : 10,
-            fontWeight: FontWeight.w800,
-            fontFamily: 'monospace',
-          ),
+      final tp = _cachedText(
+        'm100_${m}_$isSign',
+        '${m}m',
+        TextStyle(
+          color: isSign ? AppColors.yellow : const Color(0xBB00F0FF),
+          fontSize: isSign ? 11 : 10,
+          fontWeight: FontWeight.w800,
+          fontFamily: 'monospace',
         ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      );
       tp.paint(canvas, Offset(sx - tp.width / 2, topMargin - 18));
     }
 
@@ -977,18 +1024,17 @@ class _RegattaCustomPainter extends CustomPainter {
       final x = leftMargin + trackW * pct;
       canvas.drawLine(Offset(x, topMargin), Offset(x, topMargin + boatCount * laneH), markerPaint);
 
-      final tp = TextPainter(
-        text: TextSpan(
-          text: '${(pct * targetDistance).round()}m',
-          style: const TextStyle(
-            color: Color(0xBB00F0FF),
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            fontFamily: 'monospace',
-          ),
+      final markerM = (pct * targetDistance).round();
+      final tp = _cachedText(
+        'mg_$markerM',
+        '${markerM}m',
+        const TextStyle(
+          color: Color(0xBB00F0FF),
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          fontFamily: 'monospace',
         ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      );
       tp.paint(canvas, Offset(x - tp.width / 2, topMargin - 18));
     }
 
@@ -1043,18 +1089,16 @@ class _RegattaCustomPainter extends CustomPainter {
 
   void _drawLaneBadgeAndLed(Canvas canvas, double y, BoatRenderState boat, bool isMe) {
     final laneLabel = 'L${boat.assignedLane}';
-    final laneTp = TextPainter(
-      text: TextSpan(
-        text: laneLabel,
-        style: TextStyle(
-          color: isMe ? AppColors.cyan : AppColors.textMuted,
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
-          fontFamily: 'monospace',
-        ),
+    final laneTp = _cachedText(
+      'lane_${laneLabel}_$isMe',
+      laneLabel,
+      TextStyle(
+        color: isMe ? AppColors.cyan : AppColors.textMuted,
+        fontSize: 11,
+        fontWeight: FontWeight.w800,
+        fontFamily: 'monospace',
       ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    );
 
     // Fond discret pour lisibilité lors du défilement
     canvas.drawRRect(
@@ -1104,16 +1148,22 @@ class _RegattaCustomPainter extends CustomPainter {
       wakePaint,
     );
 
-    // Halo lumineux si c'est le joueur ou le kayak suivi
+    // Halo lumineux léger (sans MaskFilter.blur coûteux à 60 fps)
     if (isMe || isFollowed) {
-      final glowPaint = Paint()
-        ..color = glowColor.withOpacity(0.50)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+      final haloRect = Rect.fromCenter(center: Offset(x, y), width: hullRx * 2 + 7, height: hullRy * 2 + 5);
       canvas.drawOval(
-        Rect.fromCenter(center: Offset(x, y), width: hullRx * 2 + 6, height: hullRy * 2 + 4),
-        glowPaint,
+        haloRect,
+        Paint()
+          ..color = glowColor.withOpacity(0.24)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4.5,
+      );
+      canvas.drawOval(
+        haloRect,
+        Paint()
+          ..color = glowColor.withOpacity(0.65)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
       );
     }
 
@@ -1187,21 +1237,20 @@ class _RegattaCustomPainter extends CustomPainter {
 
     final shortName = boat.name.length > 12 ? '${boat.name.substring(0, 11)}…' : boat.name;
     final botPrefix = boat.isBot ? '🤖 ' : '';
+    final roundedDist = boat.currentDisplayDist.round();
     final bannerText = isMe
-        ? '★ VOUS : $shortName · ${boat.currentDisplayDist.round()}m'
-        : '$botPrefix$shortName · ${boat.currentDisplayDist.round()}m';
+        ? '★ VOUS : $shortName · ${roundedDist}m'
+        : '$botPrefix$shortName · ${roundedDist}m';
 
-    final tp = TextPainter(
-      text: TextSpan(
-        text: bannerText,
-        style: TextStyle(
-          color: isMe ? AppColors.cyan : Colors.white,
-          fontSize: isMe ? 11 : 10,
-          fontWeight: isMe ? FontWeight.w900 : FontWeight.w700,
-        ),
+    final tp = _cachedText(
+      'boat_${boat.userId}_${isMe}_$roundedDist',
+      bannerText,
+      TextStyle(
+        color: isMe ? AppColors.cyan : Colors.white,
+        fontSize: isMe ? 11 : 10,
+        fontWeight: isMe ? FontWeight.w900 : FontWeight.w700,
       ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    );
 
     const gap = 8.0;
     final boxW = tp.width + 8;

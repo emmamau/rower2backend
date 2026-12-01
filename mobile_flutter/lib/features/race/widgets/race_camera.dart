@@ -121,6 +121,9 @@ class OffscreenBadge {
   double canvasWidth, {
   double pxPerMeter = kBasePixelsPerMeter,
   int maxPerSide = 3,
+  Set<String> previouslyLeftIds = const {},
+  Set<String> previouslyRightIds = const {},
+  double edgeHysteresisPx = 28.0,
 }) {
   final left = <OffscreenBadge>[];
   final right = <OffscreenBadge>[];
@@ -130,7 +133,10 @@ class OffscreenBadge {
     final sx = boatScreenX(b.dist, cameraX, pxPerMeter: pxPerMeter);
     final gapM = b.dist - followedDistM;
     final shortName = b.name.length > 10 ? '${b.name.substring(0, 9)}…' : b.name;
-    if (sx < 0) {
+    final wasLeft = previouslyLeftIds.contains(b.userId);
+    final wasRight = previouslyRightIds.contains(b.userId);
+
+    if (sx < (wasLeft ? edgeHysteresisPx : -4.0)) {
       left.add(OffscreenBadge(
         userId: b.userId,
         name: b.name,
@@ -138,7 +144,7 @@ class OffscreenBadge {
         isLeft: true,
         label: '◀ $shortName (${formatGapMeters(gapM)})',
       ));
-    } else if (sx > canvasWidth) {
+    } else if (sx > (wasRight ? canvasWidth - edgeHysteresisPx : canvasWidth + 4.0)) {
       right.add(OffscreenBadge(
         userId: b.userId,
         name: b.name,

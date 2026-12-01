@@ -84,9 +84,11 @@ class RaceMinimap extends StatelessWidget {
                 onRacerSelect?.call(id);
               }
             },
-            child: CustomPaint(
-              size: Size(width, heightPx),
-              painter: _RaceMinimapPainter(frame: frame),
+            child: RepaintBoundary(
+              child: CustomPaint(
+                size: Size(width, heightPx),
+                painter: _RaceMinimapPainter(frame: frame),
+              ),
             ),
           );
         },
@@ -97,8 +99,21 @@ class RaceMinimap extends StatelessWidget {
 
 class _RaceMinimapPainter extends CustomPainter {
   final MinimapFrame frame;
+  static final Map<String, TextPainter> _textCache = {};
 
   _RaceMinimapPainter({required this.frame});
+
+  static TextPainter _cachedText(String key, String text, TextStyle style) {
+    final existing = _textCache[key];
+    if (existing != null) return existing;
+    if (_textCache.length > 64) _textCache.clear();
+    final tp = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    _textCache[key] = tp;
+    return tp;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -162,18 +177,16 @@ class _RaceMinimapPainter extends CustomPainter {
       final gx = toX(m.toDouble());
       canvas.drawRect(Rect.fromLTWH(gx - 0.5, trackY - 5, 1, 10), gradPaint);
       if (frame.targetDistance >= 1000 && w > 280) {
-        final tp = TextPainter(
-          text: TextSpan(
-            text: '$m',
-            style: const TextStyle(
-              color: Color(0x8CE2E8F0),
-              fontSize: 9,
-              fontWeight: FontWeight.w600,
-              fontFamily: 'monospace',
-            ),
+        final tp = _cachedText(
+          'grad_$m',
+          '$m',
+          const TextStyle(
+            color: Color(0x8CE2E8F0),
+            fontSize: 9,
+            fontWeight: FontWeight.w600,
+            fontFamily: 'monospace',
           ),
-          textDirection: TextDirection.ltr,
-        )..layout();
+        );
         tp.paint(canvas, Offset(gx - tp.width / 2, h - 12));
       }
     }
@@ -193,10 +206,9 @@ class _RaceMinimapPainter extends CustomPainter {
           Offset(x, trackY),
           radius + 3,
           Paint()
-            ..color = const Color(0xFF00F0FF)
+            ..color = const Color(0x5500F0FF)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.0
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+            ..strokeWidth = 3.5,
         );
       }
 
@@ -220,17 +232,15 @@ class _RaceMinimapPainter extends CustomPainter {
     if (fb != null) {
       final x = toX(fb.dist);
       final label = fb.name.length > 14 ? '${fb.name.substring(0, 13)}…' : fb.name;
-      final tp = TextPainter(
-        text: TextSpan(
-          text: label,
-          style: const TextStyle(
-            color: Color(0xFF00F0FF),
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-          ),
+      final tp = _cachedText(
+        'name_$label',
+        label,
+        const TextStyle(
+          color: Color(0xFF00F0FF),
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
         ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      );
       double lx = x - tp.width / 2;
       if (x > w * 0.8) lx = x - tp.width;
       if (x < w * 0.2) lx = x;

@@ -115,17 +115,19 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
         left: 20,
         right: 20,
         top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
       ),
       decoration: const BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
             Text(
               isFr ? 'Rejoindre un Salon Privé' : 'Join Private Room',
               style: const TextStyle(
@@ -197,9 +199,12 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
 
             SizedBox(
               width: double.infinity,
-              height: 48,
               child: ElevatedButton(
                 onPressed: _isLoading ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                ),
                 child: _isLoading
                     ? const SizedBox(
                         width: 22,
@@ -210,6 +215,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

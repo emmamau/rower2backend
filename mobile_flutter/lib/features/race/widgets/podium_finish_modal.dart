@@ -16,6 +16,11 @@ class PodiumFinishModal extends ConsumerWidget {
     required this.onQuit,
   });
 
+  int _safeInt(dynamic value, [int fallback = 0]) {
+    if (value is num && value.isFinite) return value.toInt();
+    return fallback;
+  }
+
   String _formatDuration(int seconds) {
     if (seconds <= 0) return '--:--';
     final m = seconds ~/ 60;
@@ -70,30 +75,34 @@ class PodiumFinishModal extends ConsumerWidget {
           ],
         ),
         padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Titre & Badge
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  isDnf ? Icons.flag_outlined : Icons.emoji_events,
-                  color: isDnf ? Colors.redAccent : Colors.amberAccent,
-                  size: 32,
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  titleText,
-                  style: TextStyle(
-                    color: isDnf ? Colors.redAccent : Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.2,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Titre & Badge
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    isDnf ? Icons.flag_outlined : Icons.emoji_events,
+                    color: isDnf ? Colors.redAccent : Colors.amberAccent,
+                    size: 32,
                   ),
-                ),
-              ],
-            ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      titleText,
+                      style: TextStyle(
+                        color: isDnf ? Colors.redAccent : Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.2,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
             const SizedBox(height: 16),
 
             // Classement complet (officiel si disponible, sinon temps réel)
@@ -123,16 +132,18 @@ class PodiumFinishModal extends ConsumerWidget {
                         separatorBuilder: (_, __) => const Divider(color: Colors.white10, height: 1),
                         itemBuilder: (context, index) {
                           final entry = sessionState.finalLeaderboard[index];
-                          final rank = entry['position'] is num ? (entry['position'] as num).toInt() : (index + 1);
+                          final rank = _safeInt(entry['position'], index + 1);
                           final uid = entry['userId']?.toString() ?? '';
                           final isMe = uid.isNotEmpty && uid == sessionState.myUserId;
                           final isBot = entry['isBot'] == true || uid.toLowerCase().startsWith('bot_');
                           final name = entry['userName']?.toString() ?? entry['name']?.toString() ?? uid;
                           final timeStr = entry['formattedDuration']?.toString() ??
                               entry['chrono']?.toString() ??
-                              (entry['elapsedTime'] is num ? _formatDuration((entry['elapsedTime'] as num).toInt()) : '--');
+                              (entry['elapsedTime'] is num && (entry['elapsedTime'] as num).isFinite
+                                  ? _formatDuration((entry['elapsedTime'] as num).toInt())
+                                  : '--');
                           final gapStr = entry['gap']?.toString() ?? '--';
-                          final pts = entry['points'] is num ? (entry['points'] as num).toInt() : 0;
+                          final pts = _safeInt(entry['points']);
 
                           Color rankColor = Colors.white70;
                           if (rank == 1) rankColor = Colors.amber;
@@ -316,12 +327,13 @@ class PodiumFinishModal extends ConsumerWidget {
             // Bouton Quitter / Retour Salon
             SizedBox(
               width: double.infinity,
-              height: 48,
               child: ElevatedButton(
                 onPressed: onQuit,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.cyanAccent,
                   foregroundColor: Colors.black,
+                  minimumSize: const Size(double.infinity, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                   elevation: 4,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -340,6 +352,7 @@ class PodiumFinishModal extends ConsumerWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }
