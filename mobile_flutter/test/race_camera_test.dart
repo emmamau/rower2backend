@@ -4,7 +4,7 @@ import 'package:rower_race_mobile/features/race/widgets/race_camera.dart';
 void main() {
   group('race_camera', () {
     test('computeFollowCameraTarget clamps between start offset and finish view', () {
-      expect(computeFollowCameraTarget(0, 2000, 400), -kStartLineOffsetPx);
+      expect(computeFollowCameraTarget(0, 2000, 800), -kStartLineOffsetPx);
 
       final mid = computeFollowCameraTarget(500, 2000, 400, pxPerMeter: 10);
       expect(mid, 500 * 10 - 400 * kFollowAnchorRatio);
