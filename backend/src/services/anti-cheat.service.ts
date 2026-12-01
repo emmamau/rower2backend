@@ -34,6 +34,7 @@ export class AntiCheatService {
   private consecutiveFailuresByDevice: Map<string, number> = new Map();
 
   private readonly GARMIN_SECRET = process.env.GARMIN_CONNECTIQ_SECRET || "ROWER_GARMIN_CIQ_SECURE_KEY_2026";
+  private readonly FLUTTER_SECRET = process.env.FLUTTER_APP_SECRET || "ROWER_FLUTTER_MOBILE_SECURE_KEY_2026";
 
   private constructor() {}
 
@@ -118,6 +119,18 @@ export class AntiCheatService {
   }
 
   /**
+   * Génère la signature officielle attendue pour l'application mobile Flutter
+   */
+  public generateFlutterSignature(deviceId: string, timestampSec?: number): string {
+    const cleanDev = String(deviceId || "").trim();
+    // Fenêtre temporelle de 5 minutes pour tolérer le décalage d'horloge mobile
+    const tBucket = Math.floor((timestampSec || Math.floor(Date.now() / 1000)) / 300);
+    const hmac = crypto.createHmac("sha256", this.FLUTTER_SECRET);
+    hmac.update(`FLUTTER_MOBILE:${cleanDev}:${tBucket}`);
+    return hmac.digest("hex");
+  }
+
+  /**
    * Vérifie la validité d'une requête Garmin / télémétrie
    */
   public verifyRequest(req: Request): { allowed: boolean; reason?: string; mode?: string } {
@@ -129,6 +142,7 @@ export class AntiCheatService {
     const deviceId = String(req.body?.deviceId || req.headers["x-device-id"] || req.query?.deviceId || "").trim();
     const loadTestHeader = String(req.headers["x-load-test-key"] || req.body?.loadTestKey || "").trim();
     const garminSignatureHeader = String(req.headers["x-garmin-signature"] || req.body?.garminSignature || "").trim();
+    const flutterSignatureHeader = String(req.headers["x-flutter-signature"] || req.body?.flutterSignature || "").trim();
 
     // 2. Vérification du Mode Tests de Charge autorisé
     if (this.isLoadTestOpen() && this.loadTestKey) {
@@ -161,6 +175,18 @@ export class AntiCheatService {
           this.consecutiveFailuresByDevice.delete(deviceId);
         }
         return { allowed: true, mode: "garmin_official" };
+      }
+    }
+
+    // 4. Vérification de la signature officielle de l'application mobile Flutter
+    if (flutterSignatureHeader && deviceId) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const expectedCurr = this.generateFlutterSignature(deviceId, nowSec);
+      const expectedPrev = this.generateFlutterSignature(deviceId, nowSec - 300);
+
+      if (flutterSignatureHeader === expectedCurr || flutterSignatureHeader === expectedPrev) {
+        this.consecutiveFailuresByDevice.delete(deviceId);
+        return { allowed: true, mode: "flutter_official" };
       }
     }
 

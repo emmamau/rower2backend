@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
+
 class AppConfig {
   static const String _defaultApiUrl = 'https://rower-api-service.onrender.com';
+  static const String _defaultFlutterAppSecret = 'ROWER_FLUTTER_MOBILE_SECURE_KEY_2026';
 
   /// URL d'API définie au moment de la compilation via --dart-define=API_URL=...
   /// ou retombée sur l'instance de production Render.com.
@@ -9,6 +13,26 @@ class AppConfig {
       return fromEnv.trim().replaceAll(RegExp(r'/+$'), '');
     }
     return _defaultApiUrl;
+  }
+
+  /// Secret partagé pour la signature HMAC anti-triche Flutter, défini via
+  /// --dart-define=FLUTTER_APP_SECRET=... ou repli sur la clé par défaut.
+  static String get flutterAppSecret {
+    const fromEnv = String.fromEnvironment('FLUTTER_APP_SECRET');
+    if (fromEnv.isNotEmpty) {
+      return fromEnv.trim();
+    }
+    return _defaultFlutterAppSecret;
+  }
+
+  /// Génère la signature HMAC-SHA256 attendue par AntiCheatService (fenêtre de 5 min)
+  static String generateFlutterSignature(String deviceId, {int? timestampSec}) {
+    final cleanDev = deviceId.trim();
+    final nowSec = timestampSec ?? (DateTime.now().millisecondsSinceEpoch ~/ 1000);
+    final tBucket = nowSec ~/ 300;
+    final hmac = Hmac(sha256, utf8.encode(flutterAppSecret));
+    final digest = hmac.convert(utf8.encode('FLUTTER_MOBILE:$cleanDev:$tBucket'));
+    return digest.toString();
   }
 
   /// Nettoie une URL pour s'assurer du protocole https/http sans slash terminal

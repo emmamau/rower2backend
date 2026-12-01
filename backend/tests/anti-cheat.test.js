@@ -134,4 +134,53 @@ test("AntiCheat Service - Mode Bascule & Protection Stricte", async (t) => {
       assert.fail("Should not call next() for unauthenticated script");
     });
   });
+
+  await t.test("7. Application Flutter avec signature HMAC officielle (fenêtre courante et -5 min) est acceptée", () => {
+    antiCheatService.toggleAntiCheat(true);
+    antiCheatService.closeLoadTest();
+
+    const devId = "flutter-device-uuid-01";
+    const sigCurr = antiCheatService.generateFlutterSignature(devId);
+    const reqCurr = {
+      body: {},
+      headers: {
+        "x-device-id": devId,
+        "x-flutter-signature": sigCurr,
+      },
+      query: {},
+    };
+    const resCurr = antiCheatService.verifyRequest(reqCurr);
+    assert.equal(resCurr.allowed, true);
+    assert.equal(resCurr.mode, "flutter_official");
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const sigPrev = antiCheatService.generateFlutterSignature(devId, nowSec - 300);
+    const reqPrev = {
+      body: { deviceId: devId },
+      headers: { "x-flutter-signature": sigPrev },
+      query: {},
+    };
+    const resPrev = antiCheatService.verifyRequest(reqPrev);
+    assert.equal(resPrev.allowed, true);
+    assert.equal(resPrev.mode, "flutter_official");
+  });
+
+  await t.test("8. Application Flutter avec signature invalide ou sans deviceId est bloquée", () => {
+    antiCheatService.toggleAntiCheat(true);
+    antiCheatService.closeLoadTest();
+
+    const reqBadSig = {
+      body: { deviceId: "flutter-device-uuid-01" },
+      headers: { "x-flutter-signature": "invalid-signature" },
+      query: {},
+    };
+    assert.equal(antiCheatService.verifyRequest(reqBadSig).allowed, false);
+
+    const reqNoDevice = {
+      body: {},
+      headers: { "x-flutter-signature": antiCheatService.generateFlutterSignature("") },
+      query: {},
+    };
+    assert.equal(antiCheatService.verifyRequest(reqNoDevice).allowed, false);
+  });
 });

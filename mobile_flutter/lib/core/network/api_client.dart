@@ -37,6 +37,11 @@ class ApiClient {
           final path = options.path;
           final jwtToken = await _storage.getJwtToken();
           final deviceToken = await _storage.getDeviceToken();
+          final deviceId = await _storage.getOrCreateDeviceId();
+
+          // Signature HMAC Flutter pour le bouclier anti-triche backend
+          options.headers['x-device-id'] = deviceId;
+          options.headers['x-flutter-signature'] = AppConfig.generateFlutterSignature(deviceId);
 
           // Injection des jetons selon la destination de la route
           if (path.contains('/boost') || path.contains('/api/rooms/') || path.contains('/api/garmin/')) {
