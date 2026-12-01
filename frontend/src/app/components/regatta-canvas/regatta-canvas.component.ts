@@ -1017,7 +1017,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       }
     }
 
-    const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2.5) : 1;
+    const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
     const width = Math.max(260, wrapper?.clientWidth || 900);
     const height = Math.max(isSmallLandscape ? 60 : 160, wrapper?.clientHeight || (isSmallLandscape ? 100 : 260));
 
@@ -1352,17 +1352,18 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         return;
       }
 
-      // 2. Décélération hydrodynamique douce si aucun nouveau paquet FTMS n'arrive après ~2.2s
-      // ou si le rameur a arrêté son effort (desiredSpeedMs === 0)
-      if (!boat.isBot && timeSincePacketSec > 2.2) {
-        const silenceOverSec = timeSincePacketSec - 2.2;
-        const decayFactor = Math.exp(-silenceOverSec * 1.4);
+      // 2. Décélération hydrodynamique douce si aucun nouveau paquet FTMS n'arrive après ~4.0s
+      // (tolère les micro-latences réseau/serveur sans freiner brutalement le kayak entre deux paquets)
+      if (!boat.isBot && timeSincePacketSec > 4.0) {
+        const silenceOverSec = timeSincePacketSec - 4.0;
+        const decayFactor = Math.exp(-silenceOverSec * 0.75);
         desiredSpeedMs *= decayFactor;
       }
 
       // 3. Projection cinématique de référence depuis le dernier paquet FTMS (dead-reckoning) :
-      // Entre deux paquets (~1 à 2s), la position attendue avance continûment à la vitesse FTMS.
-      const projectedElapsedSec = Math.min(2.2, timeSincePacketSec);
+      // Entre deux paquets, la position attendue avance continûment à la vitesse FTMS (fenêtre plus longue pour les bots à allure constante).
+      const maxProjectionSec = boat.isBot ? 10.0 : 4.5;
+      const projectedElapsedSec = Math.min(maxProjectionSec, timeSincePacketSec);
       const projectedTargetDist = this.targetDistance > 0
         ? Math.min(this.targetDistance, boat.targetPacketDist + desiredSpeedMs * projectedElapsedSec)
         : boat.targetPacketDist + desiredSpeedMs * projectedElapsedSec;

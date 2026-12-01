@@ -629,6 +629,8 @@ export class RaceManager {
     }
   }
 
+  private lastBotDbPersistAt = new Map<string, number>();
+
   /**
    * Main state machine ticker running every 1 second.
    * The loop is re-entrancy safe: a slow DB round-trip never overlaps the next tick.
@@ -639,10 +641,20 @@ export class RaceManager {
       if (this.loopBusy) return;
       this.loopBusy = true;
       try {
+        const tasks: Promise<any>[] = [];
         if (this.currentPublicRace) {
-          await this.tickPublicRace();
+          tasks.push(
+            this.tickPublicRace().catch((err) => {
+              console.error("[RaceManager] Error in tickPublicRace:", err);
+            })
+          );
         }
-        await this.tickPrivateRaces();
+        tasks.push(
+          this.tickPrivateRaces().catch((err) => {
+            console.error("[RaceManager] Error in tickPrivateRaces:", err);
+          })
+        );
+        await Promise.all(tasks);
       } catch (err) {
         console.error("[RaceManager] Error in tick:", err);
       } finally {
@@ -985,7 +997,13 @@ export class RaceManager {
     }
     const startMs = race.startedAt.getTime();
     const target = race.targetDistance || 2000;
+    const nowMs = now.getTime();
+    const lastPersistMs = this.lastBotDbPersistAt.get(race.id) || 0;
+    const shouldPersistInProgress = nowMs - lastPersistMs >= 4000;
+    const finishUpdates: Promise<any>[] = [];
+    const bgUpdates: Promise<any>[] = [];
     let advanced = 0;
+
     for (const bot of rows) {
       if (!bot.get("isBot")) continue;
       const status = bot.get("status");
@@ -994,7 +1012,7 @@ export class RaceManager {
       const isSalonBot = race.type === "PRIVATE_INVITE" || String(bot.get("userId") || "").startsWith("bot_salon_");
       const createdMs = bot.get("createdAt") ? new Date(bot.get("createdAt")).getTime() : startMs;
       const botStartMs = (isSalonBot || createdMs <= startMs + 1000) ? startMs : createdMs;
-      const elapsedSec = Math.max(0, (now.getTime() - botStartMs) / 1000);
+      const elapsedSec = Math.max(0, (nowMs - botStartMs) / 1000);
       const pace = (bot.get("avgPace") as number) || (bot.get("lastPace") as number) || 120;
       const speedMs = 500 / Math.max(60, pace);
       const exactBotDist = Math.min(target, Number((elapsedSec * speedMs).toFixed(2)));
@@ -1002,34 +1020,46 @@ export class RaceManager {
       const finished = exactBotDist >= target || dist >= target;
       const botPower = finished ? 0 : ((bot.get("lastPower") as number) || (bot.get("avgPower") as number) || 180);
       const botSpm = finished ? 0 : ((bot.get("lastStrokeRate") as number) || (bot.get("avgStrokeRate") as number) || 24);
+      const finishedAtVal = finished ? (bot.get("finishedAt") || now) : bot.get("finishedAt");
+      const progressPct = Math.min(100, Number(((exactBotDist / target) * 100).toFixed(1)));
+      const avgSpeedKmh = Number((speedMs * 3.6).toFixed(1));
+      const finalExactDist = finished ? target : exactBotDist;
+      const nextStatus = finished ? "finished" : "in_progress";
+      const nextPace = finished ? 0 : pace;
+      const elapsedInt = Math.floor(elapsedSec);
 
-      try {
-        await bot.update({
-          netDistance: dist,
-          currentDistance: dist,
-          exactDistance: finished ? target : exactBotDist,
-          elapsedTime: Math.floor(elapsedSec),
-          progressPercent: Math.min(100, Number(((exactBotDist / target) * 100).toFixed(1))),
-          status: finished ? "finished" : "in_progress",
-          finishedAt: finished ? (bot.get("finishedAt") || now) : bot.get("finishedAt"),
-          lastPower: botPower,
-          lastStrokeRate: botSpm,
-          lastPace: finished ? 0 : pace,
-          avgSpeedKmh: Number((speedMs * 3.6).toFixed(1))
-        } as any);
-      } catch {
-        // Fallback for offline DB / test mock
-        if (typeof bot.setDataValue === "function") {
-          bot.setDataValue("netDistance", dist);
-          bot.setDataValue("currentDistance", dist);
-          bot.setDataValue("exactDistance", finished ? target : exactBotDist);
-          bot.setDataValue("lastPower", botPower);
-          bot.setDataValue("lastStrokeRate", botSpm);
+      const updatePayload: any = {
+        netDistance: dist,
+        currentDistance: dist,
+        exactDistance: finalExactDist,
+        elapsedTime: elapsedInt,
+        progressPercent: progressPct,
+        status: nextStatus,
+        finishedAt: finishedAtVal,
+        lastPower: botPower,
+        lastStrokeRate: botSpm,
+        lastPace: nextPace,
+        avgSpeedKmh,
+      };
+
+      // Mise à jour immédiate en mémoire pour un broadcast WebSocket 1 Hz sans attendre la DB
+      if (typeof bot.setDataValue === "function") {
+        for (const [k, v] of Object.entries(updatePayload)) {
+          bot.setDataValue(k, v);
         }
       }
       if (typeof (bot as any).exactDistance !== "function") {
-        (bot as any).exactDistance = finished ? target : exactBotDist;
+        (bot as any).exactDistance = finalExactDist;
       }
+
+      if (typeof bot.update === "function") {
+        if (finished) {
+          finishUpdates.push(Promise.resolve(bot.update(updatePayload)).catch(() => {}));
+        } else if (shouldPersistInProgress) {
+          bgUpdates.push(Promise.resolve(bot.update(updatePayload)).catch(() => {}));
+        }
+      }
+
       userStore.recordActivity({
         id: bot.get("id") || `${race.id}_${bot.get("userId")}`,
         activityId: race.id,
@@ -1038,19 +1068,28 @@ export class RaceManager {
         isBot: true,
         netDistance: dist,
         currentDistance: dist,
-        exactDistance: finished ? target : exactBotDist,
-        elapsedTime: Math.floor(elapsedSec),
-        progressPercent: Math.min(100, Number(((exactBotDist / target) * 100).toFixed(1))),
-        status: finished ? "finished" : "in_progress",
+        exactDistance: finalExactDist,
+        elapsedTime: elapsedInt,
+        progressPercent: progressPct,
+        status: nextStatus,
         lastPower: botPower,
         lastStrokeRate: botSpm,
-        lastPace: finished ? 0 : pace,
+        lastPace: nextPace,
         avgPace: pace,
         avgPower: botPower,
         avgStrokeRate: botSpm,
-        avgSpeedKmh: Number((speedMs * 3.6).toFixed(1)),
+        avgSpeedKmh,
       });
       advanced++;
+    }
+
+    if (shouldPersistInProgress && bgUpdates.length > 0) {
+      this.lastBotDbPersistAt.set(race.id, nowMs);
+      // Persistance périodique en parallèle sans bloquer la diffusion WebSocket 1 Hz
+      void Promise.allSettled(bgUpdates);
+    }
+    if (finishUpdates.length > 0) {
+      await Promise.allSettled(finishUpdates);
     }
     if (advanced > 0) race.hasBots = true;
     return advanced;
