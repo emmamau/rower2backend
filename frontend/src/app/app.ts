@@ -7331,6 +7331,11 @@ export class AppComponent implements OnInit, OnDestroy {
           this.myActivity.elapsedTime = Math.max(0, this.gameMaxDurationSeconds - this.gameRemainingSeconds);
         }
         this.cdr.markForCheck();
+      } else if (isRunning) {
+        if (this.is3sCountdown && Date.now() >= this.goHoldUntilMs) {
+          this.is3sCountdown = false;
+        }
+        this.cdr.markForCheck();
       } else if (!isRunning) {
         if (this.is3sCountdown && Date.now() >= this.goHoldUntilMs) {
           this.is3sCountdown = false;

@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { I18nService } from '../../services/i18n.service';
 import { LiveRacerMetric } from '../../services/socket.service';
 import { NextRaceInfo, PastRaceResult } from '../../models/rower-data.model';
-import { UserProfile, UserLastRaceSummary, KayakCustomization } from '../../models/user.model';
+import { UserProfile, UserLastRaceSummary, KayakCustomization, RegattaPreferences } from '../../models/user.model';
 import { LeagueInfo, getLeagueByPoints } from '../../utils/league.util';
 import { RegattaCanvasComponent } from '../regatta-canvas/regatta-canvas.component';
 import { PrivateModalTab } from '../private-room-manager/private-room-manager.component';
@@ -44,6 +44,8 @@ export class HomeDashboardComponent {
   @Input() topThreeLiveRacers: { rank: number; name: string; dist: number }[] = [];
   @Input() activeUserId = '';
   @Input() currentKayakCustomization!: KayakCustomization;
+  @Input() regattaPreferences?: RegattaPreferences;
+  @Input() raceElapsedTimeSeconds = 0;
   @Input() generalLeaderboard: UserProfile[] = [];
   @Input() filteredGeneralLeaderboard: UserProfile[] = [];
   @Input() availableLeaderboardCountries: string[] = [];

@@ -241,6 +241,8 @@
         [canSelectKayak]="canManualSelectPublicKayak"
         [myKayakCustomization]="currentKayakCustomization"
         [isRaceActive]="isRaceActive"
+        [regattaPreferences]="regattaPreferences"
+        [raceElapsedTimeSeconds]="raceElapsedTimeSeconds"
         (racerSelected)="spectatorSelect.emit($event)"
         (kayakClaimed)="kayakClaimed.emit($event)">
       </app-regatta-canvas>
