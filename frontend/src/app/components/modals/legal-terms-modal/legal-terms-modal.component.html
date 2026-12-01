@@ -1,12 +1,53 @@
-<!-- 5. Legal Terms, Conditions of Use & GDPR Modal -->
+<!-- 5. Legal Terms, Conditions of Use & GDPR Modal / Standalone Page -->
 @if (isLegalTermsOpen) {
-  <div class="modal-overlay">
-    <div class="modal-card modal-large" (click)="$event.stopPropagation()">
-      <div class="modal-header-row">
-        <h3>{{ i18n.t('MODAL_LEGAL_TITLE') }}</h3>
-        <button type="button" class="btn-close" (click)="closeLegalTermsRequest.emit()" [attr.aria-label]="i18n.t('BTN_CLOSE')">✕</button>
+  <div
+    class="modal-overlay"
+    [class.legal-standalone-overlay]="isLegalTermsPage"
+    [attr.role]="isLegalTermsPage ? 'main' : 'dialog'"
+    [attr.aria-modal]="isLegalTermsPage ? null : 'true'"
+    [attr.aria-label]="i18n.t('MODAL_LEGAL_TITLE')">
+    <div
+      class="modal-card modal-large"
+      [class.legal-standalone-card]="isLegalTermsPage"
+      (click)="$event.stopPropagation()">
+      <div class="modal-header-row legal-doc-header-row">
+        @if (isLegalTermsPage) {
+          <div class="legal-standalone-brand-title">
+            <span class="legal-brand-pill">🚣 Rower Race</span>
+            <h1 class="legal-standalone-title">{{ i18n.t('MODAL_LEGAL_TITLE') }}</h1>
+          </div>
+          <button type="button" class="btn-legal-back" (click)="closeLegalTermsRequest.emit()">
+            {{ i18n.t('LEGAL_BACK_HOME') }}
+          </button>
+        } @else {
+          <h3>{{ i18n.t('MODAL_LEGAL_TITLE') }}</h3>
+          <div class="legal-modal-header-actions">
+            <a [href]="directLegalUrl" class="legal-direct-link" (click)="onOpenStandalonePage($event)">
+              🔗 {{ i18n.t('LEGAL_DIRECT_LINK_LABEL') }}
+            </a>
+            <button type="button" class="btn-close" (click)="closeLegalTermsRequest.emit()" [attr.aria-label]="i18n.t('BTN_CLOSE')">✕</button>
+          </div>
+        }
       </div>
-      <div class="legal-content">
+
+      <div class="legal-lang-bar" role="group" [attr.aria-label]="i18n.t('LEGAL_PAGE_LANG_LABEL')">
+        <span class="legal-lang-label">🌐 {{ i18n.t('LEGAL_PAGE_LANG_LABEL') }} :</span>
+        <div class="legal-lang-options">
+          @for (item of i18n.languages; track item.code) {
+            <button
+              type="button"
+              class="legal-lang-btn"
+              [class.active]="i18n.getCurrentLang() === item.code"
+              [attr.aria-pressed]="i18n.getCurrentLang() === item.code"
+              (click)="selectLanguage(item.code)">
+              <span aria-hidden="true">{{ item.flag }}</span>
+              <span>{{ item.label }}</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <article class="legal-content" [attr.lang]="i18n.getCurrentLang()">
         @if (i18n.getCurrentLang() === 'fr') {
           <h4>1. Objet du Service & Écosystème Multi-Plateforme</h4>
           <p>
@@ -154,10 +195,15 @@
 
           <h4>{{ i18n.t('LEGAL_S7_TITLE') }}</h4>
           <p>{{ i18n.t('LEGAL_S7_DESC') }}</p>
+          <p class="legal-contact-footer">
+            <a href="mailto:contact@rowerrace.com" class="legal-link">contact@rowerrace.com</a>
+          </p>
         }
-      </div>
+      </article>
       <div class="modal-buttons">
-        <button type="button" class="btn-primary" (click)="closeLegalTermsRequest.emit()">{{ i18n.t('BTN_CLOSE') }}</button>
+        <button type="button" class="btn-primary" (click)="closeLegalTermsRequest.emit()">
+          {{ isLegalTermsPage ? i18n.t('LEGAL_BACK_HOME') : i18n.t('BTN_CLOSE') }}
+        </button>
       </div>
     </div>
   </div>

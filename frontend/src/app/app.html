@@ -336,16 +336,19 @@
     </app-standings-modal>
   }
 
-  @defer (when isLegalTermsOpen || isWatchGuidanceModalOpen || isWeeklySummaryModalOpen; prefetch on idle) {
+  @defer (when isLegalTermsOpen || isLegalTermsPage || isWatchGuidanceModalOpen || isWeeklySummaryModalOpen; prefetch on idle) {
     <app-legal-terms-modal
       [isLegalTermsOpen]="isLegalTermsOpen"
+      [isLegalTermsPage]="isLegalTermsPage"
       [isWatchGuidanceModalOpen]="isWatchGuidanceModalOpen"
       [pairingCode]="pairingCode"
       [formattedPairingCountdown]="formattedPairingCountdown"
       [isGeneratingPairingCode]="isGeneratingPairingCode"
       [isWeeklySummaryModalOpen]="isWeeklySummaryModalOpen"
       [unseenWeeklySummary]="unseenWeeklySummary"
-      (closeLegalTermsRequest)="isLegalTermsOpen = false"
+      (closeLegalTermsRequest)="closeLegalTerms()"
+      (openLegalPageRequest)="openLegalTermsPage()"
+      (languageChange)="changeLanguage($event)"
       (closeWatchGuidanceModalRequest)="closeWatchGuidanceModal()"
       (generateGarminPairingCodeRequest)="generateGarminPairingCode()"
       (closeWeeklySummaryModalRequest)="closeWeeklySummaryModal()">
@@ -629,7 +632,7 @@
         (openPrivateModalRequest)="closeAllOverlayModals(); openPrivateModal($event)"
         (openSubscriptionModalRequest)="openSubscriptionModal()"
         (openStatisticsModalRequest)="openStatisticsModal()"
-        (openLegalTermsRequest)="isLegalTermsOpen = true"
+        (openLegalTermsRequest)="openLegalTermsModal()"
         (switchViewModeRequest)="switchViewMode($event)"
         (openStandingsModalRequest)="closeAllOverlayModals(); isStandingsOpen = true; loadGeneralLeaderboard()"
         (openHistoryModalRequest)="closeAllOverlayModals(); isHistoryOpen = true; loadPastRaces()">

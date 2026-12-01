@@ -11,6 +11,7 @@ import {
 } from './components/private-room-manager/private-room-manager.component';
 import { RowerData, NextRaceInfo, PastRaceResult, PrivateRacePayload } from './models/rower-data.model';
 import { buildAndroidIntentUrl, detectInAppBrowser, extractInvitationEmail, extractRoomFromLocation, isRegattaModeRequested } from './utils/room-link.util';
+import { buildLegalPageUrl, extractLegalRouteFromLocation, extractQueryLang } from './utils/legal-link.util';
 import {
   UserProfile,
   UserHistoryItem,
@@ -1125,6 +1126,8 @@ export class AppComponent implements OnInit, OnDestroy {
   isConfigRaceOpen = false;
   isSettingsOpen = false;
   isLegalTermsOpen = false; // Modale Conditions d'utilisation & RGPD
+  isLegalTermsPage = false; // Page directe /cgu, /terms, /legal
+  private hasExplicitUrlLanguage = false;
   isStandingsOpen = false;  // Modale Classement général par points
 
   // Filtres du tableau des classements
@@ -1420,6 +1423,24 @@ export class AppComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     if (typeof window !== 'undefined') {
       try {
+        const legalRoute = extractLegalRouteFromLocation(window.location.pathname, window.location.search);
+        const explicitUrlLang = legalRoute.lang || extractQueryLang(window.location.search);
+        if (explicitUrlLang) {
+          this.hasExplicitUrlLanguage = true;
+          this.i18n.setLang(explicitUrlLang);
+          this.syncSeoLanguage(explicitUrlLang);
+          if (typeof document !== 'undefined') {
+            document.documentElement.lang = explicitUrlLang;
+          }
+        }
+        if (legalRoute.isLegalPage) {
+          this.isLegalTermsPage = true;
+          this.isLegalTermsOpen = true;
+          this.setSiteView('home');
+          this.userExplicitlyNavigatedHome = true;
+          this.updateDocumentTitle();
+        }
+
         const isResetPasswordPath = window.location.pathname === '/reset-password' || window.location.pathname.startsWith('/reset-password');
         const urlParams = window.location.search ? new URLSearchParams(window.location.search) : null;
         const incomingResetToken = urlParams ? (urlParams.get('resetToken') || urlParams.get('token')) : null;
@@ -2186,6 +2207,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   checkUnseenWeeklySummary(): void {
+    if (this.isLegalTermsPage) return;
     const targetUserId = this.currentUser?.id || this.currentUser?.login || this.activeUserId;
     if (!targetUserId) return;
     this.rowerService.getUnseenLeagueSummary(targetUserId).subscribe({
@@ -3480,6 +3502,9 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   private applyUserLanguagePreference(language?: string): void {
+    if (this.hasExplicitUrlLanguage || this.isLegalTermsPage) {
+      return;
+    }
     if (!language || !this.isSupportedLang(language)) {
       return;
     }
@@ -3554,6 +3579,17 @@ export class AppComponent implements OnInit, OnDestroy {
     const lang = langCode as SupportedLang;
     this.i18n.setLang(lang);
     this.syncSeoLanguage(lang);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+    }
+    if (this.isLegalTermsPage && typeof window !== 'undefined') {
+      this.hasExplicitUrlLanguage = true;
+      const nextLegalUrl = buildLegalPageUrl(lang, window.location.pathname, window.location.hash);
+      try {
+        window.history.replaceState({}, '', nextLegalUrl);
+      } catch {}
+      this.updateDocumentTitle();
+    }
     this.formattedGameRemaining = this.i18n.formatDetailedCountdown(this.gameRemainingSeconds);
     const hasAuthToken = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('rower_auth_token'));
     if (this.currentUser && (this.isIdentified || this.currentUser.email || this.currentUser.login || hasAuthToken)) {
@@ -3774,9 +3810,51 @@ export class AppComponent implements OnInit, OnDestroy {
     this.isAdminDashboardOpen = false;
     this.isStandingsOpen = false;
     this.isLegalTermsOpen = false;
+    this.isLegalTermsPage = false;
     this.isBotDuelModalOpen = false;
     this.isStatisticsModalOpen = false;
     this.isWatchGuidanceModalOpen = false;
+  }
+
+  openLegalTermsModal(): void {
+    this.isLegalTermsPage = false;
+    this.isLegalTermsOpen = true;
+    this.cdr.markForCheck();
+  }
+
+  openLegalTermsPage(): void {
+    this.closeAllOverlayModals();
+    this.isLegalTermsPage = true;
+    this.isLegalTermsOpen = true;
+    this.hasExplicitUrlLanguage = true;
+    this.setSiteView('home');
+    this.userExplicitlyNavigatedHome = true;
+    if (typeof window !== 'undefined') {
+      const targetUrl = buildLegalPageUrl(this.i18n.getCurrentLang(), '/cgu');
+      try {
+        window.history.pushState({ legalPage: true }, '', targetUrl);
+      } catch {}
+    }
+    this.updateDocumentTitle();
+    this.cdr.markForCheck();
+  }
+
+  closeLegalTerms(): void {
+    if (this.isLegalTermsPage) {
+      this.isLegalTermsPage = false;
+      this.isLegalTermsOpen = false;
+      this.hasExplicitUrlLanguage = false;
+      if (typeof window !== 'undefined') {
+        try {
+          window.history.pushState({}, '', '/');
+        } catch {}
+      }
+      this.updateDocumentTitle();
+      this.resolveRoomFromCurrentUrl();
+    } else {
+      this.isLegalTermsOpen = false;
+    }
+    this.cdr.markForCheck();
   }
 
   adminDashboardOpenedAt = 0;
@@ -7415,6 +7493,27 @@ export class AppComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const legalRoute = extractLegalRouteFromLocation(window.location.pathname, window.location.search);
+    if (legalRoute.isLegalPage) {
+      if (legalRoute.lang) {
+        this.hasExplicitUrlLanguage = true;
+        this.i18n.setLang(legalRoute.lang);
+        this.syncSeoLanguage(legalRoute.lang);
+      }
+      this.isLegalTermsPage = true;
+      this.isLegalTermsOpen = true;
+      this.setSiteView('home');
+      this.userExplicitlyNavigatedHome = true;
+      this.updateDocumentTitle();
+      this.cdr.markForCheck();
+      return;
+    } else if (this.isLegalTermsPage) {
+      this.isLegalTermsPage = false;
+      this.isLegalTermsOpen = false;
+      this.hasExplicitUrlLanguage = false;
+      this.updateDocumentTitle();
+    }
+
     if (window.location.pathname === '/admin') {
       if (this.isUserAdmin) {
         this.isAdminDashboardOpen = true;
@@ -7838,7 +7937,10 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private updateDocumentTitle(): void {
     if (typeof document === 'undefined') return;
-    if (this.activePrivateRoom) {
+    if (this.isLegalTermsPage) {
+      document.title = `${this.i18n.t('MODAL_LEGAL_TITLE')} — Rower Race`;
+      document.documentElement.lang = this.i18n.getCurrentLang();
+    } else if (this.activePrivateRoom) {
       document.title = `🔒 ${this.activePrivateRoom.race.title} — Rower Race`;
     } else {
       document.title = 'Rower Race — Pro Esport Regatta';

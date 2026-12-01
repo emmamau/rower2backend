@@ -1,8 +1,9 @@
 import { Component, Input, Output, EventEmitter, ViewEncapsulation } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { I18nService } from '../../../services/i18n.service';
+import { I18nService, SupportedLang } from '../../../services/i18n.service';
 import { WeeklyLeagueHistoryItem } from '../../../models/user.model';
 import { getLeagueByTier } from '../../../utils/league.util';
+import { buildLegalPageUrl } from '../../../utils/legal-link.util';
 
 @Component({
   selector: 'app-legal-terms-modal',
@@ -13,6 +14,7 @@ import { getLeagueByTier } from '../../../utils/league.util';
 })
 export class LegalTermsModalComponent {
   @Input() isLegalTermsOpen = false;
+  @Input() isLegalTermsPage = false;
   @Input() isWatchGuidanceModalOpen = false;
   @Input() pairingCode = '';
   @Input() formattedPairingCountdown = '05:00';
@@ -21,11 +23,27 @@ export class LegalTermsModalComponent {
   @Input() unseenWeeklySummary: WeeklyLeagueHistoryItem | null = null;
 
   @Output() closeLegalTermsRequest = new EventEmitter<void>();
+  @Output() openLegalPageRequest = new EventEmitter<void>();
+  @Output() languageChange = new EventEmitter<SupportedLang>();
   @Output() closeWatchGuidanceModalRequest = new EventEmitter<void>();
   @Output() generateGarminPairingCodeRequest = new EventEmitter<void>();
   @Output() closeWeeklySummaryModalRequest = new EventEmitter<void>();
 
   constructor(public i18n: I18nService) {}
+
+  get directLegalUrl(): string {
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '/cgu';
+    return buildLegalPageUrl(this.i18n.getCurrentLang(), pathname);
+  }
+
+  selectLanguage(lang: SupportedLang): void {
+    this.languageChange.emit(lang);
+  }
+
+  onOpenStandalonePage(event: Event): void {
+    event.preventDefault();
+    this.openLegalPageRequest.emit();
+  }
 
   getLeagueLabel(tier?: string): string {
     const clean = String(tier || 'BRONZE').toUpperCase();
