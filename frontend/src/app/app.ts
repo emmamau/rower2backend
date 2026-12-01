@@ -477,17 +477,27 @@ export class AppComponent implements OnInit, OnDestroy {
   private lastFetchedLeaderboardRaceId: string | null = null;
 
   get currentRaceElapsedSeconds(): number {
-    if (this.myActivity?.status === 'finished' && this.myActivity?.elapsedTime && this.myActivity.elapsedTime > 0) {
-      return this.myActivity.elapsedTime;
-    }
     const isRunning = this.isRaceActive;
+    const activeRaceId = this.activePrivateRoom?.race?.id || this.nextRaceInfo?.race?.id;
+    const isMyActivityForCurrentRace = Boolean(
+      this.myActivity &&
+      (!activeRaceId || !this.myActivity.activityId || this.myActivity.activityId === activeRaceId)
+    );
     if (!isRunning) {
-      if (this.isPostRaceDisplayActive && this.raceMonotonicMaxElapsed > 0) {
-        return this.raceMonotonicMaxElapsed;
+      if (this.isPostRaceDisplayActive) {
+        if (isMyActivityForCurrentRace && this.myActivity?.status === 'finished' && this.myActivity?.elapsedTime && this.myActivity.elapsedTime > 0) {
+          return this.myActivity.elapsedTime;
+        }
+        if (this.raceMonotonicMaxElapsed > 0) {
+          return this.raceMonotonicMaxElapsed;
+        }
       }
       this.raceMonotonicStartTimestamp = null;
       this.raceMonotonicMaxElapsed = 0;
       return 0;
+    }
+    if (isMyActivityForCurrentRace && this.myActivity?.status === 'finished' && this.myActivity?.elapsedTime && this.myActivity.elapsedTime > 0) {
+      return this.myActivity.elapsedTime;
     }
     const now = Date.now();
     if (!this.raceMonotonicStartTimestamp) {
@@ -6307,7 +6317,9 @@ export class AppComponent implements OnInit, OnDestroy {
               avgStrokeRate: myMetric.spm,
               avgSpeedKmh: myMetric.split > 0 ? Number(((500 / myMetric.split) * 3.6).toFixed(1)) : 0,
               status: (myMetric.status as any) || 'in_progress',
-              elapsedTime: myMetric.elapsedTime || Math.max(0, this.gameMaxDurationSeconds - this.gameRemainingSeconds),
+              elapsedTime: (!this.isRaceActive && !this.isPostRaceDisplayActive)
+                ? 0
+                : (myMetric.elapsedTime || Math.max(0, this.gameMaxDurationSeconds - this.gameRemainingSeconds)),
               country: myMetric.country,
               lastHeartRate: myMetric.heartRate
             } as any;
@@ -6324,7 +6336,9 @@ export class AppComponent implements OnInit, OnDestroy {
             if (myMetric.split > 0 || (this.myActivity.lastPace || 0) === 0) {
               this.myActivity.lastPace = myMetric.split;
             }
-            if (myMetric.elapsedTime !== undefined && myMetric.elapsedTime > 0) {
+            if (!this.isRaceActive && !this.isPostRaceDisplayActive) {
+              this.myActivity.elapsedTime = 0;
+            } else if (myMetric.elapsedTime !== undefined && myMetric.elapsedTime > 0) {
               this.myActivity.elapsedTime = myMetric.elapsedTime;
             } else if (this.nextRaceInfo?.status === 'in_progress') {
               this.myActivity.elapsedTime = Math.max(0, this.gameMaxDurationSeconds - this.gameRemainingSeconds);

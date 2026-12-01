@@ -395,7 +395,7 @@ export class TelemetryController {
 
       const prevDistance = activity ? (Number(activity.get("currentDistance")) || 0) : 0;
       const prevTime = activity ? (Number(activity.get("elapsedTime")) || 0) : 0;
-      const currentElapsed = Number(body.elapsedTime || (activity ? Number(activity.get("elapsedTime")) + 1 : 1));
+      let currentElapsed = Number(body.elapsedTime || (activity ? Number(activity.get("elapsedTime")) + 1 : 1));
 
       const validation = TelemetryValidator.validate(
         {
@@ -461,7 +461,9 @@ export class TelemetryController {
 
       // 2. Procédure de départ arrêté : alerte sonore/vibratoire et distance à 0 m en cas de faux départ pendant le compte à rebours ou l'attente
       let falseStartDetected = false;
-      if (matchedRace && (matchedRace.status === "COUNTDOWN" || matchedRace.status === "LOBBY")) {
+      const isPreStartWaiting = Boolean(matchedRace && (matchedRace.status === "COUNTDOWN" || matchedRace.status === "LOBBY"));
+      if (isPreStartWaiting) {
+        currentElapsed = 0;
         if (actualDistance > 0 || actualPower > 0 || actualSpm > 0) {
           falseStartDetected = true;
           actualDistance = 0;
@@ -513,11 +515,12 @@ export class TelemetryController {
       let nextExactElapsed = prevExactElapsed;
       let effectiveDistance = prevNetDist;
 
-      if (falseStartDetected) {
+      if (falseStartDetected || isPreStartWaiting) {
         exactDistance = 0;
         nextExactElapsed = 0;
         effectiveDistance = 0;
         actualDistance = 0;
+        currentElapsed = 0;
       } else if (!hasPriorActiveSample) {
         const hasExplicitElapsed = body.elapsedTime !== undefined && Number(body.elapsedTime) > 0;
         const isZeroElapsed = body.elapsedTime !== undefined && Number(body.elapsedTime) === 0;
@@ -755,7 +758,7 @@ export class TelemetryController {
           lastTelemetryAtMs: nowMs,
           lastRowedAtMs: isActivelyRowing ? nowMs : (memActivity?.lastRowedAtMs || (matchedRace?.startedAt ? matchedRace.startedAt.getTime() : nowMs)),
           progressPercent: Math.min(100, Number(((effectiveDistance / targetDist) * 100).toFixed(1))),
-          elapsedTime: Math.max(1, Math.round(nextExactElapsed)),
+          elapsedTime: isPreStartWaiting ? 0 : Math.max(1, Math.round(nextExactElapsed)),
           lastPower: actualPower,
           lastPace: actualSplit,
           lastStrokeRate: actualSpm,

@@ -732,18 +732,21 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     const boatElapsed = typeof boat?.elapsedTime === 'number' && boat.elapsedTime > 0 ? boat.elapsedTime : 0;
     const inputElapsed = typeof this.raceElapsedTimeSeconds === 'number' && this.raceElapsedTimeSeconds > 0 ? this.raceElapsedTimeSeconds : 0;
 
-    if (boat?.status === 'finished') {
-      const finishSec = boatElapsed > 0 ? boatElapsed : Math.max(inputElapsed, this.localChronoMaxSec);
-      return Math.max(0, finishSec);
-    }
-
+    // Hors course active (ligne de départ / lobby / compte à rebours) :
+    // n'afficher un chrono figé que si le parent fournit explicitement un temps post-course (> 0).
+    // Sinon, forcer strictement 0:00 sur la ligne de départ.
     if (!this.isRaceActive) {
-      if (inputElapsed > 0 || boatElapsed > 0) {
-        return Math.max(inputElapsed, boatElapsed, this.localChronoMaxSec);
+      if (inputElapsed > 0) {
+        return inputElapsed;
       }
       this.localChronoAnchorMs = null;
       this.localChronoMaxSec = 0;
       return 0;
+    }
+
+    if (boat?.status === 'finished') {
+      const finishSec = boatElapsed > 0 ? boatElapsed : Math.max(inputElapsed, this.localChronoMaxSec);
+      return Math.max(0, finishSec);
     }
 
     const now = Date.now();
@@ -1125,7 +1128,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
           lastPacketTime: now,
           color: this.boatColors[idx % this.boatColors.length],
           status: isFinished ? 'finished' : r.status,
-          elapsedTime: typeof r.elapsedTime === 'number' && r.elapsedTime > 0 ? r.elapsedTime : undefined,
+          elapsedTime: (!this.isRaceActive && (this.raceElapsedTimeSeconds || 0) <= 0)
+            ? 0
+            : (typeof r.elapsedTime === 'number' && r.elapsedTime > 0 ? r.elapsedTime : 0),
           ready: r.ready !== undefined ? r.ready : (r.connectionState !== 'CONNECTED'),
           connectionState: r.connectionState || (r.ready === false ? 'CONNECTED' : 'READY'),
           isBot,
@@ -1145,8 +1150,10 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         boat.isBot = isBot;
         boat.isPaired = Boolean(r.isPaired);
         boat.status = isFinished ? 'finished' : r.status;
-        if (typeof r.elapsedTime === 'number' && r.elapsedTime > 0) {
-          boat.elapsedTime = r.elapsedTime;
+        if (!this.isRaceActive && (this.raceElapsedTimeSeconds || 0) <= 0) {
+          boat.elapsedTime = 0;
+        } else if (typeof r.elapsedTime === 'number') {
+          boat.elapsedTime = Math.max(0, r.elapsedTime);
         }
         boat.kayak = racerKayak;
 

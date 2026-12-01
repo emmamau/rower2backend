@@ -855,7 +855,10 @@ export class RaceManager {
       const heartRate = (getVal("lastHeartRate") as number) || undefined;
       const country = getVal("country") || undefined;
       const status = getVal("status") || "in_progress";
-      const elapsedTime = Number.isFinite(Number(getVal("elapsedTime"))) ? Math.max(0, Number(getVal("elapsedTime"))) : 0;
+      const isRacePreStart = Boolean(race && (race.status === "LOBBY" || race.status === "COUNTDOWN"));
+      const elapsedTime = isRacePreStart
+        ? 0
+        : (Number.isFinite(Number(getVal("elapsedTime"))) ? Math.max(0, Number(getVal("elapsedTime"))) : 0);
       const rawSpeedMs = status === "finished"
         ? 0
         : (watts > 0
