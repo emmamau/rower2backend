@@ -8,6 +8,12 @@ import 'race_minimap.dart';
 
 enum RaceCanvasMode { followCamera, globalFit }
 
+bool _isSameUserId(String a, String b) {
+  final ca = a.trim().toLowerCase();
+  final cb = b.trim().toLowerCase();
+  return ca.isNotEmpty && ca == cb;
+}
+
 class RegattaWaterView extends StatefulWidget {
   final List<LiveRacerMetric> racers;
   final int targetDistance;
@@ -199,12 +205,6 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
       }
     });
     widget.onZoomChanged?.call(_zoomLevel);
-  }
-
-  bool _isSameUserId(String a, String b) {
-    final ca = a.trim().toLowerCase();
-    final cb = b.trim().toLowerCase();
-    return ca.isNotEmpty && ca == cb;
   }
 
   double _computeFtmsTargetSpeedMs({
