@@ -1,0 +1,216 @@
+import UIKit
+import Flutter
+import CoreBluetooth
+
+@main
+@objc class AppDelegate: FlutterAppDelegate {
+  private var ftmsPeripheral: FtmsBlePeripheralManager?
+
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    GeneratedPluginRegistrant.register(with: self)
+
+    if let controller = window?.rootViewController as? FlutterViewController {
+      let peripheral = FtmsBlePeripheralManager()
+      ftmsPeripheral = peripheral
+
+      let methodChannel = FlutterMethodChannel(
+        name: "com.connectiq.rowerrace/ftms_broadcaster",
+        binaryMessenger: controller.binaryMessenger
+      )
+      methodChannel.setMethodCallHandler(peripheral.handleMethodCall)
+
+      let eventChannel = FlutterEventChannel(
+        name: "com.connectiq.rowerrace/ftms_broadcaster_events",
+        binaryMessenger: controller.binaryMessenger
+      )
+      eventChannel.setStreamHandler(peripheral)
+    }
+
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+}
+
+class FtmsBlePeripheralManager: NSObject, CBPeripheralManagerDelegate, FlutterStreamHandler {
+  private let ftmsServiceUUID = CBUUID(string: "1826")
+  private let rowerDataCharUUID = CBUUID(string: "2AD1")
+  private let controlPointCharUUID = CBUUID(string: "2AD9")
+
+  private var peripheralManager: CBPeripheralManager?
+  private var rowerDataChar: CBMutableCharacteristic?
+  private var subscribedCentrals: [CBCentral] = []
+  private var eventSink: FlutterEventSink?
+
+  private var isAdvertising = false
+  private var pendingStartResult: FlutterResult?
+  private var desiredDeviceName = "RowerRace FTMS"
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    self.eventSink = events
+    emitStatus()
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    self.eventSink = nil
+    return nil
+  }
+
+  func handleMethodCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "startBroadcast":
+      let args = call.arguments as? [String: Any]
+      let name = (args?["deviceName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+      desiredDeviceName = (name?.isEmpty == false) ? name! : "RowerRace FTMS"
+      startBroadcast(result: result)
+    case "stopBroadcast":
+      stopBroadcast()
+      result(nil)
+    case "updateRowerData":
+      guard let args = call.arguments as? [String: Any],
+            let typedData = args["data"] as? FlutterStandardTypedData else {
+        result(false)
+        return
+      }
+      result(notifyRowerData(typedData.data))
+    case "getStatus":
+      result([
+        "isAdvertising": isAdvertising,
+        "subscribedCount": subscribedCentrals.count
+      ])
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func startBroadcast(result: @escaping FlutterResult) {
+    if peripheralManager == nil {
+      pendingStartResult = result
+      peripheralManager = CBPeripheralManager(delegate: self, queue: nil)
+      return
+    }
+    guard let manager = peripheralManager else {
+      result(false)
+      return
+    }
+    if manager.state == .poweredOn {
+      setupServiceAndAdvertise(manager: manager)
+      result(true)
+    } else if manager.state == .unknown || manager.state == .resetting {
+      pendingStartResult = result
+    } else {
+      result(FlutterError(code: "BLE_UNAVAILABLE", message: "Bluetooth iOS indisponible", details: nil))
+    }
+  }
+
+  private func setupServiceAndAdvertise(manager: CBPeripheralManager) {
+    manager.stopAdvertising()
+    manager.removeAllServices()
+    subscribedCentrals.removeAll()
+
+    let dataChar = CBMutableCharacteristic(
+      type: rowerDataCharUUID,
+      properties: [.notify],
+      value: nil,
+      permissions: [.readable]
+    )
+    let ctrlChar = CBMutableCharacteristic(
+      type: controlPointCharUUID,
+      properties: [.write, .indicate],
+      value: nil,
+      permissions: [.writeable]
+    )
+
+    let service = CBMutableService(type: ftmsServiceUUID, primary: true)
+    service.characteristics = [dataChar, ctrlChar]
+    rowerDataChar = dataChar
+
+    manager.add(service)
+    manager.startAdvertising([
+      CBAdvertisementDataServiceUUIDsKey: [ftmsServiceUUID],
+      CBAdvertisementDataLocalNameKey: desiredDeviceName
+    ])
+  }
+
+  private func stopBroadcast() {
+    peripheralManager?.stopAdvertising()
+    peripheralManager?.removeAllServices()
+    subscribedCentrals.removeAll()
+    rowerDataChar = nil
+    isAdvertising = false
+    emitStatus()
+  }
+
+  private func notifyRowerData(_ data: Data) -> Bool {
+    guard let manager = peripheralManager,
+          let char = rowerDataChar,
+          !subscribedCentrals.isEmpty else {
+      return false
+    }
+    return manager.updateValue(data, for: char, onSubscribedCentrals: subscribedCentrals)
+  }
+
+  func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
+    switch peripheral.state {
+    case .poweredOn:
+      if let pending = pendingStartResult {
+        pendingStartResult = nil
+        setupServiceAndAdvertise(manager: peripheral)
+        pending(true)
+      }
+    case .unauthorized, .poweredOff, .unsupported:
+      isAdvertising = false
+      emitStatus(error: "Bluetooth iOS non autorisé ou désactivé")
+      if let pending = pendingStartResult {
+        pendingStartResult = nil
+        pending(FlutterError(code: "BLE_UNAVAILABLE", message: "Bluetooth iOS non autorisé ou désactivé", details: nil))
+      }
+    default:
+      break
+    }
+  }
+
+  func peripheralManagerDidStartAdvertising(_ peripheral: CBPeripheralManager, error: Error?) {
+    if let err = error {
+      isAdvertising = false
+      emitStatus(error: err.localizedDescription)
+    } else {
+      isAdvertising = true
+      emitStatus()
+    }
+  }
+
+  func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
+    if characteristic.uuid == rowerDataCharUUID &&
+       !subscribedCentrals.contains(where: { $0.identifier == central.identifier }) {
+      subscribedCentrals.append(central)
+      emitStatus()
+    }
+  }
+
+  func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didUnsubscribeFrom characteristic: CBCharacteristic) {
+    if characteristic.uuid == rowerDataCharUUID {
+      subscribedCentrals.removeAll { $0.identifier == central.identifier }
+      emitStatus()
+    }
+  }
+
+  func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
+    for req in requests {
+      peripheral.respond(to: req, withResult: .success)
+    }
+  }
+
+  private func emitStatus(error: String? = nil) {
+    let payload: [String: Any?] = [
+      "isAdvertising": isAdvertising,
+      "subscribedCount": subscribedCentrals.count,
+      "error": error
+    ]
+    DispatchQueue.main.async { [weak self] in
+      self?.eventSink?(payload)
+    }
+  }
+}

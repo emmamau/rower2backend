@@ -22,6 +22,7 @@ class SecureStorageService {
   static const String _keyCustomApiUrl = 'custom_api_url';
   static const String _keyLanguage = 'user_language';
   static const String _keyCockpitMetrics = 'cockpit_metrics';
+  static const String _keyFtmsBroadcastEnabled = 'ftms_broadcast_enabled';
 
   /// Récupère ou génère un UUID matériel unique pour l'appareil mobile
   Future<String> getOrCreateDeviceId() async {
@@ -67,6 +68,14 @@ class SecureStorageService {
   Future<String?> getCockpitMetrics() => _storage.read(key: _keyCockpitMetrics);
   Future<void> saveCockpitMetrics(String jsonStr) =>
       _storage.write(key: _keyCockpitMetrics, value: jsonStr);
+
+  Future<bool> getFtmsBroadcastEnabled() async {
+    final val = await _storage.read(key: _keyFtmsBroadcastEnabled);
+    return val == 'true';
+  }
+
+  Future<void> saveFtmsBroadcastEnabled(bool enabled) =>
+      _storage.write(key: _keyFtmsBroadcastEnabled, value: enabled ? 'true' : 'false');
 
   Future<String?> readString(String key) => _storage.read(key: key);
   Future<void> writeString(String key, String value) => _storage.write(key: key, value: value);

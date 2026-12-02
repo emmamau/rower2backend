@@ -3,6 +3,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/rowing_metrics.dart';
+import '../services/ble_ftms_broadcaster_service.dart';
 import '../services/ble_ftms_service.dart';
 
 class BleScannerSheet extends ConsumerStatefulWidget {
@@ -146,6 +147,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 style: TextStyle(fontSize: 12, color: AppColors.textMuted),
               ),
               const SizedBox(height: 12),
+              _buildGarminBroadcastCard(ref),
+              const SizedBox(height: 12),
 
               // Bouton optionnel de reconnexion rapide 1-tap (ne bloque jamais le scan en cours)
               if (_savedDeviceName != null &&
@@ -270,6 +273,84 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildGarminBroadcastCard(WidgetRef ref) {
+    final broadcast = ref.watch(bleFtmsBroadcasterProvider);
+    final notifier = ref.read(bleFtmsBroadcasterProvider.notifier);
+
+    final Color accentColor;
+    final String statusText;
+    if (broadcast.errorMessage != null) {
+      accentColor = Colors.redAccent;
+      statusText = broadcast.errorMessage!;
+    } else if (!broadcast.isEnabled) {
+      accentColor = AppColors.textMuted;
+      statusText = 'Rediffuse les trames FTMS (0x2AD1) vers votre montre Garmin (rower.iq)';
+    } else if (broadcast.hasConnectedWatch) {
+      accentColor = AppColors.green;
+      statusText =
+          'Montre Garmin connectée (${broadcast.subscribedCount}) · Diffusion en cours';
+    } else {
+      accentColor = AppColors.cyan;
+      statusText =
+          'Actif (${BleFtmsBroadcasterService.advertisedDeviceName}) · En attente de montre Garmin...';
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceLight,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: broadcast.isEnabled
+              ? accentColor.withOpacity(0.6)
+              : AppColors.cardBorder,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.watch,
+            color: broadcast.isEnabled ? accentColor : AppColors.textMuted,
+            size: 22,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Broadcast Garmin FTMS',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  statusText,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: broadcast.errorMessage != null
+                        ? Colors.redAccent
+                        : (broadcast.hasConnectedWatch
+                            ? AppColors.green
+                            : AppColors.textMuted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: broadcast.isEnabled,
+            activeColor: AppColors.cyan,
+            onChanged: (value) => notifier.setEnabled(value),
+          ),
+        ],
+      ),
     );
   }
 }

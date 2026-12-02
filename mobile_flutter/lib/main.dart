@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
 import 'core/localization/i18n_service.dart';
+import 'features/ble/services/ble_ftms_broadcaster_service.dart';
 import 'features/home/screens/home_screen.dart';
 
 void main() async {
@@ -40,6 +41,7 @@ class RowerRaceApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(i18nProvider);
+    ref.watch(bleFtmsBroadcasterProvider);
 
     return MaterialApp(
       title: 'RowerRace Mobile',
