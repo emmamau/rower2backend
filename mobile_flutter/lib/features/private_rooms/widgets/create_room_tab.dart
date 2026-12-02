@@ -68,6 +68,14 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
 
   bool _isSubmitting = false;
   String? _errorMessage;
+  bool _errorSuggestsUpgrade = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _maxParticipants = _maxParticipants.clamp(2, widget.quota.maxParticipants.clamp(2, 100));
+    _multiBotCount = _multiBotCount.clamp(0, widget.quota.maxBots.clamp(0, 20));
+  }
 
   @override
   void didUpdateWidget(covariant CreateRoomTab oldWidget) {
@@ -100,6 +108,35 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     return e.toString().replaceAll('Exception:', '').trim().isEmpty
         ? (isFr ? 'Erreur lors de la création.' : 'Creation error.')
         : e.toString().replaceAll('Exception:', '').trim();
+  }
+
+  bool _isQuotaOrOfferException(Object e) {
+    if (e is DioException) {
+      final data = e.response?.data;
+      if (data is Map) {
+        final code = (data['code'] ?? '').toString().toUpperCase();
+        if (const {
+          'SUBSCRIBER_REQUIRED',
+          'CONCURRENT_ROOM_LIMIT_REACHED',
+          'WEEKLY_ROOM_LIMIT_REACHED',
+          'DISTANCE_LIMIT_EXCEEDED',
+          'MAX_PARTICIPANTS_EXCEEDED',
+          'BOT_LIMIT_EXCEEDED',
+          'DUEL_NOT_ALLOWED',
+        }.contains(code)) {
+          return true;
+        }
+      }
+      if (e.response?.statusCode == 403) return true;
+    }
+    return false;
+  }
+
+  void _rejectWithOffer(String message, {bool suggestUpgrade = true}) {
+    setState(() {
+      _errorMessage = message;
+      _errorSuggestsUpgrade = suggestUpgrade && widget.quota.canUpgrade;
+    });
   }
 
   Future<DateTime?> _pickDateTime(DateTime initial) async {
@@ -169,13 +206,50 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     if (_isSubmitting) return;
     final isFr = ref.read(i18nProvider) == 'fr';
 
-    setState(() => _errorMessage = null);
+    setState(() {
+      _errorMessage = null;
+      _errorSuggestsUpgrade = false;
+    });
+
+    final parsedDist = int.tryParse(_distanceController.text.trim());
+    if (parsedDist != null) {
+      _targetDistance = parsedDist;
+    }
+
+    // 1. Contrôle des quotas de salons déjà créés (simultanés & hebdo) pour TOUS les modes
+    if (widget.quota.isConcurrentReached) {
+      _rejectWithOffer(isFr
+          ? 'Plafond atteint pour votre offre (${widget.quota.tierName}) : ${widget.quota.concurrent.max} salon(s) simultané(s) max. Fermez un salon existant ou passez à une offre supérieure.'
+          : 'Limit reached for your plan (${widget.quota.tierName}): max ${widget.quota.concurrent.max} concurrent room(s). Close an existing room or upgrade your plan.');
+      return;
+    }
+    if (widget.quota.isWeeklyReached) {
+      _rejectWithOffer(isFr
+          ? 'Quota hebdomadaire atteint pour votre offre (${widget.quota.tierName}) : ${widget.quota.weekly.max} salons/semaine. Passez à une offre supérieure pour en créer davantage.'
+          : 'Weekly quota reached for your plan (${widget.quota.tierName}): ${widget.quota.weekly.max} rooms/week. Upgrade your plan for more.');
+      return;
+    }
+
+    // 2. Contrôle strict de la distance selon l'offre sur TOUS les modes (sans troncature silencieuse)
+    if (_targetDistance < 100) {
+      _rejectWithOffer(
+        isFr ? 'La distance minimale est de 100m.' : 'Minimum distance is 100m.',
+        suggestUpgrade: false,
+      );
+      return;
+    }
+    if (!widget.quota.isUserAdmin && _targetDistance > widget.quota.maxDistance) {
+      _rejectWithOffer(isFr
+          ? 'Distance de ${_targetDistance}m non autorisée avec votre offre (${widget.quota.tierName} : max ${widget.quota.maxDistance}m). Souscrivez une offre supérieure pour débloquer plus de distance.'
+          : 'Distance of ${_targetDistance}m is not allowed on your plan (${widget.quota.tierName}: max ${widget.quota.maxDistance}m). Upgrade your plan to unlock longer distances.');
+      return;
+    }
 
     // Duel 1v1 flow
     if (_gameMode == PrivateGameMode.duel1v1) {
       if (!widget.quota.isUserAdmin && !widget.quota.canCreateDuel1v1) {
-        setState(() => _errorMessage = isFr
-            ? 'Votre forfait (${widget.quota.tierName}) ne vous autorise pas à créer des duels 1v1.'
+        _rejectWithOffer(isFr
+            ? 'Votre offre (${widget.quota.tierName}) ne vous autorise pas à créer des duels 1v1.'
             : 'Your plan (${widget.quota.tierName}) does not allow creating 1v1 duels.');
         return;
       }
@@ -184,9 +258,12 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           ? rawTarget
           : rawTarget.replaceFirst(RegExp(r'^@+'), '').trim();
       if (target.isEmpty) {
-        setState(() => _errorMessage = isFr
-            ? 'Saisissez le pseudo ou l\'e-mail de votre adversaire.'
-            : 'Enter your opponent username or email.');
+        _rejectWithOffer(
+          isFr
+              ? 'Saisissez le pseudo ou l\'e-mail de votre adversaire.'
+              : 'Enter your opponent username or email.',
+          suggestUpgrade: false,
+        );
         return;
       }
       setState(() => _isSubmitting = true);
@@ -196,14 +273,13 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             .add(Duration(minutes: _duelDurationMinutes))
             .toUtc()
             .toIso8601String();
-        final clampedDist = _targetDistance.clamp(100, widget.quota.maxDistance);
         final res = await ref.read(apiClientProvider).createDuelChallenge({
           'challengerId': widget.user.id,
           'challengedLogin': target,
           'slotStart': slotStartIso,
           'slotEnd': slotEndIso,
           'durationMinutes': _duelDurationMinutes,
-          'targetDistance': clampedDist,
+          'targetDistance': _targetDistance,
           'timezone': _selectedTimezone,
           if (_titleController.text.trim().isNotEmpty) 'title': _titleController.text.trim(),
         });
@@ -217,31 +293,33 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           setState(() {
             _isSubmitting = false;
             _errorMessage = _extractError(e, isFr);
+            _errorSuggestsUpgrade = _isQuotaOrOfferException(e) && widget.quota.canUpgrade;
           });
         }
       }
       return;
     }
 
-    // Room creation (Solo, Bot Duel, Multi)
-    if (widget.quota.isConcurrentReached) {
-      setState(() => _errorMessage = isFr
-          ? 'Plafond atteint : ${widget.quota.concurrent.max} salon(s) simultané(s) max. Fermez un salon existant.'
-          : 'Limit reached: max ${widget.quota.concurrent.max} concurrent room(s). Close an existing room.');
-      return;
-    }
-    if (widget.quota.isWeeklyReached) {
-      setState(() => _errorMessage = isFr
-          ? 'Quota hebdomadaire atteint (${widget.quota.weekly.max} salons/semaine).'
-          : 'Weekly quota reached (${widget.quota.weekly.max} rooms/week).');
-      return;
-    }
-
-    if (_gameMode == PrivateGameMode.multi && !widget.quota.hasSubscriberRights) {
-      setState(() => _errorMessage = isFr
-          ? 'La création de salon multi-joueurs est réservée aux abonnés Club et Élite Pro.'
-          : 'Multi-player room creation is reserved for Club and Elite Pro subscribers.');
-      return;
+    // 3. Contrôles Multi-joueurs (accès abonné + participants + bots)
+    if (_gameMode == PrivateGameMode.multi) {
+      if (!widget.quota.hasSubscriberRights) {
+        _rejectWithOffer(isFr
+            ? 'La création de salon multi-joueurs est réservée aux offres Compétiteur et Club / Élite.'
+            : 'Multi-player room creation is reserved for Competitor and Club / Elite plans.');
+        return;
+      }
+      if (!widget.quota.isUserAdmin && _maxParticipants > widget.quota.maxParticipants) {
+        _rejectWithOffer(isFr
+            ? 'Votre offre (${widget.quota.tierName}) autorise au maximum ${widget.quota.maxParticipants} participants par salon.'
+            : 'Your plan (${widget.quota.tierName}) allows up to ${widget.quota.maxParticipants} participants per room.');
+        return;
+      }
+      if (!widget.quota.isUserAdmin && _multiBotCount > widget.quota.maxBots) {
+        _rejectWithOffer(isFr
+            ? 'Votre offre (${widget.quota.tierName}) autorise au maximum ${widget.quota.maxBots} bot(s) par salon.'
+            : 'Your plan (${widget.quota.tierName}) allows up to ${widget.quota.maxBots} bot(s) per room.');
+        return;
+      }
     }
 
     final rawTitle = _titleController.text.trim();
@@ -253,15 +331,8 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                 ? 'Duel Bot ${_targetDistance}m'
                 : 'Régate ${_targetDistance}m');
 
-    if (!widget.quota.isUserAdmin && _targetDistance > widget.quota.maxDistance) {
-      setState(() => _errorMessage = isFr
-          ? 'Distance max autorisée (${widget.quota.tierName}) : ${widget.quota.maxDistance}m.'
-          : 'Max allowed distance (${widget.quota.tierName}): ${widget.quota.maxDistance}m.');
-      return;
-    }
-
     if (_gameMode == PrivateGameMode.botDuel && _isCustomBotPace && _botPaceError != null) {
-      setState(() => _errorMessage = _botPaceError);
+      _rejectWithOffer(_botPaceError!, suggestUpgrade: false);
       return;
     }
 
@@ -334,15 +405,72 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         setState(() {
           _isSubmitting = false;
           _errorMessage = _extractError(e, isFr);
+          _errorSuggestsUpgrade = _isQuotaOrOfferException(e) && widget.quota.canUpgrade;
         });
       }
     }
+  }
+
+  Widget _buildUpgradeButton(String lang, bool isFr, {String? label}) {
+    return OutlinedButton.icon(
+      onPressed: () => openWebPlatform(context, lang: lang),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Colors.amberAccent,
+        side: const BorderSide(color: Colors.amberAccent),
+      ),
+      icon: const Icon(Icons.open_in_new, size: 16),
+      label: Text(label ?? (isFr ? 'Voir les offres sur le Web' : 'View plans on Web')),
+    );
+  }
+
+  Widget _buildQuotaLimitAlert(String lang, bool isFr) {
+    final isConc = widget.quota.isConcurrentReached;
+    final msg = isConc
+        ? (isFr
+            ? 'Plafond de salons simultanés atteint (${widget.quota.concurrent.current}/${widget.quota.concurrent.max} pour l\'offre ${widget.quota.tierName}). Fermez un salon existant ou souscrivez une offre supérieure.'
+            : 'Concurrent room limit reached (${widget.quota.concurrent.current}/${widget.quota.concurrent.max} for ${widget.quota.tierName}). Close an existing room or upgrade your plan.')
+        : (isFr
+            ? 'Quota hebdomadaire atteint (${widget.quota.weekly.current}/${widget.quota.weekly.max} cette semaine pour l\'offre ${widget.quota.tierName}). Souscrivez une offre supérieure pour créer plus de salons.'
+            : 'Weekly room quota reached (${widget.quota.weekly.current}/${widget.quota.weekly.max} this week for ${widget.quota.tierName}). Upgrade your plan to create more rooms.');
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.amber.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.amberAccent.withOpacity(0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: Colors.amberAccent, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isFr ? 'Quota de salons atteint' : 'Room quota reached',
+                  style: const TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.w800, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(msg, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          if (widget.quota.canUpgrade) ...[
+            const SizedBox(height: 8),
+            _buildUpgradeButton(lang, isFr, label: isFr ? 'Souscrire une offre supérieure' : 'Upgrade plan on Web'),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final lang = ref.watch(i18nProvider);
     final isFr = lang == 'fr';
+    final isQuotaBlocked = widget.quota.isConcurrentReached || widget.quota.isWeeklyReached;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -350,6 +478,10 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildQuotaBanner(isFr),
+          if (isQuotaBlocked) ...[
+            const SizedBox(height: 12),
+            _buildQuotaLimitAlert(lang, isFr),
+          ],
           const SizedBox(height: 16),
 
           Text(
@@ -380,13 +512,13 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             ),
           ),
           const SizedBox(height: 8),
-          _buildCommonFields(isFr),
+          _buildCommonFields(lang, isFr),
           const SizedBox(height: 16),
 
           if (_gameMode == PrivateGameMode.solo) _buildSoloOptions(isFr),
           if (_gameMode == PrivateGameMode.botDuel) _buildBotDuelOptions(isFr),
           if (_gameMode == PrivateGameMode.duel1v1) _buildDuel1v1Options(isFr),
-          if (_gameMode == PrivateGameMode.multi) _buildMultiOptions(isFr),
+          if (_gameMode == PrivateGameMode.multi) _buildMultiOptions(lang, isFr),
 
           if (_errorMessage != null) ...[
             const SizedBox(height: 14),
@@ -397,9 +529,22 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: AppColors.red.withOpacity(0.5)),
               ),
-              child: Text(
-                _errorMessage!,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _errorMessage!,
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                  ),
+                  if (_errorSuggestsUpgrade && widget.quota.canUpgrade) ...[
+                    const SizedBox(height: 8),
+                    _buildUpgradeButton(
+                      lang,
+                      isFr,
+                      label: isFr ? 'Souscrire une offre supérieure' : 'Upgrade plan on Web',
+                    ),
+                  ],
+                ],
               ),
             ),
           ],
@@ -619,8 +764,8 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         children: [
           Text(
             isFr
-                ? '🔒 Mode Multi-joueurs réservé aux abonnés Club / Élite Pro'
-                : '🔒 Multi-player mode is reserved for Club / Elite Pro subscribers',
+                ? '🔒 Mode Multi-joueurs réservé aux offres Compétiteur et Club / Élite'
+                : '🔒 Multi-player mode is reserved for Competitor and Club / Elite plans',
             style: const TextStyle(
               color: Colors.amberAccent,
               fontWeight: FontWeight.w800,
@@ -630,29 +775,22 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           const SizedBox(height: 6),
           Text(
             isFr
-                ? 'Gérez votre abonnement sur la plateforme web pour débloquer jusqu\'à 10 participants, les bots multiples et les départs programmés.'
-                : 'Manage your subscription on the web platform to unlock up to 10 participants, multiple bots, and scheduled starts.',
+                ? 'Votre offre actuelle (${widget.quota.tierName}) permet 1 invité via Duel 1v1. Souscrivez une offre Compétiteur (5 joueurs, 3 bots, 5000m) ou Club / Élite (10 joueurs, 5 bots, 10000m) sur la plateforme web.'
+                : 'Your current plan (${widget.quota.tierName}) allows 1 guest via 1v1 Duel. Subscribe to Competitor (5 players, 3 bots, 5000m) or Club / Elite (10 players, 5 bots, 10000m) on the web platform.',
             style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
           const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () => openWebPlatform(context, lang: lang),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.amberAccent,
-              side: const BorderSide(color: Colors.amberAccent),
-            ),
-            icon: const Icon(Icons.open_in_new, size: 16),
-            label: Text(isFr ? 'Voir les offres sur le Web' : 'View plans on Web'),
-          ),
+          _buildUpgradeButton(lang, isFr),
         ],
       ),
     );
   }
 
-  Widget _buildCommonFields(bool isFr) {
+  Widget _buildCommonFields(String lang, bool isFr) {
     final presets = [500, 1000, 2000, 5000, 10000]
         .where((d) => widget.quota.isUserAdmin || d <= widget.quota.maxDistance)
         .toList();
+    final isDistExceeded = !widget.quota.isUserAdmin && _targetDistance > widget.quota.maxDistance;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -725,6 +863,32 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
               }
             },
           ),
+          if (isDistExceeded) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.amber.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.amberAccent.withOpacity(0.5)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isFr
+                        ? 'Distance max pour l\'offre ${widget.quota.tierName} : ${widget.quota.maxDistance}m.'
+                        : 'Max distance for ${widget.quota.tierName} plan: ${widget.quota.maxDistance}m.',
+                    style: const TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  if (widget.quota.canUpgrade) ...[
+                    const SizedBox(height: 6),
+                    _buildUpgradeButton(lang, isFr, label: isFr ? 'Débloquer plus de distance' : 'Unlock longer distances'),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1029,7 +1193,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     );
   }
 
-  Widget _buildMultiOptions(bool isFr) {
+  Widget _buildMultiOptions(String lang, bool isFr) {
     final df = DateFormat('dd/MM/yyyy HH:mm');
     final maxP = widget.quota.maxParticipants.clamp(2, 100);
     final maxBots = widget.quota.maxBots.clamp(0, 20);
@@ -1173,6 +1337,17 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             activeColor: AppColors.cyan,
             onChanged: (v) => setState(() => _requireApproval = v),
           ),
+          if (widget.quota.canUpgrade && widget.quota.hasSubscriberRights) ...[
+            const SizedBox(height: 6),
+            Text(
+              isFr
+                  ? 'Offre ${widget.quota.tierName} : max $maxP joueurs et $maxBots bots. Passez à Club / Élite pour jusqu\'à 10 joueurs et 5 bots.'
+                  : '${widget.quota.tierName} plan: max $maxP players and $maxBots bots. Upgrade to Club / Elite for up to 10 players and 5 bots.',
+              style: const TextStyle(color: Colors.white54, fontSize: 11),
+            ),
+            const SizedBox(height: 6),
+            _buildUpgradeButton(lang, isFr, label: isFr ? 'Passer à Club / Élite' : 'Upgrade to Club / Elite'),
+          ],
         ],
       ),
     );

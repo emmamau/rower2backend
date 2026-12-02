@@ -165,6 +165,14 @@ class RoomCreationQuotaInfo {
         t == 'club_elite';
   }
 
+  bool get isClubElite {
+    if (isUserAdmin) return true;
+    final t = tier.toLowerCase().trim();
+    return t == 'pro' || t == 'elite_pro' || t == 'premium' || t == 'club_elite';
+  }
+
+  bool get canUpgrade => !isUserAdmin && !isClubElite;
+
   bool get isConcurrentReached => !isUserAdmin && concurrent.max > 0 && concurrent.remaining <= 0;
   bool get isWeeklyReached => !isUserAdmin && weekly.max > 0 && weekly.remaining <= 0;
 
@@ -176,36 +184,53 @@ class RoomCreationQuotaInfo {
     int fallbackDist = 2000;
     int fallbackMaxP = 2;
     int fallbackMaxBots = 1;
+    int fallbackConcurrent = 1;
+    int fallbackWeekly = 2;
+    String fallbackTierName = 'Découverte';
     if (isAdmin) {
       fallbackDist = 100000;
       fallbackMaxP = 30;
       fallbackMaxBots = 20;
+      fallbackConcurrent = 999;
+      fallbackWeekly = 999;
+      fallbackTierName = 'Administrateur';
     } else if (rawTier == 'pro' || rawTier == 'elite_pro' || rawTier == 'premium' || rawTier == 'club_elite') {
       fallbackDist = 10000;
       fallbackMaxP = 10;
       fallbackMaxBots = 5;
+      fallbackConcurrent = 5;
+      fallbackWeekly = 10;
+      fallbackTierName = 'Club / Élite';
     } else if (rawTier == 'club' || rawTier == 'standard' || rawTier == 'intermediate' || rawTier == 'competitor') {
       fallbackDist = 5000;
       fallbackMaxP = 5;
       fallbackMaxBots = 3;
+      fallbackConcurrent = 3;
+      fallbackWeekly = 5;
+      fallbackTierName = 'Compétiteur';
     }
+
+    final rawTierName = (json['tierName'] ?? '').toString().trim();
+    final resolvedTierName = rawTierName.isNotEmpty && rawTierName.toLowerCase() != rawTier
+        ? rawTierName
+        : fallbackTierName;
 
     return RoomCreationQuotaInfo(
       isWatchConnected: json['isWatchConnected'] == true,
       isUserAdmin: isAdmin,
       tier: tier,
-      tierName: (json['tierName'] ?? tier).toString(),
+      tierName: resolvedTierName,
       maxBots: (json['maxBots'] as num?)?.toInt() ?? fallbackMaxBots,
       maxParticipants: (json['maxParticipants'] as num?)?.toInt() ?? fallbackMaxP,
       maxDistance: (json['maxDistance'] as num?)?.toInt() ?? fallbackDist,
       canCreateDuel1v1: json['canCreateDuel1v1'] != false,
       concurrent: QuotaCounter.fromJson(
         json['concurrent'] is Map ? Map<String, dynamic>.from(json['concurrent'] as Map) : null,
-        defaultMax: isAdmin ? 99 : 1,
+        defaultMax: fallbackConcurrent,
       ),
       weekly: QuotaCounter.fromJson(
         json['weekly'] is Map ? Map<String, dynamic>.from(json['weekly'] as Map) : null,
-        defaultMax: isAdmin ? 99 : 2,
+        defaultMax: fallbackWeekly,
       ),
     );
   }

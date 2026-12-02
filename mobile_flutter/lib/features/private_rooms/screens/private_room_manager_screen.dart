@@ -54,10 +54,11 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     if (initialUser != null) {
       _quota = RoomCreationQuotaInfo.fromJson({
         'isUserAdmin': initialUser.isAdmin,
-        'tier': initialUser.isAdmin ? 'admin' : initialUser.subscriptionTier,
-        'tierName': initialUser.isAdmin
-            ? 'Administrateur'
-            : (initialUser.isSubscriber ? initialUser.subscriptionTier : 'Gratuit'),
+        'tier': initialUser.isAdmin
+            ? 'admin'
+            : (initialUser.isSubscriber && (initialUser.subscriptionTier.isEmpty || initialUser.subscriptionTier == 'free')
+                ? 'competitor'
+                : initialUser.subscriptionTier),
       });
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
