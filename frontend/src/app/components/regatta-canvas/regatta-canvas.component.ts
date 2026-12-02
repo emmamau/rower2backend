@@ -3499,12 +3499,12 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     });
 
     // Badge compteur de distance parcourue bien visible en vue portrait
-    const targetBoat = this.boatsMap.get(this.activeUserId) ?? this.boatsMap.get(this.frameFollowedId);
-    if (targetBoat) {
-      const hlLevel = this.getLaneHighlightLevel(targetBoat);
+    const distBadgeBoat = this.boatsMap.get(this.activeUserId) ?? this.boatsMap.get(this.frameFollowedId);
+    if (distBadgeBoat) {
+      const hlLevel = this.getLaneHighlightLevel(distBadgeBoat);
       const accent = hlLevel === 1 ? '#ffb800' : '#00f0ff';
       const accentText = hlLevel === 1 ? '#ffd166' : '#00f0ff';
-      const distVal = `${Math.round(targetBoat.currentDisplayDist)}m`;
+      const distVal = `${Math.round(distBadgeBoat.currentDisplayDist)}m`;
       const goalVal = ` / ${raceDist}m`;
       ctx.save();
       ctx.font = '900 17px monospace';
