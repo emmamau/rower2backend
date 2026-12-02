@@ -1,9 +1,9 @@
-import { Component, Input, Output, EventEmitter, ViewEncapsulation } from '@angular/core';
+import { Component, Input, Output, EventEmitter, ViewEncapsulation, OnChanges, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { I18nService } from '../../services/i18n.service';
 import { LiveRacerMetric } from '../../services/socket.service';
-import { RowerData, NextRaceInfo, PrivateRacePayload } from '../../models/rower-data.model';
+import { RowerData, NextRaceInfo, PrivateRacePayload, CoachLiveState } from '../../models/rower-data.model';
 import {
   UserProfile,
   KayakCustomization,
@@ -21,9 +21,12 @@ import { RegattaCanvasComponent } from '../regatta-canvas/regatta-canvas.compone
   templateUrl: './regatta-view.component.html',
   encapsulation: ViewEncapsulation.None
 })
-export class RegattaViewComponent {
+export class RegattaViewComponent implements OnChanges {
   protected Math = Math;
   readonly regattaMetricsCatalog: RegattaMetricOption[] = REGATTA_METRICS_CATALOG;
+  private lastCoachStepIndex: number | null = null;
+
+  @Input() coachLiveState: CoachLiveState | null = null;
 
   @Input() isPostRaceDisplayActive = false;
   @Input() myRank: number | null = null;
@@ -69,6 +72,129 @@ export class RegattaViewComponent {
 
   get effectiveOvertakeThresholdM(): number {
     return (this.nextRaceInfo as any)?.overtakeThresholdM ?? (this.nextRaceInfo as any)?.race?.overtakeThresholdM ?? (this.activePrivateRoom as any)?.overtakeThresholdM ?? (this.activePrivateRoom as any)?.race?.overtakeThresholdM ?? 5;
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['coachLiveState'] && this.coachLiveState?.mode === 'plan') {
+      const idx = this.coachLiveState.stepIndex;
+      if (this.lastCoachStepIndex !== null && idx !== this.lastCoachStepIndex && this.isRaceActive) {
+        this.playCoachPhaseBeep(this.coachLiveState.phaseType === 'finished' ? 660 : 880);
+      }
+      this.lastCoachStepIndex = idx;
+    } else if (changes['isRaceActive'] && !this.isRaceActive) {
+      this.lastCoachStepIndex = null;
+    }
+  }
+
+  private playCoachPhaseBeep(freq = 880): void {
+    try {
+      const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.16);
+    } catch {}
+  }
+
+  get coachPhaseTitle(): string {
+    const s = this.coachLiveState;
+    if (!s) return '';
+    if (s.mode === 'ghost') return '👻 Duel Fantôme (PR)';
+    switch (s.phaseType) {
+      case 'warmup': return '🔥 Échauffement';
+      case 'work': return `⚡ Effort ${s.repIndex}/${s.repTotal}`;
+      case 'rest': return `😮‍💨 Repos ${s.repIndex}/${s.repTotal}`;
+      case 'cooldown': return '🧘 Récupération';
+      case 'finished': return '🏁 Séance terminée';
+      default: return '🎓 Coach';
+    }
+  }
+
+  get coachRemainingLabel(): string {
+    const s = this.coachLiveState;
+    if (!s || s.mode !== 'plan' || s.phaseType === 'finished') return '';
+    if (s.criterion === 'strokes') {
+      return `${s.remainingValue} coups`;
+    }
+    const sec = Math.max(0, Math.round(s.remainingValue));
+    const m = Math.floor(sec / 60);
+    const rem = sec % 60;
+    return `${m}:${rem.toString().padStart(2, '0')}`;
+  }
+
+  get coachTargetsSummary(): string {
+    const s = this.coachLiveState;
+    if (!s) return '';
+    const parts: string[] = [];
+    if (s.targetPowerW) parts.push(`${s.targetPowerW} W`);
+    if (s.targetSpm) parts.push(`${s.targetSpm} spm`);
+    if (s.targetHrBpm) parts.push(`${s.targetHrBpm} bpm`);
+    if (s.targetPaceSec) {
+      const m = Math.floor(s.targetPaceSec / 60);
+      const sec = s.targetPaceSec % 60;
+      parts.push(`${m}:${sec.toString().padStart(2, '0')}/500m`);
+    }
+    return parts.join(' · ');
+  }
+
+  get coachZoneStatus(): { status: 'in_zone' | 'push' | 'ease' | 'neutral'; label: string } {
+    const s = this.coachLiveState;
+    const t = this.focusedTelemetry || this.myActivity;
+    if (!s || !t || s.phaseType === 'finished') return { status: 'neutral', label: '' };
+
+    if (s.targetPowerW && s.targetPowerW > 0) {
+      const cur = Number(t.lastPower || 0);
+      if (cur <= 0) return { status: 'neutral', label: '' };
+      if (cur < s.targetPowerW * 0.9) return { status: 'push', label: '▲ Accélérer' };
+      if (cur > s.targetPowerW * 1.1) return { status: 'ease', label: '▼ Ralentir' };
+      return { status: 'in_zone', label: '✓ Dans la zone' };
+    }
+    if (s.targetSpm && s.targetSpm > 0) {
+      const cur = Number(t.lastStrokeRate || 0);
+      if (cur <= 0) return { status: 'neutral', label: '' };
+      if (cur < s.targetSpm - 2) return { status: 'push', label: '▲ Accélérer' };
+      if (cur > s.targetSpm + 2) return { status: 'ease', label: '▼ Ralentir' };
+      return { status: 'in_zone', label: '✓ Dans la zone' };
+    }
+    if (s.targetHrBpm && s.targetHrBpm > 0) {
+      const cur = Number(t.lastHeartRate || 0);
+      if (cur <= 0) return { status: 'neutral', label: '' };
+      if (cur < s.targetHrBpm - 6) return { status: 'push', label: '▲ Monter cardio' };
+      if (cur > s.targetHrBpm + 6) return { status: 'ease', label: '▼ Baisser cardio' };
+      return { status: 'in_zone', label: '✓ Dans la zone' };
+    }
+    if (s.targetPaceSec && s.targetPaceSec > 0) {
+      const cur = Number(t.lastPace || 0);
+      if (cur <= 0) return { status: 'neutral', label: '' };
+      if (cur > s.targetPaceSec + 4) return { status: 'push', label: '▲ Accélérer' };
+      if (cur < s.targetPaceSec - 4) return { status: 'ease', label: '▼ Ralentir' };
+      return { status: 'in_zone', label: '✓ Dans la zone' };
+    }
+    return { status: 'neutral', label: '' };
+  }
+
+  get coachNextPhaseLabel(): string {
+    const n = this.coachLiveState?.nextPhase;
+    if (!n) return '';
+    const name = n.phaseType === 'work'
+      ? `Effort ${n.repIndex}/${n.repTotal}`
+      : n.phaseType === 'rest'
+      ? 'Repos'
+      : n.phaseType === 'cooldown'
+      ? 'Récupération'
+      : 'Fin';
+    const val = n.criterion === 'strokes'
+      ? `${n.targetValue} coups`
+      : (n.targetValue >= 60 ? `${Math.floor(n.targetValue / 60)}m${n.targetValue % 60 ? (n.targetValue % 60) + 's' : ''}` : `${n.targetValue}s`);
+    return `Suivant : ${name} (${val})`;
   }
 
   @Output() openCurrentRaceLeaderboardRequest = new EventEmitter<void>();

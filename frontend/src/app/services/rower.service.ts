@@ -12,7 +12,9 @@ import {
   PrivateRacePayload,
   RoomCreationQuotaInfo,
   RoomInviteRequest,
-  RoomInviteResponse
+  RoomInviteResponse,
+  CoachPlan,
+  GhostPrResult
 } from '../models/rower-data.model';
 import {
   UserProfileResponse,
@@ -749,6 +751,44 @@ export class RowerService {
     return this.http.get<{ success: boolean; count: number; players: DuelLeaderboardItem[] }>(
       `${this.apiUrl}/api/duels/leaderboard`,
       { params }
+    );
+  }
+
+  // Mode Coach (Club / Élite)
+  getCoachPlans(): Observable<{ success: boolean; plans: CoachPlan[]; maxPlans: number }> {
+    return this.http.get<{ success: boolean; plans: CoachPlan[]; maxPlans: number }>(
+      `${this.apiUrl}/api/coach/plans`,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  createCoachPlan(plan: CoachPlan): Observable<{ success: boolean; plan: CoachPlan }> {
+    return this.http.post<{ success: boolean; plan: CoachPlan }>(
+      `${this.apiUrl}/api/coach/plans`,
+      plan,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  updateCoachPlan(planId: string, plan: CoachPlan): Observable<{ success: boolean; plan: CoachPlan }> {
+    return this.http.put<{ success: boolean; plan: CoachPlan }>(
+      `${this.apiUrl}/api/coach/plans/${encodeURIComponent(planId)}`,
+      plan,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  deleteCoachPlan(planId: string): Observable<{ success: boolean }> {
+    return this.http.delete<{ success: boolean }>(
+      `${this.apiUrl}/api/coach/plans/${encodeURIComponent(planId)}`,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  getGhostPersonalRecord(distance: number): Observable<GhostPrResult> {
+    return this.http.get<GhostPrResult>(
+      `${this.apiUrl}/api/coach/ghost-pr`,
+      { params: { distance: String(distance) }, headers: this.getAuthHeaders() }
     );
   }
 

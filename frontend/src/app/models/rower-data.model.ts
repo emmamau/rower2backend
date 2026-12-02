@@ -92,6 +92,10 @@ export interface NextRaceInfo {
     autoStart?: boolean;
     hasBots?: boolean;
     isBotDuel?: boolean;
+    coachMode?: 'none' | 'ghost' | 'plan';
+    coachPlanId?: string;
+    coachPlanTitle?: string;
+    coachLiveState?: CoachLiveState;
     isDuel1v1?: boolean;
     duelChallenge?: DuelChallenge;
     isSolo?: boolean;
@@ -109,6 +113,10 @@ export interface NextRaceInfo {
   pinCode?: string;
   isDuel1v1?: boolean;
   isBotDuel?: boolean;
+  coachMode?: 'none' | 'ghost' | 'plan';
+  coachPlanId?: string;
+  coachPlanTitle?: string;
+  coachLiveState?: CoachLiveState;
   isSolo?: boolean;
   gameMode?: 'solo' | 'bot_duel' | 'duel_1v1' | 'multi';
   duelChallenge?: DuelChallenge;
@@ -146,6 +154,8 @@ export interface CreatePrivateRaceRequest {
   botMaxPace?: number;
   botStartMode?: 'first_stroke' | 'countdown';
   isBotDuel?: boolean;
+  coachMode?: 'none' | 'ghost' | 'plan';
+  coachPlanId?: string;
   isDuel1v1?: boolean;
   isSolo?: boolean;
   gameMode?: string;
@@ -177,6 +187,10 @@ export interface PrivateRacePayload extends NextRaceInfo {
   approvalStatus?: 'approved' | 'pending' | 'rejected';
   isDuel1v1?: boolean;
   isBotDuel?: boolean;
+  coachMode?: 'none' | 'ghost' | 'plan';
+  coachPlanId?: string;
+  coachPlanTitle?: string;
+  coachLiveState?: CoachLiveState;
   isSolo?: boolean;
   gameMode?: 'solo' | 'bot_duel' | 'duel_1v1' | 'multi';
   isDefaultRace?: boolean;
@@ -255,4 +269,77 @@ export interface PastRaceResult {
     status: string;
     finalRank?: number;
   }>;
+}
+
+export interface CoachTarget {
+  targetPowerW?: number | null;
+  targetSpm?: number | null;
+  targetHrBpm?: number | null;
+  targetPaceSec?: number | null;
+}
+
+export interface CoachBlock extends CoachTarget {
+  id?: string;
+  effortType: 'duration' | 'strokes';
+  effortValue: number;
+  restDurationSec: number;
+  repetitions: number;
+}
+
+export interface CoachPlan {
+  id?: string;
+  userId?: string;
+  title: string;
+  warmupDurationSec: number;
+  warmupTarget?: CoachTarget | null;
+  blocks: CoachBlock[];
+  cooldownDurationSec: number;
+  cooldownTarget?: CoachTarget | null;
+  estimatedDurationSec?: number;
+  estimatedDistanceM?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CoachLiveState {
+  mode: 'ghost' | 'plan';
+  planId?: string;
+  planTitle?: string;
+  stepIndex: number;
+  totalSteps: number;
+  phaseType: 'warmup' | 'work' | 'rest' | 'cooldown' | 'finished';
+  blockIndex: number;
+  blockTotal: number;
+  repIndex: number;
+  repTotal: number;
+  criterion: 'duration' | 'strokes';
+  targetValue: number;
+  remainingValue: number;
+  targetPowerW: number | null;
+  targetSpm: number | null;
+  targetHrBpm: number | null;
+  targetPaceSec: number | null;
+  botPaceSec: number;
+  nextPhase?: {
+    phaseType: 'warmup' | 'work' | 'rest' | 'cooldown' | 'finished';
+    criterion: 'duration' | 'strokes';
+    targetValue: number;
+    repIndex: number;
+    repTotal: number;
+    targetPowerW: number | null;
+    targetSpm: number | null;
+    targetHrBpm: number | null;
+    targetPaceSec: number | null;
+  } | null;
+}
+
+export interface GhostPrResult {
+  success?: boolean;
+  found: boolean;
+  targetDistance: number;
+  bestPaceSec: number | null;
+  bestTimeSec: number | null;
+  avgPower: number | null;
+  avgStrokeRate: number | null;
+  achievedAt: string | null;
 }

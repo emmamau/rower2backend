@@ -594,88 +594,299 @@
             </div>
 
             <!-- Distance de course -->
-            <div class="priv-field">
-              <div class="priv-bots-header">
-                <label for="priv-room-dist" class="priv-label">
-                  Distance cible
-                </label>
-                <span class="priv-badge-tier-limit">
-                  Max {{ maxDistanceAllowed }}m ({{ quotaInfo?.tierName || 'Forfait' }})
-                </span>
-              </div>
-              <div class="priv-preset-row" role="group" aria-label="Distances rapides">
-                @for (preset of distancePresets; track preset) {
-                  <button
-                    type="button"
-                    class="priv-preset-chip"
-                    [class.active]="targetDistance === preset"
-                    [class.disabled-tier]="!isUserAdmin && preset > maxDistanceAllowed"
-                    [disabled]="!isUserAdmin && preset > maxDistanceAllowed"
-                    [title]="(!isUserAdmin && preset > maxDistanceAllowed) ? ('Plafond de votre forfait : ' + maxDistanceAllowed + 'm') : ''"
-                    (click)="selectDistancePreset(preset)">
-                    {{ preset }}m
-                    @if (!isUserAdmin && preset > maxDistanceAllowed) {
-                      <span class="priv-tier-lock" aria-hidden="true">🔒</span>
-                    }
-                  </button>
-                }
-              </div>
-              <input
-                id="priv-room-dist"
-                name="targetDistance"
-                type="number"
-                min="100"
-                [max]="isUserAdmin ? 100000 : maxDistanceAllowed"
-                step="100"
-                inputmode="numeric"
-                class="priv-input priv-input-sm"
-                [(ngModel)]="targetDistance" />
-              @if (!isUserAdmin && targetDistance > maxDistanceAllowed) {
-                <p class="priv-error-msg" role="alert">
-                  Votre forfait ({{ quotaInfo?.tierName || 'Gratuit' }}) limite la distance à {{ maxDistanceAllowed }}m.
-                </p>
-              }
-            </div>
-
-            <!-- CONFIGURATION SPÉCIFIQUE : DUEL CONTRE UN BOT (CHOIX DU NIVEAU) -->
-            @if (selectedGameMode === 'bot_duel') {
+            @if (!(selectedGameMode === 'bot_duel' && coachModeEnabled && coachModeType === 'plan')) {
               <div class="priv-field">
-                <label class="priv-label">⚡ Allure &amp; Niveau du Bot (de 2:45 à 1:45 /500m)</label>
-                <div class="priv-preset-row">
-                  @for (lvl of botPacePresets; track lvl.pace) {
+                <div class="priv-bots-header">
+                  <label for="priv-room-dist" class="priv-label">
+                    Distance cible
+                  </label>
+                  <span class="priv-badge-tier-limit">
+                    Max {{ maxDistanceAllowed }}m ({{ quotaInfo?.tierName || 'Forfait' }})
+                  </span>
+                </div>
+                <div class="priv-preset-row" role="group" aria-label="Distances rapides">
+                  @for (preset of distancePresets; track preset) {
                     <button
                       type="button"
                       class="priv-preset-chip"
-                      [class.active]="!isCustomBotPace && botMaxPace === lvl.pace"
-                      (click)="selectBotPreset(lvl.pace)">
-                      <strong>{{ lvl.label }}</strong> ({{ lvl.time }})
+                      [class.active]="targetDistance === preset"
+                      [class.disabled-tier]="!isUserAdmin && preset > maxDistanceAllowed"
+                      [disabled]="!isUserAdmin && preset > maxDistanceAllowed"
+                      [title]="(!isUserAdmin && preset > maxDistanceAllowed) ? ('Plafond de votre forfait : ' + maxDistanceAllowed + 'm') : ''"
+                      (click)="selectDistancePreset(preset)">
+                      {{ preset }}m
+                      @if (!isUserAdmin && preset > maxDistanceAllowed) {
+                        <span class="priv-tier-lock" aria-hidden="true">🔒</span>
+                      }
                     </button>
                   }
-                  <button
-                    type="button"
-                    class="priv-preset-chip"
-                    [class.active]="isCustomBotPace"
-                    (click)="selectCustomBotPace()">
-                    <strong>✏️ Personnalisée</strong>
-                  </button>
                 </div>
-                @if (isCustomBotPace) {
-                  <input
-                    type="text"
-                    name="customBotPace"
-                    class="priv-input"
-                    inputmode="numeric"
-                    placeholder="m:ss (ex. 2:05)"
-                    maxlength="5"
-                    [ngModel]="customBotPaceText"
-                    (ngModelChange)="onCustomBotPaceChange($event)" />
-                  @if (botPaceError) {
-                    <div class="priv-error">{{ botPaceError }}</div>
+                <input
+                  id="priv-room-dist"
+                  name="targetDistance"
+                  type="number"
+                  min="100"
+                  [max]="isUserAdmin ? 100000 : maxDistanceAllowed"
+                  step="100"
+                  inputmode="numeric"
+                  class="priv-input priv-input-sm"
+                  [(ngModel)]="targetDistance"
+                  (ngModelChange)="onTargetDistanceChanged()" />
+                @if (!isUserAdmin && targetDistance > maxDistanceAllowed) {
+                  <p class="priv-error-msg" role="alert">
+                    Votre forfait ({{ quotaInfo?.tierName || 'Gratuit' }}) limite la distance à {{ maxDistanceAllowed }}m.
+                  </p>
+                }
+              </div>
+            }
+
+            <!-- CONFIGURATION SPÉCIFIQUE : DUEL CONTRE UN BOT (CHOIX DU NIVEAU OU MODE COACH) -->
+            @if (selectedGameMode === 'bot_duel') {
+              <div class="priv-field" style="background: rgba(0, 212, 255, 0.06); border: 1px solid rgba(0, 212, 255, 0.25); border-radius: 12px; padding: 12px; margin-bottom: 12px;">
+                <div class="priv-bots-header" style="margin-bottom: 8px; align-items: center;">
+                  <span class="priv-label" style="margin: 0; display: flex; align-items: center; gap: 6px;">
+                    🎓 Mode Coach
+                    <span style="font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(255, 215, 0, 0.16); color: #ffd700; border: 1px solid rgba(255, 215, 0, 0.35);">
+                      Club / Élite
+                    </span>
+                  </span>
+                  @if (isClubEliteOrAdmin) {
+                    <button
+                      type="button"
+                      class="priv-preset-chip"
+                      [class.active]="coachModeEnabled"
+                      (click)="toggleCoachMode(!coachModeEnabled)">
+                      {{ coachModeEnabled ? '✓ Activé' : 'Activer' }}
+                    </button>
                   } @else {
-                    <div class="priv-hint">Allure du bot : {{ formatPace(botMaxPace) }}/500m</div>
+                    <button
+                      type="button"
+                      class="priv-preset-chip"
+                      style="border-color: rgba(255,215,0,0.45); color: #ffd700;"
+                      (click)="openSubscriptionModalRequest.emit()">
+                      🔒 Débloquer
+                    </button>
+                  }
+                </div>
+
+                @if (!isClubEliteOrAdmin) {
+                  <p class="priv-hint" style="margin: 0;">
+                    Affrontez votre meilleur fantôme (PR) ou suivez jusqu'à 10 plans d'entraînement structurés guidés en direct par le Bot Coach. Réservé à l'offre Club / Élite.
+                  </p>
+                } @else if (coachModeEnabled) {
+                  <div class="priv-preset-row" style="margin-bottom: 10px;">
+                    <button
+                      type="button"
+                      class="priv-preset-chip"
+                      [class.active]="coachModeType === 'ghost'"
+                      (click)="setCoachModeType('ghost')">
+                      👻 Mon Fantôme (PR)
+                    </button>
+                    <button
+                      type="button"
+                      class="priv-preset-chip"
+                      [class.active]="coachModeType === 'plan'"
+                      (click)="setCoachModeType('plan')">
+                      📋 Plan d'entraînement
+                    </button>
+                  </div>
+
+                  @if (coachModeType === 'ghost') {
+                    @if (isLoadingGhostPr) {
+                      <div class="priv-hint">Recherche de votre meilleur temps sur {{ targetDistance }}m...</div>
+                    } @else if (ghostPr?.found && ghostPr?.bestPaceSec) {
+                      <div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 8px; padding: 10px; font-size: 13px;">
+                        <div style="font-weight: 700; color: #34d399; margin-bottom: 4px;">
+                          🏆 Record personnel sur {{ targetDistance }}m trouvé
+                        </div>
+                        <div>
+                          Allure Fantôme : <strong>{{ formatPace(ghostPr!.bestPaceSec!) }}/500m</strong>
+                          @if (ghostPr?.bestTimeSec) {
+                            <span> · Chrono : <strong>{{ formatDurationShort(ghostPr!.bestTimeSec) }}</strong></span>
+                          }
+                        </div>
+                      </div>
+                    } @else {
+                      <div class="priv-error-msg" role="alert" style="margin: 0;">
+                        Aucun record personnel terminé trouvé sur {{ targetDistance }}m. Terminez d'abord une course sur cette distance pour débloquer votre Fantôme.
+                      </div>
+                    }
+                  } @else {
+                    <div class="priv-hint" style="margin-bottom: 8px;">
+                      Distance libre : la séance se termine automatiquement à la fin du plan (0 pt de ligue, enregistré dans vos stats).
+                    </div>
+
+                    @if (!showPlanEditor) {
+                      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <span style="font-size: 12px; opacity: 0.85;">Mes plans ({{ coachPlans.length }}/10)</span>
+                        <button
+                          type="button"
+                          class="priv-preset-chip"
+                          [disabled]="coachPlans.length >= 10"
+                          (click)="openNewPlanEditor()">
+                          + Nouveau plan
+                        </button>
+                      </div>
+
+                      @if (isLoadingCoachPlans) {
+                        <div class="priv-hint">Chargement de vos plans...</div>
+                      } @else if (coachPlans.length === 0) {
+                        <div class="priv-hint">Aucun plan enregistré. Créez votre premier plan d'entraînement !</div>
+                      } @else {
+                        <div style="display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto;">
+                          @for (plan of coachPlans; track plan.id) {
+                            <div
+                              (click)="selectedCoachPlanId = plan.id || null"
+                              style="display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; border: 1px solid;"
+                              [style.border-color]="selectedCoachPlanId === plan.id ? '#00d4ff' : 'rgba(255,255,255,0.14)'"
+                              [style.background]="selectedCoachPlanId === plan.id ? 'rgba(0,212,255,0.14)' : 'rgba(255,255,255,0.04)'">
+                              <div>
+                                <div style="font-weight: 700; font-size: 13px;">{{ plan.title }}</div>
+                                <div style="font-size: 11px; opacity: 0.8;">
+                                  ~{{ formatDurationShort(plan.estimatedDurationSec) }} · ~{{ plan.estimatedDistanceM }}m · {{ plan.blocks.length }} bloc(s)
+                                </div>
+                              </div>
+                              <div style="display: flex; gap: 6px;">
+                                <button type="button" class="priv-preset-chip" style="padding: 3px 8px; font-size: 11px;" (click)="openEditPlanEditor(plan); $event.stopPropagation()">✏️</button>
+                                <button type="button" class="priv-preset-chip" style="padding: 3px 8px; font-size: 11px;" (click)="deleteCoachPlan(plan.id!, $event)">🗑️</button>
+                              </div>
+                            </div>
+                          }
+                        </div>
+                      }
+                    } @else {
+                      <div style="background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px;">
+                        <div style="font-weight: 700; font-size: 13px;">
+                          {{ editingPlan.id ? 'Modifier le plan' : 'Nouveau plan d’entraînement' }}
+                        </div>
+                        <input
+                          type="text"
+                          name="coachPlanTitle"
+                          class="priv-input priv-input-sm"
+                          placeholder="Titre du plan (ex. Fractionné 30/30)"
+                          maxlength="80"
+                          [(ngModel)]="editingPlan.title" />
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                          <div>
+                            <label style="font-size: 11px; opacity: 0.8;">Échauffement (sec, 0=aucun)</label>
+                            <input type="number" name="coachWarmupSec" min="0" max="3600" class="priv-input priv-input-sm" [(ngModel)]="editingPlan.warmupDurationSec" />
+                          </div>
+                          <div>
+                            <label style="font-size: 11px; opacity: 0.8;">Récupération (sec, 0=aucun)</label>
+                            <input type="number" name="coachCooldownSec" min="0" max="3600" class="priv-input priv-input-sm" [(ngModel)]="editingPlan.cooldownDurationSec" />
+                          </div>
+                        </div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                          <span style="font-size: 12px; font-weight: 600;">Blocs d'effort</span>
+                          <button type="button" class="priv-preset-chip" style="padding: 3px 8px; font-size: 11px;" (click)="addPlanBlock()">+ Ajouter un bloc</button>
+                        </div>
+
+                        @for (blk of editingPlan.blocks; track $index; let bIdx = $index) {
+                          <div style="border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                              <span style="font-size: 11px; font-weight: 700;">Bloc {{ bIdx + 1 }}</span>
+                              @if (editingPlan.blocks.length > 1) {
+                                <button type="button" class="priv-preset-chip" style="padding: 2px 6px; font-size: 11px;" (click)="removePlanBlock(bIdx)">✕</button>
+                              }
+                            </div>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 6px;">
+                              <div>
+                                <label style="font-size: 10px; opacity: 0.8;">Critère</label>
+                                <select class="priv-input priv-input-sm" [name]="'blkType' + bIdx" [(ngModel)]="blk.effortType">
+                                  <option value="duration">Durée (s)</option>
+                                  <option value="strokes">Coups</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label style="font-size: 10px; opacity: 0.8;">{{ blk.effortType === 'strokes' ? 'Coups' : 'Durée (s)' }}</label>
+                                <input type="number" class="priv-input priv-input-sm" [name]="'blkVal' + bIdx" min="1" [(ngModel)]="blk.effortValue" />
+                              </div>
+                              <div>
+                                <label style="font-size: 10px; opacity: 0.8;">Repos (s)</label>
+                                <input type="number" class="priv-input priv-input-sm" [name]="'blkRest' + bIdx" min="0" [(ngModel)]="blk.restDurationSec" />
+                              </div>
+                              <div>
+                                <label style="font-size: 10px; opacity: 0.8;">Répét.</label>
+                                <input type="number" class="priv-input priv-input-sm" [name]="'blkRep' + bIdx" min="1" max="50" [(ngModel)]="blk.repetitions" />
+                              </div>
+                            </div>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 6px;">
+                              <div>
+                                <label style="font-size: 10px; opacity: 0.8;">Puiss. (W)</label>
+                                <input type="number" class="priv-input priv-input-sm" [name]="'blkPow' + bIdx" placeholder="-" [(ngModel)]="blk.targetPowerW" />
+                              </div>
+                              <div>
+                                <label style="font-size: 10px; opacity: 0.8;">Cadence (spm)</label>
+                                <input type="number" class="priv-input priv-input-sm" [name]="'blkSpm' + bIdx" placeholder="-" [(ngModel)]="blk.targetSpm" />
+                              </div>
+                              <div>
+                                <label style="font-size: 10px; opacity: 0.8;">Cardio (bpm)</label>
+                                <input type="number" class="priv-input priv-input-sm" [name]="'blkHr' + bIdx" placeholder="-" [(ngModel)]="blk.targetHrBpm" />
+                              </div>
+                              <div>
+                                <label style="font-size: 10px; opacity: 0.8;">Allure (s/500)</label>
+                                <input type="number" class="priv-input priv-input-sm" [name]="'blkPace' + bIdx" placeholder="-" [(ngModel)]="blk.targetPaceSec" />
+                              </div>
+                            </div>
+                          </div>
+                        }
+
+                        @if (planEditorError) {
+                          <div class="priv-error-msg">{{ planEditorError }}</div>
+                        }
+                        <div style="display: flex; gap: 8px; justify-content: flex-end;">
+                          <button type="button" class="priv-preset-chip" (click)="closePlanEditor()">Annuler</button>
+                          <button type="button" class="priv-preset-chip active" [disabled]="isSavingPlan" (click)="saveCoachPlan()">
+                            {{ isSavingPlan ? 'Enregistrement...' : 'Enregistrer le plan' }}
+                          </button>
+                        </div>
+                      </div>
+                    }
                   }
                 }
               </div>
+
+              @if (!coachModeEnabled) {
+                <div class="priv-field">
+                  <label class="priv-label">⚡ Allure &amp; Niveau du Bot (de 2:45 à 1:45 /500m)</label>
+                  <div class="priv-preset-row">
+                    @for (lvl of botPacePresets; track lvl.pace) {
+                      <button
+                        type="button"
+                        class="priv-preset-chip"
+                        [class.active]="!isCustomBotPace && botMaxPace === lvl.pace"
+                        (click)="selectBotPreset(lvl.pace)">
+                        <strong>{{ lvl.label }}</strong> ({{ lvl.time }})
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="priv-preset-chip"
+                      [class.active]="isCustomBotPace"
+                      (click)="selectCustomBotPace()">
+                      <strong>✏️ Personnalisée</strong>
+                    </button>
+                  </div>
+                  @if (isCustomBotPace) {
+                    <input
+                      type="text"
+                      name="customBotPace"
+                      class="priv-input"
+                      inputmode="numeric"
+                      placeholder="m:ss (ex. 2:05)"
+                      maxlength="5"
+                      [ngModel]="customBotPaceText"
+                      (ngModelChange)="onCustomBotPaceChange($event)" />
+                    @if (botPaceError) {
+                      <div class="priv-error">{{ botPaceError }}</div>
+                    } @else {
+                      <div class="priv-hint">Allure du bot : {{ formatPace(botMaxPace) }}/500m</div>
+                    }
+                  }
+                </div>
+              }
             }
 
             <!-- CONFIGURATION SPÉCIFIQUE : DUEL 1 VS 1 ENTRE ABONNÉS -->

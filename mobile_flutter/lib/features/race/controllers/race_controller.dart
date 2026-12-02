@@ -1113,6 +1113,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     state = state.copyWith(
       racers: merged,
       totalRacers: merged.length,
+      coachState: payload.coachState,
     );
   }
 

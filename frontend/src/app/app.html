@@ -424,7 +424,8 @@
         (bannerCollapsedChange)="onPrivateBannerCollapsedChange($event)"
         (viewRankingRequest)="openRaceLeaderboard($event)"
         (raceStartTriggered)="onPrivateRaceStartTriggered($event)"
-        (roomsOrDuelsCountChanged)="refreshPendingPrivateAndDuels()">
+        (roomsOrDuelsCountChanged)="refreshPendingPrivateAndDuels()"
+        (openSubscriptionModalRequest)="openSubscriptionModal()">
       </app-private-room-manager>
     }
 
@@ -440,6 +441,7 @@
           [myActivity]="myActivity"
           [focusedTelemetry]="focusedTelemetry"
           [activeTargetDistance]="activeTargetDistance"
+          [coachLiveState]="activeCoachState"
           [nextRaceInfo]="nextRaceInfo"
           [selectedRaceLeaderboard]="selectedRaceLeaderboard"
           [liveMetricsList]="liveMetricsList"

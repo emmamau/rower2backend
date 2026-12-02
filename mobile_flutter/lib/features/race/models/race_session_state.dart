@@ -1,5 +1,6 @@
 import 'live_racer_metric.dart';
 import '../../ble/models/rowing_metrics.dart';
+import '../../private_rooms/models/coach_models.dart';
 
 enum OfflineSessionStatus {
   ready,
@@ -62,6 +63,7 @@ class RaceSessionState {
   final OfflineSessionStatus offlineStatus;
   final int offlineCountdown;
   final DateTime? offlineStartedAt;
+  final CoachLiveState? coachState;
 
   const RaceSessionState({
     this.phase = RacePhase.idle,
@@ -101,6 +103,7 @@ class RaceSessionState {
     this.offlineStatus = OfflineSessionStatus.ready,
     this.offlineCountdown = 3,
     this.offlineStartedAt,
+    this.coachState,
   });
 
   // Getters de compatibilité
@@ -166,6 +169,8 @@ class RaceSessionState {
     OfflineSessionStatus? offlineStatus,
     int? offlineCountdown,
     DateTime? offlineStartedAt,
+    CoachLiveState? coachState,
+    bool clearCoachState = false,
   }) {
     return RaceSessionState(
       phase: phase ?? this.phase,
@@ -205,6 +210,7 @@ class RaceSessionState {
       offlineStatus: offlineStatus ?? this.offlineStatus,
       offlineCountdown: offlineCountdown ?? this.offlineCountdown,
       offlineStartedAt: offlineStartedAt ?? this.offlineStartedAt,
+      coachState: clearCoachState ? null : (coachState ?? this.coachState),
     );
   }
 }

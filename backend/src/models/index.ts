@@ -10,6 +10,7 @@ import defineSubscriptionPlans, { SubscriptionPlanModel } from "./subscription-p
 import defineDuelChallenges, { DuelChallengeModel } from "./duel-challenge.model";
 import definePlanUpgradeInterests, { PlanUpgradeInterestModel } from "./plan-upgrade-interest.model";
 import defineLastRaceTraces, { LastRaceTraceModel } from "./last-race-trace.model";
+import defineCoachTrainingPlans, { CoachTrainingPlanModel } from "./coach-training-plan.model";
 
 const connectionUrl =
   process.env.DATABASE_URL ||
@@ -50,6 +51,7 @@ export interface Database {
   duelChallenges: DuelChallengeModel;
   planUpgradeInterests: PlanUpgradeInterestModel;
   lastRaceTraces: LastRaceTraceModel;
+  coachTrainingPlans: CoachTrainingPlanModel;
 }
 
 export const db: Database = {
@@ -65,6 +67,7 @@ export const db: Database = {
   duelChallenges: defineDuelChallenges(sequelize, DataTypes),
   planUpgradeInterests: definePlanUpgradeInterests(sequelize, DataTypes),
   lastRaceTraces: defineLastRaceTraces(sequelize, DataTypes),
+  coachTrainingPlans: defineCoachTrainingPlans(sequelize, DataTypes),
 };
 
 export default db;

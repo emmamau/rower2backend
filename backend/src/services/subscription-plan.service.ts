@@ -12,6 +12,7 @@ export interface PlanLimits {
   maxWeeklyRooms: number;
   canCreateDuel1v1: boolean;
   canScheduleRaces: boolean;
+  canUseCoachMode?: boolean;
   priceMonthly: number;
   priceYearly: number;
   isActive?: boolean;
@@ -224,13 +225,28 @@ export class SubscriptionPlanService {
         maxWeeklyRooms: Number(dbPlan.maxRoomsPerWeek || dbPlan.max_rooms_per_week || (lookupCode === "CLUB_ELITE" ? 10 : (lookupCode === "COMPETITOR" ? 5 : 2))),
         canCreateDuel1v1: Boolean(dbPlan.canCreateDuel1v1 ?? dbPlan.can_create_duel_1v1 ?? true),
         canScheduleRaces: Boolean(dbPlan.canScheduleRaces ?? dbPlan.can_schedule_races ?? (lookupCode !== "FREE")),
+        canUseCoachMode: lookupCode === "CLUB_ELITE" || lookupCode === "PREMIUM",
         priceMonthly: Number(dbPlan.priceMonthly || dbPlan.price_monthly || (lookupCode === "CLUB_ELITE" ? 8.99 : (lookupCode === "COMPETITOR" ? 5.99 : 0))),
         priceYearly: Number(dbPlan.priceYearly || dbPlan.price_yearly || (lookupCode === "CLUB_ELITE" ? 89.99 : (lookupCode === "COMPETITOR" ? 59.99 : 0))),
         isActive: dbPlan.isActive !== undefined ? Boolean(dbPlan.isActive) : (dbPlan.is_active !== undefined ? Boolean(dbPlan.is_active) : true),
       };
     }
 
-    return DEFAULT_FALLBACK_LIMITS[tierCode] || DEFAULT_FALLBACK_LIMITS.free;
+    const fallback = DEFAULT_FALLBACK_LIMITS[tierCode] || DEFAULT_FALLBACK_LIMITS.free;
+    return {
+      ...fallback,
+      canUseCoachMode: fallback.code === "CLUB_ELITE" || fallback.code === "PREMIUM",
+    };
+  }
+
+  public async canUseCoachMode(userOrTier?: any): Promise<boolean> {
+    if (userOrTier && typeof userOrTier === "object") {
+      if (userOrTier.isAdmin === true || userOrTier.is_admin === true) return true;
+      const tier = String(userOrTier.subscriptionTier || userOrTier.subscription_tier || "").trim().toLowerCase();
+      if (tier === "club_elite" || tier === "premium" || tier === "pro" || tier === "elite_pro") return true;
+    }
+    const limits = await this.getLimitsForTier(userOrTier);
+    return Boolean(limits.canUseCoachMode || limits.code === "CLUB_ELITE" || limits.code === "PREMIUM");
   }
 
   public async isTierActive(tierCode: string): Promise<boolean> {

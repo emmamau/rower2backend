@@ -5,6 +5,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../config/app_config.dart';
 import '../storage/secure_storage_service.dart';
 import '../../features/race/models/live_racer_metric.dart';
+import '../../features/private_rooms/models/coach_models.dart';
 
 final realtimeSocketServiceProvider = Provider<RealtimeSocketService>((ref) {
   final storage = ref.watch(secureStorageServiceProvider);
@@ -168,11 +169,13 @@ class LeaderboardPayload {
   final String raceId;
   final int timestamp;
   final List<LiveRacerMetric> leaderboard;
+  final CoachLiveState? coachState;
 
   LeaderboardPayload({
     required this.raceId,
     required this.timestamp,
     required this.leaderboard,
+    this.coachState,
   });
 
   factory LeaderboardPayload.fromMap(Map<String, dynamic> map) {
@@ -181,10 +184,14 @@ class LeaderboardPayload {
         .whereType<Map>()
         .map((e) => LiveRacerMetric.fromMap(Map<String, dynamic>.from(e)))
         .toList();
+    final rawCoach = map['coachState'];
     return LeaderboardPayload(
       raceId: map['raceId']?.toString() ?? '',
       timestamp: map['timestamp'] is num ? (map['timestamp'] as num).toInt() : 0,
       leaderboard: list,
+      coachState: rawCoach is Map
+          ? CoachLiveState.fromMap(Map<String, dynamic>.from(rawCoach))
+          : null,
     );
   }
 }

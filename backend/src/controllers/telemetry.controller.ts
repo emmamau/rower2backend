@@ -8,6 +8,7 @@ import { isEmmaAdminUser } from "../services/auth.service";
 import userStore from "../services/user-store.service";
 import { SUBSCRIPTION_TIERS, normalizeTier } from "./subscription.controller";
 import subscriptionPlanService from "../services/subscription-plan.service";
+import coachPlanService, { compilePlanTimeline, CoachSequenceStep } from "../services/coach-plan.service";
 import { IpGeoService } from "../services/ip-geo.service";
 import pairingService from "../services/pairing.service";
 import { calculateRacePointsEarned, calculateRacePointsBreakdown, getLeagueByPoints } from "../utils/league.util";
@@ -204,6 +205,10 @@ async function buildPrivateRacePayload(race: RaceState) {
     autoStart: Boolean(race.autoStart),
     hasBots: Boolean(race.hasBots),
     isBotDuel: Boolean(race.isBotDuel),
+    coachMode: race.coachMode || "none",
+    coachPlanId: race.coachPlanId,
+    coachPlanTitle: race.coachPlanTitle,
+    coachLiveState: race.coachLiveState,
     isDuel1v1: Boolean(race.isDuel1v1),
     duelChallenge: duelChallengeInfo,
     isSolo: Boolean(race.isSolo),
@@ -232,6 +237,10 @@ async function buildPrivateRacePayload(race: RaceState) {
     lane: race.adminAsSpectator ? 0 : (hostPinValidated ? (hostPart?.lane || 1) : 0),
     botLane: race.isBotDuel ? 2 : undefined,
     isBotDuel: Boolean(race.isBotDuel),
+    coachMode: race.coachMode || "none",
+    coachPlanId: race.coachPlanId,
+    coachPlanTitle: race.coachPlanTitle,
+    coachLiveState: race.coachLiveState,
     isDuel1v1: Boolean(race.isDuel1v1),
     duelChallenge: duelChallengeInfo,
     isSolo: Boolean(race.isSolo),
@@ -512,7 +521,8 @@ export class TelemetryController {
         (memActivity && typeof memActivity.get === "function" ? memActivity.get("status") : (memActivity as any)?.status) ||
         ""
       );
-      const wasAlreadyFinished = prevStatus === "finished" || (targetDist > 0 && prevNetDist >= targetDist);
+      const isCoachPlanRace = matchedRaceForUser?.coachMode === "plan";
+      const wasAlreadyFinished = prevStatus === "finished" || (!isCoachPlanRace && targetDist > 0 && prevNetDist >= targetDist);
       const clientReportsFinished = !falseStartDetected && (body.status === "completed" || body.status === "finished");
 
       let exactDistance = prevExactDist;
@@ -586,13 +596,13 @@ export class TelemetryController {
         }
       }
 
-      if (targetDist > 0 && effectiveDistance >= targetDist) {
+      if (!isCoachPlanRace && targetDist > 0 && effectiveDistance >= targetDist) {
         effectiveDistance = targetDist;
         exactDistance = targetDist;
         actualDistance = targetDist;
       }
 
-      const isFinished = effectiveDistance >= targetDist;
+      const isFinished = isCoachPlanRace ? Boolean(matchedRaceForUser?.coachRuntime?.finished) : (effectiveDistance >= targetDist);
       const activityStatus = body.status === "abandoned" ? "abandoned" : (isFinished ? "finished" : "in_progress");
 
       const user = await userStore.findUser(String(userId));
@@ -1207,6 +1217,36 @@ export class TelemetryController {
       const distAllowed = isUserAdmin ? 100000 : (isBotDuel ? 10000 : (limits.maxDistance || 2000));
       const botsAllowed = isSolo ? 0 : isBotDuel ? 1 : isDuel1v1 ? 0 : (isUserAdmin ? 20 : (limits.maxBots !== undefined ? limits.maxBots : 3));
 
+      const rawCoachMode = String(req.body?.coachMode || "none").trim().toLowerCase();
+      const coachMode: "none" | "ghost" | "plan" =
+        isBotDuel && (rawCoachMode === "ghost" || rawCoachMode === "plan") ? rawCoachMode : "none";
+      const coachPlanId = req.body?.coachPlanId ? String(req.body.coachPlanId).trim() : undefined;
+      let resolvedCoachPlanTitle: string | undefined;
+      let resolvedCoachSteps: CoachSequenceStep[] | undefined;
+      let coachBotCustomName: string | undefined;
+
+      if (coachMode !== "none") {
+        const cleanHost = String(hostUserId || "").trim();
+        const isAnon = !cleanHost || cleanHost === "anonymous" || cleanHost.startsWith("guest_") || cleanHost.startsWith("usr_");
+        if (!isUserAdmin && (!user || isAnon)) {
+          res.status(401).json({
+            success: false,
+            error: "Le Mode Coach nécessite un compte connecté avec l'offre Club / Élite.",
+            code: "ACCOUNT_REQUIRED",
+          });
+          return;
+        }
+        const canCoach = isUserAdmin || (await subscriptionPlanService.canUseCoachMode(user));
+        if (!canCoach) {
+          res.status(403).json({
+            success: false,
+            error: "Le Mode Coach est réservé aux abonnés Club / Élite.",
+            code: "CLUB_ELITE_REQUIRED",
+          });
+          return;
+        }
+      }
+
       const rawDist = Number(targetDistance) || 2000;
       if (!isUserAdmin && !isBotDuel && rawDist > distAllowed) {
         res.status(403).json({
@@ -1218,7 +1258,7 @@ export class TelemetryController {
         });
         return;
       }
-      const finalDist = isBotDuel ? Math.min(10000, Math.max(100, rawDist)) : Math.min(distAllowed, Math.max(100, rawDist));
+      let finalDist = isBotDuel ? Math.min(10000, Math.max(100, rawDist)) : Math.min(distAllowed, Math.max(100, rawDist));
 
       const rawMax = isSolo ? 1 : (isBotDuel || isDuel1v1) ? 2 : (Number(maxParticipants) || maxAllowed);
       if (!isUserAdmin && !isSolo && !isBotDuel && !isDuel1v1 && rawMax > maxAllowed) {
@@ -1252,8 +1292,47 @@ export class TelemetryController {
       let finalMaxPace = Number.isFinite(rawMaxPace) && rawMaxPace > 0 ? Math.min(300, Math.max(60, rawMaxPace)) : 105;
 
       if (isBotDuel) {
-        finalMaxPace = Math.min(165, Math.max(105, Math.round(Number(botMaxPace) || 145)));
-        finalMinPace = finalMaxPace;
+        if (coachMode === "ghost") {
+          const pr = await coachPlanService.getGhostPersonalRecord(String(user?.id || hostUserId), finalDist);
+          if (!pr.found || !pr.bestPaceSec) {
+            res.status(400).json({
+              success: false,
+              code: "GHOST_PR_NOT_FOUND",
+              error: `Aucun record personnel terminé trouvé sur ${finalDist}m pour le mode Fantôme.`,
+            });
+            return;
+          }
+          finalMaxPace = pr.bestPaceSec;
+          finalMinPace = finalMaxPace;
+          coachBotCustomName = "Fantôme PR";
+        } else if (coachMode === "plan") {
+          if (!coachPlanId) {
+            res.status(400).json({
+              success: false,
+              code: "COACH_PLAN_REQUIRED",
+              error: "Veuillez sélectionner un plan d'entraînement pour le Mode Coach.",
+            });
+            return;
+          }
+          const plan = await coachPlanService.getPlan(String(user?.id || hostUserId), coachPlanId);
+          if (!plan) {
+            res.status(404).json({
+              success: false,
+              code: "COACH_PLAN_NOT_FOUND",
+              error: "Plan d'entraînement introuvable.",
+            });
+            return;
+          }
+          resolvedCoachPlanTitle = plan.title;
+          resolvedCoachSteps = compilePlanTimeline(plan);
+          finalDist = Math.max(200, plan.estimatedDistanceM || 2000);
+          finalMaxPace = resolvedCoachSteps[0]?.botPaceSec || 145;
+          finalMinPace = finalMaxPace;
+          coachBotCustomName = "Coach Bot";
+        } else {
+          finalMaxPace = Math.min(165, Math.max(105, Math.round(Number(botMaxPace) || 145)));
+          finalMinPace = finalMaxPace;
+        }
       }
 
       const hostParticipates = Boolean(req.body?.hostParticipates !== undefined ? req.body?.hostParticipates : !allowAdminSpectator);
@@ -1283,7 +1362,12 @@ export class TelemetryController {
         adminAsSpectator: allowAdminSpectator,
         hostParticipates,
         requiresSubscription: Boolean(requiresSubscription),
-        requiredLeague: requiredLeague ? String(requiredLeague) : undefined
+        requiredLeague: requiredLeague ? String(requiredLeague) : undefined,
+        coachMode,
+        coachPlanId,
+        coachPlanTitle: resolvedCoachPlanTitle,
+        coachSteps: resolvedCoachSteps,
+        botCustomName: coachBotCustomName,
       });
 
       // Best-effort persistence in PostgreSQL Races table so bots & history work seamlessly

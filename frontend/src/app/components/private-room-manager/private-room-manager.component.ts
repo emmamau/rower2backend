@@ -17,7 +17,7 @@ import { Subscription, interval } from 'rxjs';
 import { RowerService } from '../../services/rower.service';
 import { I18nService } from '../../services/i18n.service';
 import { SocketService } from '../../services/socket.service';
-import { PrivateRacePayload, SavedPrivateSalon, RoomCreationQuotaInfo } from '../../models/rower-data.model';
+import { PrivateRacePayload, SavedPrivateSalon, RoomCreationQuotaInfo, CoachPlan, CoachBlock, GhostPrResult } from '../../models/rower-data.model';
 import { DuelChallenge, AvailableDuelPlayer } from '../../models/user.model';
 import {
   parseRoomInviteInput,
@@ -71,6 +71,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   @Output() viewRankingRequest = new EventEmitter<string>();
   @Output() raceStartTriggered = new EventEmitter<{ countdownSeconds: number; isFirstStroke?: boolean }>();
   @Output() roomsOrDuelsCountChanged = new EventEmitter<void>();
+  @Output() openSubscriptionModalRequest = new EventEmitter<void>();
 
   activeTab: PrivateModalTab = 'create';
   isBannerCollapsed = false;
@@ -1318,7 +1319,233 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     }
     this.createGeneralError = '';
     this.targetDistance = dist;
+    if (this.selectedGameMode === 'bot_duel' && this.coachModeEnabled && this.coachModeType === 'ghost') {
+      this.loadGhostPr();
+    }
     this.cdr.markForCheck();
+  }
+
+  // ===== MODE COACH (CLUB / ÉLITE) =====
+  coachModeEnabled = false;
+  coachModeType: 'ghost' | 'plan' = 'ghost';
+  ghostPr: GhostPrResult | null = null;
+  isLoadingGhostPr = false;
+  coachPlans: CoachPlan[] = [];
+  selectedCoachPlanId: string | null = null;
+  isLoadingCoachPlans = false;
+  showPlanEditor = false;
+  planEditorError = '';
+  isSavingPlan = false;
+  editingPlan: CoachPlan = this.createEmptyCoachPlan();
+
+  get isClubEliteOrAdmin(): boolean {
+    const tier = String(this.userSubscriptionTier || '').toLowerCase().trim();
+    return Boolean(this.isUserAdmin || ['club_elite', 'premium', 'pro', 'elite_pro'].includes(tier));
+  }
+
+  private createEmptyCoachPlan(): CoachPlan {
+    return {
+      title: '',
+      warmupDurationSec: 300,
+      warmupTarget: { targetPowerW: null, targetSpm: null, targetHrBpm: null, targetPaceSec: null },
+      blocks: [
+        {
+          id: 'blk_1',
+          effortType: 'duration',
+          effortValue: 30,
+          restDurationSec: 30,
+          repetitions: 6,
+          targetPowerW: null,
+          targetSpm: null,
+          targetHrBpm: 160,
+          targetPaceSec: null,
+        }
+      ],
+      cooldownDurationSec: 180,
+      cooldownTarget: { targetPowerW: null, targetSpm: null, targetHrBpm: null, targetPaceSec: null },
+    };
+  }
+
+  toggleCoachMode(enabled: boolean): void {
+    if (!this.isClubEliteOrAdmin) {
+      this.coachModeEnabled = false;
+      this.openSubscriptionModalRequest.emit();
+      return;
+    }
+    this.coachModeEnabled = enabled;
+    this.createGeneralError = '';
+    if (enabled) {
+      if (this.coachModeType === 'ghost') {
+        this.loadGhostPr();
+      } else {
+        this.loadCoachPlans();
+      }
+    }
+    this.cdr.markForCheck();
+  }
+
+  setCoachModeType(type: 'ghost' | 'plan'): void {
+    if (!this.isClubEliteOrAdmin) {
+      this.openSubscriptionModalRequest.emit();
+      return;
+    }
+    this.coachModeType = type;
+    this.createGeneralError = '';
+    if (type === 'ghost') {
+      this.loadGhostPr();
+    } else {
+      this.loadCoachPlans();
+    }
+    this.cdr.markForCheck();
+  }
+
+  onTargetDistanceChanged(): void {
+    if (this.selectedGameMode === 'bot_duel' && this.coachModeEnabled && this.coachModeType === 'ghost') {
+      this.loadGhostPr();
+    }
+  }
+
+  loadGhostPr(): void {
+    if (!this.isClubEliteOrAdmin) return;
+    const dist = Math.max(100, Math.round(Number(this.targetDistance) || 2000));
+    this.isLoadingGhostPr = true;
+    this.cdr.markForCheck();
+    this.rowerService.getGhostPersonalRecord(dist).subscribe({
+      next: (res) => {
+        this.ghostPr = res;
+        this.isLoadingGhostPr = false;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.ghostPr = { found: false, targetDistance: dist, bestPaceSec: null, bestTimeSec: null, avgPower: null, avgStrokeRate: null, achievedAt: null };
+        this.isLoadingGhostPr = false;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  loadCoachPlans(): void {
+    if (!this.isClubEliteOrAdmin) return;
+    this.isLoadingCoachPlans = true;
+    this.cdr.markForCheck();
+    this.rowerService.getCoachPlans().subscribe({
+      next: (res) => {
+        this.coachPlans = res.plans || [];
+        if (this.coachPlans.length > 0 && (!this.selectedCoachPlanId || !this.coachPlans.some(p => p.id === this.selectedCoachPlanId))) {
+          this.selectedCoachPlanId = this.coachPlans[0].id || null;
+        }
+        this.isLoadingCoachPlans = false;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.isLoadingCoachPlans = false;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  openNewPlanEditor(): void {
+    if (this.coachPlans.length >= 10) return;
+    this.editingPlan = this.createEmptyCoachPlan();
+    this.planEditorError = '';
+    this.showPlanEditor = true;
+    this.cdr.markForCheck();
+  }
+
+  openEditPlanEditor(plan: CoachPlan): void {
+    this.editingPlan = {
+      id: plan.id,
+      title: plan.title,
+      warmupDurationSec: plan.warmupDurationSec || 0,
+      warmupTarget: { ...(plan.warmupTarget || {}) },
+      blocks: (plan.blocks || []).map((b, i) => ({ ...b, id: b.id || `blk_${i + 1}` })),
+      cooldownDurationSec: plan.cooldownDurationSec || 0,
+      cooldownTarget: { ...(plan.cooldownTarget || {}) },
+    };
+    this.planEditorError = '';
+    this.showPlanEditor = true;
+    this.cdr.markForCheck();
+  }
+
+  closePlanEditor(): void {
+    this.showPlanEditor = false;
+    this.planEditorError = '';
+    this.cdr.markForCheck();
+  }
+
+  addPlanBlock(): void {
+    if (!this.editingPlan.blocks) this.editingPlan.blocks = [];
+    if (this.editingPlan.blocks.length >= 12) return;
+    this.editingPlan.blocks.push({
+      id: `blk_${this.editingPlan.blocks.length + 1}`,
+      effortType: 'duration',
+      effortValue: 60,
+      restDurationSec: 30,
+      repetitions: 4,
+      targetPowerW: null,
+      targetSpm: null,
+      targetHrBpm: null,
+      targetPaceSec: null,
+    });
+    this.cdr.markForCheck();
+  }
+
+  removePlanBlock(index: number): void {
+    if (!this.editingPlan.blocks || this.editingPlan.blocks.length <= 1) return;
+    this.editingPlan.blocks.splice(index, 1);
+    this.cdr.markForCheck();
+  }
+
+  saveCoachPlan(): void {
+    const title = String(this.editingPlan.title || '').trim();
+    if (!title) {
+      this.planEditorError = 'Le titre du plan est obligatoire.';
+      this.cdr.markForCheck();
+      return;
+    }
+    this.isSavingPlan = true;
+    this.planEditorError = '';
+    this.cdr.markForCheck();
+
+    const obs = this.editingPlan.id
+      ? this.rowerService.updateCoachPlan(this.editingPlan.id, this.editingPlan)
+      : this.rowerService.createCoachPlan(this.editingPlan);
+
+    obs.subscribe({
+      next: (res) => {
+        this.isSavingPlan = false;
+        this.showPlanEditor = false;
+        if (res.plan?.id) {
+          this.selectedCoachPlanId = res.plan.id;
+        }
+        this.loadCoachPlans();
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isSavingPlan = false;
+        this.planEditorError = err?.error?.message || 'Erreur lors de la sauvegarde du plan.';
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  deleteCoachPlan(planId: string, event: Event): void {
+    event.stopPropagation();
+    this.rowerService.deleteCoachPlan(planId).subscribe({
+      next: () => {
+        if (this.selectedCoachPlanId === planId) {
+          this.selectedCoachPlanId = null;
+        }
+        this.loadCoachPlans();
+      }
+    });
+  }
+
+  formatDurationShort(totalSec?: number | null): string {
+    const s = Math.max(0, Math.round(Number(totalSec) || 0));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return m > 0 ? `${m}m${rem > 0 ? rem.toString().padStart(2, '0') + 's' : ''}` : `${rem}s`;
   }
 
   validateCreateTitle(): boolean {
@@ -1537,10 +1764,26 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       return;
     }
 
-    if (this.selectedGameMode === 'bot_duel' && this.isCustomBotPace && this.botPaceError) {
+    if (this.selectedGameMode === 'bot_duel' && !this.coachModeEnabled && this.isCustomBotPace && this.botPaceError) {
       this.createGeneralError = this.botPaceError;
       this.cdr.markForCheck();
       return;
+    }
+    if (this.selectedGameMode === 'bot_duel' && this.coachModeEnabled) {
+      if (!this.isClubEliteOrAdmin) {
+        this.openSubscriptionModalRequest.emit();
+        return;
+      }
+      if (this.coachModeType === 'ghost' && !this.ghostPr?.found) {
+        this.createGeneralError = `Aucun record personnel terminé trouvé sur ${this.targetDistance}m pour le mode Fantôme.`;
+        this.cdr.markForCheck();
+        return;
+      }
+      if (this.coachModeType === 'plan' && !this.selectedCoachPlanId) {
+        this.createGeneralError = 'Veuillez sélectionner ou créer un plan d’entraînement Coach.';
+        this.cdr.markForCheck();
+        return;
+      }
     }
     this.createGeneralError = '';
     this.isCreating = true;
@@ -1576,6 +1819,8 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         requireApproval: this.selectedGameMode === 'multi' ? this.requireApproval : false,
         botStartMode: isSolo || isBotDuel ? 'first_stroke' : undefined,
         isBotDuel,
+        coachMode: isBotDuel && this.coachModeEnabled ? this.coachModeType : 'none',
+        coachPlanId: isBotDuel && this.coachModeEnabled && this.coachModeType === 'plan' ? (this.selectedCoachPlanId || undefined) : undefined,
         isDuel1v1,
         isSolo,
         gameMode: this.selectedGameMode,

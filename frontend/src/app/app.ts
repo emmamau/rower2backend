@@ -9,7 +9,7 @@ import {
   PrivateRoomManagerComponent,
   PrivateModalTab
 } from './components/private-room-manager/private-room-manager.component';
-import { RowerData, NextRaceInfo, PastRaceResult, PrivateRacePayload } from './models/rower-data.model';
+import { RowerData, NextRaceInfo, PastRaceResult, PrivateRacePayload, CoachLiveState } from './models/rower-data.model';
 import { buildAndroidIntentUrl, detectInAppBrowser, extractInvitationEmail, extractRoomFromLocation, isRegattaModeRequested } from './utils/room-link.util';
 import { buildLegalPageUrl, extractLegalRouteFromLocation, extractQueryLang } from './utils/legal-link.util';
 import { setRobotsMetaTag } from './utils/seo.utils';
@@ -111,6 +111,7 @@ export class AppComponent implements OnInit, OnDestroy {
   nextRaceInfo: NextRaceInfo | null = null;
   racers: RowerData[] = [];
   liveMetricsList: LiveRacerMetric[] = [];
+  activeCoachState: CoachLiveState | null = null;
   myAssignedLane: number = 1;
   activeViewMode: 'canvas' | 'cockpit' = 'canvas';
   siteView: 'home' | 'regatta' | 'cockpit' = 'home';
@@ -5949,6 +5950,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   onPrivateRoomSelected(event: { payload: PrivateRacePayload; pushUrl: boolean; isPreview?: boolean }): void {
     const isPreview = event.isPreview !== undefined ? event.isPreview : true;
+    this.activeCoachState = event.payload?.coachLiveState || event.payload?.race?.coachLiveState || null;
     this.activatePrivateRoom(event.payload, event.pushUrl, isPreview);
     this.refreshPendingPrivateAndDuels();
   }
@@ -6015,6 +6017,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   onPrivateRoomClosedOrLeft(_event: { closedOnServer: boolean; raceId?: string }): void {
+    this.activeCoachState = null;
     this.exitPrivateRoomToPublic(true);
     this.initGameLoop();
     this.refreshPendingPrivateAndDuels();
@@ -6166,6 +6169,10 @@ export class AppComponent implements OnInit, OnDestroy {
     this.socketSub = this.socketService.onLeaderboardUpdate().subscribe((update) => {
       if (this.nextRaceInfo && update.raceId === this.nextRaceInfo.race.id) {
         this.lastSocketUpdateAtMs = Date.now();
+        if (update.coachState) {
+          this.activeCoachState = update.coachState;
+        }
+        const isCoachPlanMode = this.activeCoachState?.mode === 'plan' || this.nextRaceInfo?.race?.coachMode === 'plan';
         const targetDist = this.activeTargetDistance || 2000;
         this.liveMetricsList = update.leaderboard.map((m) => {
           const existing = this.liveMetricsList.find(x => x.userId === m.userId);
@@ -6178,10 +6185,10 @@ export class AppComponent implements OnInit, OnDestroy {
           let safeDist = (prevDist > 0 && rawDist > 0)
             ? Math.max(prevDist, rawDist)
             : rawDist;
-          if (targetDist > 0 && (safeDist >= targetDist || m.status === 'finished' || (m.status as string) === 'completed' || wasAlreadyFin)) {
+          if (!isCoachPlanMode && targetDist > 0 && (safeDist >= targetDist || m.status === 'finished' || (m.status as string) === 'completed' || wasAlreadyFin)) {
             safeDist = targetDist;
           }
-          const safeStatus = (targetDist > 0 && safeDist >= targetDist && m.status !== 'abandoned')
+          const safeStatus = (!isCoachPlanMode && targetDist > 0 && safeDist >= targetDist && m.status !== 'abandoned')
             ? 'finished'
             : m.status;
           const wattsVal = Math.round(m.watts || 0);

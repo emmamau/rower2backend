@@ -10,6 +10,8 @@ import '../../../core/utils/web_launcher.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
 import '../models/private_room_models.dart';
+import '../models/coach_models.dart';
+import 'coach_plan_editor_dialog.dart';
 
 class CreateRoomTab extends ConsumerStatefulWidget {
   final UserProfile user;
@@ -46,6 +48,23 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
   bool _isCustomBotPace = false;
   final _customBotPaceController = TextEditingController(text: '2:25');
   String? _botPaceError;
+
+  // Coach Mode (Club / Élite)
+  bool _coachModeEnabled = false;
+  String _coachModeType = 'ghost'; // 'ghost' | 'plan'
+  GhostPrResult? _ghostPr;
+  bool _loadingGhostPr = false;
+  List<CoachPlan> _coachPlans = [];
+  String? _selectedCoachPlanId;
+  bool _loadingCoachPlans = false;
+
+  bool get _isClubEliteOrAdmin {
+    if (widget.quota.isUserAdmin) return true;
+    final t1 = (widget.user.subscriptionTier ?? '').toLowerCase().trim();
+    final t2 = widget.quota.tier.toLowerCase().trim();
+    const allowed = ['club_elite', 'premium', 'pro', 'elite_pro'];
+    return allowed.contains(t1) || allowed.contains(t2);
+  }
 
   // Multi
   int _maxParticipants = 5;
@@ -331,9 +350,32 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                 ? 'Duel Bot ${_targetDistance}m'
                 : 'Régate ${_targetDistance}m');
 
-    if (_gameMode == PrivateGameMode.botDuel && _isCustomBotPace && _botPaceError != null) {
+    if (_gameMode == PrivateGameMode.botDuel && !_coachModeEnabled && _isCustomBotPace && _botPaceError != null) {
       _rejectWithOffer(_botPaceError!, suggestUpgrade: false);
       return;
+    }
+    if (_gameMode == PrivateGameMode.botDuel && _coachModeEnabled) {
+      if (!_isClubEliteOrAdmin) {
+        _rejectWithOffer(
+          isFr ? 'Le Mode Coach est réservé aux abonnés Club / Élite.' : 'Coach Mode is reserved for Club / Élite subscribers.',
+          suggestUpgrade: true,
+        );
+        return;
+      }
+      if (_coachModeType == 'ghost' && (_ghostPr == null || !_ghostPr!.found)) {
+        _rejectWithOffer(
+          isFr ? 'Aucun record personnel terminé trouvé sur ${_targetDistance}m.' : 'No finished personal record found for ${_targetDistance}m.',
+          suggestUpgrade: false,
+        );
+        return;
+      }
+      if (_coachModeType == 'plan' && (_selectedCoachPlanId == null || _selectedCoachPlanId!.isEmpty)) {
+        _rejectWithOffer(
+          isFr ? 'Veuillez sélectionner ou créer un plan d\'entraînement.' : 'Please select or create a training plan.',
+          suggestUpgrade: false,
+        );
+        return;
+      }
     }
 
     final clampedDist = _targetDistance.clamp(
@@ -383,6 +425,9 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         if (isSolo || isBotDuel)
           'botStartMode': isSolo ? _soloStartMode : 'first_stroke',
         'isBotDuel': isBotDuel,
+        if (isBotDuel && _coachModeEnabled) 'coachMode': _coachModeType,
+        if (isBotDuel && _coachModeEnabled && _coachModeType == 'plan' && _selectedCoachPlanId != null)
+          'coachPlanId': _selectedCoachPlanId,
         'isDuel1v1': false,
         'isSolo': isSolo,
         'gameMode': _gameMode.apiValue,
@@ -847,54 +892,64 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
             ),
           ),
-          const SizedBox(height: 12),
-          Text(
-            isFr ? 'Distance cible (mètres)' : 'Target distance (meters)',
-            style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: presets.map((d) {
-              final selected = _targetDistance == d;
-              return ChoiceChip(
-                label: Text('${d}m'),
-                selected: selected,
-                selectedColor: AppColors.cyan,
-                labelStyle: TextStyle(
-                  color: selected ? AppColors.background : Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
-                onSelected: (_) => setState(() {
-                  _targetDistance = d;
-                  _distanceController.text = '$d';
-                }),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _distanceController,
-            keyboardType: TextInputType.number,
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              labelText: isFr
-                  ? 'Distance personnalisée (100 - ${widget.quota.maxDistance}m)'
-                  : 'Custom distance (100 - ${widget.quota.maxDistance}m)',
-              labelStyle: const TextStyle(color: Colors.white60, fontSize: 12),
-              filled: true,
-              fillColor: AppColors.background,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-              suffixText: 'm',
+          if (!(_gameMode == PrivateGameMode.botDuel && _coachModeEnabled && _coachModeType == 'plan')) ...[
+            const SizedBox(height: 12),
+            Text(
+              isFr ? 'Distance cible (mètres)' : 'Target distance (meters)',
+              style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
             ),
-            onChanged: (v) {
-              final parsed = int.tryParse(v.trim());
-              if (parsed != null && parsed >= 100) {
-                setState(() => _targetDistance = parsed);
-              }
-            },
-          ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: presets.map((d) {
+                final selected = _targetDistance == d;
+                return ChoiceChip(
+                  label: Text('${d}m'),
+                  selected: selected,
+                  selectedColor: AppColors.cyan,
+                  labelStyle: TextStyle(
+                    color: selected ? AppColors.background : Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  onSelected: (_) {
+                    setState(() {
+                      _targetDistance = d;
+                      _distanceController.text = '$d';
+                    });
+                    if (_gameMode == PrivateGameMode.botDuel && _coachModeEnabled && _coachModeType == 'ghost') {
+                      _loadGhostPr();
+                    }
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _distanceController,
+              keyboardType: TextInputType.number,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                labelText: isFr
+                    ? 'Distance personnalisée (100 - ${widget.quota.maxDistance}m)'
+                    : 'Custom distance (100 - ${widget.quota.maxDistance}m)',
+                labelStyle: const TextStyle(color: Colors.white60, fontSize: 12),
+                filled: true,
+                fillColor: AppColors.background,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                suffixText: 'm',
+              ),
+              onChanged: (v) {
+                final parsed = int.tryParse(v.trim());
+                if (parsed != null && parsed >= 100) {
+                  setState(() => _targetDistance = parsed);
+                  if (_gameMode == PrivateGameMode.botDuel && _coachModeEnabled && _coachModeType == 'ghost') {
+                    _loadGhostPr();
+                  }
+                }
+              },
+            ),
+          ],
           if (isDistExceeded) ...[
             const SizedBox(height: 10),
             Container(
@@ -976,90 +1031,372 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     );
   }
 
+  Future<void> _loadGhostPr() async {
+    if (!_isClubEliteOrAdmin) return;
+    setState(() => _loadingGhostPr = true);
+    try {
+      final res = await ref.read(apiClientProvider).getGhostPersonalRecord(_targetDistance);
+      if (!mounted) return;
+      final data = res.data is Map ? Map<String, dynamic>.from(res.data) : <String, dynamic>{};
+      setState(() {
+        _ghostPr = GhostPrResult.fromJson(data);
+        _loadingGhostPr = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _ghostPr = GhostPrResult(found: false, targetDistance: _targetDistance);
+        _loadingGhostPr = false;
+      });
+    }
+  }
+
+  Future<void> _loadCoachPlans() async {
+    if (!_isClubEliteOrAdmin) return;
+    setState(() => _loadingCoachPlans = true);
+    try {
+      final res = await ref.read(apiClientProvider).getCoachPlans();
+      if (!mounted) return;
+      final raw = res.data is Map ? res.data['plans'] : null;
+      final list = raw is List
+          ? raw.whereType<Map>().map((e) => CoachPlan.fromJson(Map<String, dynamic>.from(e))).toList()
+          : <CoachPlan>[];
+      setState(() {
+        _coachPlans = list;
+        if (_coachPlans.isNotEmpty &&
+            (_selectedCoachPlanId == null || !_coachPlans.any((p) => p.id == _selectedCoachPlanId))) {
+          _selectedCoachPlanId = _coachPlans.first.id;
+        }
+        _loadingCoachPlans = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingCoachPlans = false);
+    }
+  }
+
+  Future<void> _openPlanEditor(bool isFr, {CoachPlan? existing}) async {
+    final saved = await showDialog<CoachPlan>(
+      context: context,
+      builder: (_) => CoachPlanEditorDialog(initialPlan: existing, isFr: isFr),
+    );
+    if (saved != null) {
+      if (saved.id != null) {
+        setState(() => _selectedCoachPlanId = saved.id);
+      }
+      await _loadCoachPlans();
+    }
+  }
+
+  Future<void> _deleteCoachPlan(String planId) async {
+    try {
+      await ref.read(apiClientProvider).deleteCoachPlan(planId);
+      if (_selectedCoachPlanId == planId) {
+        _selectedCoachPlanId = null;
+      }
+      await _loadCoachPlans();
+    } catch (_) {}
+  }
+
+  String _formatDurationShort(int totalSec) {
+    final m = totalSec ~/ 60;
+    final s = totalSec % 60;
+    return m > 0 ? '${m}m${s > 0 ? s.toString().padLeft(2, '0') + 's' : ''}' : '${s}s';
+  }
+
   Widget _buildBotDuelOptions(bool isFr) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            isFr ? 'Allure du Bot (/500m)' : 'Bot Pace (/500m)',
-            style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
+    final lang = ref.read(i18nProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Carte Mode Coach (Club / Élite)
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.cyan.withOpacity(0.06),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.cyan.withOpacity(0.35)),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ...kBotPacePresets.map((p) {
-                final selected = !_isCustomBotPace && _botMaxPace == p.paceSeconds;
-                return ChoiceChip(
-                  label: Text('${isFr ? p.labelFr : p.labelEn} (${p.timeLabel})'),
-                  selected: selected,
-                  selectedColor: AppColors.cyan,
-                  labelStyle: TextStyle(
-                    color: selected ? AppColors.background : Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+              Row(
+                children: [
+                  const Text('🎓 ', style: TextStyle(fontSize: 16)),
+                  Text(
+                    isFr ? 'Mode Coach' : 'Coach Mode',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14),
                   ),
-                  onSelected: (_) => setState(() {
-                    _isCustomBotPace = false;
-                    _botPaceError = null;
-                    _botMaxPace = p.paceSeconds;
-                  }),
-                );
-              }),
-              ChoiceChip(
-                label: Text(isFr ? 'Personnalisée' : 'Custom'),
-                selected: _isCustomBotPace,
-                selectedColor: AppColors.cyan,
-                labelStyle: TextStyle(
-                  color: _isCustomBotPace ? AppColors.background : Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-                onSelected: (_) => setState(() {
-                  _isCustomBotPace = true;
-                  _customBotPaceController.text = formatPaceSeconds(_botMaxPace);
-                  _botPaceError = null;
-                }),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withOpacity(0.18),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: Colors.amberAccent.withOpacity(0.45)),
+                    ),
+                    child: const Text(
+                      'Club / Élite',
+                      style: TextStyle(color: Colors.amberAccent, fontSize: 10, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  const Spacer(),
+                  if (_isClubEliteOrAdmin)
+                    Switch(
+                      value: _coachModeEnabled,
+                      activeColor: AppColors.cyan,
+                      onChanged: (val) {
+                        setState(() => _coachModeEnabled = val);
+                        if (val) {
+                          if (_coachModeType == 'ghost') {
+                            _loadGhostPr();
+                          } else {
+                            _loadCoachPlans();
+                          }
+                        }
+                      },
+                    )
+                  else
+                    const Icon(Icons.lock_outline, color: Colors.amberAccent, size: 20),
+                ],
               ),
+              if (!_isClubEliteOrAdmin) ...[
+                const SizedBox(height: 6),
+                Text(
+                  isFr
+                      ? 'Affrontez votre meilleur fantôme (PR) ou suivez jusqu\'à 10 plans d\'entraînement guidés en direct.'
+                      : 'Race your personal best ghost (PR) or follow up to 10 structured coaching plans live.',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+                const SizedBox(height: 8),
+                _buildUpgradeButton(
+                  lang,
+                  isFr,
+                  label: isFr ? 'Débloquer avec Club / Élite' : 'Unlock with Club / Élite',
+                ),
+              ] else if (_coachModeEnabled) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: Text(isFr ? '👻 Mon Fantôme (PR)' : '👻 My Ghost (PR)'),
+                      selected: _coachModeType == 'ghost',
+                      selectedColor: AppColors.cyan,
+                      labelStyle: TextStyle(
+                        color: _coachModeType == 'ghost' ? AppColors.background : Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                      onSelected: (_) {
+                        setState(() => _coachModeType = 'ghost');
+                        _loadGhostPr();
+                      },
+                    ),
+                    ChoiceChip(
+                      label: Text(isFr ? '📋 Plan d\'entraînement' : '📋 Training Plan'),
+                      selected: _coachModeType == 'plan',
+                      selectedColor: AppColors.cyan,
+                      labelStyle: TextStyle(
+                        color: _coachModeType == 'plan' ? AppColors.background : Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                      onSelected: (_) {
+                        setState(() => _coachModeType = 'plan');
+                        _loadCoachPlans();
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (_coachModeType == 'ghost') ...[
+                  if (_loadingGhostPr)
+                    const LinearProgressIndicator(color: AppColors.cyan)
+                  else if (_ghostPr != null && _ghostPr!.found && _ghostPr!.bestPaceSec != null)
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.greenAccent.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.greenAccent.withOpacity(0.4)),
+                      ),
+                      child: Text(
+                        isFr
+                            ? '🏆 PR sur ${_targetDistance}m : ${formatPaceSeconds(_ghostPr!.bestPaceSec!)}/500m'
+                            : '🏆 PR on ${_targetDistance}m: ${formatPaceSeconds(_ghostPr!.bestPaceSec!)}/500m',
+                        style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.w700, fontSize: 13),
+                      ),
+                    )
+                  else
+                    Text(
+                      isFr
+                          ? 'Aucun record personnel terminé trouvé sur ${_targetDistance}m.'
+                          : 'No finished personal record found for ${_targetDistance}m.',
+                      style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+                    ),
+                ] else ...[
+                  Text(
+                    isFr
+                        ? 'Distance libre : fin automatique à la fin du plan (0 pt de ligue, stats enregistrées).'
+                        : 'Free distance: auto-finishes at end of plan (0 league pts, stats saved).',
+                    style: const TextStyle(color: Colors.white60, fontSize: 11),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${isFr ? 'Mes plans' : 'My plans'} (${_coachPlans.length}/10)',
+                        style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                      TextButton.icon(
+                        onPressed: _coachPlans.length >= 10 ? null : () => _openPlanEditor(isFr),
+                        icon: const Icon(Icons.add, size: 16, color: AppColors.cyan),
+                        label: Text(isFr ? 'Nouveau plan' : 'New plan', style: const TextStyle(color: AppColors.cyan)),
+                      ),
+                    ],
+                  ),
+                  if (_loadingCoachPlans)
+                    const LinearProgressIndicator(color: AppColors.cyan)
+                  else if (_coachPlans.isEmpty)
+                    Text(
+                      isFr ? 'Aucun plan enregistré.' : 'No saved plans yet.',
+                      style: const TextStyle(color: Colors.white54, fontSize: 12),
+                    )
+                  else
+                    ..._coachPlans.map((p) {
+                      final selected = _selectedCoachPlanId == p.id;
+                      return GestureDetector(
+                        onTap: () => setState(() => _selectedCoachPlanId = p.id),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: selected ? AppColors.cyan.withOpacity(0.14) : AppColors.surface,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: selected ? AppColors.cyan : Colors.white12),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(p.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                                    Text(
+                                      '~${_formatDurationShort(p.estimatedDurationSec)} · ~${p.estimatedDistanceM}m · ${p.blocks.length} bloc(s)',
+                                      style: const TextStyle(color: Colors.white60, fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.edit_outlined, size: 18, color: Colors.white70),
+                                onPressed: () => _openPlanEditor(isFr, existing: p),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
+                                onPressed: p.id != null ? () => _deleteCoachPlan(p.id!) : null,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                ],
+              ],
             ],
           ),
-          if (_isCustomBotPace) ...[
-            const SizedBox(height: 10),
-            TextField(
-              controller: _customBotPaceController,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                labelText: isFr ? 'Allure m:ss (1:45 à 2:45)' : 'Pace m:ss (1:45 to 2:45)',
-                errorText: _botPaceError,
-                filled: true,
-                fillColor: AppColors.background,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              onChanged: (v) {
-                final p = parsePaceText(v);
-                setState(() {
-                  if (p == null || p < kBotPaceMinSeconds || p > kBotPaceMaxSeconds) {
-                    _botPaceError = isFr
-                        ? 'Allure entre 1:45 et 2:45 /500m.'
-                        : 'Pace between 1:45 and 2:45 /500m.';
-                  } else {
-                    _botPaceError = null;
-                    _botMaxPace = p;
-                  }
-                });
-              },
+        ),
+        if (!_coachModeEnabled) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white10),
             ),
-          ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isFr ? 'Allure du Bot (/500m)' : 'Bot Pace (/500m)',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ...kBotPacePresets.map((p) {
+                      final selected = !_isCustomBotPace && _botMaxPace == p.paceSeconds;
+                      return ChoiceChip(
+                        label: Text('${isFr ? p.labelFr : p.labelEn} (${p.timeLabel})'),
+                        selected: selected,
+                        selectedColor: AppColors.cyan,
+                        labelStyle: TextStyle(
+                          color: selected ? AppColors.background : Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        onSelected: (_) => setState(() {
+                          _isCustomBotPace = false;
+                          _botPaceError = null;
+                          _botMaxPace = p.paceSeconds;
+                        }),
+                      );
+                    }),
+                    ChoiceChip(
+                      label: Text(isFr ? 'Personnalisée' : 'Custom'),
+                      selected: _isCustomBotPace,
+                      selectedColor: AppColors.cyan,
+                      labelStyle: TextStyle(
+                        color: _isCustomBotPace ? AppColors.background : Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      onSelected: (_) => setState(() {
+                        _isCustomBotPace = true;
+                        _customBotPaceController.text = formatPaceSeconds(_botMaxPace);
+                        _botPaceError = null;
+                      }),
+                    ),
+                  ],
+                ),
+                if (_isCustomBotPace) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _customBotPaceController,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      labelText: isFr ? 'Allure m:ss (1:45 à 2:45)' : 'Pace m:ss (1:45 to 2:45)',
+                      errorText: _botPaceError,
+                      filled: true,
+                      fillColor: AppColors.background,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onChanged: (v) {
+                      final p = parsePaceText(v);
+                      setState(() {
+                        if (p == null || p < kBotPaceMinSeconds || p > kBotPaceMaxSeconds) {
+                          _botPaceError = isFr
+                              ? 'Allure entre 1:45 et 2:45 /500m.'
+                              : 'Pace between 1:45 and 2:45 /500m.';
+                        } else {
+                          _botPaceError = null;
+                          _botMaxPace = p;
+                        }
+                      });
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
-      ),
+      ],
     );
   }
 

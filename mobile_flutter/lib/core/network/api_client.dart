@@ -605,4 +605,25 @@ class ApiClient {
       },
     );
   }
+
+  // ===== MODE COACH (CLUB / ÉLITE) =====
+  Future<Response> getCoachPlans() async {
+    return _dio.get('/api/v1/coach/plans');
+  }
+
+  Future<Response> createCoachPlan(Map<String, dynamic> plan) async {
+    return _dio.post('/api/v1/coach/plans', data: plan);
+  }
+
+  Future<Response> updateCoachPlan(String planId, Map<String, dynamic> plan) async {
+    return _dio.put('/api/v1/coach/plans/${Uri.encodeComponent(planId)}', data: plan);
+  }
+
+  Future<Response> deleteCoachPlan(String planId) async {
+    return _dio.delete('/api/v1/coach/plans/${Uri.encodeComponent(planId)}');
+  }
+
+  Future<Response> getGhostPersonalRecord(int distance) async {
+    return _dio.get('/api/v1/coach/ghost-pr', queryParameters: {'distance': distance});
+  }
 }

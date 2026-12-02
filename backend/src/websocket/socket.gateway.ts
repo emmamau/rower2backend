@@ -28,6 +28,7 @@ export interface LeaderboardUpdatePayload {
   raceId: string;
   timestamp: number;
   leaderboard: LiveRacerMetric[];
+  coachState?: any;
 }
 
 export class SocketGateway {
@@ -144,12 +145,13 @@ export class SocketGateway {
     return this.userSockets.size;
   }
 
-  public broadcastLeaderboard(raceId: string, leaderboard: LiveRacerMetric[]): void {
+  public broadcastLeaderboard(raceId: string, leaderboard: LiveRacerMetric[], coachState?: any): void {
     if (!this.io) return;
     const payload: LeaderboardUpdatePayload = {
       raceId,
       timestamp: Date.now(),
-      leaderboard
+      leaderboard,
+      ...(coachState ? { coachState } : {}),
     };
     this.io.to(`race:${raceId}`).emit("race:leaderboard_update", payload);
     // Also broadcast to public channel for general lobby dashboards

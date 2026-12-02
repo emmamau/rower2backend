@@ -3,6 +3,7 @@ import { Observable, Subject } from 'rxjs';
 import { io, Socket } from 'socket.io-client';
 import { environment } from '../../environments/environment';
 import { KayakCustomization } from '../models/user.model';
+import { CoachLiveState } from '../models/rower-data.model';
 
 export interface LiveRacerMetric {
   lane: number;
@@ -31,6 +32,7 @@ export interface LeaderboardUpdatePayload {
   raceId: string;
   timestamp: number;
   leaderboard: LiveRacerMetric[];
+  coachState?: CoachLiveState;
 }
 
 export interface PrivateRoomUpdatePayload {

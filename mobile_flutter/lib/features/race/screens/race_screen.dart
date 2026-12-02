@@ -25,6 +25,7 @@ import '../widgets/regatta_3d_hud_overlay.dart';
 import '../widgets/regatta_water_3d_view.dart';
 import '../widgets/regatta_water_painter.dart';
 import '../widgets/telemetry_hud_bar.dart';
+import '../widgets/coach_water_hud.dart';
 
 /// Écran principal de la régate en temps réel.
 /// Reflète la vue Régate Web : plan d'eau 2D, kayaks personnalisés, bots/concurrents,
@@ -539,6 +540,21 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         sessionState.countdownSeconds <= 3) ||
                     _showGoFlash))
               _buildThreeSecCountdownOverlay(sessionState, isFr),
+
+            if (sessionState.coachState != null &&
+                (sessionState.isRacing || sessionState.phase == RacePhase.countdown15s))
+              Positioned(
+                top: MediaQuery.of(context).padding.top + 60,
+                left: 16,
+                right: 16,
+                child: Center(
+                  child: CoachWaterHud(
+                    coachState: sessionState.coachState!,
+                    myMetrics: sessionState.myMetrics,
+                    isFr: isFr,
+                  ),
+                ),
+              ),
 
             // Alerte Anti-triche (Faux départ)
             FalseStartOverlay(

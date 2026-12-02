@@ -6,6 +6,7 @@ import config from "../config";
 import userStore from "./user-store.service";
 import { isEmmaAdminUser } from "./auth.service";
 import { calculateRacePoints, calculateRacePointsEarned, getLeagueByPoints, generateRealisticBotPace, calculateBotPhysics, isLeagueEligible } from "../utils/league.util";
+import { CoachLiveState, CoachSequenceStep } from "./coach-plan.service";
 import { ensureCurrentWeek, getTodayRewardedBotRaces } from "./league-db.service";
 
 const Races = db.races;
@@ -112,6 +113,20 @@ export interface RaceState {
   pendingParticipants?: Map<string, PrivateParticipantInfo>;
   rejectedParticipants?: Set<string>;
   hostHasLeft?: boolean;
+  // Coach Mode (Club / Élite)
+  coachMode?: "none" | "ghost" | "plan";
+  coachPlanId?: string;
+  coachPlanTitle?: string;
+  coachSteps?: CoachSequenceStep[];
+  coachRuntime?: {
+    currentStepIndex: number;
+    stepStartedAtMs: number;
+    stepStartStrokes: number;
+    botExactDist: number;
+    lastTickMs: number;
+    finished: boolean;
+  };
+  coachLiveState?: CoachLiveState;
 }
 
 export function formatTimezoneAbbr(date: Date, timeZone: string): string {
@@ -1053,20 +1068,142 @@ export class RaceManager {
       const createdMs = bot.get("createdAt") ? new Date(bot.get("createdAt")).getTime() : startMs;
       const botStartMs = (isSalonBot || createdMs <= startMs + 1000) ? startMs : createdMs;
       const elapsedSec = Math.max(0, (nowMs - botStartMs) / 1000);
-      const pace = (bot.get("avgPace") as number) || (bot.get("lastPace") as number) || 120;
-      const speedMs = 500 / Math.max(60, pace);
-      const exactBotDist = Math.min(target, Number((elapsedSec * speedMs).toFixed(2)));
-      const dist = Math.min(target, Math.floor(exactBotDist));
-      const finished = exactBotDist >= target || dist >= target;
-      const botPower = finished ? 0 : ((bot.get("lastPower") as number) || (bot.get("avgPower") as number) || 180);
-      const botSpm = finished ? 0 : ((bot.get("lastStrokeRate") as number) || (bot.get("avgStrokeRate") as number) || 24);
+      const elapsedInt = Math.floor(elapsedSec);
+
+      let pace = (bot.get("avgPace") as number) || (bot.get("lastPace") as number) || 120;
+      let speedMs = 500 / Math.max(60, pace);
+      let exactBotDist = Math.min(target, Number((elapsedSec * speedMs).toFixed(2)));
+      let dist = Math.min(target, Math.floor(exactBotDist));
+      let finished = exactBotDist >= target || dist >= target;
+      let botPower = finished ? 0 : ((bot.get("lastPower") as number) || (bot.get("avgPower") as number) || 180);
+      let botSpm = finished ? 0 : ((bot.get("lastStrokeRate") as number) || (bot.get("avgStrokeRate") as number) || 24);
+      let botHr = (bot.get("lastHeartRate") as number) || 145;
+
+      // Mode Coach (Plan d'entraînement structuré) : pilotage par phases & cibles
+      if (race.coachMode === "plan" && race.coachSteps && race.coachSteps.length > 0 && race.coachRuntime) {
+        const rt = race.coachRuntime;
+        if (rt.stepStartedAtMs === 0) {
+          rt.stepStartedAtMs = botStartMs;
+          rt.lastTickMs = botStartMs;
+        }
+        const dtSec = Math.max(0, (nowMs - rt.lastTickMs) / 1000);
+        rt.lastTickMs = nowMs;
+
+        const humanRow = rows.find((r: any) => !r.get("isBot") && r.get("status") !== "abandoned");
+        const humanStrokes = humanRow ? Number(humanRow.get("totalStrokes") || humanRow.get("lastStrokeCount") || 0) : 0;
+
+        while (!rt.finished && rt.currentStepIndex < race.coachSteps.length) {
+          const cur = race.coachSteps[rt.currentStepIndex];
+          const stepDone = cur.criterion === "strokes"
+            ? Math.max(0, humanStrokes - rt.stepStartStrokes) >= cur.targetValue
+            : (nowMs - rt.stepStartedAtMs) / 1000 >= cur.targetValue;
+          if (!stepDone) break;
+          rt.currentStepIndex++;
+          rt.stepStartedAtMs = nowMs;
+          rt.stepStartStrokes = humanStrokes;
+          if (rt.currentStepIndex >= race.coachSteps.length) {
+            rt.finished = true;
+          }
+        }
+
+        if (rt.finished) {
+          finished = true;
+          exactBotDist = Number(rt.botExactDist.toFixed(2));
+          dist = Math.floor(exactBotDist);
+          botPower = 0;
+          botSpm = 0;
+          pace = 0;
+          race.coachLiveState = {
+            mode: "plan",
+            planId: race.coachPlanId,
+            planTitle: race.coachPlanTitle,
+            stepIndex: race.coachSteps.length,
+            totalSteps: race.coachSteps.length,
+            phaseType: "finished",
+            blockIndex: 0,
+            blockTotal: 0,
+            repIndex: 0,
+            repTotal: 0,
+            criterion: "duration",
+            targetValue: 0,
+            remainingValue: 0,
+            targetPowerW: null,
+            targetSpm: null,
+            targetHrBpm: null,
+            targetPaceSec: null,
+            botPaceSec: 0,
+            nextPhase: null,
+          };
+          if (humanRow && humanRow.get("status") !== "finished") {
+            const hUpdates: any = { status: "finished", finishedAt: now };
+            if (typeof humanRow.setDataValue === "function") {
+              humanRow.setDataValue("status", "finished");
+              humanRow.setDataValue("finishedAt", now);
+            }
+            if (typeof humanRow.update === "function") {
+              finishUpdates.push(Promise.resolve(humanRow.update(hUpdates)).catch(() => {}));
+            }
+          }
+        } else {
+          const cur = race.coachSteps[rt.currentStepIndex];
+          const next = rt.currentStepIndex + 1 < race.coachSteps.length ? race.coachSteps[rt.currentStepIndex + 1] : null;
+          pace = cur.botPaceSec;
+          const phys = calculateBotPhysics(pace);
+          speedMs = phys.speedMs;
+          rt.botExactDist += dtSec * speedMs;
+          exactBotDist = Number(rt.botExactDist.toFixed(2));
+          dist = Math.floor(exactBotDist);
+          finished = false;
+          botPower = cur.targetPowerW ?? phys.power;
+          botSpm = cur.targetSpm ?? phys.spm;
+          botHr = cur.targetHrBpm ?? 145;
+
+          const remainingValue = cur.criterion === "strokes"
+            ? Math.max(0, cur.targetValue - Math.max(0, humanStrokes - rt.stepStartStrokes))
+            : Math.max(0, Math.ceil(cur.targetValue - (nowMs - rt.stepStartedAtMs) / 1000));
+
+          race.coachLiveState = {
+            mode: "plan",
+            planId: race.coachPlanId,
+            planTitle: race.coachPlanTitle,
+            stepIndex: cur.index,
+            totalSteps: race.coachSteps.length,
+            phaseType: cur.phaseType,
+            blockIndex: cur.blockIndex,
+            blockTotal: cur.blockTotal,
+            repIndex: cur.repIndex,
+            repTotal: cur.repTotal,
+            criterion: cur.criterion,
+            targetValue: cur.targetValue,
+            remainingValue,
+            targetPowerW: cur.targetPowerW,
+            targetSpm: cur.targetSpm,
+            targetHrBpm: cur.targetHrBpm,
+            targetPaceSec: cur.targetPaceSec,
+            botPaceSec: cur.botPaceSec,
+            nextPhase: next ? {
+              phaseType: next.phaseType,
+              criterion: next.criterion,
+              targetValue: next.targetValue,
+              repIndex: next.repIndex,
+              repTotal: next.repTotal,
+              targetPowerW: next.targetPowerW,
+              targetSpm: next.targetSpm,
+              targetHrBpm: next.targetHrBpm,
+              targetPaceSec: next.targetPaceSec,
+            } : null,
+          };
+        }
+      }
+
       const finishedAtVal = finished ? (bot.get("finishedAt") || now) : bot.get("finishedAt");
-      const progressPct = Math.min(100, Number(((exactBotDist / target) * 100).toFixed(1)));
+      const progressPct = race.coachMode === "plan"
+        ? (finished ? 100 : Math.min(99.9, Number(((exactBotDist / Math.max(100, target)) * 100).toFixed(1))))
+        : Math.min(100, Number(((exactBotDist / target) * 100).toFixed(1)));
       const avgSpeedKmh = Number((speedMs * 3.6).toFixed(1));
-      const finalExactDist = finished ? target : exactBotDist;
+      const finalExactDist = race.coachMode === "plan" ? exactBotDist : (finished ? target : exactBotDist);
       const nextStatus = finished ? "finished" : "in_progress";
       const nextPace = finished ? 0 : pace;
-      const elapsedInt = Math.floor(elapsedSec);
 
       const updatePayload: any = {
         netDistance: dist,
@@ -1078,6 +1215,7 @@ export class RaceManager {
         finishedAt: finishedAtVal,
         lastPower: botPower,
         lastStrokeRate: botSpm,
+        lastHeartRate: botHr,
         lastPace: nextPace,
         avgSpeedKmh,
       };
@@ -1230,6 +1368,8 @@ export class RaceManager {
   /** Writes finalRank on every non-abandoned racer, calculates points/leagues and returns the official classification. */
   private async finalizeRanking(raceId: string): Promise<RaceRankingEntry[]> {
     await ensureCurrentWeek();
+    const raceObj = this.getRaceById(raceId);
+    const isCoachPlanSession = raceObj?.coachMode === "plan";
     const rows = await this.loadRaceActivities(raceId);
     const ranked = RaceManager.sortRanking(rows.filter((r: any) => r.get("status") !== "abandoned"));
     const totalParticipants = ranked.length;
@@ -1244,16 +1384,20 @@ export class RaceManager {
       let pts = 0;
 
       if (!isBot && r.get("userId")) {
-        const rMode = r.get("raceMode") || (hasBots ? "BOT" : (humanFinishers > 2 ? "MULTIPLAYER" : "DUEL_1V1"));
-        const todayBots = await getTodayRewardedBotRaces(r.get("userId"));
-        pts = calculateRacePointsEarned({
-          raceMode: rMode,
-          playerRank: rank,
-          totalHumanFinishers: humanFinishers,
-          isFinisher,
-          isDnf: !isFinisher,
-          todayRewardedBotRacesCount: todayBots,
-        });
+        if (isCoachPlanSession) {
+          pts = 0; // Séance d'entraînement Coach : 0 point de ligue (historique + stats uniquement)
+        } else {
+          const rMode = r.get("raceMode") || (hasBots ? "BOT" : (humanFinishers > 2 ? "MULTIPLAYER" : "DUEL_1V1"));
+          const todayBots = await getTodayRewardedBotRaces(r.get("userId"));
+          pts = calculateRacePointsEarned({
+            raceMode: rMode,
+            playerRank: rank,
+            totalHumanFinishers: humanFinishers,
+            isFinisher,
+            isDnf: !isFinisher,
+            todayRewardedBotRacesCount: todayBots,
+          });
+        }
       } else {
         pts = calculateRacePoints(rank, totalParticipants, isFinisher);
       }
@@ -1771,40 +1915,47 @@ export class RaceManager {
 
           const live = RaceManager.sortRanking(rows);
           if (live.length > 0) {
-            socketGateway.broadcastLeaderboard(race.id, RaceManager.toLiveMetrics(live, race));
+            socketGateway.broadcastLeaderboard(race.id, RaceManager.toLiveMetrics(live, race), race.coachLiveState);
 
-            const nonAbandoned = live.filter((act: any) => act.get("status") !== "abandoned");
-            const nonAbandonedHumans = nonAbandoned.filter((act: any) => !act.get("isBot"));
-            const botsInProgress = nonAbandoned.filter(
-              (act: any) => Boolean(act.get("isBot")) && act.get("status") !== "finished" && ((act.get("netDistance") as number) || 0) < race.targetDistance
-            );
-            const allFinished =
-              nonAbandoned.length > 0 &&
-              nonAbandoned.every(
-                (act: any) =>
-                  act.get("status") === "finished" ||
-                  ((act.get("netDistance") as number) || 0) >= race.targetDistance
+            if (race.coachMode === "plan") {
+              if (race.coachRuntime?.finished) {
+                await this.finishPrivateRace(race, "coach_plan_completed");
+                continue;
+              }
+            } else {
+              const nonAbandoned = live.filter((act: any) => act.get("status") !== "abandoned");
+              const nonAbandonedHumans = nonAbandoned.filter((act: any) => !act.get("isBot"));
+              const botsInProgress = nonAbandoned.filter(
+                (act: any) => Boolean(act.get("isBot")) && act.get("status") !== "finished" && ((act.get("netDistance") as number) || 0) < race.targetDistance
               );
-            if (allFinished) {
-              await this.finishPrivateRace(race, "completed");
-              continue;
-            }
+              const allFinished =
+                nonAbandoned.length > 0 &&
+                nonAbandoned.every(
+                  (act: any) =>
+                    act.get("status") === "finished" ||
+                    ((act.get("netDistance") as number) || 0) >= race.targetDistance
+                );
+              if (allFinished) {
+                await this.finishPrivateRace(race, "completed");
+                continue;
+              }
 
-            // Règle: Lorsque tous les humains sont arrivés et qu'il ne reste plus que des bots, la course se termine
-            // et le chrono des bots restants est estimé par rapport à leur allure.
-            const allHumansFinished =
-              nonAbandonedHumans.length > 0 &&
-              nonAbandonedHumans.every(
-                (act: any) =>
-                  act.get("status") === "finished" ||
-                  ((act.get("netDistance") as number) || 0) >= race.targetDistance
-              );
+              // Règle: Lorsque tous les humains sont arrivés et qu'il ne reste plus que des bots, la course se termine
+              // et le chrono des bots restants est estimé par rapport à leur allure.
+              const allHumansFinished =
+                nonAbandonedHumans.length > 0 &&
+                nonAbandonedHumans.every(
+                  (act: any) =>
+                    act.get("status") === "finished" ||
+                    ((act.get("netDistance") as number) || 0) >= race.targetDistance
+                );
 
-            if (allHumansFinished && botsInProgress.length > 0) {
-              console.log(`[RaceManager] Tous les humains sont arrivés dans le salon ${race.id}. Clôture immédiate avec extrapolation des bots.`);
-              await this.estimateAndFinishRemainingBots(race, botsInProgress, nonAbandonedHumans, now);
-              await this.finishPrivateRace(race, "all_humans_finished");
-              continue;
+              if (allHumansFinished && botsInProgress.length > 0) {
+                console.log(`[RaceManager] Tous les humains sont arrivés dans le salon ${race.id}. Clôture immédiate avec extrapolation des bots.`);
+                await this.estimateAndFinishRemainingBots(race, botsInProgress, nonAbandonedHumans, now);
+                await this.finishPrivateRace(race, "all_humans_finished");
+                continue;
+              }
             }
           }
 
@@ -2456,6 +2607,10 @@ export class RaceManager {
     requiredLeague?: string;
     requiresSubscription?: boolean;
     botCustomName?: string;
+    coachMode?: "none" | "ghost" | "plan";
+    coachPlanId?: string;
+    coachPlanTitle?: string;
+    coachSteps?: CoachSequenceStep[];
   }): RaceState {
     const code = this.generateUniqueMeetCode();
     const pin = this.generateUniquePinCode();
@@ -2578,25 +2733,44 @@ export class RaceManager {
     let botMaxPace = Number.isFinite(Number(options.botMaxPace)) ? Math.min(300, Math.max(60, Number(options.botMaxPace))) : 120;
     let botCustomName = options.botCustomName;
 
+    const coachMode: "none" | "ghost" | "plan" =
+      isBotDuel && (options.coachMode === "ghost" || options.coachMode === "plan")
+        ? options.coachMode
+        : "none";
+    const coachSteps = coachMode === "plan" && Array.isArray(options.coachSteps) ? options.coachSteps : undefined;
+
     if (isBotDuel) {
-      // Allure du bot : plage autorisée 1:45 (105 s) -> 2:45 (165 s) par 500m ; aléatoire si non fournie
-      if (!options.botMaxPace || Number(options.botMaxPace) <= 0) {
-        botMaxPace = Math.floor(Math.random() * (BOT_PACE_MAX - BOT_PACE_MIN + 1)) + BOT_PACE_MIN;
-      }
-      botMaxPace = Math.min(BOT_PACE_MAX, Math.max(BOT_PACE_MIN, Math.round(botMaxPace)));
-      botMinPace = botMaxPace;
-      let levelLabel = "Intermédiaire";
-      if (botMaxPace <= 115) {
-        levelLabel = "Expert";
-      } else if (botMaxPace <= 135) {
-        levelLabel = "Avancé";
-      } else if (botMaxPace <= 150) {
-        levelLabel = "Régulier";
+      if (coachMode === "ghost") {
+        // Mode Fantôme : allure exacte du meilleur temps (PR) sans bridage 1:45–2:45
+        botMaxPace = Math.min(300, Math.max(70, Math.round(Number(options.botMaxPace) || 135)));
+        botMinPace = botMaxPace;
+        botCustomName = options.botCustomName || "Fantôme PR";
+        cleanTitle = `Duel Fantôme - ${botCustomName} (${targetDistance}m)`;
+      } else if (coachMode === "plan" && coachSteps && coachSteps.length > 0) {
+        botMaxPace = coachSteps[0].botPaceSec;
+        botMinPace = botMaxPace;
+        botCustomName = options.botCustomName || "Coach Bot";
+        cleanTitle = `Coach - ${options.coachPlanTitle || "Entraînement"}`;
       } else {
-        levelLabel = "Loisir";
+        // Allure du bot : plage autorisée 1:45 (105 s) -> 2:45 (165 s) par 500m ; aléatoire si non fournie
+        if (!options.botMaxPace || Number(options.botMaxPace) <= 0) {
+          botMaxPace = Math.floor(Math.random() * (BOT_PACE_MAX - BOT_PACE_MIN + 1)) + BOT_PACE_MIN;
+        }
+        botMaxPace = Math.min(BOT_PACE_MAX, Math.max(BOT_PACE_MIN, Math.round(botMaxPace)));
+        botMinPace = botMaxPace;
+        let levelLabel = "Intermédiaire";
+        if (botMaxPace <= 115) {
+          levelLabel = "Expert";
+        } else if (botMaxPace <= 135) {
+          levelLabel = "Avancé";
+        } else if (botMaxPace <= 150) {
+          levelLabel = "Régulier";
+        } else {
+          levelLabel = "Loisir";
+        }
+        botCustomName = options.botCustomName || `Bot ${levelLabel}`;
+        cleanTitle = `Duel 1v1 - ${botCustomName} (${targetDistance}m)`;
       }
-      botCustomName = options.botCustomName || `Bot ${levelLabel}`;
-      cleanTitle = `Duel 1v1 - ${botCustomName} (${targetDistance}m)`;
     } else if (isSolo) {
       botCount = 0;
       cleanTitle = `Solo - Entraînement (${targetDistance}m)`;
@@ -2642,7 +2816,68 @@ export class RaceManager {
       requireApproval,
       participants,
       pendingParticipants,
-      rejectedParticipants
+      rejectedParticipants,
+      coachMode,
+      coachPlanId: options.coachPlanId,
+      coachPlanTitle: options.coachPlanTitle,
+      coachSteps,
+      coachRuntime: coachMode === "plan" ? {
+        currentStepIndex: 0,
+        stepStartedAtMs: 0,
+        stepStartStrokes: 0,
+        botExactDist: 0,
+        lastTickMs: 0,
+        finished: false,
+      } : undefined,
+      coachLiveState: coachMode === "plan" && coachSteps && coachSteps.length > 0 ? {
+        mode: "plan",
+        planId: options.coachPlanId,
+        planTitle: options.coachPlanTitle,
+        stepIndex: 0,
+        totalSteps: coachSteps.length,
+        phaseType: coachSteps[0].phaseType,
+        blockIndex: coachSteps[0].blockIndex,
+        blockTotal: coachSteps[0].blockTotal,
+        repIndex: coachSteps[0].repIndex,
+        repTotal: coachSteps[0].repTotal,
+        criterion: coachSteps[0].criterion,
+        targetValue: coachSteps[0].targetValue,
+        remainingValue: coachSteps[0].targetValue,
+        targetPowerW: coachSteps[0].targetPowerW,
+        targetSpm: coachSteps[0].targetSpm,
+        targetHrBpm: coachSteps[0].targetHrBpm,
+        targetPaceSec: coachSteps[0].targetPaceSec,
+        botPaceSec: coachSteps[0].botPaceSec,
+        nextPhase: coachSteps.length > 1 ? {
+          phaseType: coachSteps[1].phaseType,
+          criterion: coachSteps[1].criterion,
+          targetValue: coachSteps[1].targetValue,
+          repIndex: coachSteps[1].repIndex,
+          repTotal: coachSteps[1].repTotal,
+          targetPowerW: coachSteps[1].targetPowerW,
+          targetSpm: coachSteps[1].targetSpm,
+          targetHrBpm: coachSteps[1].targetHrBpm,
+          targetPaceSec: coachSteps[1].targetPaceSec,
+        } : null,
+      } : coachMode === "ghost" ? {
+        mode: "ghost",
+        stepIndex: 0,
+        totalSteps: 1,
+        phaseType: "work",
+        blockIndex: 1,
+        blockTotal: 1,
+        repIndex: 1,
+        repTotal: 1,
+        criterion: "duration",
+        targetValue: 0,
+        remainingValue: 0,
+        targetPowerW: null,
+        targetSpm: null,
+        targetHrBpm: null,
+        targetPaceSec: botMaxPace,
+        botPaceSec: botMaxPace,
+        nextPhase: null,
+      } : undefined
     };
 
     this.privateRaces.set(code, privateRace);
