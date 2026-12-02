@@ -6,6 +6,7 @@ import '../../../core/localization/i18n_service.dart';
 import '../../../core/utils/web_launcher.dart';
 import '../../../core/widgets/rower_race_logo.dart';
 import '../../account/screens/account_screen.dart';
+import '../../account/screens/subscription_screen.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
 import '../../auth/widgets/kayak_customizer_modal.dart';
@@ -378,7 +379,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Carte 4 : Plateforme Web (Compte, Salon privé, Statistiques, Classements)
+              // Carte 4 : Abonnement & Offres (3 offres identiques au frontweb)
+              _ActionCard(
+                title: currentLang == 'fr'
+                    ? 'ABONNEMENT & OFFRES'
+                    : 'SUBSCRIPTION & PLANS',
+                subtitle: _subscriptionCardSubtitle(
+                  authState.valueOrNull,
+                  currentLang == 'fr',
+                ),
+                icon: Icons.workspace_premium,
+                accentColor: Colors.amberAccent,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Carte 5 : Plateforme Web (Compte, Salon privé, Statistiques, Classements)
               _ActionCard(
                 title: currentLang == 'fr'
                     ? 'PLATEFORME WEB (ROWERRACE.COM)'
@@ -396,6 +414,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       ),
     );
+  }
+
+  String _subscriptionCardSubtitle(UserProfile? user, bool isFr) {
+    if (user == null) {
+      return isFr
+          ? 'Découverte (0 €), Compétiteur (5,99 €/m) et Club / Élite (8,99 €/m).'
+          : 'Discovery (€0), Competitor (€5.99/mo) and Club / Elite (€8.99/mo).';
+    }
+    final tier = user.subscriptionTier.toLowerCase().trim();
+    if (tier == 'club_elite' || tier == 'premium' || tier == 'pro' || tier == 'elite_pro') {
+      return isFr
+          ? 'Offre actuelle : Club / Élite (8,99 €/m) • Gérer ou comparer les offres.'
+          : 'Current plan: Club / Elite (€8.99/mo) • Manage or compare plans.';
+    }
+    if (tier == 'competitor' || tier == 'intermediate' || tier == 'standard' || tier == 'club') {
+      return isFr
+          ? 'Offre actuelle : Compétiteur (5,99 €/m) • Changer ou gérer votre offre.'
+          : 'Current plan: Competitor (€5.99/mo) • Change or manage your plan.';
+    }
+    return isFr
+        ? 'Offre actuelle : Découverte (0 €) • Passez à Compétiteur ou Club / Élite.'
+        : 'Current plan: Discovery (€0) • Upgrade to Competitor or Club / Elite.';
   }
 
   Widget _buildUserBanner(BuildContext context, AsyncValue<UserProfile?> authAsync) {

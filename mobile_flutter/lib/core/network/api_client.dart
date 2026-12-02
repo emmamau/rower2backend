@@ -559,4 +559,50 @@ class ApiClient {
       },
     );
   }
+
+  // ==========================================
+  // ABONNEMENTS & STRIPE CHECKOUT
+  // ==========================================
+
+  /// Récupère la liste et la disponibilité des 3 offres (GET /api/v1/subscriptions/tiers)
+  Future<Response> getSubscriptionTiers() async {
+    return _dio.get('/api/v1/subscriptions/tiers');
+  }
+
+  /// Récupère le statut d'abonnement actuel d'un utilisateur (GET /api/v1/subscriptions/status/:userId)
+  Future<Response> getUserSubscriptionStatus(String userId) async {
+    return _dio.get('/api/v1/subscriptions/status/${Uri.encodeComponent(userId.trim())}');
+  }
+
+  /// Crée une session Stripe Checkout ou active le plan gratuit (POST /api/v1/subscriptions/checkout)
+  Future<Response> createSubscriptionCheckout({
+    required String userId,
+    required String tier,
+    String? returnUrl,
+    String? cancelUrl,
+  }) async {
+    return _dio.post(
+      '/api/v1/subscriptions/checkout',
+      data: {
+        'userId': userId.trim(),
+        'tier': tier.trim(),
+        if (returnUrl != null && returnUrl.isNotEmpty) 'returnUrl': returnUrl,
+        if (cancelUrl != null && cancelUrl.isNotEmpty) 'cancelUrl': cancelUrl,
+      },
+    );
+  }
+
+  /// Ouvre le portail client Stripe pour gérer/résilier un abonnement (POST /api/v1/subscriptions/stripe/portal)
+  Future<Response> createStripePortalSession({
+    required String userId,
+    String? returnUrl,
+  }) async {
+    return _dio.post(
+      '/api/v1/subscriptions/stripe/portal',
+      data: {
+        'userId': userId.trim(),
+        if (returnUrl != null && returnUrl.isNotEmpty) 'returnUrl': returnUrl,
+      },
+    );
+  }
 }

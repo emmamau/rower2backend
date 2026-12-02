@@ -10,6 +10,7 @@ import '../../race/widgets/regatta_settings_sheet.dart';
 import 'duel_availability_screen.dart';
 import 'leaderboard_screen.dart';
 import 'statistics_screen.dart';
+import 'subscription_screen.dart';
 
 class AccountScreen extends ConsumerStatefulWidget {
   const AccountScreen({super.key});
@@ -93,6 +94,18 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             const SizedBox(height: 20),
 
             _sectionLabel(isFr ? 'CONFIGURATION' : 'CONFIGURATION'),
+            const SizedBox(height: 10),
+
+            _AccountMenuTile(
+              icon: Icons.workspace_premium,
+              accentColor: Colors.amberAccent,
+              title: isFr ? 'Mon abonnement' : 'My subscription',
+              subtitle: _subscriptionTierLabel(user, isFr),
+              subtitleColor: user.isSubscriber ? Colors.greenAccent : Colors.white60,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
+              ),
+            ),
             const SizedBox(height: 10),
 
             _AccountMenuTile(
@@ -194,6 +207,17 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         ),
       ),
     );
+  }
+
+  String _subscriptionTierLabel(UserProfile user, bool isFr) {
+    final tier = user.subscriptionTier.toLowerCase().trim();
+    if (tier == 'club_elite' || tier == 'premium' || tier == 'pro' || tier == 'elite_pro') {
+      return isFr ? 'Club / Élite (8,99 €/m)' : 'Club / Elite (€8.99/mo)';
+    }
+    if (tier == 'competitor' || tier == 'intermediate' || tier == 'standard' || tier == 'club') {
+      return isFr ? 'Compétiteur (5,99 €/m)' : 'Competitor (€5.99/mo)';
+    }
+    return isFr ? 'Découverte (Gratuit)' : 'Discovery (Free)';
   }
 
   Widget _sectionLabel(String text) {
