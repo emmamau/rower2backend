@@ -397,7 +397,7 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
                       ),
                       DropdownButton<String>(
                         value: _prefs.timezone,
-                        dropdownColor: AppColors.card,
+                        dropdownColor: AppColors.surface,
                         style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w700),
                         underline: const SizedBox.shrink(),
                         items: tzOptions
@@ -448,7 +448,7 @@ class _CardSection extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.white10),
       ),

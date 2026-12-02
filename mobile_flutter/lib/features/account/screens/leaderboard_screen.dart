@@ -222,7 +222,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
                     fontWeight: FontWeight.w700,
                   ),
                   selectedColor: AppColors.cyan,
-                  backgroundColor: AppColors.card,
+                  backgroundColor: AppColors.surface,
                   onSelected: (_) {
                     setState(() => _selectedLeague = l.$1);
                     _fetchAll();
@@ -242,7 +242,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
                     fontWeight: FontWeight.w700,
                   ),
                   selectedColor: Colors.amberAccent,
-                  backgroundColor: AppColors.card,
+                  backgroundColor: AppColors.surface,
                   onSelected: (_) {
                     setState(() => _selectedGender = g.$1);
                     _fetchAll();
@@ -367,7 +367,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: isMe ? AppColors.cyan.withOpacity(0.10) : AppColors.card,
+              color: isMe ? AppColors.cyan.withOpacity(0.10) : AppColors.surface,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: isMe ? AppColors.cyan : Colors.white10,
