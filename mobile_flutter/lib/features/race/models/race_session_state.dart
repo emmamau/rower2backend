@@ -1,6 +1,13 @@
 import 'live_racer_metric.dart';
 import '../../ble/models/rowing_metrics.dart';
 
+enum OfflineSessionStatus {
+  ready,
+  countdown,
+  running,
+  paused,
+}
+
 enum RacePhase {
   idle,
   lobbyWaiting,
@@ -51,6 +58,9 @@ class RaceSessionState {
   final bool isRaceStoppedByOrganizer;
   final List<Map<String, dynamic>> finalLeaderboard;
   final int overtakeThresholdM;
+  final OfflineSessionStatus offlineStatus;
+  final int offlineCountdown;
+  final DateTime? offlineStartedAt;
 
   const RaceSessionState({
     this.phase = RacePhase.idle,
@@ -86,6 +96,9 @@ class RaceSessionState {
     this.isRaceStoppedByOrganizer = false,
     this.finalLeaderboard = const [],
     this.overtakeThresholdM = 5,
+    this.offlineStatus = OfflineSessionStatus.ready,
+    this.offlineCountdown = 3,
+    this.offlineStartedAt,
   });
 
   // Getters de compatibilité
@@ -143,6 +156,9 @@ class RaceSessionState {
     bool? isRaceStoppedByOrganizer,
     List<Map<String, dynamic>>? finalLeaderboard,
     int? overtakeThresholdM,
+    OfflineSessionStatus? offlineStatus,
+    int? offlineCountdown,
+    DateTime? offlineStartedAt,
   }) {
     return RaceSessionState(
       phase: phase ?? this.phase,
@@ -178,6 +194,9 @@ class RaceSessionState {
       isRaceStoppedByOrganizer: isRaceStoppedByOrganizer ?? this.isRaceStoppedByOrganizer,
       finalLeaderboard: finalLeaderboard ?? this.finalLeaderboard,
       overtakeThresholdM: overtakeThresholdM ?? this.overtakeThresholdM,
+      offlineStatus: offlineStatus ?? this.offlineStatus,
+      offlineCountdown: offlineCountdown ?? this.offlineCountdown,
+      offlineStartedAt: offlineStartedAt ?? this.offlineStartedAt,
     );
   }
 }

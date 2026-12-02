@@ -14,6 +14,8 @@ import '../../ble/services/ble_ftms_service.dart';
 import '../../ble/widgets/ble_scanner_sheet.dart';
 import '../../race/controllers/race_controller.dart';
 import '../../race/screens/race_screen.dart';
+import '../../race/services/offline_history_service.dart';
+import '../../race/widgets/offline_history_sheet.dart';
 
 /// Écran d'accueil mobile épuré offrant 3 accès directs et l'état en direct du rameur BLE.
 class HomeScreen extends ConsumerStatefulWidget {
@@ -303,6 +305,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 icon: Icons.speed,
                 accentColor: Colors.amberAccent,
                 onTap: _joinOfflineCockpit,
+              ),
+              const SizedBox(height: 10),
+              // Accès rapide à l'historique des séances hors-ligne
+              Consumer(
+                builder: (ctx, ref, _) {
+                  final count = ref.watch(offlineHistoryProvider).length;
+                  return OutlinedButton.icon(
+                    onPressed: () => showOfflineHistorySheet(context),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.amberAccent,
+                      side: BorderSide(color: Colors.amberAccent.withOpacity(0.4)),
+                      backgroundColor: const Color(0xFF141A28),
+                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.history, size: 18),
+                    label: Text(
+                      currentLang == 'fr'
+                          ? 'HISTORIQUE HORS-LIGNE ($count)'
+                          : 'OFFLINE HISTORY ($count)',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 24),
 

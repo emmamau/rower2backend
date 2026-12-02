@@ -18,6 +18,8 @@ class RowingMetrics {
   final int calories;
   final int heartRate;
   final bool isMoving;
+  final double instantForce; // Force instantanée (N / unités SmartRow)
+  final double strokeWork; // Travail du coup de rame (Joules)
 
   const RowingMetrics({
     this.instantPower = 0,
@@ -32,6 +34,8 @@ class RowingMetrics {
     this.calories = 0,
     this.heartRate = 0,
     this.isMoving = false,
+    this.instantForce = 0.0,
+    this.strokeWork = 0.0,
   });
 
   // Getters de commodité & compatibilité
@@ -79,6 +83,8 @@ class RowingMetrics {
     int? calories,
     int? heartRate,
     bool? isMoving,
+    double? instantForce,
+    double? strokeWork,
   }) {
     return RowingMetrics(
       instantPower: instantPower ?? this.instantPower,
@@ -93,6 +99,8 @@ class RowingMetrics {
       calories: calories ?? this.calories,
       heartRate: heartRate ?? this.heartRate,
       isMoving: isMoving ?? this.isMoving,
+      instantForce: instantForce ?? this.instantForce,
+      strokeWork: strokeWork ?? this.strokeWork,
     );
   }
 }

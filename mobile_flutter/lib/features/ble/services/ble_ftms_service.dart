@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../models/rowing_metrics.dart';
 import 'ble_ftms_decoder.dart';
+import 'rowing_metrics_stabilizer.dart';
 
 export 'ble_ftms_decoder.dart';
 
@@ -41,6 +42,7 @@ String _hex(List<int> v) => v.map((b) => (b & 0xFF).toRadixString(16).padLeft(2,
 class BleFtmsService {
   final SecureStorageService _storage;
   final BleFtmsDecoder _decoder = BleFtmsDecoder();
+  final RowingMetricsStabilizer _stabilizer = RowingMetricsStabilizer();
 
   // UUIDs Bluetooth SIG FTMS standard (0x1826, 0x2AD1, 0x2AD9) - inclut le broadcast EXR de SmartRow
   static final Guid ftmsServiceUuid = Guid('00001826-0000-1000-8000-00805f9b34fb');
@@ -604,7 +606,8 @@ class BleFtmsService {
     _hasReceivedAnyPacket = true;
     _secondsWithoutData = 0;
     _bleLog('FTMS rx: ${_hex(value)}');
-    _currentMetrics = _decoder.decode(value, _currentMetrics);
+    final decoded = _decoder.decode(value, _currentMetrics);
+    _currentMetrics = _stabilizer.stabilize(decoded);
     _metricsController.add(_currentMetrics);
   }
 
@@ -700,8 +703,9 @@ class BleFtmsService {
       }
     }
 
-    // 5. Décodage temps réel de la télémétrie SmartRow
-    _currentMetrics = _decoder.decodeSmartRowBytes(value, _currentMetrics);
+    // 5. Décodage temps réel de la télémétrie SmartRow + stabilisation anti-scintillement
+    final decoded = _decoder.decodeSmartRowBytes(value, _currentMetrics);
+    _currentMetrics = _stabilizer.stabilize(decoded);
     _metricsController.add(_currentMetrics);
   }
 
@@ -733,18 +737,12 @@ class BleFtmsService {
       }
 
       // Remise à zéro des métriques instantanées après 4s de silence radio (arrêt du rameur)
-      if (_secondsWithoutData >= 4 &&
-          (_currentMetrics.instantPower > 0 ||
-              _currentMetrics.strokeRate > 0.0 ||
-              _currentMetrics.instantPace > 0 ||
-              _currentMetrics.isMoving)) {
-        _currentMetrics = _currentMetrics.copyWith(
-          instantPower: 0,
-          instantPace: 0,
-          strokeRate: 0.0,
-          isMoving: false,
-        );
-        _metricsController.add(_currentMetrics);
+      if (_secondsWithoutData >= 4) {
+        final resetMetrics = _stabilizer.checkIdleTimeout(_currentMetrics);
+        if (resetMetrics != null) {
+          _currentMetrics = resetMetrics;
+          _metricsController.add(_currentMetrics);
+        }
       }
 
       // Gestion du handshake V3 et du keep-alive '$' sur la poulie SmartRow directe
@@ -832,6 +830,7 @@ class BleFtmsService {
   /// Réinitialise la tare matérielle à zéro (au départ de course T=0 ou après alerte faux départ)
   void reTareToZero() {
     _decoder.reTareToZero();
+    _stabilizer.reset();
     final alreadyZero = _currentMetrics.totalDistance == 0 &&
         _currentMetrics.strokeCount == 0 &&
         _currentMetrics.elapsedTime == 0;

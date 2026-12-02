@@ -8,6 +8,7 @@ import '../../auth/controllers/auth_controller.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
 import '../models/live_racer_metric.dart';
+import '../models/offline_activity.dart';
 import '../models/race_session_state.dart';
 
 enum RaceEntryMode {
@@ -57,6 +58,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
   int _lastSentStrokeCount = -1;
   bool _isSendingBoost = false;
   int _sessionChronometerSec = 0;
+  int _offlinePausedDistanceOffset = 0;
+  int _offlinePausedStrokesOffset = 0;
 
   RaceController(
     this._apiClient,
@@ -356,10 +359,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _hydrateRacersFromLeaderboard(raceId);
   }
 
-  /// Démarre une session d'entraînement hors-ligne 100% locale
+  /// Initialise une session d'entraînement hors-ligne 100% locale en attente du bouton Start
   void startSoloSession({int targetDistance = 0}) {
     _bleService.reTareToZero();
     _sessionChronometerSec = 0;
+    _offlinePausedDistanceOffset = 0;
+    _offlinePausedStrokesOffset = 0;
     _lastSentDistance = -1;
     _lastSentStrokeCount = -1;
     state = state.copyWith(
@@ -377,17 +382,91 @@ class RaceController extends StateNotifier<RaceSessionState> {
       isAbandoned: false,
       myRank: 1,
       totalRacers: 1,
-      myMetrics: _bleService.currentMetrics,
+      offlineStatus: OfflineSessionStatus.ready,
+      offlineCountdown: 3,
+      offlineStartedAt: null,
+      myMetrics: const RowingMetrics(),
     );
   }
 
-  /// Remet à zéro les compteurs locaux en mode hors-ligne
+  /// Lance le compte à rebours 3 -> 2 -> 1 avant de démarrer l'activité hors-ligne
+  void startOfflineCountdown() {
+    if (state.phase != RacePhase.solo) return;
+    _bleService.reTareToZero();
+    _sessionChronometerSec = 0;
+    _offlinePausedDistanceOffset = 0;
+    _offlinePausedStrokesOffset = 0;
+    HapticFeedback.mediumImpact();
+    state = state.copyWith(
+      offlineStatus: OfflineSessionStatus.countdown,
+      offlineCountdown: 3,
+      localElapsedSeconds: 0,
+      myMetrics: const RowingMetrics(),
+    );
+  }
+
+  /// Met en pause la séance hors-ligne en figeant chrono, distance et coups
+  void pauseOfflineSession() {
+    if (state.phase != RacePhase.solo ||
+        state.offlineStatus != OfflineSessionStatus.running) {
+      return;
+    }
+    _offlinePausedDistanceOffset = state.myMetrics.totalDistance;
+    _offlinePausedStrokesOffset = state.myMetrics.strokeCount;
+    HapticFeedback.lightImpact();
+    state = state.copyWith(
+      offlineStatus: OfflineSessionStatus.paused,
+      myMetrics: state.myMetrics.copyWith(
+        instantPower: 0,
+        instantPace: 0,
+        strokeRate: 0.0,
+        instantForce: 0.0,
+        isMoving: false,
+      ),
+    );
+  }
+
+  /// Reprend la séance hors-ligne après une pause
+  void resumeOfflineSession() {
+    if (state.phase != RacePhase.solo ||
+        state.offlineStatus != OfflineSessionStatus.paused) {
+      return;
+    }
+    _bleService.reTareToZero();
+    HapticFeedback.mediumImpact();
+    state = state.copyWith(
+      offlineStatus: OfflineSessionStatus.running,
+    );
+  }
+
+  /// Remet à zéro les compteurs locaux en mode hors-ligne et revient à l'écran Start
   void resetOfflineSession() {
     _bleService.reTareToZero();
     _sessionChronometerSec = 0;
+    _offlinePausedDistanceOffset = 0;
+    _offlinePausedStrokesOffset = 0;
     state = state.copyWith(
       localElapsedSeconds: 0,
-      myMetrics: _bleService.currentMetrics,
+      offlineStatus: OfflineSessionStatus.ready,
+      offlineCountdown: 3,
+      offlineStartedAt: null,
+      myMetrics: const RowingMetrics(),
+    );
+  }
+
+  /// Construit l'entrée d'historique si la séance hors-ligne a une durée ou distance > 0
+  OfflineActivity? buildCurrentOfflineActivity() {
+    if (state.phase != RacePhase.solo) return null;
+    final dur = _sessionChronometerSec;
+    final dist = state.myMetrics.totalDistance;
+    if (dur <= 0 && dist <= 0) return null;
+    return OfflineActivity(
+      id: 'off_${DateTime.now().millisecondsSinceEpoch}',
+      startedAt: state.offlineStartedAt ?? DateTime.now(),
+      durationSeconds: dur,
+      distanceMeters: dist,
+      avgPowerWatts: state.myMetrics.avgPower,
+      strokeCount: state.myMetrics.strokeCount,
     );
   }
 
@@ -421,6 +500,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   void reset() {
     _sessionChronometerSec = 0;
+    _offlinePausedDistanceOffset = 0;
+    _offlinePausedStrokesOffset = 0;
     _lastSentDistance = -1;
     _lastSentStrokeCount = -1;
     state = RaceSessionState(myMetrics: _bleService.currentMetrics);
@@ -428,6 +509,25 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   void _onBleMetricsReceived(RowingMetrics metrics) {
     if (!mounted) return;
+    if (state.phase == RacePhase.solo) {
+      if (state.offlineStatus == OfflineSessionStatus.ready ||
+          state.offlineStatus == OfflineSessionStatus.countdown) {
+        if (metrics.totalDistance > 0 || metrics.strokeCount > 0) {
+          _bleService.reTareToZero();
+        }
+        return;
+      }
+      if (state.offlineStatus == OfflineSessionStatus.paused) {
+        return;
+      }
+      final adjusted = metrics.copyWith(
+        totalDistance: _offlinePausedDistanceOffset + metrics.totalDistance,
+        strokeCount: _offlinePausedStrokesOffset + metrics.strokeCount,
+      );
+      state = state.copyWith(myMetrics: adjusted);
+      return;
+    }
+
     state = state.copyWith(myMetrics: metrics);
     if (state.isSpectatorOnly) return;
     final isRowingAwake = metrics.instantPower > 0 || metrics.strokeRate > 0.0 || metrics.isMoving;
@@ -554,7 +654,31 @@ class RaceController extends StateNotifier<RaceSessionState> {
           }
         }
       }
-    } else if (state.phase == RacePhase.racing || state.phase == RacePhase.solo) {
+    } else if (state.phase == RacePhase.solo) {
+      if (state.offlineStatus == OfflineSessionStatus.countdown) {
+        final nextCd = state.offlineCountdown - 1;
+        if (nextCd <= 0) {
+          _bleService.reTareToZero();
+          _sessionChronometerSec = 0;
+          _offlinePausedDistanceOffset = 0;
+          _offlinePausedStrokesOffset = 0;
+          HapticFeedback.vibrate();
+          state = state.copyWith(
+            offlineStatus: OfflineSessionStatus.running,
+            offlineCountdown: 0,
+            offlineStartedAt: DateTime.now(),
+            localElapsedSeconds: 0,
+            myMetrics: const RowingMetrics(),
+          );
+        } else {
+          HapticFeedback.selectionClick();
+          state = state.copyWith(offlineCountdown: nextCd);
+        }
+      } else if (state.offlineStatus == OfflineSessionStatus.running) {
+        _sessionChronometerSec++;
+        state = state.copyWith(localElapsedSeconds: _sessionChronometerSec);
+      }
+    } else if (state.phase == RacePhase.racing) {
       _sessionChronometerSec++;
       final nextRemaining = state.gameRemainingSeconds > 0
           ? state.gameRemainingSeconds - 1

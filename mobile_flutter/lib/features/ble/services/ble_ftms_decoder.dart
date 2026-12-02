@@ -329,6 +329,17 @@ class BleFtmsDecoder {
         distanceProgressed ||
         strokesProgressed;
 
+    double resolvedForce = current.instantForce;
+    double resolvedWork = current.strokeWork;
+    if (isExplicitStopFrame || (hasPacketWatts && packetWatts <= 0 && packetSpm <= 0.0)) {
+      resolvedForce = 0.0;
+    } else if (packetWatts > 0) {
+      resolvedForce = (packetWatts * 2.4).clamp(0.0, 1200.0);
+    }
+    if (resolvedWatts > 0 && resolvedSpm > 0.0) {
+      resolvedWork = (resolvedWatts * 60.0) / resolvedSpm;
+    }
+
     return RowingMetrics(
       instantPower: resolvedWatts,
       avgPower: avgW,
@@ -342,6 +353,8 @@ class BleFtmsDecoder {
       calories: calories,
       heartRate: heartRate,
       isMoving: isMoving,
+      instantForce: resolvedForce,
+      strokeWork: resolvedWork,
     );
   }
 
@@ -537,6 +550,8 @@ class BleFtmsDecoder {
     double avgStrokeRate = current.avgStrokeRate;
     int calories = current.calories;
     bool isMoving = current.isMoving;
+    double instantForce = current.instantForce;
+    double strokeWork = current.strokeWork;
 
     // 1. Extraction de la distance en mètres (caractères [1..6) sur toutes les trames a..f, x..z)
     if (msgType == 'a' ||
@@ -586,6 +601,7 @@ class BleFtmsDecoder {
       _lastSmartRowWork = parsedWork;
       _lastSmartRowHandleCm = parsedHandleCm;
       if (parsedWork > 0.0) {
+        strokeWork = parsedWork;
         isMoving = true;
       }
       if (!_hasNativeSmartRowWatts) {
@@ -731,9 +747,13 @@ class BleFtmsDecoder {
         instantPower = 0;
         instantPace = 0;
         strokeRate = 0.0;
+        instantForce = 0.0;
         isMoving = false;
-      } else if (fVal > 15) {
-        isMoving = true;
+      } else {
+        instantForce = fVal.toDouble();
+        if (fVal > 15) {
+          isMoving = true;
+        }
       }
     }
 
@@ -750,6 +770,8 @@ class BleFtmsDecoder {
       calories: calories,
       heartRate: current.heartRate,
       isMoving: isMoving,
+      instantForce: instantForce,
+      strokeWork: strokeWork,
     );
   }
 

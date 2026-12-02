@@ -14,8 +14,10 @@ import '../controllers/race_controller.dart';
 import '../models/live_racer_metric.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
+import '../services/offline_history_service.dart';
 import '../widgets/false_start_overlay.dart';
 import '../widgets/fullscreen_cockpit.dart';
+import '../widgets/offline_history_sheet.dart';
 import '../widgets/podium_finish_modal.dart';
 import '../widgets/regatta_floating_leaderboard.dart';
 import '../widgets/regatta_settings_sheet.dart';
@@ -278,9 +280,14 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     if (_isOffline) {
       return PopScope(
         canPop: true,
-        onPopInvokedWithResult: (didPop, _) {
+        onPopInvokedWithResult: (didPop, _) async {
           if (didPop) {
-            ref.read(raceControllerProvider.notifier).reset();
+            final notifier = ref.read(raceControllerProvider.notifier);
+            final activity = notifier.buildCurrentOfflineActivity();
+            if (activity != null) {
+              await ref.read(offlineHistoryProvider.notifier).addActivity(activity);
+            }
+            notifier.reset();
           }
         },
         child: Scaffold(
@@ -289,12 +296,31 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             metrics: sessionState.myMetrics,
             raceState: sessionState,
             onToggleRegatta: () {},
+            onStartOffline: () {
+              ref.read(raceControllerProvider.notifier).startOfflineCountdown();
+            },
+            onPauseOffline: () {
+              ref.read(raceControllerProvider.notifier).pauseOfflineSession();
+            },
+            onResumeOffline: () {
+              ref.read(raceControllerProvider.notifier).resumeOfflineSession();
+            },
             onResetOffline: () {
               ref.read(raceControllerProvider.notifier).resetOfflineSession();
             },
-            onStopOffline: () {
-              ref.read(raceControllerProvider.notifier).reset();
-              Navigator.of(context).pop();
+            onOpenHistory: () {
+              showOfflineHistorySheet(context);
+            },
+            onStopOffline: () async {
+              final notifier = ref.read(raceControllerProvider.notifier);
+              final activity = notifier.buildCurrentOfflineActivity();
+              if (activity != null) {
+                await ref.read(offlineHistoryProvider.notifier).addActivity(activity);
+              }
+              notifier.reset();
+              if (context.mounted) {
+                Navigator.of(context).pop();
+              }
             },
           ),
         ),
