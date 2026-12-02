@@ -4904,6 +4904,15 @@ select:autofill:focus {
   line-height: 1.45;
   max-width: 650px;
 }
+.garmin-app-install-link {
+  color: #00f0ff;
+  text-decoration: underline;
+  font-weight: 600;
+  margin-left: 0.25rem;
+}
+.garmin-app-install-link:hover {
+  color: #7dd3fc;
+}
 .cyber-actions-cluster {
   display: flex;
   align-items: center;

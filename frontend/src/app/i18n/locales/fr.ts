@@ -1434,6 +1434,8 @@ export const fr: Record<string, string> = {
   'HOME_GARMIN_PAIR_ARIA': 'Appairage Montre Garmin Connect IQ',
   'HOME_GARMIN_PAIR_TITLE': 'Liaison Montre Garmin (Connect IQ)',
   'HOME_GARMIN_PAIR_DESC': 'Générez un code PIN temporaire ci-dessous et saisissez-le sur votre montre Garmin pour transmettre vos métriques en direct.',
+  'GARMIN_APP_URL': 'https://apps.garmin.com/fr-FR/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734',
+  'GARMIN_APP_INSTALL_LINK_TEXT': 'Installer l\'application Rower Race sur votre montre Garmin (Connect IQ)',
   'HOME_REGEN_PIN_BTN': 'Regénérer un code PIN',
   'HOME_PIN_STEP_BEFORE': 'Sur votre montre Garmin, sélectionnez',
   'HOME_PIN_STEP_STRONG': '« Entrer un code »',

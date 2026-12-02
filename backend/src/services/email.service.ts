@@ -105,6 +105,96 @@ export function escapeHtml(str: string): string {
     .replace(/'/g, "&#39;");
 }
 
+const GARMIN_APP_ID = "1a93aebb-cb01-4d7c-8f10-9c3ccead7734";
+
+export function getGarminAppUrl(isFr: boolean): string {
+  return `https://apps.garmin.com/${isFr ? "fr-FR" : "en-US"}/apps/${GARMIN_APP_ID}`;
+}
+
+/**
+ * Génère le bloc HTML et texte expliquant comment installer l'application Rower Race
+ * sur la montre Garmin et rejoindre une course avec le code PIN.
+ */
+export function buildGarminWatchGuideBlock(isFr: boolean, roomPin?: string): { html: string; text: string } {
+  const appUrl = getGarminAppUrl(isFr);
+  const trimmedPin = (roomPin || "").trim();
+  const safePin = trimmedPin ? escapeHtml(trimmedPin) : "";
+
+  if (isFr) {
+    const pinInstructionHtml = safePin
+      ? `et saisissez le code PIN : <span style="background-color: #131c31; border: 1px solid #ffe600; color: #ffe600; font-family: monospace; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 15px; letter-spacing: 1px;">${safePin}</span>.`
+      : `et saisissez le <strong>code PIN</strong> du salon affiché sur la plateforme.`;
+    const pinInstructionText = trimmedPin
+      ? `et saisissez le code PIN : ${trimmedPin}`
+      : `et saisissez le code PIN du salon affiché sur la plateforme`;
+
+    const html = `
+        <!-- GUIDE ET INSTRUCTIONS APPAIRAGE MONTRE GARMIN (CONNECT IQ STORE) -->
+        <div style="background-color: #0b1528; border: 1px solid rgba(0, 240, 255, 0.35); border-radius: 8px; padding: 18px; margin: 24px 0;">
+          <div style="display: flex; align-items: center; margin-bottom: 12px;">
+            <span style="font-size: 20px; margin-right: 8px;">⌚</span>
+            <span style="font-size: 14px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: #00f0ff;">
+              Comment participer avec votre montre Garmin ?
+            </span>
+          </div>
+          <ol style="margin: 0; padding-left: 20px; color: #cbd5e1; font-size: 14px; line-height: 1.6;">
+            <li style="margin-bottom: 10px;">
+              <strong>Installez l'application Rower Race</strong> : Téléchargez et installez l'application <strong>« Rower Race »</strong> sur votre montre connectée Garmin depuis Garmin Connect IQ : <a href="${appUrl}" style="color: #00f0ff; text-decoration: underline;">${appUrl}</a>.
+            </li>
+            <li style="margin-bottom: 10px;">
+              <strong>Ouvrez l'application</strong> sur votre montre Garmin à proximité de votre rameur (Concept2 PM5, WaterRower, SmartRow ou ergomètre FTMS).
+            </li>
+            <li style="margin-bottom: 10px;">
+              <strong>Rejoignez la course avec le code PIN</strong> : Dans le menu principal de la montre, sélectionnez <strong>« Rejoindre un salon »</strong> (ou « Code Salon ») ${pinInstructionHtml}
+            </li>
+            <li style="margin-bottom: 4px;">
+              <strong>Prenez le départ !</strong> Vos capteurs (cadence, puissance en Watts, allure au 500m et fréquence cardiaque) se synchronisent automatiquement en direct sur le plan d'eau virtuel.
+            </li>
+          </ol>
+        </div>`;
+
+    const text = `COMMENT PARTICIPER AVEC VOTRE MONTRE GARMIN :\n1. Installez l'application 'Rower Race' sur votre montre Garmin : ${appUrl}\n2. Ouvrez l'application sur votre montre Garmin à proximité de votre rameur (Concept2 PM5, WaterRower, SmartRow ou ergomètre FTMS).\n3. Dans le menu principal de la montre, sélectionnez 'Rejoindre un salon' (ou 'Code Salon') ${pinInstructionText}.\n4. Vos métriques (Watts, cadence, allure /500m, FC) seront transmises en direct.`;
+
+    return { html, text };
+  }
+
+  const pinInstructionHtml = safePin
+    ? `and enter your watch PIN code: <span style="background-color: #131c31; border: 1px solid #ffe600; color: #ffe600; font-family: monospace; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 15px; letter-spacing: 1px;">${safePin}</span>.`
+    : `and enter the room <strong>PIN code</strong> shown on the platform.`;
+  const pinInstructionText = trimmedPin
+    ? `and enter your watch PIN code: ${trimmedPin}`
+    : `and enter the room PIN code shown on the platform`;
+
+  const html = `
+        <!-- HOW TO JOIN WITH GARMIN WATCH (CONNECT IQ STORE INSTRUCTIONS) -->
+        <div style="background-color: #0b1528; border: 1px solid rgba(0, 240, 255, 0.35); border-radius: 8px; padding: 18px; margin: 24px 0;">
+          <div style="display: flex; align-items: center; margin-bottom: 12px;">
+            <span style="font-size: 20px; margin-right: 8px;">⌚</span>
+            <span style="font-size: 14px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: #00f0ff;">
+              How to join with your Garmin watch?
+            </span>
+          </div>
+          <ol style="margin: 0; padding-left: 20px; color: #cbd5e1; font-size: 14px; line-height: 1.6;">
+            <li style="margin-bottom: 10px;">
+              <strong>Install the Rower Race app</strong>: Download and install <strong>"Rower Race"</strong> on your Garmin watch from Garmin Connect IQ: <a href="${appUrl}" style="color: #00f0ff; text-decoration: underline;">${appUrl}</a>.
+            </li>
+            <li style="margin-bottom: 10px;">
+              <strong>Open the app</strong> on your Garmin watch near your rowing machine (Concept2 PM5, WaterRower, SmartRow, or FTMS ergometer).
+            </li>
+            <li style="margin-bottom: 10px;">
+              <strong>Join the race with the PIN code</strong>: In the watch menu, select <strong>"Join Room"</strong> (or "Room Code") ${pinInstructionHtml}
+            </li>
+            <li style="margin-bottom: 4px;">
+              <strong>Ready to row!</strong> Your sensors (stroke rate, power in Watts, 500m split pace, and heart rate) will broadcast in real-time to the live regatta track.
+            </li>
+          </ol>
+        </div>`;
+
+  const text = `HOW TO JOIN WITH YOUR GARMIN WATCH:\n1. Install the 'Rower Race' app on your Garmin watch: ${appUrl}\n2. Open the app on your Garmin watch near your rowing machine (Concept2 PM5, WaterRower, SmartRow, or FTMS ergometer).\n3. In the watch menu, select 'Join Room' (or 'Room Code') ${pinInstructionText}.\n4. Your metrics (Watts, stroke rate, 500m pace, HR) will stream live to the race.`;
+
+  return { html, text };
+}
+
 /**
  * Générateur de gabarit HTML responsive aux couleurs Cyber / Sport de Rower Race.
  */
@@ -664,29 +754,7 @@ export class EmailService {
 
         ${scheduleSectionHtml}
 
-        <!-- GUIDE ET INSTRUCTIONS APPAIRAGE MONTRE GARMIN (CONNECT IQ STORE) -->
-        <div style="background-color: #0b1528; border: 1px solid rgba(0, 240, 255, 0.35); border-radius: 8px; padding: 18px; margin: 24px 0;">
-          <div style="display: flex; align-items: center; margin-bottom: 12px;">
-            <span style="font-size: 20px; margin-right: 8px;">⌚</span>
-            <span style="font-size: 14px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: #00f0ff;">
-              Comment participer avec votre montre Garmin ?
-            </span>
-          </div>
-          <ol style="margin: 0; padding-left: 20px; color: #cbd5e1; font-size: 14px; line-height: 1.6;">
-            <li style="margin-bottom: 10px;">
-              <strong>Installez l'application Rower Race</strong> : Depuis l'application Garmin (application Garmin Connect IQ) ou depuis le web sur <a href="https://apps.garmin.com" style="color: #00f0ff; text-decoration: underline;">apps.garmin.com</a>, recherchez et installez l'application <strong>« Rower Race »</strong> sur votre montre connectée Garmin.
-            </li>
-            <li style="margin-bottom: 10px;">
-              <strong>Ouvrez l'application</strong> sur votre montre Garmin à proximité de votre rameur (Concept2 PM5, WaterRower, SmartRow ou ergomètre FTMS).
-            </li>
-            <li style="margin-bottom: 10px;">
-              <strong>Rejoignez la course</strong> : Dans le menu principal de la montre, sélectionnez <strong>« Rejoindre un salon »</strong> (ou « Code Salon ») et saisissez le code montre : <span style="background-color: #131c31; border: 1px solid #ffe600; color: #ffe600; font-family: monospace; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 15px; letter-spacing: 1px;">${params.roomPin}</span>.
-            </li>
-            <li style="margin-bottom: 4px;">
-              <strong>Prenez le départ !</strong> Vos capteurs (cadence, puissance en Watts, allure au 500m et fréquence cardiaque) se synchronisent automatiquement en direct sur le plan d'eau virtuel.
-            </li>
-          </ol>
-        </div>
+        ${buildGarminWatchGuideBlock(true, params.roomPin).html}
 
         <!-- OPTION NAVIGATION WEB & SMARTPHONE -->
         <div style="background-color: rgba(255, 255, 255, 0.03); border-left: 3px solid #00f0ff; padding: 12px 16px; margin: 18px 0; border-radius: 4px; font-size: 13px; color: #cbd5e1; line-height: 1.5;">
@@ -694,7 +762,7 @@ export class EmailService {
         </div>
       `;
 
-      text = `Bonjour,\n\n${orgName} vous invite à une course connectée Rower Race !\n\nCourse : ${params.roomTitle}\nDistance : ${params.targetDistance}m\n${scheduleSectionText}\nLien direct vers le salon : ${canonicalJoinUrl}\nCode Salon Web : ${params.roomCode}\nCode Montre Garmin : ${params.roomPin}\n\nCOMMENT PARTICIPER AVEC VOTRE MONTRE GARMIN :\n1. Installez l'application 'Rower Race' depuis l'application Garmin (Garmin Connect IQ ou apps.garmin.com).\n2. Ouvrez l'application sur votre montre Garmin à proximité de votre rameur (Concept2 PM5, WaterRower, SmartRow ou ergomètre FTMS).\n3. Dans le menu, sélectionnez 'Rejoindre un salon' et saisissez le code montre : ${params.roomPin}\n4. Vos métriques (Watts, cadence, allure /500m, FC) seront transmises en direct.\n\nSportivement,\nL'équipe Rower Race`;
+      text = `Bonjour,\n\n${orgName} vous invite à une course connectée Rower Race !\n\nCourse : ${params.roomTitle}\nDistance : ${params.targetDistance}m\n${scheduleSectionText}\nLien direct vers le salon : ${canonicalJoinUrl}\nCode Salon Web : ${params.roomCode}\nCode Montre Garmin : ${params.roomPin}\n\n${buildGarminWatchGuideBlock(true, params.roomPin).text}\n\nSportivement,\nL'équipe Rower Race`;
     } else {
       // VERSION ANGLAISE (PAR DÉFAUT SI NON FRANCOPHONE)
       const modeBadge = params.isDuel ? "⚔️ 1 vs 1 Duel" : "🚣 Multiplayer Regatta";
@@ -758,29 +826,7 @@ export class EmailService {
 
         ${scheduleSectionHtml}
 
-        <!-- HOW TO JOIN WITH GARMIN WATCH (CONNECT IQ STORE INSTRUCTIONS) -->
-        <div style="background-color: #0b1528; border: 1px solid rgba(0, 240, 255, 0.35); border-radius: 8px; padding: 18px; margin: 24px 0;">
-          <div style="display: flex; align-items: center; margin-bottom: 12px;">
-            <span style="font-size: 20px; margin-right: 8px;">⌚</span>
-            <span style="font-size: 14px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: #00f0ff;">
-              How to join with your Garmin watch?
-            </span>
-          </div>
-          <ol style="margin: 0; padding-left: 20px; color: #cbd5e1; font-size: 14px; line-height: 1.6;">
-            <li style="margin-bottom: 10px;">
-              <strong>Install the Rower Race app</strong>: From the Garmin app (Garmin Connect IQ app) or via the web at <a href="https://apps.garmin.com" style="color: #00f0ff; text-decoration: underline;">apps.garmin.com</a>, search for and install <strong>"Rower Race"</strong> on your Garmin watch.
-            </li>
-            <li style="margin-bottom: 10px;">
-              <strong>Open the app</strong> on your Garmin watch near your rowing machine (Concept2 PM5, WaterRower, SmartRow, or FTMS ergometer).
-            </li>
-            <li style="margin-bottom: 10px;">
-              <strong>Join the room</strong>: In the watch menu, select <strong>"Join Room"</strong> (or "Room Code") and enter your watch code: <span style="background-color: #131c31; border: 1px solid #ffe600; color: #ffe600; font-family: monospace; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 15px; letter-spacing: 1px;">${params.roomPin}</span>.
-            </li>
-            <li style="margin-bottom: 4px;">
-              <strong>Ready to row!</strong> Your sensors (stroke rate, power in Watts, 500m split pace, and heart rate) will broadcast in real-time to the live regatta track.
-            </li>
-          </ol>
-        </div>
+        ${buildGarminWatchGuideBlock(false, params.roomPin).html}
 
         <!-- SMARTPHONE & WEB BROWSER OPTION -->
         <div style="background-color: rgba(255, 255, 255, 0.03); border-left: 3px solid #00f0ff; padding: 12px 16px; margin: 18px 0; border-radius: 4px; font-size: 13px; color: #cbd5e1; line-height: 1.5;">
@@ -788,7 +834,7 @@ export class EmailService {
         </div>
       `;
 
-      text = `Hello,\n\n${orgName} invites you to a connected race on Rower Race!\n\nRace: ${params.roomTitle}\nDistance: ${params.targetDistance}m\n${scheduleSectionText}\nDirect room details link: ${canonicalJoinUrl}\nWeb Room Code: ${params.roomCode}\nGarmin Watch Code: ${params.roomPin}\n\nHOW TO JOIN WITH YOUR GARMIN WATCH:\n1. Install the 'Rower Race' app from the Garmin app (Garmin Connect IQ or apps.garmin.com).\n2. Open the app on your Garmin watch near your rowing machine (Concept2 PM5, WaterRower, SmartRow, or FTMS ergometer).\n3. In the menu, select 'Join Room' and enter your watch code: ${params.roomPin}\n4. Your metrics (Watts, stroke rate, 500m pace, HR) will stream live to the race.\n\nBest regards,\nThe Rower Race Team`;
+      text = `Hello,\n\n${orgName} invites you to a connected race on Rower Race!\n\nRace: ${params.roomTitle}\nDistance: ${params.targetDistance}m\n${scheduleSectionText}\nDirect room details link: ${canonicalJoinUrl}\nWeb Room Code: ${params.roomCode}\nGarmin Watch Code: ${params.roomPin}\n\n${buildGarminWatchGuideBlock(false, params.roomPin).text}\n\nBest regards,\nThe Rower Race Team`;
     }
 
     const html = renderCyberEmailHtml({
@@ -1229,6 +1275,7 @@ export class EmailService {
         <p style="margin-bottom: 12px; color: #94a3b8; font-size: 14px;">
           Rendez-vous directement sur le salon du duel ci-dessous pour accepter ou refuser le défi :
         </p>
+        ${buildGarminWatchGuideBlock(true, params.roomPin).html}
       `
       : `
         <div style="display: inline-block; background-color: rgba(255, 0, 85, 0.15); border: 1px solid #ff0055; color: #ff0055; font-size: 12px; font-weight: bold; text-transform: uppercase; padding: 4px 12px; border-radius: 20px; margin-bottom: 16px;">
@@ -1252,6 +1299,7 @@ export class EmailService {
         <p style="margin-bottom: 12px; color: #94a3b8; font-size: 14px;">
           Go directly to the duel room below to accept or decline the challenge:
         </p>
+        ${buildGarminWatchGuideBlock(false, params.roomPin).html}
       `;
 
     const html = renderCyberEmailHtml({
@@ -1263,9 +1311,10 @@ export class EmailService {
       lang: isFr ? "fr" : "en",
     });
 
+    const garminGuideText = buildGarminWatchGuideBlock(isFr, params.roomPin).text;
     const text = isFr
-      ? `Bonjour ${params.challengedName},\n\nVous avez été pris en duel 1v1 par ${params.challengerName} (@${params.challengerLogin}) sur Rower Race !\n\nCréneau proposé : ${slotFormatted}\nDistance : ${params.targetDistance} m\n${params.roomCode ? `Salon : ${params.roomCode}\n` : ""}\n⏱️ DÉLAI DE RÉPONSE : Vous avez 72 heures pour répondre (accepter ou refuser). Passé ce délai, le défi sera automatiquement expiré.\n\nAccédez au salon du duel pour accepter ou refuser :\n${targetUrl}`
-      : `Hello ${params.challengedName},\n\nYou have been challenged to a 1v1 duel by ${params.challengerName} (@${params.challengerLogin}) on Rower Race!\n\nProposed slot: ${slotFormatted}\nDistance: ${params.targetDistance} m\n${params.roomCode ? `Room: ${params.roomCode}\n` : ""}\n⏱️ RESPONSE DEADLINE: You have 72 hours to respond (accept or decline). After that, the challenge expires automatically.\n\nJoin the duel room to accept or decline:\n${targetUrl}`;
+      ? `Bonjour ${params.challengedName},\n\nVous avez été pris en duel 1v1 par ${params.challengerName} (@${params.challengerLogin}) sur Rower Race !\n\nCréneau proposé : ${slotFormatted}\nDistance : ${params.targetDistance} m\n${params.roomCode ? `Salon : ${params.roomCode}\n` : ""}${params.roomPin ? `Code Montre Garmin : ${params.roomPin}\n` : ""}\n⏱️ DÉLAI DE RÉPONSE : Vous avez 72 heures pour répondre (accepter ou refuser). Passé ce délai, le défi sera automatiquement expiré.\n\nAccédez au salon du duel pour accepter ou refuser :\n${targetUrl}\n\n${garminGuideText}`
+      : `Hello ${params.challengedName},\n\nYou have been challenged to a 1v1 duel by ${params.challengerName} (@${params.challengerLogin}) on Rower Race!\n\nProposed slot: ${slotFormatted}\nDistance: ${params.targetDistance} m\n${params.roomCode ? `Room: ${params.roomCode}\n` : ""}${params.roomPin ? `Garmin Watch PIN: ${params.roomPin}\n` : ""}\n⏱️ RESPONSE DEADLINE: You have 72 hours to respond (accept or decline). After that, the challenge expires automatically.\n\nJoin the duel room to accept or decline:\n${targetUrl}\n\n${garminGuideText}`;
 
     const res = await this.sendEmail({ to: params.to, subject, text, html });
     return res.success;
@@ -1408,6 +1457,8 @@ export class EmailService {
           🚀 Créez votre compte gratuit en 1 clic pour bloquer votre place et défier votre ami en direct sur l'eau.
         </div>
 
+        ${buildGarminWatchGuideBlock(true, params.roomPin).html}
+
         ${calendarBlockHtml}
       `
       : `
@@ -1445,6 +1496,8 @@ export class EmailService {
           🚀 Create your free account in 1 click to lock in your spot and race your friend live on the water.
         </div>
 
+        ${buildGarminWatchGuideBlock(false, params.roomPin).html}
+
         ${calendarBlockHtml}
       `;
 
@@ -1466,9 +1519,10 @@ export class EmailService {
       lang,
     });
 
+    const garminGuideText = buildGarminWatchGuideBlock(isFr, params.roomPin).text;
     const text = isFr
-      ? `Bonjour,\n\nVotre ami(e) ${params.challengerName} (${params.challengerLogin}) vous invite à le rejoindre sur Rower Race, la plateforme connectée d'aviron indoor et de régates en direct !\n\nDistance : ${params.targetDistance} m\nCréneau proposé : ${dateStr} (${slotTimeStr})\nFuseau horaire : ${tz}\n${params.roomCode ? `Salon : ${params.roomCode}\n` : ""}${params.roomPin ? `Code Montre Garmin : ${params.roomPin}\n` : ""}\nCréez votre compte gratuit en 1 clic pour bloquer votre place et défier votre ami en direct sur l'eau :\n${signupUrl}${googleCalendarUrl ? `\n\nGoogle Agenda : ${googleCalendarUrl}` : ""}${outlookCalendarUrl ? `\nOutlook : ${outlookCalendarUrl}` : ""}\n\nSportivement,\nL'équipe Rower Race`
-      : `Hello,\n\nYour friend ${params.challengerName} (${params.challengerLogin}) invites you to join Rower Race, the connected indoor rowing and live regatta platform!\n\nDistance: ${params.targetDistance} m\nProposed slot: ${dateStr} (${slotTimeStr})\nTimezone: ${tz}\n${params.roomCode ? `Room: ${params.roomCode}\n` : ""}${params.roomPin ? `Garmin Watch PIN: ${params.roomPin}\n` : ""}\nCreate your free account in 1 click to lock in your spot and race your friend live on the water:\n${signupUrl}${googleCalendarUrl ? `\n\nGoogle Calendar: ${googleCalendarUrl}` : ""}${outlookCalendarUrl ? `\nOutlook: ${outlookCalendarUrl}` : ""}\n\nBest regards,\nThe Rower Race Team`;
+      ? `Bonjour,\n\nVotre ami(e) ${params.challengerName} (${params.challengerLogin}) vous invite à le rejoindre sur Rower Race, la plateforme connectée d'aviron indoor et de régates en direct !\n\nDistance : ${params.targetDistance} m\nCréneau proposé : ${dateStr} (${slotTimeStr})\nFuseau horaire : ${tz}\n${params.roomCode ? `Salon : ${params.roomCode}\n` : ""}${params.roomPin ? `Code Montre Garmin : ${params.roomPin}\n` : ""}\nCréez votre compte gratuit en 1 clic pour bloquer votre place et défier votre ami en direct sur l'eau :\n${signupUrl}${googleCalendarUrl ? `\n\nGoogle Agenda : ${googleCalendarUrl}` : ""}${outlookCalendarUrl ? `\nOutlook : ${outlookCalendarUrl}` : ""}\n\n${garminGuideText}\n\nSportivement,\nL'équipe Rower Race`
+      : `Hello,\n\nYour friend ${params.challengerName} (${params.challengerLogin}) invites you to join Rower Race, the connected indoor rowing and live regatta platform!\n\nDistance: ${params.targetDistance} m\nProposed slot: ${dateStr} (${slotTimeStr})\nTimezone: ${tz}\n${params.roomCode ? `Room: ${params.roomCode}\n` : ""}${params.roomPin ? `Garmin Watch PIN: ${params.roomPin}\n` : ""}\nCreate your free account in 1 click to lock in your spot and race your friend live on the water:\n${signupUrl}${googleCalendarUrl ? `\n\nGoogle Calendar: ${googleCalendarUrl}` : ""}${outlookCalendarUrl ? `\nOutlook: ${outlookCalendarUrl}` : ""}\n\n${garminGuideText}\n\nBest regards,\nThe Rower Race Team`;
 
     const attachments: EmailAttachment[] = [];
     if (icsContent) {

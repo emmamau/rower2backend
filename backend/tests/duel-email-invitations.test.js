@@ -1013,3 +1013,71 @@ test('sendRoomInvitationEmail & sendDuelChallengeEmail provide direct room/duel 
   assert.ok(!directDuelMail.html.includes('mode=regatta'), 'Duel challenge must not link with mode=regatta');
   assert.ok(directDuelMail.html.includes('duelChallenge=ch_test_999'), 'Must contain challengeId in link');
 });
+
+test('All duel and multiplayer invitation emails include Garmin Connect IQ app link and PIN join instructions (FR & EN)', async () => {
+  emailService.clearLog();
+  const frAppUrl = 'https://apps.garmin.com/fr-FR/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734';
+  const enAppUrl = 'https://apps.garmin.com/en-US/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734';
+
+  // 1. Multiplayer room invitation (FR)
+  await emailService.sendRoomInvitationEmail({
+    to: 'multi-fr@test.com',
+    organizerName: 'Emma',
+    roomTitle: 'Régate Test',
+    targetDistance: 2000,
+    roomCode: 'rm-fr-001',
+    roomPin: '4321',
+    isDuel: false,
+    lang: 'fr',
+  });
+
+  // 2. Duel challenge to registered user (EN)
+  await emailService.sendDuelChallengeEmail({
+    to: 'duel-en@test.com',
+    challengerName: 'Emma',
+    challengerLogin: 'emma',
+    challengedName: 'Bob',
+    challengeId: 'ch_pin_en',
+    slotStart: new Date('2026-12-20T18:00:00.000Z').toISOString(),
+    slotEnd: new Date('2026-12-20T18:30:00.000Z').toISOString(),
+    targetDistance: 1000,
+    roomCode: 'dl-en-002',
+    roomPin: '8765',
+    lang: 'en',
+  });
+
+  // 3. Duel invitation to new user (FR)
+  await emailService.sendDuelInvitationNewUserEmail({
+    to: 'newuser-fr@test.com',
+    challengerName: 'Emma',
+    challengerLogin: 'emma',
+    targetDistance: 2000,
+    slotStart: new Date('2026-12-21T18:00:00.000Z').toISOString(),
+    slotEnd: new Date('2026-12-21T18:30:00.000Z').toISOString(),
+    roomCode: 'dl-fr-003',
+    roomPin: '2468',
+    inviteToken: 'tok_pin_fr',
+    lang: 'fr',
+  });
+
+  const sent = emailService.getSentEmails();
+  assert.equal(sent.length, 3);
+
+  // Check multiplayer FR
+  assert.ok(sent[0].html.includes(frAppUrl), 'Room invite HTML must include FR Garmin app URL');
+  assert.ok(sent[0].text.includes(frAppUrl), 'Room invite text must include FR Garmin app URL');
+  assert.ok(sent[0].html.includes('4321') && sent[0].html.includes('Rejoindre un salon'), 'Room invite HTML must explain PIN join');
+  assert.ok(sent[0].text.includes('4321') && sent[0].text.includes('Rejoindre un salon'), 'Room invite text must explain PIN join');
+
+  // Check duel challenge EN
+  assert.ok(sent[1].html.includes(enAppUrl), 'Duel challenge HTML must include EN Garmin app URL');
+  assert.ok(sent[1].text.includes(enAppUrl), 'Duel challenge text must include EN Garmin app URL');
+  assert.ok(sent[1].html.includes('8765') && sent[1].html.includes('Join Room'), 'Duel challenge HTML must explain PIN join');
+  assert.ok(sent[1].text.includes('8765') && sent[1].text.includes('Join Room'), 'Duel challenge text must explain PIN join');
+
+  // Check new user duel invite FR
+  assert.ok(sent[2].html.includes(frAppUrl), 'New user duel invite HTML must include FR Garmin app URL');
+  assert.ok(sent[2].text.includes(frAppUrl), 'New user duel invite text must include FR Garmin app URL');
+  assert.ok(sent[2].html.includes('2468') && sent[2].html.includes('Rejoindre un salon'), 'New user duel invite HTML must explain PIN join');
+  assert.ok(sent[2].text.includes('2468') && sent[2].text.includes('Rejoindre un salon'), 'New user duel invite text must explain PIN join');
+});

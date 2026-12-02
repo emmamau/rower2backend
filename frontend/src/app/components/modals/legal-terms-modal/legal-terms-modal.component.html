@@ -224,7 +224,10 @@
       <div class="guidance-step-card">
         <span class="guidance-step-badge">{{ i18n.t('GUIDE_STEP_1_TITLE') }}</span>
         <div class="guidance-step-illus" aria-hidden="true">⌚</div>
-        <p class="guidance-step-text">{{ i18n.t('GUIDE_WATCH_STEP1') }}</p>
+        <p class="guidance-step-text">
+          {{ i18n.t('GUIDE_WATCH_STEP1') }}
+          <a class="garmin-app-install-link" [href]="i18n.t('GARMIN_APP_URL')" target="_blank" rel="noopener noreferrer">{{ i18n.t('GARMIN_APP_INSTALL_LINK_TEXT') }}</a>
+        </p>
       </div>
       <div class="guidance-step-card">
         <span class="guidance-step-badge">{{ i18n.t('GUIDE_STEP_2_TITLE') }}</span>

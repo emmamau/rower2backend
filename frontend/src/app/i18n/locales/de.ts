@@ -1427,6 +1427,8 @@ export const de: Record<string, string> = {
   'HOME_GARMIN_PAIR_ARIA': 'Garmin Connect IQ Uhr-Kopplung',
   'HOME_GARMIN_PAIR_TITLE': 'Garmin-Uhr koppeln (Connect IQ)',
   'HOME_GARMIN_PAIR_DESC': 'Erzeugen Sie unten einen temporären PIN-Code und geben Sie ihn auf Ihrer Garmin-Uhr ein.',
+  'GARMIN_APP_URL': 'https://apps.garmin.com/de-DE/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734',
+  'GARMIN_APP_INSTALL_LINK_TEXT': 'Rower Race-App auf Ihrer Garmin-Uhr installieren (Connect IQ)',
   'HOME_REGEN_PIN_BTN': 'PIN neu generieren',
   'HOME_PIN_STEP_BEFORE': 'Wählen Sie auf Ihrer Garmin-Uhr',
   'HOME_PIN_STEP_STRONG': '„Code eingeben“',
