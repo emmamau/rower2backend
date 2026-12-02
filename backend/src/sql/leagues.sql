@@ -36,6 +36,14 @@ CREATE INDEX IF NOT EXISTS idx_activities_user_finished
 CREATE INDEX IF NOT EXISTS idx_activities_finished_at 
   ON rower_race_activities ("finishedAt");
 
+CREATE INDEX IF NOT EXISTS idx_activities_league_finished
+  ON rower_race_activities ("finishedAt", "userId")
+  WHERE "isBot" = FALSE AND status = 'finished' AND is_dnf = FALSE;
+
+CREATE INDEX IF NOT EXISTS idx_users_league_active
+  ON rower_race_users (current_league)
+  WHERE is_revoked IS NOT TRUE;
+
 -- 4. Table d'état de la semaine active
 CREATE TABLE IF NOT EXISTS league_system_state (
   id INTEGER PRIMARY KEY CHECK (id = 1),

@@ -225,10 +225,8 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Act
       tableName: "rower_race_activities",
       timestamps: true,
       indexes: [
-        { fields: ["activityId"] },
-        { fields: ["userId"] },
-        { fields: ["status"] },
-        { fields: ["netDistance"] },
+        { fields: ["activityId", "status"] },
+        { fields: ["userId", "createdAt"] },
       ],
     }
   );

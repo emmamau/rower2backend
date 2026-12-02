@@ -97,9 +97,6 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Sub
     {
       tableName: "subscription_plans",
       timestamps: true,
-      indexes: [
-        { fields: ["code"], unique: true },
-      ],
     }
   );
 

@@ -75,7 +75,7 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Rac
     {
       tableName: "rower_race_sessions",
       timestamps: true,
-      indexes: [{ fields: ["startTime"] }, { fields: ["status"] }, { fields: ["hostUserId"] }],
+      indexes: [{ fields: ["status", "startTime"] }, { fields: ["hostUserId"] }],
     }
   );
 

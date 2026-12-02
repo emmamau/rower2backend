@@ -510,25 +510,42 @@ export const getRaceHistory = async (_req: Request, res: Response): Promise<void
       limit: 25,
     });
 
-    const result = [];
-    for (const r of finishedRaces) {
+    const eligibleRaces = finishedRaces.filter((r) => {
       const raceStatus = String(r.get("status") || "").toLowerCase();
-      if (["cancelled", "stopped", "aborted", "abandoned"].includes(raceStatus)) {
-        continue;
-      }
+      return !["cancelled", "stopped", "aborted", "abandoned"].includes(raceStatus);
+    });
 
-      const top3Activities = await Activities.findAll({
+    const eligibleRaceIds = eligibleRaces.map((r) => String(r.get("id")));
+    const activitiesByRaceId = new Map<string, any[]>();
+    if (eligibleRaceIds.length > 0) {
+      const allRaceActivities = await Activities.findAll({
         where: {
-          activityId: String(r.get("id")),
+          activityId: { [Op.in]: eligibleRaceIds },
         },
         order: [
           ["status", "ASC"], // finished avant abandoned
           ["netDistance", "DESC"],
           ["elapsedTime", "ASC"],
         ],
-        limit: 3,
-        attributes: ["userId", "userName", "netDistance", "elapsedTime", "avgSpeedKmh", "status", "finalRank"],
+        attributes: ["activityId", "userId", "userName", "netDistance", "elapsedTime", "avgSpeedKmh", "status", "finalRank"],
       });
+      for (const act of allRaceActivities) {
+        const rid = String(act.get("activityId") || "");
+        if (!rid) continue;
+        let list = activitiesByRaceId.get(rid);
+        if (!list) {
+          list = [];
+          activitiesByRaceId.set(rid, list);
+        }
+        if (list.length < 3) {
+          list.push(act);
+        }
+      }
+    }
+
+    const result = [];
+    for (const r of eligibleRaces) {
+      const top3Activities = activitiesByRaceId.get(String(r.get("id"))) || [];
 
       // Exclure les courses non menées à terme ou sans aucun participant
       if (!top3Activities || top3Activities.length === 0) {

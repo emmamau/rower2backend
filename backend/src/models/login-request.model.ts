@@ -45,7 +45,7 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Log
     {
       tableName: "rower_race_login_requests",
       timestamps: true,
-      indexes: [{ fields: ["userId"] }, { fields: ["status"] }],
+      indexes: [{ fields: ["userId", "status", "requestedAt"] }],
     }
   );
 

@@ -322,6 +322,7 @@ export async function buildCategoryComparison(
         currentLeague: league,
         isRevoked: { [Op.ne]: true },
       },
+      attributes: ["id", "login", "watchUserId", "currentLeague", "gender", "sexe", "birthYear", "anneeNaissance"],
       limit: 200,
     });
     peerUsers = rows.map((r) => r.get({ plain: true }));
@@ -338,6 +339,61 @@ export async function buildCategoryComparison(
     });
   }
 
+  // Batch-fetch peer activities in a single query to avoid N+1 roundtrips
+  const peerCandidateIds = new Set<string>();
+  for (const peer of peerUsers) {
+    if (peer.id === user.id) continue;
+    if (peer.id) peerCandidateIds.add(String(peer.id));
+    if (peer.login) peerCandidateIds.add(String(peer.login));
+    if (peer.watchUserId) peerCandidateIds.add(String(peer.watchUserId));
+  }
+
+  const actsByUserId = new Map<string, any[]>();
+  if (peerCandidateIds.size > 0) {
+    try {
+      const batchedActs = await Activities.findAll({
+        where: {
+          userId: { [Op.in]: Array.from(peerCandidateIds) },
+          isBot: false,
+        },
+        attributes: [
+          "id",
+          "userId",
+          "avgPower",
+          "lastPower",
+          "avgPace",
+          "lastPace",
+          "avgSpeedKmh",
+          "avgHeartRate",
+          "lastHeartRate",
+          "avgStrokeRate",
+          "lastStrokeRate",
+          "totalEnergy",
+          "elapsedTime",
+          "netDistance",
+          "createdAt",
+          "updatedAt",
+        ],
+        order: [["createdAt", "DESC"]],
+        limit: Math.min(5000, peerUsers.length * 50),
+      });
+      for (const act of batchedActs) {
+        const uid = String(getField(act, "userId") || "");
+        if (!uid) continue;
+        let list = actsByUserId.get(uid);
+        if (!list) {
+          list = [];
+          actsByUserId.set(uid, list);
+        }
+        if (list.length < 50) {
+          list.push(act);
+        }
+      }
+    } catch {
+      // Fallback to in-memory store below if DB is unavailable
+    }
+  }
+
   const peerSummaries: ReturnType<typeof summarizePlayer>[] = [];
   for (const peer of peerUsers) {
     if (peer.id === user.id) {
@@ -345,21 +401,25 @@ export async function buildCategoryComparison(
       continue;
     }
     let peerActs: any[] = [];
-    try {
-      peerActs = await Activities.findAll({
-        where: {
-          [Op.or]: [
-            { userId: peer.id },
-            ...(peer.login ? [{ userId: peer.login }] : []),
-            ...(peer.watchUserId ? [{ userId: peer.watchUserId }] : []),
-          ],
-          isBot: false,
-        },
-        limit: 50,
-        order: [["createdAt", "DESC"]],
-      });
-    } catch {
+    const seenIds = new Set<string>();
+    for (const candidateId of [peer.id, peer.login, peer.watchUserId]) {
+      if (!candidateId) continue;
+      const found = actsByUserId.get(String(candidateId));
+      if (found) {
+        for (const a of found) {
+          const aid = String(getField(a, "id") || "");
+          if (!aid || !seenIds.has(aid)) {
+            if (aid) seenIds.add(aid);
+            peerActs.push(a);
+          }
+        }
+      }
+    }
+    if (peerActs.length === 0 && actsByUserId.size === 0) {
       peerActs = userStore.findActivitiesForUser(peer.id, [peer.login || "", peer.watchUserId || ""]);
+    }
+    if (peerActs.length > 50) {
+      peerActs = peerActs.slice(0, 50);
     }
     if (peerActs.length > 0) {
       peerSummaries.push(summarizePlayer(peerActs));

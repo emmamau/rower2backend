@@ -42,7 +42,7 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Pla
       indexes: [
         { fields: ["user_id"] },
         { fields: ["target_plan"] },
-        { fields: ["created_at"] },
+        { fields: ["createdAt"] },
       ],
     }
   );

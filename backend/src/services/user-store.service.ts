@@ -757,6 +757,30 @@ export class UserStoreService {
 
     try {
       const dbUsers = await Users.findAll({
+        where: {
+          [Op.or]: [
+            { totalRaces: { [Op.gt]: 0 } },
+            { points: { [Op.gt]: 0 } },
+            { totalWins: { [Op.gt]: 0 } },
+          ],
+        },
+        attributes: [
+          "id",
+          "login",
+          "name",
+          "points",
+          "totalWins",
+          "podiums",
+          "totalRaces",
+          "country",
+          "currentLeague",
+          "isResting",
+          "totalCareerPoints",
+          "duelsWon",
+          "duelsLost",
+          "duelsDrawn",
+          "duelPoints",
+        ],
         order: [["points", "DESC"], ["totalWins", "DESC"], ["podiums", "DESC"]],
       });
       for (const d of dbUsers) {

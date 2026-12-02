@@ -354,9 +354,12 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Use
       tableName: "rower_race_users",
       timestamps: true,
       indexes: [
-        { fields: ["login"], unique: true },
         { fields: ["email"] },
-        { fields: ["watchUserId"] }
+        { fields: ["watchUserId"] },
+        { fields: ["stripeCustomerId"] },
+        { fields: ["resetPasswordToken"] },
+        { fields: ["current_league"] },
+        { fields: ["points", "totalWins", "podiums"] },
       ]
     }
   );
