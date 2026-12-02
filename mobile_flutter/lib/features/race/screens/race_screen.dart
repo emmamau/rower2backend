@@ -370,10 +370,12 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       child: Scaffold(
         backgroundColor: const Color(0xFF0F141E),
         body: Stack(
+          fit: StackFit.expand,
           children: [
             if (is3DActive)
               Positioned.fill(
                 child: Stack(
+                  fit: StackFit.expand,
                   children: [
                     RegattaWater3DView(
                       racers: sessionState.racers,

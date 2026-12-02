@@ -55,8 +55,13 @@ class Regatta3DHudOverlay extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildTopLeftBadge(rankInfo),
-                const Spacer(),
-                _buildTopRightActions(),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.topRight,
+                    child: _buildTopRightActions(),
+                  ),
+                ),
               ],
             ),
 
