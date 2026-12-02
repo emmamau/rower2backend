@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../models/live_racer_metric.dart';
 import '../models/regatta_preferences.dart';
+import 'boat_progression_physics.dart';
 
 /// Vue 3D immersive du plan d'eau rendue nativement en Flutter (CustomPainter 60 FPS)
 /// avec projection perspective 3D, sans WebView ni SurfaceView.
@@ -43,9 +44,14 @@ class _BoatAnimState {
   double targetDist;
   double displayDist;
   double speedMs;
+  double targetSpeedMs;
+  double lastPacketTimeSec;
+  int watts;
+  int splitSec;
   double spm;
   double strokePhase;
   bool isMe;
+  bool isBot;
   String status;
   double? inactivityRemainingSec;
   double? inactivityUpdatedAtSec;
@@ -58,9 +64,14 @@ class _BoatAnimState {
     required this.targetDist,
     required this.displayDist,
     required this.speedMs,
+    required this.targetSpeedMs,
+    required this.lastPacketTimeSec,
+    this.watts = 0,
+    this.splitSec = 120,
     required this.spm,
     required this.strokePhase,
     required this.isMe,
+    this.isBot = false,
     this.status = 'waiting',
     this.inactivityRemainingSec,
     this.inactivityUpdatedAtSec,
@@ -176,38 +187,99 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       }
 
       final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
+      final raceDist = widget.targetDistance > 0 ? widget.targetDistance.toDouble() : 0.0;
+      final safeRawDist = r.exactDist.isFinite ? math.max(0.0, r.exactDist) : 0.0;
+      final clampedDist = raceDist > 0 ? math.min(raceDist, safeRawDist) : safeRawDist;
+      final isFinished = r.status == 'finished' ||
+          r.status == 'completed' ||
+          (raceDist > 0 && clampedDist >= raceDist);
+      final effectiveDist = isFinished && raceDist > 0 ? raceDist : clampedDist;
+      final effectiveStatus = isFinished ? 'finished' : r.status;
+      final targetSpeedMs = isFinished
+          ? 0.0
+          : computeFtmsTargetSpeedMs(
+              watts: r.watts,
+              split: r.split,
+              spm: r.spm,
+              speedMs: r.speedMs,
+              status: effectiveStatus,
+              isBot: r.isBot,
+            );
+
       if (existing == null) {
         _boats[r.userId] = _BoatAnimState(
           userId: r.userId,
           name: r.name,
           lane: resolvedLane,
-          targetDist: r.exactDist,
-          displayDist: r.exactDist,
-          speedMs: r.status == 'abandoned' ? 0.0 : (r.speedMs ?? 0.0),
-          spm: r.status == 'abandoned' ? 0.0 : r.spm,
+          targetDist: effectiveDist,
+          displayDist: effectiveDist,
+          speedMs: targetSpeedMs,
+          targetSpeedMs: targetSpeedMs,
+          lastPacketTimeSec: nowSec,
+          watts: r.watts,
+          splitSec: r.split > 0 ? r.split : 120,
+          spm: effectiveStatus == 'abandoned' ? 0.0 : r.spm,
           strokePhase: resolvedLane * 0.7,
           isMe: isMe,
-          status: r.status,
+          isBot: r.isBot,
+          status: effectiveStatus,
           inactivityRemainingSec: r.inactivityRemainingSec,
           inactivityUpdatedAtSec: r.inactivityRemainingSec != null ? nowSec : null,
           kayak: kayak,
         );
       } else {
-        final hasProgress = r.exactDist - existing.targetDist > 0.01;
+        final prevTargetDist = existing.targetDist;
+        final dtPacketSec = math.max(0.05, nowSec - existing.lastPacketTimeSec);
+
+        // Protection anti-recul sauf réinitialisation de course
+        if (safeRawDist == 0.0 && existing.targetDist > 50.0 && !isFinished) {
+          existing.targetDist = 0.0;
+          existing.displayDist = 0.0;
+          existing.speedMs = 0.0;
+          existing.targetSpeedMs = 0.0;
+        } else if (isFinished && raceDist > 0) {
+          existing.targetDist = raceDist;
+          existing.displayDist = raceDist;
+          existing.speedMs = 0.0;
+          existing.targetSpeedMs = 0.0;
+        } else {
+          existing.targetDist = raceDist > 0
+              ? math.min(raceDist, math.max(existing.targetDist, effectiveDist))
+              : math.max(existing.targetDist, effectiveDist);
+        }
+
+        final packetDeltaM = math.max(0.0, existing.targetDist - prevTargetDist);
+        final hasProgress = packetDeltaM > 0.01;
         final hasEffort = r.watts > 0 || r.spm > 0 || (r.speedMs != null && r.speedMs! > 0);
+
+        if (isFinished) {
+          existing.targetSpeedMs = 0.0;
+          existing.speedMs = 0.0;
+        } else if (targetSpeedMs > 0) {
+          existing.targetSpeedMs = targetSpeedMs;
+        } else if (hasProgress && dtPacketSec <= 4.0) {
+          existing.targetSpeedMs = math.min(8.33, packetDeltaM / dtPacketSec);
+        } else if (!hasEffort) {
+          existing.targetSpeedMs = 0.0;
+        }
+
         existing.name = r.name;
         existing.lane = resolvedLane;
-        existing.targetDist = r.exactDist;
-        existing.speedMs = r.status == 'abandoned' ? 0.0 : (r.speedMs ?? 0.0);
-        existing.spm = r.status == 'abandoned' ? 0.0 : r.spm;
+        existing.watts = r.watts;
+        existing.splitSec = r.split > 0 ? r.split : existing.splitSec;
+        existing.spm = effectiveStatus == 'abandoned' ? 0.0 : r.spm;
         existing.isMe = isMe;
-        existing.status = r.status;
+        existing.isBot = r.isBot;
+        existing.status = effectiveStatus;
         if (r.inactivityRemainingSec != null) {
           existing.inactivityRemainingSec = r.inactivityRemainingSec;
           existing.inactivityUpdatedAtSec = nowSec;
-        } else if (hasProgress || hasEffort || !widget.isRaceActive || r.status == 'abandoned' || r.isFinished) {
+        } else if (hasProgress || hasEffort || !widget.isRaceActive || effectiveStatus == 'abandoned' || isFinished) {
           existing.inactivityRemainingSec = null;
           existing.inactivityUpdatedAtSec = null;
+        }
+        if (hasProgress || hasEffort || !widget.isRaceActive) {
+          existing.lastPacketTimeSec = nowSec;
         }
         existing.kayak = kayak;
       }
@@ -234,17 +306,32 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     final dt = dtRaw.clamp(0.001, 0.05);
     _elapsed += dt;
 
+    final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    final raceDist = widget.targetDistance > 0 ? widget.targetDistance.toDouble() : 0.0;
+
     for (final b in _boats.values) {
-      if (b.status == 'abandoned') {
-        b.displayDist = b.targetDist;
-        continue;
-      }
-      final diff = b.targetDist - b.displayDist;
-      b.displayDist += diff * math.min(1.0, dt * 8.0);
-      if (widget.isRaceActive && b.speedMs > 0.1) {
-        b.displayDist += b.speedMs * dt * 0.25;
-      }
-      if (b.spm > 1.0) {
+      final step = stepBoatProgression(
+        currentDisplayDist: b.displayDist,
+        targetPacketDist: b.targetDist,
+        currentSpeedMs: b.speedMs,
+        targetSpeedMs: b.targetSpeedMs,
+        watts: b.watts,
+        splitSec: b.splitSec,
+        spm: b.spm,
+        status: b.status,
+        isBot: b.isBot,
+        isRaceActive: widget.isRaceActive,
+        targetRaceDistance: raceDist,
+        timeSincePacketSec: math.max(0.0, nowSec - b.lastPacketTimeSec),
+        dt: dt,
+      );
+      b.displayDist = step.displayDist;
+      b.speedMs = step.currentSpeedMs;
+
+      if (b.status != 'abandoned' &&
+          b.status != 'finished' &&
+          b.status != 'completed' &&
+          b.spm > 1.0) {
         b.strokePhase += (b.spm / 60.0) * math.pi * 2.0 * dt;
       }
     }
@@ -294,14 +381,34 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       _lookZ = desiredLookZ;
       _camInitialized = true;
     } else {
-      final tPos = math.min(1.0, dt * 6.5);
-      final tLook = math.min(1.0, dt * 8.0);
-      _camX += (desiredCamX - _camX) * tPos;
-      _camY += (desiredCamY - _camY) * tPos;
-      _camZ += (desiredCamZ - _camZ) * tPos;
-      _lookX += (desiredLookX - _lookX) * tLook;
-      _lookY += (desiredLookY - _lookY) * tLook;
-      _lookZ += (desiredLookZ - _lookZ) * tLook;
+      switch (widget.regattaPreferences.cameraMode3D) {
+        case Regatta3DCameraMode.firstPerson:
+          // Quasi-instantané sur X en 1ère personne pour éviter l'effet élastique,
+          // lissage doux sur les axes latéraux/verticaux.
+          _camX = smoothExp(_camX, desiredCamX, dt, 35.0);
+          _camY = smoothExp(_camY, desiredCamY, dt, 10.0);
+          _camZ = smoothExp(_camZ, desiredCamZ, dt, 10.0);
+          _lookX = smoothExp(_lookX, desiredLookX, dt, 35.0);
+          _lookY = smoothExp(_lookY, desiredLookY, dt, 12.0);
+          _lookZ = smoothExp(_lookZ, desiredLookZ, dt, 10.0);
+          break;
+        case Regatta3DCameraMode.broadcast:
+          _camX = smoothExp(_camX, desiredCamX, dt, 5.5);
+          _camY = smoothExp(_camY, desiredCamY, dt, 5.5);
+          _camZ = smoothExp(_camZ, desiredCamZ, dt, 5.5);
+          _lookX = smoothExp(_lookX, desiredLookX, dt, 7.5);
+          _lookY = smoothExp(_lookY, desiredLookY, dt, 7.5);
+          _lookZ = smoothExp(_lookZ, desiredLookZ, dt, 7.5);
+          break;
+        case Regatta3DCameraMode.chase:
+          _camX = smoothExp(_camX, desiredCamX, dt, 8.5);
+          _camY = smoothExp(_camY, desiredCamY, dt, 8.5);
+          _camZ = smoothExp(_camZ, desiredCamZ, dt, 8.5);
+          _lookX = smoothExp(_lookX, desiredLookX, dt, 11.0);
+          _lookY = smoothExp(_lookY, desiredLookY, dt, 11.0);
+          _lookZ = smoothExp(_lookZ, desiredLookZ, dt, 11.0);
+          break;
+      }
     }
 
     if (mounted) {

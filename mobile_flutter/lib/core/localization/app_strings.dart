@@ -60,6 +60,46 @@ class AppStrings {
       'btn_exit_race': 'Quitter la régate',
       'btn_race_again': 'Rejouer',
       'lane_label': 'Couloir',
+
+      // Coaching & Analytics
+      'COACH_READINESS_TITLE': 'Indice de forme & charge',
+      'COACH_LOAD_TREND_INCREASING': 'Charge en hausse',
+      'COACH_LOAD_TREND_STEADY': 'Charge optimale et stable',
+      'COACH_LOAD_TREND_DECREASING': 'Charge en baisse',
+      'COACH_LOAD_TREND_DETRAINING': 'Reprise conseillée',
+      'COACH_WEEKLY_RATIO': 'Ratio 7j / 28j : {ratio}x',
+      'COACH_LAST_RACE_TITLE': 'Analyse de la dernière course',
+      'COACH_PACING_STRATEGY': 'Gestion d\'allure',
+      'COACH_SPLIT_NEGATIVE_SPLIT': 'Negative split (accélération finale)',
+      'COACH_SPLIT_EVEN_SPLIT': 'Allure régulière',
+      'COACH_SPLIT_POSITIVE_SPLIT': 'Positive split (départ rapide)',
+      'COACH_SPLIT_INSUFFICIENT_DATA': 'Données insuffisantes',
+      'COACH_POWER_STABILITY': 'Stabilité de puissance',
+      'COACH_CARDIAC_DRIFT': 'Dérive cardiaque',
+      'COACH_DOMINANT_ZONE': 'Zone dominante',
+      'COACH_ZONE_Z1_RECOVERY': 'Z1 Récupération',
+      'COACH_ZONE_Z2_ENDURANCE': 'Z2 Endurance fondamentale',
+      'COACH_ZONE_Z3_TEMPO': 'Z3 Tempo',
+      'COACH_ZONE_Z4_THRESHOLD': 'Z4 Seuil anaérobie',
+      'COACH_ZONE_Z5_VO2MAX': 'Z5 VO2 Max',
+      'COACH_STRENGTHS_TITLE': 'Points forts détectés',
+      'COACH_IMPROVEMENTS_TITLE': 'Axes de progression',
+      'COACH_EMPTY_STRENGTHS': 'Continuez à accumuler des courses pour révéler vos points forts.',
+      'COACH_EMPTY_IMPROVEMENTS': 'Aucun point faible critique détecté actuellement.',
+      'COACH_NEXT_SESSION_TITLE': 'Prochaine séance recommandée',
+      'COACH_STRENGTH_PACING': 'Excellente gestion d\'effort (écart 1re/2e moitié : {delta}s/500m).',
+      'COACH_IMPROVE_POSITIVE_SPLIT': 'Départ trop rapide (+{delta}s/500m en 2e moitié). Visez un départ plus contrôlé.',
+      'COACH_STRENGTH_STABILITY': 'Coup de rame très régulier (stabilité de puissance : {pct}%).',
+      'COACH_IMPROVE_STABILITY': 'Puissance irrégulière ({pct}%). Travaillez la régularité sur des blocs de 500m.',
+      'COACH_IMPROVE_CARDIAC_DRIFT': 'Dérive cardiaque élevée ({pct}%). Renforcez l\'endurance fondamentale en Z2.',
+      'COACH_STRENGTH_POWER_CAT': 'Puissance supérieure à votre ligue {league} ({watts} W vs {catWatts} W).',
+      'COACH_IMPROVE_POWER_GAP': 'Écart de {gap} W sous la moyenne de la ligue {league}. Intégrez du travail au seuil.',
+      'COACH_STRENGTH_CONSISTENCY': 'Belle régularité sur les {weeks} dernières semaines.',
+      'COACH_IMPROVE_VOLUME_DROP': 'Baisse de volume récente : planifiez une séance d\'endurance cette semaine.',
+      'COACH_FOCUS_THRESHOLD': 'Développement Seuil & Vitesse',
+      'COACH_FOCUS_AEROBIC_BASE': 'Endurance fondamentale (Z2)',
+      'COACH_FOCUS_NEGATIVE_SPLIT': 'Maîtrise Negative Split',
+      'COACH_FOCUS_ACTIVE_RECOVERY': 'Récupération active',
     },
     'en': {
       // General
@@ -120,11 +160,57 @@ class AppStrings {
       'btn_exit_race': 'Leave Regatta',
       'btn_race_again': 'Race Again',
       'lane_label': 'Lane',
+
+      // Coaching & Analytics
+      'COACH_READINESS_TITLE': 'Readiness & Load Index',
+      'COACH_LOAD_TREND_INCREASING': 'Load increasing',
+      'COACH_LOAD_TREND_STEADY': 'Optimal steady load',
+      'COACH_LOAD_TREND_DECREASING': 'Load decreasing',
+      'COACH_LOAD_TREND_DETRAINING': 'Restart recommended',
+      'COACH_WEEKLY_RATIO': '7d / 28d ratio: {ratio}x',
+      'COACH_LAST_RACE_TITLE': 'Last Race Analysis',
+      'COACH_PACING_STRATEGY': 'Pacing strategy',
+      'COACH_SPLIT_NEGATIVE_SPLIT': 'Negative split (strong finish)',
+      'COACH_SPLIT_EVEN_SPLIT': 'Even pacing',
+      'COACH_SPLIT_POSITIVE_SPLIT': 'Positive split (fast start)',
+      'COACH_SPLIT_INSUFFICIENT_DATA': 'Insufficient data',
+      'COACH_POWER_STABILITY': 'Power stability',
+      'COACH_CARDIAC_DRIFT': 'Cardiac drift',
+      'COACH_DOMINANT_ZONE': 'Dominant zone',
+      'COACH_ZONE_Z1_RECOVERY': 'Z1 Recovery',
+      'COACH_ZONE_Z2_ENDURANCE': 'Z2 Aerobic Base',
+      'COACH_ZONE_Z3_TEMPO': 'Z3 Tempo',
+      'COACH_ZONE_Z4_THRESHOLD': 'Z4 Threshold',
+      'COACH_ZONE_Z5_VO2MAX': 'Z5 VO2 Max',
+      'COACH_STRENGTHS_TITLE': 'Key Strengths',
+      'COACH_IMPROVEMENTS_TITLE': 'Areas to Improve',
+      'COACH_EMPTY_STRENGTHS': 'Complete more races to unlock strength insights.',
+      'COACH_EMPTY_IMPROVEMENTS': 'No critical weaknesses detected right now.',
+      'COACH_NEXT_SESSION_TITLE': 'Recommended Next Session',
+      'COACH_STRENGTH_PACING': 'Great pacing control (1st vs 2nd half delta: {delta}s/500m).',
+      'COACH_IMPROVE_POSITIVE_SPLIT': 'Started too fast (+{delta}s/500m fade in 2nd half). Aim for a controlled start.',
+      'COACH_STRENGTH_STABILITY': 'Very consistent stroke power (stability: {pct}%).',
+      'COACH_IMPROVE_STABILITY': 'Irregular power output ({pct}%). Practice steady 500m blocks.',
+      'COACH_IMPROVE_CARDIAC_DRIFT': 'High cardiac drift ({pct}%). Build aerobic base in Zone 2.',
+      'COACH_STRENGTH_POWER_CAT': 'Power above your {league} league average ({watts} W vs {catWatts} W).',
+      'COACH_IMPROVE_POWER_GAP': '{gap} W below {league} league average. Add threshold intervals.',
+      'COACH_STRENGTH_CONSISTENCY': 'Strong consistency over the past {weeks} weeks.',
+      'COACH_IMPROVE_VOLUME_DROP': 'Recent volume drop: schedule an endurance session this week.',
+      'COACH_FOCUS_THRESHOLD': 'Threshold & Speed Development',
+      'COACH_FOCUS_AEROBIC_BASE': 'Aerobic Base (Zone 2)',
+      'COACH_FOCUS_NEGATIVE_SPLIT': 'Negative Split Pacing',
+      'COACH_FOCUS_ACTIVE_RECOVERY': 'Active Recovery',
     },
   };
 
-  static String get(String key, String languageCode) {
+  static String get(String key, String languageCode, [Map<String, dynamic>? params]) {
     final lang = _localizedValues.containsKey(languageCode) ? languageCode : 'en';
-    return _localizedValues[lang]?[key] ?? _localizedValues['en']?[key] ?? key;
+    var template = _localizedValues[lang]?[key] ?? _localizedValues['en']?[key] ?? key;
+    if (params != null && params.isNotEmpty) {
+      params.forEach((paramKey, value) {
+        template = template.replaceAll('{$paramKey}', value.toString());
+      });
+    }
+    return template;
   }
 }

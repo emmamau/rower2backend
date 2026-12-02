@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
@@ -8,7 +9,7 @@ import '../models/race_session_state.dart';
 import 'cockpit_config_sheet.dart';
 import 'stroke_wave_background.dart';
 
-class FullscreenCockpitView extends ConsumerWidget {
+class FullscreenCockpitView extends ConsumerStatefulWidget {
   final RowingMetrics metrics;
   final RaceSessionState raceState;
   final VoidCallback onToggleRegatta;
@@ -31,10 +32,78 @@ class FullscreenCockpitView extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FullscreenCockpitView> createState() => _FullscreenCockpitViewState();
+}
+
+class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
+  static const int _maxStoredStrokeRates = 10;
+  final List<double> _offlineStrokeRates = [];
+  int _lastTrackedStrokeCount = 0;
+
+  RowingMetrics get metrics => widget.metrics;
+  RaceSessionState get raceState => widget.raceState;
+  VoidCallback get onToggleRegatta => widget.onToggleRegatta;
+  VoidCallback? get onStartOffline => widget.onStartOffline;
+  VoidCallback? get onPauseOffline => widget.onPauseOffline;
+  VoidCallback? get onResumeOffline => widget.onResumeOffline;
+  VoidCallback? get onStopOffline => widget.onStopOffline;
+  VoidCallback? get onOpenHistory => widget.onOpenHistory;
+
+  @override
+  void initState() {
+    super.initState();
+    _updateOfflineStrokeRates();
+  }
+
+  @override
+  void didUpdateWidget(covariant FullscreenCockpitView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _updateOfflineStrokeRates();
+  }
+
+  void _updateOfflineStrokeRates() {
+    final isOffline = widget.raceState.phase == RacePhase.solo;
+    final isRunning = widget.raceState.offlineStatus == OfflineSessionStatus.running;
+    if (!isOffline || !isRunning || widget.metrics.strokeRate <= 0.0) {
+      _offlineStrokeRates.clear();
+      _lastTrackedStrokeCount = widget.metrics.strokeCount;
+      return;
+    }
+
+    final currentCount = widget.metrics.strokeCount;
+    if (currentCount < _lastTrackedStrokeCount) {
+      _offlineStrokeRates.clear();
+    }
+
+    if (currentCount > _lastTrackedStrokeCount || _offlineStrokeRates.isEmpty) {
+      _offlineStrokeRates.add(widget.metrics.strokeRate);
+      if (_offlineStrokeRates.length > _maxStoredStrokeRates) {
+        _offlineStrokeRates.removeAt(0);
+      }
+      _lastTrackedStrokeCount = currentCount;
+    }
+  }
+
+  double _resolveDisplayedSpm(bool isOffline, int spmWindow) {
+    if (!isOffline || spmWindow <= 1 || _offlineStrokeRates.isEmpty) {
+      return widget.metrics.strokeRate;
+    }
+    final count = math.min(spmWindow, _offlineStrokeRates.length);
+    final start = _offlineStrokeRates.length - count;
+    double sum = 0.0;
+    for (int i = start; i < _offlineStrokeRates.length; i++) {
+      sum += _offlineStrokeRates[i];
+    }
+    return sum / count;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final isFr = ref.watch(i18nProvider) == 'fr';
     final isOffline = raceState.phase == RacePhase.solo;
     final configuredMetrics = ref.watch(cockpitConfigProvider);
+    final spmWindow = ref.watch(cockpitSpmWindowProvider);
+    final displayedSpm = _resolveDisplayedSpm(isOffline, spmWindow);
     final visibleMetrics = resolveVisibleCockpitMetrics(
       configuredMetrics,
       isOffline: isOffline,
@@ -206,6 +275,8 @@ class FullscreenCockpitView extends ConsumerWidget {
                                           isFr: isFr,
                                           isOffline: isOffline,
                                           chronoSeconds: chronoSeconds,
+                                          displayedSpm: displayedSpm,
+                                          spmWindow: spmWindow,
                                         ),
                                       ),
                                     );
@@ -252,6 +323,8 @@ class FullscreenCockpitView extends ConsumerWidget {
     required bool isFr,
     required bool isOffline,
     required int chronoSeconds,
+    required double displayedSpm,
+    required int spmWindow,
   }) {
     switch (metric) {
       case CockpitMetricType.instantPower:
@@ -273,9 +346,12 @@ class FullscreenCockpitView extends ConsumerWidget {
         );
 
       case CockpitMetricType.strokeRate:
+        final bool isAveraged = isOffline && spmWindow > 1;
         return _buildBigMeter(
-          label: isFr ? 'CADENCE' : 'RATE',
-          value: metrics.strokeRate.toStringAsFixed(0),
+          label: isAveraged
+              ? (isFr ? 'CADENCE (MOY. $spmWindow)' : 'RATE (AVG $spmWindow)')
+              : (isFr ? 'CADENCE' : 'RATE'),
+          value: displayedSpm.toStringAsFixed(0),
           unit: 'SPM',
           sub: 'Total : ${metrics.strokeCount} ${isFr ? "coups" : "strk"}',
           color: Colors.white,
@@ -308,7 +384,7 @@ class FullscreenCockpitView extends ConsumerWidget {
           label: isFr ? 'COUPS DE RAME' : 'TOTAL STROKES',
           value: '${metrics.strokeCount}',
           unit: isFr ? 'COUPS' : 'STRK',
-          sub: '${isFr ? "Cadence" : "Rate"} : ${metrics.strokeRate.toStringAsFixed(0)} SPM',
+          sub: '${isFr ? "Cadence" : "Rate"} : ${displayedSpm.toStringAsFixed(0)} SPM',
           color: Colors.white,
         );
 

@@ -653,6 +653,17 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 },
               ),
               const SizedBox(width: 2),
+              if (!_isCockpitView && !_webGl3DUnsupported) ...[
+                _QuickActionChip(
+                  icon: '🎮',
+                  label: '3D',
+                  active: prefs.enable3DView,
+                  onTap: () => ref
+                      .read(regattaPreferencesProvider.notifier)
+                      .setEnable3DView(!prefs.enable3DView),
+                ),
+                const SizedBox(width: 6),
+              ],
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -730,17 +741,6 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           active: false,
                           onTap: _openSettingsSheet,
                         ),
-                        if (!_webGl3DUnsupported) ...[
-                          const SizedBox(width: 5),
-                          _QuickActionChip(
-                            icon: '🎮',
-                            label: '3D',
-                            active: prefs.enable3DView,
-                            onTap: () => ref
-                                .read(regattaPreferencesProvider.notifier)
-                                .setEnable3DView(!prefs.enable3DView),
-                          ),
-                        ],
                         if (bleStatus != BleConnectionStatus.connected) ...[
                           const SizedBox(width: 5),
                           _QuickActionChip(

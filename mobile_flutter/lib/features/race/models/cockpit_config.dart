@@ -93,6 +93,49 @@ extension CockpitMetricTypeX on CockpitMetricType {
 const int maxCockpitMetrics = 6;
 const int minCockpitMetrics = 1;
 
+const int defaultCockpitSpmWindow = 1;
+const List<int> cockpitSpmWindowOptions = [1, 2, 3, 5, 10];
+
+final cockpitSpmWindowProvider =
+    StateNotifierProvider<CockpitSpmWindowNotifier, int>((ref) {
+  final storage = ref.watch(secureStorageServiceProvider);
+  return CockpitSpmWindowNotifier(storage);
+});
+
+class CockpitSpmWindowNotifier extends StateNotifier<int> {
+  static const String _storageKey = 'cockpit_offline_spm_window';
+  final SecureStorageService _storage;
+
+  CockpitSpmWindowNotifier(this._storage) : super(defaultCockpitSpmWindow) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final raw = await _storage.readString(_storageKey);
+      if (raw == null || raw.trim().isEmpty) return;
+      final parsed = int.tryParse(raw.trim());
+      if (parsed != null && cockpitSpmWindowOptions.contains(parsed)) {
+        state = parsed;
+      }
+    } catch (_) {
+      // Conserve la valeur par défaut en cas d'erreur de lecture
+    }
+  }
+
+  Future<void> setWindow(int strokes) async {
+    if (!cockpitSpmWindowOptions.contains(strokes) || state == strokes) return;
+    state = strokes;
+    try {
+      await _storage.writeString(_storageKey, strokes.toString());
+    } catch (_) {
+      // Ignore les erreurs d'écriture silencieusement
+    }
+  }
+
+  Future<void> resetToDefault() => setWindow(defaultCockpitSpmWindow);
+}
+
 const List<CockpitMetricType> defaultCockpitMetrics = [
   CockpitMetricType.instantPower,
   CockpitMetricType.pace500m,

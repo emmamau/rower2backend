@@ -21,6 +21,8 @@ class CockpitConfigSheet extends ConsumerWidget {
     final isFr = ref.watch(i18nProvider) == 'fr';
     final activeMetrics = ref.watch(cockpitConfigProvider);
     final notifier = ref.read(cockpitConfigProvider.notifier);
+    final spmWindow = ref.watch(cockpitSpmWindowProvider);
+    final spmWindowNotifier = ref.read(cockpitSpmWindowProvider.notifier);
     final inactiveMetrics = CockpitMetricType.values
         .where((m) => !activeMetrics.contains(m))
         .toList();
@@ -86,7 +88,10 @@ class CockpitConfigSheet extends ConsumerWidget {
                         ),
                       ),
                       TextButton.icon(
-                        onPressed: () => notifier.resetToDefault(),
+                        onPressed: () {
+                          notifier.resetToDefault();
+                          spmWindowNotifier.resetToDefault();
+                        },
                         icon: const Icon(Icons.restart_alt, size: 18, color: AppColors.cyan),
                         label: Text(
                           isFr ? 'Défaut' : 'Reset',
@@ -109,6 +114,12 @@ class CockpitConfigSheet extends ConsumerWidget {
                     controller: scrollController,
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                     children: [
+                      _buildSpmAveragingSection(
+                        isFr: isFr,
+                        spmWindow: spmWindow,
+                        onSelect: spmWindowNotifier.setWindow,
+                      ),
+                      const SizedBox(height: 16),
                       Text(
                         isFr
                             ? 'CASES AFFICHÉES (GLISSER POUR RÉORGANISER)'
@@ -293,6 +304,90 @@ class CockpitConfigSheet extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildSpmAveragingSection({
+    required bool isFr,
+    required int spmWindow,
+    required ValueChanged<int> onSelect,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.waves, size: 17, color: AppColors.yellow),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isFr
+                      ? 'LISSAGE CADENCE (VUE HORS-LIGNE)'
+                      : 'STROKE RATE SMOOTHING (OFFLINE VIEW)',
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            spmWindow == 1
+                ? (isFr
+                    ? 'Affichage instantané (dernier coup de rame)'
+                    : 'Instant display (latest stroke)')
+                : (isFr
+                    ? 'Moyenne glissante sur les $spmWindow derniers coups de rame'
+                    : 'Rolling average over the last $spmWindow strokes'),
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: cockpitSpmWindowOptions.map((option) {
+              final selected = option == spmWindow;
+              final label = option == 1
+                  ? (isFr ? '1 (Inst.)' : '1 (Inst.)')
+                  : '$option ${isFr ? 'coups' : 'strk'}';
+              return ChoiceChip(
+                label: Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? Colors.black : AppColors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                ),
+                selected: selected,
+                selectedColor: AppColors.yellow,
+                backgroundColor: AppColors.background,
+                side: BorderSide(
+                  color: selected ? AppColors.yellow : AppColors.cardBorder,
+                ),
+                onSelected: (_) => onSelect(option),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              );
+            }).toList(),
+          ),
+        ],
+      ),
     );
   }
 }

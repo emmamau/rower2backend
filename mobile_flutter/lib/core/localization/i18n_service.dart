@@ -33,7 +33,7 @@ class I18nNotifier extends StateNotifier<String> {
     await _storage.saveLanguage(lang);
   }
 
-  String t(String key) {
-    return AppStrings.get(key, state);
+  String t(String key, [Map<String, dynamic>? params]) {
+    return AppStrings.get(key, state, params);
   }
 }
