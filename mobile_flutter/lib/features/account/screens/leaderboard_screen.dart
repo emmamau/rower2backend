@@ -1,0 +1,432 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/i18n_service.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../auth/controllers/auth_controller.dart';
+import '../../auth/models/user_profile.dart';
+
+class LeaderboardScreen extends ConsumerStatefulWidget {
+  const LeaderboardScreen({super.key});
+
+  @override
+  ConsumerState<LeaderboardScreen> createState() => _LeaderboardScreenState();
+}
+
+class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+  String _selectedLeague = 'all';
+  String _selectedGender = 'all';
+
+  bool _loadingGeneral = true;
+  bool _loadingDuels = true;
+  String? _errorGeneral;
+  String? _errorDuels;
+
+  List<Map<String, dynamic>> _generalPlayers = [];
+  List<Map<String, dynamic>> _duelPlayers = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    _fetchAll();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fetchAll() async {
+    await Future.wait([_fetchGeneral(), _fetchDuels()]);
+  }
+
+  Future<void> _fetchGeneral() async {
+    setState(() {
+      _loadingGeneral = true;
+      _errorGeneral = null;
+    });
+    try {
+      final res = await ref.read(apiClientProvider).getGeneralLeaderboard(
+            league: _selectedLeague,
+            gender: _selectedGender,
+          );
+      if (res.statusCode == 200 && res.data is Map) {
+        final rawList = res.data['players'] ?? res.data['leaderboard'] ?? [];
+        final list = <Map<String, dynamic>>[];
+        if (rawList is List) {
+          for (final item in rawList) {
+            if (item is Map) list.add(Map<String, dynamic>.from(item));
+          }
+        }
+        if (mounted) {
+          setState(() {
+            _generalPlayers = list;
+            _loadingGeneral = false;
+          });
+        }
+        return;
+      }
+      throw Exception('Erreur ${res.statusCode}');
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorGeneral = e.toString().replaceFirst('Exception: ', '');
+          _loadingGeneral = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _fetchDuels() async {
+    setState(() {
+      _loadingDuels = true;
+      _errorDuels = null;
+    });
+    try {
+      final res = await ref.read(apiClientProvider).getDuelLeaderboard(
+            league: _selectedLeague,
+            gender: _selectedGender,
+          );
+      if (res.statusCode == 200 && res.data is Map) {
+        final rawList = res.data['players'] ?? [];
+        final list = <Map<String, dynamic>>[];
+        if (rawList is List) {
+          for (final item in rawList) {
+            if (item is Map) list.add(Map<String, dynamic>.from(item));
+          }
+        }
+        if (mounted) {
+          setState(() {
+            _duelPlayers = list;
+            _loadingDuels = false;
+          });
+        }
+        return;
+      }
+      throw Exception('Erreur ${res.statusCode}');
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorDuels = e.toString().replaceFirst('Exception: ', '');
+          _loadingDuels = false;
+        });
+      }
+    }
+  }
+
+  bool _isCurrentUser(Map<String, dynamic> player, UserProfile? user) {
+    if (user == null) return false;
+    final pid = player['id']?.toString().toLowerCase() ?? '';
+    final plogin = player['login']?.toString().toLowerCase() ?? '';
+    return pid == user.id.toLowerCase() ||
+        plogin == user.login.toLowerCase() ||
+        plogin == user.displayPseudo.toLowerCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isFr = ref.watch(i18nProvider) == 'fr';
+    final user = ref.watch(authControllerProvider).valueOrNull;
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: AppColors.background,
+        elevation: 0,
+        title: Text(
+          isFr ? 'Classements' : 'Leaderboards',
+          style: const TextStyle(fontWeight: FontWeight.w900),
+        ),
+        bottom: TabBar(
+          controller: _tabController,
+          indicatorColor: AppColors.cyan,
+          labelColor: AppColors.cyan,
+          unselectedLabelColor: Colors.white54,
+          labelStyle: const TextStyle(fontWeight: FontWeight.w800),
+          tabs: [
+            Tab(text: isFr ? '🏆 Général' : '🏆 General'),
+            Tab(text: isFr ? '⚔️ Duels 1v1' : '⚔️ 1v1 Duels'),
+          ],
+        ),
+      ),
+      body: Column(
+        children: [
+          _buildFiltersBar(isFr),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _buildList(
+                  players: _generalPlayers,
+                  loading: _loadingGeneral,
+                  error: _errorGeneral,
+                  isDuel: false,
+                  user: user,
+                  isFr: isFr,
+                  onRefresh: _fetchGeneral,
+                ),
+                _buildList(
+                  players: _duelPlayers,
+                  loading: _loadingDuels,
+                  error: _errorDuels,
+                  isDuel: true,
+                  user: user,
+                  isFr: isFr,
+                  onRefresh: _fetchDuels,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFiltersBar(bool isFr) {
+    final leagues = [
+      ('all', isFr ? 'Toutes ligues' : 'All leagues'),
+      ('DIAMOND', '💎 Diamant'),
+      ('GOLD', '🥇 Or'),
+      ('SILVER', '🥈 Argent'),
+      ('BRONZE', '🥉 Bronze'),
+    ];
+    final genders = [
+      ('all', isFr ? 'Tous' : 'All'),
+      ('M', isFr ? 'Hommes' : 'Men'),
+      ('F', isFr ? 'Femmes' : 'Women'),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: const BoxDecoration(
+        color: Color(0xFF101624),
+        border: Border(bottom: BorderSide(color: Colors.white10)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final l in leagues)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  selected: _selectedLeague == l.$1,
+                  label: Text(l.$2),
+                  labelStyle: TextStyle(
+                    color: _selectedLeague == l.$1 ? const Color(0xFF060D1D) : Colors.white70,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  selectedColor: AppColors.cyan,
+                  backgroundColor: AppColors.card,
+                  onSelected: (_) {
+                    setState(() => _selectedLeague = l.$1);
+                    _fetchAll();
+                  },
+                ),
+              ),
+            const SizedBox(width: 8),
+            for (final g in genders)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  selected: _selectedGender == g.$1,
+                  label: Text(g.$2),
+                  labelStyle: TextStyle(
+                    color: _selectedGender == g.$1 ? const Color(0xFF060D1D) : Colors.white70,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  selectedColor: Colors.amberAccent,
+                  backgroundColor: AppColors.card,
+                  onSelected: (_) {
+                    setState(() => _selectedGender = g.$1);
+                    _fetchAll();
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildList({
+    required List<Map<String, dynamic>> players,
+    required bool loading,
+    required String? error,
+    required bool isDuel,
+    required UserProfile? user,
+    required bool isFr,
+    required Future<void> Function() onRefresh,
+  }) {
+    if (loading) {
+      return const Center(child: CircularProgressIndicator(color: AppColors.cyan));
+    }
+    if (error != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(error, style: const TextStyle(color: Colors.redAccent)),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              onPressed: onRefresh,
+              child: Text(isFr ? 'Réessayer' : 'Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+    if (players.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: onRefresh,
+        child: ListView(
+          children: [
+            const SizedBox(height: 80),
+            Center(
+              child: Text(
+                isFr ? 'Aucun joueur trouvé pour ces filtres.' : 'No players found for these filters.',
+                style: const TextStyle(color: Colors.white54),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final myIndex = players.indexWhere((p) => _isCurrentUser(p, user));
+
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      color: AppColors.cyan,
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+        itemCount: players.length + (myIndex >= 0 ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (myIndex >= 0 && index == 0) {
+            final me = players[myIndex];
+            return Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.cyan.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.cyan.withOpacity(0.5)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.my_location, color: AppColors.cyan, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      isFr
+                          ? 'Ta position : #${myIndex + 1} sur ${players.length}'
+                          : 'Your rank: #${myIndex + 1} of ${players.length}',
+                      style: const TextStyle(
+                        color: AppColors.cyan,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    isDuel
+                        ? '${me['duelPoints'] ?? 0} pts'
+                        : '${me['points'] ?? 0} pts',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          final playerIndex = myIndex >= 0 ? index - 1 : index;
+          final p = players[playerIndex];
+          final rank = playerIndex + 1;
+          final isMe = _isCurrentUser(p, user);
+          final name = p['login']?.toString() ?? p['name']?.toString() ?? 'Rameur';
+          final leagueTier = LeagueTier.fromString(p['currentLeague']?.toString() ?? p['league']?.toString());
+
+          final rankColor = rank == 1
+              ? Colors.amberAccent
+              : rank == 2
+                  ? Colors.grey.shade300
+                  : rank == 3
+                      ? Colors.orange.shade300
+                      : Colors.white54;
+
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: isMe ? AppColors.cyan.withOpacity(0.10) : AppColors.card,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isMe ? AppColors.cyan : Colors.white10,
+                width: isMe ? 1.5 : 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 34,
+                  child: Text(
+                    '#$rank',
+                    style: TextStyle(
+                      color: rankColor,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                Text(leagueTier.badgeEmoji, style: const TextStyle(fontSize: 18)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name + (isMe ? (isFr ? ' (Moi)' : ' (You)') : ''),
+                        style: TextStyle(
+                          color: isMe ? AppColors.cyan : Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        isDuel
+                            ? '${p['duelsWon'] ?? 0}V • ${p['duelsLost'] ?? 0}D • ${p['duelsDrawn'] ?? 0}N'
+                            : (isFr
+                                ? '${p['totalRaces'] ?? 0} courses • ${p['totalWins'] ?? 0} victoires'
+                                : '${p['totalRaces'] ?? 0} races • ${p['totalWins'] ?? 0} wins'),
+                        style: const TextStyle(color: Colors.white54, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  isDuel ? '${p['duelPoints'] ?? 0} pts' : '${p['points'] ?? 0} pts',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

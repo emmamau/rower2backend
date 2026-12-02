@@ -2,19 +2,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../race/models/regatta_preferences.dart';
+import '../models/duel_preferences.dart';
 import '../models/user_profile.dart';
 
 final authControllerProvider = StateNotifierProvider<AuthController, AsyncValue<UserProfile?>>((ref) {
   final apiClient = ref.watch(apiClientProvider);
   final storage = ref.watch(secureStorageServiceProvider);
-  return AuthController(apiClient, storage);
+  return AuthController(apiClient, storage, ref);
 });
 
 class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
   final ApiClient _apiClient;
   final SecureStorageService _storage;
+  final Ref _ref;
 
-  AuthController(this._apiClient, this._storage) : super(const AsyncValue.loading()) {
+  AuthController(this._apiClient, this._storage, this._ref) : super(const AsyncValue.loading()) {
     init();
   }
 
@@ -36,6 +38,9 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
                 Map<String, dynamic>.from(res.data as Map),
                 deviceToken: devToken,
               );
+              await _ref
+                  .read(regattaPreferencesProvider.notifier)
+                  .syncFromBackend(profile.regattaPreferences);
               state = AsyncValue.data(profile);
               return;
             }
@@ -97,6 +102,9 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       }
 
       final completeProfile = UserProfile.fromMap(userMap, deviceToken: devToken);
+      await _ref
+          .read(regattaPreferencesProvider.notifier)
+          .syncFromBackend(completeProfile.regattaPreferences);
       state = AsyncValue.data(completeProfile);
       return completeProfile;
     } catch (e) {
@@ -213,6 +221,9 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       }
 
       final completeProfile = UserProfile.fromMap(userMap, deviceToken: devToken);
+      await _ref
+          .read(regattaPreferencesProvider.notifier)
+          .syncFromBackend(completeProfile.regattaPreferences);
       state = AsyncValue.data(completeProfile);
       return completeProfile;
     } catch (_) {
@@ -262,6 +273,48 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
 
     state = AsyncValue.data(current.copyWith(kayakCustomization: updatedCustom));
     return updatedCustom;
+  }
+
+  /// Rafraîchit le profil utilisateur depuis le serveur
+  Future<UserProfile?> refreshProfile() async {
+    final current = state.valueOrNull;
+    if (current == null) return null;
+    try {
+      final res = await _apiClient.getUserProfile(current.id);
+      if (res.statusCode == 200 && res.data is Map) {
+        final refreshed = UserProfile.fromMap(
+          Map<String, dynamic>.from(res.data as Map),
+          deviceToken: current.deviceToken,
+        );
+        await _ref
+            .read(regattaPreferencesProvider.notifier)
+            .syncFromBackend(refreshed.regattaPreferences);
+        state = AsyncValue.data(refreshed);
+        return refreshed;
+      }
+    } catch (_) {}
+    return current;
+  }
+
+  /// Sauvegarde les préférences et disponibilités de duel (PUT /api/duels/preferences)
+  Future<DuelPreferences> updateDuelPreferences(DuelPreferences prefs) async {
+    final current = state.valueOrNull;
+    if (current == null) {
+      throw Exception('Vous devez être connecté pour configurer vos duels.');
+    }
+    final res = await _apiClient.updateDuelPreferences(
+      userId: current.id,
+      duelPreferences: prefs.toMap(),
+    );
+    if (res.statusCode != 200 || res.data is! Map) {
+      throw Exception(res.data?['message'] ?? 'Erreur lors de la sauvegarde des préférences duel');
+    }
+    final data = Map<String, dynamic>.from(res.data as Map);
+    final updatedPrefs = data['duelPreferences'] is Map
+        ? DuelPreferences.fromMap(Map<String, dynamic>.from(data['duelPreferences'] as Map))
+        : prefs;
+    state = AsyncValue.data(current.copyWith(duelPreferences: updatedPrefs));
+    return updatedPrefs;
   }
 
   /// Déconnexion

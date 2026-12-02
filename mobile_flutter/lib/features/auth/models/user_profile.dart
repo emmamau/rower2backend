@@ -1,4 +1,5 @@
 import '../../race/models/regatta_preferences.dart';
+import 'duel_preferences.dart';
 
 enum LeagueTier {
   bronze,
@@ -51,11 +52,19 @@ class UserProfile {
   final int totalRaces;
   final int totalWins;
   final int podiums;
+  final int? bestRank;
+  final int? lastRank;
+  final int duelsWon;
+  final int duelsLost;
+  final int duelsDrawn;
+  final int duelPoints;
   final bool isSubscriber;
   final bool isAdmin;
   final String subscriptionTier;
   final String? deviceToken;
   final KayakCustomization kayakCustomization;
+  final DuelPreferences duelPreferences;
+  final RegattaPreferences? regattaPreferences;
 
   const UserProfile({
     required this.id,
@@ -67,11 +76,19 @@ class UserProfile {
     this.totalRaces = 0,
     this.totalWins = 0,
     this.podiums = 0,
+    this.bestRank,
+    this.lastRank,
+    this.duelsWon = 0,
+    this.duelsLost = 0,
+    this.duelsDrawn = 0,
+    this.duelPoints = 0,
     this.isSubscriber = false,
     this.isAdmin = false,
     this.subscriptionTier = 'free',
     this.deviceToken,
     this.kayakCustomization = const KayakCustomization(),
+    this.duelPreferences = const DuelPreferences(),
+    this.regattaPreferences,
   });
 
   /// Nom d'affichage prioritaire (login du compte sans jamais d'ID technique)
@@ -87,11 +104,19 @@ class UserProfile {
     int? totalRaces,
     int? totalWins,
     int? podiums,
+    int? bestRank,
+    int? lastRank,
+    int? duelsWon,
+    int? duelsLost,
+    int? duelsDrawn,
+    int? duelPoints,
     bool? isSubscriber,
     bool? isAdmin,
     String? subscriptionTier,
     String? deviceToken,
     KayakCustomization? kayakCustomization,
+    DuelPreferences? duelPreferences,
+    RegattaPreferences? regattaPreferences,
   }) {
     return UserProfile(
       id: id ?? this.id,
@@ -103,11 +128,19 @@ class UserProfile {
       totalRaces: totalRaces ?? this.totalRaces,
       totalWins: totalWins ?? this.totalWins,
       podiums: podiums ?? this.podiums,
+      bestRank: bestRank ?? this.bestRank,
+      lastRank: lastRank ?? this.lastRank,
+      duelsWon: duelsWon ?? this.duelsWon,
+      duelsLost: duelsLost ?? this.duelsLost,
+      duelsDrawn: duelsDrawn ?? this.duelsDrawn,
+      duelPoints: duelPoints ?? this.duelPoints,
       isSubscriber: isSubscriber ?? this.isSubscriber,
       isAdmin: isAdmin ?? this.isAdmin,
       subscriptionTier: subscriptionTier ?? this.subscriptionTier,
       deviceToken: deviceToken ?? this.deviceToken,
       kayakCustomization: kayakCustomization ?? this.kayakCustomization,
+      duelPreferences: duelPreferences ?? this.duelPreferences,
+      regattaPreferences: regattaPreferences ?? this.regattaPreferences,
     );
   }
 
@@ -125,6 +158,9 @@ class UserProfile {
     final resolvedTier = rawTier.isNotEmpty ? rawTier : (rawIsSub ? 'competitor' : 'free');
 
     final rawKayak = userMap['kayakCustomization'] ?? userMap['kayak'];
+    final rawDuelPrefs = userMap['duelPreferences'];
+    final rawRegattaPrefs = userMap['regattaPreferences'];
+
     return UserProfile(
       id: userMap['id']?.toString() ?? rawLogin,
       login: rawLogin,
@@ -135,6 +171,12 @@ class UserProfile {
       totalRaces: userMap['totalRaces'] is num ? (userMap['totalRaces'] as num).toInt() : 0,
       totalWins: userMap['totalWins'] is num ? (userMap['totalWins'] as num).toInt() : 0,
       podiums: userMap['podiums'] is num ? (userMap['podiums'] as num).toInt() : 0,
+      bestRank: userMap['bestRank'] is num ? (userMap['bestRank'] as num).toInt() : null,
+      lastRank: userMap['lastRank'] is num ? (userMap['lastRank'] as num).toInt() : null,
+      duelsWon: userMap['duelsWon'] is num ? (userMap['duelsWon'] as num).toInt() : 0,
+      duelsLost: userMap['duelsLost'] is num ? (userMap['duelsLost'] as num).toInt() : 0,
+      duelsDrawn: userMap['duelsDrawn'] is num ? (userMap['duelsDrawn'] as num).toInt() : 0,
+      duelPoints: userMap['duelPoints'] is num ? (userMap['duelPoints'] as num).toInt() : 0,
       isSubscriber: rawIsSub,
       isAdmin: userMap['isAdmin'] == true || userMap['is_admin'] == true,
       subscriptionTier: resolvedTier,
@@ -142,6 +184,12 @@ class UserProfile {
       kayakCustomization: rawKayak is Map
           ? KayakCustomization.fromMap(Map<String, dynamic>.from(rawKayak))
           : const KayakCustomization(),
+      duelPreferences: rawDuelPrefs is Map
+          ? DuelPreferences.fromMap(Map<String, dynamic>.from(rawDuelPrefs))
+          : const DuelPreferences(),
+      regattaPreferences: rawRegattaPrefs is Map
+          ? RegattaPreferences.fromMap(Map<String, dynamic>.from(rawRegattaPrefs))
+          : null,
     );
   }
 }

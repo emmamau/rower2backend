@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/storage/secure_storage_service.dart';
 
 enum KayakPattern {
@@ -240,14 +241,17 @@ class RegattaPreferences {
 final regattaPreferencesProvider =
     StateNotifierProvider<RegattaPreferencesNotifier, RegattaPreferences>((ref) {
   final storage = ref.watch(secureStorageServiceProvider);
-  return RegattaPreferencesNotifier(storage);
+  final apiClient = ref.watch(apiClientProvider);
+  return RegattaPreferencesNotifier(storage, apiClient);
 });
 
 class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
   static const String _storageKey = 'regatta_preferences_v1';
   final SecureStorageService _storage;
+  final ApiClient _apiClient;
 
-  RegattaPreferencesNotifier(this._storage) : super(const RegattaPreferences()) {
+  RegattaPreferencesNotifier(this._storage, this._apiClient)
+      : super(const RegattaPreferences()) {
     _load();
   }
 
@@ -263,9 +267,29 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
     } catch (_) {}
   }
 
-  Future<void> _save() async {
+  Future<void> syncFromBackend(RegattaPreferences? remote) async {
+    if (remote == null) return;
+    // Conserve le réglage local showAllLanes car il est spécifique au mobile
+    state = remote.copyWith(showAllLanes: state.showAllLanes);
     try {
       await _storage.writeString(_storageKey, jsonEncode(state.toMap()));
+    } catch (_) {}
+  }
+
+  Future<void> _save({bool syncBackend = true}) async {
+    try {
+      await _storage.writeString(_storageKey, jsonEncode(state.toMap()));
+    } catch (_) {}
+    if (!syncBackend) return;
+    try {
+      final jwt = await _storage.getJwtToken();
+      final userId = await _storage.getUserId();
+      if (jwt != null && jwt.isNotEmpty && userId != null && userId.isNotEmpty) {
+        await _apiClient.updateRegattaPreferences(
+          userId: userId,
+          regattaPreferences: state.toMap(),
+        );
+      }
     } catch (_) {}
   }
 

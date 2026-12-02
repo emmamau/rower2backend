@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/utils/web_launcher.dart';
 import '../../../core/widgets/rower_race_logo.dart';
+import '../../account/screens/account_screen.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
 import '../../auth/widgets/kayak_customizer_modal.dart';
@@ -405,86 +406,89 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final displayName = user?.displayPseudo ??
         (currentLang == 'fr' ? 'Non connecté' : 'Not logged in');
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF141A28),
+    return Material(
+      color: const Color(0xFF141A28),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: isLoggedIn
+            ? () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const AccountScreen()),
+                )
+            : () => LoginModal.show(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 24,
-            backgroundColor: (isLoggedIn ? Colors.cyanAccent : Colors.grey).withOpacity(0.2),
-            child: Icon(
-              isLoggedIn ? Icons.person : Icons.person_outline,
-              color: isLoggedIn ? Colors.cyanAccent : Colors.white54,
-              size: 26,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isLoggedIn ? Colors.cyanAccent.withOpacity(0.25) : Colors.white10,
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  displayName,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: (isLoggedIn ? Colors.cyanAccent : Colors.grey).withOpacity(0.2),
+                child: Icon(
+                  isLoggedIn ? Icons.person : Icons.person_outline,
+                  color: isLoggedIn ? Colors.cyanAccent : Colors.white54,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayName,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      isLoggedIn
+                          ? (currentLang == 'fr'
+                              ? 'Mon compte • Duels, Kayak, Stats'
+                              : 'My account • Duels, Kayak, Stats')
+                          : (currentLang == 'fr'
+                              ? 'Connexion requise pour les courses en ligne'
+                              : 'Login required for online races'),
+                      style: TextStyle(
+                        color: isLoggedIn ? Colors.cyanAccent.withOpacity(0.85) : Colors.white54,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isLoggedIn) ...[
+                IconButton(
+                  tooltip: currentLang == 'fr' ? 'Personnaliser mon kayak' : 'Customize my kayak',
+                  onPressed: () => KayakCustomizerModal.show(context),
+                  icon: const Icon(Icons.kayaking, color: Colors.cyanAccent),
+                ),
+                const Icon(Icons.chevron_right, color: Colors.white54),
+              ] else
+                OutlinedButton(
+                  onPressed: () => LoginModal.show(context),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Colors.cyanAccent),
+                    foregroundColor: Colors.cyanAccent,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  child: Text(
+                    i18n.t('login').toUpperCase(),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  isLoggedIn
-                      ? (currentLang == 'fr' ? 'Compte web connecté' : 'Web account connected')
-                      : (currentLang == 'fr'
-                          ? 'Connexion requise pour les courses en ligne'
-                          : 'Login required for online races'),
-                  style: const TextStyle(
-                    color: Colors.white54,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
+            ],
           ),
-          if (isLoggedIn) ...[
-            IconButton(
-              tooltip: currentLang == 'fr' ? 'Personnaliser mon kayak' : 'Customize my kayak',
-              onPressed: () => KayakCustomizerModal.show(context),
-              icon: const Icon(Icons.kayaking, color: Colors.cyanAccent),
-            ),
-            OutlinedButton(
-              onPressed: () => ref.read(authControllerProvider.notifier).logout(),
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: Colors.white24),
-                foregroundColor: Colors.white70,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              child: Text(
-                i18n.t('logout').toUpperCase(),
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ] else
-            OutlinedButton(
-              onPressed: () => LoginModal.show(context),
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: Colors.cyanAccent),
-                foregroundColor: Colors.cyanAccent,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              child: Text(
-                i18n.t('login').toUpperCase(),
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }

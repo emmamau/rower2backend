@@ -154,6 +154,88 @@ class ApiClient {
     return _dio.get('/api/user/profile/${Uri.encodeComponent(userId)}');
   }
 
+  /// Mise à jour des préférences régate & lignes d'eau (PUT /api/user/regatta-preferences)
+  Future<Response> updateRegattaPreferences({
+    required String userId,
+    required Map<String, dynamic> regattaPreferences,
+  }) async {
+    return _dio.put(
+      '/api/user/regatta-preferences',
+      data: {
+        'userId': userId,
+        'regattaPreferences': regattaPreferences,
+      },
+    );
+  }
+
+  /// Récupère les préférences et disponibilités duel (GET /api/duels/preferences/:userId)
+  Future<Response> getDuelPreferences(String userId) async {
+    return _dio.get('/api/duels/preferences/${Uri.encodeComponent(userId)}');
+  }
+
+  /// Met à jour les préférences et disponibilités duel (PUT /api/duels/preferences)
+  Future<Response> updateDuelPreferences({
+    required String userId,
+    required Map<String, dynamic> duelPreferences,
+  }) async {
+    return _dio.put(
+      '/api/duels/preferences',
+      data: {
+        'userId': userId,
+        'duelPreferences': duelPreferences,
+      },
+    );
+  }
+
+  /// Classement général des joueurs (GET /api/user/leaderboard)
+  Future<Response> getGeneralLeaderboard({
+    String? league,
+    String? country,
+    String? gender,
+    String? sortBy,
+  }) async {
+    return _dio.get(
+      '/api/user/leaderboard',
+      queryParameters: {
+        if (league != null && league.isNotEmpty && league != 'all') 'league': league,
+        if (country != null && country.isNotEmpty && country != 'all') 'country': country,
+        if (gender != null && gender.isNotEmpty && gender != 'all') 'gender': gender,
+        if (sortBy != null && sortBy.isNotEmpty) 'sortBy': sortBy,
+      },
+    );
+  }
+
+  /// Classement des duels 1v1 (GET /api/duels/leaderboard)
+  Future<Response> getDuelLeaderboard({
+    String? league,
+    String? country,
+    String? gender,
+    bool includeAll = false,
+  }) async {
+    return _dio.get(
+      '/api/duels/leaderboard',
+      queryParameters: {
+        if (league != null && league.isNotEmpty && league != 'all') 'league': league,
+        if (country != null && country.isNotEmpty && country != 'all') 'country': country,
+        if (gender != null && gender.isNotEmpty && gender != 'all') 'gender': gender,
+        if (includeAll) 'includeAll': 'true',
+      },
+    );
+  }
+
+  /// Statistiques détaillées et historique de courses (GET /api/user/statistics/:userId)
+  Future<Response> getUserStatistics(
+    String userId, {
+    bool filterDemographic = false,
+  }) async {
+    return _dio.get(
+      '/api/user/statistics/${Uri.encodeComponent(userId.trim())}',
+      queryParameters: {
+        if (filterDemographic) 'filterDemographic': 'true',
+      },
+    );
+  }
+
   /// Demande de génération d'un Code Unique 5 caractères (POST /api/session/code)
   Future<Response> requestSessionCode({
     required String type,
