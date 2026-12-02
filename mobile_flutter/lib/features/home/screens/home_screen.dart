@@ -7,6 +7,7 @@ import '../../../core/utils/web_launcher.dart';
 import '../../../core/widgets/rower_race_logo.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
+import '../../auth/widgets/kayak_customizer_modal.dart';
 import '../../auth/widgets/login_modal.dart';
 import '../../auth/widgets/claim_code_modal.dart';
 import '../../ble/models/rowing_metrics.dart';
@@ -423,7 +424,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ],
             ),
           ),
-          if (isLoggedIn)
+          if (isLoggedIn) ...[
+            IconButton(
+              tooltip: currentLang == 'fr' ? 'Personnaliser mon kayak' : 'Customize my kayak',
+              onPressed: () => KayakCustomizerModal.show(context),
+              icon: const Icon(Icons.kayaking, color: Colors.cyanAccent),
+            ),
             OutlinedButton(
               onPressed: () => ref.read(authControllerProvider.notifier).logout(),
               style: OutlinedButton.styleFrom(
@@ -436,8 +442,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 i18n.t('logout').toUpperCase(),
                 style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
               ),
-            )
-          else
+            ),
+          ] else
             OutlinedButton(
               onPressed: () => LoginModal.show(context),
               style: OutlinedButton.styleFrom(

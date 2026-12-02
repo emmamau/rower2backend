@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../auth/controllers/auth_controller.dart';
+import '../../auth/widgets/kayak_customizer_modal.dart';
 import '../models/regatta_preferences.dart';
 
 class RegattaSettingsSheet extends ConsumerWidget {
@@ -210,6 +212,29 @@ class RegattaSettingsSheet extends ConsumerWidget {
                   ),
                 ],
               ),
+              if (ref.watch(authControllerProvider).valueOrNull != null) ...[
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      KayakCustomizerModal.show(context);
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.cyan,
+                      side: const BorderSide(color: AppColors.cyan),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.kayaking, size: 18),
+                    label: Text(
+                      isFr ? '🎨 Personnaliser mon kayak' : '🎨 Customize my kayak',
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

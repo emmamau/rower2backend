@@ -98,6 +98,50 @@ class ApiClient {
     );
   }
 
+  /// Inscription d'un nouveau compte client (POST /api/user/register)
+  Future<Response> registerUser(Map<String, dynamic> payload) async {
+    return _dio.post('/api/user/register', data: payload);
+  }
+
+  /// Demande de réinitialisation de mot de passe (POST /api/user/forgot-password)
+  Future<Response> forgotPassword(String emailOrLogin, {String? language}) async {
+    return _dio.post(
+      '/api/user/forgot-password',
+      data: {
+        'emailOrLogin': emailOrLogin.trim(),
+        if (language != null) 'language': language,
+      },
+    );
+  }
+
+  /// Réinitialisation du mot de passe avec jeton (POST /api/user/reset-password)
+  Future<Response> resetPassword({
+    required String token,
+    required String newPassword,
+  }) async {
+    return _dio.post(
+      '/api/user/reset-password',
+      data: {
+        'token': token.trim(),
+        'newPassword': newPassword,
+      },
+    );
+  }
+
+  /// Mise à jour de la personnalisation du kayak 2D (PUT /api/user/kayak)
+  Future<Response> updateKayakCustomization({
+    required String userId,
+    required Map<String, dynamic> kayakCustomization,
+  }) async {
+    return _dio.put(
+      '/api/user/kayak',
+      data: {
+        'userId': userId,
+        'kayakCustomization': kayakCustomization,
+      },
+    );
+  }
+
   /// Profil et statistiques du joueur (GET /api/user/profile/:userId)
   Future<Response> getUserProfile(String userId) async {
     return _dio.get('/api/user/profile/${Uri.encodeComponent(userId)}');

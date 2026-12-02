@@ -13,10 +13,10 @@
       "is_enabled": true,
       "target_split": 103.0,
       "target_power": 320,
-      "race_pin": null,
-      "race_id": null,
-      "race_title": null,
-      "race_mode": null,
+      "race_pin": "A4LCM",
+      "race_id": "RACE_20261202111158",
+      "race_title": "Régate Publique 11h11",
+      "race_mode": "PUBLIC",
       "target_distance": 2000
     },
     "2": {
@@ -27,10 +27,10 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": null,
-      "race_id": null,
-      "race_title": null,
-      "race_mode": null,
+      "race_pin": "A4LCM",
+      "race_id": "RACE_20261202111158",
+      "race_title": "Régate Publique 11h11",
+      "race_mode": "PUBLIC",
       "target_distance": 2000
     },
     "3": {
@@ -41,10 +41,10 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": null,
-      "race_id": null,
-      "race_title": null,
-      "race_mode": null,
+      "race_pin": "A4LCM",
+      "race_id": "RACE_20261202111158",
+      "race_title": "Régate Publique 11h11",
+      "race_mode": "PUBLIC",
       "target_distance": 2000
     },
     "4": {

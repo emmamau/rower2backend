@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/secure_storage_service.dart';
+import '../../race/models/regatta_preferences.dart';
 import '../models/user_profile.dart';
 
 final authControllerProvider = StateNotifierProvider<AuthController, AsyncValue<UserProfile?>>((ref) {
@@ -181,6 +182,86 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       }
     } catch (_) {}
     return null;
+  }
+
+  /// Inscription d'un nouveau compte client (POST /api/user/register)
+  /// Connecte automatiquement l'utilisateur et provisionne un deviceToken pour /boost.
+  Future<UserProfile> register(Map<String, dynamic> payload) async {
+    try {
+      final deviceId = await _storage.getOrCreateDeviceId();
+      final res = await _apiClient.registerUser(payload);
+
+      if ((res.statusCode != 200 && res.statusCode != 201) || res.data is! Map) {
+        throw Exception(res.data?['message'] ?? 'Erreur lors de l\'inscription');
+      }
+
+      final data = Map<String, dynamic>.from(res.data as Map);
+      final token = data['token']?.toString() ?? '';
+      if (token.isNotEmpty) {
+        await _storage.saveJwtToken(token);
+      }
+
+      final userMap = data['user'] is Map ? Map<String, dynamic>.from(data['user'] as Map) : data;
+      final profile = UserProfile.fromMap(userMap);
+
+      await _storage.saveUserId(profile.id);
+      await _storage.saveDisplayPseudo(profile.displayPseudo);
+
+      final devToken = await _autoProvisionDeviceToken(profile.displayPseudo, deviceId);
+      if (devToken != null && devToken.isNotEmpty) {
+        await _storage.saveDeviceToken(devToken);
+      }
+
+      final completeProfile = UserProfile.fromMap(userMap, deviceToken: devToken);
+      state = AsyncValue.data(completeProfile);
+      return completeProfile;
+    } catch (_) {
+      rethrow;
+    }
+  }
+
+  /// Demande de réinitialisation de mot de passe (POST /api/user/forgot-password)
+  Future<String> forgotPassword(String emailOrLogin, {String? language}) async {
+    final res = await _apiClient.forgotPassword(emailOrLogin, language: language);
+    if (res.statusCode != 200 || res.data is! Map) {
+      throw Exception(res.data?['message'] ?? 'Erreur lors de la demande');
+    }
+    return res.data['message']?.toString() ?? '';
+  }
+
+  /// Réinitialisation du mot de passe avec jeton (POST /api/user/reset-password)
+  Future<String> resetPassword({
+    required String token,
+    required String newPassword,
+  }) async {
+    final res = await _apiClient.resetPassword(token: token, newPassword: newPassword);
+    if (res.statusCode != 200 || res.data is! Map) {
+      throw Exception(res.data?['message'] ?? 'Erreur lors de la réinitialisation');
+    }
+    return res.data['message']?.toString() ?? '';
+  }
+
+  /// Sauvegarde la personnalisation du kayak sur le serveur (PUT /api/user/kayak)
+  Future<KayakCustomization> updateKayakCustomization(KayakCustomization custom) async {
+    final current = state.valueOrNull;
+    if (current == null) {
+      throw Exception('Vous devez être connecté pour personnaliser votre kayak.');
+    }
+    final res = await _apiClient.updateKayakCustomization(
+      userId: current.id,
+      kayakCustomization: custom.toMap(),
+    );
+    if (res.statusCode != 200 || res.data is! Map) {
+      throw Exception(res.data?['message'] ?? 'Erreur lors de la mise à jour du kayak');
+    }
+    final data = Map<String, dynamic>.from(res.data as Map);
+    final updatedUserMap = data['user'] is Map ? Map<String, dynamic>.from(data['user'] as Map) : null;
+    final updatedCustom = updatedUserMap?['kayakCustomization'] is Map
+        ? KayakCustomization.fromMap(Map<String, dynamic>.from(updatedUserMap!['kayakCustomization'] as Map))
+        : custom;
+
+    state = AsyncValue.data(current.copyWith(kayakCustomization: updatedCustom));
+    return updatedCustom;
   }
 
   /// Déconnexion

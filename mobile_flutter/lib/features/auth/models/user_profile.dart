@@ -75,6 +75,38 @@ class UserProfile {
   /// Nom d'affichage prioritaire (login du compte sans jamais d'ID technique)
   String get displayPseudo => login.isNotEmpty ? login : name;
 
+  UserProfile copyWith({
+    String? id,
+    String? login,
+    String? name,
+    String? email,
+    LeagueTier? league,
+    int? leaguePoints,
+    int? totalRaces,
+    int? totalWins,
+    int? podiums,
+    bool? isSubscriber,
+    bool? isAdmin,
+    String? deviceToken,
+    KayakCustomization? kayakCustomization,
+  }) {
+    return UserProfile(
+      id: id ?? this.id,
+      login: login ?? this.login,
+      name: name ?? this.name,
+      email: email ?? this.email,
+      league: league ?? this.league,
+      leaguePoints: leaguePoints ?? this.leaguePoints,
+      totalRaces: totalRaces ?? this.totalRaces,
+      totalWins: totalWins ?? this.totalWins,
+      podiums: podiums ?? this.podiums,
+      isSubscriber: isSubscriber ?? this.isSubscriber,
+      isAdmin: isAdmin ?? this.isAdmin,
+      deviceToken: deviceToken ?? this.deviceToken,
+      kayakCustomization: kayakCustomization ?? this.kayakCustomization,
+    );
+  }
+
   factory UserProfile.fromMap(Map<String, dynamic> map, {String? deviceToken}) {
     final userMap = map['user'] is Map ? Map<String, dynamic>.from(map['user'] as Map) : map;
 
