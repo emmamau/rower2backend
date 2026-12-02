@@ -590,3 +590,49 @@ test('Duel 1v1: refuse notification, 72h expiration, <24h cancel forfeit (-10/+1
     await ctx.close();
   }
 });
+
+test('Duel 1v1: challenge succeeds with leading @ and case-insensitive login from search results', async () => {
+  const ctx = await createTestServer();
+  try {
+    const suffix = `${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const slot = futureUtcSlot(4, 14);
+
+    const p1Res = await registerTestPlayer(ctx.baseUrl, {
+      login: `challenger_at_${suffix}`,
+      duelPreferences: { acceptsDuels: true, timezone: 'UTC' },
+    });
+    const p2Res = await registerTestPlayer(ctx.baseUrl, {
+      login: `Defender_At_${suffix}`,
+      duelPreferences: { acceptsDuels: true, timezone: 'UTC' },
+    });
+    assert.equal(p1Res.status, 201);
+    assert.equal(p2Res.status, 201);
+
+    const p1 = p1Res.data.user;
+    const p2 = p2Res.data.user;
+
+    const availRes = await fetch(
+      `${ctx.baseUrl}/api/duels/available-players?slotStart=${encodeURIComponent(slot.start.toISOString())}&durationMinutes=60&userId=${encodeURIComponent(p1.id)}`
+    );
+    assert.equal(availRes.status, 200);
+    const availData = await availRes.json();
+    const found = availData.players.find((pl) => pl.id === p2.id);
+    assert.ok(found, 'Defender must appear in available players search');
+
+    const challengeRes = await fetch(`${ctx.baseUrl}/api/duels/challenge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        challengerId: p1.id,
+        challengedLogin: `@${found.login.toLowerCase()}`,
+        slotStart: slot.start.toISOString(),
+        slotEnd: slot.end.toISOString(),
+        durationMinutes: 60,
+        targetDistance: 2000,
+      }),
+    });
+    assert.equal(challengeRes.status, 201, 'Challenge with @prefix and lowercase login must succeed');
+  } finally {
+    await ctx.close();
+  }
+});

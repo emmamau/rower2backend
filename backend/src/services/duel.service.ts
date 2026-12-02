@@ -771,9 +771,9 @@ export class DuelService {
         challenged =
           allUsers.find(
             (u) =>
-              sameUserIdentifier(u.id, cleanTarget) ||
-              sameUserIdentifier(u.login, cleanTarget) ||
-              sameUserIdentifier(u.watchUserId, cleanTarget)
+              (u.id && sameUserIdentifier(u.id, cleanTarget)) ||
+              (u.login && sameUserIdentifier(u.login, cleanTarget)) ||
+              (u.watchUserId && sameUserIdentifier(u.watchUserId, cleanTarget))
           ) || null;
       }
       if (!challenged) {
