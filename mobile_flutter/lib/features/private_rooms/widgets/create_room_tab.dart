@@ -472,109 +472,125 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     final isFr = lang == 'fr';
     final isQuotaBlocked = widget.quota.isConcurrentReached || widget.quota.isWeeklyReached;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+    return SafeArea(
+      top: false,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildQuotaBanner(isFr),
-          if (isQuotaBlocked) ...[
-            const SizedBox(height: 12),
-            _buildQuotaLimitAlert(lang, isFr),
-          ],
-          const SizedBox(height: 16),
-
-          Text(
-            isFr ? '1. MODE DE JEU' : '1. GAME MODE',
-            style: const TextStyle(
-              color: Colors.white54,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.2,
-            ),
-          ),
-          const SizedBox(height: 8),
-          _buildModeSelector(isFr),
-          const SizedBox(height: 16),
-
-          if (_gameMode == PrivateGameMode.multi && !widget.quota.hasSubscriberRights) ...[
-            _buildSubscriptionGateCard(lang, isFr),
-            const SizedBox(height: 16),
-          ],
-
-          Text(
-            isFr ? '2. PARAMÈTRES DE LA COURSE' : '2. RACE SETTINGS',
-            style: const TextStyle(
-              color: Colors.white54,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.2,
-            ),
-          ),
-          const SizedBox(height: 8),
-          _buildCommonFields(lang, isFr),
-          const SizedBox(height: 16),
-
-          if (_gameMode == PrivateGameMode.solo) _buildSoloOptions(isFr),
-          if (_gameMode == PrivateGameMode.botDuel) _buildBotDuelOptions(isFr),
-          if (_gameMode == PrivateGameMode.duel1v1) _buildDuel1v1Options(isFr),
-          if (_gameMode == PrivateGameMode.multi) _buildMultiOptions(lang, isFr),
-
-          if (_errorMessage != null) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.red.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.red.withOpacity(0.5)),
-              ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  _buildQuotaBanner(isFr),
+                  if (isQuotaBlocked) ...[
+                    const SizedBox(height: 10),
+                    _buildQuotaLimitAlert(lang, isFr),
+                  ],
+                  const SizedBox(height: 12),
+
                   Text(
-                    _errorMessage!,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    isFr ? '1. MODE DE JEU' : '1. GAME MODE',
+                    style: const TextStyle(
+                      color: Colors.white54,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
+                    ),
                   ),
-                  if (_errorSuggestsUpgrade && widget.quota.canUpgrade) ...[
-                    const SizedBox(height: 8),
-                    _buildUpgradeButton(
-                      lang,
-                      isFr,
-                      label: isFr ? 'Souscrire une offre supérieure' : 'Upgrade plan on Web',
+                  const SizedBox(height: 8),
+                  _buildModeSelector(isFr),
+                  const SizedBox(height: 12),
+
+                  if (_gameMode == PrivateGameMode.multi && !widget.quota.hasSubscriberRights) ...[
+                    _buildSubscriptionGateCard(lang, isFr),
+                    const SizedBox(height: 12),
+                  ],
+
+                  Text(
+                    isFr ? '2. PARAMÈTRES DE LA COURSE' : '2. RACE SETTINGS',
+                    style: const TextStyle(
+                      color: Colors.white54,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _buildCommonFields(lang, isFr),
+                  const SizedBox(height: 12),
+
+                  if (_gameMode == PrivateGameMode.solo) _buildSoloOptions(isFr),
+                  if (_gameMode == PrivateGameMode.botDuel) _buildBotDuelOptions(isFr),
+                  if (_gameMode == PrivateGameMode.duel1v1) _buildDuel1v1Options(isFr),
+                  if (_gameMode == PrivateGameMode.multi) _buildMultiOptions(lang, isFr),
+
+                  if (_errorMessage != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.red.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.red.withOpacity(0.5)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _errorMessage!,
+                            style: const TextStyle(color: Colors.white, fontSize: 13),
+                          ),
+                          if (_errorSuggestsUpgrade && widget.quota.canUpgrade) ...[
+                            const SizedBox(height: 8),
+                            _buildUpgradeButton(
+                              lang,
+                              isFr,
+                              label: isFr ? 'Souscrire une offre supérieure' : 'Upgrade plan on Web',
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ],
                 ],
               ),
             ),
-          ],
-
-          const SizedBox(height: 20),
-          ElevatedButton.icon(
-            onPressed: _isSubmitting ? null : _submit,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.cyan,
-              foregroundColor: AppColors.background,
-              padding: const EdgeInsets.symmetric(vertical: 15),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            decoration: const BoxDecoration(
+              color: Color(0xFF0F141E),
+              border: Border(top: BorderSide(color: Colors.white10)),
             ),
-            icon: _isSubmitting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.background),
-                  )
-                : Icon(_gameMode == PrivateGameMode.duel1v1 ? Icons.send : Icons.add_circle_outline),
-            label: Text(
-              _isSubmitting
-                  ? (isFr ? 'CRÉATION EN COURS...' : 'CREATING...')
-                  : _gameMode == PrivateGameMode.duel1v1
-                      ? (isFr ? 'ENVOYER LE DÉFI DUEL 1V1' : 'SEND 1V1 DUEL CHALLENGE')
-                      : (isFr ? 'CRÉER LE SALON PRIVÉ' : 'CREATE PRIVATE ROOM'),
-              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+            child: SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _isSubmitting ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.cyan,
+                  foregroundColor: AppColors.background,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: _isSubmitting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.background),
+                      )
+                    : Icon(_gameMode == PrivateGameMode.duel1v1 ? Icons.send : Icons.add_circle_outline),
+                label: Text(
+                  _isSubmitting
+                      ? (isFr ? 'CRÉATION EN COURS...' : 'CREATING...')
+                      : _gameMode == PrivateGameMode.duel1v1
+                          ? (isFr ? 'ENVOYER LE DÉFI DUEL 1V1' : 'SEND 1V1 DUEL CHALLENGE')
+                          : (isFr ? 'CRÉER LE SALON PRIVÉ' : 'CREATE PRIVATE ROOM'),
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 24),
         ],
       ),
     );
@@ -676,78 +692,94 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
       ),
     ];
 
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 2.35,
-      children: modes.map((m) {
-        final selected = _gameMode == m.mode;
-        return InkWell(
-          onTap: () => setState(() {
-            _gameMode = m.mode;
-            if (_gameMode == PrivateGameMode.multi) {
-              _maxParticipants = _maxParticipants.clamp(2, widget.quota.maxParticipants);
-            }
-          }),
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(child: _buildModeCard(modes[0])),
+            const SizedBox(width: 8),
+            Expanded(child: _buildModeCard(modes[1])),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(child: _buildModeCard(modes[2])),
+            const SizedBox(width: 8),
+            Expanded(child: _buildModeCard(modes[3])),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildModeCard(
+    ({PrivateGameMode mode, IconData icon, String label, String sub, bool locked}) m,
+  ) {
+    final selected = _gameMode == m.mode;
+    return InkWell(
+      onTap: () => setState(() {
+        _gameMode = m.mode;
+        if (_gameMode == PrivateGameMode.multi) {
+          _maxParticipants = _maxParticipants.clamp(2, widget.quota.maxParticipants);
+        }
+      }),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.cyan.withOpacity(0.16) : AppColors.surface,
           borderRadius: BorderRadius.circular(12),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: selected ? AppColors.cyan.withOpacity(0.16) : AppColors.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: selected ? AppColors.cyan : Colors.white12,
-                width: selected ? 1.6 : 1,
-              ),
+          border: Border.all(
+            color: selected ? AppColors.cyan : Colors.white12,
+            width: selected ? 1.6 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              m.icon,
+              color: selected ? AppColors.cyan : Colors.white60,
+              size: 20,
             ),
-            child: Row(
-              children: [
-                Icon(
-                  m.icon,
-                  color: selected ? AppColors.cyan : Colors.white60,
-                  size: 20,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              m.label,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: selected ? Colors.white : Colors.white70,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12.5,
-                              ),
-                            ),
+                      Flexible(
+                        child: Text(
+                          m.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: selected ? Colors.white : Colors.white70,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12.5,
                           ),
-                          if (m.locked) ...[
-                            const SizedBox(width: 4),
-                            const Icon(Icons.lock, size: 12, color: Colors.amberAccent),
-                          ],
-                        ],
+                        ),
                       ),
-                      Text(
-                        m.sub,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white54, fontSize: 10),
-                      ),
+                      if (m.locked) ...[
+                        const SizedBox(width: 4),
+                        const Icon(Icons.lock, size: 12, color: Colors.amberAccent),
+                      ],
                     ],
                   ),
-                ),
-              ],
+                  Text(
+                    m.sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white54, fontSize: 10),
+                  ),
+                ],
+              ),
             ),
-          ),
-        );
-      }).toList(),
+          ],
+        ),
+      ),
     );
   }
 
