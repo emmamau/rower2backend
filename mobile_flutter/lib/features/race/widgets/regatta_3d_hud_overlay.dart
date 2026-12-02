@@ -232,7 +232,7 @@ class Regatta3DHudOverlay extends StatelessWidget {
         break;
       case RegattaMetricKey.pace:
         label = '/500M';
-        value = _formatPace(metrics.currentPace);
+        value = _formatPace(metrics.instantPace);
         color = AppColors.yellow;
         break;
       case RegattaMetricKey.avgPace:
