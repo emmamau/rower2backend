@@ -207,6 +207,14 @@ export class RegattaViewComponent {
         state: 'running',
       };
     }
+    if (this.nextRaceInfo?.status === 'post_race_pause' && this.formattedPreRaceCountdown) {
+      return {
+        label: 'PAUSE',
+        value: this.formattedPreRaceCountdown,
+        sub: 'AVANT DÉPART',
+        state: 'countdown',
+      };
+    }
     if (this.isPreStartCountdown && this.formattedPreRaceCountdown) {
       return {
         label: 'DÉPART',
@@ -215,11 +223,27 @@ export class RegattaViewComponent {
         state: 'countdown',
       };
     }
+    if (this.activePrivateRoom?.waitingForHost) {
+      return {
+        label: 'DÉPART',
+        value: '--:--',
+        sub: 'ATTENTE HÔTE',
+        state: 'waiting',
+      };
+    }
     if (this.activePrivateRoom?.formattedCountdown) {
       return {
         label: 'DÉPART',
         value: this.activePrivateRoom.formattedCountdown,
         sub: 'SALON PRIVÉ',
+        state: 'countdown',
+      };
+    }
+    if (this.formattedPreRaceCountdown && this.formattedPreRaceCountdown !== '0m 00s' && this.formattedPreRaceCountdown !== '--') {
+      return {
+        label: 'DÉPART',
+        value: this.formattedPreRaceCountdown,
+        sub: 'AVANT COURSE',
         state: 'countdown',
       };
     }
