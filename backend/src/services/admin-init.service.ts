@@ -169,7 +169,7 @@ export class AdminInitService {
       {
         code: "CLUB_ELITE",
         name: "Club / Élite",
-        description: "Accès total : 5 bots configurables, 10 000 m, 10 rameurs par salon, 10 salons/semaine et support prioritaire.",
+        description: "Accès total : 5 bots configurables, Mode Coach (Fantôme PR & 10 plans d'entraînement), 10 000 m, 10 rameurs par salon, 10 salons/semaine et support prioritaire.",
         priceMonthly: 8.99,
         priceYearly: 89.99,
         maxBotsPerRace: 5,

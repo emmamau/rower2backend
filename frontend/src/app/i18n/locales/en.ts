@@ -412,6 +412,7 @@ export const en: Record<string, string> = {
   'SUB_PRO_FEAT_5': 'Up to 5 configurable bots with max pace',
   'SUB_PRO_FEAT_6': 'Unlimited history',
   'SUB_PRO_FEAT_7': 'Priority support & early access to new features',
+  'SUB_PRO_FEAT_8': 'Coach Mode: race your Ghost (PR) & up to 10 guided training plans',
   'SUB_PER_MONTH': 'per month',
   'SUB_PER_MONTH_SHORT': '/mo',
   'SUB_CHOOSE_CLUB': 'Choose Competitor Plan (€5.99/mo)',

@@ -406,6 +406,7 @@ export const it: Record<string, string> = {
   'SUB_PRO_FEAT_5': 'Cronologia illimitata',
   'SUB_PRO_FEAT_6': 'Analisi avanzate',
   'SUB_PRO_FEAT_7': 'Supporto prioritario e novità',
+  'SUB_PRO_FEAT_8': 'Modalità Coach: sfida il tuo Fantasma (PR) e fino a 10 piani di allenamento guidati',
   'SUB_PER_MONTH': 'al mese',
   'SUB_PER_MONTH_SHORT': '/m',
   'SUB_CHOOSE_CLUB': 'Scegli Piano Club (5,99 €/m)',

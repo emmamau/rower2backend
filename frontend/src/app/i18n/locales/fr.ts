@@ -412,6 +412,7 @@ export const fr: Record<string, string> = {
   'SUB_PRO_FEAT_5': 'Jusqu\'à 5 bots configurables avec allure max',
   'SUB_PRO_FEAT_6': 'Historique illimité',
   'SUB_PRO_FEAT_7': 'Support prioritaire & accès anticipé aux nouveautés',
+  'SUB_PRO_FEAT_8': 'Mode Coach : duel contre votre Fantôme (PR) & jusqu’à 10 plans d’entraînement guidés',
   'SUB_PER_MONTH': 'par mois',
   'SUB_PER_MONTH_SHORT': '/m',
   'SUB_CHOOSE_CLUB': 'Choisir l\'Offre Compétiteur (5,99 €/m)',

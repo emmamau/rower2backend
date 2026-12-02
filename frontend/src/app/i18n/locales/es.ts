@@ -406,6 +406,7 @@ export const es: Record<string, string> = {
   'SUB_PRO_FEAT_5': 'Historial ilimitado',
   'SUB_PRO_FEAT_6': 'Análisis avanzados',
   'SUB_PRO_FEAT_7': 'Soporte prioritario y novedades',
+  'SUB_PRO_FEAT_8': 'Modo Coach: duelo contra tu Fantasma (PR) y hasta 10 planes de entrenamiento guiados',
   'SUB_PER_MONTH': 'al mes',
   'SUB_PER_MONTH_SHORT': '/m',
   'SUB_CHOOSE_CLUB': 'Elegir Plan Club (5,99 €/m)',

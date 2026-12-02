@@ -370,6 +370,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
             'Jusqu\'à 10 joueurs max par salon privé',
             'Courses longues jusqu\'à 10 000 m (ou marathon)',
             'Jusqu\'à 5 bots configurables avec allure max',
+            'Mode Coach : duel contre votre Fantôme (PR) & jusqu\'à 10 plans d\'entraînement guidés',
             'Historique illimité',
             'Support prioritaire & accès anticipé aux nouveautés',
           ]
@@ -379,6 +380,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
             'Up to 10 players max per private room',
             'Long races up to 10,000 m (or marathon)',
             'Up to 5 configurable bots with max pace',
+            'Coach Mode: race your Ghost (PR) & up to 10 guided training plans',
             'Unlimited history',
             'Priority support & early access to new features',
           ];

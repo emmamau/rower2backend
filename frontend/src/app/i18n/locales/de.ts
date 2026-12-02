@@ -406,6 +406,7 @@ export const de: Record<string, string> = {
   'SUB_PRO_FEAT_5': 'Unbegrenzter Verlauf',
   'SUB_PRO_FEAT_6': 'Erweiterte Analysen',
   'SUB_PRO_FEAT_7': 'Prioritäts-Support & neue Funktionen',
+  'SUB_PRO_FEAT_8': 'Coach-Modus: Duell gegen dein Phantom (PR) & bis zu 10 geführte Trainingspläne',
   'SUB_PER_MONTH': 'pro Monat',
   'SUB_PER_MONTH_SHORT': '/Mon.',
   'SUB_CHOOSE_CLUB': 'Club-Tarif wählen (5,99 €/Mon.)',
