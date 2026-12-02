@@ -914,6 +914,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       for (final r in state.racers) r.userId.trim().toLowerCase(): r,
     };
 
+    final usedLanes = <int>{};
     return incoming.map((m) {
       final key = m.userId.trim().toLowerCase();
       final existing = existingById[key];
@@ -954,9 +955,16 @@ class RaceController extends StateNotifier<RaceSessionState> {
         }
       }
 
-      final assignedLane = _isSameUserId(m.userId, state.myUserId) && m.lane <= 0
+      var assignedLane = _isSameUserId(m.userId, state.myUserId) && m.lane <= 0
           ? state.myAssignedLane
-          : m.lane;
+          : (m.lane > 0 ? m.lane : (existing?.lane ?? 0));
+      if (assignedLane <= 0 || usedLanes.contains(assignedLane)) {
+        assignedLane = 1;
+        while (usedLanes.contains(assignedLane)) {
+          assignedLane++;
+        }
+      }
+      usedLanes.add(assignedLane);
 
       return m.copyWith(
         lane: assignedLane,
@@ -1035,14 +1043,28 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
     final updated = List<LiveRacerMetric>.from(state.racers);
     final idx = updated.indexWhere((r) => _isSameUserId(r.userId, uid));
+    final usedLanes = <int>{
+      for (int i = 0; i < updated.length; i++)
+        if (i != idx && updated[i].lane > 0) updated[i].lane,
+    };
+    var resolvedLane = parsed.lane > 0
+        ? parsed.lane
+        : (idx >= 0 ? updated[idx].lane : 0);
+    if (resolvedLane <= 0 || usedLanes.contains(resolvedLane)) {
+      resolvedLane = 1;
+      while (usedLanes.contains(resolvedLane)) {
+        resolvedLane++;
+      }
+    }
+
     if (idx >= 0) {
       updated[idx] = updated[idx].copyWith(
-        lane: parsed.lane > 0 ? parsed.lane : updated[idx].lane,
+        lane: resolvedLane,
         name: parsed.name.isNotEmpty ? parsed.name : updated[idx].name,
         isPaired: parsed.isPaired || updated[idx].isPaired,
       );
     } else {
-      updated.add(parsed);
+      updated.add(parsed.copyWith(lane: resolvedLane));
     }
     state = state.copyWith(
       racers: updated,

@@ -65,6 +65,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
   double _elapsed = 0.0;
 
   final Map<String, _BoatAnimState> _boats = {};
+  int _maxLanes = 8;
   double _camX = -10.0;
   double _camY = 3.6;
   double _camZ = 1.6;
@@ -94,6 +95,9 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
 
   void _syncBoatsFromWidget() {
     final activeIds = <String>{};
+    final usedLanes = <int>{};
+    var maxAssigned = 8;
+
     for (final r in widget.racers) {
       activeIds.add(r.userId);
       final isMe = r.userId == widget.myUserId;
@@ -101,22 +105,37 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
           ? widget.myKayakCustomization
           : KayakCustomization.fromMap(r.kayak);
       final existing = _boats[r.userId];
+
+      // Garantir une ligne d'eau unique par kayak même si des joueurs
+      // arrivent progressivement avec une ligne par défaut (ex: 1 ou 0).
+      var resolvedLane = r.lane > 0 ? r.lane : (existing?.lane ?? 0);
+      if (resolvedLane <= 0 || usedLanes.contains(resolvedLane)) {
+        resolvedLane = 1;
+        while (usedLanes.contains(resolvedLane)) {
+          resolvedLane++;
+        }
+      }
+      usedLanes.add(resolvedLane);
+      if (resolvedLane > maxAssigned) {
+        maxAssigned = resolvedLane;
+      }
+
       if (existing == null) {
         _boats[r.userId] = _BoatAnimState(
           userId: r.userId,
           name: r.name,
-          lane: r.lane,
+          lane: resolvedLane,
           targetDist: r.exactDist,
           displayDist: r.exactDist,
           speedMs: r.speedMs ?? 0.0,
           spm: r.spm,
-          strokePhase: r.lane * 0.7,
+          strokePhase: resolvedLane * 0.7,
           isMe: isMe,
           kayak: kayak,
         );
       } else {
         existing.name = r.name;
-        existing.lane = r.lane;
+        existing.lane = resolvedLane;
         existing.targetDist = r.exactDist;
         existing.speedMs = r.speedMs ?? 0.0;
         existing.spm = r.spm;
@@ -125,6 +144,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       }
     }
     _boats.removeWhere((id, _) => !activeIds.contains(id));
+    _maxLanes = maxAssigned;
   }
 
   void _onTick(Duration elapsed) {
@@ -155,7 +175,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
         (_boats.isNotEmpty ? _boats.values.first : null);
 
     final targetX = followBoat?.displayDist ?? 0.0;
-    final targetZ = followBoat != null ? _laneToZ(followBoat.lane) : 0.0;
+    final targetZ = followBoat != null ? _laneToZ(followBoat.lane, _maxLanes) : 0.0;
 
     late double desiredCamX, desiredCamY, desiredCamZ;
     late double desiredLookX, desiredLookY, desiredLookZ;
@@ -211,8 +231,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     }
   }
 
-  static double _laneToZ(int lane) {
-    const maxLanes = 8;
+  static double _laneToZ(int lane, int maxLanes) {
     const laneWidth = 6.5;
     return (lane - 1 - (maxLanes - 1) * 0.5) * laneWidth;
   }
@@ -224,6 +243,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
         size: Size.infinite,
         painter: _Regatta3DPainter(
           boats: _boats.values.toList(growable: false),
+          maxLanes: _maxLanes,
           myUserId: widget.myUserId,
           followedUserId: (widget.followedUserId != null &&
                   widget.followedUserId!.isNotEmpty)
@@ -348,6 +368,7 @@ class _RenderItem {
 
 class _Regatta3DPainter extends CustomPainter {
   final List<_BoatAnimState> boats;
+  final int maxLanes;
   final String myUserId;
   final String followedUserId;
   final int targetDistance;
@@ -364,6 +385,7 @@ class _Regatta3DPainter extends CustomPainter {
 
   _Regatta3DPainter({
     required this.boats,
+    required this.maxLanes,
     required this.myUserId,
     required this.followedUserId,
     required this.targetDistance,
@@ -490,8 +512,7 @@ class _Regatta3DPainter extends CustomPainter {
     final startX = (camPos.x - 30).floorToDouble();
     final endX = camPos.x + 260;
 
-    // Lignes de couloirs (9 séparateurs pour 8 couloirs)
-    const maxLanes = 8;
+    // Lignes de couloirs
     const laneWidth = 6.5;
     final lanePaint = Paint()
       ..color = Colors.white.withOpacity(0.14)
@@ -547,7 +568,6 @@ class _Regatta3DPainter extends CustomPainter {
     final maxX = math.min(targetDistance.toDouble(), camPos.x + 240);
 
     // Bouées de couloir tous les 50m
-    const maxLanes = 8;
     const laneWidth = 6.5;
     final firstBuoy = (minX / 50.0).ceil() * 50;
     for (int bx = firstBuoy; bx <= maxX.floor(); bx += 50) {
@@ -611,9 +631,10 @@ class _Regatta3DPainter extends CustomPainter {
     final endX = camPos.x + 220;
 
     // Arbres sur les berges gauche et droite
+    final shoreBaseZ = maxLanes * 6.5 * 0.5 + 8.0;
     for (double tx = startX; tx <= endX; tx += step) {
       for (final side in [-1.0, 1.0]) {
-        final tz = side * (34.0 + ((tx.abs() * 7) % 14));
+        final tz = side * (shoreBaseZ + ((tx.abs() * 7) % 14));
         final base = _project(_Vec3(tx, 0, tz));
         final top = _project(_Vec3(tx, 7.5 + ((tx.abs() * 3) % 4), tz));
         if (base == null || top == null) continue;
@@ -682,7 +703,7 @@ class _Regatta3DPainter extends CustomPainter {
     final myDist = myBoat?.displayDist ?? 0.0;
 
     for (final b in boats) {
-      final bz = _RegattaWater3DViewState._laneToZ(b.lane);
+      final bz = _RegattaWater3DViewState._laneToZ(b.lane, maxLanes);
       final bob = math.sin(elapsed * 2.2 + b.lane) * 0.03 +
           math.sin(b.strokePhase * 2.0) * 0.025;
       final center = _project(_Vec3(b.displayDist, 0.25 + bob, bz));
