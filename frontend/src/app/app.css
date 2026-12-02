@@ -6082,10 +6082,6 @@ app-cockpit-view {
   .hud-mini-card .hm-val {
     font-size: calc(1rem * (1 + (var(--regatta-zoom, 1) - 1) * 0.35)) !important;
   }
-  .hud-portrait-cadence {
-    display: flex !important;
-    grid-column: 2 !important;
-  }
   .regatta-nav-timer,
   .game-container:has(app-regatta-view) .prestart-countdown-overlay,
   .spectator-camera-bar,
@@ -10126,7 +10122,6 @@ app-cockpit-view {
   gap: 0.5rem;
 }
 
-.regatta-under-canvas-hud .hud-portrait-cadence,
 .regatta-under-canvas-hud .regatta-portrait-bottom-timer {
   display: none;
 }

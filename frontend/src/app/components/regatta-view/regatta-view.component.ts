@@ -177,14 +177,6 @@ export class RegattaViewComponent {
     return cd.includes('s') && !cd.includes('h') && !cd.includes('m');
   }
 
-  get hasSpmInVisibleMetrics(): boolean {
-    return this.visibleRegattaMetrics.includes('spm');
-  }
-
-  get portraitCadenceDisplay() {
-    return this.getRegattaMetricDisplay('spm');
-  }
-
   get portraitTimerDisplay(): {
     label: string;
     value: string;
