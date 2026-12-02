@@ -1,0 +1,439 @@
+import '../../../core/config/app_config.dart';
+
+enum PrivateGameMode {
+  solo,
+  botDuel,
+  duel1v1,
+  multi;
+
+  String get apiValue {
+    switch (this) {
+      case PrivateGameMode.solo:
+        return 'solo';
+      case PrivateGameMode.botDuel:
+        return 'bot_duel';
+      case PrivateGameMode.duel1v1:
+        return 'duel_1v1';
+      case PrivateGameMode.multi:
+        return 'multi';
+    }
+  }
+
+  static PrivateGameMode fromString(String? raw) {
+    switch ((raw ?? '').toLowerCase().trim()) {
+      case 'bot_duel':
+        return PrivateGameMode.botDuel;
+      case 'duel_1v1':
+        return PrivateGameMode.duel1v1;
+      case 'multi':
+        return PrivateGameMode.multi;
+      case 'solo':
+      default:
+        return PrivateGameMode.solo;
+    }
+  }
+}
+
+class BotPacePreset {
+  final String labelFr;
+  final String labelEn;
+  final int paceSeconds;
+  final String timeLabel;
+
+  const BotPacePreset({
+    required this.labelFr,
+    required this.labelEn,
+    required this.paceSeconds,
+    required this.timeLabel,
+  });
+}
+
+const int kBotPaceMinSeconds = 105; // 1:45 / 500m
+const int kBotPaceMaxSeconds = 165; // 2:45 / 500m
+
+const List<BotPacePreset> kBotPacePresets = [
+  BotPacePreset(labelFr: 'Loisir', labelEn: 'Casual', paceSeconds: 165, timeLabel: '2:45/500m'),
+  BotPacePreset(labelFr: 'Régulier', labelEn: 'Regular', paceSeconds: 145, timeLabel: '2:25/500m'),
+  BotPacePreset(labelFr: 'Intermédiaire', labelEn: 'Intermediate', paceSeconds: 130, timeLabel: '2:10/500m'),
+  BotPacePreset(labelFr: 'Avancé', labelEn: 'Advanced', paceSeconds: 115, timeLabel: '1:55/500m'),
+  BotPacePreset(labelFr: 'Expert', labelEn: 'Expert', paceSeconds: 105, timeLabel: '1:45/500m'),
+];
+
+class SupportedTimezone {
+  final String id;
+  final String label;
+
+  const SupportedTimezone(this.id, this.label);
+}
+
+const List<SupportedTimezone> kSupportedTimezones = [
+  SupportedTimezone('Europe/Paris', 'Paris, Bruxelles, Madrid (CET / UTC+1)'),
+  SupportedTimezone('Europe/London', 'Londres, Dublin, Lisbonne (GMT / UTC+0)'),
+  SupportedTimezone('UTC', 'Temps Universel Coordonné (UTC)'),
+  SupportedTimezone('America/New_York', 'New York, Montréal, Toronto (EST / UTC-5)'),
+  SupportedTimezone('America/Chicago', 'Chicago, Mexico (CST / UTC-6)'),
+  SupportedTimezone('America/Denver', 'Denver, Edmonton (MST / UTC-7)'),
+  SupportedTimezone('America/Los_Angeles', 'Los Angeles, Vancouver (PST / UTC-8)'),
+  SupportedTimezone('America/Sao_Paulo', 'São Paulo, Buenos Aires (BRT / UTC-3)'),
+  SupportedTimezone('Asia/Dubai', 'Dubaï, Abu Dhabi (GST / UTC+4)'),
+  SupportedTimezone('Asia/Singapore', 'Singapour, Pékin, Hong Kong (SGT / UTC+8)'),
+  SupportedTimezone('Asia/Tokyo', 'Tokyo, Séoul (JST / UTC+9)'),
+  SupportedTimezone('Australia/Sydney', 'Sydney, Melbourne (AEDT / UTC+11)'),
+  SupportedTimezone('Pacific/Auckland', 'Auckland, Wellington (NZDT / UTC+13)'),
+];
+
+String formatPaceSeconds(int seconds) {
+  final s = seconds.clamp(1, 3600);
+  final min = s ~/ 60;
+  final rem = s % 60;
+  return '$min:${rem.toString().padLeft(2, '0')}';
+}
+
+int? parsePaceText(String text) {
+  final clean = text.trim();
+  if (clean.isEmpty) return null;
+  final m = RegExp(r'^(\d{1,2}):([0-5]\d)$').firstMatch(clean);
+  if (m != null) {
+    final mins = int.tryParse(m.group(1)!);
+    final secs = int.tryParse(m.group(2)!);
+    if (mins != null && secs != null) {
+      return mins * 60 + secs;
+    }
+  }
+  final direct = int.tryParse(clean);
+  if (direct != null && direct > 0) return direct;
+  return null;
+}
+
+class QuotaCounter {
+  final int current;
+  final int max;
+  final int remaining;
+
+  const QuotaCounter({
+    required this.current,
+    required this.max,
+    required this.remaining,
+  });
+
+  factory QuotaCounter.fromJson(Map<String, dynamic>? json, {int defaultMax = 1}) {
+    if (json == null) {
+      return QuotaCounter(current: 0, max: defaultMax, remaining: defaultMax);
+    }
+    final cur = (json['current'] as num?)?.toInt() ?? 0;
+    final mx = (json['max'] as num?)?.toInt() ?? defaultMax;
+    final rem = (json['remaining'] as num?)?.toInt() ?? (mx - cur).clamp(0, mx);
+    return QuotaCounter(current: cur, max: mx, remaining: rem);
+  }
+}
+
+class RoomCreationQuotaInfo {
+  final bool isWatchConnected;
+  final bool isUserAdmin;
+  final String tier;
+  final String tierName;
+  final int maxBots;
+  final int maxParticipants;
+  final int maxDistance;
+  final bool canCreateDuel1v1;
+  final QuotaCounter concurrent;
+  final QuotaCounter weekly;
+
+  const RoomCreationQuotaInfo({
+    this.isWatchConnected = false,
+    this.isUserAdmin = false,
+    this.tier = 'free',
+    this.tierName = 'Gratuit',
+    this.maxBots = 1,
+    this.maxParticipants = 2,
+    this.maxDistance = 2000,
+    this.canCreateDuel1v1 = true,
+    this.concurrent = const QuotaCounter(current: 0, max: 1, remaining: 1),
+    this.weekly = const QuotaCounter(current: 0, max: 2, remaining: 2),
+  });
+
+  bool get hasSubscriberRights {
+    if (isUserAdmin) return true;
+    final t = tier.toLowerCase().trim();
+    return t == 'club' ||
+        t == 'standard' ||
+        t == 'intermediate' ||
+        t == 'competitor' ||
+        t == 'pro' ||
+        t == 'elite_pro' ||
+        t == 'premium' ||
+        t == 'club_elite';
+  }
+
+  bool get isConcurrentReached => !isUserAdmin && concurrent.max > 0 && concurrent.remaining <= 0;
+  bool get isWeeklyReached => !isUserAdmin && weekly.max > 0 && weekly.remaining <= 0;
+
+  factory RoomCreationQuotaInfo.fromJson(Map<String, dynamic> json) {
+    final tier = (json['tier'] ?? 'free').toString();
+    final isAdmin = json['isUserAdmin'] == true;
+    final rawTier = tier.toLowerCase().trim();
+
+    int fallbackDist = 2000;
+    int fallbackMaxP = 2;
+    int fallbackMaxBots = 1;
+    if (isAdmin) {
+      fallbackDist = 100000;
+      fallbackMaxP = 30;
+      fallbackMaxBots = 20;
+    } else if (rawTier == 'pro' || rawTier == 'elite_pro' || rawTier == 'premium' || rawTier == 'club_elite') {
+      fallbackDist = 10000;
+      fallbackMaxP = 10;
+      fallbackMaxBots = 5;
+    } else if (rawTier == 'club' || rawTier == 'standard' || rawTier == 'intermediate' || rawTier == 'competitor') {
+      fallbackDist = 5000;
+      fallbackMaxP = 5;
+      fallbackMaxBots = 3;
+    }
+
+    return RoomCreationQuotaInfo(
+      isWatchConnected: json['isWatchConnected'] == true,
+      isUserAdmin: isAdmin,
+      tier: tier,
+      tierName: (json['tierName'] ?? tier).toString(),
+      maxBots: (json['maxBots'] as num?)?.toInt() ?? fallbackMaxBots,
+      maxParticipants: (json['maxParticipants'] as num?)?.toInt() ?? fallbackMaxP,
+      maxDistance: (json['maxDistance'] as num?)?.toInt() ?? fallbackDist,
+      canCreateDuel1v1: json['canCreateDuel1v1'] != false,
+      concurrent: QuotaCounter.fromJson(
+        json['concurrent'] is Map ? Map<String, dynamic>.from(json['concurrent'] as Map) : null,
+        defaultMax: isAdmin ? 99 : 1,
+      ),
+      weekly: QuotaCounter.fromJson(
+        json['weekly'] is Map ? Map<String, dynamic>.from(json['weekly'] as Map) : null,
+        defaultMax: isAdmin ? 99 : 2,
+      ),
+    );
+  }
+}
+
+class PendingParticipant {
+  final String userId;
+  final String userName;
+  final String requestedAt;
+
+  const PendingParticipant({
+    required this.userId,
+    required this.userName,
+    this.requestedAt = '',
+  });
+
+  factory PendingParticipant.fromJson(Map<String, dynamic> json) {
+    return PendingParticipant(
+      userId: (json['userId'] ?? json['id'] ?? '').toString(),
+      userName: (json['userName'] ?? json['name'] ?? json['login'] ?? 'Rameur').toString(),
+      requestedAt: (json['requestedAt'] ?? '').toString(),
+    );
+  }
+}
+
+class PrivateRoomSummary {
+  final String id;
+  final String code;
+  final String pinCode;
+  final String title;
+  final int targetDistance;
+  final int maxParticipants;
+  final int activeParticipantsCount;
+  final String status;
+  final String startMode;
+  final String? scheduledStartTime;
+  final String? timezone;
+  final bool requireApproval;
+  final String hostUserId;
+  final String gameMode;
+  final bool isSolo;
+  final bool isBotDuel;
+  final bool isDuel1v1;
+  final List<PendingParticipant> pendingParticipants;
+  final Map<String, dynamic> rawJson;
+
+  const PrivateRoomSummary({
+    required this.id,
+    required this.code,
+    required this.pinCode,
+    required this.title,
+    required this.targetDistance,
+    required this.maxParticipants,
+    required this.activeParticipantsCount,
+    required this.status,
+    required this.startMode,
+    this.scheduledStartTime,
+    this.timezone,
+    required this.requireApproval,
+    required this.hostUserId,
+    required this.gameMode,
+    required this.isSolo,
+    required this.isBotDuel,
+    required this.isDuel1v1,
+    this.pendingParticipants = const [],
+    required this.rawJson,
+  });
+
+  String get identifier => code.isNotEmpty ? code : id;
+
+  String get shareUrl {
+    final seg = code.isNotEmpty ? code : id;
+    return AppConfig.buildWebUri(path: 'r/$seg').toString();
+  }
+
+  bool get isCompleted => status == 'completed' || status == 'finished';
+
+  factory PrivateRoomSummary.fromJson(Map<String, dynamic> json) {
+    final race = json['race'] is Map ? Map<String, dynamic>.from(json['race'] as Map) : json;
+    final id = (json['raceId'] ?? race['id'] ?? json['id'] ?? '').toString();
+    final code = (json['code'] ?? race['code'] ?? '').toString();
+    final pin = (json['pinCode'] ?? race['pinCode'] ?? '').toString();
+    final title = (race['title'] ?? json['title'] ?? 'Salon privé').toString();
+    final dist = (race['targetDistance'] as num?)?.toInt() ??
+        (json['targetDistance'] as num?)?.toInt() ??
+        2000;
+    final maxP = (race['maxParticipants'] as num?)?.toInt() ??
+        (json['maxParticipants'] as num?)?.toInt() ??
+        8;
+
+    int activeCount = 0;
+    if (json['participants'] is List) {
+      activeCount = (json['participants'] as List).length;
+    } else if (race['totalParticipants'] is num) {
+      activeCount = (race['totalParticipants'] as num).toInt();
+    }
+
+    final pending = <PendingParticipant>[];
+    final rawPending = json['pendingParticipants'] ?? race['pendingParticipants'];
+    if (rawPending is List) {
+      for (final item in rawPending) {
+        if (item is Map) {
+          pending.add(PendingParticipant.fromJson(Map<String, dynamic>.from(item)));
+        }
+      }
+    }
+
+    final gMode = (json['gameMode'] ?? race['gameMode'] ?? '').toString();
+    final isSolo = json['isSolo'] == true || race['isSolo'] == true || gMode == 'solo';
+    final isBotDuel = json['isBotDuel'] == true || race['isBotDuel'] == true || gMode == 'bot_duel';
+    final isDuel1v1 = json['isDuel1v1'] == true || race['isDuel1v1'] == true || gMode == 'duel_1v1';
+
+    return PrivateRoomSummary(
+      id: id,
+      code: code,
+      pinCode: pin,
+      title: title,
+      targetDistance: dist,
+      maxParticipants: maxP,
+      activeParticipantsCount: activeCount,
+      status: (json['status'] ?? race['status'] ?? 'waiting').toString(),
+      startMode: (race['startMode'] ?? json['startMode'] ?? 'manual').toString(),
+      scheduledStartTime: (race['scheduledStartTime'] ?? json['scheduledStartTime'])?.toString(),
+      timezone: (race['timezone'] ?? json['timezone'])?.toString(),
+      requireApproval: json['requireApproval'] == true || race['requireApproval'] == true,
+      hostUserId: (race['hostUserId'] ?? json['hostUserId'] ?? '').toString(),
+      gameMode: gMode.isNotEmpty
+          ? gMode
+          : (isSolo
+              ? 'solo'
+              : isBotDuel
+                  ? 'bot_duel'
+                  : isDuel1v1
+                      ? 'duel_1v1'
+                      : 'multi'),
+      isSolo: isSolo,
+      isBotDuel: isBotDuel,
+      isDuel1v1: isDuel1v1,
+      pendingParticipants: pending,
+      rawJson: json,
+    );
+  }
+}
+
+class AvailableDuelPlayerModel {
+  final String userId;
+  final String login;
+  final String name;
+  final String league;
+  final String country;
+  final int duelPoints;
+
+  const AvailableDuelPlayerModel({
+    required this.userId,
+    required this.login,
+    required this.name,
+    this.league = 'BRONZE',
+    this.country = '',
+    this.duelPoints = 0,
+  });
+
+  factory AvailableDuelPlayerModel.fromJson(Map<String, dynamic> json) {
+    return AvailableDuelPlayerModel(
+      userId: (json['userId'] ?? json['id'] ?? '').toString(),
+      login: (json['login'] ?? '').toString(),
+      name: (json['name'] ?? json['login'] ?? 'Rameur').toString(),
+      league: (json['league'] ?? 'BRONZE').toString(),
+      country: (json['country'] ?? '').toString(),
+      duelPoints: (json['duelPoints'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class DuelChallengeModel {
+  final String id;
+  final String challengerId;
+  final String challengerLogin;
+  final String challengerName;
+  final String challengedUserId;
+  final String challengedLogin;
+  final String challengedName;
+  final String? challengedEmail;
+  final String status;
+  final String slotStart;
+  final String? slotEnd;
+  final int targetDistance;
+  final String? title;
+  final String? raceId;
+  final String? roomCode;
+  final String? pinCode;
+
+  const DuelChallengeModel({
+    required this.id,
+    required this.challengerId,
+    required this.challengerLogin,
+    required this.challengerName,
+    required this.challengedUserId,
+    required this.challengedLogin,
+    required this.challengedName,
+    this.challengedEmail,
+    required this.status,
+    required this.slotStart,
+    this.slotEnd,
+    required this.targetDistance,
+    this.title,
+    this.raceId,
+    this.roomCode,
+    this.pinCode,
+  });
+
+  factory DuelChallengeModel.fromJson(Map<String, dynamic> json) {
+    return DuelChallengeModel(
+      id: (json['id'] ?? '').toString(),
+      challengerId: (json['challengerId'] ?? '').toString(),
+      challengerLogin: (json['challengerLogin'] ?? '').toString(),
+      challengerName: (json['challengerName'] ?? json['challengerLogin'] ?? '').toString(),
+      challengedUserId: (json['challengedUserId'] ?? '').toString(),
+      challengedLogin: (json['challengedLogin'] ?? '').toString(),
+      challengedName: (json['challengedName'] ?? json['challengedLogin'] ?? '').toString(),
+      challengedEmail: json['challengedEmail']?.toString(),
+      status: (json['status'] ?? 'PENDING').toString().toUpperCase(),
+      slotStart: (json['slotStart'] ?? '').toString(),
+      slotEnd: json['slotEnd']?.toString(),
+      targetDistance: (json['targetDistance'] as num?)?.toInt() ?? 2000,
+      title: json['title']?.toString(),
+      raceId: json['raceId']?.toString(),
+      roomCode: json['roomCode']?.toString(),
+      pinCode: json['pinCode']?.toString(),
+    );
+  }
+}

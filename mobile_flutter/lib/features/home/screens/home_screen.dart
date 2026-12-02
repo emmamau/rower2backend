@@ -17,6 +17,7 @@ import '../../race/controllers/race_controller.dart';
 import '../../race/screens/race_screen.dart';
 import '../../race/services/offline_history_service.dart';
 import '../../race/widgets/offline_history_sheet.dart';
+import '../../private_rooms/screens/private_room_manager_screen.dart';
 
 /// Écran d'accueil mobile épuré offrant 3 accès directs et l'état en direct du rameur BLE.
 class HomeScreen extends ConsumerStatefulWidget {
@@ -47,6 +48,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     await BleScannerSheet.show(context);
     if (!mounted) return false;
     return bleService.currentStatus == BleConnectionStatus.connected;
+  }
+
+  Future<void> _openCreatePrivateRoom() async {
+    if (!await _ensureAuthenticated()) return;
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const PrivateRoomManagerScreen(initialTabIndex: 0),
+      ),
+    );
   }
 
   Future<void> _showPrivateRoomPin() async {
@@ -287,13 +298,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
               // Carte 2 : Rejoindre un Salon Privé (Code PIN)
               _ActionCard(
-                title: currentLang == 'fr' ? 'SALON PRIVÉ (CODE PIN)' : 'PRIVATE ROOM (PIN CODE)',
+                title: currentLang == 'fr'
+                    ? 'REJOINDRE UN SALON PRIVÉ (CODE PIN)'
+                    : 'JOIN PRIVATE ROOM (PIN CODE)',
                 subtitle: currentLang == 'fr'
-                    ? 'Saisissez le code PIN d\'un salon créé sur la plateforme web pour rejoindre la régate.'
-                    : 'Enter the PIN code of a room created on the web platform to join the regatta.',
+                    ? 'Saisissez le code PIN d\'un salon existant pour rejoindre la régate.'
+                    : 'Enter the PIN code of an existing room to join the regatta.',
                 icon: Icons.vpn_key,
                 accentColor: Colors.purpleAccent,
                 onTap: _showPrivateRoomPin,
+              ),
+              const SizedBox(height: 14),
+
+              // Carte 3 : Créer un Salon Privé (Solo, Duel Bot, Duel 1v1, Multi)
+              _ActionCard(
+                title: currentLang == 'fr'
+                    ? 'CRÉER UN SALON PRIVÉ'
+                    : 'CREATE PRIVATE ROOM',
+                subtitle: currentLang == 'fr'
+                    ? 'Solo, Duel Bot, Duel 1v1 ou Multi-joueurs : créez, planifiez et partagez votre régate.'
+                    : 'Solo, Bot Duel, 1v1 Duel or Multi-player: create, schedule and share your regatta.',
+                icon: Icons.add_circle_outline,
+                accentColor: Colors.tealAccent,
+                onTap: _openCreatePrivateRoom,
               ),
               const SizedBox(height: 14),
 

@@ -220,6 +220,161 @@ class ApiClient {
     return _dio.get('/api/v1/races/private/${Uri.encodeComponent(identifier.trim())}');
   }
 
+  /// Récupère les quotas de création de salons privés (GET /api/v1/races/private/limits)
+  Future<Response> getRoomCreationLimits({
+    String? hostUserId,
+    String? deviceToken,
+  }) async {
+    return _dio.get(
+      '/api/v1/races/private/limits',
+      queryParameters: {
+        if (hostUserId != null && hostUserId.isNotEmpty) 'hostUserId': hostUserId,
+        if (deviceToken != null && deviceToken.isNotEmpty) 'deviceToken': deviceToken,
+      },
+    );
+  }
+
+  /// Crée un nouveau salon privé (POST /api/v1/races/private)
+  Future<Response> createPrivateRace(Map<String, dynamic> payload) async {
+    return _dio.post('/api/v1/races/private', data: payload);
+  }
+
+  /// Liste les salons privés de l'utilisateur (GET /api/v1/races/private)
+  Future<Response> listPrivateRaces({String? hostUserId}) async {
+    return _dio.get(
+      '/api/v1/races/private',
+      queryParameters: {
+        if (hostUserId != null && hostUserId.isNotEmpty) 'hostUserId': hostUserId,
+      },
+    );
+  }
+
+  /// Ferme définitivement un salon privé (DELETE /api/v1/races/private/:identifier)
+  Future<Response> closePrivateRace(
+    String identifier, {
+    required String hostUserId,
+  }) async {
+    return _dio.delete(
+      '/api/v1/races/private/${Uri.encodeComponent(identifier.trim())}',
+      queryParameters: {'hostUserId': hostUserId},
+    );
+  }
+
+  /// Envoie des invitations par e-mail pour un salon privé (POST /api/rooms/:identifier/invite)
+  Future<Response> sendRoomInvitations(
+    String identifier, {
+    required String hostUserId,
+    required List<String> emails,
+    bool includeCalendarInvite = true,
+    String lang = 'fr',
+  }) async {
+    return _dio.post(
+      '/api/rooms/${Uri.encodeComponent(identifier.trim())}/invite',
+      data: {
+        'hostUserId': hostUserId,
+        'emails': emails,
+        'includeCalendarInvite': includeCalendarInvite,
+        'lang': lang,
+      },
+    );
+  }
+
+  /// Active ou désactive l'approbation manuelle des participants
+  Future<Response> toggleApprovalRequirement(
+    String identifier, {
+    required String hostUserId,
+    required bool requireApproval,
+  }) async {
+    return _dio.post(
+      '/api/v1/races/private/${Uri.encodeComponent(identifier.trim())}/toggle-approval',
+      data: {
+        'hostUserId': hostUserId,
+        'requireApproval': requireApproval,
+      },
+    );
+  }
+
+  /// Approuve ou refuse un participant en attente
+  Future<Response> approveParticipant(
+    String identifier, {
+    required String hostUserId,
+    required String targetUserId,
+    required bool approve,
+  }) async {
+    return _dio.post(
+      '/api/v1/races/private/${Uri.encodeComponent(identifier.trim())}/approve-participant',
+      data: {
+        'hostUserId': hostUserId,
+        'targetUserId': targetUserId,
+        'approve': approve,
+      },
+    );
+  }
+
+  // ==========================================
+  // DUELS 1V1
+  // ==========================================
+
+  /// Recherche des adversaires disponibles sur un créneau (GET /api/duels/available-players)
+  Future<Response> getAvailableDuelPlayers({
+    required String slotStart,
+    String? slotEnd,
+    int? durationMinutes,
+    String? requesterId,
+    String? league,
+    String? country,
+    String? gender,
+  }) async {
+    return _dio.get(
+      '/api/duels/available-players',
+      queryParameters: {
+        'slotStart': slotStart,
+        if (slotEnd != null && slotEnd.isNotEmpty) 'slotEnd': slotEnd,
+        if (durationMinutes != null) 'durationMinutes': durationMinutes,
+        if (requesterId != null && requesterId.isNotEmpty) 'userId': requesterId,
+        if (league != null && league != 'all') 'league': league,
+        if (country != null && country.isNotEmpty && country != 'all') 'country': country,
+        if (gender != null && gender != 'all') 'gender': gender,
+      },
+    );
+  }
+
+  /// Envoie un défi Duel 1v1 (POST /api/duels/challenge)
+  Future<Response> createDuelChallenge(Map<String, dynamic> payload) async {
+    return _dio.post('/api/duels/challenge', data: payload);
+  }
+
+  /// Récupère les défis Duel 1v1 de l'utilisateur (GET /api/duels/my-challenges)
+  Future<Response> getMyDuelChallenges(String userId) async {
+    return _dio.get(
+      '/api/duels/my-challenges',
+      queryParameters: {'userId': userId},
+    );
+  }
+
+  /// Accepte ou refuse un défi Duel 1v1 (POST /api/duels/:challengeId/respond)
+  Future<Response> respondToDuelChallenge(
+    String challengeId, {
+    required String userId,
+    required String action,
+  }) async {
+    return _dio.post(
+      '/api/duels/${Uri.encodeComponent(challengeId)}/respond',
+      data: {'userId': userId, 'action': action},
+    );
+  }
+
+  /// Annule un défi Duel 1v1 (POST /api/duels/:challengeId/cancel)
+  Future<Response> cancelDuelChallenge(
+    String challengeId, {
+    required String userId,
+  }) async {
+    return _dio.post(
+      '/api/duels/${Uri.encodeComponent(challengeId)}/cancel',
+      data: {'userId': userId},
+    );
+  }
+
   /// Rejoint un salon privé par code (POST /api/rooms/join)
   Future<Response> joinRoom({
     required String code,
