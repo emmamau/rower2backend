@@ -131,6 +131,45 @@ enum KayakNamePosition {
   }
 }
 
+enum Regatta3DCameraMode {
+  chase,
+  firstPerson,
+  broadcast;
+
+  static Regatta3DCameraMode fromString(String? value) {
+    for (final m in Regatta3DCameraMode.values) {
+      if (m.name == value) return m;
+    }
+    return Regatta3DCameraMode.chase;
+  }
+}
+
+enum Regatta3DQuality {
+  eco,
+  balanced,
+  ultra;
+
+  static Regatta3DQuality fromString(String? value) {
+    for (final q in Regatta3DQuality.values) {
+      if (q.name == value) return q;
+    }
+    return Regatta3DQuality.balanced;
+  }
+}
+
+enum Regatta3DLighting {
+  morning,
+  day,
+  sunset;
+
+  static Regatta3DLighting fromString(String? value) {
+    for (final l in Regatta3DLighting.values) {
+      if (l.name == value) return l;
+    }
+    return Regatta3DLighting.day;
+  }
+}
+
 class RegattaMetricOption {
   final RegattaMetricKey key;
   final String labelFr;
@@ -183,6 +222,10 @@ class RegattaPreferences {
   final KayakNamePosition myNamePosition;
   final KayakNamePosition opponentNamePosition;
   final bool showAllLanes;
+  final bool enable3DView;
+  final Regatta3DCameraMode cameraMode3D;
+  final Regatta3DQuality quality3D;
+  final Regatta3DLighting lighting3D;
 
   const RegattaPreferences({
     this.zoomLevel = 1.0,
@@ -190,6 +233,10 @@ class RegattaPreferences {
     this.myNamePosition = KayakNamePosition.auto,
     this.opponentNamePosition = KayakNamePosition.auto,
     this.showAllLanes = false,
+    this.enable3DView = false,
+    this.cameraMode3D = Regatta3DCameraMode.chase,
+    this.quality3D = Regatta3DQuality.balanced,
+    this.lighting3D = Regatta3DLighting.day,
   });
 
   RegattaPreferences copyWith({
@@ -198,6 +245,10 @@ class RegattaPreferences {
     KayakNamePosition? myNamePosition,
     KayakNamePosition? opponentNamePosition,
     bool? showAllLanes,
+    bool? enable3DView,
+    Regatta3DCameraMode? cameraMode3D,
+    Regatta3DQuality? quality3D,
+    Regatta3DLighting? lighting3D,
   }) {
     return RegattaPreferences(
       zoomLevel: zoomLevel ?? this.zoomLevel,
@@ -205,6 +256,10 @@ class RegattaPreferences {
       myNamePosition: myNamePosition ?? this.myNamePosition,
       opponentNamePosition: opponentNamePosition ?? this.opponentNamePosition,
       showAllLanes: showAllLanes ?? this.showAllLanes,
+      enable3DView: enable3DView ?? this.enable3DView,
+      cameraMode3D: cameraMode3D ?? this.cameraMode3D,
+      quality3D: quality3D ?? this.quality3D,
+      lighting3D: lighting3D ?? this.lighting3D,
     );
   }
 
@@ -226,6 +281,10 @@ class RegattaPreferences {
       myNamePosition: KayakNamePosition.fromString(map['myNamePosition']?.toString()),
       opponentNamePosition: KayakNamePosition.fromString(map['opponentNamePosition']?.toString()),
       showAllLanes: map['showAllLanes'] == true,
+      enable3DView: map['enable3DView'] == true,
+      cameraMode3D: Regatta3DCameraMode.fromString(map['cameraMode3D']?.toString()),
+      quality3D: Regatta3DQuality.fromString(map['quality3D']?.toString()),
+      lighting3D: Regatta3DLighting.fromString(map['lighting3D']?.toString()),
     );
   }
 
@@ -235,6 +294,10 @@ class RegattaPreferences {
         'myNamePosition': myNamePosition.name,
         'opponentNamePosition': opponentNamePosition.name,
         'showAllLanes': showAllLanes,
+        'enable3DView': enable3DView,
+        'cameraMode3D': cameraMode3D.name,
+        'quality3D': quality3D.name,
+        'lighting3D': lighting3D.name,
       };
 }
 
@@ -269,8 +332,14 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
 
   Future<void> syncFromBackend(RegattaPreferences? remote) async {
     if (remote == null) return;
-    // Conserve le réglage local showAllLanes car il est spécifique au mobile
-    state = remote.copyWith(showAllLanes: state.showAllLanes);
+    // Conserve les réglages locaux spécifiques au mobile (lignes + vue 3D)
+    state = remote.copyWith(
+      showAllLanes: state.showAllLanes,
+      enable3DView: state.enable3DView,
+      cameraMode3D: state.cameraMode3D,
+      quality3D: state.quality3D,
+      lighting3D: state.lighting3D,
+    );
     try {
       await _storage.writeString(_storageKey, jsonEncode(state.toMap()));
     } catch (_) {}
@@ -348,6 +417,32 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
   void setShowAllLanes(bool showAll) {
     state = state.copyWith(showAllLanes: showAll);
     _save();
+  }
+
+  void setEnable3DView(bool enabled) {
+    state = state.copyWith(enable3DView: enabled);
+    _save(syncBackend: false);
+  }
+
+  void setCameraMode3D(Regatta3DCameraMode mode) {
+    state = state.copyWith(cameraMode3D: mode);
+    _save(syncBackend: false);
+  }
+
+  void cycleCameraMode3D() {
+    final values = Regatta3DCameraMode.values;
+    final next = values[(state.cameraMode3D.index + 1) % values.length];
+    setCameraMode3D(next);
+  }
+
+  void setQuality3D(Regatta3DQuality quality) {
+    state = state.copyWith(quality3D: quality);
+    _save(syncBackend: false);
+  }
+
+  void setLighting3D(Regatta3DLighting lighting) {
+    state = state.copyWith(lighting3D: lighting);
+    _save(syncBackend: false);
   }
 
   void resetDefaults() {

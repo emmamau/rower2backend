@@ -212,6 +212,128 @@ class RegattaSettingsSheet extends ConsumerWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1A2235),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: prefs.enable3DView ? AppColors.cyan.withOpacity(0.7) : Colors.white12,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text('🎮', style: TextStyle(fontSize: 16)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isFr ? 'Vue 3D Immersive (Paysage)' : '3D Immersive View (Landscape)',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              Text(
+                                isFr
+                                    ? 'Bassin 3D, kayakistes animés, faune & décors'
+                                    : '3D stadium, animated kayakers, wildlife & scenery',
+                                style: const TextStyle(color: Colors.white54, fontSize: 10.5),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch.adaptive(
+                          value: prefs.enable3DView,
+                          activeColor: AppColors.cyan,
+                          onChanged: notifier.setEnable3DView,
+                        ),
+                      ],
+                    ),
+                    if (prefs.enable3DView) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        isFr ? 'Caméra 3D :' : '3D Camera:',
+                        style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final cam in Regatta3DCameraMode.values)
+                            ChoiceChip(
+                              selected: prefs.cameraMode3D == cam,
+                              label: Text(_camLabel(cam, isFr)),
+                              labelStyle: TextStyle(
+                                color: prefs.cameraMode3D == cam ? const Color(0xFF060D1D) : Colors.white70,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              selectedColor: AppColors.cyan,
+                              backgroundColor: const Color(0xFF141A28),
+                              onSelected: (_) => notifier.setCameraMode3D(cam),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        isFr ? 'Éclairage du bassin :' : 'Lighting:',
+                        style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final light in Regatta3DLighting.values)
+                            ChoiceChip(
+                              selected: prefs.lighting3D == light,
+                              label: Text(_lightingLabel(light, isFr)),
+                              labelStyle: TextStyle(
+                                color: prefs.lighting3D == light ? const Color(0xFF060D1D) : Colors.white70,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              selectedColor: AppColors.cyan,
+                              backgroundColor: const Color(0xFF141A28),
+                              onSelected: (_) => notifier.setLighting3D(light),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        isFr ? 'Qualité graphique :' : 'Graphics quality:',
+                        style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final q in Regatta3DQuality.values)
+                            ChoiceChip(
+                              selected: prefs.quality3D == q,
+                              label: Text(_qualityLabel(q, isFr)),
+                              labelStyle: TextStyle(
+                                color: prefs.quality3D == q ? const Color(0xFF060D1D) : Colors.white70,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              selectedColor: AppColors.cyan,
+                              backgroundColor: const Color(0xFF141A28),
+                              onSelected: (_) => notifier.setQuality3D(q),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
               if (ref.watch(authControllerProvider).valueOrNull != null) ...[
                 const SizedBox(height: 18),
                 SizedBox(
@@ -256,6 +378,39 @@ class RegattaSettingsSheet extends ConsumerWidget {
         return isFr ? 'Derrière' : 'Back';
       case KayakNamePosition.none:
         return isFr ? 'Masqué' : 'Hidden';
+    }
+  }
+
+  String _camLabel(Regatta3DCameraMode cam, bool isFr) {
+    switch (cam) {
+      case Regatta3DCameraMode.chase:
+        return isFr ? '🎥 Poursuite' : '🎥 Chase';
+      case Regatta3DCameraMode.firstPerson:
+        return isFr ? '👁️ 1ère pers.' : '👁️ First-person';
+      case Regatta3DCameraMode.broadcast:
+        return isFr ? '🚁 TV / Hélico' : '🚁 Broadcast';
+    }
+  }
+
+  String _lightingLabel(Regatta3DLighting light, bool isFr) {
+    switch (light) {
+      case Regatta3DLighting.morning:
+        return isFr ? '🌅 Matin' : '🌅 Morning';
+      case Regatta3DLighting.day:
+        return isFr ? '☀️ Jour' : '☀️ Day';
+      case Regatta3DLighting.sunset:
+        return isFr ? '🌇 Coucher' : '🌇 Sunset';
+    }
+  }
+
+  String _qualityLabel(Regatta3DQuality q, bool isFr) {
+    switch (q) {
+      case Regatta3DQuality.eco:
+        return isFr ? '🔋 Éco' : '🔋 Eco';
+      case Regatta3DQuality.balanced:
+        return isFr ? '⚖️ Équilibré' : '⚖️ Balanced';
+      case Regatta3DQuality.ultra:
+        return isFr ? '✨ Ultra' : '✨ Ultra';
     }
   }
 }

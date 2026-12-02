@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RowerRace 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #081322;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .boat-badge {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      padding: 3px 8px;
+      border-radius: 10px;
+      background: rgba(8, 16, 30, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      backdrop-filter: blur(4px);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      transition: opacity 0.15s ease;
+    }
+    .boat-badge.is-me {
+      border-color: #00E5FF;
+      background: rgba(0, 32, 54, 0.82);
+    }
+    .boat-badge .gap {
+      font-size: 10px;
+      font-weight: 800;
+      color: #00E5FF;
+    }
+    .boat-badge .gap.behind {
+      color: #FF8A65;
+    }
+    .boat-badge .gap.ahead {
+      color: #69F0AE;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="labels-layer"></div>
+
+  <script src="three.min.js"></script>
+  <script src="GLTFLoader.js"></script>
+  <script src="regatta_3d.js"></script>
+</body>
+</html>

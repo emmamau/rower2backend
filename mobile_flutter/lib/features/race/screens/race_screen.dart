@@ -21,6 +21,8 @@ import '../widgets/offline_history_sheet.dart';
 import '../widgets/podium_finish_modal.dart';
 import '../widgets/regatta_floating_leaderboard.dart';
 import '../widgets/regatta_settings_sheet.dart';
+import '../widgets/regatta_3d_hud_overlay.dart';
+import '../widgets/regatta_water_3d_view.dart';
 import '../widgets/regatta_water_painter.dart';
 import '../widgets/telemetry_hud_bar.dart';
 
@@ -53,8 +55,28 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   String? _followedUserId;
   bool _showGoFlash = false;
   Timer? _goFlashTimer;
+  bool _webGl3DUnsupported = false;
+  bool _isLandscapeLockedFor3D = false;
 
   bool get _isOffline => widget.mode == RaceEntryMode.offlineSolo;
+
+  void _syncOrientationFor3D(bool active3D) {
+    if (active3D == _isLandscapeLockedFor3D) return;
+    _isLandscapeLockedFor3D = active3D;
+    if (active3D) {
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    } else {
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    }
+  }
 
   @override
   void initState() {
@@ -75,6 +97,14 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   @override
   void dispose() {
     _goFlashTimer?.cancel();
+    if (_isLandscapeLockedFor3D) {
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    }
     WakelockPlus.disable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -264,6 +294,10 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         ? sessionState.myUserId
         : (authState.value?.id ?? 'usr_me');
     final myKayak = authState.value?.kayakCustomization ?? const KayakCustomization();
+    final is3DActive = !_isOffline && !_isCockpitView && regattaPrefs.enable3DView && !_webGl3DUnsupported;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncOrientationFor3D(is3DActive);
+    });
 
     if (!_isOffline &&
         (sessionState.isFinished || sessionState.isDnf) &&
@@ -337,90 +371,147 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         backgroundColor: const Color(0xFF0F141E),
         body: Stack(
           children: [
-            Column(
-              children: [
-                // 1. Bandeau supérieur fusionné & ultra-compact (Statut + Actions rapides)
-                _buildCompactHeader(
-                  sessionState,
-                  myUserId,
-                  regattaPrefs,
-                  bleStatus,
-                  isFr,
-                ),
-
-                // 2. Bannière Salon Privé (PIN copiable + compte à rebours, masquée dès le départ)
-                if (!_isCockpitView &&
-                    sessionState.isPrivateSalon &&
-                    !sessionState.isRacing &&
-                    !sessionState.isFinished)
-                  _buildPrivateRoomBanner(sessionState, isFr),
-
-                // 4. Bannière Spectateur pré-inscrit (course publique déjà en cours)
-                if (!_isCockpitView && sessionState.isSpectatorOnly)
-                  _buildSpectatorBanner(sessionState),
-
-                // 5. Zone centrale : Plan d'eau 2D ou Cockpit
-                Expanded(
-                  child: _isCockpitView
-                      ? FullscreenCockpitView(
-                          metrics: sessionState.myMetrics,
-                          raceState: sessionState,
-                          onToggleRegatta: () {
-                            setState(() => _isCockpitView = false);
-                          },
-                        )
-                      : Stack(
-                          children: [
-                            Container(
-                              color: const Color(0xFF0B1422),
-                              child: RegattaWaterView(
-                                racers: sessionState.racers,
-                                targetDistance: sessionState.targetDistance,
-                                myUserId: myUserId,
-                                isRaceActive: sessionState.isRacing,
-                                overtakeThresholdM: sessionState.overtakeThresholdM,
-                                zoomLevel: regattaPrefs.zoomLevel,
-                                myKayakCustomization: myKayak,
-                                regattaPreferences: regattaPrefs,
-                                followedUserId: _followedUserId,
-                                onFollowedUserChanged: (uid) {
-                                  setState(() {
-                                    _followedUserId = uid.isEmpty ? null : uid;
-                                  });
-                                },
-                                onZoomChanged: (z) {
-                                  ref.read(regattaPreferencesProvider.notifier).setZoomLevel(z);
-                                },
-                              ),
+            if (is3DActive)
+              Positioned.fill(
+                child: Stack(
+                  children: [
+                    RegattaWater3DView(
+                      racers: sessionState.racers,
+                      targetDistance: sessionState.targetDistance,
+                      myUserId: myUserId,
+                      followedUserId: _followedUserId,
+                      isRaceActive: sessionState.isRacing,
+                      myKayakCustomization: myKayak,
+                      regattaPreferences: regattaPrefs,
+                      onWebGlUnsupported: () {
+                        if (!mounted) return;
+                        setState(() => _webGl3DUnsupported = true);
+                        ref.read(regattaPreferencesProvider.notifier).setEnable3DView(false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              isFr
+                                  ? 'WebGL2 indisponible sur cet appareil : repli automatique en vue 2D.'
+                                  : 'WebGL2 unavailable on this device: falling back to 2D view.',
                             ),
-                            if (_isLeaderboardOpen)
-                              RegattaFloatingLeaderboard(
-                                racers: sessionState.racers,
-                                myUserId: myUserId,
-                                followedUserId: _followedUserId ?? myUserId,
-                                isFr: isFr,
-                                onSelectRacer: (uid) {
-                                  setState(() => _followedUserId = uid);
-                                },
-                                onClose: () {
-                                  setState(() => _isLeaderboardOpen = false);
-                                },
-                              ),
-                          ],
-                        ),
+                          ),
+                        );
+                      },
+                    ),
+                    Regatta3DHudOverlay(
+                      sessionState: sessionState,
+                      metrics: sessionState.myMetrics,
+                      prefs: regattaPrefs,
+                      myUserId: myUserId,
+                      isFr: isFr,
+                      isLeaderboardOpen: _isLeaderboardOpen,
+                      onExit3D: () => ref.read(regattaPreferencesProvider.notifier).setEnable3DView(false),
+                      onCycleCamera: () => ref.read(regattaPreferencesProvider.notifier).cycleCameraMode3D(),
+                      onToggleLeaderboard: () => setState(() => _isLeaderboardOpen = !_isLeaderboardOpen),
+                      onSelectFollow: () => _openCameraSelector(sessionState, myUserId, isFr),
+                      onOpenSettings: _openSettingsSheet,
+                      onLeaveRace: () async {
+                        final allow = await _onWillPop();
+                        if (allow && mounted) Navigator.of(context).pop();
+                      },
+                    ),
+                    if (_isLeaderboardOpen)
+                      RegattaFloatingLeaderboard(
+                        racers: sessionState.racers,
+                        myUserId: myUserId,
+                        followedUserId: _followedUserId ?? myUserId,
+                        isFr: isFr,
+                        onSelectRacer: (uid) => setState(() => _followedUserId = uid),
+                        onClose: () => setState(() => _isLeaderboardOpen = false),
+                      ),
+                  ],
                 ),
+              )
+            else
+              Column(
+                children: [
+                  // 1. Bandeau supérieur fusionné & ultra-compact (Statut + Actions rapides)
+                  _buildCompactHeader(
+                    sessionState,
+                    myUserId,
+                    regattaPrefs,
+                    bleStatus,
+                    isFr,
+                  ),
 
-                // 6. Bandeau HUD paramétrable sous le plan d'eau
-                TelemetryHudBar(
-                  metrics: sessionState.myMetrics,
-                  raceState: sessionState,
-                  onToggleCockpit: () {
-                    setState(() => _isCockpitView = !_isCockpitView);
-                  },
-                  onOpenSettings: _openSettingsSheet,
-                ),
-              ],
-            ),
+                  // 2. Bannière Salon Privé (PIN copiable + compte à rebours, masquée dès le départ)
+                  if (!_isCockpitView &&
+                      sessionState.isPrivateSalon &&
+                      !sessionState.isRacing &&
+                      !sessionState.isFinished)
+                    _buildPrivateRoomBanner(sessionState, isFr),
+
+                  // 4. Bannière Spectateur pré-inscrit (course publique déjà en cours)
+                  if (!_isCockpitView && sessionState.isSpectatorOnly)
+                    _buildSpectatorBanner(sessionState),
+
+                  // 5. Zone centrale : Plan d'eau 2D ou Cockpit
+                  Expanded(
+                    child: _isCockpitView
+                        ? FullscreenCockpitView(
+                            metrics: sessionState.myMetrics,
+                            raceState: sessionState,
+                            onToggleRegatta: () {
+                              setState(() => _isCockpitView = false);
+                            },
+                          )
+                        : Stack(
+                            children: [
+                              Container(
+                                color: const Color(0xFF0B1422),
+                                child: RegattaWaterView(
+                                  racers: sessionState.racers,
+                                  targetDistance: sessionState.targetDistance,
+                                  myUserId: myUserId,
+                                  isRaceActive: sessionState.isRacing,
+                                  overtakeThresholdM: sessionState.overtakeThresholdM,
+                                  zoomLevel: regattaPrefs.zoomLevel,
+                                  myKayakCustomization: myKayak,
+                                  regattaPreferences: regattaPrefs,
+                                  followedUserId: _followedUserId,
+                                  onFollowedUserChanged: (uid) {
+                                    setState(() {
+                                      _followedUserId = uid.isEmpty ? null : uid;
+                                    });
+                                  },
+                                  onZoomChanged: (z) {
+                                    ref.read(regattaPreferencesProvider.notifier).setZoomLevel(z);
+                                  },
+                                ),
+                              ),
+                              if (_isLeaderboardOpen)
+                                RegattaFloatingLeaderboard(
+                                  racers: sessionState.racers,
+                                  myUserId: myUserId,
+                                  followedUserId: _followedUserId ?? myUserId,
+                                  isFr: isFr,
+                                  onSelectRacer: (uid) {
+                                    setState(() => _followedUserId = uid);
+                                  },
+                                  onClose: () {
+                                    setState(() => _isLeaderboardOpen = false);
+                                  },
+                                ),
+                            ],
+                          ),
+                  ),
+
+                  // 6. Bandeau HUD paramétrable sous le plan d'eau
+                  TelemetryHudBar(
+                    metrics: sessionState.myMetrics,
+                    raceState: sessionState,
+                    onToggleCockpit: () {
+                      setState(() => _isCockpitView = !_isCockpitView);
+                    },
+                    onOpenSettings: _openSettingsSheet,
+                  ),
+                ],
+              ),
 
             // Décompte géant 3 - 2 - 1 - GO ! au centre de l'écran (comme sur le front web)
             if (!_showPodiumModal &&
@@ -622,6 +713,17 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           active: false,
                           onTap: _openSettingsSheet,
                         ),
+                        if (!_webGl3DUnsupported) ...[
+                          const SizedBox(width: 5),
+                          _QuickActionChip(
+                            icon: '🎮',
+                            label: '3D',
+                            active: prefs.enable3DView,
+                            onTap: () => ref
+                                .read(regattaPreferencesProvider.notifier)
+                                .setEnable3DView(!prefs.enable3DView),
+                          ),
+                        ],
                         if (bleStatus != BleConnectionStatus.connected) ...[
                           const SizedBox(width: 5),
                           _QuickActionChip(
