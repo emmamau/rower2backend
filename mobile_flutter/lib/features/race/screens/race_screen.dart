@@ -377,6 +377,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                                 racers: sessionState.racers,
                                 targetDistance: sessionState.targetDistance,
                                 myUserId: myUserId,
+                                isRaceActive: sessionState.isRacing,
+                                overtakeThresholdM: sessionState.overtakeThresholdM,
                                 zoomLevel: regattaPrefs.zoomLevel,
                                 myKayakCustomization: myKayak,
                                 regattaPreferences: regattaPrefs,

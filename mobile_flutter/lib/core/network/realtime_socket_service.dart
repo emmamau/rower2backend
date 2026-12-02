@@ -19,16 +19,19 @@ class RealtimeSocketService with WidgetsBindingObserver {
 
   String? _currentRaceId;
   String? _currentUserId;
+  String? _connectedServerUrl;
 
   final _connectionStateController = StreamController<bool>.broadcast();
   final _leaderboardController = StreamController<LeaderboardPayload>.broadcast();
   final _statusChangeController = StreamController<Map<String, dynamic>>.broadcast();
   final _privateUpdateController = StreamController<Map<String, dynamic>>.broadcast();
+  final _publicParticipantJoinedController = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<bool> get isConnectedStream => _connectionStateController.stream;
   Stream<LeaderboardPayload> get leaderboardStream => _leaderboardController.stream;
   Stream<Map<String, dynamic>> get statusChangeStream => _statusChangeController.stream;
   Stream<Map<String, dynamic>> get privateUpdateStream => _privateUpdateController.stream;
+  Stream<Map<String, dynamic>> get publicParticipantJoinedStream => _publicParticipantJoinedController.stream;
 
   bool get isConnected => _socket?.connected ?? false;
 
@@ -36,15 +39,32 @@ class RealtimeSocketService with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
   }
 
-  /// Initialise la connexion Socket.IO
+  /// Initialise la connexion Socket.IO (réutilise la connexion active si même URL)
   Future<void> connect({String? userId}) async {
-    _currentUserId = userId;
+    if (userId != null && userId.isNotEmpty) {
+      _currentUserId = userId;
+    }
     final customUrl = await _storage.getCustomApiUrl();
     final serverUrl = (customUrl != null && customUrl.isNotEmpty)
         ? AppConfig.sanitizeUrl(customUrl)
         : AppConfig.defaultBaseUrl;
 
+    if (_socket != null && _connectedServerUrl == serverUrl) {
+      if (_socket!.connected) {
+        if (_currentUserId != null && _currentUserId!.isNotEmpty) {
+          _socket!.emit('identify', _currentUserId);
+        }
+        if (_currentRaceId != null && _currentRaceId!.isNotEmpty) {
+          _socket!.emit('join_race', _currentRaceId);
+        }
+      } else {
+        _socket!.connect();
+      }
+      return;
+    }
+
     _socket?.dispose();
+    _connectedServerUrl = serverUrl;
 
     _socket = io.io(
       serverUrl,
@@ -94,6 +114,13 @@ class RealtimeSocketService with WidgetsBindingObserver {
         _privateUpdateController.add(Map<String, dynamic>.from(data));
       }
     });
+
+    // Écoute de l'arrivée d'un participant en course publique
+    _socket!.on('race:public_participant_joined', (data) {
+      if (data is Map) {
+        _publicParticipantJoinedController.add(Map<String, dynamic>.from(data));
+      }
+    });
   }
 
   /// Rejoint une salle de course spécifique (room race:raceId)
@@ -133,6 +160,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
     _leaderboardController.close();
     _statusChangeController.close();
     _privateUpdateController.close();
+    _publicParticipantJoinedController.close();
   }
 }
 

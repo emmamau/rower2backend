@@ -12,6 +12,8 @@ class RegattaWaterView extends StatefulWidget {
   final List<LiveRacerMetric> racers;
   final int targetDistance;
   final String myUserId;
+  final bool isRaceActive;
+  final int overtakeThresholdM;
   final bool dynamicLaneMode;
   final double zoomLevel; // 1.0 à 3.0
   final RaceCanvasMode initialCameraMode;
@@ -26,6 +28,8 @@ class RegattaWaterView extends StatefulWidget {
     required this.racers,
     required this.targetDistance,
     required this.myUserId,
+    this.isRaceActive = false,
+    this.overtakeThresholdM = 5,
     this.dynamicLaneMode = true,
     this.zoomLevel = 1.0,
     this.initialCameraMode = RaceCanvasMode.followCamera,
@@ -164,17 +168,61 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
     widget.onZoomChanged?.call(_zoomLevel);
   }
 
+  bool _isSameUserId(String a, String b) {
+    final ca = a.trim().toLowerCase();
+    final cb = b.trim().toLowerCase();
+    return ca.isNotEmpty && ca == cb;
+  }
+
+  double _computeFtmsTargetSpeedMs({
+    required int watts,
+    required int split,
+    required double spm,
+    double? speedMs,
+    required String status,
+    required bool isBot,
+  }) {
+    if (status == 'finished' || status == 'completed' || status == 'abandoned') {
+      return 0.0;
+    }
+    if (speedMs != null && speedMs.isFinite && speedMs > 0) {
+      return speedMs.clamp(0.0, 8.33);
+    }
+    if (watts > 0) {
+      return math.min(8.33, math.pow(math.min(1200, watts) / 2.80, 1.0 / 3.0).toDouble());
+    }
+    if ((isBot || spm > 0) && split >= 60 && split <= 360) {
+      return math.min(8.33, 500.0 / split);
+    }
+    return 0.0;
+  }
+
   void _syncRacers() {
     final activeIds = <String>{};
+    final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    final targetDist = widget.targetDistance.toDouble();
 
     for (int i = 0; i < widget.racers.length; i++) {
       final r = widget.racers[i];
       activeIds.add(r.userId);
 
-      final clamped = widget.targetDistance > 0
-          ? math.min(widget.targetDistance, r.dist)
-          : r.dist;
+      final safeRawDist = r.exactDist.isFinite ? math.max(0.0, r.exactDist) : 0.0;
+      final clamped = targetDist > 0 ? math.min(targetDist, safeRawDist) : safeRawDist;
+      final isFinished = r.status == 'finished' ||
+          r.status == 'completed' ||
+          (targetDist > 0 && clamped >= targetDist);
+      final effectiveDist = isFinished && targetDist > 0 ? targetDist : clamped;
       final assigned = r.lane > 0 ? r.lane : (i + 1);
+      final targetSpeedMs = isFinished
+          ? 0.0
+          : _computeFtmsTargetSpeedMs(
+              watts: r.watts,
+              split: r.split,
+              spm: r.spm,
+              speedMs: r.speedMs,
+              status: r.status,
+              isBot: r.isBot,
+            );
 
       if (!_boatsMap.containsKey(r.userId)) {
         _boatsMap[r.userId] = BoatRenderState(
@@ -184,12 +232,15 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
           assignedLane: assigned,
           dynamicLaneIndex: math.max(0, assigned - 1),
           currentLaneIndex: (assigned - 1).toDouble(),
-          currentDisplayDist: clamped.toDouble(),
-          targetPacketDist: clamped.toDouble(),
+          currentDisplayDist: effectiveDist,
+          targetPacketDist: effectiveDist,
+          currentSpeedMs: targetSpeedMs,
+          targetSpeedMs: targetSpeedMs,
+          lastPacketTimeSec: nowSec,
           splitSec: r.split > 0 ? r.split : 120,
           watts: r.watts,
           spm: r.spm,
-          status: r.status,
+          status: isFinished ? 'finished' : r.status,
           ready: r.ready,
           connectionState: r.connectionState,
           isBot: r.isBot,
@@ -199,19 +250,57 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
       } else {
         final b = _boatsMap[r.userId]!;
         b.name = r.name;
+        b.lane = assigned;
         b.assignedLane = assigned;
-        b.targetPacketDist = widget.targetDistance > 0
-            ? math.min(widget.targetDistance.toDouble(), math.max(b.targetPacketDist, clamped.toDouble()))
-            : math.max(b.targetPacketDist, clamped.toDouble());
-        b.splitSec = r.split > 0 ? r.split : b.splitSec;
-        b.watts = r.watts;
-        b.spm = r.spm;
-        b.status = r.status;
+        b.status = isFinished ? 'finished' : r.status;
         b.ready = r.ready;
         b.connectionState = r.connectionState;
         b.isBot = r.isBot;
         b.isPaired = r.isPaired;
         b.kayak = r.kayak;
+
+        final prevTargetDist = b.targetPacketDist;
+        final dtPacketSec = math.max(0.05, nowSec - b.lastPacketTimeSec);
+
+        // Protection anti-recul sauf réinitialisation de course
+        if (safeRawDist == 0.0 && b.targetPacketDist > 50.0 && !isFinished) {
+          b.targetPacketDist = 0.0;
+          b.currentDisplayDist = 0.0;
+          b.currentSpeedMs = 0.0;
+          b.targetSpeedMs = 0.0;
+        } else if (isFinished && targetDist > 0) {
+          b.targetPacketDist = targetDist;
+          b.currentDisplayDist = targetDist;
+          b.currentSpeedMs = 0.0;
+          b.targetSpeedMs = 0.0;
+        } else {
+          b.targetPacketDist = targetDist > 0
+              ? math.min(targetDist, math.max(b.targetPacketDist, effectiveDist))
+              : math.max(b.targetPacketDist, effectiveDist);
+        }
+
+        final packetDeltaM = math.max(0.0, b.targetPacketDist - prevTargetDist);
+        final packetHasProgress = packetDeltaM > 0.01;
+        final packetHasFtmsEffort =
+            r.watts > 0 || r.spm > 0 || (r.speedMs != null && r.speedMs! > 0);
+
+        if (isFinished) {
+          b.targetSpeedMs = 0.0;
+          b.currentSpeedMs = 0.0;
+        } else if (targetSpeedMs > 0) {
+          b.targetSpeedMs = targetSpeedMs;
+        } else if (packetHasProgress && dtPacketSec <= 4.0) {
+          b.targetSpeedMs = math.min(8.33, packetDeltaM / dtPacketSec);
+        } else if (!packetHasFtmsEffort) {
+          b.targetSpeedMs = 0.0;
+        }
+
+        b.splitSec = r.split > 0 ? r.split : b.splitSec;
+        b.watts = r.watts;
+        b.spm = r.spm;
+        if (packetHasProgress || packetHasFtmsEffort || !widget.isRaceActive) {
+          b.lastPacketTimeSec = nowSec;
+        }
       }
     }
 
@@ -228,21 +317,25 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
       return (visible: const [], hiddenAbove: 0, hiddenBelow: 0);
     }
 
-    final bool raceStarted = allBoats.any(
-      (b) =>
-          b.status == 'racing' ||
-          b.status == 'completed' ||
-          b.status == 'finished' ||
-          b.currentDisplayDist > 0 ||
-          b.targetPacketDist > 0,
-    );
+    final bool raceStarted = widget.isRaceActive ||
+        allBoats.any(
+          (b) =>
+              b.status == 'racing' ||
+              b.status == 'in_progress' ||
+              b.status == 'completed' ||
+              b.status == 'finished' ||
+              b.currentDisplayDist > 0 ||
+              b.targetPacketDist > 0,
+        );
 
     final List<BoatRenderState> candidates;
     if (widget.regattaPreferences.showAllLanes || !raceStarted) {
       candidates = List<BoatRenderState>.from(allBoats);
     } else {
       candidates = allBoats.where((b) {
-        if (b.userId == widget.myUserId || b.userId == followedId) return true;
+        if (_isSameUserId(b.userId, widget.myUserId) || _isSameUserId(b.userId, followedId)) {
+          return true;
+        }
         final isDisconnected =
             b.connectionState.toUpperCase() == 'DISCONNECTED' || b.status == 'disconnected';
         if (isDisconnected) return false;
@@ -252,6 +345,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
             b.watts > 0 ||
             b.spm > 0 ||
             b.status == 'racing' ||
+            b.status == 'in_progress' ||
             b.status == 'completed' ||
             b.status == 'finished';
         return isActive;
@@ -260,8 +354,10 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
 
     if (_dynamicLaneMode) {
       candidates.sort((a, b) {
-        final cmp = b.currentDisplayDist.compareTo(a.currentDisplayDist);
+        final cmp = a.dynamicLaneIndex.compareTo(b.dynamicLaneIndex);
         if (cmp != 0) return cmp;
+        final distCmp = b.currentDisplayDist.compareTo(a.currentDisplayDist);
+        if (distCmp != 0) return distCmp;
         return a.assignedLane.compareTo(b.assignedLane);
       });
     } else {
@@ -297,14 +393,64 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
     );
   }
 
-  void _updatePhysics(double deltaT) {
-    if (_dynamicLaneMode && _boatsMap.length > 1) {
-      final list = _boatsMap.values.toList();
-      list.sort((a, b) => b.currentDisplayDist.compareTo(a.currentDisplayDist));
-      for (int i = 0; i < list.length; i++) {
-        list[i].dynamicLaneIndex = i;
+  void _updateDynamicLanes() {
+    if (_boatsMap.length <= 1) return;
+
+    final boatsList = _boatsMap.values.toList();
+    final laneIndexSet = boatsList.map((b) => b.dynamicLaneIndex).toSet();
+
+    if (laneIndexSet.length != boatsList.length) {
+      boatsList.sort((a, b) {
+        final isFinA = (a.status == 'finished' || a.status == 'completed') ? 1 : 0;
+        final isFinB = (b.status == 'finished' || b.status == 'completed') ? 1 : 0;
+        if (isFinA != isFinB) return isFinB - isFinA;
+        if ((b.currentDisplayDist - a.currentDisplayDist).abs() > 0.1) {
+          return b.currentDisplayDist.compareTo(a.currentDisplayDist);
+        }
+        return a.assignedLane.compareTo(b.assignedLane);
+      });
+      for (int i = 0; i < boatsList.length; i++) {
+        boatsList[i].dynamicLaneIndex = i;
+      }
+      return;
+    }
+
+    boatsList.sort((a, b) => a.dynamicLaneIndex.compareTo(b.dynamicLaneIndex));
+    final overtakeThresholdM = math.max(1, widget.overtakeThresholdM).toDouble();
+
+    for (int i = boatsList.length - 2; i >= 0; i--) {
+      final topBoat = boatsList[i];
+      final botBoat = boatsList[i + 1];
+
+      final topFinished = topBoat.status == 'finished' || topBoat.status == 'completed';
+      final botFinished = botBoat.status == 'finished' || botBoat.status == 'completed';
+
+      bool shouldSwap = false;
+      if (botFinished && !topFinished) {
+        shouldSwap = true;
+      } else if (!topFinished || !botFinished) {
+        if (botBoat.currentDisplayDist >= topBoat.currentDisplayDist + overtakeThresholdM) {
+          shouldSwap = true;
+        }
+      }
+
+      if (shouldSwap) {
+        final tempLane = topBoat.dynamicLaneIndex;
+        topBoat.dynamicLaneIndex = botBoat.dynamicLaneIndex;
+        botBoat.dynamicLaneIndex = tempLane;
+        boatsList[i] = botBoat;
+        boatsList[i + 1] = topBoat;
       }
     }
+  }
+
+  void _updatePhysics(double deltaT) {
+    if (_dynamicLaneMode && _boatsMap.length > 1) {
+      _updateDynamicLanes();
+    }
+
+    final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    final targetDist = widget.targetDistance.toDouble();
 
     for (final b in _boatsMap.values) {
       final targetLaneIdx = _dynamicLaneMode
@@ -318,23 +464,105 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
         b.currentLaneIndex += diffY * math.min(1.0, deltaT * 3.5);
       }
 
-      // Règle d'or : le kayak ne recule jamais sur l'eau
+      final isFinished = b.status == 'finished' ||
+          b.status == 'completed' ||
+          (targetDist > 0 && b.targetPacketDist >= targetDist);
+      if (isFinished) {
+        if (targetDist > 0) {
+          b.targetPacketDist = targetDist;
+          b.currentDisplayDist = targetDist;
+          b.currentSpeedMs = 0.0;
+          b.targetSpeedMs = 0.0;
+        }
+        continue;
+      }
+
+      if (deltaT <= 0) continue;
+
       final prevDisplay = b.currentDisplayDist;
-      final diffX = b.targetPacketDist - b.currentDisplayDist;
-      if (diffX > 0) {
-        if (diffX < 0.8) {
-          b.currentDisplayDist = b.targetPacketDist;
+      final diff = b.targetPacketDist - b.currentDisplayDist;
+      final timeSincePacketSec = math.max(0.0, nowSec - b.lastPacketTimeSec);
+
+      double desiredSpeedMs = b.targetSpeedMs > 0
+          ? b.targetSpeedMs
+          : _computeFtmsTargetSpeedMs(
+              watts: b.watts,
+              split: b.splitSec,
+              spm: b.spm,
+              status: b.status,
+              isBot: b.isBot,
+            );
+
+      // Si la course n'a pas encore démarré et la distance cible est 0, rester immobile sur la ligne
+      if (!widget.isRaceActive && b.targetPacketDist <= 0) {
+        b.currentSpeedMs = 0.0;
+        b.currentDisplayDist = 0.0;
+        continue;
+      }
+
+      // Décélération hydrodynamique douce après 4.0s de silence paquet
+      if (!b.isBot && timeSincePacketSec > 4.0) {
+        final silenceOverSec = timeSincePacketSec - 4.0;
+        desiredSpeedMs *= math.exp(-silenceOverSec * 0.75);
+      }
+
+      // Projection cinématique FTMS entre paquets (dead-reckoning)
+      final maxProjectionSec = b.isBot ? 10.0 : 4.5;
+      final projectedElapsedSec = math.min(maxProjectionSec, timeSincePacketSec);
+      final projectedTargetDist = targetDist > 0
+          ? math.min(targetDist, b.targetPacketDist + desiredSpeedMs * projectedElapsedSec)
+          : b.targetPacketDist + desiredSpeedMs * projectedElapsedSec;
+      final trackingErrorM = projectedTargetDist - b.currentDisplayDist;
+
+      final maxLeadOverProjectedM = math.max(2.0, desiredSpeedMs * 0.8);
+      double effectiveTargetSpeedMs = desiredSpeedMs;
+
+      if (trackingErrorM > 0) {
+        if (effectiveTargetSpeedMs > 0) {
+          final catchupBoost =
+              math.min(effectiveTargetSpeedMs * 0.85 + 2.5, trackingErrorM * 1.35);
+          effectiveTargetSpeedMs += catchupBoost;
+        } else if (diff > 0) {
+          effectiveTargetSpeedMs = math.max(0.35, math.min(8.0, diff * 2.2));
+        }
+      } else if (trackingErrorM < 0) {
+        final leadM = -trackingErrorM;
+        if (leadM >= maxLeadOverProjectedM) {
+          effectiveTargetSpeedMs = 0.0;
         } else {
-          b.currentDisplayDist = math.min(
-            b.targetPacketDist,
-            b.currentDisplayDist + math.max(0.15, diffX * 0.30),
-          );
+          final leadRatio = leadM / maxLeadOverProjectedM;
+          effectiveTargetSpeedMs *= math.max(0.15, 1.0 - leadRatio * 0.85);
         }
       }
-      b.currentDisplayDist = math.max(prevDisplay, b.currentDisplayDist);
+
+      // Inertie hydrodynamique sur la vitesse (filtre passe-bas continu)
+      final currentSpeed = b.currentSpeedMs.isFinite ? b.currentSpeedMs : effectiveTargetSpeedMs;
+      final speedResponseRate = effectiveTargetSpeedMs >= currentSpeed ? 6.5 : 4.5;
+      final alphaSpeed = 1.0 - math.exp(-speedResponseRate * deltaT);
+      b.currentSpeedMs =
+          math.max(0.0, currentSpeed + (effectiveTargetSpeedMs - currentSpeed) * alphaSpeed);
+
+      double nextDist = b.currentDisplayDist + b.currentSpeedMs * deltaT;
+
+      if (diff > 0 && diff <= 0.02 && desiredSpeedMs <= 0.05) {
+        nextDist = b.targetPacketDist;
+        b.currentSpeedMs = 0.0;
+      }
+
+      if (targetDist > 0 && b.targetPacketDist < targetDist) {
+        final preFinishCap = math.max(b.targetPacketDist, targetDist - 0.2);
+        nextDist = math.min(nextDist, preFinishCap);
+      }
+
+      // Règle d'or : le kayak ne recule jamais sur l'eau
+      b.currentDisplayDist = math.max(prevDisplay, nextDist);
+
+      if (targetDist > 0 && b.currentDisplayDist > targetDist) {
+        b.currentDisplayDist = targetDist;
+      }
     }
 
-      // Mise à jour fluide de la caméra suiveuse
+    // Mise à jour fluide de la caméra suiveuse
     if (_cameraMode == RaceCanvasMode.followCamera && !_isManualPan) {
       final followed = _boatsMap[_effectiveFollowedId];
       final followedDist = followed?.currentDisplayDist ?? 0.0;

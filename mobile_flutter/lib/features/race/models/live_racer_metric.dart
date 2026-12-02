@@ -3,6 +3,8 @@ class LiveRacerMetric {
   final String userId;
   final String name;
   final int dist;
+  final double exactDist;
+  final double? speedMs;
   final int split;
   final int watts;
   final double spm;
@@ -21,6 +23,8 @@ class LiveRacerMetric {
     required this.userId,
     required this.name,
     required this.dist,
+    double? exactDist,
+    this.speedMs,
     required this.split,
     required this.watts,
     required this.spm,
@@ -33,7 +37,7 @@ class LiveRacerMetric {
     this.isBot = false,
     this.isPaired = false,
     this.kayak,
-  });
+  }) : exactDist = exactDist ?? dist * 1.0;
 
   // Getters de compatibilité
   bool get isFinished => status == 'completed' || status == 'finished';
@@ -42,10 +46,56 @@ class LiveRacerMetric {
   bool get isMe => isPaired;
   int? get finishTimeSeconds => elapsedTime;
 
+  LiveRacerMetric copyWith({
+    int? lane,
+    String? userId,
+    String? name,
+    int? dist,
+    double? exactDist,
+    double? speedMs,
+    int? split,
+    int? watts,
+    double? spm,
+    int? heartRate,
+    String? country,
+    String? status,
+    int? elapsedTime,
+    bool? ready,
+    String? connectionState,
+    bool? isBot,
+    bool? isPaired,
+    Map<String, dynamic>? kayak,
+  }) {
+    final nextExact = exactDist ?? (dist != null ? dist.toDouble() : this.exactDist);
+    return LiveRacerMetric(
+      lane: lane ?? this.lane,
+      userId: userId ?? this.userId,
+      name: name ?? this.name,
+      dist: dist ?? nextExact.round(),
+      exactDist: nextExact,
+      speedMs: speedMs ?? this.speedMs,
+      split: split ?? this.split,
+      watts: watts ?? this.watts,
+      spm: spm ?? this.spm,
+      heartRate: heartRate ?? this.heartRate,
+      country: country ?? this.country,
+      status: status ?? this.status,
+      elapsedTime: elapsedTime ?? this.elapsedTime,
+      ready: ready ?? this.ready,
+      connectionState: connectionState ?? this.connectionState,
+      isBot: isBot ?? this.isBot,
+      isPaired: isPaired ?? this.isPaired,
+      kayak: kayak ?? this.kayak,
+    );
+  }
+
   factory LiveRacerMetric.fromMap(Map<String, dynamic> map) {
     final uid = map['userId']?.toString() ?? '';
     final rawName = map['name']?.toString() ?? map['userName']?.toString() ?? uid;
-    final rawDist = map['dist'] ?? map['netDistance'] ?? map['currentDistance'] ?? 0;
+    final rawDist = map['exactDist'] ?? map['dist'] ?? map['netDistance'] ?? map['currentDistance'] ?? 0;
+    final parsedExactDist = rawDist is num && rawDist.isFinite ? rawDist.toDouble() : 0.0;
+    final rawSpeedMs = map['speedMs'];
+    final parsedSpeedMs = rawSpeedMs is num && rawSpeedMs.isFinite ? rawSpeedMs.toDouble() : null;
     final rawSplit = map['split'] ?? map['lastPace'] ?? map['avgPace'] ?? 120;
     final rawWatts = map['watts'] ?? map['lastPower'] ?? map['avgPower'] ?? 0;
     final rawSpm = map['spm'] ?? map['lastStrokeRate'] ?? map['strokeRate'] ?? 0.0;
@@ -64,7 +114,9 @@ class LiveRacerMetric {
       lane: map['lane'] is num ? (map['lane'] as num).toInt() : 1,
       userId: uid,
       name: rawName,
-      dist: rawDist is num ? rawDist.round() : 0,
+      dist: parsedExactDist.round(),
+      exactDist: parsedExactDist,
+      speedMs: parsedSpeedMs,
       split: rawSplit is num ? rawSplit.round() : 120,
       watts: rawWatts is num ? rawWatts.round() : 0,
       spm: rawSpm is num ? rawSpm.toDouble() : 0.0,
@@ -91,6 +143,9 @@ class BoatRenderState {
   double currentLaneIndex;
   double currentDisplayDist;
   double targetPacketDist;
+  double currentSpeedMs;
+  double targetSpeedMs;
+  double lastPacketTimeSec;
   int splitSec;
   int watts;
   double spm;
@@ -110,6 +165,9 @@ class BoatRenderState {
     required this.currentLaneIndex,
     required this.currentDisplayDist,
     required this.targetPacketDist,
+    this.currentSpeedMs = 0.0,
+    this.targetSpeedMs = 0.0,
+    double? lastPacketTimeSec,
     required this.splitSec,
     required this.watts,
     required this.spm,
@@ -119,5 +177,5 @@ class BoatRenderState {
     this.isBot = false,
     this.isPaired = false,
     this.kayak,
-  });
+  }) : lastPacketTimeSec = lastPacketTimeSec ?? DateTime.now().millisecondsSinceEpoch / 1000.0;
 }

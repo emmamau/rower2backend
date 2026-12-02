@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
@@ -52,11 +53,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
   StreamSubscription? _socketLeaderboardSub;
   StreamSubscription? _socketStatusSub;
   StreamSubscription? _socketPrivateSub;
+  StreamSubscription? _socketPublicJoinedSub;
 
   Timer? _oneSecondTimer;
   int _lastSentDistance = -1;
   int _lastSentStrokeCount = -1;
   bool _isSendingBoost = false;
+  bool _isHydratingLeaderboard = false;
+  int _lastLeaderboardUpdateMs = 0;
   int _sessionChronometerSec = 0;
   int _offlinePausedDistanceOffset = 0;
   int _offlinePausedStrokesOffset = 0;
@@ -88,7 +92,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
     // 4. Écoute des mises à jour des salons privés
     _socketPrivateSub = _socketService.privateUpdateStream.listen(_onPrivateUpdateReceived);
 
-    // 5. Cadenceur régulier 1 Hz
+    // 5. Écoute des arrivées de participants en course publique
+    _socketPublicJoinedSub =
+        _socketService.publicParticipantJoinedStream.listen(_onPublicParticipantJoined);
+
+    // 6. Cadenceur régulier 1 Hz
     _oneSecondTimer = Timer.periodic(const Duration(seconds: 1), (_) => _onOneSecondTick());
   }
 
@@ -270,24 +278,28 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   /// Hydrate la liste des concurrents (bots + humains) via GET /api/races/:id/leaderboard
   Future<void> _hydrateRacersFromLeaderboard(String raceId) async {
-    if (raceId.isEmpty || raceId == 'offline_solo') return;
+    if (raceId.isEmpty || raceId == 'offline_solo' || _isHydratingLeaderboard) return;
+    _isHydratingLeaderboard = true;
     try {
       final res = await _apiClient.getRaceLeaderboard(raceId);
+      if (!mounted) return;
       if (res.statusCode == 200 && res.data is Map) {
         final d = Map<String, dynamic>.from(res.data as Map);
         final rawList = d['leaderboard'] ?? d['rankings'] ?? d['participants'];
         final parsed = _parseParticipantsList(rawList);
         if (parsed.isNotEmpty && (state.raceId == raceId || state.raceId.isEmpty)) {
-          final merged = List<LiveRacerMetric>.from(parsed);
+          _lastLeaderboardUpdateMs = DateTime.now().millisecondsSinceEpoch;
+          final merged = _mergeWithExistingRacers(parsed);
           if (!state.isSpectatorOnly &&
               state.myUserId.isNotEmpty &&
-              !merged.any((r) => r.userId == state.myUserId)) {
+              !merged.any((r) => _isSameUserId(r.userId, state.myUserId))) {
             merged.add(
               LiveRacerMetric(
                 lane: state.myAssignedLane,
                 userId: state.myUserId,
                 name: _userDisplayName,
                 dist: 0,
+                exactDist: 0.0,
                 split: 120,
                 watts: 0,
                 spm: 0.0,
@@ -305,7 +317,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
           );
         }
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _isHydratingLeaderboard = false;
+    }
   }
 
   /// Initialise l'état à partir d'un salon privé validé (ex: retour de ClaimCodeModal)
@@ -591,6 +606,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     // 4. Session de course active en ligne : émission de télémétrie coup par coup vers /boost
     // En mode hors-ligne (RacePhase.solo), zéro appel réseau.
     if (state.phase == RacePhase.racing) {
+      _updateMyLocalRacerMetrics(metrics);
       _checkDistanceProgressAndSync(metrics);
     }
   }
@@ -687,6 +703,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
         localElapsedSeconds: _sessionChronometerSec,
         gameRemainingSeconds: nextRemaining,
       );
+
+      // Fallback HTTP automatique si la socket n'a pas envoyé de leaderboard depuis > 2.5s
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      if (state.raceId.isNotEmpty &&
+          state.raceId != 'offline_solo' &&
+          nowMs - _lastLeaderboardUpdateMs > 2500) {
+        _hydrateRacersFromLeaderboard(state.raceId);
+      }
     }
   }
 
@@ -877,27 +901,174 @@ class RaceController extends StateNotifier<RaceSessionState> {
   // ÉCOUTE WEBSOCKET TEMPS RÉEL
   // ==========================================
 
+  bool _isSameUserId(String a, String b) {
+    final ca = a.trim().toLowerCase();
+    final cb = b.trim().toLowerCase();
+    return ca.isNotEmpty && ca == cb;
+  }
+
+  /// Normalise et fusionne les paquets leaderboard sur le modèle exact du front web (app.ts)
+  List<LiveRacerMetric> _mergeWithExistingRacers(List<LiveRacerMetric> incoming) {
+    final targetDist = state.targetDistance > 0 ? state.targetDistance.toDouble() : 2000.0;
+    final existingById = <String, LiveRacerMetric>{
+      for (final r in state.racers) r.userId.trim().toLowerCase(): r,
+    };
+
+    return incoming.map((m) {
+      final key = m.userId.trim().toLowerCase();
+      final existing = existingById[key];
+      final rawDist = m.exactDist;
+      final prevDist = existing?.exactDist ?? 0.0;
+      final wasAlreadyFin = existing != null && existing.isFinished;
+
+      double safeDist = (prevDist > 0 && rawDist > 0)
+          ? math.max(prevDist, rawDist)
+          : rawDist;
+      if (targetDist > 0 &&
+          (safeDist >= targetDist ||
+              m.status == 'finished' ||
+              m.status == 'completed' ||
+              wasAlreadyFin)) {
+        safeDist = targetDist;
+      }
+
+      final safeStatus = (targetDist > 0 && safeDist >= targetDist && m.status != 'abandoned')
+          ? 'finished'
+          : m.status;
+      final wattsVal = m.watts;
+      final c2Split = wattsVal > 0
+          ? (500.0 / math.pow(wattsVal / 2.80, 1.0 / 3.0)).round().clamp(60, 360)
+          : (m.split > 0 ? m.split : 120);
+
+      double computedSpeedMs = 0.0;
+      if (safeStatus != 'finished' && safeStatus != 'abandoned') {
+        if (m.speedMs != null && m.speedMs!.isFinite && m.speedMs! >= 0) {
+          computedSpeedMs = m.speedMs!;
+        } else if (wattsVal > 0) {
+          computedSpeedMs = math.min(
+            8.33,
+            math.pow(math.min(1200, wattsVal) / 2.80, 1.0 / 3.0).toDouble(),
+          );
+        } else if ((m.isBot || m.spm > 0) && c2Split >= 60 && c2Split <= 360) {
+          computedSpeedMs = 500.0 / c2Split;
+        }
+      }
+
+      final assignedLane = _isSameUserId(m.userId, state.myUserId) && m.lane <= 0
+          ? state.myAssignedLane
+          : m.lane;
+
+      return m.copyWith(
+        lane: assignedLane,
+        dist: safeDist.round(),
+        exactDist: safeDist,
+        speedMs: double.parse(computedSpeedMs.toStringAsFixed(3)),
+        watts: wattsVal,
+        split: c2Split,
+        status: safeStatus,
+      );
+    }).toList();
+  }
+
+  /// Met à jour immédiatement le kayak du joueur local dans `racers` dès réception BLE
+  void _updateMyLocalRacerMetrics(RowingMetrics metrics) {
+    if (state.myUserId.isEmpty || state.racers.isEmpty) return;
+    final idx = state.racers.indexWhere((r) => _isSameUserId(r.userId, state.myUserId));
+    if (idx < 0) return;
+
+    final current = state.racers[idx];
+    final targetDist = state.targetDistance > 0 ? state.targetDistance.toDouble() : 2000.0;
+    final localDist = metrics.totalDistance.toDouble();
+    final safeDist = math.min(targetDist, math.max(current.exactDist, localDist));
+    final wattsVal = metrics.instantPower;
+    final speedMs = wattsVal > 0
+        ? math.min(8.33, math.pow(math.min(1200, wattsVal) / 2.80, 1.0 / 3.0).toDouble())
+        : (metrics.instantPace >= 60 && metrics.instantPace <= 360 && metrics.strokeRate > 0
+            ? 500.0 / metrics.instantPace
+            : 0.0);
+
+    final updatedList = List<LiveRacerMetric>.from(state.racers);
+    updatedList[idx] = current.copyWith(
+      dist: safeDist.round(),
+      exactDist: safeDist,
+      speedMs: speedMs,
+      watts: wattsVal,
+      split: metrics.instantPace > 0 ? metrics.instantPace : current.split,
+      spm: metrics.strokeRate,
+      status: safeDist >= targetDist ? 'finished' : 'in_progress',
+    );
+    state = state.copyWith(racers: updatedList);
+  }
+
   void _onLeaderboardReceived(LeaderboardPayload payload) {
     if (!mounted) return;
-    if (payload.raceId != state.raceId && state.raceId.isNotEmpty) return;
+    final incomingRaceId = payload.raceId.trim().toLowerCase();
+    final currentRaceId = state.raceId.trim().toLowerCase();
+    if (incomingRaceId.isNotEmpty && currentRaceId.isNotEmpty && incomingRaceId != currentRaceId) {
+      return;
+    }
+
+    _lastLeaderboardUpdateMs = DateTime.now().millisecondsSinceEpoch;
+    final merged = _mergeWithExistingRacers(payload.leaderboard);
 
     state = state.copyWith(
-      racers: payload.leaderboard,
-      totalRacers: payload.leaderboard.length,
+      racers: merged,
+      totalRacers: merged.length,
+    );
+  }
+
+  void _onPublicParticipantJoined(Map<String, dynamic> data) {
+    if (!mounted) return;
+    final incomingRaceId = data['raceId']?.toString().trim().toLowerCase() ?? '';
+    final currentRaceId = state.raceId.trim().toLowerCase();
+    if (incomingRaceId.isNotEmpty && currentRaceId.isNotEmpty && incomingRaceId != currentRaceId) {
+      return;
+    }
+    final uid = data['userId']?.toString() ?? '';
+    if (uid.isEmpty) return;
+
+    final parsed = LiveRacerMetric.fromMap({
+      ...data,
+      'name': data['userName'] ?? data['name'] ?? uid,
+      'status': state.isRacing ? 'in_progress' : 'waiting',
+    });
+
+    final updated = List<LiveRacerMetric>.from(state.racers);
+    final idx = updated.indexWhere((r) => _isSameUserId(r.userId, uid));
+    if (idx >= 0) {
+      updated[idx] = updated[idx].copyWith(
+        lane: parsed.lane > 0 ? parsed.lane : updated[idx].lane,
+        name: parsed.name.isNotEmpty ? parsed.name : updated[idx].name,
+        isPaired: parsed.isPaired || updated[idx].isPaired,
+      );
+    } else {
+      updated.add(parsed);
+    }
+    state = state.copyWith(
+      racers: updated,
+      totalRacers: updated.length,
     );
   }
 
   void _onStatusChangeReceived(Map<String, dynamic> data) {
     if (!mounted) return;
+    final incomingRaceId = data['raceId']?.toString().trim().toLowerCase() ?? '';
+    final currentRaceId = state.raceId.trim().toLowerCase();
+    if (incomingRaceId.isNotEmpty && currentRaceId.isNotEmpty && incomingRaceId != currentRaceId) {
+      return;
+    }
     final newStatus = data['status']?.toString();
     if (newStatus == 'in_progress' || newStatus == 'RUNNING') {
-      if (state.phase == RacePhase.lobbyWaiting || state.phase == RacePhase.countdown15s) {
+      if (state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
         state = state.copyWith(
           phase: RacePhase.racing,
           countdownSeconds: 0,
         );
         if (!state.isSpectatorOnly) {
           _bleService.reTareToZero();
+        }
+        if (state.raceId.isNotEmpty) {
+          _hydrateRacersFromLeaderboard(state.raceId);
         }
       }
     } else if (newStatus == 'finished' || newStatus == 'completed' || newStatus == 'stopped') {
@@ -973,6 +1144,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _socketLeaderboardSub?.cancel();
     _socketStatusSub?.cancel();
     _socketPrivateSub?.cancel();
+    _socketPublicJoinedSub?.cancel();
     _oneSecondTimer?.cancel();
   }
 }
