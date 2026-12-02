@@ -42,9 +42,9 @@ class RowingMetricsStabilizer {
     if (strokeProgressed) {
       if (_lastStrokeTimestampMs != null && dStrokes <= 3) {
         final int dtMs = ts - _lastStrokeTimestampMs!;
-        if (dtMs >= 450 && dtMs <= 6000) {
+        if (dtMs >= 1100 && dtMs <= 6000) {
           final double measured = (dStrokes * 60000.0) / dtMs;
-          if (measured >= 8.0 && measured <= 55.0) {
+          if (measured >= 8.0 && measured <= 46.0) {
             _smoothedMeasuredSpm = _smoothedMeasuredSpm == null
                 ? measured
                 : (_smoothedMeasuredSpm! * 0.55) + (measured * 0.45);
@@ -63,16 +63,16 @@ class RowingMetricsStabilizer {
       if (_smoothedMeasuredSpm != null) {
         final double ref = _smoothedMeasuredSpm!;
         final bool isMuchHigher =
-            correctedSpm > ref * 1.45 && (correctedSpm - ref) > 8.0;
-        if (correctedSpm > 50.0 || isMuchHigher) {
-          correctedSpm = double.parse(ref.clamp(8.0, 55.0).toStringAsFixed(1));
+            correctedSpm > ref * 1.25 && (correctedSpm - ref) > 4.0;
+        if (correctedSpm > 45.0 || isMuchHigher) {
+          correctedSpm = double.parse(ref.clamp(8.0, 46.0).toStringAsFixed(1));
         }
-      } else if (correctedSpm > 52.0) {
-        // Sans historique d'intervalle encore disponible : divise par 2 si plausible (ex: 56 -> 28 SPM)
+      } else if (correctedSpm > 42.0) {
+        // Sans historique d'intervalle encore disponible : divise par 2 si plausible (ex: 48 -> 24 SPM)
         final double halved = correctedSpm / 2.0;
-        correctedSpm = halved >= 12.0 && halved <= 48.0
+        correctedSpm = halved >= 12.0 && halved <= 42.0
             ? double.parse(halved.toStringAsFixed(1))
-            : 52.0;
+            : 42.0;
       }
     }
 

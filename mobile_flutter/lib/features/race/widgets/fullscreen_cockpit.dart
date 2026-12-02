@@ -15,7 +15,6 @@ class FullscreenCockpitView extends ConsumerWidget {
   final VoidCallback? onStartOffline;
   final VoidCallback? onPauseOffline;
   final VoidCallback? onResumeOffline;
-  final VoidCallback? onResetOffline;
   final VoidCallback? onStopOffline;
   final VoidCallback? onOpenHistory;
 
@@ -27,7 +26,6 @@ class FullscreenCockpitView extends ConsumerWidget {
     this.onStartOffline,
     this.onPauseOffline,
     this.onResumeOffline,
-    this.onResetOffline,
     this.onStopOffline,
     this.onOpenHistory,
   });
@@ -119,63 +117,59 @@ class FullscreenCockpitView extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (isOffline && onOpenHistory != null) ...[
-                            _buildWaveIconButton(
-                              icon: Icons.history,
-                              color: AppColors.yellow,
-                              tooltip: isFr ? 'Historique' : 'History',
-                              onPressed: onOpenHistory!,
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          _buildWaveIconButton(
-                            icon: Icons.tune,
-                            color: AppColors.cyan,
-                            tooltip: isFr ? 'Configurer le cockpit' : 'Configure cockpit',
-                            onPressed: () => showCockpitConfigSheet(context),
-                          ),
-                          const SizedBox(width: 8),
-                          if (isOffline) ...[
-                            if (offlineStatus == OfflineSessionStatus.running &&
-                                onPauseOffline != null) ...[
-                              _buildWaveActionButton(
-                                icon: Icons.pause,
-                                label: isFr ? 'Pause' : 'Pause',
+                      Flexible(
+                        flex: 2,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (isOffline && onOpenHistory != null) ...[
+                                _buildWaveIconButton(
+                                  icon: Icons.history,
+                                  color: AppColors.yellow,
+                                  tooltip: isFr ? 'Historique' : 'History',
+                                  onPressed: onOpenHistory!,
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              _buildWaveIconButton(
+                                icon: Icons.tune,
                                 color: AppColors.cyan,
-                                onPressed: onPauseOffline!,
+                                tooltip: isFr ? 'Configurer le cockpit' : 'Configure cockpit',
+                                onPressed: () => showCockpitConfigSheet(context),
                               ),
                               const SizedBox(width: 6),
+                              if (isOffline) ...[
+                                if (offlineStatus == OfflineSessionStatus.running &&
+                                    onPauseOffline != null) ...[
+                                  _buildWaveActionButton(
+                                    icon: Icons.pause,
+                                    label: isFr ? 'Pause' : 'Pause',
+                                    color: AppColors.cyan,
+                                    onPressed: onPauseOffline!,
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                                if (onStopOffline != null)
+                                  _buildWaveActionButton(
+                                    icon: Icons.stop,
+                                    label: isFr ? 'Arrêter' : 'Stop',
+                                    color: AppColors.red,
+                                    filled: true,
+                                    onPressed: onStopOffline!,
+                                  ),
+                              ] else
+                                _buildWaveActionButton(
+                                  icon: Icons.waves,
+                                  label: isFr ? 'Plan d’eau 2D' : '2D Course',
+                                  color: AppColors.cyan,
+                                  onPressed: onToggleRegatta,
+                                ),
                             ],
-                            if ((offlineStatus == OfflineSessionStatus.running ||
-                                    offlineStatus == OfflineSessionStatus.paused) &&
-                                onResetOffline != null) ...[
-                              _buildWaveActionButton(
-                                icon: Icons.refresh,
-                                label: 'Reset',
-                                color: AppColors.yellow,
-                                onPressed: onResetOffline!,
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                            if (onStopOffline != null)
-                              _buildWaveActionButton(
-                                icon: Icons.stop,
-                                label: isFr ? 'Arrêter' : 'Stop',
-                                color: AppColors.red,
-                                filled: true,
-                                onPressed: onStopOffline!,
-                              ),
-                          ] else
-                            _buildWaveActionButton(
-                              icon: Icons.waves,
-                              label: isFr ? 'Plan d’eau 2D' : '2D Course',
-                              color: AppColors.cyan,
-                              onPressed: onToggleRegatta,
-                            ),
-                        ],
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -577,76 +571,52 @@ class FullscreenCockpitView extends ConsumerWidget {
       child: Container(
         color: AppColors.background.withOpacity(0.48),
         child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              GestureDetector(
-                onTap: onStartOffline,
-                child: Container(
-                  width: 176,
-                  height: 176,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        AppColors.cyan.withOpacity(0.85),
-                        const Color(0xFF0077CC).withOpacity(0.75),
-                      ],
+          child: GestureDetector(
+            onTap: onStartOffline,
+            child: Container(
+              width: 176,
+              height: 176,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    AppColors.cyan.withOpacity(0.85),
+                    const Color(0xFF0077CC).withOpacity(0.75),
+                  ],
+                ),
+                border: Border.all(color: Colors.white.withOpacity(0.45), width: 2.5),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.cyan.withOpacity(0.35),
+                    blurRadius: 28,
+                    spreadRadius: 4,
+                  ),
+                  BoxShadow(
+                    color: const Color(0xFF0055FF).withOpacity(0.25),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: const Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.play_arrow_rounded, size: 64, color: Colors.white),
+                  SizedBox(height: 2),
+                  Text(
+                    'START',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 2.2,
                     ),
-                    border: Border.all(color: Colors.white.withOpacity(0.45), width: 2.5),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.cyan.withOpacity(0.35),
-                        blurRadius: 28,
-                        spreadRadius: 4,
-                      ),
-                      BoxShadow(
-                        color: const Color(0xFF0055FF).withOpacity(0.25),
-                        blurRadius: 18,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
                   ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.play_arrow_rounded, size: 64, color: Colors.white),
-                      SizedBox(height: 2),
-                      Text(
-                        'START',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 2.2,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                ],
               ),
-              const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: AppColors.surface.withOpacity(0.75),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.cyan.withOpacity(0.3)),
-                ),
-                child: Text(
-                  isFr
-                      ? 'Appuyez sur START pour lancer le décompte 3-2-1'
-                      : 'Tap START to begin the 3-2-1 countdown',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -305,9 +305,6 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             onResumeOffline: () {
               ref.read(raceControllerProvider.notifier).resumeOfflineSession();
             },
-            onResetOffline: () {
-              ref.read(raceControllerProvider.notifier).resetOfflineSession();
-            },
             onOpenHistory: () {
               showOfflineHistorySheet(context);
             },

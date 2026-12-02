@@ -80,5 +80,33 @@ void main() {
 
       expect(s2.strokeRate, closeTo(25.0, 0.5));
     });
+
+    test('Corrige une cadence trop élevée dès le premier coup et écarte les pics > 25%', () {
+      final stabilizer = RowingMetricsStabilizer();
+
+      // Coup 1 à t = 1000ms avec cadence doublée à 46.0 SPM (sans historique -> 23.0)
+      final s1 = stabilizer.stabilize(
+        const RowingMetrics(
+          instantPower: 170,
+          strokeRate: 46.0,
+          strokeCount: 1,
+          totalDistance: 8,
+        ),
+        nowMs: 1000,
+      );
+      expect(s1.strokeRate, equals(23.0));
+
+      // Coup 2 à t = 3500ms (delta 2500ms -> 24.0 SPM réel), trame indique 38.0 SPM
+      final s2 = stabilizer.stabilize(
+        const RowingMetrics(
+          instantPower: 180,
+          strokeRate: 38.0,
+          strokeCount: 2,
+          totalDistance: 17,
+        ),
+        nowMs: 3500,
+      );
+      expect(s2.strokeRate, closeTo(24.0, 0.5));
+    });
   });
 }
