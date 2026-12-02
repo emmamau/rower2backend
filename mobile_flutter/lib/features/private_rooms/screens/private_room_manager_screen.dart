@@ -50,6 +50,16 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
       vsync: this,
       initialIndex: widget.initialTabIndex.clamp(0, 3),
     );
+    final initialUser = ref.read(authControllerProvider).valueOrNull;
+    if (initialUser != null) {
+      _quota = RoomCreationQuotaInfo.fromJson({
+        'isUserAdmin': initialUser.isAdmin,
+        'tier': initialUser.isAdmin ? 'admin' : initialUser.subscriptionTier,
+        'tierName': initialUser.isAdmin
+            ? 'Administrateur'
+            : (initialUser.isSubscriber ? initialUser.subscriptionTier : 'Gratuit'),
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshAll();
     });

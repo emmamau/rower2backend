@@ -53,6 +53,7 @@ class UserProfile {
   final int podiums;
   final bool isSubscriber;
   final bool isAdmin;
+  final String subscriptionTier;
   final String? deviceToken;
   final KayakCustomization kayakCustomization;
 
@@ -68,6 +69,7 @@ class UserProfile {
     this.podiums = 0,
     this.isSubscriber = false,
     this.isAdmin = false,
+    this.subscriptionTier = 'free',
     this.deviceToken,
     this.kayakCustomization = const KayakCustomization(),
   });
@@ -87,6 +89,7 @@ class UserProfile {
     int? podiums,
     bool? isSubscriber,
     bool? isAdmin,
+    String? subscriptionTier,
     String? deviceToken,
     KayakCustomization? kayakCustomization,
   }) {
@@ -102,6 +105,7 @@ class UserProfile {
       podiums: podiums ?? this.podiums,
       isSubscriber: isSubscriber ?? this.isSubscriber,
       isAdmin: isAdmin ?? this.isAdmin,
+      subscriptionTier: subscriptionTier ?? this.subscriptionTier,
       deviceToken: deviceToken ?? this.deviceToken,
       kayakCustomization: kayakCustomization ?? this.kayakCustomization,
     );
@@ -114,6 +118,11 @@ class UserProfile {
     final rawName = userMap['name']?.toString() ?? rawLogin;
     final rawLeague = userMap['currentLeague']?.toString() ?? userMap['league']?.toString();
     final pts = userMap['points'] is num ? (userMap['points'] as num).toInt() : 0;
+    final rawTier = (userMap['subscriptionTier'] ?? userMap['subscription_tier'] ?? '').toString().trim().toLowerCase();
+    final rawIsSub = userMap['isSubscriber'] == true ||
+        userMap['is_subscriber'] == true ||
+        (rawTier.isNotEmpty && rawTier != 'free' && rawTier != 'none');
+    final resolvedTier = rawTier.isNotEmpty ? rawTier : (rawIsSub ? 'competitor' : 'free');
 
     final rawKayak = userMap['kayakCustomization'] ?? userMap['kayak'];
     return UserProfile(
@@ -126,8 +135,9 @@ class UserProfile {
       totalRaces: userMap['totalRaces'] is num ? (userMap['totalRaces'] as num).toInt() : 0,
       totalWins: userMap['totalWins'] is num ? (userMap['totalWins'] as num).toInt() : 0,
       podiums: userMap['podiums'] is num ? (userMap['podiums'] as num).toInt() : 0,
-      isSubscriber: userMap['isSubscriber'] == true,
-      isAdmin: userMap['isAdmin'] == true,
+      isSubscriber: rawIsSub,
+      isAdmin: userMap['isAdmin'] == true || userMap['is_admin'] == true,
+      subscriptionTier: resolvedTier,
       deviceToken: deviceToken ?? userMap['deviceToken']?.toString(),
       kayakCustomization: rawKayak is Map
           ? KayakCustomization.fromMap(Map<String, dynamic>.from(rawKayak))

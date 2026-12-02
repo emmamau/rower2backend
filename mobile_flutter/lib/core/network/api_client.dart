@@ -51,8 +51,15 @@ class ApiClient {
             } else if (jwtToken != null && jwtToken.isNotEmpty) {
               options.headers['Authorization'] = 'Bearer $jwtToken';
             }
-          } else if (jwtToken != null && jwtToken.isNotEmpty) {
-            options.headers['Authorization'] = 'Bearer $jwtToken';
+          } else {
+            if (jwtToken != null && jwtToken.isNotEmpty) {
+              options.headers['Authorization'] = 'Bearer $jwtToken';
+            }
+            if (deviceToken != null &&
+                deviceToken.isNotEmpty &&
+                path.contains('/api/v1/races/private')) {
+              options.headers['X-Device-Token'] = deviceToken;
+            }
           }
 
           return handler.next(options);

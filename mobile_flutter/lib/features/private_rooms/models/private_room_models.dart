@@ -372,7 +372,7 @@ class AvailableDuelPlayerModel {
       userId: (json['userId'] ?? json['id'] ?? '').toString(),
       login: (json['login'] ?? '').toString(),
       name: (json['name'] ?? json['login'] ?? 'Rameur').toString(),
-      league: (json['league'] ?? 'BRONZE').toString(),
+      league: (json['currentLeague'] ?? json['league'] ?? 'BRONZE').toString(),
       country: (json['country'] ?? '').toString(),
       duelPoints: (json['duelPoints'] as num?)?.toInt() ?? 0,
     );

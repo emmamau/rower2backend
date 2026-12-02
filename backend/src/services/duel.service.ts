@@ -761,7 +761,21 @@ export class DuelService {
         targetEmail = normalizedEmail;
       }
     } else {
-      challenged = await userStore.findUser(rawTarget);
+      const cleanTarget = rawTarget.replace(/^@+/, "").trim();
+      if (!cleanTarget) {
+        return { error: "Le login de l'abonné à défier est requis.", statusCode: 400 };
+      }
+      challenged = await userStore.findUser(cleanTarget);
+      if (!challenged) {
+        const allUsers = await userStore.getAllUsers();
+        challenged =
+          allUsers.find(
+            (u) =>
+              sameUserIdentifier(u.id, cleanTarget) ||
+              sameUserIdentifier(u.login, cleanTarget) ||
+              sameUserIdentifier(u.watchUserId, cleanTarget)
+          ) || null;
+      }
       if (!challenged) {
         return { error: `Abonné '${params.challengedLoginOrId}' introuvable.`, statusCode: 404 };
       }

@@ -7,6 +7,7 @@ import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/web_launcher.dart';
+import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
 import '../models/private_room_models.dart';
 
@@ -67,6 +68,15 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
 
   bool _isSubmitting = false;
   String? _errorMessage;
+
+  @override
+  void didUpdateWidget(covariant CreateRoomTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.quota != widget.quota) {
+      _maxParticipants = _maxParticipants.clamp(2, widget.quota.maxParticipants.clamp(2, 100));
+      _multiBotCount = _multiBotCount.clamp(0, widget.quota.maxBots.clamp(0, 20));
+    }
+  }
 
   @override
   void dispose() {
@@ -163,11 +173,20 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
 
     // Duel 1v1 flow
     if (_gameMode == PrivateGameMode.duel1v1) {
-      final target = _duelTargetController.text.trim();
+      if (!widget.quota.isUserAdmin && !widget.quota.canCreateDuel1v1) {
+        setState(() => _errorMessage = isFr
+            ? 'Votre forfait (${widget.quota.tierName}) ne vous autorise pas à créer des duels 1v1.'
+            : 'Your plan (${widget.quota.tierName}) does not allow creating 1v1 duels.');
+        return;
+      }
+      final rawTarget = _duelTargetController.text.trim();
+      final target = rawTarget.contains('@') && rawTarget.contains('.')
+          ? rawTarget
+          : rawTarget.replaceFirst(RegExp(r'^@+'), '').trim();
       if (target.isEmpty) {
         setState(() => _errorMessage = isFr
-            ? 'Saisissez le @pseudo ou l\'e-mail de votre adversaire.'
-            : 'Enter your opponent @username or email.');
+            ? 'Saisissez le pseudo ou l\'e-mail de votre adversaire.'
+            : 'Enter your opponent username or email.');
         return;
       }
       setState(() => _isSubmitting = true);
@@ -261,12 +280,20 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
 
     setState(() => _isSubmitting = true);
     try {
+      final ensuredToken = await ref
+          .read(authControllerProvider.notifier)
+          .ensureDeviceToken(guestName: widget.user.displayPseudo);
+      final devToken = ensuredToken.isNotEmpty
+          ? ensuredToken
+          : (widget.user.deviceToken ?? '');
+
       final payload = <String, dynamic>{
         'title': title,
         'targetDistance': clampedDist,
         'maxParticipants': maxP,
         'hostUserId': widget.user.id,
         'hostUserName': widget.user.displayPseudo,
+        if (devToken.isNotEmpty) 'deviceToken': devToken,
         'startMode': _gameMode == PrivateGameMode.multi ? _startMode : 'manual',
         if (_gameMode == PrivateGameMode.multi && _startMode == 'scheduled') ...{
           'scheduledStartTime': _scheduledDateTime.toUtc().toIso8601String(),
@@ -493,7 +520,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         icon: Icons.sports_mma,
         label: 'Duel 1v1',
         sub: isFr ? 'Défier un rameur' : 'Challenge a rower',
-        locked: false,
+        locked: !widget.quota.isUserAdmin && !widget.quota.canCreateDuel1v1,
       ),
       (
         mode: PrivateGameMode.multi,
@@ -989,7 +1016,9 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                   title: Text('@${p.login}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                   subtitle: Text('${p.league} · ${p.duelPoints} pts', style: const TextStyle(color: Colors.white54, fontSize: 11)),
                   trailing: TextButton(
-                    onPressed: () => setState(() => _duelTargetController.text = '@${p.login}'),
+                    onPressed: () => setState(
+                      () => _duelTargetController.text = p.login.isNotEmpty ? p.login : p.userId,
+                    ),
                     child: Text(isFr ? 'CHOISIR' : 'SELECT'),
                   ),
                 );
