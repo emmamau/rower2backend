@@ -1657,10 +1657,10 @@ class _RegattaCustomPainter extends CustomPainter {
       final isMe = boat.userId == myUserId;
       final isFollowed = boat.userId == followedUserId;
       final hullColor = isMe
-          ? Color(myKayakCustomization.hullColorValue)
+          ? myKayakCustomization.hullColor
           : defaultColors[math.max(0, boat.assignedLane - 1) % defaultColors.length];
-      final bladeColor = isMe ? Color(myKayakCustomization.bladeColorValue) : hullColor;
-      final glowColor = isMe ? Color(myKayakCustomization.glowColorValue) : AppColors.yellow;
+      final bladeColor = isMe ? myKayakCustomization.bladeColor : hullColor;
+      final glowColor = isMe ? myKayakCustomization.glowColor : AppColors.yellow;
 
       final isMoving = (boat.spm > 0 || (boat.splitSec > 0 && boat.currentDisplayDist > 0)) &&
           boat.currentDisplayDist < raceDist;
