@@ -1300,6 +1300,9 @@ class _RegattaCustomPainter extends CustomPainter {
     final waterLeft = math.max(0.0, startScreenX);
     final waterRight = math.min(w, finishScreenX);
 
+    // Fond de couloir du coureur connecté / actif (Or/Ambre) ou suivi
+    _drawLandscapeLaneHighlights(canvas, boatCount, topMargin, laneH, 0.0, w);
+
     // Repères de distance tous les 100 m & panneaux marquants tous les 500 m
     final markerPaint = Paint()
       ..color = const Color(0x2800F0FF)
@@ -1384,7 +1387,7 @@ class _RegattaCustomPainter extends CustomPainter {
       final isMe = boat.userId == myUserId;
       final isFollowed = boat.userId == followedUserId;
 
-      _drawLaneBadgeAndLed(canvas, y, boat, isMe);
+      _drawLaneBadgeAndLed(canvas, y, boat, isMe, isFollowed);
 
       final x = boatScreenX(boat.currentDisplayDist, cameraX, pxPerMeter: pxPerMeter);
       if (x >= -120 && x <= w + 120) {
@@ -1408,6 +1411,8 @@ class _RegattaCustomPainter extends CustomPainter {
     const leftMargin = 54.0;
     const rightMargin = 32.0;
     final trackW = math.max(80.0, w - leftMargin - rightMargin);
+
+    _drawLandscapeLaneHighlights(canvas, boatCount, topMargin, laneH, leftMargin, leftMargin + trackW);
 
     final markerPaint = Paint()
       ..color = const Color(0x2800F0FF)
@@ -1461,8 +1466,9 @@ class _RegattaCustomPainter extends CustomPainter {
       final lanePos = visibleLanePositions[boat.userId] ?? i.toDouble();
       final y = topMargin + (lanePos + 0.5) * laneH;
       final isMe = boat.userId == myUserId;
+      final isFollowed = boat.userId == followedUserId;
 
-      _drawLaneBadgeAndLed(canvas, y, boat, isMe);
+      _drawLaneBadgeAndLed(canvas, y, boat, isMe, isFollowed);
 
       final progress = math.min(1.0, math.max(0.0, boat.currentDisplayDist / targetDistance));
       final x = leftMargin + trackW * progress;
@@ -1481,27 +1487,97 @@ class _RegattaCustomPainter extends CustomPainter {
     }
   }
 
-  void _drawLaneBadgeAndLed(Canvas canvas, double y, BoatRenderState boat, bool isMe) {
+  static const Color _goldColor = Color(0xFFFFB800);
+  static const Color _goldText = Color(0xFFFFD166);
+
+  /// 0 = normal, 1 = gold (coureur connecté ou suivi si spectateur), 2 = cyan (coureur suivi alors que le joueur a son couloir)
+  int _laneHighlightLevel(BoatRenderState? boat, bool hasMyBoat) {
+    if (boat == null) return 0;
+    if (boat.userId == myUserId) return 1;
+    if (boat.userId == followedUserId) return hasMyBoat ? 2 : 1;
+    return 0;
+  }
+
+  void _drawLandscapeLaneHighlights(
+    Canvas canvas,
+    int boatCount,
+    double topMargin,
+    double laneH,
+    double leftX,
+    double rightX,
+  ) {
+    final hasMyBoat = boats.any((b) => b.userId == myUserId);
+    final width = rightX - leftX;
+    if (width <= 0) return;
+
+    for (int i = 0; i < boats.length; i++) {
+      final boat = boats[i];
+      final level = _laneHighlightLevel(boat, hasMyBoat);
+      if (level == 0) continue;
+
+      final lanePos = visibleLanePositions[boat.userId] ?? i.toDouble();
+      final topY = topMargin + lanePos * laneH;
+      final rect = Rect.fromLTWH(leftX, topY, width, laneH);
+      final baseColor = level == 1 ? _goldColor : AppColors.cyan;
+
+      final grad = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          baseColor.withOpacity(level == 1 ? 0.24 : 0.16),
+          baseColor.withOpacity(level == 1 ? 0.10 : 0.06),
+          baseColor.withOpacity(level == 1 ? 0.24 : 0.16),
+        ],
+      ).createShader(rect);
+      canvas.drawRect(rect, Paint()..shader = grad);
+
+      final borderPaint = Paint()
+        ..color = baseColor.withOpacity(level == 1 ? 0.78 : 0.65)
+        ..strokeWidth = level == 1 ? 1.8 : 1.4;
+      canvas.drawLine(Offset(leftX, topY), Offset(rightX, topY), borderPaint);
+      canvas.drawLine(Offset(leftX, topY + laneH), Offset(rightX, topY + laneH), borderPaint);
+    }
+  }
+
+  void _drawLaneBadgeAndLed(Canvas canvas, double y, BoatRenderState boat, bool isMe, bool isFollowed) {
+    final hasMyBoat = boats.any((b) => b.userId == myUserId);
+    final level = _laneHighlightLevel(boat, hasMyBoat);
     final laneLabel = 'L${boat.assignedLane}';
+    final Color labelColor = level == 1
+        ? _goldText
+        : (level == 2 ? AppColors.cyan : AppColors.textMuted);
     final laneTp = _cachedText(
-      'lane_${laneLabel}_$isMe',
+      'lane_${laneLabel}_$level',
       laneLabel,
       TextStyle(
-        color: isMe ? AppColors.cyan : AppColors.textMuted,
+        color: labelColor,
         fontSize: 11,
         fontWeight: FontWeight.w800,
         fontFamily: 'monospace',
       ),
     );
 
-    // Fond discret pour lisibilité lors du défilement
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(4, y - 9, 38, 18),
-        const Radius.circular(6),
-      ),
-      Paint()..color = const Color(0xAA060D1D),
+    final badgeRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(4, y - 9, 38, 18),
+      const Radius.circular(6),
     );
+    // Fond discret (ou teinté Or/Cyan si actif/suivi) pour lisibilité lors du défilement
+    canvas.drawRRect(
+      badgeRect,
+      Paint()
+        ..color = level == 1
+            ? const Color(0x40FFB800)
+            : (level == 2 ? const Color(0x3000F0FF) : const Color(0xAA060D1D)),
+    );
+    if (level > 0) {
+      canvas.drawRRect(
+        badgeRect,
+        Paint()
+          ..color = level == 1 ? _goldColor : AppColors.cyan
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+    }
 
     final isReady = boat.ready && boat.connectionState != 'CONNECTED';
     canvas.drawCircle(
@@ -1724,16 +1800,31 @@ class _RegattaCustomPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, 0, waterW, h));
 
+    final hasMyBoat = boats.any((b) => b.userId == myUserId);
+
     // 1. Couloirs verticaux (gauche → droite)
     for (int l = 0; l < boatCount; l++) {
       final lx = leftPad + l * laneW - scrollX;
       if (lx + laneW < -10 || lx > waterW + 10) continue;
       final boatInLane = l < boats.length ? boats[l] : null;
-      final isPlayer = boatInLane?.userId == myUserId;
-      final Color c = isPlayer
-          ? const Color(0x1800F0FF)
-          : (l.isEven ? const Color(0x400F2244) : const Color(0x40071022));
-      canvas.drawRect(Rect.fromLTWH(lx, 0, laneW, h), Paint()..color = c);
+      final level = _laneHighlightLevel(boatInLane, hasMyBoat);
+      final laneRect = Rect.fromLTWH(lx, 0, laneW, h);
+      if (level > 0) {
+        final baseColor = level == 1 ? _goldColor : AppColors.cyan;
+        final shader = LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            baseColor.withOpacity(level == 1 ? 0.25 : 0.16),
+            baseColor.withOpacity(level == 1 ? 0.11 : 0.06),
+            baseColor.withOpacity(level == 1 ? 0.25 : 0.16),
+          ],
+        ).createShader(laneRect);
+        canvas.drawRect(laneRect, Paint()..shader = shader);
+      } else {
+        final Color c = l.isEven ? const Color(0x400F2244) : const Color(0x40071022);
+        canvas.drawRect(laneRect, Paint()..color = c);
+      }
     }
 
     final xTrackLeft = leftPad - scrollX;
@@ -1741,12 +1832,14 @@ class _RegattaCustomPainter extends CustomPainter {
     final startY = toScreenY(0);
     final finishY = toScreenY(raceDist.toDouble());
 
+    final visibleCenterX = (math.max(0.0, xTrackLeft) + math.min(waterW, xTrackRight)) / 2;
+
     // 2. Repères de distance & bouées
     if (isFollow) {
       final range = visibleRangeM(cameraX, h, marginPx: 30.0, pxPerMeter: pxPerMeter);
       for (final m in multiplesInRange(kDistanceMarkM, range.startM, range.endM, raceDist)) {
         final y = toScreenY(m.toDouble());
-        if (y < -10 || y > h + 10) continue;
+        if (y < -20 || y > h + 20) continue;
         final isMajor = m % kSignMarkM == 0;
         canvas.drawLine(
           Offset(xTrackLeft, y),
@@ -1754,21 +1847,22 @@ class _RegattaCustomPainter extends CustomPainter {
           Paint()
             ..color = m == 0
                 ? const Color(0xD900F0FF)
-                : (isMajor ? const Color(0x5C00F0FF) : const Color(0x2400F0FF))
-            ..strokeWidth = m == 0 ? 2.2 : (isMajor ? 1.5 : 1.0),
+                : (isMajor ? const Color(0x66FFE600) : const Color(0x2E00F0FF))
+            ..strokeWidth = m == 0 ? 2.2 : (isMajor ? 1.8 : 1.0),
         );
-        if (m > 0 && m < raceDist && isMajor) {
+        if (m > 0 && m < raceDist) {
           final tp = _cachedText(
-            'vmark_$m',
+            'vmark_bg_${m}_$isMajor',
             '${m}m',
-            const TextStyle(
-              color: Color(0xCC00F0FF),
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
+            TextStyle(
+              color: isMajor ? const Color(0x58FFE600) : const Color(0x3D00F0FF),
+              fontSize: isMajor ? 27 : 19,
+              fontWeight: FontWeight.w900,
               fontFamily: 'monospace',
+              letterSpacing: 1.5,
             ),
           );
-          tp.paint(canvas, Offset(math.max(4.0, xTrackLeft + 4), y - 14));
+          tp.paint(canvas, Offset(visibleCenterX - tp.width / 2, y - tp.height - 2));
         }
       }
 
@@ -1776,12 +1870,17 @@ class _RegattaCustomPainter extends CustomPainter {
       for (int l = 0; l <= boatCount; l++) {
         final bx = leftPad + l * laneW - scrollX;
         if (bx < -12 || bx > waterW + 12) continue;
+        final leftLevel = l > 0 && l - 1 < boats.length ? _laneHighlightLevel(boats[l - 1], hasMyBoat) : 0;
+        final rightLevel = l < boats.length ? _laneHighlightLevel(boats[l], hasMyBoat) : 0;
+        final edgeLevel = (leftLevel == 1 || rightLevel == 1) ? 1 : ((leftLevel == 2 || rightLevel == 2) ? 2 : 0);
         canvas.drawLine(
           Offset(bx, math.max(0.0, finishY)),
           Offset(bx, math.min(h, startY)),
           Paint()
-            ..color = const Color(0x3800F0FF)
-            ..strokeWidth = 1.1,
+            ..color = edgeLevel == 1
+                ? _goldColor.withOpacity(0.82)
+                : (edgeLevel == 2 ? AppColors.cyan.withOpacity(0.70) : const Color(0x3800F0FF))
+            ..strokeWidth = edgeLevel > 0 ? 2.0 : 1.1,
         );
         for (final m in buoyMs) {
           final by = toScreenY(m.toDouble());
@@ -1803,16 +1902,36 @@ class _RegattaCustomPainter extends CustomPainter {
             ..color = pct == 0 ? const Color(0xBF00F0FF) : const Color(0x2900F0FF)
             ..strokeWidth = pct == 0 ? 2.0 : 1.0,
         );
+        if (pct > 0 && pct < 1.0) {
+          final m = (pct * raceDist).round();
+          final tp = _cachedText(
+            'vg_bg_$m',
+            '${m}m',
+            const TextStyle(
+              color: Color(0x4000F0FF),
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              fontFamily: 'monospace',
+              letterSpacing: 1.2,
+            ),
+          );
+          tp.paint(canvas, Offset(visibleCenterX - tp.width / 2, y - tp.height - 2));
+        }
       }
       for (int l = 0; l <= boatCount; l++) {
         final bx = leftPad + l * laneW - scrollX;
         if (bx < -12 || bx > waterW + 12) continue;
+        final leftLevel = l > 0 && l - 1 < boats.length ? _laneHighlightLevel(boats[l - 1], hasMyBoat) : 0;
+        final rightLevel = l < boats.length ? _laneHighlightLevel(boats[l], hasMyBoat) : 0;
+        final edgeLevel = (leftLevel == 1 || rightLevel == 1) ? 1 : ((leftLevel == 2 || rightLevel == 2) ? 2 : 0);
         canvas.drawLine(
           Offset(bx, finishY),
           Offset(bx, startY),
           Paint()
-            ..color = const Color(0x3800F0FF)
-            ..strokeWidth = 1.0,
+            ..color = edgeLevel == 1
+                ? _goldColor.withOpacity(0.82)
+                : (edgeLevel == 2 ? AppColors.cyan.withOpacity(0.70) : const Color(0x3800F0FF))
+            ..strokeWidth = edgeLevel > 0 ? 1.8 : 1.0,
         );
       }
     }
@@ -1832,26 +1951,33 @@ class _RegattaCustomPainter extends CustomPainter {
     for (int l = 0; l < boatCount; l++) {
       final cx = leftPad + (l + 0.5) * laneW - scrollX;
       if (cx < -30 || cx > waterW + 30) continue;
-      final isPlayer = l < boats.length && boats[l].userId == myUserId;
+      final boatInLane = l < boats.length ? boats[l] : null;
+      final level = _laneHighlightLevel(boatInLane, hasMyBoat);
       final pillW = math.min(laneW - 6, 30.0);
       const pillH = 16.0;
       final rect = RRect.fromRectAndRadius(
         Rect.fromLTWH(cx - pillW / 2, h - pillH - 6, pillW, pillH),
         const Radius.circular(4),
       );
-      canvas.drawRRect(rect, Paint()..color = isPlayer ? const Color(0x3300F0FF) : const Color(0xD6060F21));
       canvas.drawRRect(
         rect,
         Paint()
-          ..color = isPlayer ? AppColors.cyan : const Color(0x6100F0FF)
+          ..color = level == 1
+              ? const Color(0x45FFB800)
+              : (level == 2 ? const Color(0x3300F0FF) : const Color(0xD6060F21)),
+      );
+      canvas.drawRRect(
+        rect,
+        Paint()
+          ..color = level == 1 ? _goldColor : (level == 2 ? AppColors.cyan : const Color(0x6100F0FF))
           ..style = PaintingStyle.stroke
-          ..strokeWidth = isPlayer ? 1.3 : 1.0,
+          ..strokeWidth = level > 0 ? 1.5 : 1.0,
       );
       final tp = _cachedText(
-        'vlane_$l',
+        'vlane_${l}_$level',
         'L${l + 1}',
         TextStyle(
-          color: isPlayer ? AppColors.cyan : const Color(0xE0E2E8F0),
+          color: level == 1 ? _goldText : (level == 2 ? AppColors.cyan : const Color(0xE0E2E8F0)),
           fontSize: 9.5,
           fontWeight: FontWeight.w800,
           fontFamily: 'monospace',
@@ -1966,20 +2092,74 @@ class _RegattaCustomPainter extends CustomPainter {
       // Métriques uniquement pour mon kayak et les concurrents proches (±50 m)
       final isNearby = (boat.currentDisplayDist - followedDist).abs() <= 50.0;
       if (isMe || isFollowed || isNearby) {
-        final metricText = '${boat.watts}W';
+        final distM = boat.currentDisplayDist.round();
+        final metricText = (isMe || isFollowed) ? '${distM}m · ${boat.watts}W' : '${boat.watts}W';
         final tpMetric = _cachedText(
-          'vm_${boat.userId}_${boat.watts}',
+          'vm_${boat.userId}_${distM}_${boat.watts}_${isMe || isFollowed}',
           metricText,
           TextStyle(
-            color: isMe ? AppColors.cyan : const Color(0xD9E2E8F0),
-            fontSize: 9.0,
-            fontWeight: FontWeight.w700,
+            color: isMe ? _goldText : (isFollowed ? AppColors.cyan : const Color(0xD9E2E8F0)),
+            fontSize: (isMe || isFollowed) ? 10.0 : 9.0,
+            fontWeight: FontWeight.w800,
             fontFamily: 'monospace',
           ),
         );
         final metricY = math.min(h - 32.0, y + hullRx + 4);
         tpMetric.paint(canvas, Offset(x - tpMetric.width / 2, metricY));
       }
+    }
+
+    // 4. Badge compteur de distance parcourue bien visible en vue portrait
+    final targetBoat = boats.cast<BoatRenderState?>().firstWhere(
+          (b) => b?.userId == myUserId,
+          orElse: () => boats.cast<BoatRenderState?>().firstWhere(
+                (b) => b?.userId == followedUserId,
+                orElse: () => null,
+              ),
+        );
+    if (targetBoat != null) {
+      final level = _laneHighlightLevel(targetBoat, hasMyBoat);
+      final accent = level == 1 ? _goldColor : AppColors.cyan;
+      final accentText = level == 1 ? _goldText : AppColors.cyan;
+      final distM = targetBoat.currentDisplayDist.round();
+      final tpVal = _cachedText(
+        'vdist_val_$distM',
+        '${distM}m',
+        TextStyle(
+          color: accentText,
+          fontSize: 17,
+          fontWeight: FontWeight.w900,
+          fontFamily: 'monospace',
+        ),
+      );
+      final tpGoal = _cachedText(
+        'vdist_goal_$raceDist',
+        ' / ${raceDist}m',
+        const TextStyle(
+          color: Color(0xFF94A3B8),
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          fontFamily: 'monospace',
+        ),
+      );
+      const padX = 10.0;
+      const padY = 6.0;
+      final pillW = tpVal.width + tpGoal.width + padX * 2;
+      final pillH = math.max(tpVal.height, tpGoal.height) + padY * 2;
+      final pillRect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(8, 46, pillW, pillH),
+        const Radius.circular(8),
+      );
+      canvas.drawRRect(pillRect, Paint()..color = const Color(0xD9060D1D));
+      canvas.drawRRect(
+        pillRect,
+        Paint()
+          ..color = accent.withOpacity(0.85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
+      tpVal.paint(canvas, Offset(8 + padX, 46 + (pillH - tpVal.height) / 2));
+      tpGoal.paint(canvas, Offset(8 + padX + tpVal.width, 46 + (pillH - tpGoal.height) / 2 + 1.5));
     }
 
     canvas.restore();

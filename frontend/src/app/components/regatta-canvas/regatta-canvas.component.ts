@@ -2093,13 +2093,17 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       const laneTopY = topOffset + l * laneH - this.scrollY;
       if (laneTopY + laneH < topOffset - 10 || laneTopY > h + 10) continue;
       const boatInLane = this.dynamicLaneMode ? visibleBoats[l] : visibleBoats.find(b => (b.assignedLane || b.lane || 1) === (l + 1));
-      const isPlayerLane = boatInLane?.userId === this.activeUserId;
+      const hlLevel = this.getLaneHighlightLevel(boatInLane);
 
       const laneGrad = ctx.createLinearGradient(0, laneTopY, 0, laneTopY + laneH);
-      if (isPlayerLane) {
-        laneGrad.addColorStop(0, 'rgba(0, 240, 255, 0.09)');
-        laneGrad.addColorStop(0.5, 'rgba(0, 240, 255, 0.04)');
-        laneGrad.addColorStop(1, 'rgba(0, 240, 255, 0.09)');
+      if (hlLevel === 1) {
+        laneGrad.addColorStop(0, 'rgba(255, 184, 0, 0.24)');
+        laneGrad.addColorStop(0.5, 'rgba(255, 184, 0, 0.10)');
+        laneGrad.addColorStop(1, 'rgba(255, 184, 0, 0.24)');
+      } else if (hlLevel === 2) {
+        laneGrad.addColorStop(0, 'rgba(0, 240, 255, 0.16)');
+        laneGrad.addColorStop(0.5, 'rgba(0, 240, 255, 0.06)');
+        laneGrad.addColorStop(1, 'rgba(0, 240, 255, 0.16)');
       } else if (l % 2 === 0) {
         laneGrad.addColorStop(0, 'rgba(15, 34, 68, 0.42)');
         laneGrad.addColorStop(0.5, 'rgba(9, 21, 44, 0.25)');
@@ -2111,6 +2115,19 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       }
       ctx.fillStyle = laneGrad;
       ctx.fillRect(0, laneTopY, w, laneH);
+
+      if (hlLevel > 0) {
+        ctx.save();
+        ctx.strokeStyle = hlLevel === 1 ? 'rgba(255, 184, 0, 0.78)' : 'rgba(0, 240, 255, 0.65)';
+        ctx.lineWidth = hlLevel === 1 ? 1.8 : 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, laneTopY);
+        ctx.lineTo(w, laneTopY);
+        ctx.moveTo(0, laneTopY + laneH);
+        ctx.lineTo(w, laneTopY + laneH);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     const markers: number[] = followMode ? [] : (w < 380 ? [0, 0.5, 1.0] : [0, 0.25, 0.5, 0.75, 1.0]);
@@ -2215,7 +2232,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       const laneY = topOffset + (l + 0.5) * laneH - this.scrollY;
       if (laneY < topOffset - laneH || laneY > h + laneH) continue;
       const boatInLane = this.dynamicLaneMode ? visibleBoats[l] : visibleBoats.find(b => (b.assignedLane || b.lane || 1) === (l + 1));
-      const isPlayerLane = boatInLane?.userId === this.activeUserId;
+      const hlLevel = this.getLaneHighlightLevel(boatInLane);
       const displayLaneNum = (zoom > 1 || this.dynamicLaneMode)
         ? (startIndex + l + 1)
         : (l + 1);
@@ -2230,9 +2247,13 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       const pillX = Math.round((isCompact ? 14 : 18) + 2 * boatScale);
       const pillY = Math.round(laneY - pillH / 2);
 
-      ctx.fillStyle = isPlayerLane ? 'rgba(0, 240, 255, 0.18)' : 'rgba(6, 15, 33, 0.82)';
-      ctx.strokeStyle = isPlayerLane ? '#00f0ff' : 'rgba(0, 240, 255, 0.38)';
-      ctx.lineWidth = isPlayerLane ? 1.3 : 1;
+      ctx.fillStyle = hlLevel === 1
+        ? 'rgba(255, 184, 0, 0.26)'
+        : (hlLevel === 2 ? 'rgba(0, 240, 255, 0.18)' : 'rgba(6, 15, 33, 0.82)');
+      ctx.strokeStyle = hlLevel === 1
+        ? '#ffb800'
+        : (hlLevel === 2 ? '#00f0ff' : 'rgba(0, 240, 255, 0.38)');
+      ctx.lineWidth = hlLevel > 0 ? 1.4 : 1;
       if (typeof ctx.roundRect === 'function') {
         ctx.beginPath();
         ctx.roundRect(pillX, pillY, pillW, pillH, 4);
@@ -2242,7 +2263,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         ctx.fillRect(pillX, pillY, pillW, pillH);
         ctx.strokeRect(pillX, pillY, pillW, pillH);
       }
-      ctx.fillStyle = isPlayerLane ? '#00f0ff' : 'rgba(226, 232, 240, 0.88)';
+      ctx.fillStyle = hlLevel === 1
+        ? '#ffd166'
+        : (hlLevel === 2 ? '#00f0ff' : 'rgba(226, 232, 240, 0.88)');
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(laneLabel, pillX + pillW / 2, laneY);
@@ -3014,6 +3037,16 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
    * Couloirs côte à côte de gauche à droite (largeur min 46 px + scroll horizontal),
    * départ à 0 m en bas, arrivée en haut, bateaux orientés vers le haut.
    */
+  /** 0 = normal, 1 = Or/Ambre (coureur connecté ou suivi si spectateur), 2 = Cyan (suivi alors que le joueur a son couloir) */
+  private getLaneHighlightLevel(boat: BoatRenderState | undefined): 0 | 1 | 2 {
+    if (!boat) return 0;
+    if (boat.userId === this.activeUserId) return 1;
+    if (boat.userId === this.frameFollowedId) {
+      return this.boatsMap.has(this.activeUserId) ? 2 : 1;
+    }
+    return 0;
+  }
+
   private drawVerticalPortraitScene(
     ctx: CanvasRenderingContext2D,
     w: number,
@@ -3091,13 +3124,17 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       const boatInLane = this.dynamicLaneMode
         ? visibleBoats[l]
         : visibleBoats.find((b) => (b.assignedLane || b.lane || 1) === l + 1);
-      const isPlayerLane = boatInLane?.userId === this.activeUserId;
+      const hlLevel = this.getLaneHighlightLevel(boatInLane);
 
       const laneGrad = ctx.createLinearGradient(laneLeftX, 0, laneLeftX + laneW, 0);
-      if (isPlayerLane) {
-        laneGrad.addColorStop(0, 'rgba(0, 240, 255, 0.09)');
-        laneGrad.addColorStop(0.5, 'rgba(0, 240, 255, 0.04)');
-        laneGrad.addColorStop(1, 'rgba(0, 240, 255, 0.09)');
+      if (hlLevel === 1) {
+        laneGrad.addColorStop(0, 'rgba(255, 184, 0, 0.25)');
+        laneGrad.addColorStop(0.5, 'rgba(255, 184, 0, 0.11)');
+        laneGrad.addColorStop(1, 'rgba(255, 184, 0, 0.25)');
+      } else if (hlLevel === 2) {
+        laneGrad.addColorStop(0, 'rgba(0, 240, 255, 0.16)');
+        laneGrad.addColorStop(0.5, 'rgba(0, 240, 255, 0.06)');
+        laneGrad.addColorStop(1, 'rgba(0, 240, 255, 0.16)');
       } else if (l % 2 === 0) {
         laneGrad.addColorStop(0, 'rgba(15, 34, 68, 0.42)');
         laneGrad.addColorStop(0.5, 'rgba(9, 21, 44, 0.25)');
@@ -3113,13 +3150,28 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
 
     const xTrackLeft = leftPad - this.scrollX;
     const xTrackRight = leftPad + boatCount * laneW - this.scrollX;
+    const visibleCenterX = (Math.max(0, xTrackLeft) + Math.min(waterW, xTrackRight)) / 2;
+
+    const getBorderHighlight = (l: number): 0 | 1 | 2 => {
+      const leftBoat = l > 0
+        ? (this.dynamicLaneMode ? visibleBoats[l - 1] : visibleBoats.find((b) => (b.assignedLane || b.lane || 1) === l))
+        : undefined;
+      const rightBoat = l < boatCount
+        ? (this.dynamicLaneMode ? visibleBoats[l] : visibleBoats.find((b) => (b.assignedLane || b.lane || 1) === l + 1))
+        : undefined;
+      const ll = this.getLaneHighlightLevel(leftBoat);
+      const rl = this.getLaneHighlightLevel(rightBoat);
+      if (ll === 1 || rl === 1) return 1;
+      if (ll === 2 || rl === 2) return 2;
+      return 0;
+    };
 
     // 2. Repères de distance horizontaux (100 m / 500 m) + ligne départ / arrivée
     if (followMode) {
       const { startM, endM } = visibleRangeM(camOffset, h, 30);
       for (const m of multiplesInRange(DISTANCE_MARK_M, startM, endM, raceDist)) {
         const y = toScreenY(m);
-        if (y < -10 || y > h + 10) continue;
+        if (y < -20 || y > h + 20) continue;
         const isMajor = m % SIGN_MARK_M === 0;
         ctx.save();
         if (m === 0) {
@@ -3127,8 +3179,8 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
           ctx.lineWidth = 2.2;
           ctx.setLineDash([5, 4]);
         } else {
-          ctx.strokeStyle = isMajor ? 'rgba(0, 240, 255, 0.36)' : 'rgba(0, 240, 255, 0.14)';
-          ctx.lineWidth = isMajor ? 1.5 : 1;
+          ctx.strokeStyle = isMajor ? 'rgba(255, 230, 0, 0.42)' : 'rgba(0, 240, 255, 0.18)';
+          ctx.lineWidth = isMajor ? 1.8 : 1;
         }
         ctx.beginPath();
         ctx.moveTo(xTrackLeft, y);
@@ -3136,12 +3188,13 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         ctx.stroke();
         ctx.restore();
 
-        if (m > 0 && m < raceDist && isMajor) {
+        if (m > 0 && m < raceDist) {
           ctx.save();
-          ctx.font = '700 10px monospace';
-          ctx.fillStyle = 'rgba(0, 240, 255, 0.78)';
-          ctx.textAlign = 'left';
-          ctx.fillText(`${m}m`, Math.max(4, xTrackLeft + 4), y - 4);
+          ctx.font = `900 ${isMajor ? 27 : 19}px monospace`;
+          ctx.fillStyle = isMajor ? 'rgba(255, 230, 0, 0.34)' : 'rgba(0, 240, 255, 0.24)';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(`${m}m`, visibleCenterX, y - 4);
           ctx.restore();
         }
       }
@@ -3151,8 +3204,11 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       for (let l = 0; l <= boatCount; l++) {
         const bx = leftPad + l * laneW - this.scrollX;
         if (bx < -12 || bx > waterW + 12) continue;
-        ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
-        ctx.lineWidth = 1.1;
+        const edgeLevel = getBorderHighlight(l);
+        ctx.strokeStyle = edgeLevel === 1
+          ? 'rgba(255, 184, 0, 0.82)'
+          : (edgeLevel === 2 ? 'rgba(0, 240, 255, 0.70)' : 'rgba(0, 240, 255, 0.22)');
+        ctx.lineWidth = edgeLevel > 0 ? 2.0 : 1.1;
         ctx.beginPath();
         ctx.moveTo(bx, Math.max(0, finishLineY));
         ctx.lineTo(bx, Math.min(h, startLineY));
@@ -3188,10 +3244,13 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         ctx.restore();
 
         if (pct > 0 && pct < 1) {
-          ctx.font = '700 10px monospace';
-          ctx.fillStyle = 'rgba(0, 240, 255, 0.75)';
-          ctx.textAlign = 'left';
-          ctx.fillText(`${Math.round(pct * raceDist)}m`, Math.max(4, xTrackLeft + 4), y - 4);
+          ctx.save();
+          ctx.font = '900 20px monospace';
+          ctx.fillStyle = 'rgba(0, 240, 255, 0.25)';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(`${Math.round(pct * raceDist)}m`, visibleCenterX, y - 4);
+          ctx.restore();
         }
       }
 
@@ -3199,8 +3258,11 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       for (let l = 0; l <= boatCount; l++) {
         const bx = leftPad + l * laneW - this.scrollX;
         if (bx < -12 || bx > waterW + 12) continue;
-        ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
-        ctx.lineWidth = 1;
+        const edgeLevel = getBorderHighlight(l);
+        ctx.strokeStyle = edgeLevel === 1
+          ? 'rgba(255, 184, 0, 0.82)'
+          : (edgeLevel === 2 ? 'rgba(0, 240, 255, 0.70)' : 'rgba(0, 240, 255, 0.22)');
+        ctx.lineWidth = edgeLevel > 0 ? 1.8 : 1;
         ctx.beginPath();
         ctx.moveTo(bx, finishLineY);
         ctx.lineTo(bx, startLineY);
@@ -3244,16 +3306,20 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       const boatInLane = this.dynamicLaneMode
         ? visibleBoats[l]
         : visibleBoats.find((b) => (b.assignedLane || b.lane || 1) === l + 1);
-      const isPlayerLane = boatInLane?.userId === this.activeUserId;
+      const hlLevel = this.getLaneHighlightLevel(boatInLane);
       const pillW = Math.min(laneW - 6, 30);
       const pillH = 16;
       const pillX = Math.round(laneCenterX - pillW / 2);
       const pillY = h - pillH - 6;
 
       ctx.save();
-      ctx.fillStyle = isPlayerLane ? 'rgba(0, 240, 255, 0.2)' : 'rgba(6, 15, 33, 0.84)';
-      ctx.strokeStyle = isPlayerLane ? '#00f0ff' : 'rgba(0, 240, 255, 0.38)';
-      ctx.lineWidth = isPlayerLane ? 1.3 : 1;
+      ctx.fillStyle = hlLevel === 1
+        ? 'rgba(255, 184, 0, 0.27)'
+        : (hlLevel === 2 ? 'rgba(0, 240, 255, 0.2)' : 'rgba(6, 15, 33, 0.84)');
+      ctx.strokeStyle = hlLevel === 1
+        ? '#ffb800'
+        : (hlLevel === 2 ? '#00f0ff' : 'rgba(0, 240, 255, 0.38)');
+      ctx.lineWidth = hlLevel > 0 ? 1.5 : 1;
       if (typeof ctx.roundRect === 'function') {
         ctx.beginPath();
         ctx.roundRect(pillX, pillY, pillW, pillH, 4);
@@ -3264,7 +3330,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         ctx.strokeRect(pillX, pillY, pillW, pillH);
       }
       ctx.font = '800 9.5px monospace';
-      ctx.fillStyle = isPlayerLane ? '#00f0ff' : 'rgba(226, 232, 240, 0.88)';
+      ctx.fillStyle = hlLevel === 1
+        ? '#ffd166'
+        : (hlLevel === 2 ? '#00f0ff' : 'rgba(226, 232, 240, 0.88)');
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(`L${l + 1}`, laneCenterX, pillY + pillH / 2);
@@ -3416,15 +3484,60 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
           ? (this.regattaPreferences?.myLaneMetrics?.[0] || 'pace')
           : (this.regattaPreferences?.opponentLaneMetrics?.[0] || 'pace');
         const paceLabel = this.formatMetricValue(metricKey, boat);
-        if (paceLabel) {
+        const distLabel = `${Math.round(boat.currentDisplayDist)}m`;
+        const combinedLabel = (isUser || isFocused)
+          ? (paceLabel ? `${distLabel} · ${paceLabel}` : distLabel)
+          : paceLabel;
+        if (combinedLabel) {
           const metricY = Math.min(h - 28, y + hullRx + 10);
-          ctx.font = '700 9px monospace';
-          ctx.fillStyle = isUser ? '#00f0ff' : 'rgba(226, 232, 240, 0.85)';
-          ctx.fillText(paceLabel, x, metricY, maxLabelW);
+          ctx.font = (isUser || isFocused) ? '800 10px monospace' : '700 9px monospace';
+          ctx.fillStyle = isUser ? '#ffd166' : (isFocused ? '#00f0ff' : 'rgba(226, 232, 240, 0.85)');
+          ctx.fillText(combinedLabel, x, metricY, maxLabelW);
         }
       }
       ctx.restore();
     });
+
+    // Badge compteur de distance parcourue bien visible en vue portrait
+    const targetBoat = this.boatsMap.get(this.activeUserId) ?? this.boatsMap.get(this.frameFollowedId);
+    if (targetBoat) {
+      const hlLevel = this.getLaneHighlightLevel(targetBoat);
+      const accent = hlLevel === 1 ? '#ffb800' : '#00f0ff';
+      const accentText = hlLevel === 1 ? '#ffd166' : '#00f0ff';
+      const distVal = `${Math.round(targetBoat.currentDisplayDist)}m`;
+      const goalVal = ` / ${raceDist}m`;
+      ctx.save();
+      ctx.font = '900 17px monospace';
+      const valW = ctx.measureText(distVal).width;
+      ctx.font = '700 11px monospace';
+      const goalW = ctx.measureText(goalVal).width;
+      const padX = 10;
+      const pillW = valW + goalW + padX * 2;
+      const pillH = 30;
+      const pillX = 8;
+      const pillY = 46;
+      ctx.fillStyle = 'rgba(6, 13, 29, 0.86)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.4;
+      if (typeof ctx.roundRect === 'function') {
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, 8);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillRect(pillX, pillY, pillW, pillH);
+        ctx.strokeRect(pillX, pillY, pillW, pillH);
+      }
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 17px monospace';
+      ctx.fillStyle = accentText;
+      ctx.fillText(distVal, pillX + padX, pillY + pillH / 2);
+      ctx.font = '700 11px monospace';
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(goalVal, pillX + padX + valW, pillY + pillH / 2 + 1.5);
+      ctx.restore();
+    }
 
     ctx.restore();
 
