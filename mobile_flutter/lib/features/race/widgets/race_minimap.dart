@@ -37,6 +37,8 @@ class MinimapFrame {
 class RaceMinimap extends StatelessWidget {
   final MinimapFrame frame;
   final double heightPx;
+  final double widthPx;
+  final bool vertical;
   final ValueChanged<String>? onRacerSelect;
 
   static const double _pad = 14.0;
@@ -46,6 +48,8 @@ class RaceMinimap extends StatelessWidget {
     super.key,
     required this.frame,
     this.heightPx = 44.0,
+    this.widthPx = 38.0,
+    this.vertical = false,
     this.onRacerSelect,
   });
 
@@ -54,12 +58,19 @@ class RaceMinimap extends StatelessWidget {
     return pad + t * math.max(1.0, width - pad * 2);
   }
 
-  String? _pickRacer(double tapX, double width) {
+  static double distToY(double distM, int targetM, double height, double pad) {
+    final t = targetM > 0 ? (distM / targetM).clamp(0.0, 1.0) : 0.0;
+    return height - pad - t * math.max(1.0, height - pad * 2);
+  }
+
+  String? _pickRacer(double tapPos, double axisLen) {
     String? bestId;
     double bestDist = _hitRadiusPx;
     for (final r in frame.racers) {
-      final rx = distToX(r.dist, frame.targetDistance, width, _pad);
-      final d = (rx - tapX).abs();
+      final coord = vertical
+          ? distToY(r.dist, frame.targetDistance, axisLen, _pad)
+          : distToX(r.dist, frame.targetDistance, axisLen, _pad);
+      final d = (coord - tapPos).abs();
       if (d <= bestDist) {
         bestDist = d;
         bestId = r.userId;
@@ -71,23 +82,26 @@ class RaceMinimap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: heightPx,
-      width: double.infinity,
+      height: vertical ? double.infinity : heightPx,
+      width: vertical ? widthPx : double.infinity,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final width = constraints.maxWidth;
+          final w = vertical ? widthPx : constraints.maxWidth;
+          final h = vertical ? constraints.maxHeight : heightPx;
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapDown: (details) {
-              final id = _pickRacer(details.localPosition.dx, width);
+              final id = vertical
+                  ? _pickRacer(details.localPosition.dy, h)
+                  : _pickRacer(details.localPosition.dx, w);
               if (id != null) {
                 onRacerSelect?.call(id);
               }
             },
             child: RepaintBoundary(
               child: CustomPaint(
-                size: Size(width, heightPx),
-                painter: _RaceMinimapPainter(frame: frame),
+                size: Size(w, h),
+                painter: _RaceMinimapPainter(frame: frame, vertical: vertical),
               ),
             ),
           );
@@ -99,9 +113,10 @@ class RaceMinimap extends StatelessWidget {
 
 class _RaceMinimapPainter extends CustomPainter {
   final MinimapFrame frame;
+  final bool vertical;
   static final Map<String, TextPainter> _textCache = {};
 
-  _RaceMinimapPainter({required this.frame});
+  _RaceMinimapPainter({required this.frame, this.vertical = false});
 
   static TextPainter _cachedText(String key, String text, TextStyle style) {
     final existing = _textCache[key];
@@ -122,6 +137,10 @@ class _RaceMinimapPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (vertical) {
+      _paintVertical(canvas, size);
+      return;
+    }
     final w = size.width;
     final h = size.height;
     const pad = RaceMinimap._pad;
@@ -251,6 +270,88 @@ class _RaceMinimapPainter extends CustomPainter {
       if (x < w * 0.2) lx = x;
       lx = lx.clamp(4.0, math.max(4.0, w - tp.width - 4));
       tp.paint(canvas, Offset(lx, 2));
+    }
+  }
+
+  void _paintVertical(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    const pad = RaceMinimap._pad;
+    final trackX = (w * 0.56).roundToDouble();
+    double toY(double d) => RaceMinimap.distToY(d, frame.targetDistance, h, pad);
+
+    canvas.drawRect(Rect.fromLTWH(0, 0, w, h), Paint()..color = const Color(0xE0060D1D));
+    canvas.drawLine(
+      const Offset(0.5, 0),
+      Offset(0.5, h),
+      Paint()
+        ..color = const Color(0x5900F0FF)
+        ..strokeWidth = 1,
+    );
+
+    canvas.drawLine(
+      Offset(trackX, toY(0)),
+      Offset(trackX, toY(frame.targetDistance.toDouble())),
+      Paint()
+        ..color = const Color(0x4700F0FF)
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round,
+    );
+
+    final vyTop = toY(frame.viewEndM);
+    final vyBot = toY(frame.viewStartM);
+    final vh = math.max(6.0, vyBot - vyTop);
+    final viewRect = Rect.fromLTWH(trackX - 9, vyTop, 18, vh);
+    canvas.drawRect(viewRect, Paint()..color = const Color(0x2400F0FF));
+    canvas.drawRect(
+      viewRect,
+      Paint()
+        ..color = const Color(0xBF00F0FF)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+
+    canvas.drawRect(Rect.fromLTWH(trackX - 9, toY(0) - 1.5, 18, 3), Paint()..color = const Color(0xFFCBD5E1));
+    canvas.drawRect(
+      Rect.fromLTWH(trackX - 9, toY(frame.targetDistance.toDouble()) - 1.5, 18, 3),
+      Paint()..color = const Color(0xFFFFE600),
+    );
+
+    final gradPaint = Paint()..color = const Color(0x8CE2E8F0);
+    for (int m = 500; m < frame.targetDistance; m += 500) {
+      canvas.drawRect(Rect.fromLTWH(trackX - 4, toY(m.toDouble()) - 0.5, 8, 1), gradPaint);
+    }
+
+    final ordered = [...frame.racers]..sort(
+        (a, b) => (a.userId == frame.followedId ? 1 : 0) - (b.userId == frame.followedId ? 1 : 0),
+      );
+    for (final r in ordered) {
+      final y = toY(r.dist);
+      final followed = r.userId == frame.followedId;
+      final radius = followed ? 6.0 : (r.isSelf ? 5.0 : 4.2);
+      if (followed) {
+        canvas.drawCircle(
+          Offset(trackX, y),
+          radius + 2.5,
+          Paint()
+            ..color = const Color(0x5500F0FF)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3.0,
+        );
+      }
+      canvas.drawCircle(
+        Offset(trackX, y),
+        radius,
+        Paint()..color = r.isSelf ? const Color(0xFF00E5FF) : r.color,
+      );
+      canvas.drawCircle(
+        Offset(trackX, y),
+        radius,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1,
+      );
     }
   }
 

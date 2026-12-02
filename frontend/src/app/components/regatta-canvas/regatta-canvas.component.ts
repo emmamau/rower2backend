@@ -37,10 +37,12 @@ import {
   computeFollowCameraTarget,
   smoothCameraX,
   boatScreenX,
+  boatScreenY,
   visibleRangeM,
   multiplesInRange,
   buoyColorAt,
-  computeOffscreenBadges
+  computeOffscreenBadges,
+  computeVerticalOffscreenBadges
 } from './race-camera';
 
 export { sanitizeKayakCustomization };
@@ -89,8 +91,12 @@ interface BoatRenderState {
       <app-race-minimap
         #minimap
         *ngIf="isFollowMode"
+        [class.is-vertical]="isVerticalPortrait"
+        [vertical]="isVerticalPortrait"
         [heightPx]="minimapHeight"
-        [style.height.px]="minimapHeight"
+        [widthPx]="minimapWidth"
+        [style.height.px]="isVerticalPortrait ? null : minimapHeight"
+        [style.width.px]="isVerticalPortrait ? minimapWidth : null"
         (racerSelect)="onFollowSelect($event)"></app-race-minimap>
 
       <!-- Bouton de recentrage sur son propre kayak -->
@@ -102,7 +108,7 @@ interface BoatRenderState {
         🎯 Recentrer sur mon kayak
       </button>
 
-      <div class="canvas-top-left-controls" [style.top.px]="isFollowMode ? minimapHeight + 8 : null">
+      <div class="canvas-top-left-controls" [style.top.px]="(isFollowMode && !isVerticalPortrait) ? minimapHeight + 8 : null">
         <button
           type="button"
           class="lane-mode-toggle"
@@ -355,9 +361,19 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     return (this.canvasModeService?.mode() ?? DEFAULT_RACE_CANVAS_MODE) === 'follow_camera';
   }
 
+  /** Mode portrait vertical (bas → haut) automatique sur mobile/tablette (< 1024px) */
+  get isVerticalPortrait(): boolean {
+    const winW = typeof window !== 'undefined' ? window.innerWidth : this.cssWidth;
+    return winW < 1024 && this.cssHeight > this.cssWidth;
+  }
+
   get minimapHeight(): number {
     const small = (typeof window !== 'undefined' && window.innerHeight <= 500) || this.cssHeight <= 320;
     return small ? 32 : 44;
+  }
+
+  get minimapWidth(): number {
+    return this.cssWidth < 380 ? 36 : 42;
   }
 
   get showRecenterButton(): boolean {
@@ -365,12 +381,16 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     return this.isFollowMode && this.isParticipant() && !!followed && followed !== this.activeUserId;
   }
 
-  // Défilement vertical du plan d'eau (Vertical Scroll / Drag)
+  // Défilement vertical (mode paysage) et horizontal (mode portrait vertical) du plan d'eau
   public scrollY: number = 0;
   public maxScrollY: number = 0;
+  public scrollX: number = 0;
+  public maxScrollX: number = 0;
   private isPointerDragging = false;
   private pointerStartY = 0;
+  private pointerStartX = 0;
   private startScrollY = 0;
+  private startScrollX = 0;
   private hasScrolledWhileDragging = false;
   private ignoreNextClick = false;
   private lastUserScrollTime = 0;
@@ -656,7 +676,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
   public onCanvasPointerDown(event: PointerEvent): void {
     if (event.button !== 0 && event.pointerType === 'mouse') return;
     this.pointerStartY = event.clientY;
+    this.pointerStartX = event.clientX;
     this.startScrollY = this.scrollY;
+    this.startScrollX = this.scrollX;
     this.isPointerDragging = true;
     this.hasScrolledWhileDragging = false;
     try {
@@ -666,6 +688,17 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
 
   public onCanvasPointerMove(event: PointerEvent): void {
     if (!this.isPointerDragging) return;
+    if (this.isVerticalPortrait) {
+      const dx = event.clientX - this.pointerStartX;
+      if (Math.abs(dx) > 4) {
+        this.hasScrolledWhileDragging = true;
+        this.lastUserScrollTime = Date.now();
+        if (this.maxScrollX > 0) {
+          this.scrollX = Math.max(0, Math.min(this.maxScrollX, this.startScrollX - dx));
+        }
+      }
+      return;
+    }
     const dy = event.clientY - this.pointerStartY;
     if (Math.abs(dy) > 4) {
       this.hasScrolledWhileDragging = true;
@@ -699,6 +732,14 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
   }
 
   private onCanvasWheel = (event: WheelEvent): void => {
+    if (this.isVerticalPortrait) {
+      if (this.maxScrollX <= 0) return;
+      event.preventDefault();
+      this.lastUserScrollTime = Date.now();
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      this.scrollX = Math.max(0, Math.min(this.maxScrollX, this.scrollX + delta));
+      return;
+    }
     if (this.maxScrollY <= 0) return;
     event.preventDefault();
     this.lastUserScrollTime = Date.now();
@@ -919,6 +960,51 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         this.onFollowSelect(hit.userId);
         return;
       }
+    }
+
+    if (this.isVerticalPortrait) {
+      const { visibleBoats } = this.getVisibleBoatsWindow();
+      const maxAssigned = visibleBoats.reduce((max, b) => Math.max(max, b.assignedLane || b.lane || 1), visibleBoats.length);
+      const boatCount = Math.max(1, Math.max(visibleBoats.length, maxAssigned));
+      const rightOffset = followMode ? this.minimapWidth : 0;
+      const leftPad = 12;
+      const rightPad = 12;
+      const availW = Math.max(46, this.cssWidth - rightOffset - leftPad - rightPad);
+      const laneW = Math.max(46, availW / boatCount);
+      const topPad = followMode ? 0 : 42;
+      const bottomPad = followMode ? 0 : 44;
+      const trackH = followMode ? Math.max(1, this.targetDistance || 2000) * PIXELS_PER_METER : Math.max(120, this.cssHeight - topPad - bottomPad);
+      const bottomY = this.cssHeight - bottomPad;
+      const hullRx = 22;
+
+      let foundBoat: BoatRenderState | null = null;
+      for (let idx = 0; idx < visibleBoats.length; idx++) {
+        const boat = visibleBoats[idx];
+        const effectiveLaneIdx = this.dynamicLaneMode
+          ? (boat.currentLaneIndex !== undefined ? Math.min(boatCount - 1, Math.max(0, boat.currentLaneIndex)) : idx)
+          : Math.max(0, (boat.assignedLane || boat.lane || 1) - 1);
+        const bx = leftPad + (effectiveLaneIdx + 0.5) * laneW - this.scrollX;
+        const by = followMode
+          ? boatScreenY(boat.currentDisplayDist, this.cameraX, this.cssHeight) + hullRx
+          : bottomY - trackH * Math.min(1.0, Math.max(0, boat.currentDisplayDist / (this.targetDistance || 2000))) + hullRx;
+        if (Math.abs(clickX - bx) <= Math.max(24, laneW * 0.6) && Math.abs(clickY - by) <= 56) {
+          foundBoat = boat;
+          break;
+        }
+      }
+      if (foundBoat && followMode && !this.canClaimBoat(foundBoat)) {
+        this.selectedKayakForClaim = null;
+        this.onFollowSelect(foundBoat.userId);
+      } else if (foundBoat) {
+        this.selectedKayakForClaim = foundBoat;
+        this.claimPopupPos = {
+          x: Math.max(10, Math.min(this.cssWidth - 220, clickX - 80)),
+          y: Math.max(10, Math.min(this.cssHeight - 80, clickY - 45))
+        };
+      } else {
+        this.selectedKayakForClaim = null;
+      }
+      return;
     }
 
     const zoom = this.effectiveZoomLevel;
@@ -1828,6 +1914,11 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       }
     }
     this.frameFollowedId = followMode ? this.resolveFollowedId() : '';
+    if (this.isVerticalPortrait) {
+      this.drawVerticalPortraitScene(ctx, w, h, followMode, nowSec);
+      return;
+    }
+
     const zoom = this.effectiveZoomLevel;
 
     // 1. Fond plan d'eau dynamique
@@ -2808,5 +2899,492 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       }
       ctx.restore();
     }
+  }
+
+  /**
+   * Rendu complet de la vue Régate en mode portrait vertical (bas → haut).
+   * Couloirs côte à côte de gauche à droite (largeur min 46 px + scroll horizontal),
+   * départ à 0 m en bas, arrivée en haut, bateaux orientés vers le haut.
+   */
+  private drawVerticalPortraitScene(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    followMode: boolean,
+    nowSec: number
+  ): void {
+    const raceDist = this.targetDistance || 2000;
+    ctx.fillStyle = '#060d1d';
+    ctx.fillRect(0, 0, w, h);
+
+    const { visibleBoats } = this.getVisibleBoatsWindow();
+    const maxAssigned = visibleBoats.reduce((max, b) => Math.max(max, b.assignedLane || b.lane || 1), visibleBoats.length);
+    const boatCount = Math.max(1, Math.max(visibleBoats.length, maxAssigned));
+
+    const rightOffset = followMode ? this.minimapWidth : 0;
+    const leftPad = 12;
+    const rightPad = 12;
+    const waterW = Math.max(60, w - rightOffset);
+    const availW = Math.max(46, waterW - leftPad - rightPad);
+    const laneW = Math.max(46, availW / boatCount);
+    const totalTrackW = leftPad + boatCount * laneW + rightPad;
+    this.maxScrollX = Math.max(0, Math.round(totalTrackW - waterW));
+    this.scrollX = Math.max(0, Math.min(this.maxScrollX, this.scrollX));
+
+    // Centrage horizontal automatique sur le couloir du joueur/bateau suivi
+    if (this.maxScrollX > 0 && Date.now() - this.lastUserScrollTime > 3500) {
+      const targetUserId = this.effectiveFocusedUserId;
+      const targetIdx = targetUserId ? visibleBoats.findIndex((b) => b.userId === targetUserId) : -1;
+      if (targetIdx >= 0) {
+        const targetBoat = visibleBoats[targetIdx];
+        const effectiveLaneIdx = this.dynamicLaneMode
+          ? (targetBoat.currentLaneIndex !== undefined ? Math.min(boatCount - 1, Math.max(0, targetBoat.currentLaneIndex)) : targetIdx)
+          : Math.max(0, (targetBoat.assignedLane || targetBoat.lane || 1) - 1);
+        const targetCenterX = leftPad + (effectiveLaneIdx + 0.5) * laneW;
+        const desiredScrollX = Math.max(0, Math.min(this.maxScrollX, targetCenterX - waterW / 2));
+        this.scrollX += (desiredScrollX - this.scrollX) * 0.08;
+      }
+    }
+
+    const topPad = followMode ? 0 : 42;
+    const bottomPad = followMode ? 0 : 44;
+    const trackH = followMode ? raceDist * PIXELS_PER_METER : Math.max(120, h - topPad - bottomPad);
+    const bottomY = h - bottomPad;
+
+    const targetUserId = this.effectiveFocusedUserId;
+    const targetBoat = this.boatsMap.get(targetUserId);
+    if (followMode) {
+      this.updateFollowCamera(targetBoat, h);
+    } else {
+      this.cameraX += (0 - this.cameraX) * 0.08;
+    }
+    const camOffset = this.cameraX;
+
+    const toScreenY = (distM: number): number => {
+      if (followMode) {
+        return boatScreenY(distM, camOffset, h);
+      }
+      const p = Math.min(1.0, Math.max(0, distM / raceDist));
+      return bottomY - trackH * p;
+    };
+
+    const startLineY = toScreenY(0);
+    const finishLineY = toScreenY(raceDist);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, waterW, h);
+    ctx.clip();
+
+    // 1. Couloirs verticaux (gauche → droite)
+    for (let l = 0; l < boatCount; l++) {
+      const laneLeftX = leftPad + l * laneW - this.scrollX;
+      if (laneLeftX + laneW < -10 || laneLeftX > waterW + 10) continue;
+      const boatInLane = this.dynamicLaneMode
+        ? visibleBoats[l]
+        : visibleBoats.find((b) => (b.assignedLane || b.lane || 1) === l + 1);
+      const isPlayerLane = boatInLane?.userId === this.activeUserId;
+
+      const laneGrad = ctx.createLinearGradient(laneLeftX, 0, laneLeftX + laneW, 0);
+      if (isPlayerLane) {
+        laneGrad.addColorStop(0, 'rgba(0, 240, 255, 0.09)');
+        laneGrad.addColorStop(0.5, 'rgba(0, 240, 255, 0.04)');
+        laneGrad.addColorStop(1, 'rgba(0, 240, 255, 0.09)');
+      } else if (l % 2 === 0) {
+        laneGrad.addColorStop(0, 'rgba(15, 34, 68, 0.42)');
+        laneGrad.addColorStop(0.5, 'rgba(9, 21, 44, 0.25)');
+        laneGrad.addColorStop(1, 'rgba(15, 34, 68, 0.42)');
+      } else {
+        laneGrad.addColorStop(0, 'rgba(7, 16, 34, 0.45)');
+        laneGrad.addColorStop(0.5, 'rgba(4, 10, 22, 0.25)');
+        laneGrad.addColorStop(1, 'rgba(7, 16, 34, 0.45)');
+      }
+      ctx.fillStyle = laneGrad;
+      ctx.fillRect(laneLeftX, 0, laneW, h);
+    }
+
+    const xTrackLeft = leftPad - this.scrollX;
+    const xTrackRight = leftPad + boatCount * laneW - this.scrollX;
+
+    // 2. Repères de distance horizontaux (100 m / 500 m) + ligne départ / arrivée
+    if (followMode) {
+      const { startM, endM } = visibleRangeM(camOffset, h, 30);
+      for (const m of multiplesInRange(DISTANCE_MARK_M, startM, endM, raceDist)) {
+        const y = toScreenY(m);
+        if (y < -10 || y > h + 10) continue;
+        const isMajor = m % SIGN_MARK_M === 0;
+        ctx.save();
+        if (m === 0) {
+          ctx.strokeStyle = 'rgba(0, 240, 255, 0.85)';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([5, 4]);
+        } else {
+          ctx.strokeStyle = isMajor ? 'rgba(0, 240, 255, 0.36)' : 'rgba(0, 240, 255, 0.14)';
+          ctx.lineWidth = isMajor ? 1.5 : 1;
+        }
+        ctx.beginPath();
+        ctx.moveTo(xTrackLeft, y);
+        ctx.lineTo(xTrackRight, y);
+        ctx.stroke();
+        ctx.restore();
+
+        if (m > 0 && m < raceDist && isMajor) {
+          ctx.save();
+          ctx.font = '700 10px monospace';
+          ctx.fillStyle = 'rgba(0, 240, 255, 0.78)';
+          ctx.textAlign = 'left';
+          ctx.fillText(`${m}m`, Math.max(4, xTrackLeft + 4), y - 4);
+          ctx.restore();
+        }
+      }
+
+      // Câbles & bouées verticaux (culling sur la fenêtre visible)
+      const buoyMs = multiplesInRange(BUOY_SPACING_M, startM, endM, raceDist);
+      for (let l = 0; l <= boatCount; l++) {
+        const bx = leftPad + l * laneW - this.scrollX;
+        if (bx < -12 || bx > waterW + 12) continue;
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(bx, Math.max(0, finishLineY));
+        ctx.lineTo(bx, Math.min(h, startLineY));
+        ctx.stroke();
+
+        for (const m of buoyMs) {
+          const by = toScreenY(m);
+          if (by < -6 || by > h + 6) continue;
+          const color = buoyColorAt(m, raceDist);
+          ctx.fillStyle = color === 'red' ? '#ff0055' : color === 'yellow' ? '#ffe600' : '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(bx, by, m % SIGN_MARK_M === 0 ? 3 : 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else {
+      const pcts = [0, 0.25, 0.5, 0.75, 1.0];
+      for (const pct of pcts) {
+        const y = bottomY - trackH * pct;
+        ctx.save();
+        if (pct === 0) {
+          ctx.strokeStyle = 'rgba(0, 240, 255, 0.75)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 4]);
+        } else {
+          ctx.strokeStyle = 'rgba(0, 240, 255, 0.16)';
+          ctx.lineWidth = 1;
+        }
+        ctx.beginPath();
+        ctx.moveTo(xTrackLeft, y);
+        ctx.lineTo(xTrackRight, y);
+        ctx.stroke();
+        ctx.restore();
+
+        if (pct > 0 && pct < 1) {
+          ctx.font = '700 10px monospace';
+          ctx.fillStyle = 'rgba(0, 240, 255, 0.75)';
+          ctx.textAlign = 'left';
+          ctx.fillText(`${Math.round(pct * raceDist)}m`, Math.max(4, xTrackLeft + 4), y - 4);
+        }
+      }
+
+      const numSubBuoys = 20;
+      for (let l = 0; l <= boatCount; l++) {
+        const bx = leftPad + l * laneW - this.scrollX;
+        if (bx < -12 || bx > waterW + 12) continue;
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(bx, finishLineY);
+        ctx.lineTo(bx, startLineY);
+        ctx.stroke();
+
+        for (let bIdx = 0; bIdx <= numSubBuoys; bIdx++) {
+          const pct = bIdx / numSubBuoys;
+          const by = bottomY - trackH * pct;
+          const isRedZone = pct <= 0.08 || pct >= 0.875;
+          ctx.fillStyle = pct === 1 ? '#ffe600' : isRedZone ? '#ff0055' : bIdx % 2 === 0 ? '#ffe600' : '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(bx, by, bIdx % 5 === 0 ? 2.6 : 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Ligne d'arrivée dorée en haut
+    if (finishLineY >= -20 && finishLineY <= h + 20) {
+      ctx.strokeStyle = '#ffe600';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(xTrackLeft, finishLineY);
+      ctx.lineTo(xTrackRight, finishLineY);
+      ctx.stroke();
+    }
+
+    if (visibleBoats.length === 0) {
+      ctx.font = '600 13px sans-serif';
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.65)';
+      ctx.textAlign = 'center';
+      ctx.fillText(this.i18n.t('CANVAS_WAITING'), waterW / 2, h / 2);
+      ctx.restore();
+      return;
+    }
+
+    // 3. Badges de couloir (L1, L2...) en bas de chaque couloir
+    for (let l = 0; l < boatCount; l++) {
+      const laneCenterX = leftPad + (l + 0.5) * laneW - this.scrollX;
+      if (laneCenterX < -30 || laneCenterX > waterW + 30) continue;
+      const boatInLane = this.dynamicLaneMode
+        ? visibleBoats[l]
+        : visibleBoats.find((b) => (b.assignedLane || b.lane || 1) === l + 1);
+      const isPlayerLane = boatInLane?.userId === this.activeUserId;
+      const pillW = Math.min(laneW - 6, 30);
+      const pillH = 16;
+      const pillX = Math.round(laneCenterX - pillW / 2);
+      const pillY = h - pillH - 6;
+
+      ctx.save();
+      ctx.fillStyle = isPlayerLane ? 'rgba(0, 240, 255, 0.2)' : 'rgba(6, 15, 33, 0.84)';
+      ctx.strokeStyle = isPlayerLane ? '#00f0ff' : 'rgba(0, 240, 255, 0.38)';
+      ctx.lineWidth = isPlayerLane ? 1.3 : 1;
+      if (typeof ctx.roundRect === 'function') {
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, 4);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillRect(pillX, pillY, pillW, pillH);
+        ctx.strokeRect(pillX, pillY, pillW, pillH);
+      }
+      ctx.font = '800 9.5px monospace';
+      ctx.fillStyle = isPlayerLane ? '#00f0ff' : 'rgba(226, 232, 240, 0.88)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`L${l + 1}`, laneCenterX, pillY + pillH / 2);
+      ctx.restore();
+    }
+
+    // 4. Dessin des kayaks orientés vers le haut (rotation -90°)
+    const kScale = followMode ? 1.32 : 1.05;
+    const hullRx = 18 * kScale;
+    const hullRy = Math.min(laneW * 0.26, Math.max(4.5, hullRx * 0.26));
+    const followedDist = this.boatsMap.get(this.frameFollowedId)?.currentDisplayDist
+      ?? this.boatsMap.get(this.activeUserId)?.currentDisplayDist
+      ?? 0;
+
+    visibleBoats.forEach((boat, visibleIdx) => {
+      const effectiveLaneIdx = this.dynamicLaneMode
+        ? (boat.currentLaneIndex !== undefined ? Math.min(boatCount - 1, Math.max(0, boat.currentLaneIndex)) : visibleIdx)
+        : Math.max(0, (boat.assignedLane || boat.lane || 1) - 1);
+      const x = leftPad + (effectiveLaneIdx + 0.5) * laneW - this.scrollX;
+      if (x < -laneW || x > waterW + laneW) return;
+
+      const bowY = toScreenY(boat.currentDisplayDist);
+      const y = bowY + hullRx; // centre du kayak juste derrière sa proue
+      if (y < -hullRx * 2.5 || y > h + hullRx * 2.5) return;
+
+      const isUser = boat.userId === this.activeUserId;
+      const isFocused = boat.userId === this.effectiveFocusedUserId;
+      const rawCustom = boat.kayak || (isUser ? this.myKayakCustomization : undefined);
+      const custom = rawCustom ? sanitizeKayakCustomization(rawCustom) : undefined;
+      const effectiveHullColor = custom?.hullColor || (isUser ? '#00e5ff' : boat.color);
+      const effectiveBladeColor = custom?.bladeColor || (isUser ? '#00f0ff' : boat.color);
+      const effectiveGlowColor = custom?.glowColor || (isUser ? '#00f0ff' : '#ffe600');
+
+      const isMoving = (boat.spm > 0 || (boat.splitSec > 0 && boat.currentDisplayDist > 0)) && boat.currentDisplayDist < raceDist;
+      const effectiveSpm = boat.spm > 0 ? boat.spm : (isMoving ? 26 : 0);
+      const strokeFreq = effectiveSpm > 0 ? effectiveSpm / 60 : 0;
+      const strokeAngle = isMoving
+        ? Math.sin(nowSec * strokeFreq * Math.PI * 2 + (boat.lane || visibleIdx) * 1.1) * 0.54
+        : 0;
+
+      // Coque + pelles + sillage en repère local pivoté (-90° : proue vers le haut)
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(-Math.PI / 2);
+
+      if (isUser || isFocused) {
+        ctx.fillStyle = hexToRgba(effectiveGlowColor, 0.34);
+        ctx.beginPath();
+        ctx.ellipse(-hullRx - 5 * kScale, 0, hullRx * 0.65, hullRy * 0.78, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (followMode) {
+        this.drawFollowWake(ctx, 0, 0, boat, nowSec, hullRx, laneW);
+        if (isFocused) {
+          this.drawFollowHalo(ctx, 0, 0, hullRx, laneW, nowSec);
+        }
+      }
+
+      const oarPivotX = -hullRx * 0.04;
+      const oarLen = Math.min(laneW * 0.44, Math.max(hullRy * 1.95, 10.5 * kScale));
+      const dxOar = Math.sin(strokeAngle) * oarLen * 0.85;
+      const dyOar = Math.cos(strokeAngle) * oarLen;
+
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.82)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(oarPivotX - dxOar, -dyOar);
+      ctx.lineTo(oarPivotX + dxOar, dyOar);
+      ctx.stroke();
+
+      ctx.fillStyle = effectiveBladeColor;
+      ctx.beginPath();
+      ctx.ellipse(oarPivotX - dxOar, -dyOar, 2.2, 4.2, strokeAngle, 0, Math.PI * 2);
+      ctx.ellipse(oarPivotX + dxOar, dyOar, 2.2, 4.2, strokeAngle, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Coque fuselée
+      ctx.fillStyle = effectiveHullColor;
+      ctx.beginPath();
+      ctx.moveTo(hullRx, 0);
+      ctx.quadraticCurveTo(hullRx * 0.35, -hullRy, -hullRx * 0.85, -hullRy * 0.65);
+      ctx.lineTo(-hullRx, 0);
+      ctx.lineTo(-hullRx * 0.85, hullRy * 0.65);
+      ctx.quadraticCurveTo(hullRx * 0.35, hullRy, hullRx, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = isUser ? '#ffffff' : 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = isUser ? 1.4 : 0.9;
+      ctx.stroke();
+
+      // Hiloire / rameur
+      ctx.fillStyle = '#060d1d';
+      ctx.beginPath();
+      ctx.ellipse(-hullRx * 0.08, 0, hullRx * 0.22, hullRy * 0.52, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Nom court à la pointe du kayak (borné au couloir)
+      const shortName = (boat.name || 'Rameur').trim();
+      const maxLabelW = Math.max(36, laneW - 6);
+      ctx.save();
+      ctx.font = `${isUser ? '800' : '700'} 10px sans-serif`;
+      let displayName = shortName;
+      while (displayName.length > 3 && ctx.measureText(displayName).width > maxLabelW) {
+        displayName = displayName.slice(0, -2) + '…';
+      }
+      const labelY = Math.max(12, bowY - 8);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(6, 13, 29, 0.78)';
+      const tw = Math.min(maxLabelW, ctx.measureText(displayName).width + 6);
+      ctx.fillRect(x - tw / 2, labelY - 7, tw, 14);
+      ctx.fillStyle = isUser ? '#00f0ff' : '#e2e8f0';
+      ctx.fillText(displayName, x, labelY, maxLabelW);
+
+      // Métriques affichées uniquement pour mon kayak et les concurrents proches (±50 m)
+      const isNearby = Math.abs(boat.currentDisplayDist - followedDist) <= 50;
+      if (isUser || isFocused || isNearby) {
+        const metricKey = isUser
+          ? (this.regattaPreferences?.myLaneMetrics?.[0] || 'pace')
+          : (this.regattaPreferences?.opponentLaneMetrics?.[0] || 'pace');
+        const paceLabel = this.formatMetricValue(metricKey, boat);
+        if (paceLabel) {
+          const metricY = Math.min(h - 28, y + hullRx + 10);
+          ctx.font = '700 9px monospace';
+          ctx.fillStyle = isUser ? '#00f0ff' : 'rgba(226, 232, 240, 0.85)';
+          ctx.fillText(paceLabel, x, metricY, maxLabelW);
+        }
+      }
+      ctx.restore();
+    });
+
+    ctx.restore();
+
+    // 5. Mini-map verticale sur le bord droit + badges hors-champ haut/bas
+    if (followMode) {
+      this.drawVerticalFollowOverlays(ctx, waterW, h, camOffset, raceDist);
+    }
+
+    // 6. Barre de défilement horizontale en bas si > largeur écran
+    if (this.maxScrollX > 0) {
+      const barY = h - 4;
+      const trackBarW = Math.max(40, waterW - 16);
+      const thumbW = Math.max(24, Math.round((waterW / totalTrackW) * trackBarW));
+      const thumbX = 8 + Math.round((this.scrollX / this.maxScrollX) * (trackBarW - thumbW));
+      ctx.fillStyle = 'rgba(0, 240, 255, 0.14)';
+      ctx.fillRect(8, barY, trackBarW, 3);
+      ctx.fillStyle = 'rgba(0, 240, 255, 0.72)';
+      ctx.fillRect(thumbX, barY, thumbW, 3);
+    }
+  }
+
+  /** Mini-map verticale + badges hors-champ en haut (devant) et en bas (derrière) */
+  private drawVerticalFollowOverlays(
+    ctx: CanvasRenderingContext2D,
+    waterW: number,
+    h: number,
+    camOffset: number,
+    raceDist: number
+  ): void {
+    const followedId = this.frameFollowedId;
+    const all = Array.from(this.boatsMap.values());
+
+    if (this.minimapRef) {
+      const range = visibleRangeM(camOffset, h, 0);
+      const frame: MinimapFrame = {
+        racers: all.map((b) => ({
+          userId: b.userId,
+          name: b.name,
+          dist: b.currentDisplayDist,
+          color: b.color,
+          isSelf: b.userId === this.activeUserId
+        })),
+        targetDistance: raceDist,
+        followedId,
+        viewStartM: range.startM,
+        viewEndM: range.endM
+      };
+      this.minimapRef.render(frame, waterW, h);
+    }
+
+    this.offscreenHits = [];
+    const followed = this.boatsMap.get(followedId);
+    if (!followed) return;
+
+    const res = computeVerticalOffscreenBadges(
+      all.map((b) => ({ userId: b.userId, name: b.name, dist: b.currentDisplayDist })),
+      followedId,
+      followed.currentDisplayDist,
+      camOffset,
+      h,
+      2
+    );
+
+    const badgeH = 26;
+    const gapY = 4;
+    const maxBadgeW = Math.max(110, waterW * 0.44);
+    ctx.save();
+    ctx.font = '700 11px sans-serif';
+    ctx.textBaseline = 'middle';
+
+    const drawEdge = (items: typeof res.top, isTop: boolean) => {
+      items.forEach((b, i) => {
+        const textW = Math.min(maxBadgeW - 16, ctx.measureText(b.label).width);
+        const bw = textW + 16;
+        const bx = Math.round((waterW - bw) / 2);
+        const by = isTop ? 8 + i * (badgeH + gapY) : h - 28 - (i + 1) * (badgeH + gapY);
+        ctx.fillStyle = 'rgba(6, 13, 29, 0.9)';
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.85)';
+        ctx.lineWidth = 1.3;
+        if (typeof ctx.roundRect === 'function') {
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, badgeH, badgeH / 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.fillRect(bx, by, bw, badgeH);
+          ctx.strokeRect(bx, by, bw, badgeH);
+        }
+        ctx.fillStyle = '#e2e8f0';
+        ctx.textAlign = 'left';
+        ctx.fillText(b.label, bx + 8, by + badgeH / 2, textW);
+        this.offscreenHits.push({ x: bx - 4, y: by - 2, w: bw + 8, h: badgeH + 4, userId: b.userId });
+      });
+    };
+
+    drawEdge(res.top, true);
+    drawEdge(res.bottom, false);
+    ctx.restore();
   }
 }

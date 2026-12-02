@@ -48,6 +48,11 @@ export function boatScreenX(distM: number, cameraX: number): number {
   return distM * PIXELS_PER_METER - cameraX;
 }
 
+/** Position Y à l'écran (px) en mode vertical bas → haut (0 m en bas, arrivée en haut). */
+export function boatScreenY(distM: number, cameraDistPx: number, canvasHeight: number): number {
+  return canvasHeight - (distM * PIXELS_PER_METER - cameraDistPx);
+}
+
 /** Plage de distances (m) visible, avec une marge en pixels (culling). */
 export function visibleRangeM(cameraX: number, canvasWidth: number, marginPx = 0): { startM: number; endM: number } {
   return {
@@ -89,7 +94,7 @@ export interface OffscreenBadge {
   userId: string;
   name: string;
   gapM: number;
-  side: 'left' | 'right';
+  side: 'left' | 'right' | 'top' | 'bottom';
   label: string;
 }
 
@@ -124,5 +129,38 @@ export function computeOffscreenBadges(
     right: right.slice(0, maxPerSide),
     hiddenLeft: Math.max(0, left.length - maxPerSide),
     hiddenRight: Math.max(0, right.length - maxPerSide),
+  };
+}
+
+/**
+ * Kayaks hors du champ vertical (boatScreenY < 0 en haut ou > hauteur en bas).
+ */
+export function computeVerticalOffscreenBadges(
+  boats: OffscreenCandidate[],
+  followedId: string,
+  followedDistM: number,
+  cameraDistPx: number,
+  canvasHeight: number,
+  maxPerSide = 3
+): { top: OffscreenBadge[]; bottom: OffscreenBadge[]; hiddenTop: number; hiddenBottom: number } {
+  const top: OffscreenBadge[] = [];
+  const bottom: OffscreenBadge[] = [];
+  for (const b of boats) {
+    if (b.userId === followedId) continue;
+    const sy = boatScreenY(b.dist, cameraDistPx, canvasHeight);
+    const gapM = b.dist - followedDistM;
+    if (sy < 0) {
+      top.push({ userId: b.userId, name: b.name, gapM, side: 'top', label: `▲ ${b.name} (${formatGapMeters(gapM)})` });
+    } else if (sy > canvasHeight) {
+      bottom.push({ userId: b.userId, name: b.name, gapM, side: 'bottom', label: `▼ ${b.name} (${formatGapMeters(gapM)})` });
+    }
+  }
+  top.sort((a, b) => Math.abs(a.gapM) - Math.abs(b.gapM));
+  bottom.sort((a, b) => Math.abs(a.gapM) - Math.abs(b.gapM));
+  return {
+    top: top.slice(0, maxPerSide),
+    bottom: bottom.slice(0, maxPerSide),
+    hiddenTop: Math.max(0, top.length - maxPerSide),
+    hiddenBottom: Math.max(0, bottom.length - maxPerSide),
   };
 }

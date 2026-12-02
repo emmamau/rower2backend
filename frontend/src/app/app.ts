@@ -4375,18 +4375,9 @@ export class AppComponent implements OnInit, OnDestroy {
 
   /**
    * Détecte automatiquement la vue la plus adaptée au terminal :
-   * - Smartphone / mobile / écran compact (< 768px ou portrait tactile) -> 'cockpit'
-   * - Ordinateur / grand écran / tablette paysage (>= 768px) -> 'canvas'
+   * La vue Régate s'adapte désormais automatiquement au mode portrait (vertical) et paysage (horizontal).
    */
   detectTerminalViewMode(): 'canvas' | 'cockpit' {
-    if (typeof window === 'undefined') return 'canvas';
-    const width = window.innerWidth;
-    const isMobileBreakpoint = width < 768;
-    const isMobileUserAgent = /Android|iPhone|iPod|Mobile|IEMobile/i.test(navigator.userAgent || '');
-    const isNarrowPortrait = width < 900 && (window.innerHeight > width);
-    if (isMobileBreakpoint || isMobileUserAgent || isNarrowPortrait) {
-      return 'cockpit';
-    }
     return 'canvas';
   }
 
@@ -5699,6 +5690,12 @@ export class AppComponent implements OnInit, OnDestroy {
    * Sur iOS Safari et les plateformes non supportées, l'erreur est absorbée silencieusement.
    */
   async lockLandscape(): Promise<void> {
+    // Sur mobile/tablette (< 1024px), laisser l'orientation libre pour basculer automatiquement
+    // entre la vue Régate verticale (portrait) et horizontale (paysage).
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      this.triggerMultiStageLayoutResync();
+      return;
+    }
     if (typeof screen === 'undefined') return;
     const orientation: any = (screen as any).orientation;
     if (orientation && typeof orientation.lock === 'function') {

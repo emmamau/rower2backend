@@ -6889,6 +6889,9 @@ app-cockpit-view {
     display: none !important;
   }
 }
+.game-container:has(app-regatta-view) .orientation-rotate-notice {
+  display: none !important;
+}
 .orientation-rotate-card {
   display: flex;
   align-items: center;

@@ -50,6 +50,16 @@ double boatScreenX(double distM, double cameraX, {double pxPerMeter = kBasePixel
   return distM * pxPerMeter - cameraX;
 }
 
+/// Position Y à l'écran (px) en mode vertical bas → haut (0 m en bas, arrivée en haut).
+double boatScreenY(
+  double distM,
+  double cameraDistPx,
+  double canvasHeight, {
+  double pxPerMeter = kBasePixelsPerMeter,
+}) {
+  return canvasHeight - (distM * pxPerMeter - cameraDistPx);
+}
+
 ({double startM, double endM}) visibleRangeM(
   double cameraX,
   double canvasWidth, {
@@ -163,5 +173,53 @@ class OffscreenBadge {
     right: right.take(maxPerSide).toList(),
     hiddenLeft: math.max(0, left.length - maxPerSide),
     hiddenRight: math.max(0, right.length - maxPerSide),
+  );
+}
+
+({List<OffscreenBadge> top, List<OffscreenBadge> bottom, int hiddenTop, int hiddenBottom}) computeVerticalOffscreenBadges(
+  List<OffscreenCandidate> boats,
+  String followedId,
+  double followedDistM,
+  double cameraDistPx,
+  double canvasHeight, {
+  double pxPerMeter = kBasePixelsPerMeter,
+  int maxPerSide = 2,
+}) {
+  final top = <OffscreenBadge>[];
+  final bottom = <OffscreenBadge>[];
+
+  for (final b in boats) {
+    if (b.userId == followedId) continue;
+    final sy = boatScreenY(b.dist, cameraDistPx, canvasHeight, pxPerMeter: pxPerMeter);
+    final gapM = b.dist - followedDistM;
+    final shortName = b.name.length > 10 ? '${b.name.substring(0, 9)}…' : b.name;
+
+    if (sy < -4.0) {
+      top.add(OffscreenBadge(
+        userId: b.userId,
+        name: b.name,
+        gapM: gapM,
+        isLeft: true,
+        label: '▲ $shortName (${formatGapMeters(gapM)})',
+      ));
+    } else if (sy > canvasHeight + 4.0) {
+      bottom.add(OffscreenBadge(
+        userId: b.userId,
+        name: b.name,
+        gapM: gapM,
+        isLeft: false,
+        label: '▼ $shortName (${formatGapMeters(gapM)})',
+      ));
+    }
+  }
+
+  top.sort((a, b) => a.gapM.abs().compareTo(b.gapM.abs()));
+  bottom.sort((a, b) => a.gapM.abs().compareTo(b.gapM.abs()));
+
+  return (
+    top: top.take(maxPerSide).toList(),
+    bottom: bottom.take(maxPerSide).toList(),
+    hiddenTop: math.max(0, top.length - maxPerSide),
+    hiddenBottom: math.max(0, bottom.length - maxPerSide),
   );
 }

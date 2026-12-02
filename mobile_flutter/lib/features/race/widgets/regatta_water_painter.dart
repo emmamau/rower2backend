@@ -58,16 +58,23 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
 
   ({List<OffscreenBadge> left, List<OffscreenBadge> right, int hiddenLeft, int hiddenRight})
       _cachedOffscreen = (left: const [], right: const [], hiddenLeft: 0, hiddenRight: 0);
+  ({List<OffscreenBadge> top, List<OffscreenBadge> bottom, int hiddenTop, int hiddenBottom})
+      _cachedVerticalOffscreen = (top: const [], bottom: const [], hiddenTop: 0, hiddenBottom: 0);
   double _lastOffscreenUpdateSec = 0.0;
   String _lastOffscreenFollowedId = '';
   int _lastOffscreenBoatCount = -1;
   Set<String> _prevLeftIds = const {};
   Set<String> _prevRightIds = const {};
 
+  double _scrollX = 0.0;
+  double _maxScrollX = 0.0;
+  int _lastUserScrollMs = 0;
+
   MinimapFrame? _cachedMinimapFrame;
   double _lastMinimapUpdateSec = 0.0;
 
   static const double _minimapHeight = 40.0;
+  static const double _minimapWidth = 38.0;
   static const double _minLaneHeightPx = 46.0;
 
   final List<Color> _defaultBoatColors = const [
@@ -331,10 +338,11 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
     if (_cameraMode == RaceCanvasMode.followCamera && !_isManualPan) {
       final followed = _boatsMap[_effectiveFollowedId];
       final followedDist = followed?.currentDisplayDist ?? 0.0;
+      final isVertical = _lastCanvasHeight > _lastCanvasWidth;
       final targetCam = computeFollowCameraTarget(
         followedDist,
         _effectiveTargetDistance.toDouble(),
-        _lastCanvasWidth,
+        isVertical ? _lastCanvasHeight : _lastCanvasWidth,
         pxPerMeter: _effectivePxPerMeter,
       );
       _cameraX = smoothCameraX(_cameraX, targetCam, deltaT);
@@ -385,15 +393,48 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
             final followedBoat = _boatsMap[followedId];
             final followedDist = followedBoat?.currentDisplayDist ?? 0.0;
 
-            final topExtra = isFollow ? _minimapHeight : 0.0;
+            final isVertical = _lastCanvasHeight > _lastCanvasWidth;
+            final topExtra = (isFollow && !isVertical) ? _minimapHeight : 0.0;
             final topMargin = topExtra + 52.0;
             const bottomMargin = 20.0;
             final availableH = math.max(40.0, _lastCanvasHeight - topMargin - bottomMargin);
-            final window = _computeVisibleWindow(allBoats, followedId, availableH);
+            final window = isVertical
+                ? (visible: List<BoatRenderState>.from(allBoats)
+                    ..sort((a, b) => _dynamicLaneMode
+                        ? a.dynamicLaneIndex.compareTo(b.dynamicLaneIndex)
+                        : a.assignedLane.compareTo(b.assignedLane)),
+                    hiddenAbove: 0,
+                    hiddenBelow: 0)
+                : _computeVisibleWindow(allBoats, followedId, availableH);
             final visibleBoats = window.visible;
             _updateVisibleLanePositions(visibleBoats, deltaT);
 
-            final visRange = visibleRangeM(_cameraX, _lastCanvasWidth, pxPerMeter: pxPerM);
+            final waterW = math.max(60.0, _lastCanvasWidth - (isVertical && isFollow ? _minimapWidth : 0.0));
+            final verticalLaneW = math.max(_minLaneHeightPx, (waterW - 24.0) / math.max(1, visibleBoats.length));
+            if (isVertical) {
+              final totalTrackW = 24.0 + visibleBoats.length * verticalLaneW;
+              _maxScrollX = math.max(0.0, totalTrackW - waterW);
+              _scrollX = _scrollX.clamp(0.0, _maxScrollX);
+              final nowMs = DateTime.now().millisecondsSinceEpoch;
+              if (_maxScrollX > 0 && nowMs - _lastUserScrollMs > 3500) {
+                final targetIdx = visibleBoats.indexWhere((b) => b.userId == followedId);
+                if (targetIdx >= 0) {
+                  final lanePos = _visibleLanePos[visibleBoats[targetIdx].userId] ?? targetIdx.toDouble();
+                  final targetCenterX = 12.0 + (lanePos + 0.5) * verticalLaneW;
+                  final desired = (targetCenterX - waterW / 2.0).clamp(0.0, _maxScrollX);
+                  _scrollX += (desired - _scrollX) * 0.08;
+                }
+              }
+            } else {
+              _maxScrollX = 0.0;
+              _scrollX = 0.0;
+            }
+
+            final visRange = visibleRangeM(
+              _cameraX,
+              isVertical ? _lastCanvasHeight : _lastCanvasWidth,
+              pxPerMeter: pxPerM,
+            );
             if (_cachedMinimapFrame == null ||
                 (now - _lastMinimapUpdateSec) >= 0.16 ||
                 followedId != _lastOffscreenFollowedId ||
@@ -420,6 +461,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
 
             if (!isFollow) {
               _cachedOffscreen = (left: const [], right: const [], hiddenLeft: 0, hiddenRight: 0);
+              _cachedVerticalOffscreen = (top: const [], bottom: const [], hiddenTop: 0, hiddenBottom: 0);
               _prevLeftIds = const {};
               _prevRightIds = const {};
             } else if ((now - _lastOffscreenUpdateSec) >= 0.30 ||
@@ -428,23 +470,36 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
               _lastOffscreenUpdateSec = now;
               _lastOffscreenFollowedId = followedId;
               _lastOffscreenBoatCount = allBoats.length;
-              _cachedOffscreen = computeOffscreenBadges(
-                [
-                  for (final b in allBoats)
-                    OffscreenCandidate(userId: b.userId, name: b.name, dist: b.currentDisplayDist),
-                ],
-                followedId,
-                followedDist,
-                _cameraX,
-                _lastCanvasWidth,
-                pxPerMeter: pxPerM,
-                previouslyLeftIds: _prevLeftIds,
-                previouslyRightIds: _prevRightIds,
-              );
-              _prevLeftIds = _cachedOffscreen.left.map((b) => b.userId).toSet();
-              _prevRightIds = _cachedOffscreen.right.map((b) => b.userId).toSet();
+              final candidates = [
+                for (final b in allBoats)
+                  OffscreenCandidate(userId: b.userId, name: b.name, dist: b.currentDisplayDist),
+              ];
+              if (isVertical) {
+                _cachedVerticalOffscreen = computeVerticalOffscreenBadges(
+                  candidates,
+                  followedId,
+                  followedDist,
+                  _cameraX,
+                  _lastCanvasHeight,
+                  pxPerMeter: pxPerM,
+                );
+              } else {
+                _cachedOffscreen = computeOffscreenBadges(
+                  candidates,
+                  followedId,
+                  followedDist,
+                  _cameraX,
+                  _lastCanvasWidth,
+                  pxPerMeter: pxPerM,
+                  previouslyLeftIds: _prevLeftIds,
+                  previouslyRightIds: _prevRightIds,
+                );
+                _prevLeftIds = _cachedOffscreen.left.map((b) => b.userId).toSet();
+                _prevRightIds = _cachedOffscreen.right.map((b) => b.userId).toSet();
+              }
             }
             final offscreen = _cachedOffscreen;
+            final verticalOffscreen = _cachedVerticalOffscreen;
 
             return Stack(
               children: [
@@ -454,43 +509,84 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                   onTapUp: (details) {
                     final localPos = details.localPosition;
                     final boatCount = math.max(1, visibleBoats.length);
-                    final laneH = availableH / boatCount;
-
                     BoatRenderState? hitBoat;
-                    double bestDist = 42.0;
-                    for (int i = 0; i < visibleBoats.length; i++) {
-                      final b = visibleBoats[i];
-                      final lanePos = _visibleLanePos[b.userId] ?? i.toDouble();
-                      final by = topMargin + (lanePos + 0.5) * laneH;
-                      final bx = isFollow
-                          ? boatScreenX(b.currentDisplayDist, _cameraX, pxPerMeter: pxPerM)
-                          : (54.0 + math.max(80.0, _lastCanvasWidth - 86.0) * math.min(1.0, math.max(0.0, b.currentDisplayDist / targetDist)));
-                      final d = (Offset(bx, by) - localPos).distance;
-                      if (d < bestDist) {
-                        bestDist = d;
-                        hitBoat = b;
+                    double bestDist = 44.0;
+                    if (isVertical) {
+                      for (int i = 0; i < visibleBoats.length; i++) {
+                        final b = visibleBoats[i];
+                        final lanePos = _visibleLanePos[b.userId] ?? i.toDouble();
+                        final bx = 12.0 + (lanePos + 0.5) * verticalLaneW - _scrollX;
+                        final by = isFollow
+                            ? boatScreenY(b.currentDisplayDist, _cameraX, _lastCanvasHeight, pxPerMeter: pxPerM) + 22.0
+                            : (_lastCanvasHeight - 44.0) -
+                                math.max(120.0, _lastCanvasHeight - 86.0) *
+                                    math.min(1.0, math.max(0.0, b.currentDisplayDist / targetDist)) +
+                                22.0;
+                        final d = (Offset(bx, by) - localPos).distance;
+                        if (d < bestDist) {
+                          bestDist = d;
+                          hitBoat = b;
+                        }
+                      }
+                    } else {
+                      final laneH = availableH / boatCount;
+                      for (int i = 0; i < visibleBoats.length; i++) {
+                        final b = visibleBoats[i];
+                        final lanePos = _visibleLanePos[b.userId] ?? i.toDouble();
+                        final by = topMargin + (lanePos + 0.5) * laneH;
+                        final bx = isFollow
+                            ? boatScreenX(b.currentDisplayDist, _cameraX, pxPerMeter: pxPerM)
+                            : (54.0 + math.max(80.0, _lastCanvasWidth - 86.0) * math.min(1.0, math.max(0.0, b.currentDisplayDist / targetDist)));
+                        final d = (Offset(bx, by) - localPos).distance;
+                        if (d < bestDist) {
+                          bestDist = d;
+                          hitBoat = b;
+                        }
                       }
                     }
                     if (hitBoat != null) {
                       _selectFollowedRacer(hitBoat.userId);
                     }
                   },
-                  onHorizontalDragStart: isFollow
+                  onVerticalDragStart: (isVertical && isFollow)
                       ? (_) {
-                          if (!_isManualPan) {
-                            setState(() => _isManualPan = true);
-                          }
+                          if (!_isManualPan) setState(() => _isManualPan = true);
                         }
                       : null,
-                  onHorizontalDragUpdate: isFollow
+                  onVerticalDragUpdate: (isVertical && isFollow)
                       ? (details) {
                           final minCam = minCameraX();
                           final maxCam = maxCameraX(
                             targetDist.toDouble(),
-                            _lastCanvasWidth,
+                            _lastCanvasHeight,
                             pxPerMeter: pxPerM,
                           );
-                          _cameraX = clampDouble(_cameraX - details.delta.dx, minCam, maxCam);
+                          _cameraX = clampDouble(_cameraX + details.delta.dy, minCam, maxCam);
+                        }
+                      : null,
+                  onHorizontalDragStart: (isVertical ? _maxScrollX > 0 : isFollow)
+                      ? (_) {
+                          if (isVertical) {
+                            _lastUserScrollMs = DateTime.now().millisecondsSinceEpoch;
+                          } else if (!_isManualPan) {
+                            setState(() => _isManualPan = true);
+                          }
+                        }
+                      : null,
+                  onHorizontalDragUpdate: (isVertical ? _maxScrollX > 0 : isFollow)
+                      ? (details) {
+                          if (isVertical) {
+                            _lastUserScrollMs = DateTime.now().millisecondsSinceEpoch;
+                            _scrollX = (_scrollX - details.delta.dx).clamp(0.0, _maxScrollX);
+                          } else {
+                            final minCam = minCameraX();
+                            final maxCam = maxCameraX(
+                              targetDist.toDouble(),
+                              _lastCanvasWidth,
+                              pxPerMeter: pxPerM,
+                            );
+                            _cameraX = clampDouble(_cameraX - details.delta.dx, minCam, maxCam);
+                          }
                         }
                       : null,
                   child: RepaintBoundary(
@@ -506,7 +602,9 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                       cameraX: _cameraX,
                       pxPerMeter: pxPerM,
                       zoomLevel: _zoomLevel,
-                      topExtraPadding: isFollow ? _minimapHeight : 0.0,
+                      topExtraPadding: (isFollow && !isVertical) ? _minimapHeight : 0.0,
+                      isVertical: isVertical,
+                      scrollX: _scrollX,
                       nowSec: now,
                       defaultColors: _defaultBoatColors,
                       myKayakCustomization: widget.myKayakCustomization,
@@ -516,8 +614,8 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                   ),
                 ),
 
-                // 2. Mini-map tactique en haut (mode follow_camera)
-                if (isFollow)
+                // 2. Mini-map tactique (en haut en paysage, sur le bord droit en portrait)
+                if (isFollow && !isVertical)
                   Positioned(
                     top: 0,
                     left: 0,
@@ -528,12 +626,24 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                       onRacerSelect: _selectFollowedRacer,
                     ),
                   ),
+                if (isFollow && isVertical)
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    right: 0,
+                    child: RaceMinimap(
+                      frame: minimapFrame,
+                      vertical: true,
+                      widthPx: _minimapWidth,
+                      onRacerSelect: _selectFollowedRacer,
+                    ),
+                  ),
 
                 // 3. Barre d'outils compacte en haut à gauche (Mode Caméra, Couloirs, Zoom)
                 Positioned(
-                  top: (isFollow ? _minimapHeight : 0.0) + 8,
+                  top: (isFollow && !isVertical ? _minimapHeight : 0.0) + 8,
                   left: 8,
-                  right: 8,
+                  right: (isFollow && isVertical ? _minimapWidth : 0.0) + 8,
                   child: Wrap(
                     spacing: 6,
                     runSpacing: 6,
@@ -580,8 +690,8 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                   ),
                 ),
 
-                // 4. Badges hors-champ à gauche (mode follow_camera)
-                if (isFollow && offscreen.left.isNotEmpty)
+                // 4. Badges hors-champ à gauche (mode follow_camera paysage)
+                if (isFollow && !isVertical && offscreen.left.isNotEmpty)
                   Positioned(
                     left: 8,
                     bottom: 12,
@@ -606,8 +716,8 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                     ),
                   ),
 
-                // 5. Badges hors-champ à droite (mode follow_camera)
-                if (isFollow && offscreen.right.isNotEmpty)
+                // 5. Badges hors-champ à droite (mode follow_camera paysage)
+                if (isFollow && !isVertical && offscreen.right.isNotEmpty)
                   Positioned(
                     right: 8,
                     bottom: 12,
@@ -627,6 +737,48 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: _OffscreenBadgeChip(label: '+${offscreen.hiddenRight} autres'),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                // 4b. Badges hors-champ haut/bas (mode follow_camera portrait vertical)
+                if (isFollow && isVertical && verticalOffscreen.top.isNotEmpty)
+                  Positioned(
+                    top: 52,
+                    left: 8,
+                    right: _minimapWidth + 8,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final b in verticalOffscreen.top)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: _OffscreenBadgeChip(
+                              label: b.label,
+                              onTap: () => _selectFollowedRacer(b.userId),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                if (isFollow && isVertical && verticalOffscreen.bottom.isNotEmpty)
+                  Positioned(
+                    bottom: 28,
+                    left: 8,
+                    right: _minimapWidth + 8,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final b in verticalOffscreen.bottom)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: _OffscreenBadgeChip(
+                              label: b.label,
+                              onTap: () => _selectFollowedRacer(b.userId),
+                            ),
                           ),
                       ],
                     ),
@@ -853,6 +1005,8 @@ class _RegattaCustomPainter extends CustomPainter {
   final double pxPerMeter;
   final double zoomLevel;
   final double topExtraPadding;
+  final bool isVertical;
+  final double scrollX;
   final double nowSec;
   final List<Color> defaultColors;
   final KayakCustomization myKayakCustomization;
@@ -869,6 +1023,8 @@ class _RegattaCustomPainter extends CustomPainter {
     required this.pxPerMeter,
     required this.zoomLevel,
     required this.topExtraPadding,
+    this.isVertical = false,
+    this.scrollX = 0.0,
     required this.nowSec,
     required this.defaultColors,
     required this.myKayakCustomization,
@@ -888,6 +1044,11 @@ class _RegattaCustomPainter extends CustomPainter {
         colors: [Color(0xFF0D1E3D), Color(0xFF060D1D)],
       ).createShader(Rect.fromLTWH(0, 0, w, h));
     canvas.drawRect(Rect.fromLTWH(0, 0, w, h), bgPaint);
+
+    if (isVertical) {
+      _paintVerticalPortrait(canvas, size);
+      return;
+    }
 
     final boatCount = math.max(1, boats.length);
     final topMargin = topExtraPadding + 52.0;
@@ -1306,6 +1467,294 @@ class _RegattaCustomPainter extends CustomPainter {
     );
 
     tp.paint(canvas, Offset(bx, by));
+  }
+
+  void _paintVerticalPortrait(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final isFollow = cameraMode == RaceCanvasMode.followCamera;
+    final rightOffset = isFollow ? 38.0 : 0.0;
+    final waterW = math.max(60.0, w - rightOffset);
+    final boatCount = math.max(1, boats.length);
+    const leftPad = 12.0;
+    const rightPad = 12.0;
+    final laneW = math.max(46.0, (waterW - leftPad - rightPad) / boatCount);
+    final raceDist = targetDistance > 0 ? targetDistance : 2000;
+    final topPad = isFollow ? 0.0 : 42.0;
+    final bottomPad = isFollow ? 0.0 : 44.0;
+    final trackH = isFollow ? raceDist * pxPerMeter : math.max(120.0, h - topPad - bottomPad);
+    final bottomY = h - bottomPad;
+
+    double toScreenY(double distM) {
+      if (isFollow) {
+        return boatScreenY(distM, cameraX, h, pxPerMeter: pxPerMeter);
+      }
+      final p = (distM / raceDist).clamp(0.0, 1.0);
+      return bottomY - trackH * p;
+    }
+
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, waterW, h));
+
+    // 1. Couloirs verticaux (gauche → droite)
+    for (int l = 0; l < boatCount; l++) {
+      final lx = leftPad + l * laneW - scrollX;
+      if (lx + laneW < -10 || lx > waterW + 10) continue;
+      final boatInLane = l < boats.length ? boats[l] : null;
+      final isPlayer = boatInLane?.userId == myUserId;
+      final Color c = isPlayer
+          ? const Color(0x1800F0FF)
+          : (l.isEven ? const Color(0x400F2244) : const Color(0x40071022));
+      canvas.drawRect(Rect.fromLTWH(lx, 0, laneW, h), Paint()..color = c);
+    }
+
+    final xTrackLeft = leftPad - scrollX;
+    final xTrackRight = leftPad + boatCount * laneW - scrollX;
+    final startY = toScreenY(0);
+    final finishY = toScreenY(raceDist.toDouble());
+
+    // 2. Repères de distance & bouées
+    if (isFollow) {
+      final range = visibleRangeM(cameraX, h, marginPx: 30.0, pxPerMeter: pxPerMeter);
+      for (final m in multiplesInRange(kDistanceMarkM, range.startM, range.endM, raceDist)) {
+        final y = toScreenY(m.toDouble());
+        if (y < -10 || y > h + 10) continue;
+        final isMajor = m % kSignMarkM == 0;
+        canvas.drawLine(
+          Offset(xTrackLeft, y),
+          Offset(xTrackRight, y),
+          Paint()
+            ..color = m == 0
+                ? const Color(0xD900F0FF)
+                : (isMajor ? const Color(0x5C00F0FF) : const Color(0x2400F0FF))
+            ..strokeWidth = m == 0 ? 2.2 : (isMajor ? 1.5 : 1.0),
+        );
+        if (m > 0 && m < raceDist && isMajor) {
+          final tp = _cachedText(
+            'vmark_$m',
+            '${m}m',
+            const TextStyle(
+              color: Color(0xCC00F0FF),
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'monospace',
+            ),
+          );
+          tp.paint(canvas, Offset(math.max(4.0, xTrackLeft + 4), y - 14));
+        }
+      }
+
+      final buoyMs = multiplesInRange(kBuoySpacingM, range.startM, range.endM, raceDist);
+      for (int l = 0; l <= boatCount; l++) {
+        final bx = leftPad + l * laneW - scrollX;
+        if (bx < -12 || bx > waterW + 12) continue;
+        canvas.drawLine(
+          Offset(bx, math.max(0.0, finishY)),
+          Offset(bx, math.min(h, startY)),
+          Paint()
+            ..color = const Color(0x3800F0FF)
+            ..strokeWidth = 1.1,
+        );
+        for (final m in buoyMs) {
+          final by = toScreenY(m.toDouble());
+          if (by < -6 || by > h + 6) continue;
+          final bc = buoyColorAt(m, raceDist);
+          final color = bc == BuoyColor.red
+              ? const Color(0xFFFF0055)
+              : (bc == BuoyColor.yellow ? const Color(0xFFFFE600) : const Color(0xFFF8FAFC));
+          canvas.drawCircle(Offset(bx, by), m % kSignMarkM == 0 ? 3.0 : 2.0, Paint()..color = color);
+        }
+      }
+    } else {
+      for (final pct in const [0.0, 0.25, 0.5, 0.75, 1.0]) {
+        final y = bottomY - trackH * pct;
+        canvas.drawLine(
+          Offset(xTrackLeft, y),
+          Offset(xTrackRight, y),
+          Paint()
+            ..color = pct == 0 ? const Color(0xBF00F0FF) : const Color(0x2900F0FF)
+            ..strokeWidth = pct == 0 ? 2.0 : 1.0,
+        );
+      }
+      for (int l = 0; l <= boatCount; l++) {
+        final bx = leftPad + l * laneW - scrollX;
+        if (bx < -12 || bx > waterW + 12) continue;
+        canvas.drawLine(
+          Offset(bx, finishY),
+          Offset(bx, startY),
+          Paint()
+            ..color = const Color(0x3800F0FF)
+            ..strokeWidth = 1.0,
+        );
+      }
+    }
+
+    // Ligne d'arrivée dorée
+    if (finishY >= -20 && finishY <= h + 20) {
+      canvas.drawLine(
+        Offset(xTrackLeft, finishY),
+        Offset(xTrackRight, finishY),
+        Paint()
+          ..color = const Color(0xFFFFE600)
+          ..strokeWidth = 2.6,
+      );
+    }
+
+    // 3. Badges L1..Ln en bas
+    for (int l = 0; l < boatCount; l++) {
+      final cx = leftPad + (l + 0.5) * laneW - scrollX;
+      if (cx < -30 || cx > waterW + 30) continue;
+      final isPlayer = l < boats.length && boats[l].userId == myUserId;
+      final pillW = math.min(laneW - 6, 30.0);
+      const pillH = 16.0;
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(cx - pillW / 2, h - pillH - 6, pillW, pillH),
+        const Radius.circular(4),
+      );
+      canvas.drawRRect(rect, Paint()..color = isPlayer ? const Color(0x3300F0FF) : const Color(0xD6060F21));
+      canvas.drawRRect(
+        rect,
+        Paint()
+          ..color = isPlayer ? AppColors.cyan : const Color(0x6100F0FF)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = isPlayer ? 1.3 : 1.0,
+      );
+      final tp = _cachedText(
+        'vlane_$l',
+        'L${l + 1}',
+        TextStyle(
+          color: isPlayer ? AppColors.cyan : const Color(0xE0E2E8F0),
+          fontSize: 9.5,
+          fontWeight: FontWeight.w800,
+          fontFamily: 'monospace',
+        ),
+      );
+      tp.paint(canvas, Offset(cx - tp.width / 2, h - pillH - 6 + (pillH - tp.height) / 2));
+    }
+
+    // 4. Kayaks orientés vers le haut (-90°)
+    final kScale = isFollow ? 1.32 : 1.05;
+    final hullRx = 18.0 * kScale;
+    final hullRy = math.min(laneW * 0.26, math.max(4.5, hullRx * 0.26));
+    double followedDist = 0.0;
+    for (final b in boats) {
+      if (b.userId == followedUserId) {
+        followedDist = b.currentDisplayDist;
+        break;
+      }
+    }
+
+    for (int i = 0; i < boats.length; i++) {
+      final boat = boats[i];
+      final lanePos = visibleLanePositions[boat.userId] ?? i.toDouble();
+      final x = leftPad + (lanePos + 0.5) * laneW - scrollX;
+      if (x < -laneW || x > waterW + laneW) continue;
+
+      final bowY = toScreenY(boat.currentDisplayDist);
+      final y = bowY + hullRx;
+      if (y < -hullRx * 2.5 || y > h + hullRx * 2.5) continue;
+
+      final isMe = boat.userId == myUserId;
+      final isFollowed = boat.userId == followedUserId;
+      final hullColor = isMe
+          ? Color(myKayakCustomization.hullColorValue)
+          : defaultColors[math.max(0, boat.assignedLane - 1) % defaultColors.length];
+      final bladeColor = isMe ? Color(myKayakCustomization.bladeColorValue) : hullColor;
+      final glowColor = isMe ? Color(myKayakCustomization.glowColorValue) : AppColors.yellow;
+
+      final isMoving = (boat.spm > 0 || (boat.splitSec > 0 && boat.currentDisplayDist > 0)) &&
+          boat.currentDisplayDist < raceDist;
+      final effSpm = boat.spm > 0 ? boat.spm : (isMoving ? 26 : 0);
+      final strokeAngle = effSpm > 0
+          ? math.sin(nowSec * (effSpm / 60.0) * math.pi * 2 + (boat.lane) * 1.1) * 0.54
+          : 0.0;
+
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(-math.pi / 2);
+
+      if (isMe || isFollowed) {
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(-hullRx - 5 * kScale, 0), width: hullRx * 1.3, height: hullRy * 1.56),
+          Paint()..color = glowColor.withValues(alpha: 0.34),
+        );
+      }
+
+      final oarPivotX = -hullRx * 0.04;
+      final oarLen = math.min(laneW * 0.44, math.max(hullRy * 1.95, 10.5 * kScale));
+      final dxOar = math.sin(strokeAngle) * oarLen * 0.85;
+      final dyOar = math.cos(strokeAngle) * oarLen;
+      canvas.drawLine(
+        Offset(oarPivotX - dxOar, -dyOar),
+        Offset(oarPivotX + dxOar, dyOar),
+        Paint()
+          ..color = const Color(0xD1E2E8F0)
+          ..strokeWidth = 1.6,
+      );
+      canvas.drawCircle(Offset(oarPivotX - dxOar, -dyOar), 2.8, Paint()..color = bladeColor);
+      canvas.drawCircle(Offset(oarPivotX + dxOar, dyOar), 2.8, Paint()..color = bladeColor);
+
+      final hullPath = Path()
+        ..moveTo(hullRx, 0)
+        ..quadraticBezierTo(hullRx * 0.35, -hullRy, -hullRx * 0.85, -hullRy * 0.65)
+        ..lineTo(-hullRx, 0)
+        ..lineTo(-hullRx * 0.85, hullRy * 0.65)
+        ..quadraticBezierTo(hullRx * 0.35, hullRy, hullRx, 0)
+        ..close();
+      canvas.drawPath(hullPath, Paint()..color = hullColor);
+      canvas.drawPath(
+        hullPath,
+        Paint()
+          ..color = isMe ? Colors.white : const Color(0x73FFFFFF)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = isMe ? 1.4 : 0.9,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(-hullRx * 0.08, 0), width: hullRx * 0.44, height: hullRy * 1.04),
+        Paint()..color = const Color(0xFF060D1D),
+      );
+      canvas.restore();
+
+      // Nom court à la pointe du kayak
+      final rawName = boat.name.trim().isEmpty ? 'Rameur' : boat.name.trim();
+      final shortName = rawName.length > 7 ? '${rawName.substring(0, 6)}…' : rawName;
+      final tpName = _cachedText(
+        'vname_${boat.userId}_${isMe}_$shortName',
+        shortName,
+        TextStyle(
+          color: isMe ? AppColors.cyan : Colors.white,
+          fontSize: 9.5,
+          fontWeight: isMe ? FontWeight.w800 : FontWeight.w700,
+        ),
+      );
+      final labelY = math.max(10.0, bowY - tpName.height - 4);
+      final nameRect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(x - tpName.width / 2 - 3, labelY - 1, tpName.width + 6, tpName.height + 2),
+        const Radius.circular(3),
+      );
+      canvas.drawRRect(nameRect, Paint()..color = const Color(0xC8060D1D));
+      tpName.paint(canvas, Offset(x - tpName.width / 2, labelY));
+
+      // Métriques uniquement pour mon kayak et les concurrents proches (±50 m)
+      final isNearby = (boat.currentDisplayDist - followedDist).abs() <= 50.0;
+      if (isMe || isFollowed || isNearby) {
+        final metricText = '${boat.watts}W';
+        final tpMetric = _cachedText(
+          'vm_${boat.userId}_${boat.watts}',
+          metricText,
+          TextStyle(
+            color: isMe ? AppColors.cyan : const Color(0xD9E2E8F0),
+            fontSize: 9.0,
+            fontWeight: FontWeight.w700,
+            fontFamily: 'monospace',
+          ),
+        );
+        final metricY = math.min(h - 32.0, y + hullRx + 4);
+        tpMetric.paint(canvas, Offset(x - tpMetric.width / 2, metricY));
+      }
+    }
+
+    canvas.restore();
   }
 
   @override
