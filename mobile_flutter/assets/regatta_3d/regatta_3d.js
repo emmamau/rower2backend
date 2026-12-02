@@ -18,6 +18,13 @@
     }
   }
 
+  var sceneReadySent = false;
+  window.addEventListener('error', function (ev) {
+    if (!sceneReadySent) {
+      notifyFlutter({ type: 'webgl_unsupported', error: ev && ev.message ? ev.message : 'js_error' });
+    }
+  });
+
   if (typeof THREE === 'undefined' || !hasWebGL2()) {
     notifyFlutter({ type: 'webgl_unsupported' });
     return;
@@ -95,8 +102,13 @@
   var container = document.getElementById('canvas-container');
   var labelsLayer = document.getElementById('labels-layer');
 
+  var initW = window.innerWidth || document.documentElement.clientWidth || 1;
+  var initH = window.innerHeight || document.documentElement.clientHeight || 1;
+  var lastW = initW;
+  var lastH = initH;
+
   var scene = new THREE.Scene();
-  var camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 2600);
+  var camera = new THREE.PerspectiveCamera(58, initW / initH, 0.2, 2600);
   var renderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -108,7 +120,7 @@
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(initW, initH);
   container.appendChild(renderer.domElement);
 
   // --- Lumières ---
@@ -746,6 +758,15 @@
 
   function animate() {
     requestAnimationFrame(animate);
+    var curW = window.innerWidth || document.documentElement.clientWidth;
+    var curH = window.innerHeight || document.documentElement.clientHeight;
+    if (curW > 0 && curH > 0 && (curW !== lastW || curH !== lastH)) {
+      lastW = curW;
+      lastH = curH;
+      camera.aspect = curW / curH;
+      camera.updateProjectionMatrix();
+      renderer.setSize(curW, curH);
+    }
     var dt = Math.min(clock.getDelta(), 0.05);
     var elapsed = clock.elapsedTime;
     waterUniforms.uTime.value = elapsed;
@@ -914,6 +935,7 @@
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
+  sceneReadySent = true;
   notifyFlutter({ type: 'ready' });
   animate();
 })();
