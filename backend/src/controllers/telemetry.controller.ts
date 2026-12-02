@@ -1398,15 +1398,123 @@ export class TelemetryController {
 
   /**
    * GET /api/v1/races/private
-   * List private races for a hostUserId or known invite codes
+   * List private races for a userId (host, participant, pending, or 1v1 duel) or hostUserId / known invite codes
    */
   public static async listPrivateRaces(req: Request, res: Response): Promise<void> {
     try {
-      const hostUserId = typeof req.query.hostUserId === "string" ? req.query.hostUserId : undefined;
+      const userId = typeof req.query.userId === "string" ? req.query.userId.trim() : undefined;
+      const hostUserId = typeof req.query.hostUserId === "string" ? req.query.hostUserId.trim() : undefined;
+      const activeOnly = req.query.activeOnly === "true" || req.query.activeOnly === "1";
       const codesParam = typeof req.query.codes === "string" ? req.query.codes : "";
       const knownCodes = codesParam
         ? codesParam.split(",").map(s => s.trim()).filter(Boolean).slice(0, 30)
         : [];
+
+      if (userId) {
+        const user = await userStore.findUser(userId);
+        const userIds = Array.from(
+          new Set([userId, user?.id, user?.login].filter((v): v is string => Boolean(v && v.trim())))
+        );
+        const cleanIds = new Set(userIds.map(v => v.trim().toLowerCase()));
+
+        // Réhydrater les duels 1v1 actifs (PENDING / ACCEPTED) liés à l'utilisateur
+        const duelMetaByRoomId = new Map<
+          string,
+          { role: "duel_challenger" | "duel_challenged"; isPendingDuelInvite: boolean; challengeId: string }
+        >();
+        const restoredDuelRaces: RaceState[] = [];
+
+        try {
+          const myDuels = await duelService.getMyChallenges(userId);
+          const activeChallenges = [...myDuels.received, ...myDuels.sent].filter(
+            c => c.status === "PENDING" || c.status === "ACCEPTED"
+          );
+
+          for (const challenge of activeChallenges) {
+            const roomKey = challenge.roomId || challenge.roomCode || challenge.roomPin || "";
+            let race = roomKey ? raceManager.findPrivateRace(roomKey) : null;
+            if (!race) {
+              race = raceManager.restoreDuelRaceFromChallenge(challenge);
+            }
+            if (!race) continue;
+            if (
+              activeOnly &&
+              (race.status === "COMPLETED" ||
+                race.status === "ABANDONED" ||
+                race.status === "STOPPED" ||
+                race.status === "CANCELLED")
+            ) {
+              continue;
+            }
+
+            const isChallenger =
+              cleanIds.has(String(challenge.challengerUserId || "").trim().toLowerCase()) ||
+              cleanIds.has(String(challenge.challengerLogin || "").trim().toLowerCase());
+
+            if (!duelMetaByRoomId.has(race.id)) {
+              duelMetaByRoomId.set(race.id, {
+                role: isChallenger ? "duel_challenger" : "duel_challenged",
+                isPendingDuelInvite: challenge.status === "PENDING" && !isChallenger,
+                challengeId: challenge.id,
+              });
+              restoredDuelRaces.push(race);
+            }
+          }
+        } catch {
+          // Ne pas bloquer la liste des salons si la lecture des duels échoue
+        }
+
+        const matched = raceManager.listPrivateRacesForUsers(userIds, knownCodes, { activeOnly });
+        const seenIds = new Set<string>();
+        const combined: Array<{
+          race: RaceState;
+          role: string;
+          isPendingDuelInvite: boolean;
+          duelChallengeId?: string;
+        }> = [];
+
+        for (const item of matched) {
+          seenIds.add(item.race.id);
+          const duelMeta = duelMetaByRoomId.get(item.race.id);
+          combined.push({
+            race: item.race,
+            role: item.role === "host" ? "host" : duelMeta?.role || item.role,
+            isPendingDuelInvite: duelMeta?.isPendingDuelInvite || false,
+            duelChallengeId: duelMeta?.challengeId,
+          });
+        }
+
+        for (const duelRace of restoredDuelRaces) {
+          if (seenIds.has(duelRace.id)) continue;
+          seenIds.add(duelRace.id);
+          const duelMeta = duelMetaByRoomId.get(duelRace.id);
+          combined.push({
+            race: duelRace,
+            role: duelMeta?.role || "duel_challenged",
+            isPendingDuelInvite: duelMeta?.isPendingDuelInvite || false,
+            duelChallengeId: duelMeta?.challengeId,
+          });
+        }
+
+        combined.sort((a, b) => {
+          const ta = a.race.createdAt ? a.race.createdAt.getTime() : 0;
+          const tb = b.race.createdAt ? b.race.createdAt.getTime() : 0;
+          return tb - ta;
+        });
+
+        const serialized = [];
+        for (const entry of combined) {
+          const payload = await buildPrivateRacePayload(entry.race);
+          serialized.push({
+            ...payload,
+            myRole: entry.role,
+            isPendingDuelInvite: entry.isPendingDuelInvite,
+            ...(entry.duelChallengeId ? { duelChallengeId: entry.duelChallengeId } : {}),
+          });
+        }
+        res.status(200).json({ success: true, races: serialized });
+        return;
+      }
 
       const list = raceManager.listPrivateRaces(hostUserId, knownCodes);
       const serialized = [];

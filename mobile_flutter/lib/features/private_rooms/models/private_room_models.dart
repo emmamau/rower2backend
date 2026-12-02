@@ -249,6 +249,9 @@ class PrivateRoomSummary {
   final bool isSolo;
   final bool isBotDuel;
   final bool isDuel1v1;
+  final String myRole;
+  final bool isPendingDuelInvite;
+  final String? duelChallengeId;
   final List<PendingParticipant> pendingParticipants;
   final Map<String, dynamic> rawJson;
 
@@ -270,6 +273,9 @@ class PrivateRoomSummary {
     required this.isSolo,
     required this.isBotDuel,
     required this.isDuel1v1,
+    this.myRole = '',
+    this.isPendingDuelInvite = false,
+    this.duelChallengeId,
     this.pendingParticipants = const [],
     required this.rawJson,
   });
@@ -344,6 +350,9 @@ class PrivateRoomSummary {
       isSolo: isSolo,
       isBotDuel: isBotDuel,
       isDuel1v1: isDuel1v1,
+      myRole: (json['myRole'] ?? '').toString(),
+      isPendingDuelInvite: json['isPendingDuelInvite'] == true,
+      duelChallengeId: json['duelChallengeId']?.toString(),
       pendingParticipants: pending,
       rawJson: json,
     );

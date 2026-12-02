@@ -329,11 +329,17 @@ class ApiClient {
   }
 
   /// Liste les salons privés de l'utilisateur (GET /api/v1/races/private)
-  Future<Response> listPrivateRaces({String? hostUserId}) async {
+  Future<Response> listPrivateRaces({
+    String? hostUserId,
+    String? userId,
+    bool activeOnly = false,
+  }) async {
     return _dio.get(
       '/api/v1/races/private',
       queryParameters: {
         if (hostUserId != null && hostUserId.isNotEmpty) 'hostUserId': hostUserId,
+        if (userId != null && userId.isNotEmpty) 'userId': userId,
+        if (activeOnly) 'activeOnly': 'true',
       },
     );
   }

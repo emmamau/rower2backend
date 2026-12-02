@@ -3043,6 +3043,86 @@ export class RaceManager {
     });
   }
 
+  public listPrivateRacesForUsers(
+    userIds: string[],
+    knownCodes?: string[],
+    options?: { activeOnly?: boolean }
+  ): Array<{ race: RaceState; role: "host" | "participant" | "pending" }> {
+    const cleanIds = new Set<string>(
+      userIds.map((id) => String(id || "").trim().toLowerCase()).filter(Boolean)
+    );
+    const normalizedCodes = new Set<string>();
+    if (Array.isArray(knownCodes)) {
+      for (const c of knownCodes) {
+        const norm = RaceManager.normalizeMeetCode(c);
+        if (norm) normalizedCodes.add(norm);
+      }
+    }
+
+    if (cleanIds.size === 0 && normalizedCodes.size === 0) {
+      return [];
+    }
+
+    const activeOnly = Boolean(options?.activeOnly);
+    const matches: Array<{ race: RaceState; role: "host" | "participant" | "pending" }> = [];
+
+    for (const race of this.privateRacesById.values()) {
+      if (race.status === "ABANDONED") continue;
+      if (
+        activeOnly &&
+        (race.status === "COMPLETED" || race.status === "STOPPED" || race.status === "CANCELLED")
+      ) {
+        continue;
+      }
+
+      let role: "host" | "participant" | "pending" | null = null;
+
+      if (
+        (race.hostUserId && cleanIds.has(race.hostUserId.trim().toLowerCase())) ||
+        (race.originalHostUserId && cleanIds.has(race.originalHostUserId.trim().toLowerCase()))
+      ) {
+        role = "host";
+      }
+
+      if (!role && race.participants) {
+        for (const [pKey, p] of race.participants.entries()) {
+          if (p.hasLeft) continue;
+          const kLower = pKey.trim().toLowerCase();
+          const uLower = String(p.userId || "").trim().toLowerCase();
+          if (cleanIds.has(kLower) || (uLower && cleanIds.has(uLower))) {
+            role = "participant";
+            break;
+          }
+        }
+      }
+
+      if (!role && race.pendingParticipants) {
+        for (const [pKey, p] of race.pendingParticipants.entries()) {
+          const kLower = pKey.trim().toLowerCase();
+          const uLower = String(p.userId || "").trim().toLowerCase();
+          if (cleanIds.has(kLower) || (uLower && cleanIds.has(uLower))) {
+            role = "pending";
+            break;
+          }
+        }
+      }
+
+      if (!role && race.code && normalizedCodes.has(race.code)) {
+        role = "participant";
+      }
+
+      if (role) {
+        matches.push({ race, role });
+      }
+    }
+
+    return matches.sort((a, b) => {
+      const ta = a.race.createdAt ? a.race.createdAt.getTime() : 0;
+      const tb = b.race.createdAt ? b.race.createdAt.getTime() : 0;
+      return tb - ta;
+    });
+  }
+
   public getAllActivePrivateRaces(): RaceState[] {
     const list: RaceState[] = [];
     for (const race of this.privateRacesById.values()) {
