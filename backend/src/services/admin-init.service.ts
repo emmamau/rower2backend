@@ -169,7 +169,7 @@ export class AdminInitService {
       {
         code: "CLUB_ELITE",
         name: "Club / Élite",
-        description: "Accès total : 5 bots configurables, 10 000 m, 10 rameurs par salon, 10 salons/semaine, export complet et support prioritaire.",
+        description: "Accès total : 5 bots configurables, 10 000 m, 10 rameurs par salon, 10 salons/semaine et support prioritaire.",
         priceMonthly: 8.99,
         priceYearly: 89.99,
         maxBotsPerRace: 5,
@@ -212,25 +212,13 @@ export class AdminInitService {
       }
     }
 
-    // Migration transparente des anciens codes STANDARD et PREMIUM si présents
+    // Suppression des anciens codes doublons STANDARD et PREMIUM (remplacés par COMPETITOR et CLUB_ELITE)
     try {
-      const legacyStandard = await SubscriptionPlans.findOne({ where: { code: "STANDARD" } });
-      if (legacyStandard) {
-        await legacyStandard.update({
-          name: "Compétiteur",
-          maxRoomsPerWeek: 5,
-          maxPlayersPerRoom: 5,
-          maxRaceDistanceM: 5000,
-        });
-      }
-      const legacyPremium = await SubscriptionPlans.findOne({ where: { code: "PREMIUM" } });
-      if (legacyPremium) {
-        await legacyPremium.update({
-          name: "Club / Élite",
-          maxRoomsPerWeek: 10,
-          maxPlayersPerRoom: 10,
-          maxRaceDistanceM: 10000,
-        });
+      const deletedCount = await SubscriptionPlans.destroy({
+        where: { code: ["STANDARD", "PREMIUM"] },
+      });
+      if (deletedCount > 0) {
+        console.log(`[AdminInit] ${deletedCount} ancienne(s) offre(s) doublon(s) (STANDARD/PREMIUM) supprimée(s).`);
       }
     } catch {}
   }

@@ -410,7 +410,7 @@ export const fr: Record<string, string> = {
   'SUB_PRO_FEAT_3': 'Jusqu\'à 10 joueurs max par salon privé',
   'SUB_PRO_FEAT_4': 'Courses longues jusqu\'à 10 000 m (ou marathon)',
   'SUB_PRO_FEAT_5': 'Jusqu\'à 5 bots configurables avec allure max',
-  'SUB_PRO_FEAT_6': 'Historique illimité & export complet (.fit, .tcx, .csv)',
+  'SUB_PRO_FEAT_6': 'Historique illimité',
   'SUB_PRO_FEAT_7': 'Support prioritaire & accès anticipé aux nouveautés',
   'SUB_PER_MONTH': 'par mois',
   'SUB_PER_MONTH_SHORT': '/m',

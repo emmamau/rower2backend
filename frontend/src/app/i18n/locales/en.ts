@@ -410,7 +410,7 @@ export const en: Record<string, string> = {
   'SUB_PRO_FEAT_3': 'Up to 10 players max per private room',
   'SUB_PRO_FEAT_4': 'Long races up to 10,000 m (or marathon)',
   'SUB_PRO_FEAT_5': 'Up to 5 configurable bots with max pace',
-  'SUB_PRO_FEAT_6': 'Unlimited history & full export (.fit, .tcx, .csv)',
+  'SUB_PRO_FEAT_6': 'Unlimited history',
   'SUB_PRO_FEAT_7': 'Priority support & early access to new features',
   'SUB_PER_MONTH': 'per month',
   'SUB_PER_MONTH_SHORT': '/mo',

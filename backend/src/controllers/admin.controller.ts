@@ -1325,13 +1325,22 @@ export class AdminController {
       const cleanCode = (id || "").trim().toUpperCase();
 
       let plan: any = null;
+      const aliasToCanonical: Record<string, string> = {
+        STANDARD: "COMPETITOR",
+        INTERMEDIATE: "COMPETITOR",
+        CLUB: "COMPETITOR",
+        PREMIUM: "CLUB_ELITE",
+        PRO: "CLUB_ELITE",
+        ELITE_PRO: "CLUB_ELITE",
+      };
+      const canonicalCode = aliasToCanonical[cleanCode] || cleanCode;
       try {
         if (/^\d+$/.test(id)) {
           plan = await SubscriptionPlans.findByPk(Number(id));
         }
         if (!plan) {
           plan = await SubscriptionPlans.findOne({
-            where: { code: cleanCode }
+            where: { code: canonicalCode }
           });
         }
       } catch {

@@ -89,7 +89,7 @@ export const SUBSCRIPTION_TIERS: Record<string, SubscriptionTierConfig> = {
       "Jusqu'à 10 joueurs max par salon privé",
       "Courses longues jusqu'à 10 000 m (ou marathon)",
       "Jusqu'à 5 bots configurables avec allure max",
-      "Historique illimité & export complet des données (.fit, .tcx, .csv)",
+      "Historique illimité",
       "Support prioritaire & accès anticipé aux nouveautés",
     ],
   },
