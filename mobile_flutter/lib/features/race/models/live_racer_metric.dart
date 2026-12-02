@@ -16,6 +16,7 @@ class LiveRacerMetric {
   final String connectionState; // 'CONNECTED' | 'READY'
   final bool isBot;
   final bool isPaired;
+  final double? inactivityRemainingSec;
   final Map<String, dynamic>? kayak;
 
   const LiveRacerMetric({
@@ -36,11 +37,13 @@ class LiveRacerMetric {
     this.connectionState = 'READY',
     this.isBot = false,
     this.isPaired = false,
+    this.inactivityRemainingSec,
     this.kayak,
   }) : exactDist = exactDist ?? dist * 1.0;
 
   // Getters de compatibilité
   bool get isFinished => status == 'completed' || status == 'finished';
+  bool get isAbandoned => status == 'abandoned';
   int get distance => dist;
   String get displayName => name;
   bool get isMe => isPaired;
@@ -64,6 +67,8 @@ class LiveRacerMetric {
     String? connectionState,
     bool? isBot,
     bool? isPaired,
+    double? inactivityRemainingSec,
+    bool clearInactivity = false,
     Map<String, dynamic>? kayak,
   }) {
     final nextExact = exactDist ?? (dist != null ? dist.toDouble() : this.exactDist);
@@ -85,6 +90,7 @@ class LiveRacerMetric {
       connectionState: connectionState ?? this.connectionState,
       isBot: isBot ?? this.isBot,
       isPaired: isPaired ?? this.isPaired,
+      inactivityRemainingSec: clearInactivity ? null : (inactivityRemainingSec ?? this.inactivityRemainingSec),
       kayak: kayak ?? this.kayak,
     );
   }
@@ -110,6 +116,11 @@ class LiveRacerMetric {
         (map['ready'] == false ? 'CONNECTED' : 'READY');
     final isReady = botFlag ? true : (map['ready'] != false && connState != 'CONNECTED');
 
+    final rawInactivity = map['inactivityRemainingSec'];
+    final parsedInactivity = rawInactivity is num && rawInactivity.isFinite
+        ? rawInactivity.toDouble()
+        : null;
+
     return LiveRacerMetric(
       lane: map['lane'] is num ? (map['lane'] as num).toInt() : 1,
       userId: uid,
@@ -128,6 +139,7 @@ class LiveRacerMetric {
       connectionState: connState,
       isBot: botFlag,
       isPaired: pairedFlag,
+      inactivityRemainingSec: parsedInactivity,
       kayak: rawKayak is Map ? Map<String, dynamic>.from(rawKayak) : null,
     );
   }
@@ -154,6 +166,8 @@ class BoatRenderState {
   String connectionState;
   bool isBot;
   bool isPaired;
+  double? inactivityRemainingSec;
+  double? inactivityUpdatedAtSec;
   Map<String, dynamic>? kayak;
 
   BoatRenderState({
@@ -176,6 +190,8 @@ class BoatRenderState {
     required this.connectionState,
     this.isBot = false,
     this.isPaired = false,
+    this.inactivityRemainingSec,
+    this.inactivityUpdatedAtSec,
     this.kayak,
   }) : lastPacketTimeSec = lastPacketTimeSec ?? DateTime.now().millisecondsSinceEpoch / 1000.0;
 }

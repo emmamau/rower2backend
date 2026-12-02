@@ -385,6 +385,10 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       isRaceActive: sessionState.isRacing,
                       myKayakCustomization: myKayak,
                       regattaPreferences: regattaPrefs,
+                      zoomLevel: regattaPrefs.zoomLevel,
+                      onZoomChanged: (z) {
+                        ref.read(regattaPreferencesProvider.notifier).setZoomLevel(z);
+                      },
                       onWebGlUnsupported: () {
                         if (!mounted) return;
                         setState(() => _webGl3DUnsupported = true);
@@ -409,6 +413,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       isLeaderboardOpen: _isLeaderboardOpen,
                       onExit3D: () => ref.read(regattaPreferencesProvider.notifier).setEnable3DView(false),
                       onCycleCamera: () => ref.read(regattaPreferencesProvider.notifier).cycleCameraMode3D(),
+                      onZoomChanged: (z) {
+                        ref.read(regattaPreferencesProvider.notifier).setZoomLevel(z);
+                      },
                       onToggleLeaderboard: () => setState(() => _isLeaderboardOpen = !_isLeaderboardOpen),
                       onSelectFollow: () => _openCameraSelector(sessionState, myUserId, isFr),
                       onOpenSettings: _openSettingsSheet,

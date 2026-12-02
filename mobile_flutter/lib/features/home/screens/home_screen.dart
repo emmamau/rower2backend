@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
-import '../../../core/utils/web_launcher.dart';
 import '../../../core/widgets/rower_race_logo.dart';
 import '../../account/screens/account_screen.dart';
 import '../../account/screens/subscription_screen.dart';
@@ -393,21 +392,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
                 ),
-              ),
-              const SizedBox(height: 14),
-
-              // Carte 5 : Plateforme Web (Compte, Salon privé, Statistiques, Classements)
-              _ActionCard(
-                title: currentLang == 'fr'
-                    ? 'PLATEFORME WEB (ROWERRACE.COM)'
-                    : 'WEB PLATFORM (ROWERRACE.COM)',
-                subtitle: currentLang == 'fr'
-                    ? 'Créer un compte, créer un salon privé, consulter vos statistiques et les classements.'
-                    : 'Create an account, create a private room, view your stats and leaderboards.',
-                icon: Icons.language,
-                accentColor: Colors.greenAccent,
-                trailingIcon: Icons.open_in_new,
-                onTap: () => openWebPlatform(context, lang: currentLang),
               ),
             ],
           ),

@@ -110,7 +110,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     for (final item in rawList) {
       if (item is Map) {
         final m = LiveRacerMetric.fromMap(Map<String, dynamic>.from(item));
-        if (m.userId.isNotEmpty && m.status != 'abandoned') {
+        if (m.userId.isNotEmpty) {
           result.add(m);
         }
       }
@@ -915,7 +915,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     };
 
     final usedLanes = <int>{};
-    return incoming.map((m) {
+    final merged = incoming.map((m) {
       final key = m.userId.trim().toLowerCase();
       final existing = existingById[key];
       final rawDist = m.exactDist;
@@ -966,6 +966,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
       }
       usedLanes.add(assignedLane);
 
+      final hasProgress = safeDist - prevDist > 0.01;
+      final hasFtmsEffort = wattsVal > 0 || m.spm > 0 || computedSpeedMs > 0;
+      final clearInactivity = m.inactivityRemainingSec == null &&
+          (hasProgress || hasFtmsEffort || !state.isRacing || safeStatus == 'finished' || safeStatus == 'abandoned');
+
       return m.copyWith(
         lane: assignedLane,
         dist: safeDist.round(),
@@ -974,8 +979,34 @@ class RaceController extends StateNotifier<RaceSessionState> {
         watts: wattsVal,
         split: c2Split,
         status: safeStatus,
+        inactivityRemainingSec: m.inactivityRemainingSec,
+        clearInactivity: clearInactivity,
       );
     }).toList();
+
+    // Parité front web : pendant une course active, ne jamais supprimer
+    // le kayak du joueur connecté ni un kayak abandonné même si un paquet l'omet.
+    if (state.isRacing) {
+      final mergedKeys = merged.map((r) => r.userId.trim().toLowerCase()).toSet();
+      for (final existing in existingById.values) {
+        final key = existing.userId.trim().toLowerCase();
+        if (mergedKeys.contains(key)) continue;
+        if (_isSameUserId(existing.userId, state.myUserId) || existing.status == 'abandoned') {
+          var lane = existing.lane;
+          if (lane <= 0 || usedLanes.contains(lane)) {
+            lane = 1;
+            while (usedLanes.contains(lane)) {
+              lane++;
+            }
+          }
+          usedLanes.add(lane);
+          merged.add(existing.copyWith(lane: lane));
+          mergedKeys.add(key);
+        }
+      }
+    }
+
+    return merged;
   }
 
   /// Met à jour immédiatement le kayak du joueur local dans `racers` dès réception BLE

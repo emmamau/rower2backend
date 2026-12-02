@@ -16,6 +16,7 @@ class Regatta3DHudOverlay extends StatelessWidget {
   final bool isLeaderboardOpen;
   final VoidCallback onExit3D;
   final VoidCallback onCycleCamera;
+  final ValueChanged<double>? onZoomChanged;
   final VoidCallback onToggleLeaderboard;
   final VoidCallback onSelectFollow;
   final VoidCallback onOpenSettings;
@@ -31,6 +32,7 @@ class Regatta3DHudOverlay extends StatelessWidget {
     required this.isLeaderboardOpen,
     required this.onExit3D,
     required this.onCycleCamera,
+    this.onZoomChanged,
     required this.onToggleLeaderboard,
     required this.onSelectFollow,
     required this.onOpenSettings,
@@ -173,6 +175,22 @@ class Regatta3DHudOverlay extends StatelessWidget {
           label: isFr ? 'Vue 2D' : '2D View',
           onTap: onExit3D,
         ),
+        if (onZoomChanged != null) ...[
+          _HudPillButton(
+            icon: '−',
+            label: 'x${prefs.zoomLevel.toStringAsFixed(prefs.zoomLevel % 1 == 0 ? 0 : 1)}',
+            onTap: prefs.zoomLevel > 1.0
+                ? () => onZoomChanged!((prefs.zoomLevel - 0.5).clamp(1.0, 3.0))
+                : null,
+          ),
+          _HudPillButton(
+            icon: '+',
+            label: '',
+            onTap: prefs.zoomLevel < 3.0
+                ? () => onZoomChanged!((prefs.zoomLevel + 0.5).clamp(1.0, 3.0))
+                : null,
+          ),
+        ],
         _HudPillButton(
           icon: '⚙️',
           label: '',
@@ -343,7 +361,7 @@ class _HudPillButton extends StatelessWidget {
   final String icon;
   final String label;
   final bool active;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _HudPillButton({
     required this.icon,

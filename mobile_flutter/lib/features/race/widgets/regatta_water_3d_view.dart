@@ -14,6 +14,8 @@ class RegattaWater3DView extends StatefulWidget {
   final bool isRaceActive;
   final KayakCustomization myKayakCustomization;
   final RegattaPreferences regattaPreferences;
+  final double zoomLevel;
+  final ValueChanged<double>? onZoomChanged;
   final VoidCallback onWebGlUnsupported;
 
   const RegattaWater3DView({
@@ -25,6 +27,8 @@ class RegattaWater3DView extends StatefulWidget {
     required this.isRaceActive,
     required this.myKayakCustomization,
     required this.regattaPreferences,
+    this.zoomLevel = 1.0,
+    this.onZoomChanged,
     required this.onWebGlUnsupported,
   });
 
@@ -42,6 +46,9 @@ class _BoatAnimState {
   double spm;
   double strokePhase;
   bool isMe;
+  String status;
+  double? inactivityRemainingSec;
+  double? inactivityUpdatedAtSec;
   KayakCustomization kayak;
 
   _BoatAnimState({
@@ -54,6 +61,9 @@ class _BoatAnimState {
     required this.spm,
     required this.strokePhase,
     required this.isMe,
+    this.status = 'waiting',
+    this.inactivityRemainingSec,
+    this.inactivityUpdatedAtSec,
     required this.kayak,
   });
 }
@@ -66,6 +76,9 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
 
   final Map<String, _BoatAnimState> _boats = {};
   int _maxLanes = 8;
+  bool _wasParticipantInRace = false;
+  late double _zoomLevel;
+  double _scaleStartZoom = 1.0;
   double _camX = -10.0;
   double _camY = 3.6;
   double _camZ = 1.6;
@@ -77,6 +90,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
   @override
   void initState() {
     super.initState();
+    _zoomLevel = widget.zoomLevel.clamp(1.0, 3.0);
     _syncBoatsFromWidget();
     _ticker = createTicker(_onTick)..start();
   }
@@ -84,7 +98,48 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
   @override
   void didUpdateWidget(covariant RegattaWater3DView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!_isSameUserId(oldWidget.myUserId, widget.myUserId)) {
+      _wasParticipantInRace = false;
+    }
+    if (widget.zoomLevel != oldWidget.zoomLevel) {
+      _zoomLevel = widget.zoomLevel.clamp(1.0, 3.0);
+    }
     _syncBoatsFromWidget();
+  }
+
+  bool _isSameUserId(String a, String b) {
+    final ca = a.trim().toLowerCase();
+    final cb = b.trim().toLowerCase();
+    return ca.isNotEmpty && ca == cb;
+  }
+
+  String? _findBoatKey(String? id) {
+    if (id == null || id.trim().isEmpty) return null;
+    if (_boats.containsKey(id)) return id;
+    for (final k in _boats.keys) {
+      if (_isSameUserId(k, id)) return k;
+    }
+    return null;
+  }
+
+  String _resolveFollowedId() {
+    final selectedKey = _findBoatKey(widget.followedUserId);
+    if (selectedKey != null) return selectedKey;
+    final activeKey = _findBoatKey(widget.myUserId);
+    if (activeKey != null) {
+      _wasParticipantInRace = true;
+      return activeKey;
+    }
+    if (_wasParticipantInRace && widget.myUserId.isNotEmpty) {
+      return widget.myUserId;
+    }
+    _BoatAnimState? leader;
+    for (final b in _boats.values) {
+      if (leader == null || b.displayDist > leader.displayDist) {
+        leader = b;
+      }
+    }
+    return leader?.userId ?? widget.myUserId;
   }
 
   @override
@@ -100,7 +155,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
 
     for (final r in widget.racers) {
       activeIds.add(r.userId);
-      final isMe = r.userId == widget.myUserId;
+      final isMe = _isSameUserId(r.userId, widget.myUserId);
       final kayak = isMe
           ? widget.myKayakCustomization
           : KayakCustomization.fromMap(r.kayak);
@@ -120,6 +175,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
         maxAssigned = resolvedLane;
       }
 
+      final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
       if (existing == null) {
         _boats[r.userId] = _BoatAnimState(
           userId: r.userId,
@@ -127,23 +183,46 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
           lane: resolvedLane,
           targetDist: r.exactDist,
           displayDist: r.exactDist,
-          speedMs: r.speedMs ?? 0.0,
-          spm: r.spm,
+          speedMs: r.status == 'abandoned' ? 0.0 : (r.speedMs ?? 0.0),
+          spm: r.status == 'abandoned' ? 0.0 : r.spm,
           strokePhase: resolvedLane * 0.7,
           isMe: isMe,
+          status: r.status,
+          inactivityRemainingSec: r.inactivityRemainingSec,
+          inactivityUpdatedAtSec: r.inactivityRemainingSec != null ? nowSec : null,
           kayak: kayak,
         );
       } else {
+        final hasProgress = r.exactDist - existing.targetDist > 0.01;
+        final hasEffort = r.watts > 0 || r.spm > 0 || (r.speedMs != null && r.speedMs! > 0);
         existing.name = r.name;
         existing.lane = resolvedLane;
         existing.targetDist = r.exactDist;
-        existing.speedMs = r.speedMs ?? 0.0;
-        existing.spm = r.spm;
+        existing.speedMs = r.status == 'abandoned' ? 0.0 : (r.speedMs ?? 0.0);
+        existing.spm = r.status == 'abandoned' ? 0.0 : r.spm;
         existing.isMe = isMe;
+        existing.status = r.status;
+        if (r.inactivityRemainingSec != null) {
+          existing.inactivityRemainingSec = r.inactivityRemainingSec;
+          existing.inactivityUpdatedAtSec = nowSec;
+        } else if (hasProgress || hasEffort || !widget.isRaceActive || r.status == 'abandoned' || r.isFinished) {
+          existing.inactivityRemainingSec = null;
+          existing.inactivityUpdatedAtSec = null;
+        }
         existing.kayak = kayak;
       }
     }
-    _boats.removeWhere((id, _) => !activeIds.contains(id));
+    _boats.removeWhere((id, boat) {
+      if (activeIds.contains(id)) return false;
+      if (widget.isRaceActive &&
+          (_isSameUserId(id, widget.myUserId) || boat.status == 'abandoned')) {
+        return false;
+      }
+      return true;
+    });
+    if (_findBoatKey(widget.myUserId) != null) {
+      _wasParticipantInRace = true;
+    }
     _maxLanes = maxAssigned;
   }
 
@@ -156,6 +235,10 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     _elapsed += dt;
 
     for (final b in _boats.values) {
+      if (b.status == 'abandoned') {
+        b.displayDist = b.targetDist;
+        continue;
+      }
       final diff = b.targetDist - b.displayDist;
       b.displayDist += diff * math.min(1.0, dt * 8.0);
       if (widget.isRaceActive && b.speedMs > 0.1) {
@@ -166,13 +249,8 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       }
     }
 
-    final followId = (widget.followedUserId != null &&
-            widget.followedUserId!.isNotEmpty)
-        ? widget.followedUserId!
-        : widget.myUserId;
-    final followBoat = _boats[followId] ??
-        _boats[widget.myUserId] ??
-        (_boats.isNotEmpty ? _boats.values.first : null);
+    final followId = _resolveFollowedId();
+    final followBoat = _boats[followId];
 
     final targetX = followBoat?.displayDist ?? 0.0;
     final targetZ = followBoat != null ? _laneToZ(followBoat.lane, _maxLanes) : 0.0;
@@ -238,23 +316,37 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: CustomPaint(
-        size: Size.infinite,
-        painter: _Regatta3DPainter(
-          boats: _boats.values.toList(growable: false),
-          maxLanes: _maxLanes,
-          myUserId: widget.myUserId,
-          followedUserId: (widget.followedUserId != null &&
-                  widget.followedUserId!.isNotEmpty)
-              ? widget.followedUserId!
-              : widget.myUserId,
-          targetDistance:
-              widget.targetDistance > 0 ? widget.targetDistance : 2000,
-          prefs: widget.regattaPreferences,
-          elapsed: _elapsed,
-          camPos: _Vec3(_camX, _camY, _camZ),
-          camLook: _Vec3(_lookX, _lookY, _lookZ),
+    final resolvedFollow = _resolveFollowedId();
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onScaleStart: (_) {
+        _scaleStartZoom = _zoomLevel;
+      },
+      onScaleUpdate: (details) {
+        if (details.pointerCount >= 2 || (details.scale - 1.0).abs() > 0.01) {
+          final nextZoom = (_scaleStartZoom * details.scale).clamp(1.0, 3.0);
+          if ((nextZoom - _zoomLevel).abs() > 0.01) {
+            setState(() => _zoomLevel = nextZoom);
+            widget.onZoomChanged?.call(_zoomLevel);
+          }
+        }
+      },
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: Size.infinite,
+          painter: _Regatta3DPainter(
+            boats: _boats.values.toList(growable: false),
+            maxLanes: _maxLanes,
+            myUserId: widget.myUserId,
+            followedUserId: resolvedFollow,
+            targetDistance:
+                widget.targetDistance > 0 ? widget.targetDistance : 2000,
+            prefs: widget.regattaPreferences,
+            zoomLevel: _zoomLevel,
+            elapsed: _elapsed,
+            camPos: _Vec3(_camX, _camY, _camZ),
+            camLook: _Vec3(_lookX, _lookY, _lookZ),
+          ),
         ),
       ),
     );
@@ -373,6 +465,7 @@ class _Regatta3DPainter extends CustomPainter {
   final String followedUserId;
   final int targetDistance;
   final RegattaPreferences prefs;
+  final double zoomLevel;
   final double elapsed;
   final _Vec3 camPos;
   final _Vec3 camLook;
@@ -390,6 +483,7 @@ class _Regatta3DPainter extends CustomPainter {
     required this.followedUserId,
     required this.targetDistance,
     required this.prefs,
+    this.zoomLevel = 1.0,
     required this.elapsed,
     required this.camPos,
     required this.camLook,
@@ -415,7 +509,7 @@ class _Regatta3DPainter extends CustomPainter {
     _right = _forward.cross(const _Vec3(0, 1, 0)).normalized();
     _up = _right.cross(_forward).normalized();
     const fovRad = 58.0 * math.pi / 180.0;
-    _focal = (size.height * 0.5) / math.tan(fovRad * 0.5);
+    _focal = ((size.height * 0.5) / math.tan(fovRad * 0.5)) * (1.0 + (zoomLevel - 1.0) * 0.6);
 
     final theme = _LightingTheme.from(prefs.lighting3D);
     final horizonProj = _project(
@@ -722,12 +816,33 @@ class _Regatta3DPainter extends CustomPainter {
     double bob,
     double myDist,
   ) {
-    // Sillage V sur l'eau
-    final speedRatio = (b.speedMs / 5.5).clamp(0.0, 1.0);
+    final isAbandoned = b.status == 'abandoned';
+    var isBlinking = false;
+    var blinkAlpha = 1.0;
+    if (!isAbandoned &&
+        b.status != 'finished' &&
+        b.status != 'completed' &&
+        b.inactivityRemainingSec != null) {
+      final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
+      final elapsedSync = b.inactivityUpdatedAtSec != null
+          ? math.max(0.0, nowSec - b.inactivityUpdatedAtSec!)
+          : 0.0;
+      final remSec = math.max(0.0, b.inactivityRemainingSec! - elapsedSync);
+      if (remSec <= 10.0) {
+        isBlinking = true;
+        final urgency = ((10.0 - remSec) / 10.0).clamp(0.0, 1.0);
+        final freqHz = 1.2 + urgency * 5.3;
+        final pulse = 0.5 + 0.5 * math.sin(nowSec * freqHz * math.pi * 2);
+        blinkAlpha = 0.22 + 0.78 * pulse;
+      }
+    }
+
+    // Sillage V sur l'eau (masqué si abandonné)
+    final speedRatio = isAbandoned ? 0.0 : (b.speedMs / 5.5).clamp(0.0, 1.0);
     final stern = _project(_Vec3(b.displayDist - 2.3, 0.03, bz));
     final wakeL = _project(_Vec3(b.displayDist - 6.5 - speedRatio * 5.0, 0.02, bz - 1.2 - speedRatio * 0.9));
     final wakeR = _project(_Vec3(b.displayDist - 6.5 - speedRatio * 5.0, 0.02, bz + 1.2 + speedRatio * 0.9));
-    if (stern != null && wakeL != null && wakeR != null) {
+    if (!isAbandoned && stern != null && wakeL != null && wakeR != null) {
       final wakePaint = Paint()
         ..color = Colors.white.withOpacity(0.10 + speedRatio * 0.35)
         ..strokeWidth = (stern.scale * 0.14).clamp(1.2, 4.0)
@@ -747,6 +862,7 @@ class _Regatta3DPainter extends CustomPainter {
       return;
     }
 
+    final boatOpacity = isAbandoned ? 0.55 : blinkAlpha;
     final hullPath = Path()
       ..moveTo(pBow.pt.dx, pBow.pt.dy)
       ..lineTo(pLeft.pt.dx, pLeft.pt.dy)
@@ -754,15 +870,17 @@ class _Regatta3DPainter extends CustomPainter {
       ..lineTo(pRight.pt.dx, pRight.pt.dy)
       ..close();
 
-    canvas.drawPath(hullPath, Paint()..color = b.kayak.hullColor);
+    final hullColor = isAbandoned ? const Color(0xFFEF4444) : b.kayak.hullColor;
+    canvas.drawPath(hullPath, Paint()..color = hullColor.withOpacity(boatOpacity));
 
-    if (b.kayak.pattern == KayakPattern.racingStripe ||
-        b.kayak.pattern == KayakPattern.dualTone) {
+    if (!isAbandoned &&
+        (b.kayak.pattern == KayakPattern.racingStripe ||
+            b.kayak.pattern == KayakPattern.dualTone)) {
       canvas.drawLine(
         pBow.pt,
         pStern.pt,
         Paint()
-          ..color = b.kayak.glowColor.withOpacity(0.85)
+          ..color = b.kayak.glowColor.withOpacity(0.85 * boatOpacity)
           ..strokeWidth = (pBow.scale * 0.09).clamp(1.2, 4.0),
       );
     }
@@ -770,11 +888,15 @@ class _Regatta3DPainter extends CustomPainter {
     canvas.drawPath(
       hullPath,
       Paint()
-        ..color = b.isMe
-            ? const Color(0xFF00E5FF)
-            : Colors.white.withOpacity(0.45)
+        ..color = isAbandoned
+            ? const Color(0xFFFCA5A5)
+            : (isBlinking
+                ? const Color(0xFFEF4444)
+                : (b.isMe
+                    ? const Color(0xFF00E5FF)
+                    : Colors.white.withOpacity(0.45)))
         ..style = PaintingStyle.stroke
-        ..strokeWidth = b.isMe ? 1.8 : 1.0,
+        ..strokeWidth = (b.isMe || isAbandoned || isBlinking) ? 1.8 : 1.0,
     );
 
     // Kayakiste (buste + tête)
@@ -782,7 +904,7 @@ class _Regatta3DPainter extends CustomPainter {
         _project(_Vec3(b.displayDist, 0.35 + bob, bz)) ??
         pBow;
     final torsoH = (seat.scale * 0.72).clamp(6.0, 42.0);
-    final leanX = math.sin(b.strokePhase) * torsoH * 0.16;
+    final leanX = isAbandoned ? 0.0 : math.sin(b.strokePhase) * torsoH * 0.16;
     final shoulder = Offset(seat.pt.dx + leanX, seat.pt.dy - torsoH * 0.65);
     final head = Offset(shoulder.dx + leanX * 0.3, shoulder.dy - torsoH * 0.28);
 
@@ -790,18 +912,21 @@ class _Regatta3DPainter extends CustomPainter {
       seat.pt,
       shoulder,
       Paint()
-        ..color = b.isMe ? const Color(0xFF00E5FF) : const Color(0xFFE2E8F0)
+        ..color = (isAbandoned
+                ? const Color(0xFFFCA5A5)
+                : (b.isMe ? const Color(0xFF00E5FF) : const Color(0xFFE2E8F0)))
+            .withOpacity(boatOpacity)
         ..strokeWidth = (torsoH * 0.34).clamp(3.0, 14.0)
         ..strokeCap = StrokeCap.round,
     );
     canvas.drawCircle(
       head,
       (torsoH * 0.20).clamp(2.2, 9.0),
-      Paint()..color = b.kayak.bladeColor,
+      Paint()..color = (isAbandoned ? const Color(0xFFEF4444) : b.kayak.bladeColor).withOpacity(boatOpacity),
     );
 
-    // Pagaie animée selon la cadence SPM
-    final paddleAngle = math.sin(b.strokePhase) * 0.75;
+    // Pagaie animée selon la cadence SPM (figée si abandonné)
+    final paddleAngle = isAbandoned ? 0.0 : math.sin(b.strokePhase) * 0.75;
     final paddleLen = (torsoH * 1.15).clamp(8.0, 56.0);
     final pEnd1 = Offset(
       shoulder.dx + math.cos(paddleAngle) * paddleLen,
@@ -815,21 +940,22 @@ class _Regatta3DPainter extends CustomPainter {
       pEnd1,
       pEnd2,
       Paint()
-        ..color = Colors.white70
+        ..color = Colors.white70.withOpacity(boatOpacity)
         ..strokeWidth = (torsoH * 0.08).clamp(1.0, 3.0),
     );
     final bladeR = (torsoH * 0.14).clamp(1.8, 6.0);
-    final bladePaint = Paint()..color = b.kayak.bladeColor;
+    final bladePaint = Paint()..color = (isAbandoned ? const Color(0xFFEF4444) : b.kayak.bladeColor).withOpacity(boatOpacity);
     canvas.drawCircle(pEnd1, bladeR, bladePaint);
     canvas.drawCircle(pEnd2, bladeR, bladePaint);
 
-    // Badge flottant au-dessus du kayak
-    final hideBadge = (b.isMe && prefs.myNamePosition == KayakNamePosition.none) ||
-        (!b.isMe && prefs.opponentNamePosition == KayakNamePosition.none) ||
-        (prefs.cameraMode3D == Regatta3DCameraMode.firstPerson &&
-            b.userId == followedUserId);
+    // Badge flottant au-dessus du kayak (toujours visible si abandonné)
+    final hideBadge = !isAbandoned &&
+        ((b.isMe && prefs.myNamePosition == KayakNamePosition.none) ||
+            (!b.isMe && prefs.opponentNamePosition == KayakNamePosition.none) ||
+            (prefs.cameraMode3D == Regatta3DCameraMode.firstPerson &&
+                b.userId == followedUserId));
     if (!hideBadge) {
-      _drawBoatBadge(canvas, b, head, myDist);
+      _drawBoatBadge(canvas, b, head, myDist, isAbandoned: isAbandoned);
     }
   }
 
@@ -837,19 +963,22 @@ class _Regatta3DPainter extends CustomPainter {
     Canvas canvas,
     _BoatAnimState b,
     Offset anchor,
-    double myDist,
-  ) {
+    double myDist, {
+    bool isAbandoned = false,
+  }) {
     final delta = (b.displayDist - myDist).round();
     final gapStr = b.isMe
         ? ''
         : ' ${delta > 0 ? '+' : ''}${delta}m';
-    final label = 'L${b.lane} ${b.name}$gapStr';
+    final label = isAbandoned
+        ? '⛔ L${b.lane} ${b.name} · Abandonné (DNF)'
+        : 'L${b.lane} ${b.name}$gapStr';
 
     final tp = TextPainter(
       text: TextSpan(
         text: label,
         style: TextStyle(
-          color: Colors.white,
+          color: isAbandoned ? const Color(0xFFFECACA) : Colors.white,
           fontSize: 10.5,
           fontWeight: FontWeight.w800,
           shadows: const [Shadow(color: Colors.black, blurRadius: 4)],
@@ -857,7 +986,7 @@ class _Regatta3DPainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
       maxLines: 1,
-    )..layout(maxWidth: 160);
+    )..layout(maxWidth: 220);
 
     final badgePos = Offset(
       anchor.dx - tp.width * 0.5,
@@ -882,18 +1011,22 @@ class _Regatta3DPainter extends CustomPainter {
     canvas.drawRRect(
       bgRect,
       Paint()
-        ..color = b.isMe
-            ? const Color(0xD2002036)
-            : const Color(0xB808101E),
+        ..color = isAbandoned
+            ? const Color(0xEB7F1D1D)
+            : (b.isMe
+                ? const Color(0xD2002036)
+                : const Color(0xB808101E)),
     );
     canvas.drawRRect(
       bgRect,
       Paint()
-        ..color = b.isMe
-            ? const Color(0xFF00E5FF)
-            : Colors.white.withOpacity(0.28)
+        ..color = isAbandoned
+            ? const Color(0xFFEF4444)
+            : (b.isMe
+                ? const Color(0xFF00E5FF)
+                : Colors.white.withOpacity(0.28))
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0,
+        ..strokeWidth = isAbandoned ? 1.4 : 1.0,
     );
     tp.paint(canvas, badgePos);
   }
