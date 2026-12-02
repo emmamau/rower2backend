@@ -728,6 +728,33 @@ export class RaceManager {
     });
   }
 
+  /**
+   * Retourne le timestamp (ms) du dernier coup de rame effectif pour un participant.
+   * Si lastRowedAtMs est connu (> 0), les paquets à effort nul qui mettent à jour updatedAt
+   * ne réinitialisent pas le compteur d'inactivité.
+   */
+  public static getLastRowedBaselineMs(
+    row: any,
+    participant?: PrivateParticipantInfo,
+    memAct?: any,
+    race?: RaceState | null
+  ): number {
+    const getVal = (f: string) => (typeof row?.get === "function" ? row.get(f) : row?.[f]);
+    const lastRowedMs = Number(
+      participant?.lastRowedAtMs ||
+      getVal("lastRowedAtMs") ||
+      memAct?.lastRowedAtMs ||
+      0
+    );
+    const startMs = race?.startedAt ? race.startedAt.getTime() : 0;
+    if (lastRowedMs > 0) {
+      return Math.max(lastRowedMs, startMs);
+    }
+    const rawUpdatedAt = getVal("updatedAt");
+    const updatedAtMs = rawUpdatedAt ? new Date(rawUpdatedAt).getTime() : 0;
+    return Math.max(updatedAtMs, startMs);
+  }
+
   public static toLiveMetrics(sortedRows: any[], race?: RaceState | null): LiveRacerMetric[] {
     const usedLanes = new Set<number>();
     const preassignedLanes = new Map<string, number>();
@@ -888,6 +915,15 @@ export class RaceManager {
 
       const kayak = participantInfo?.kayak || userObj?.kayakCustomization;
 
+      let inactivityRemainingSec: number | undefined;
+      if (!isBot && race?.status === "RUNNING" && (status === "in_progress" || status === "paused")) {
+        const memAct = userStore.findActivityById(getVal("id"));
+        const baselineMs = RaceManager.getLastRowedBaselineMs(r, participantInfo, memAct, race);
+        const thresholdMs = RaceManager.instance?.inactivityAbandonMs || 60 * 1000;
+        const ageMs = baselineMs > 0 ? Math.max(0, Date.now() - baselineMs) : 0;
+        inactivityRemainingSec = Number(Math.max(0, (thresholdMs - ageMs) / 1000).toFixed(1));
+      }
+
       return {
         lane,
         userId,
@@ -907,6 +943,7 @@ export class RaceManager {
         isBot,
         isPaired,
         kayak,
+        inactivityRemainingSec,
       };
     });
   }
@@ -1428,15 +1465,7 @@ export class RaceManager {
               const uid = String(row.get("userId") || "");
               const participant = race.participants?.get(uid);
               const memAct = userStore.findActivityById(row.get("id"));
-              const lastRowedMs = Number(
-                participant?.lastRowedAtMs ||
-                (typeof row.get === "function" ? row.get("lastRowedAtMs") : (row as any).lastRowedAtMs) ||
-                memAct?.lastRowedAtMs ||
-                0
-              );
-              const updatedAtMs = row.get("updatedAt") ? new Date(row.get("updatedAt")).getTime() : 0;
-              const startMs = race.startedAt ? race.startedAt.getTime() : 0;
-              const baselineMs = Math.max(lastRowedMs, updatedAtMs, startMs);
+              const baselineMs = RaceManager.getLastRowedBaselineMs(row, participant, memAct, race);
               const ageMs = now.getTime() - baselineMs;
 
               if (ageMs > this.inactivityAbandonMs) {
@@ -1710,15 +1739,7 @@ export class RaceManager {
               const uid = String(row.get("userId") || "");
               const participant = race.participants?.get(uid);
               const memAct = userStore.findActivityById(row.get("id"));
-              const lastRowedMs = Number(
-                participant?.lastRowedAtMs ||
-                (typeof row.get === "function" ? row.get("lastRowedAtMs") : (row as any).lastRowedAtMs) ||
-                memAct?.lastRowedAtMs ||
-                0
-              );
-              const updatedAtMs = row.get("updatedAt") ? new Date(row.get("updatedAt")).getTime() : 0;
-              const startMs = race.startedAt ? race.startedAt.getTime() : 0;
-              const baselineMs = Math.max(lastRowedMs, updatedAtMs, startMs);
+              const baselineMs = RaceManager.getLastRowedBaselineMs(row, participant, memAct, race);
               const ageMs = now.getTime() - baselineMs;
 
               if (ageMs > this.inactivityAbandonMs) {

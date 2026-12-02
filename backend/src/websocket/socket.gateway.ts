@@ -21,6 +21,7 @@ export interface LiveRacerMetric {
   isBot?: boolean;
   isPaired?: boolean;
   kayak?: KayakCustomization;
+  inactivityRemainingSec?: number;
 }
 
 export interface LeaderboardUpdatePayload {

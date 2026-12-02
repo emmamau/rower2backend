@@ -739,6 +739,7 @@ export const de: Record<string, string> = {
   'CANVAS_CLAIM_MY_KAYAK': '★ Das ist mein Kajak',
   'CANVAS_FOLLOW_KAYAK': '👁 Folgen',
   'CANVAS_LEADER': 'Führender',
+  'CANVAS_KAYAK_ABANDONED': 'Kajak aufgegeben (DNF)',
   'CANVAS_BADGE_YOU': '★ SIE',
   'CANVAS_BADGE_FOLLOWING': '👁 GEFOLGT',
   'OVERLAY_FINISH_CELEBRATION_ARIA': 'Zielfeier',

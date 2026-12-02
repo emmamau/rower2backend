@@ -1892,11 +1892,14 @@ export class AppComponent implements OnInit, OnDestroy {
 
             this.activeRacersCount = Math.max(raceData.totalParticipants || 0, this.racers.filter(r => r.status !== 'abandoned').length);
 
-            // Calcul du classement et des écarts de distance en direct
+            // Calcul du classement et des écarts de distance en direct (hors abandons pour le classement actif)
             let activeList = this.racers.filter(r => r.status !== 'abandoned').sort((a, b) => {
               const isFinA = a.status === 'finished' ? 1 : 0;
               const isFinB = b.status === 'finished' ? 1 : 0;
               if (isFinA !== isFinB) return isFinB - isFinA;
+              return (b.netDistance || 0) - (a.netDistance || 0);
+            });
+            const abandonedList = this.racers.filter(r => r.status === 'abandoned').sort((a, b) => {
               return (b.netDistance || 0) - (a.netDistance || 0);
             });
             this.totalActiveRacers = activeList.length;
@@ -1972,7 +1975,8 @@ export class AppComponent implements OnInit, OnDestroy {
                 }
               }
             }
-            this.liveMetricsList = activeList.map((r, idx) => {
+            const combinedMetricsList = [...activeList, ...abandonedList];
+            this.liveMetricsList = combinedMetricsList.map((r, idx) => {
               const rLower = String(r.userId || '').trim().toLowerCase();
               const isMe = Boolean(myActiveLower && rLower === myActiveLower);
               const partInfo = findRoomParticipant(r.userId);

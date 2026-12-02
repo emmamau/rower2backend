@@ -455,6 +455,16 @@
         <span class="hm-sub">{{ metric.sub }}</span>
       </div>
     }
+    @if (!hasSpmInVisibleMetrics) {
+      @let pCadence = portraitCadenceDisplay;
+      <div class="hud-mini-card hud-spm hud-portrait-cadence">
+        <span class="hm-lbl">{{ pCadence.icon }} {{ pCadence.label }}</span>
+        <span class="hm-val font-mono">
+          {{ pCadence.value }}<span class="hm-unit" *ngIf="pCadence.unit">{{ pCadence.unit }}</span>
+        </span>
+        <span class="hm-sub">{{ pCadence.sub }}</span>
+      </div>
+    }
     @let pTimer = portraitTimerDisplay;
     <div
       class="hud-mini-card hud-portrait-timer"

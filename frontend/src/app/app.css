@@ -6082,6 +6082,10 @@ app-cockpit-view {
   .hud-mini-card .hm-val {
     font-size: calc(1rem * (1 + (var(--regatta-zoom, 1) - 1) * 0.35)) !important;
   }
+  .hud-portrait-cadence {
+    display: flex !important;
+    grid-column: 2 !important;
+  }
   .hud-portrait-timer {
     display: flex !important;
     grid-column: 3 !important;
@@ -10145,8 +10149,9 @@ app-cockpit-view {
   gap: 0.5rem;
 }
 
-.regatta-under-canvas-hud .hud-portrait-timer {
-  display: none;
+.regatta-under-canvas-hud .hud-portrait-timer,
+.regatta-under-canvas-hud .hud-portrait-cadence {
+  display: none !important;
 }
 
 .regatta-under-canvas-hud .hud-mini-card {

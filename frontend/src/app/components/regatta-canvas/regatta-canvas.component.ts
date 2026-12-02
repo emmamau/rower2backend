@@ -70,6 +70,8 @@ interface BoatRenderState {
   isBot?: boolean;
   isPaired?: boolean;
   kayak?: KayakCustomization;
+  inactivityRemainingSec?: number;
+  inactivityUpdatedAtMs?: number;
 }
 
 @Component({
@@ -514,6 +516,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
 
   // Caméra fluide centrée sur le kayak du joueur actif ou suivi spectateur
   private cameraX = 0;
+  private wasParticipantInRace = false;
 
   private readonly boatColors = [
     '#FF0055', '#00F0FF', '#39FF14', '#FFE600',
@@ -524,7 +527,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     if (this.isFollowMode) {
       return this.frameFollowedId || this.resolveFollowedId();
     }
-    return this.focusedUserId || this.activeUserId || '';
+    return this.findBoatKey(this.focusedUserId) || this.findBoatKey(this.activeUserId) || this.focusedUserId || this.activeUserId || '';
   }
 
   get myPlayerRank(): number | null {
@@ -577,11 +580,66 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     return { rank, medal, label, color };
   }
 
+  private isSameUserId(a?: string, b?: string): boolean {
+    if (!a || !b) return false;
+    return a === b || a.trim().toLowerCase() === b.trim().toLowerCase();
+  }
+
+  private findBoatKey(userId?: string): string {
+    if (!userId) return '';
+    if (this.boatsMap.has(userId)) return userId;
+    const lower = userId.trim().toLowerCase();
+    for (const key of this.boatsMap.keys()) {
+      if (key.trim().toLowerCase() === lower) return key;
+    }
+    return '';
+  }
+
+  private getPreAbandonBlinkState(
+    boat: BoatRenderState,
+    nowMs: number,
+    nowSec: number
+  ): { isBlinking: boolean; alpha: number; haloAlpha: number } {
+    if (
+      !this.isRaceActive ||
+      boat.isBot ||
+      boat.status === 'abandoned' ||
+      boat.status === 'finished' ||
+      boat.inactivityRemainingSec === undefined
+    ) {
+      return { isBlinking: false, alpha: 1, haloAlpha: 0 };
+    }
+    const elapsedSinceSyncSec = boat.inactivityUpdatedAtMs
+      ? Math.max(0, (nowMs - boat.inactivityUpdatedAtMs) / 1000)
+      : 0;
+    const remSec = Math.max(0, boat.inactivityRemainingSec - elapsedSinceSyncSec);
+    if (remSec > 10) {
+      return { isBlinking: false, alpha: 1, haloAlpha: 0 };
+    }
+    const urgency = Math.min(1, Math.max(0, (10 - remSec) / 10));
+    const freqHz = 1.2 + urgency * 5.3;
+    const pulse = 0.5 + 0.5 * Math.sin(nowSec * freqHz * Math.PI * 2);
+    return {
+      isBlinking: true,
+      alpha: 0.22 + 0.78 * pulse,
+      haloAlpha: 0.35 + 0.65 * (1 - pulse),
+    };
+  }
+
   /** Cible par défaut : kayak choisi, sinon mon kayak (participant), sinon le leader (spectateur) */
   private resolveFollowedId(): string {
     const selected = this.followedBoatId();
-    if (selected && this.boatsMap.has(selected)) return selected;
-    if (this.activeUserId && this.boatsMap.has(this.activeUserId)) return this.activeUserId;
+    const selectedKey = this.findBoatKey(selected);
+    if (selectedKey) return selectedKey;
+    const activeKey = this.findBoatKey(this.activeUserId);
+    if (activeKey) {
+      this.wasParticipantInRace = true;
+      return activeKey;
+    }
+    // Ne jamais basculer sur le leader si l'utilisateur est participant à la course
+    if (this.wasParticipantInRace && this.activeUserId) {
+      return this.activeUserId;
+    }
     let leader: BoatRenderState | null = null;
     for (const b of this.boatsMap.values()) {
       if (!leader || b.currentDisplayDist > leader.currentDisplayDist) leader = b;
@@ -590,9 +648,13 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
   }
 
   private refreshParticipation(): void {
-    this.isParticipant.set(!!this.activeUserId && this.boatsMap.has(this.activeUserId));
+    const activeKey = this.findBoatKey(this.activeUserId);
+    if (activeKey) {
+      this.wasParticipantInRace = true;
+    }
+    this.isParticipant.set(!!activeKey || this.wasParticipantInRace);
     const selected = this.followedBoatId();
-    if (selected && !this.boatsMap.has(selected) && this.boatsMap.size > 0) {
+    if (selected && !this.findBoatKey(selected) && !this.isSameUserId(selected, this.activeUserId) && this.boatsMap.size > 0) {
       this.followedBoatId.set('');
     }
   }
@@ -1124,6 +1186,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
   public clearAllBoats(): void {
     this.boatsMap.clear();
     this.cameraInit = false;
+    this.wasParticipantInRace = false;
     this.visibleBoatsCount = 0;
     this.totalBoatsCount = 0;
   }
@@ -1221,7 +1284,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
           connectionState: r.connectionState || (r.ready === false ? 'CONNECTED' : 'READY'),
           isBot,
           isPaired: Boolean(r.isPaired),
-          kayak: racerKayak
+          kayak: racerKayak,
+          inactivityRemainingSec: r.inactivityRemainingSec,
+          inactivityUpdatedAtMs: r.inactivityRemainingSec !== undefined ? now : undefined
         };
         this.boatsMap.set(r.userId, boat);
       } else {
@@ -1288,6 +1353,13 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         boat.color = this.boatColors[idx % this.boatColors.length];
         boat.ready = r.ready !== undefined ? r.ready : (r.connectionState !== 'CONNECTED');
         boat.connectionState = r.connectionState || (r.ready === false ? 'CONNECTED' : 'READY');
+        if (r.inactivityRemainingSec !== undefined) {
+          boat.inactivityRemainingSec = r.inactivityRemainingSec;
+          boat.inactivityUpdatedAtMs = now;
+        } else if (packetHasProgress || packetHasFtmsEffort || !this.isRaceActive || isFinished || r.status === 'abandoned') {
+          boat.inactivityRemainingSec = undefined;
+          boat.inactivityUpdatedAtMs = undefined;
+        }
       }
     });
 
@@ -1295,6 +1367,10 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     const gracePeriodMs = this.isRaceActive ? 3000 : 8000;
     for (const [existingId, boat] of Array.from(this.boatsMap.entries())) {
       if (!activeIds.has(existingId)) {
+        // Ne jamais supprimer le kayak du joueur actif ni un kayak abandonné pendant une course active
+        if (this.isRaceActive && (this.isSameUserId(existingId, this.activeUserId) || boat.status === 'abandoned')) {
+          continue;
+        }
         const timeSinceLastPacket = now - (boat.lastPacketTime || 0);
         if (timeSinceLastPacket > gracePeriodMs || !this.isRaceActive) {
           this.boatsMap.delete(existingId);
@@ -1305,6 +1381,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
 
   private updateLeaderboard(): void {
     this.sortedLeaderboard = [...this.racers].sort((a, b) => {
+      const isAbA = a.status === 'abandoned' ? 1 : 0;
+      const isAbB = b.status === 'abandoned' ? 1 : 0;
+      if (isAbA !== isAbB) return isAbA - isAbB;
       const isFinA = a.status === 'finished' || (this.targetDistance > 0 && (a.dist || 0) >= this.targetDistance) ? 1 : 0;
       const isFinB = b.status === 'finished' || (this.targetDistance > 0 && (b.dist || 0) >= this.targetDistance) ? 1 : 0;
       if (isFinA !== isFinB) return isFinB - isFinA;
@@ -1518,6 +1597,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
 
   /** Caméra suiveuse : kayak suivi à 25 % de l'écran, bornée au départ et à l'arrivée, avec lissage */
   private updateFollowCamera(followed: BoatRenderState | undefined, w: number): void {
+    if (!followed && this.cameraInit && this.wasParticipantInRace) {
+      return;
+    }
     const raceDist = this.targetDistance || 2000;
     const target = followed ? computeFollowCameraTarget(followed.currentDisplayDist, raceDist, w) : 0;
     if (!this.cameraInit || !followed) {
@@ -2174,7 +2256,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     const watermarkKey = this.regattaPreferences?.watermarkMetric || 'chrono';
     if (watermarkKey && watermarkKey !== 'none') {
       const activeBoat = this.boatsMap.get(this.activeUserId);
-      if (activeBoat) {
+      if (activeBoat && activeBoat.status !== 'abandoned') {
         const activeIdx = visibleBoats.findIndex((b) => b.userId === this.activeUserId);
         if (activeIdx >= 0) {
           const effectiveLaneIdx = zoom > 1
@@ -2379,16 +2461,19 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       const effectiveGlowColor = custom?.glowColor || (isUser ? '#00f0ff' : '#ffe600');
       const effectivePattern = custom?.pattern || (isUser ? 'racing-stripe' : 'solid');
 
+      const isAbandoned = boat.status === 'abandoned';
+      const blink = this.getPreAbandonBlinkState(boat, performance.now(), nowSec);
+
       // Voyant BLE (Orange = CONNECTED / En attente du rameur, Vert = READY / Rameur prêt)
       const isBoatReady = boat.ready !== false && boat.connectionState !== 'CONNECTED';
-      ctx.fillStyle = isBoatReady ? '#22c55e' : '#f97316';
+      ctx.fillStyle = isAbandoned ? '#ef4444' : (isBoatReady ? '#22c55e' : '#f97316');
       ctx.beginPath();
       ctx.arc(7, y, (isCompact ? 3 : 3.8) * Math.min(1.6, boatScale), 0, Math.PI * 2);
       ctx.fill();
 
-      const isMoving = (boat.spm > 0 || (boat.splitSec > 0 && boat.currentDisplayDist > 0)) &&
+      const isMoving = !isAbandoned && (boat.spm > 0 || (boat.splitSec > 0 && boat.currentDisplayDist > 0)) &&
         boat.currentDisplayDist < (this.targetDistance || 2000);
-      const effectiveSpm = boat.spm > 0 ? boat.spm : (isMoving ? 26 : 0);
+      const effectiveSpm = isAbandoned ? 0 : (boat.spm > 0 ? boat.spm : (isMoving ? 26 : 0));
       const strokeFreq = effectiveSpm > 0 ? effectiveSpm / 60 : 0;
       const laneOffset = (boat.lane || visibleIdx) * 1.1;
       const strokeAngle = isMoving
@@ -2405,10 +2490,26 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       const x2 = oarPivotX + dxOar;
       const y2 = y + dyOar;
 
+      ctx.save();
+      if (isAbandoned) {
+        ctx.globalAlpha = 0.45;
+      } else if (blink.isBlinking) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(239, 68, 68, ${blink.haloAlpha.toFixed(2)})`;
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 2.6 * Math.min(1.5, kScale);
+        ctx.beginPath();
+        ctx.ellipse(x, y, hullRx + 5 * kScale, hullRy + 3.5 * kScale, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        ctx.globalAlpha = blink.alpha;
+      }
+
       // =========================================================================
       // MISE EN VALEUR JOUEUR CONNECTÉ : Sillage accentué & Traînée d'eau
       // =========================================================================
-      if (isUser || isFocused) {
+      if (!isAbandoned && (isUser || isFocused)) {
         ctx.fillStyle = hexToRgba(effectiveGlowColor, 0.36);
         ctx.beginPath();
         ctx.ellipse(Math.max(marginX - camOffset, x - hullRx - 5 * kScale), y, hullRx * 0.65, hullRy * 0.78, 0, 0, Math.PI * 2);
@@ -2629,6 +2730,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+      ctx.restore(); // Fin du bloc alpha clignotement / abandon du kayak
 
       // =========================================================================
       // BULLE DU NOM DU KAYAK ET BULLE DE DONNÉES DE LIGNE D'EAU CONFIGURABLES
@@ -2641,8 +2743,8 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       const minXBound = Math.max(4, Math.round((isCompact ? 34 : 44) * Math.min(1.4, boatScale)));
       const maxXBound = Math.min(w - 6, Math.max(minXBound + 60, finishX - 4));
 
-      // 1. Préparation de la bulle de données de ligne d'eau (Donnée 1 · Donnée 2)
-      const shouldShowDataBadge = this.isRaceActive || (boat.currentDisplayDist > 0 && boat.status !== 'finished') || boat.status === 'finished';
+      // 1. Préparation de la bulle de données de ligne d'eau (Donnée 1 · Donnée 2) ou message d'abandon
+      const shouldShowDataBadge = isAbandoned || this.isRaceActive || (boat.currentDisplayDist > 0 && boat.status !== 'finished') || boat.status === 'finished';
       const mKeys = isUser
         ? (this.regattaPreferences?.myLaneMetrics || ['position', 'distRemaining'])
         : (this.regattaPreferences?.opponentLaneMetrics || ['distRemaining', 'pace']);
@@ -2652,7 +2754,8 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
 
       const val1 = shouldShowDataBadge ? this.formatMetricValue(mKeys[0], boat) : '';
       const val2 = shouldShowDataBadge ? this.formatMetricValue(mKeys[1], boat) : '';
-      const badgeItems = [val1, val2].filter(Boolean);
+      const abandonLabel = this.i18n.t('CANVAS_KAYAK_ABANDONED') || 'Kayak abandonné (DNF)';
+      const badgeItems = isAbandoned ? [abandonLabel] : [val1, val2].filter(Boolean);
       const hasDataBadge = badgeItems.length > 0;
 
       // Dimensions légèrement réduites (~60% de la hauteur du couloir max) pour ne jamais déborder de la ligne d'eau
@@ -2825,10 +2928,15 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         const badgeY = y - badgeH / 2;
 
         ctx.save();
-        ctx.fillStyle = isUser ? 'rgba(6, 15, 33, 0.92)' : 'rgba(6, 15, 33, 0.84)';
-        ctx.strokeStyle = badgeColor;
-        ctx.lineWidth = (isUser ? 1.3 : 1.0) * Math.min(1.4, boatScale);
-        if (isUser) {
+        ctx.fillStyle = isAbandoned
+          ? 'rgba(127, 29, 29, 0.92)'
+          : (isUser ? 'rgba(6, 15, 33, 0.92)' : 'rgba(6, 15, 33, 0.84)');
+        ctx.strokeStyle = isAbandoned ? '#ef4444' : badgeColor;
+        ctx.lineWidth = (isAbandoned || isUser ? 1.3 : 1.0) * Math.min(1.4, boatScale);
+        if (isAbandoned) {
+          ctx.shadowColor = '#ef4444';
+          ctx.shadowBlur = 6;
+        } else if (isUser) {
           ctx.shadowColor = badgeColor;
           ctx.shadowBlur = (rankInfo?.rank && rankInfo.rank <= 3) ? 6 : 3;
         }
@@ -2848,7 +2956,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         ctx.restore();
 
         ctx.save();
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = isAbandoned ? '#fecaca' : '#ffffff';
         ctx.font = `bold ${badgeFontPx}px sans-serif`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
@@ -3190,8 +3298,10 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       const effectiveBladeColor = custom?.bladeColor || (isUser ? '#00f0ff' : boat.color);
       const effectiveGlowColor = custom?.glowColor || (isUser ? '#00f0ff' : '#ffe600');
 
-      const isMoving = (boat.spm > 0 || (boat.splitSec > 0 && boat.currentDisplayDist > 0)) && boat.currentDisplayDist < raceDist;
-      const effectiveSpm = boat.spm > 0 ? boat.spm : (isMoving ? 26 : 0);
+      const isAbandoned = boat.status === 'abandoned';
+      const blink = this.getPreAbandonBlinkState(boat, performance.now(), nowSec);
+      const isMoving = !isAbandoned && (boat.spm > 0 || (boat.splitSec > 0 && boat.currentDisplayDist > 0)) && boat.currentDisplayDist < raceDist;
+      const effectiveSpm = isAbandoned ? 0 : (boat.spm > 0 ? boat.spm : (isMoving ? 26 : 0));
       const strokeFreq = effectiveSpm > 0 ? effectiveSpm / 60 : 0;
       const strokeAngle = isMoving
         ? Math.sin(nowSec * strokeFreq * Math.PI * 2 + (boat.lane || visibleIdx) * 1.1) * 0.54
@@ -3202,7 +3312,22 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       ctx.translate(x, y);
       ctx.rotate(-Math.PI / 2);
 
-      if (isUser || isFocused) {
+      if (isAbandoned) {
+        ctx.globalAlpha = 0.45;
+      } else if (blink.isBlinking) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(239, 68, 68, ${blink.haloAlpha.toFixed(2)})`;
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, hullRx + 5 * kScale, hullRy + 3.5 * kScale, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        ctx.globalAlpha = blink.alpha;
+      }
+
+      if (!isAbandoned && (isUser || isFocused)) {
         ctx.fillStyle = hexToRgba(effectiveGlowColor, 0.34);
         ctx.beginPath();
         ctx.ellipse(-hullRx - 5 * kScale, 0, hullRx * 0.65, hullRy * 0.78, 0, 0, Math.PI * 2);
@@ -3272,9 +3397,21 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       ctx.fillStyle = isUser ? '#00f0ff' : '#e2e8f0';
       ctx.fillText(displayName, x, labelY, maxLabelW);
 
-      // Métriques affichées uniquement pour mon kayak et les concurrents proches (±50 m)
+      // Métriques affichées uniquement pour mon kayak et les concurrents proches (±50 m), ou message d'abandon
       const isNearby = Math.abs(boat.currentDisplayDist - followedDist) <= 50;
-      if (isUser || isFocused || isNearby) {
+      if (isAbandoned) {
+        const abandonLabel = this.i18n.t('CANVAS_KAYAK_ABANDONED') || 'Kayak abandonné (DNF)';
+        const metricY = Math.min(h - 28, y + hullRx + 12);
+        ctx.font = 'bold 9px sans-serif';
+        const mw = Math.min(maxLabelW, ctx.measureText(abandonLabel).width + 8);
+        ctx.fillStyle = 'rgba(127, 29, 29, 0.92)';
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 1;
+        ctx.fillRect(x - mw / 2, metricY - 7, mw, 14);
+        ctx.strokeRect(x - mw / 2, metricY - 7, mw, 14);
+        ctx.fillStyle = '#fecaca';
+        ctx.fillText(abandonLabel, x, metricY, maxLabelW - 4);
+      } else if (isUser || isFocused || isNearby) {
         const metricKey = isUser
           ? (this.regattaPreferences?.myLaneMetrics?.[0] || 'pace')
           : (this.regattaPreferences?.opponentLaneMetrics?.[0] || 'pace');
