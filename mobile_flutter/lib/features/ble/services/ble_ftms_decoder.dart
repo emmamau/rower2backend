@@ -108,6 +108,7 @@ class BleFtmsDecoder {
     double packetAvgSpm = 0.0;
     int calories = current.calories;
     int heartRate = current.heartRate;
+    int elapsedTime = current.elapsedTime;
 
     bool hasPacketSpm = false;
     bool hasPacketDistance = false;
@@ -199,6 +200,20 @@ class BleFtmsDecoder {
     if ((flags & 0x0200) != 0 && offset + 1 <= bytes.length) {
       heartRate = bytes[offset] & 0xFF;
       offset += 1;
+    }
+
+    // Bit 10 : Metabolic Equivalent (uint8, 0.1 MET)
+    if ((flags & 0x0400) != 0 && offset + 1 <= bytes.length) {
+      offset += 1;
+    }
+
+    // Bit 11 : Elapsed Time (uint16 Little Endian, secondes)
+    if ((flags & 0x0800) != 0 && offset + 2 <= bytes.length) {
+      final rawElapsed = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
+      if (rawElapsed != 0xFFFF) {
+        elapsedTime = rawElapsed;
+      }
+      offset += 2;
     }
 
     // Détection et correction décimètres (Merach / NovaRow : envoi de 0.1m)
@@ -349,7 +364,7 @@ class BleFtmsDecoder {
       avgStrokeRate: avgS,
       totalDistance: totalDist,
       strokeCount: totalStr,
-      elapsedTime: current.elapsedTime,
+      elapsedTime: elapsedTime,
       calories: calories,
       heartRate: heartRate,
       isMoving: isMoving,

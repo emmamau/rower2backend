@@ -133,13 +133,13 @@ double smoothExp(double current, double target, double dt, double rate) {
     nextDist = targetPacketDist;
   }
 
+  // Le kayak ne recule jamais sur l'eau
+  nextDist = math.max(currentDisplayDist, nextDist);
+
   if (targetRaceDistance > 0 && targetPacketDist < targetRaceDistance) {
     final preFinishCap = math.max(targetPacketDist, targetRaceDistance - 0.2);
     nextDist = math.min(nextDist, preFinishCap);
   }
-
-  // Le kayak ne recule jamais sur l'eau
-  nextDist = math.max(currentDisplayDist, nextDist);
 
   if (targetRaceDistance > 0 && nextDist > targetRaceDistance) {
     nextDist = targetRaceDistance;
