@@ -17,6 +17,7 @@ import {
 } from '../../services/admin.service';
 import { I18nService } from '../../services/i18n.service';
 import { RaceCanvasModeService, RaceCanvasMode, normalizeRaceCanvasMode } from '../../services/race-canvas-mode.service';
+import { setRobotsMetaTag } from '../../utils/seo.utils';
 
 @Component({
   selector: 'app-admin-dashboard',
@@ -155,6 +156,10 @@ export class AdminDashboardComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    if (typeof document !== 'undefined' && typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+      document.title = 'Administration — Rower Race';
+      setRobotsMetaTag('noindex, nofollow');
+    }
     this.loadPublicSettings();
     this.loadPlans();
   }

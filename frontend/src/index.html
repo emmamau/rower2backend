@@ -6,9 +6,9 @@
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#060913">
-  <meta name="description" content="Rower Race transforme vos séances sur rameur Concept2 PM5, WaterRower SmartRow et ergomètre FTMS en régates multijoueurs 2D en temps réel synchronisées avec votre montre Garmin Connect IQ. Accès invité direct sans inscription, invitations 1-clic par e-mail, mode cockpit et duels contre bots ou amis.">
+  <meta name="description" content="Rower Race transforme vos séances sur rameur Concept2 PM5, WaterRower SmartRow et ergomètre Bluetooth FTMS en régates multijoueurs 2D en temps réel depuis votre navigateur (Web Bluetooth) ou avec votre montre Garmin Connect IQ. Accès invité direct sans inscription, invitations 1-clic par e-mail, mode cockpit et duels contre bots ou amis.">
   <meta name="robots" content="index, follow">
-  <meta name="keywords" content="aviron indoor, rameur connecte, Concept2 PM5, WaterRower SmartRow, Garmin Connect IQ, regate 2D, duel bot aviron, duel ami aviron, FTMS rowing, esport aviron, telemetrie watts allure 500m, mode cockpit aviron">
+  <meta name="keywords" content="aviron indoor, rameur connecte, Concept2 PM5, WaterRower SmartRow, Garmin Connect IQ, Web Bluetooth aviron, regate 2D, duel bot aviron, duel ami aviron, FTMS rowing, esport aviron, telemetrie watts allure 500m, mode cockpit aviron">
   <meta name="author" content="Rower Race (contact@rowerrace.com)">
   <link rel="canonical" href="https://rowerrace.com/">
 
@@ -24,15 +24,21 @@
   <!-- Open Graph / Réseaux sociaux -->
   <meta property="og:type" content="website">
   <meta property="og:title" content="Rower Race — Plateforme Aviron Indoor, Télémétrie & Régates Connectées">
-  <meta property="og:description" content="Participez à des régates virtuelles 2D et duels en direct sur votre rameur (Concept2, WaterRower SmartRow, FTMS) avec votre montre Garmin Connect IQ. Accès invité immédiat sans inscription.">
+  <meta property="og:description" content="Participez à des régates virtuelles 2D et duels en direct sur votre rameur (Concept2, WaterRower SmartRow, FTMS) directement depuis le web ou avec votre montre Garmin Connect IQ. Accès invité immédiat sans inscription.">
   <meta property="og:url" content="https://rowerrace.com/">
   <meta property="og:site_name" content="Rower Race">
   <meta property="og:locale" content="fr_FR">
+  <meta property="og:image" content="https://rowerrace.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Rower Race — Plateforme Web Aviron Indoor, Régates 2D & Garmin Connect IQ">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Rower Race — Plateforme Aviron Indoor & Régates Connectées">
-  <meta name="twitter:description" content="Régates 2D multijoueurs, mode cockpit télémétrique et duels connectés pour rameurs Concept2, WaterRower SmartRow et montres Garmin.">
+  <meta name="twitter:description" content="Régates 2D multijoueurs, mode cockpit télémétrique et duels connectés sur navigateur (Web Bluetooth) et montres Garmin pour rameurs Concept2, WaterRower SmartRow et FTMS.">
+  <meta name="twitter:image" content="https://rowerrace.com/og-image.png">
+  <meta name="twitter:image:alt" content="Rower Race — Plateforme Web Aviron Indoor, Régates 2D & Garmin Connect IQ">
 
   <!-- Données structurées JSON-LD pour les moteurs de recherche -->
   <script type="application/ld+json">
@@ -44,9 +50,11 @@
         "@id": "https://rowerrace.com/#app",
         "name": "Rower Race",
         "url": "https://rowerrace.com/",
+        "image": "https://rowerrace.com/og-image.png",
         "applicationCategory": "SportsApplication",
         "operatingSystem": "Web, Garmin Connect IQ",
-        "description": "Plateforme sportive connectée pour rameurs Concept2 PM5, WaterRower SmartRow, Bluetooth FTMS et montres Garmin Connect IQ avec régates 2D multijoueurs, mode cockpit, invitations par e-mail et duels contre bots ou amis.",
+        "browserRequirements": "Requires JavaScript. Web Bluetooth supported on compatible browsers for direct BLE ergometer pairing.",
+        "description": "Plateforme web sportive connectée pour rameurs Concept2 PM5, WaterRower SmartRow, Bluetooth FTMS (via Web Bluetooth ou montre Garmin Connect IQ) avec régates 2D multijoueurs, mode cockpit, invitations par e-mail et duels contre bots ou amis.",
         "contactPoint": {
           "@type": "ContactPoint",
           "email": "contact@rowerrace.com",

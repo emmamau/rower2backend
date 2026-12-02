@@ -1,3 +1,15 @@
 User-agent: *
 Allow: /
+Allow: /cgu
+Allow: /terms
+Allow: /legal
+Allow: /conditions-generales
+Allow: /conditions-generales-utilisation
+Disallow: /admin
+Disallow: /api/
+Disallow: /login
+Disallow: /reset-password
+Disallow: /r/
+Disallow: /salon/
+
 Sitemap: https://rowerrace.com/sitemap.xml

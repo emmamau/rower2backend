@@ -12,6 +12,7 @@ import {
 import { RowerData, NextRaceInfo, PastRaceResult, PrivateRacePayload } from './models/rower-data.model';
 import { buildAndroidIntentUrl, detectInAppBrowser, extractInvitationEmail, extractRoomFromLocation, isRegattaModeRequested } from './utils/room-link.util';
 import { buildLegalPageUrl, extractLegalRouteFromLocation, extractQueryLang } from './utils/legal-link.util';
+import { setRobotsMetaTag } from './utils/seo.utils';
 import {
   UserProfile,
   UserHistoryItem,
@@ -7965,13 +7966,28 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private updateDocumentTitle(): void {
     if (typeof document === 'undefined') return;
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+
     if (this.isLegalTermsPage) {
       document.title = `${this.i18n.t('MODAL_LEGAL_TITLE')} — Rower Race`;
       document.documentElement.lang = this.i18n.getCurrentLang();
-    } else if (this.activePrivateRoom) {
-      document.title = `🔒 ${this.activePrivateRoom.race.title} — Rower Race`;
+      setRobotsMetaTag('index, follow');
+    } else if (this.activePrivateRoom || pathname.startsWith('/r/') || pathname.startsWith('/salon/')) {
+      document.title = this.activePrivateRoom
+        ? `🔒 ${this.activePrivateRoom.race.title} — Rower Race`
+        : 'Salon privé — Rower Race';
+      setRobotsMetaTag('noindex, nofollow');
+    } else if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+      document.title = 'Administration — Rower Race';
+      setRobotsMetaTag('noindex, nofollow');
+    } else if (pathname === '/login' || pathname === '/reset-password' || pathname.startsWith('/reset-password/')) {
+      document.title = pathname.startsWith('/reset-password')
+        ? 'Réinitialisation mot de passe — Rower Race'
+        : 'Connexion — Rower Race';
+      setRobotsMetaTag('noindex, nofollow');
     } else {
-      document.title = 'Rower Race — Pro Esport Regatta';
+      document.title = 'Rower Race — Plateforme Aviron Indoor & Régates Connectées Garmin / WaterRower / Concept2';
+      setRobotsMetaTag('index, follow');
     }
   }
 }
