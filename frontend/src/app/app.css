@@ -6073,6 +6073,31 @@ app-cockpit-view {
   .hud-mini-card .hm-val {
     font-size: calc(1rem * (1 + (var(--regatta-zoom, 1) - 1) * 0.35)) !important;
   }
+  .hud-portrait-timer {
+    display: flex !important;
+    grid-column: 3 !important;
+  }
+  .hud-portrait-timer.is-countdown {
+    border-color: rgba(255, 230, 0, 0.75) !important;
+    background: rgba(255, 230, 0, 0.08) !important;
+  }
+  .hud-portrait-timer.is-countdown .hm-val {
+    color: #ffe600 !important;
+  }
+  .hud-portrait-timer.is-running {
+    border-color: rgba(0, 240, 255, 0.65) !important;
+  }
+  .hud-portrait-timer.is-running .hm-val {
+    color: #00f0ff !important;
+  }
+  .hud-portrait-timer.is-finished {
+    border-color: rgba(57, 255, 20, 0.65) !important;
+  }
+  .hud-portrait-timer.is-finished .hm-val {
+    color: #39ff14 !important;
+  }
+  .regatta-nav-timer,
+  .game-container:has(app-regatta-view) .prestart-countdown-overlay,
   .spectator-camera-bar,
   .regatta-user-summary,
   .regatta-fairness-banner {
@@ -10109,6 +10134,10 @@ app-cockpit-view {
   display: grid;
   grid-template-columns: repeat(var(--regatta-cols, 6), minmax(0, 1fr));
   gap: 0.5rem;
+}
+
+.regatta-under-canvas-hud .hud-portrait-timer {
+  display: none;
 }
 
 .regatta-under-canvas-hud .hud-mini-card {

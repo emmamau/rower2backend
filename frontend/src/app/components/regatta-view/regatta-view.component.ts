@@ -177,6 +177,52 @@ export class RegattaViewComponent {
     return cd.includes('s') && !cd.includes('h') && !cd.includes('m');
   }
 
+  get portraitTimerDisplay(): {
+    label: string;
+    value: string;
+    sub: string;
+    state: 'waiting' | 'countdown' | 'running' | 'finished';
+  } {
+    if (this.isPostRaceDisplayActive) {
+      return {
+        label: 'CHRONO',
+        value: this.myOfficialFinishTime || this.formatTime(this.raceElapsedTimeSeconds || 0),
+        sub: 'ARRIVÉE',
+        state: 'finished',
+      };
+    }
+    if (this.isRaceActive || this.nextRaceInfo?.status === 'in_progress') {
+      return {
+        label: 'CHRONO',
+        value: this.formatTime(this.raceElapsedTimeSeconds || 0),
+        sub: 'EN COURSE',
+        state: 'running',
+      };
+    }
+    if (this.isPreStartCountdown && this.formattedPreRaceCountdown) {
+      return {
+        label: 'DÉPART',
+        value: this.formattedPreRaceCountdown,
+        sub: 'IMMINENT',
+        state: 'countdown',
+      };
+    }
+    if (this.activePrivateRoom?.formattedCountdown) {
+      return {
+        label: 'DÉPART',
+        value: this.activePrivateRoom.formattedCountdown,
+        sub: 'SALON PRIVÉ',
+        state: 'countdown',
+      };
+    }
+    return {
+      label: 'CHRONO',
+      value: '--:--',
+      sub: 'EN ATTENTE',
+      state: 'waiting',
+    };
+  }
+
   setSiteView(view: 'home' | 'regatta' | 'cockpit'): void {
     this.siteViewChange.emit(view);
   }

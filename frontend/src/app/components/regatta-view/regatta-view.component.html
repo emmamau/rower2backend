@@ -455,6 +455,19 @@
         <span class="hm-sub">{{ metric.sub }}</span>
       </div>
     }
+    @let pTimer = portraitTimerDisplay;
+    <div
+      class="hud-mini-card hud-portrait-timer"
+      [class.is-waiting]="pTimer.state === 'waiting'"
+      [class.is-countdown]="pTimer.state === 'countdown'"
+      [class.is-running]="pTimer.state === 'running'"
+      [class.is-finished]="pTimer.state === 'finished'"
+      role="status"
+      aria-live="polite">
+      <span class="hm-lbl">⏱️ {{ pTimer.label }}</span>
+      <span class="hm-val font-mono">{{ pTimer.value }}</span>
+      <span class="hm-sub">{{ pTimer.sub }}</span>
+    </div>
   </div>
 </section>
 
