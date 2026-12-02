@@ -569,53 +569,63 @@ class FullscreenCockpitView extends ConsumerWidget {
   Widget _buildOfflineStartOverlay(bool isFr) {
     return Positioned.fill(
       child: Container(
-        color: AppColors.background.withOpacity(0.48),
+        color: AppColors.background.withOpacity(0.56),
         child: Center(
-          child: GestureDetector(
-            onTap: onStartOffline,
-            child: Container(
-              width: 176,
-              height: 176,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    AppColors.cyan.withOpacity(0.85),
-                    const Color(0xFF0077CC).withOpacity(0.75),
-                  ],
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 28),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+            decoration: BoxDecoration(
+              color: AppColors.surface.withOpacity(0.9),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: AppColors.cyan.withOpacity(0.55), width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.cyan.withOpacity(0.24),
+                  blurRadius: 28,
+                  offset: const Offset(0, 8),
                 ),
-                border: Border.all(color: Colors.white.withOpacity(0.45), width: 2.5),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.cyan.withOpacity(0.35),
-                    blurRadius: 28,
-                    spreadRadius: 4,
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('🚣', style: TextStyle(fontSize: 44)),
+                const SizedBox(height: 12),
+                Text(
+                  isFr
+                      ? 'Donnez votre 1er coup de rame\npour démarrer'
+                      : 'Take your 1st stroke\nto start',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900,
+                    height: 1.25,
+                    letterSpacing: 0.4,
                   ),
-                  BoxShadow(
-                    color: const Color(0xFF0055FF).withOpacity(0.25),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: const Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.play_arrow_rounded, size: 64, color: Colors.white),
-                  SizedBox(height: 2),
-                  Text(
-                    'START',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 2.2,
+                ),
+                const SizedBox(height: 18),
+                TextButton.icon(
+                  onPressed: onStartOffline,
+                  icon: const Icon(Icons.timer_outlined, size: 16, color: AppColors.cyan),
+                  label: Text(
+                    isFr ? 'Décompte 3-2-1' : '3-2-1 Countdown',
+                    style: const TextStyle(
+                      color: AppColors.cyan,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ],
-              ),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    backgroundColor: AppColors.cyan.withOpacity(0.12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: BorderSide(color: AppColors.cyan.withOpacity(0.35)),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

@@ -310,7 +310,11 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
               setState(() => _activeRoom = room);
               _loadQuota();
               _loadMyRooms();
-              _tabController.animateTo(1);
+              if (room.isSolo || room.isBotDuel) {
+                _enterRoom(room, user);
+              } else {
+                _tabController.animateTo(1);
+              }
             },
             onDuelCreated: (msg) {
               ScaffoldMessenger.of(context).showSnackBar(

@@ -424,6 +424,10 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         if (allow && mounted) Navigator.of(context).pop();
                       },
                     ),
+                    if (sessionState.phase == RacePhase.lobbyWaiting &&
+                        sessionState.isFirstStrokeMode &&
+                        !sessionState.isSpectatorOnly)
+                      _buildFirstStrokeWaitingBanner(isFr),
                     if (_isLeaderboardOpen)
                       RegattaFloatingLeaderboard(
                         racers: sessionState.racers,
@@ -493,6 +497,10 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                                   },
                                 ),
                               ),
+                              if (sessionState.phase == RacePhase.lobbyWaiting &&
+                                  sessionState.isFirstStrokeMode &&
+                                  !sessionState.isSpectatorOnly)
+                                _buildFirstStrokeWaitingBanner(isFr),
                               if (_isLeaderboardOpen)
                                 RegattaFloatingLeaderboard(
                                   racers: sessionState.racers,
@@ -744,16 +752,17 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           ),
                         ],
                         if (state.isPrivateSalon && state.isOrganizer) ...[
-                          const SizedBox(width: 5),
-                          if (state.isRacing)
+                          if (state.isRacing) ...[
+                            const SizedBox(width: 5),
                             _QuickActionChip(
                               icon: '🛑',
                               label: isFr ? 'Arrêter' : 'Stop',
                               active: true,
                               accentColor: AppColors.red,
                               onTap: () => ref.read(raceControllerProvider.notifier).stopActiveRace(),
-                            )
-                          else
+                            ),
+                          ] else if (!state.isFirstStrokeMode) ...[
+                            const SizedBox(width: 5),
                             _QuickActionChip(
                               icon: '🚀',
                               label: isFr ? 'Démarrer' : 'Start',
@@ -761,6 +770,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                               accentColor: AppColors.green,
                               onTap: () => ref.read(raceControllerProvider.notifier).startPrivateRace(),
                             ),
+                          ],
                         ],
                       ],
                     ],
@@ -783,6 +793,54 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 },
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFirstStrokeWaitingBanner(bool isFr) {
+    return Positioned(
+      top: 14,
+      left: 16,
+      right: 16,
+      child: IgnorePointer(
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F1B2E).withOpacity(0.9),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.cyan.withOpacity(0.65), width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.cyan.withOpacity(0.22),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('🚣', style: TextStyle(fontSize: 18)),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    isFr
+                        ? 'Donnez votre 1er coup de rame pour démarrer'
+                        : 'Take your 1st stroke to start',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.3,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

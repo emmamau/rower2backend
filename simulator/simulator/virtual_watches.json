@@ -13,10 +13,10 @@
       "is_enabled": true,
       "target_split": 103.0,
       "target_power": 320,
-      "race_pin": "GLLBE",
-      "race_id": "RACE_20261202173542",
-      "race_title": "Régate Publique 17h35",
-      "race_mode": "PUBLIC",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 2000
     },
     "2": {
@@ -27,10 +27,10 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": "GLLBE",
-      "race_id": "RACE_20261202173542",
-      "race_title": "Régate Publique 17h35",
-      "race_mode": "PUBLIC",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 2000
     },
     "3": {
@@ -41,10 +41,10 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": "GLLBE",
-      "race_id": "RACE_20261202173542",
-      "race_title": "Régate Publique 17h35",
-      "race_mode": "PUBLIC",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 2000
     },
     "4": {
@@ -55,10 +55,10 @@
       "is_enabled": true,
       "target_split": 102.6,
       "target_power": 324,
-      "race_pin": "GLLBE",
-      "race_id": "RACE_20261202173542",
-      "race_title": "Régate Publique 17h35",
-      "race_mode": "PUBLIC",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 2000
     },
     "5": {
@@ -83,10 +83,10 @@
       "is_enabled": true,
       "target_split": 110.0,
       "target_power": 263,
-      "race_pin": "TPWU9",
-      "race_id": "RACE_20261202172210",
-      "race_title": "Régate Publique 17h22",
-      "race_mode": "PUBLIC",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 2000
     },
     "7": {
@@ -97,10 +97,10 @@
       "is_enabled": true,
       "target_split": 107.1,
       "target_power": 285,
-      "race_pin": "TPWU9",
-      "race_id": "RACE_20261202172210",
-      "race_title": "Régate Publique 17h22",
-      "race_mode": "PUBLIC",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 2000
     },
     "8": {

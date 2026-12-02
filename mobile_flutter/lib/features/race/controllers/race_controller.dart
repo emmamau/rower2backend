@@ -334,8 +334,25 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final target = data['targetDistance'] is num
         ? (data['targetDistance'] as num).toInt()
         : (raceObj?['targetDistance'] is num ? (raceObj!['targetDistance'] as num).toInt() : 2000);
-    final mode = data['gameMode']?.toString() ?? 'multi';
-    final waitMsg = data['waitingStatusMessage']?.toString() ?? 'Ligne $lane attribuée - Donnez un coup de rame';
+    final mode = data['gameMode']?.toString() ??
+        raceObj?['gameMode']?.toString() ??
+        (data['isSolo'] == true || raceObj?['isSolo'] == true
+            ? 'solo'
+            : (data['isBotDuel'] == true || raceObj?['isBotDuel'] == true
+                ? 'bot_duel'
+                : 'multi'));
+    final rawBotStartMode =
+        data['botStartMode']?.toString() ?? raceObj?['botStartMode']?.toString();
+    final resolvedBotStartMode = rawBotStartMode ??
+        ((mode == 'solo' || mode == 'bot_duel') ? 'first_stroke' : 'countdown');
+    final isFirstStroke =
+        (mode == 'solo' || mode == 'bot_duel') && resolvedBotStartMode == 'first_stroke';
+    final waitMsg = data['waitingStatusMessage']?.toString() ??
+        (isFirstStroke
+            ? 'Donnez votre 1er coup de rame pour démarrer'
+            : 'Ligne $lane attribuée - Donnez un coup de rame');
+    final isInProgress =
+        data['isRaceInProgress'] == true || raceObj?['status'] == 'in_progress';
     final canonicalUserId = data['userId']?.toString() ?? '';
     final pin = data['pinCode']?.toString() ?? raceObj?['pinCode']?.toString() ?? '';
     final code = data['code']?.toString() ?? raceObj?['code']?.toString() ?? '';
@@ -347,7 +364,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final initialRacers = _parseParticipantsList(raceObj?['participants'] ?? data['participants']);
 
     state = state.copyWith(
-      phase: cd > 0 && cd <= 15 ? RacePhase.countdown15s : RacePhase.lobbyWaiting,
+      phase: isInProgress
+          ? RacePhase.racing
+          : (cd > 0 && cd <= 15 ? RacePhase.countdown15s : RacePhase.lobbyWaiting),
       raceId: raceId,
       myUserId: canonicalUserId,
       myAssignedLane: lane,
@@ -356,6 +375,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       isPrivateSalon: true,
       isSpectatorOnly: false,
       gameMode: mode,
+      botStartMode: resolvedBotStartMode,
       waitingStatusMessage: waitMsg,
       isBleRowerReady: false,
       isRaceStoppedByOrganizer: false,
@@ -368,7 +388,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
       totalRacers: initialRacers.length,
     );
 
-    _bleService.reTareToZero();
+    if (!isInProgress) {
+      _bleService.reTareToZero();
+    }
     _socketService.connect(userId: canonicalUserId);
     _socketService.joinRace(raceId);
     _hydrateRacersFromLeaderboard(raceId);
@@ -524,9 +546,29 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   void _onBleMetricsReceived(RowingMetrics metrics) {
     if (!mounted) return;
+    final isRowingAwake =
+        metrics.instantPower > 0 || metrics.strokeRate > 0.0 || metrics.isMoving;
+    final hasStrokeActivity =
+        isRowingAwake || metrics.totalDistance > 0 || metrics.strokeCount > 0;
+
     if (state.phase == RacePhase.solo) {
-      if (state.offlineStatus == OfflineSessionStatus.ready ||
-          state.offlineStatus == OfflineSessionStatus.countdown) {
+      if (state.offlineStatus == OfflineSessionStatus.ready) {
+        if (hasStrokeActivity) {
+          _sessionChronometerSec = 0;
+          _offlinePausedDistanceOffset = 0;
+          _offlinePausedStrokesOffset = 0;
+          HapticFeedback.vibrate();
+          state = state.copyWith(
+            offlineStatus: OfflineSessionStatus.running,
+            offlineCountdown: 0,
+            offlineStartedAt: DateTime.now(),
+            localElapsedSeconds: 0,
+            myMetrics: metrics,
+          );
+        }
+        return;
+      }
+      if (state.offlineStatus == OfflineSessionStatus.countdown) {
         if (metrics.totalDistance > 0 || metrics.strokeCount > 0) {
           _bleService.reTareToZero();
         }
@@ -545,7 +587,25 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
     state = state.copyWith(myMetrics: metrics);
     if (state.isSpectatorOnly) return;
-    final isRowingAwake = metrics.instantPower > 0 || metrics.strokeRate > 0.0 || metrics.isMoving;
+
+    // 0. Départ optimiste au 1er coup de rame en mode Solo / Duel Bot (first_stroke)
+    if (state.phase == RacePhase.lobbyWaiting &&
+        state.isFirstStrokeMode &&
+        hasStrokeActivity) {
+      _sessionChronometerSec = 0;
+      HapticFeedback.vibrate();
+      state = state.copyWith(
+        phase: RacePhase.racing,
+        countdownSeconds: 0,
+        isBleRowerReady: true,
+        isFalseStartWarningActive: false,
+        isFalseStartPenaltyLocked: false,
+      );
+      _notifyServerRowerReady(true);
+      _updateMyLocalRacerMetrics(metrics);
+      _checkDistanceProgressAndSync(metrics);
+      return;
+    }
 
     // 1. Passage automatique CONNECTED -> READY au premier coup de rame (public ou privé)
     if (isRowingAwake && !state.isBleRowerReady && state.raceId.isNotEmpty) {

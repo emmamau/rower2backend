@@ -36,6 +36,7 @@ class RaceSessionState {
   final String waitingStatusMessage;
   final bool isPrivateSalon;
   final String gameMode; // 'multi' | 'solo' | 'bot_duel' | 'duel_1v1'
+  final String botStartMode; // 'first_stroke' | 'countdown'
   final bool isBleRowerReady;
   final bool isFalseStartWarningActive; // Alerte rouge clignotante pendant cd <= 15s
   final bool isFalseStartPenaltyLocked; // Bloqué à 0m au départ T=0 tant que pas arrêté
@@ -74,6 +75,7 @@ class RaceSessionState {
     this.waitingStatusMessage = 'En attente des rameurs...',
     this.isPrivateSalon = false,
     this.gameMode = 'multi',
+    this.botStartMode = 'countdown',
     this.isBleRowerReady = false,
     this.isFalseStartWarningActive = false,
     this.isFalseStartPenaltyLocked = false,
@@ -105,6 +107,10 @@ class RaceSessionState {
   bool get isFinished => phase == RacePhase.finished;
   bool get isDnf => isAbandoned || phase == RacePhase.abandoned;
   bool get isRacing => phase == RacePhase.racing || phase == RacePhase.solo;
+  bool get isFirstStrokeMode =>
+      isPrivateSalon &&
+      (gameMode == 'solo' || gameMode == 'bot_duel') &&
+      botStartMode == 'first_stroke';
   bool get isCountingDownWarning => isFalseStartWarningActive;
   bool get isStartBlockedWarning => isFalseStartPenaltyLocked;
   List<LiveRacerMetric> get leaderboard => racers;
@@ -134,6 +140,7 @@ class RaceSessionState {
     String? waitingStatusMessage,
     bool? isPrivateSalon,
     String? gameMode,
+    String? botStartMode,
     bool? isBleRowerReady,
     bool? isFalseStartWarningActive,
     bool? isFalseStartPenaltyLocked,
@@ -172,6 +179,7 @@ class RaceSessionState {
       waitingStatusMessage: waitingStatusMessage ?? this.waitingStatusMessage,
       isPrivateSalon: isPrivateSalon ?? this.isPrivateSalon,
       gameMode: gameMode ?? this.gameMode,
+      botStartMode: botStartMode ?? this.botStartMode,
       isBleRowerReady: isBleRowerReady ?? this.isBleRowerReady,
       isFalseStartWarningActive: isFalseStartWarningActive ?? this.isFalseStartWarningActive,
       isFalseStartPenaltyLocked: isFalseStartPenaltyLocked ?? this.isFalseStartPenaltyLocked,
