@@ -280,10 +280,36 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       if (current.length <= 3) return; // Min 3 comme sur le web
       current.remove(key);
     } else {
-      if (current.length >= 6) return; // Max 6 pour lisibilité mobile
+      if (current.length >= 6) return; // Max 6 (2 lignes de 3 en portrait)
       current.add(key);
     }
     state = state.copyWith(selectedMetrics: current);
+    _save();
+  }
+
+  /// Applique un pré-réglage rapide : 3 données (1 ligne) ou 6 données (2 lignes).
+  void setMetricCountPreset(int targetCount) {
+    final clamped = targetCount <= 3 ? 3 : 6;
+    final current = List<RegattaMetricKey>.from(state.selectedMetrics);
+    if (current.length > clamped) {
+      state = state.copyWith(selectedMetrics: current.take(clamped).toList());
+    } else if (current.length < clamped) {
+      for (final key in defaultRegattaMetrics) {
+        if (!current.contains(key)) {
+          current.add(key);
+          if (current.length >= clamped) break;
+        }
+      }
+      if (current.length < clamped) {
+        for (final opt in regattaMetricsCatalog) {
+          if (!current.contains(opt.key)) {
+            current.add(opt.key);
+            if (current.length >= clamped) break;
+          }
+        }
+      }
+      state = state.copyWith(selectedMetrics: current);
+    }
     _save();
   }
 

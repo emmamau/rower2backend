@@ -61,11 +61,45 @@ class RegattaSettingsSheet extends ConsumerWidget {
               const SizedBox(height: 8),
               Text(
                 isFr
-                    ? 'Métriques affichées sous le plan d\'eau (3 à 6) :'
-                    : 'HUD metrics under the water view (3 to 6):',
+                    ? 'Métriques sous le plan d\'eau (3 par ligne, max 2 lignes en portrait) :'
+                    : 'HUD metrics under the water view (3 per row, max 2 rows in portrait):',
                 style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    selected: prefs.selectedMetrics.length <= 3,
+                    label: Text(isFr ? '1 ligne (3 données)' : '1 row (3 metrics)'),
+                    labelStyle: TextStyle(
+                      color: prefs.selectedMetrics.length <= 3
+                          ? const Color(0xFF060D1D)
+                          : Colors.white70,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                    selectedColor: AppColors.cyan,
+                    backgroundColor: const Color(0xFF1E2638),
+                    onSelected: (_) => notifier.setMetricCountPreset(3),
+                  ),
+                  ChoiceChip(
+                    selected: prefs.selectedMetrics.length > 3,
+                    label: Text(isFr ? '2 lignes (6 données)' : '2 rows (6 metrics)'),
+                    labelStyle: TextStyle(
+                      color: prefs.selectedMetrics.length > 3
+                          ? const Color(0xFF060D1D)
+                          : Colors.white70,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                    selectedColor: AppColors.cyan,
+                    backgroundColor: const Color(0xFF1E2638),
+                    onSelected: (_) => notifier.setMetricCountPreset(6),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,

@@ -28,9 +28,14 @@ class TelemetryHudBar extends ConsumerWidget {
     final selected = prefs.selectedMetrics.isNotEmpty
         ? prefs.selectedMetrics
         : defaultRegattaMetrics;
+    final isPortrait =
+        MediaQuery.orientationOf(context) == Orientation.portrait;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: isPortrait ? 6 : 8,
+      ),
       decoration: BoxDecoration(
         color: AppColors.surface,
         border: const Border(
@@ -46,37 +51,211 @@ class TelemetryHudBar extends ConsumerWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Row(
-          children: [
-            Expanded(
-              child: Row(
-                children: [
-                  for (int i = 0; i < selected.length; i++) ...[
-                    if (i > 0) _buildDivider(),
-                    Expanded(
-                      child: _buildMetricCell(selected[i], isFr),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (onOpenSettings != null)
-              IconButton(
-                icon: const Icon(Icons.tune, color: Colors.white70, size: 22),
-                tooltip: isFr ? 'Paramètres HUD' : 'HUD Settings',
-                visualDensity: VisualDensity.compact,
-                onPressed: onOpenSettings,
-              ),
-            IconButton(
-              icon: const Icon(Icons.fullscreen, color: AppColors.cyan, size: 26),
-              tooltip: isFr ? 'Vue Cockpit Plein Écran' : 'Fullscreen Cockpit View',
-              visualDensity: VisualDensity.compact,
-              onPressed: onToggleCockpit,
-            ),
-          ],
-        ),
+        child: isPortrait
+            ? _buildPortraitLayout(selected, isFr)
+            : _buildLandscapeLayout(selected, isFr),
       ),
     );
+  }
+
+  Widget _buildLandscapeLayout(List<RegattaMetricKey> selected, bool isFr) {
+    return Row(
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              for (int i = 0; i < selected.length; i++) ...[
+                if (i > 0) _buildDivider(),
+                Expanded(
+                  child: _buildMetricCell(selected[i], isFr),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (onOpenSettings != null)
+          IconButton(
+            icon: const Icon(Icons.tune, color: Colors.white70, size: 22),
+            tooltip: isFr ? 'Paramètres HUD' : 'HUD Settings',
+            visualDensity: VisualDensity.compact,
+            onPressed: onOpenSettings,
+          ),
+        IconButton(
+          icon: const Icon(Icons.fullscreen, color: AppColors.cyan, size: 26),
+          tooltip: isFr ? 'Vue Cockpit Plein Écran' : 'Fullscreen Cockpit View',
+          visualDensity: VisualDensity.compact,
+          onPressed: onToggleCockpit,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPortraitLayout(List<RegattaMetricKey> selected, bool isFr) {
+    final capped = selected.take(6).toList();
+    final row1 = capped.take(3).toList();
+    final row2 = capped.skip(3).take(3).toList();
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildPortraitMetricRow(row1, isFr),
+        if (row2.isNotEmpty) ...[
+          const Divider(
+            height: 10,
+            thickness: 0.8,
+            color: AppColors.cardBorder,
+          ),
+          _buildPortraitMetricRow(row2, isFr),
+        ],
+        const SizedBox(height: 6),
+        _buildPortraitBottomTimerBar(isFr),
+      ],
+    );
+  }
+
+  Widget _buildPortraitMetricRow(List<RegattaMetricKey> rowMetrics, bool isFr) {
+    return Row(
+      children: [
+        for (int i = 0; i < 3; i++) ...[
+          if (i > 0) _buildDivider(),
+          Expanded(
+            child: i < rowMetrics.length
+                ? _buildMetricCell(rowMetrics[i], isFr)
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildPortraitBottomTimerBar(bool isFr) {
+    final timer = _resolvePortraitTimer(isFr);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: timer.bgColor,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: timer.borderColor, width: 1),
+      ),
+      child: Row(
+        children: [
+          const Text('⏱️', style: TextStyle(fontSize: 13)),
+          const SizedBox(width: 6),
+          Text(
+            timer.label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.7,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              timer.sub,
+              style: const TextStyle(
+                color: Colors.white54,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.4,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Text(
+            timer.value,
+            style: TextStyle(
+              color: timer.valueColor,
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+              fontFamily: 'monospace',
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(width: 6),
+          if (onOpenSettings != null)
+            IconButton(
+              icon: const Icon(Icons.tune, color: Colors.white70, size: 19),
+              tooltip: isFr ? 'Paramètres HUD' : 'HUD Settings',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              visualDensity: VisualDensity.compact,
+              onPressed: onOpenSettings,
+            ),
+          IconButton(
+            icon: const Icon(Icons.fullscreen, color: AppColors.cyan, size: 22),
+            tooltip: isFr ? 'Vue Cockpit Plein Écran' : 'Fullscreen Cockpit View',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+            visualDensity: VisualDensity.compact,
+            onPressed: onToggleCockpit,
+          ),
+        ],
+      ),
+    );
+  }
+
+  ({
+    String label,
+    String sub,
+    String value,
+    Color valueColor,
+    Color borderColor,
+    Color bgColor,
+  }) _resolvePortraitTimer(bool isFr) {
+    if (raceState.isFinished || raceState.isDnf) {
+      return (
+        label: 'CHRONO',
+        sub: isFr ? 'ARRIVÉE' : 'FINISHED',
+        value: _formatMinSec(raceState.elapsedTimeSeconds),
+        valueColor: AppColors.green,
+        borderColor: AppColors.green.withOpacity(0.65),
+        bgColor: AppColors.green.withOpacity(0.08),
+      );
+    }
+    if (raceState.isRacing) {
+      return (
+        label: 'CHRONO',
+        sub: isFr ? 'EN COURSE' : 'RACING',
+        value: _formatMinSec(raceState.elapsedTimeSeconds),
+        valueColor: AppColors.cyan,
+        borderColor: AppColors.cyan.withOpacity(0.65),
+        bgColor: AppColors.cyan.withOpacity(0.07),
+      );
+    }
+    if (raceState.phase == RacePhase.countdown15s ||
+        raceState.countdownSeconds > 0) {
+      final isImminent = raceState.countdownSeconds <= 15;
+      return (
+        label: isFr ? 'DÉPART' : 'START',
+        sub: isImminent
+            ? 'IMMINENT'
+            : (isFr ? 'AVANT DÉPART' : 'BEFORE START'),
+        value: _formatMinSec(raceState.countdownSeconds),
+        valueColor: AppColors.yellow,
+        borderColor: AppColors.yellow.withOpacity(0.75),
+        bgColor: AppColors.yellow.withOpacity(0.08),
+      );
+    }
+    return (
+      label: isFr ? 'ATTENTE' : 'WAITING',
+      sub: raceState.isBleRowerReady
+          ? (isFr ? 'PRÊT' : 'READY')
+          : (isFr ? 'EN ATTENTE' : 'STANDBY'),
+      value: '--:--',
+      valueColor: Colors.white70,
+      borderColor: Colors.white.withOpacity(0.16),
+      bgColor: const Color(0xFF060D1D).withOpacity(0.88),
+    );
+  }
+
+  String _formatMinSec(int totalSeconds) {
+    final safe = totalSeconds < 0 ? 0 : totalSeconds;
+    final m = safe ~/ 60;
+    final s = safe % 60;
+    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
   Widget _buildMetricCell(RegattaMetricKey key, bool isFr) {
