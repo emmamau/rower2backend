@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
 import 'core/localization/i18n_service.dart';
 import 'features/ble/services/ble_ftms_broadcaster_service.dart';
-import 'features/home/screens/home_screen.dart';
+import 'features/splash/screens/esport_splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,7 +48,7 @@ class RowerRaceApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       locale: Locale(lang),
       theme: AppTheme.darkTheme,
-      home: const HomeScreen(),
+      home: const EsportSplashScreen(),
     );
   }
 }

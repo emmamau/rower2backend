@@ -110,7 +110,7 @@ interface BoatRenderState {
         🎯 Recentrer sur mon kayak
       </button>
 
-      <div class="canvas-top-left-controls" [style.top.px]="(isFollowMode && !isVerticalPortrait) ? minimapHeight + 8 : null">
+      <div #topLeftControlsEl class="canvas-top-left-controls" [style.top.px]="(isFollowMode && !isVerticalPortrait) ? minimapHeight + 8 : null">
         <button
           type="button"
           class="lane-mode-toggle"
@@ -328,6 +328,7 @@ interface BoatRenderState {
 export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChanges {
   @ViewChild('wrapperEl', { static: true }) wrapperRef!: ElementRef<HTMLDivElement>;
   @ViewChild('raceCanvas', { static: true }) canvasRef!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('topLeftControlsEl') topLeftControlsRef?: ElementRef<HTMLDivElement>;
   @Input() racers: LiveRacerMetric[] = [];
   @Input() targetDistance = 2000;
   @Input() activeUserId = '';
@@ -3514,8 +3515,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       const padX = 10;
       const pillW = valW + goalW + padX * 2;
       const pillH = 30;
-      const pillX = 8;
-      const pillY = 46;
+      const badgeOrigin = this.getPortraitDistBadgeOrigin();
+      const pillX = badgeOrigin.x;
+      const pillY = Math.min(Math.max(8, h - pillH - 8), badgeOrigin.y);
       ctx.fillStyle = 'rgba(6, 13, 29, 0.86)';
       ctx.strokeStyle = accent;
       ctx.lineWidth = 1.4;
@@ -3557,6 +3559,23 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       ctx.fillStyle = 'rgba(0, 240, 255, 0.72)';
       ctx.fillRect(thumbX, barY, thumbW, 3);
     }
+  }
+
+  /** Calcule l'origine (x, y) du badge distance en portrait juste sous le bouton de mode de lignes */
+  private getPortraitDistBadgeOrigin(): { x: number; y: number } {
+    const wrapperEl = this.wrapperRef?.nativeElement;
+    const controlsEl = this.topLeftControlsRef?.nativeElement;
+    if (wrapperEl && controlsEl) {
+      const wrapperRect = wrapperEl.getBoundingClientRect();
+      const controlsRect = controlsEl.getBoundingClientRect();
+      if (controlsRect.height > 0 && wrapperRect.height > 0) {
+        return {
+          x: Math.max(8, Math.round(controlsRect.left - wrapperRect.left)),
+          y: Math.max(46, Math.round(controlsRect.bottom - wrapperRect.top + 8)),
+        };
+      }
+    }
+    return { x: 8, y: 46 };
   }
 
   /** Mini-map verticale + badges hors-champ en haut (devant) et en bas (derrière) */
