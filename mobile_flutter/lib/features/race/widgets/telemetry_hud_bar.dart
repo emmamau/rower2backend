@@ -23,7 +23,8 @@ class TelemetryHudBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final prefs = ref.watch(regattaPreferencesProvider);
     final selected = prefs.selectedMetrics.isNotEmpty
         ? prefs.selectedMetrics
@@ -52,13 +53,13 @@ class TelemetryHudBar extends ConsumerWidget {
       child: SafeArea(
         top: false,
         child: isPortrait
-            ? _buildPortraitLayout(selected, isFr)
-            : _buildLandscapeLayout(selected, isFr),
+            ? _buildPortraitLayout(selected, i18n)
+            : _buildLandscapeLayout(selected, i18n),
       ),
     );
   }
 
-  Widget _buildLandscapeLayout(List<RegattaMetricKey> selected, bool isFr) {
+  Widget _buildLandscapeLayout(List<RegattaMetricKey> selected, I18nNotifier i18n) {
     return Row(
       children: [
         Expanded(
@@ -67,7 +68,7 @@ class TelemetryHudBar extends ConsumerWidget {
               for (int i = 0; i < selected.length; i++) ...[
                 if (i > 0) _buildDivider(),
                 Expanded(
-                  child: _buildMetricCell(selected[i], isFr),
+                  child: _buildMetricCell(selected[i], i18n),
                 ),
               ],
             ],
@@ -76,13 +77,13 @@ class TelemetryHudBar extends ConsumerWidget {
         if (onOpenSettings != null)
           IconButton(
             icon: const Icon(Icons.tune, color: Colors.white70, size: 22),
-            tooltip: isFr ? 'Paramètres HUD' : 'HUD Settings',
+            tooltip: i18n.t('race_hud_settings'),
             visualDensity: VisualDensity.compact,
             onPressed: onOpenSettings,
           ),
         IconButton(
           icon: const Icon(Icons.fullscreen, color: AppColors.cyan, size: 26),
-          tooltip: isFr ? 'Vue Cockpit Plein Écran' : 'Fullscreen Cockpit View',
+          tooltip: i18n.t('race_hud_fullscreen_cockpit'),
           visualDensity: VisualDensity.compact,
           onPressed: onToggleCockpit,
         ),
@@ -90,7 +91,7 @@ class TelemetryHudBar extends ConsumerWidget {
     );
   }
 
-  Widget _buildPortraitLayout(List<RegattaMetricKey> selected, bool isFr) {
+  Widget _buildPortraitLayout(List<RegattaMetricKey> selected, I18nNotifier i18n) {
     final capped = selected.take(6).toList();
     final row1 = capped.take(3).toList();
     final row2 = capped.skip(3).take(3).toList();
@@ -98,29 +99,29 @@ class TelemetryHudBar extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _buildPortraitMetricRow(row1, isFr),
+        _buildPortraitMetricRow(row1, i18n),
         if (row2.isNotEmpty) ...[
           const Divider(
             height: 10,
             thickness: 0.8,
             color: AppColors.cardBorder,
           ),
-          _buildPortraitMetricRow(row2, isFr),
+          _buildPortraitMetricRow(row2, i18n),
         ],
         const SizedBox(height: 6),
-        _buildPortraitBottomTimerBar(isFr),
+        _buildPortraitBottomTimerBar(i18n),
       ],
     );
   }
 
-  Widget _buildPortraitMetricRow(List<RegattaMetricKey> rowMetrics, bool isFr) {
+  Widget _buildPortraitMetricRow(List<RegattaMetricKey> rowMetrics, I18nNotifier i18n) {
     return Row(
       children: [
         for (int i = 0; i < 3; i++) ...[
           if (i > 0) _buildDivider(),
           Expanded(
             child: i < rowMetrics.length
-                ? _buildMetricCell(rowMetrics[i], isFr)
+                ? _buildMetricCell(rowMetrics[i], i18n)
                 : const SizedBox.shrink(),
           ),
         ],
@@ -128,8 +129,8 @@ class TelemetryHudBar extends ConsumerWidget {
     );
   }
 
-  Widget _buildPortraitBottomTimerBar(bool isFr) {
-    final timer = _resolvePortraitTimer(isFr);
+  Widget _buildPortraitBottomTimerBar(I18nNotifier i18n) {
+    final timer = _resolvePortraitTimer(i18n);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -178,7 +179,7 @@ class TelemetryHudBar extends ConsumerWidget {
           if (onOpenSettings != null)
             IconButton(
               icon: const Icon(Icons.tune, color: Colors.white70, size: 19),
-              tooltip: isFr ? 'Paramètres HUD' : 'HUD Settings',
+              tooltip: i18n.t('race_hud_settings'),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
               visualDensity: VisualDensity.compact,
@@ -186,7 +187,7 @@ class TelemetryHudBar extends ConsumerWidget {
             ),
           IconButton(
             icon: const Icon(Icons.fullscreen, color: AppColors.cyan, size: 22),
-            tooltip: isFr ? 'Vue Cockpit Plein Écran' : 'Fullscreen Cockpit View',
+            tooltip: i18n.t('race_hud_fullscreen_cockpit'),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
             visualDensity: VisualDensity.compact,
@@ -204,11 +205,11 @@ class TelemetryHudBar extends ConsumerWidget {
     Color valueColor,
     Color borderColor,
     Color bgColor,
-  }) _resolvePortraitTimer(bool isFr) {
+  }) _resolvePortraitTimer(I18nNotifier i18n) {
     if (raceState.isFinished || raceState.isDnf) {
       return (
         label: 'CHRONO',
-        sub: isFr ? 'ARRIVÉE' : 'FINISHED',
+        sub: i18n.t('race_hud_timer_finished'),
         value: _formatMinSec(raceState.elapsedTimeSeconds),
         valueColor: AppColors.green,
         borderColor: AppColors.green.withOpacity(0.65),
@@ -218,7 +219,7 @@ class TelemetryHudBar extends ConsumerWidget {
     if (raceState.isRacing) {
       return (
         label: 'CHRONO',
-        sub: isFr ? 'EN COURSE' : 'RACING',
+        sub: i18n.t('race_hud_timer_racing'),
         value: _formatMinSec(raceState.elapsedTimeSeconds),
         valueColor: AppColors.cyan,
         borderColor: AppColors.cyan.withOpacity(0.65),
@@ -229,10 +230,10 @@ class TelemetryHudBar extends ConsumerWidget {
         raceState.countdownSeconds > 0) {
       final isImminent = raceState.countdownSeconds <= 15;
       return (
-        label: isFr ? 'DÉPART' : 'START',
+        label: i18n.t('race_hud_timer_start'),
         sub: isImminent
             ? 'IMMINENT'
-            : (isFr ? 'AVANT DÉPART' : 'BEFORE START'),
+            : i18n.t('race_hud_timer_before_start'),
         value: _formatMinSec(raceState.countdownSeconds),
         valueColor: AppColors.yellow,
         borderColor: AppColors.yellow.withOpacity(0.75),
@@ -240,10 +241,10 @@ class TelemetryHudBar extends ConsumerWidget {
       );
     }
     return (
-      label: isFr ? 'ATTENTE' : 'WAITING',
+      label: i18n.t('race_hud_timer_waiting'),
       sub: raceState.isBleRowerReady
-          ? (isFr ? 'PRÊT' : 'READY')
-          : (isFr ? 'EN ATTENTE' : 'STANDBY'),
+          ? i18n.t('race_hud_timer_ready')
+          : i18n.t('race_hud_timer_standby'),
       value: '--:--',
       valueColor: Colors.white70,
       borderColor: Colors.white.withOpacity(0.16),
@@ -258,8 +259,8 @@ class TelemetryHudBar extends ConsumerWidget {
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
-  Widget _buildMetricCell(RegattaMetricKey key, bool isFr) {
-    final resolved = _resolveMetric(key, isFr);
+  Widget _buildMetricCell(RegattaMetricKey key, I18nNotifier i18n) {
+    final resolved = _resolveMetric(key, i18n);
     return _buildMetricItem(
       label: resolved.label,
       value: resolved.value,
@@ -271,7 +272,7 @@ class TelemetryHudBar extends ConsumerWidget {
 
   ({String label, String value, String unit, String sub, Color color}) _resolveMetric(
     RegattaMetricKey key,
-    bool isFr,
+    I18nNotifier i18n,
   ) {
     final distCovered = metrics.totalDistance;
     final target = raceState.targetDistance > 0 ? raceState.targetDistance : 2000;
@@ -289,23 +290,23 @@ class TelemetryHudBar extends ConsumerWidget {
           label: 'CHRONO',
           value: '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}',
           unit: '',
-          sub: isFr ? 'Temps' : 'Elapsed',
+          sub: i18n.t('race_hud_elapsed'),
           color: AppColors.cyan,
         );
       case RegattaMetricKey.power:
         return (
-          label: isFr ? 'PUISSANCE' : 'POWER',
+          label: i18n.t('race_hud_power'),
           value: '${metrics.instantPower}',
           unit: 'W',
-          sub: '${isFr ? "Moy" : "Avg"}: ${metrics.avgPower}W',
+          sub: i18n.t('race_hud_sub_avg', {'val': '${metrics.avgPower}W'}),
           color: AppColors.cyan,
         );
       case RegattaMetricKey.avgPower:
         return (
-          label: isFr ? 'PUISS. MOY' : 'AVG PWR',
+          label: i18n.t('race_hud_avg_power'),
           value: '${metrics.avgPower}',
           unit: 'W',
-          sub: '${isFr ? "Inst" : "Now"}: ${metrics.instantPower}W',
+          sub: i18n.t('race_hud_sub_now', {'val': '${metrics.instantPower}W'}),
           color: AppColors.orange,
         );
       case RegattaMetricKey.spm:
@@ -313,60 +314,60 @@ class TelemetryHudBar extends ConsumerWidget {
           label: 'SPM',
           value: metrics.strokeRate.toStringAsFixed(0),
           unit: 'spm',
-          sub: '${metrics.strokeCount} ${isFr ? "coups" : "strk"}',
+          sub: i18n.t('race_hud_sub_strokes', {'count': metrics.strokeCount}),
           color: Colors.white,
         );
       case RegattaMetricKey.speed:
         return (
-          label: isFr ? 'VITESSE' : 'SPEED',
+          label: i18n.t('race_hud_speed'),
           value: metrics.speedKmh.toStringAsFixed(1),
           unit: 'km/h',
-          sub: '${isFr ? "Moy" : "Avg"}: ${avgSpeedKmh.toStringAsFixed(1)}',
+          sub: i18n.t('race_hud_sub_avg', {'val': avgSpeedKmh.toStringAsFixed(1)}),
           color: AppColors.cyan,
         );
       case RegattaMetricKey.avgSpeed:
         return (
-          label: isFr ? 'VIT. MOY' : 'AVG SPD',
+          label: i18n.t('race_hud_avg_speed'),
           value: avgSpeedKmh.toStringAsFixed(1),
           unit: 'km/h',
-          sub: '${isFr ? "Inst" : "Now"}: ${metrics.speedKmh.toStringAsFixed(1)}',
+          sub: i18n.t('race_hud_sub_now', {'val': metrics.speedKmh.toStringAsFixed(1)}),
           color: AppColors.cyan,
         );
       case RegattaMetricKey.pace:
         return (
-          label: isFr ? 'ALLURE' : 'PACE',
+          label: i18n.t('race_hud_pace'),
           value: metrics.formattedPace.replaceAll('/500m', ''),
           unit: '/500m',
-          sub: '${isFr ? "Moy" : "Avg"}: ${metrics.formattedAvgPace.replaceAll('/500m', '')}',
+          sub: i18n.t('race_hud_sub_avg', {'val': metrics.formattedAvgPace.replaceAll('/500m', '')}),
           color: Colors.white,
         );
       case RegattaMetricKey.avgPace:
         return (
-          label: isFr ? 'ALLURE MOY' : 'AVG PACE',
+          label: i18n.t('race_hud_avg_pace'),
           value: metrics.formattedAvgPace.replaceAll('/500m', ''),
           unit: '/500m',
-          sub: '${isFr ? "Inst" : "Now"}: ${metrics.formattedPace.replaceAll('/500m', '')}',
+          sub: i18n.t('race_hud_sub_now', {'val': metrics.formattedPace.replaceAll('/500m', '')}),
           color: Colors.white,
         );
       case RegattaMetricKey.position:
         return (
-          label: isFr ? 'RANG' : 'RANK',
-          value: '${raceState.myRank}${isFr ? "e" : ""}',
+          label: i18n.t('race_hud_rank'),
+          value: i18n.t('race_hud_rank_value', {'rank': raceState.myRank}),
           unit: '/${raceState.totalRacers}',
           sub: raceState.distToLeader > 0 ? '-${raceState.distToLeader}m' : 'Leader',
           color: raceState.myRank == 1 ? AppColors.green : AppColors.yellow,
         );
       case RegattaMetricKey.distCovered:
         return (
-          label: isFr ? 'EFFECTUÉE' : 'COVERED',
+          label: i18n.t('race_hud_covered'),
           value: '$distCovered',
           unit: 'm',
-          sub: '${isFr ? "Obj" : "Goal"}: ${target}m',
+          sub: i18n.t('race_hud_sub_goal', {'goal': '${target}m'}),
           color: AppColors.yellow,
         );
       case RegattaMetricKey.distRemaining:
         return (
-          label: isFr ? 'RESTANTE' : 'LEFT',
+          label: i18n.t('race_hud_left'),
           value: '$distRemaining',
           unit: 'm',
           sub: '${((distCovered / target) * 100).clamp(0, 100).round()}%',
@@ -374,15 +375,15 @@ class TelemetryHudBar extends ConsumerWidget {
         );
       case RegattaMetricKey.distToPrev:
         return (
-          label: isFr ? 'DEVANT' : 'AHEAD',
+          label: i18n.t('race_hud_ahead'),
           value: '${raceState.distToPrev}',
           unit: 'm',
-          sub: isFr ? 'Précédent' : 'Prev boat',
+          sub: i18n.t('race_hud_prev_boat'),
           color: AppColors.orange,
         );
       case RegattaMetricKey.distToLeader:
         return (
-          label: isFr ? 'ÉCART 1ER' : 'LEADER',
+          label: i18n.t('race_hud_leader'),
           value: '${raceState.distToLeader}',
           unit: 'm',
           sub: raceState.myRank == 1 ? 'Leader' : '#1',
@@ -390,10 +391,10 @@ class TelemetryHudBar extends ConsumerWidget {
         );
       case RegattaMetricKey.distToNext:
         return (
-          label: isFr ? 'DERRIÈRE' : 'BEHIND',
+          label: i18n.t('race_hud_behind'),
           value: '${raceState.distToNext}',
           unit: 'm',
-          sub: isFr ? 'Suivant' : 'Next boat',
+          sub: i18n.t('race_hud_next_boat'),
           color: AppColors.green,
         );
       case RegattaMetricKey.force:

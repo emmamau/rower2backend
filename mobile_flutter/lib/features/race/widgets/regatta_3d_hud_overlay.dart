@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../models/live_racer_metric.dart';
@@ -7,12 +9,11 @@ import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
 
 /// HUD transparent façon jeu vidéo superposé à la vue 3D en mode paysage.
-class Regatta3DHudOverlay extends StatelessWidget {
+class Regatta3DHudOverlay extends ConsumerWidget {
   final RaceSessionState sessionState;
   final RowingMetrics metrics;
   final RegattaPreferences prefs;
   final String myUserId;
-  final bool isFr;
   final bool isLeaderboardOpen;
   final VoidCallback onExit3D;
   final VoidCallback onCycleCamera;
@@ -28,7 +29,6 @@ class Regatta3DHudOverlay extends StatelessWidget {
     required this.metrics,
     required this.prefs,
     required this.myUserId,
-    required this.isFr,
     required this.isLeaderboardOpen,
     required this.onExit3D,
     required this.onCycleCamera,
@@ -40,7 +40,9 @@ class Regatta3DHudOverlay extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final rankInfo = _computeMyRank();
     final selectedMetrics = prefs.selectedMetrics.isNotEmpty
         ? prefs.selectedMetrics
@@ -61,7 +63,7 @@ class Regatta3DHudOverlay extends StatelessWidget {
                 Expanded(
                   child: Align(
                     alignment: Alignment.topRight,
-                    child: _buildTopRightActions(),
+                    child: _buildTopRightActions(i18n),
                   ),
                 ),
               ],
@@ -92,7 +94,7 @@ class Regatta3DHudOverlay extends StatelessWidget {
                         margin: const EdgeInsets.symmetric(horizontal: 6),
                       ),
                     Expanded(
-                      child: _buildCompactMetric(selectedMetrics[i], rankInfo),
+                      child: _buildCompactMetric(selectedMetrics[i], rankInfo, i18n),
                     ),
                   ],
                 ],
@@ -149,13 +151,13 @@ class Regatta3DHudOverlay extends StatelessWidget {
     );
   }
 
-  Widget _buildTopRightActions() {
+  Widget _buildTopRightActions(I18nNotifier i18n) {
     return Wrap(
       spacing: 6,
       children: [
         _HudPillButton(
           icon: _cameraIcon(prefs.cameraMode3D),
-          label: _cameraLabel(prefs.cameraMode3D),
+          label: _cameraLabel(prefs.cameraMode3D, i18n),
           active: true,
           onTap: onCycleCamera,
         ),
@@ -167,12 +169,12 @@ class Regatta3DHudOverlay extends StatelessWidget {
         ),
         _HudPillButton(
           icon: '🎯',
-          label: isFr ? 'Suivre' : 'Follow',
+          label: i18n.t('race_3d_follow'),
           onTap: onSelectFollow,
         ),
         _HudPillButton(
           icon: '2D',
-          label: isFr ? 'Vue 2D' : '2D View',
+          label: i18n.t('race_3d_2d_view'),
           onTap: onExit3D,
         ),
         if (onZoomChanged != null) ...[
@@ -213,7 +215,7 @@ class Regatta3DHudOverlay extends StatelessWidget {
     return (rank: idx >= 0 ? idx + 1 : 0, total: sorted.length);
   }
 
-  Widget _buildCompactMetric(RegattaMetricKey key, ({int rank, int total}) rankInfo) {
+  Widget _buildCompactMetric(RegattaMetricKey key, ({int rank, int total}) rankInfo, I18nNotifier i18n) {
     final target = sessionState.targetDistance > 0 ? sessionState.targetDistance : 2000;
     final covered = metrics.totalDistance;
     final remaining = math.max(0, target - covered);
@@ -229,12 +231,12 @@ class Regatta3DHudOverlay extends StatelessWidget {
         color = AppColors.cyan;
         break;
       case RegattaMetricKey.power:
-        label = isFr ? 'PUISS.' : 'POWER';
+        label = i18n.t('race_3d_metric_power');
         value = '${metrics.instantPower}W';
         color = AppColors.cyan;
         break;
       case RegattaMetricKey.avgPower:
-        label = isFr ? 'MOY. W' : 'AVG W';
+        label = i18n.t('race_3d_metric_avg_power');
         value = '${metrics.avgPower}W';
         color = AppColors.orange;
         break;
@@ -243,12 +245,12 @@ class Regatta3DHudOverlay extends StatelessWidget {
         value = metrics.strokeRate.toStringAsFixed(0);
         break;
       case RegattaMetricKey.speed:
-        label = isFr ? 'VITESSE' : 'SPEED';
+        label = i18n.t('race_3d_metric_speed');
         value = '${metrics.speedKmh.toStringAsFixed(1)} km/h';
         color = AppColors.green;
         break;
       case RegattaMetricKey.avgSpeed:
-        label = isFr ? 'VIT. MOY' : 'AVG SPD';
+        label = i18n.t('race_3d_metric_avg_speed');
         final avgSpd = (metrics.avgPace > 0 && metrics.avgPace < 600) ? (500.0 / metrics.avgPace) * 3.6 : 0.0;
         value = '${avgSpd.toStringAsFixed(1)} km/h';
         color = AppColors.green;
@@ -259,7 +261,7 @@ class Regatta3DHudOverlay extends StatelessWidget {
         color = AppColors.yellow;
         break;
       case RegattaMetricKey.avgPace:
-        label = isFr ? 'ALL. MOY' : 'AVG PACE';
+        label = i18n.t('race_3d_metric_avg_pace');
         value = _formatPace(metrics.avgPace);
         color = AppColors.yellow;
         break;
@@ -273,7 +275,7 @@ class Regatta3DHudOverlay extends StatelessWidget {
         value = '${covered}m';
         break;
       case RegattaMetricKey.distRemaining:
-        label = isFr ? 'RESTE' : 'LEFT';
+        label = i18n.t('race_3d_metric_left');
         value = '${remaining}m';
         color = AppColors.cyan;
         break;
@@ -281,8 +283,8 @@ class Regatta3DHudOverlay extends StatelessWidget {
       case RegattaMetricKey.distToPrev:
       case RegattaMetricKey.distToNext:
         label = key == RegattaMetricKey.distToLeader
-            ? (isFr ? '1ER' : 'LEAD')
-            : (key == RegattaMetricKey.distToPrev ? (isFr ? 'DEVANT' : 'AHEAD') : (isFr ? 'DERRIÈRE' : 'BEHIND'));
+            ? i18n.t('race_3d_metric_lead')
+            : (key == RegattaMetricKey.distToPrev ? i18n.t('race_3d_metric_ahead') : i18n.t('race_3d_metric_behind'));
         value = _computeGap(key);
         break;
       default:
@@ -345,12 +347,12 @@ class Regatta3DHudOverlay extends StatelessWidget {
     }
   }
 
-  String _cameraLabel(Regatta3DCameraMode mode) {
+  String _cameraLabel(Regatta3DCameraMode mode, I18nNotifier i18n) {
     switch (mode) {
       case Regatta3DCameraMode.chase:
-        return isFr ? 'Poursuite' : 'Chase';
+        return i18n.t('race_3d_cam_chase');
       case Regatta3DCameraMode.firstPerson:
-        return isFr ? '1ère pers.' : '1st P';
+        return i18n.t('race_3d_cam_first_person');
       case Regatta3DCameraMode.broadcast:
         return 'TV';
     }

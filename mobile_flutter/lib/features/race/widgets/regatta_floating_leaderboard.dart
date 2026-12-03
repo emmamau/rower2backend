@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/live_racer_metric.dart';
 
-class RegattaFloatingLeaderboard extends StatefulWidget {
+class RegattaFloatingLeaderboard extends ConsumerStatefulWidget {
   final List<LiveRacerMetric> racers;
   final String myUserId;
   final String followedUserId;
-  final bool isFr;
   final ValueChanged<String> onSelectRacer;
   final VoidCallback onClose;
 
@@ -15,21 +16,22 @@ class RegattaFloatingLeaderboard extends StatefulWidget {
     required this.racers,
     required this.myUserId,
     required this.followedUserId,
-    required this.isFr,
     required this.onSelectRacer,
     required this.onClose,
   });
 
   @override
-  State<RegattaFloatingLeaderboard> createState() => _RegattaFloatingLeaderboardState();
+  ConsumerState<RegattaFloatingLeaderboard> createState() => _RegattaFloatingLeaderboardState();
 }
 
-class _RegattaFloatingLeaderboardState extends State<RegattaFloatingLeaderboard> {
+class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLeaderboard> {
   double _left = 12.0;
   double _top = 56.0;
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final sorted = List<LiveRacerMetric>.from(widget.racers)
       ..sort((a, b) {
         if (a.isFinished && !b.isFinished) return -1;
@@ -85,9 +87,7 @@ class _RegattaFloatingLeaderboardState extends State<RegattaFloatingLeaderboard>
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          widget.isFr
-                              ? '🏆 Classement (${sorted.length})'
-                              : '🏆 Leaderboard (${sorted.length})',
+                          i18n.t('race_leaderboard_title', {'count': sorted.length}),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,
@@ -111,7 +111,7 @@ class _RegattaFloatingLeaderboardState extends State<RegattaFloatingLeaderboard>
                 Padding(
                   padding: const EdgeInsets.all(14),
                   child: Text(
-                    widget.isFr ? 'En attente des rameurs...' : 'Waiting for rowers...',
+                    i18n.t('race_leaderboard_waiting'),
                     style: const TextStyle(color: Colors.white54, fontSize: 12),
                   ),
                 )
@@ -175,7 +175,7 @@ class _RegattaFloatingLeaderboardState extends State<RegattaFloatingLeaderboard>
                                 ),
                               Expanded(
                                 child: Text(
-                                  isMe ? '${r.name} (Vous)' : r.name,
+                                  isMe ? i18n.t('race_leaderboard_you', {'name': r.name}) : r.name,
                                   style: TextStyle(
                                     color: isMe ? AppColors.cyan : Colors.white,
                                     fontSize: 11,
@@ -197,7 +197,7 @@ class _RegattaFloatingLeaderboardState extends State<RegattaFloatingLeaderboard>
                               SizedBox(
                                 width: 42,
                                 child: Text(
-                                  index == 0 ? '1er' : '-${gap}m',
+                                  index == 0 ? i18n.t('race_leaderboard_first') : '-${gap}m',
                                   textAlign: TextAlign.right,
                                   style: TextStyle(
                                     color: index == 0 ? AppColors.yellow : Colors.white54,

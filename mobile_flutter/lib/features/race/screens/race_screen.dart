@@ -177,7 +177,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     );
   }
 
-  void _openCameraSelector(RaceSessionState state, String myUserId, bool isFr) {
+  void _openCameraSelector(RaceSessionState state, String myUserId, I18nNotifier i18n) {
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF141A28),
@@ -195,7 +195,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                   const Text('🎥', style: TextStyle(fontSize: 18)),
                   const SizedBox(width: 8),
                   Text(
-                    isFr ? 'Suivre un kayak' : 'Follow a kayak',
+                    i18n.t('race_screen_follow_kayak'),
                     style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900),
                   ),
                 ],
@@ -205,7 +205,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             ListTile(
               leading: const Icon(Icons.my_location, color: AppColors.cyan),
               title: Text(
-                isFr ? 'Mon kayak (Focus)' : 'My kayak (Focus)',
+                i18n.t('race_screen_my_kayak_focus'),
                 style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w800),
               ),
               trailing: (_followedUserId == null || _followedUserId!.isEmpty || _followedUserId == myUserId)
@@ -290,7 +290,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     final authState = ref.watch(authControllerProvider);
     final regattaPrefs = ref.watch(regattaPreferencesProvider);
     final bleStatus = ref.watch(bleConnectionStatusProvider).valueOrNull ?? BleConnectionStatus.disconnected;
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
 
     final myUserId = sessionState.myUserId.isNotEmpty
         ? sessionState.myUserId
@@ -398,9 +399,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              isFr
-                                  ? 'WebGL2 indisponible sur cet appareil : repli automatique en vue 2D.'
-                                  : 'WebGL2 unavailable on this device: falling back to 2D view.',
+                              i18n.t('race_screen_webgl_fallback'),
                             ),
                           ),
                         );
@@ -411,7 +410,6 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       metrics: sessionState.myMetrics,
                       prefs: regattaPrefs,
                       myUserId: myUserId,
-                      isFr: isFr,
                       isLeaderboardOpen: _isLeaderboardOpen,
                       onExit3D: () => ref.read(regattaPreferencesProvider.notifier).setEnable3DView(false),
                       onCycleCamera: () => ref.read(regattaPreferencesProvider.notifier).cycleCameraMode3D(),
@@ -419,7 +417,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         ref.read(regattaPreferencesProvider.notifier).setZoomLevel(z);
                       },
                       onToggleLeaderboard: () => setState(() => _isLeaderboardOpen = !_isLeaderboardOpen),
-                      onSelectFollow: () => _openCameraSelector(sessionState, myUserId, isFr),
+                      onSelectFollow: () => _openCameraSelector(sessionState, myUserId, i18n),
                       onOpenSettings: _openSettingsSheet,
                       onLeaveRace: () async {
                         final allow = await _onWillPop();
@@ -429,13 +427,12 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                     if (sessionState.phase == RacePhase.lobbyWaiting &&
                         sessionState.isFirstStrokeMode &&
                         !sessionState.isSpectatorOnly)
-                      _buildFirstStrokeWaitingBanner(isFr),
+                      _buildFirstStrokeWaitingBanner(i18n),
                     if (_isLeaderboardOpen)
                       RegattaFloatingLeaderboard(
                         racers: sessionState.racers,
                         myUserId: myUserId,
                         followedUserId: _followedUserId ?? myUserId,
-                        isFr: isFr,
                         onSelectRacer: (uid) => setState(() => _followedUserId = uid),
                         onClose: () => setState(() => _isLeaderboardOpen = false),
                       ),
@@ -451,7 +448,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                     myUserId,
                     regattaPrefs,
                     bleStatus,
-                    isFr,
+                    i18n,
                   ),
 
                   // 2. Bannière Salon Privé (PIN copiable + compte à rebours, masquée dès le départ)
@@ -459,7 +456,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       sessionState.isPrivateSalon &&
                       !sessionState.isRacing &&
                       !sessionState.isFinished)
-                    _buildPrivateRoomBanner(sessionState, isFr),
+                    _buildPrivateRoomBanner(sessionState, i18n),
 
                   // 4. Bannière Spectateur pré-inscrit (course publique déjà en cours)
                   if (!_isCockpitView && sessionState.isSpectatorOnly)
@@ -502,13 +499,12 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                               if (sessionState.phase == RacePhase.lobbyWaiting &&
                                   sessionState.isFirstStrokeMode &&
                                   !sessionState.isSpectatorOnly)
-                                _buildFirstStrokeWaitingBanner(isFr),
+                                _buildFirstStrokeWaitingBanner(i18n),
                               if (_isLeaderboardOpen)
                                 RegattaFloatingLeaderboard(
                                   racers: sessionState.racers,
                                   myUserId: myUserId,
                                   followedUserId: _followedUserId ?? myUserId,
-                                  isFr: isFr,
                                   onSelectRacer: (uid) {
                                     setState(() => _followedUserId = uid);
                                   },
@@ -540,7 +536,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         sessionState.countdownSeconds >= 1 &&
                         sessionState.countdownSeconds <= 3) ||
                     _showGoFlash))
-              _buildThreeSecCountdownOverlay(sessionState, isFr),
+              _buildThreeSecCountdownOverlay(sessionState, i18n),
 
             if (sessionState.coachState != null &&
                 (sessionState.isRacing || sessionState.phase == RacePhase.countdown15s))
@@ -566,7 +562,6 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       child: CoachWaterHud(
                         coachState: sessionState.coachState!,
                         myMetrics: sessionState.myMetrics,
-                        isFr: isFr,
                       ),
                     ),
                   ),
@@ -603,43 +598,43 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     String myUserId,
     RegattaPreferences prefs,
     BleConnectionStatus bleStatus,
-    bool isFr,
+    I18nNotifier i18n,
   ) {
-    String statusLabel = isFr ? 'ATTENTE' : 'WAITING';
+    String statusLabel = i18n.t('race_screen_status_waiting');
     Color statusColor = Colors.orangeAccent;
 
     switch (state.phase) {
       case RacePhase.idle:
       case RacePhase.lobbyWaiting:
         if (state.isSpectatorOnly) {
-          statusLabel = isFr ? 'PRÉ-INSCRIT' : 'PRE-REG';
+          statusLabel = i18n.t('race_screen_status_prereg');
           statusColor = Colors.amberAccent;
         } else {
           statusLabel = state.isBleRowerReady
-              ? (isFr ? 'PRÊT' : 'READY')
-              : (isFr ? 'ATTENTE' : 'WAITING');
+              ? i18n.t('race_screen_status_ready')
+              : i18n.t('race_screen_status_waiting');
           statusColor = state.isBleRowerReady ? Colors.greenAccent : Colors.orangeAccent;
         }
         break;
       case RacePhase.countdown15s:
-        statusLabel = '${isFr ? "DÉPART" : "START"} ${_formatMinSec(state.countdownSeconds)}';
+        statusLabel = i18n.t('race_screen_status_start_countdown', {'time': _formatMinSec(state.countdownSeconds)});
         statusColor = Colors.redAccent;
         break;
       case RacePhase.racing:
       case RacePhase.solo:
         statusLabel = state.isSpectatorOnly
-            ? (isFr ? 'SPECTATEUR' : 'SPECTATING')
-            : (isFr ? 'EN COURSE' : 'RACING');
+            ? i18n.t('race_screen_status_spectating')
+            : i18n.t('race_screen_status_racing');
         statusColor = Colors.cyanAccent;
         break;
       case RacePhase.finished:
         statusLabel = state.isRaceStoppedByOrganizer
-            ? (isFr ? 'ARRÊTÉE' : 'STOPPED')
-            : (isFr ? 'TERMINÉ' : 'FINISHED');
+            ? i18n.t('race_screen_status_stopped')
+            : i18n.t('race_screen_status_finished');
         statusColor = Colors.amberAccent;
         break;
       case RacePhase.abandoned:
-        statusLabel = isFr ? 'ABANDONNÉ' : 'DNF';
+        statusLabel = i18n.t('race_screen_status_dnf');
         statusColor = Colors.redAccent;
         break;
     }
@@ -674,7 +669,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             children: [
               IconButton(
                 icon: const Icon(Icons.close, color: Colors.white70, size: 19),
-                tooltip: isFr ? 'Quitter la course' : 'Leave race',
+                tooltip: i18n.t('race_screen_leave_race'),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                 visualDensity: VisualDensity.compact,
@@ -754,7 +749,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         const SizedBox(width: 8),
                         _QuickActionChip(
                           icon: '🏆',
-                          label: '${isFr ? "Classement" : "Rank"} (${state.racers.length})',
+                          label: i18n.t('race_screen_chip_rank', {'count': state.racers.length}),
                           active: _isLeaderboardOpen,
                           onTap: () => setState(() => _isLeaderboardOpen = !_isLeaderboardOpen),
                         ),
@@ -763,14 +758,14 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           icon: '🎥',
                           label: followedRacer != null
                               ? followedRacer.name
-                              : (isFr ? 'Mon kayak' : 'My kayak'),
+                              : i18n.t('race_screen_chip_my_kayak'),
                           active: followedRacer != null && followedRacer.userId != myUserId,
-                          onTap: () => _openCameraSelector(state, myUserId, isFr),
+                          onTap: () => _openCameraSelector(state, myUserId, i18n),
                         ),
                         const SizedBox(width: 5),
                         _QuickActionChip(
                           icon: '⚙️',
-                          label: '${isFr ? "Données" : "Data"} (${prefs.selectedMetrics.length})',
+                          label: i18n.t('race_screen_chip_data', {'count': prefs.selectedMetrics.length}),
                           active: false,
                           onTap: _openSettingsSheet,
                         ),
@@ -778,7 +773,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           const SizedBox(width: 5),
                           _QuickActionChip(
                             icon: '📡',
-                            label: isFr ? 'Rameur' : 'Rower',
+                            label: i18n.t('race_screen_chip_rower'),
                             active: true,
                             accentColor: AppColors.orange,
                             onTap: () => BleScannerSheet.show(context),
@@ -789,7 +784,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                             const SizedBox(width: 5),
                             _QuickActionChip(
                               icon: '🛑',
-                              label: isFr ? 'Arrêter' : 'Stop',
+                              label: i18n.t('race_screen_chip_stop'),
                               active: true,
                               accentColor: AppColors.red,
                               onTap: () => ref.read(raceControllerProvider.notifier).stopActiveRace(),
@@ -798,7 +793,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                             const SizedBox(width: 5),
                             _QuickActionChip(
                               icon: '🚀',
-                              label: isFr ? 'Démarrer' : 'Start',
+                              label: i18n.t('race_screen_chip_start'),
                               active: true,
                               accentColor: AppColors.green,
                               onTap: () => ref.read(raceControllerProvider.notifier).startPrivateRace(),
@@ -832,7 +827,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     );
   }
 
-  Widget _buildFirstStrokeWaitingBanner(bool isFr) {
+  Widget _buildFirstStrokeWaitingBanner(I18nNotifier i18n) {
     return Positioned(
       top: 14,
       left: 16,
@@ -860,9 +855,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
-                    isFr
-                        ? 'Donnez votre 1er coup de rame pour démarrer'
-                        : 'Take your 1st stroke to start',
+                    i18n.t('race_screen_first_stroke_banner'),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 13,
@@ -880,7 +873,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     );
   }
 
-  Widget _buildThreeSecCountdownOverlay(RaceSessionState state, bool isFr) {
+  Widget _buildThreeSecCountdownOverlay(RaceSessionState state, I18nNotifier i18n) {
     final isGo = _showGoFlash || state.countdownSeconds <= 0;
     final displayText = isGo ? 'GO !' : '${state.countdownSeconds}';
     final mainColor = isGo ? AppColors.green : AppColors.cyan;
@@ -900,7 +893,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             children: [
               if (!isGo)
                 Text(
-                  isFr ? 'DÉPART IMMINENT' : 'STARTING SOON',
+                  i18n.t('race_screen_starting_soon'),
                   style: const TextStyle(
                     color: AppColors.yellow,
                     fontSize: 16,
@@ -925,7 +918,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               ),
               if (!isGo)
                 Text(
-                  isFr ? 'PRÉPAREZ-VOUS !' : 'GET READY!',
+                  i18n.t('race_screen_get_ready'),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 15,
@@ -941,7 +934,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     );
   }
 
-  Widget _buildPrivateRoomBanner(RaceSessionState state, bool isFr) {
+  Widget _buildPrivateRoomBanner(RaceSessionState state, I18nNotifier i18n) {
     final pin = state.privateRoomPin.isNotEmpty ? state.privateRoomPin : state.privateRoomCode;
     final autoCollapsed = _isPrivateBannerCollapsed || state.countdownSeconds > 0;
     return Container(

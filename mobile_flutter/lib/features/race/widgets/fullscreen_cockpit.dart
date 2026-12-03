@@ -321,7 +321,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
 
   Widget _buildMetricTile({
     required CockpitMetricType metric,
-    required bool isFr,
+    required I18nNotifier i18n,
     required bool isOffline,
     required int chronoSeconds,
     required double displayedSpm,
@@ -330,19 +330,19 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
     switch (metric) {
       case CockpitMetricType.instantPower:
         return _buildBigMeter(
-          label: isFr ? 'PUISSANCE INSTANTANÉE' : 'INSTANT POWER',
+          label: i18n.t('race_cockpit_tile_instant_power'),
           value: '${metrics.instantPower}',
           unit: 'WATTS',
-          sub: '${isFr ? "Moyenne" : "Average"} : ${metrics.avgPower} W',
+          sub: i18n.t('race_cockpit_sub_average', {'val': '${metrics.avgPower} W'}),
           color: AppColors.cyan,
         );
 
       case CockpitMetricType.pace500m:
         return _buildBigMeter(
-          label: isFr ? 'ALLURE / 500M' : 'PACE / 500M',
+          label: i18n.t('race_cockpit_tile_pace_500m'),
           value: _formatPaceValue(metrics.instantPace),
           unit: '/500M',
-          sub: '${isFr ? "Moyenne" : "Average"} : ${metrics.formattedAvgPace}',
+          sub: i18n.t('race_cockpit_sub_average', {'val': metrics.formattedAvgPace}),
           color: Colors.white,
         );
 
@@ -350,57 +350,55 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
         final bool isAveraged = isOffline && spmWindow > 1;
         return _buildBigMeter(
           label: isAveraged
-              ? (isFr ? 'CADENCE (MOY. $spmWindow)' : 'RATE (AVG $spmWindow)')
-              : (isFr ? 'CADENCE' : 'RATE'),
+              ? i18n.t('race_cockpit_tile_rate_avg', {'window': spmWindow})
+              : i18n.t('race_cockpit_tile_rate'),
           value: displayedSpm.toStringAsFixed(0),
           unit: 'SPM',
-          sub: 'Total : ${metrics.strokeCount} ${isFr ? "coups" : "strk"}',
+          sub: i18n.t('race_cockpit_sub_total_strokes', {'count': metrics.strokeCount}),
           color: Colors.white,
         );
 
       case CockpitMetricType.distance:
         return _buildBigMeter(
           label: isOffline
-              ? (isFr ? 'DISTANCE LIBRE' : 'OPEN DISTANCE')
-              : (isFr ? 'DISTANCE PARCOURUE' : 'DISTANCE COVERED'),
+              ? i18n.t('race_cockpit_tile_distance_open')
+              : i18n.t('race_cockpit_tile_distance_covered'),
           value: '${metrics.totalDistance}',
-          unit: isFr ? 'MÈTRES' : 'METERS',
+          unit: i18n.t('race_cockpit_unit_meters'),
           sub: isOffline
-              ? (isFr ? 'Session locale' : 'Local session')
-              : '${isFr ? "Objectif" : "Goal"} : ${raceState.targetDistance} m',
+              ? i18n.t('race_cockpit_sub_local_session')
+              : i18n.t('race_cockpit_sub_goal', {'goal': '${raceState.targetDistance} m'}),
           color: AppColors.yellow,
         );
 
       case CockpitMetricType.heartRate:
         return _buildBigMeter(
-          label: isFr ? 'FRÉQUENCE CARDIAQUE' : 'HEART RATE',
+          label: i18n.t('race_cockpit_tile_heart_rate'),
           value: metrics.heartRate > 0 ? '${metrics.heartRate}' : '--',
           unit: 'BPM',
-          sub: isFr ? 'Capteur BLE' : 'BLE Sensor',
+          sub: i18n.t('race_cockpit_sub_ble_sensor'),
           color: AppColors.green,
         );
 
       case CockpitMetricType.strokeCount:
         return _buildBigMeter(
-          label: isFr ? 'COUPS DE RAME' : 'TOTAL STROKES',
+          label: i18n.t('race_cockpit_tile_total_strokes'),
           value: '${metrics.strokeCount}',
-          unit: isFr ? 'COUPS' : 'STRK',
-          sub: '${isFr ? "Cadence" : "Rate"} : ${displayedSpm.toStringAsFixed(0)} SPM',
+          unit: i18n.t('race_cockpit_unit_strokes'),
+          sub: i18n.t('race_cockpit_sub_rate', {'spm': displayedSpm.toStringAsFixed(0)}),
           color: Colors.white,
         );
 
       case CockpitMetricType.chrono:
         return _buildBigMeter(
           label: isOffline
-              ? (isFr ? 'CHRONO SÉANCE' : 'SESSION CHRONO')
-              : (isFr ? 'CHRONO DE COURSE' : 'RACE CHRONO'),
+              ? i18n.t('race_cockpit_tile_session_chrono')
+              : i18n.t('race_cockpit_tile_race_chrono'),
           value: _formatChrono(chronoSeconds),
-          unit: isFr ? 'TEMPS' : 'TIME',
+          unit: i18n.t('race_cockpit_unit_time'),
           sub: isOffline
-              ? (isFr ? '100% Hors-ligne' : '100% Offline')
-              : (isFr
-                  ? 'Restant max : ${(raceState.gameRemainingSeconds ~/ 60)} min'
-                  : 'Max remaining : ${(raceState.gameRemainingSeconds ~/ 60)} min'),
+              ? i18n.t('race_cockpit_sub_offline')
+              : i18n.t('race_cockpit_sub_max_remaining', {'min': raceState.gameRemainingSeconds ~/ 60}),
           color: AppColors.cyan,
         );
 
@@ -409,27 +407,27 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
           label: 'CALORIES',
           value: '${metrics.calories}',
           unit: 'KCAL',
-          sub: isFr ? 'Dépense estimée' : 'Estimated burn',
+          sub: i18n.t('race_cockpit_sub_estimated_burn'),
           color: AppColors.orange,
         );
 
       case CockpitMetricType.speedKmh:
         return _buildBigMeter(
-          label: isFr ? 'VITESSE' : 'SPEED',
+          label: i18n.t('race_cockpit_tile_speed'),
           value: metrics.speedKmh > 0 ? metrics.speedKmh.toStringAsFixed(1) : '0.0',
           unit: 'KM/H',
-          sub: '${isFr ? "Allure" : "Pace"} : ${metrics.formattedPace}',
+          sub: i18n.t('race_cockpit_sub_pace', {'pace': metrics.formattedPace}),
           color: AppColors.cyan,
         );
 
       case CockpitMetricType.liveRanking:
         return _buildBigMeter(
-          label: isFr ? 'CLASSEMENT EN DIRECT' : 'LIVE RANKING',
+          label: i18n.t('race_cockpit_tile_live_ranking'),
           value: '#${raceState.myRank}',
           unit: '/ ${raceState.totalRacers}',
           sub: raceState.distToLeader > 0
-              ? (isFr ? '-${raceState.distToLeader}m du 1er' : '-${raceState.distToLeader}m from leader')
-              : (isFr ? 'En tête de course' : 'Leading race'),
+              ? i18n.t('race_cockpit_sub_from_leader', {'dist': raceState.distToLeader})
+              : i18n.t('race_cockpit_sub_leading'),
           color: raceState.myRank == 1 ? AppColors.green : AppColors.yellow,
         );
     }
@@ -643,7 +641,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
     );
   }
 
-  Widget _buildOfflineStartOverlay(bool isFr) {
+  Widget _buildOfflineStartOverlay(I18nNotifier i18n) {
     return Positioned.fill(
       child: Container(
         color: AppColors.background.withOpacity(0.56),
@@ -669,9 +667,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                 const Text('🚣', style: TextStyle(fontSize: 44)),
                 const SizedBox(height: 12),
                 Text(
-                  isFr
-                      ? 'Donnez votre 1er coup de rame\npour démarrer'
-                      : 'Take your 1st stroke\nto start',
+                  i18n.t('race_cockpit_first_stroke_to_start'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.white,
@@ -686,7 +682,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                   onPressed: onStartOffline,
                   icon: const Icon(Icons.timer_outlined, size: 16, color: AppColors.cyan),
                   label: Text(
-                    isFr ? 'Décompte 3-2-1' : '3-2-1 Countdown',
+                    i18n.t('race_cockpit_countdown_321'),
                     style: const TextStyle(
                       color: AppColors.cyan,
                       fontSize: 13,
@@ -761,7 +757,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
     );
   }
 
-  Widget _buildOfflinePauseOverlay(bool isFr) {
+  Widget _buildOfflinePauseOverlay(I18nNotifier i18n) {
     return Positioned.fill(
       child: Container(
         color: AppColors.background.withOpacity(0.68),
@@ -787,7 +783,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                 const Icon(Icons.pause_circle_outline, color: AppColors.yellow, size: 48),
                 const SizedBox(height: 10),
                 Text(
-                  isFr ? 'SÉANCE EN PAUSE' : 'WORKOUT PAUSED',
+                  i18n.t('race_cockpit_workout_paused'),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 20,
@@ -810,7 +806,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                     ),
                     icon: const Icon(Icons.play_arrow_rounded, size: 26),
                     label: Text(
-                      isFr ? 'REPRENDRE' : 'RESUME',
+                      i18n.t('race_cockpit_resume'),
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w900,
@@ -835,7 +831,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                     ),
                     icon: const Icon(Icons.stop_rounded, size: 22),
                     label: Text(
-                      isFr ? 'TERMINER & ENREGISTRER' : 'FINISH & SAVE',
+                      i18n.t('race_cockpit_finish_save'),
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,

@@ -114,7 +114,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     super.dispose();
   }
 
-  String _extractError(Object e, bool isFr) {
+  String _extractError(Object e, I18nNotifier i18n) {
     if (e is DioException) {
       final data = e.response?.data;
       if (data is Map) {
@@ -125,7 +125,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
       }
     }
     return e.toString().replaceAll('Exception:', '').trim().isEmpty
-        ? (isFr ? 'Erreur lors de la création.' : 'Creation error.')
+        ? i18n.t('room_create_error_generic')
         : e.toString().replaceAll('Exception:', '').trim();
   }
 
@@ -215,7 +215,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
       if (mounted) {
         setState(() {
           _isSearchingPlayers = false;
-          _errorMessage = _extractError(e, ref.read(i18nProvider) == 'fr');
+          _errorMessage = _extractError(e, ref.read(i18nProvider.notifier));
         });
       }
     }
@@ -223,7 +223,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
 
   Future<void> _submit() async {
     if (_isSubmitting) return;
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
 
     setState(() {
       _errorMessage = null;
@@ -237,39 +237,43 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
 
     // 1. Contrôle des quotas de salons déjà créés (simultanés & hebdo) pour TOUS les modes
     if (widget.quota.isConcurrentReached) {
-      _rejectWithOffer(isFr
-          ? 'Plafond atteint pour votre offre (${widget.quota.tierName}) : ${widget.quota.concurrent.max} salon(s) simultané(s) max. Fermez un salon existant ou passez à une offre supérieure.'
-          : 'Limit reached for your plan (${widget.quota.tierName}): max ${widget.quota.concurrent.max} concurrent room(s). Close an existing room or upgrade your plan.');
+      _rejectWithOffer(i18n.t('room_create_concurrent_limit', {
+        'tier': widget.quota.tierName,
+        'max': widget.quota.concurrent.max,
+      }));
       return;
     }
     if (widget.quota.isWeeklyReached) {
-      _rejectWithOffer(isFr
-          ? 'Quota hebdomadaire atteint pour votre offre (${widget.quota.tierName}) : ${widget.quota.weekly.max} salons/semaine. Passez à une offre supérieure pour en créer davantage.'
-          : 'Weekly quota reached for your plan (${widget.quota.tierName}): ${widget.quota.weekly.max} rooms/week. Upgrade your plan for more.');
+      _rejectWithOffer(i18n.t('room_create_weekly_limit', {
+        'tier': widget.quota.tierName,
+        'max': widget.quota.weekly.max,
+      }));
       return;
     }
 
     // 2. Contrôle strict de la distance selon l'offre sur TOUS les modes (sans troncature silencieuse)
     if (_targetDistance < 100) {
       _rejectWithOffer(
-        isFr ? 'La distance minimale est de 100m.' : 'Minimum distance is 100m.',
+        i18n.t('room_create_min_distance'),
         suggestUpgrade: false,
       );
       return;
     }
     if (!widget.quota.isUserAdmin && _targetDistance > widget.quota.maxDistance) {
-      _rejectWithOffer(isFr
-          ? 'Distance de ${_targetDistance}m non autorisée avec votre offre (${widget.quota.tierName} : max ${widget.quota.maxDistance}m). Souscrivez une offre supérieure pour débloquer plus de distance.'
-          : 'Distance of ${_targetDistance}m is not allowed on your plan (${widget.quota.tierName}: max ${widget.quota.maxDistance}m). Upgrade your plan to unlock longer distances.');
+      _rejectWithOffer(i18n.t('room_create_distance_exceeded', {
+        'distance': _targetDistance,
+        'tier': widget.quota.tierName,
+        'maxDistance': widget.quota.maxDistance,
+      }));
       return;
     }
 
     // Duel 1v1 flow
     if (_gameMode == PrivateGameMode.duel1v1) {
       if (!widget.quota.isUserAdmin && !widget.quota.canCreateDuel1v1) {
-        _rejectWithOffer(isFr
-            ? 'Votre offre (${widget.quota.tierName}) ne vous autorise pas à créer des duels 1v1.'
-            : 'Your plan (${widget.quota.tierName}) does not allow creating 1v1 duels.');
+        _rejectWithOffer(i18n.t('room_create_duel_not_allowed', {
+          'tier': widget.quota.tierName,
+        }));
         return;
       }
       final rawTarget = _duelTargetController.text.trim();
@@ -278,9 +282,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           : rawTarget.replaceFirst(RegExp(r'^@+'), '').trim();
       if (target.isEmpty) {
         _rejectWithOffer(
-          isFr
-              ? 'Saisissez le pseudo ou l\'e-mail de votre adversaire.'
-              : 'Enter your opponent username or email.',
+          i18n.t('room_create_duel_target_required'),
           suggestUpgrade: false,
         );
         return;
@@ -305,13 +307,13 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         if (!mounted) return;
         setState(() => _isSubmitting = false);
         final msg = (res.data is Map ? res.data['message'] : null)?.toString() ??
-            (isFr ? 'Défi Duel 1v1 envoyé !' : '1v1 Duel challenge sent!');
+            i18n.t('room_create_duel_sent');
         widget.onDuelCreated(msg);
       } catch (e) {
         if (mounted) {
           setState(() {
             _isSubmitting = false;
-            _errorMessage = _extractError(e, isFr);
+            _errorMessage = _extractError(e, i18n);
             _errorSuggestsUpgrade = _isQuotaOrOfferException(e) && widget.quota.canUpgrade;
           });
         }
@@ -322,21 +324,21 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     // 3. Contrôles Multi-joueurs (accès abonné + participants + bots)
     if (_gameMode == PrivateGameMode.multi) {
       if (!widget.quota.hasSubscriberRights) {
-        _rejectWithOffer(isFr
-            ? 'La création de salon multi-joueurs est réservée aux offres Compétiteur et Club / Élite.'
-            : 'Multi-player room creation is reserved for Competitor and Club / Elite plans.');
+        _rejectWithOffer(i18n.t('room_create_multi_subscriber_only'));
         return;
       }
       if (!widget.quota.isUserAdmin && _maxParticipants > widget.quota.maxParticipants) {
-        _rejectWithOffer(isFr
-            ? 'Votre offre (${widget.quota.tierName}) autorise au maximum ${widget.quota.maxParticipants} participants par salon.'
-            : 'Your plan (${widget.quota.tierName}) allows up to ${widget.quota.maxParticipants} participants per room.');
+        _rejectWithOffer(i18n.t('room_create_max_participants_exceeded', {
+          'tier': widget.quota.tierName,
+          'max': widget.quota.maxParticipants,
+        }));
         return;
       }
       if (!widget.quota.isUserAdmin && _multiBotCount > widget.quota.maxBots) {
-        _rejectWithOffer(isFr
-            ? 'Votre offre (${widget.quota.tierName}) autorise au maximum ${widget.quota.maxBots} bot(s) par salon.'
-            : 'Your plan (${widget.quota.tierName}) allows up to ${widget.quota.maxBots} bot(s) per room.');
+        _rejectWithOffer(i18n.t('room_create_max_bots_exceeded', {
+          'tier': widget.quota.tierName,
+          'max': widget.quota.maxBots,
+        }));
         return;
       }
     }
@@ -357,21 +359,21 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     if (_gameMode == PrivateGameMode.botDuel && _coachModeEnabled) {
       if (!_isClubEliteOrAdmin) {
         _rejectWithOffer(
-          isFr ? 'Le Mode Coach est réservé aux abonnés Club / Élite.' : 'Coach Mode is reserved for Club / Élite subscribers.',
+          i18n.t('room_create_coach_subscriber_only'),
           suggestUpgrade: true,
         );
         return;
       }
       if (_coachModeType == 'ghost' && (_ghostPr == null || !_ghostPr!.found)) {
         _rejectWithOffer(
-          isFr ? 'Aucun record personnel terminé trouvé sur ${_targetDistance}m.' : 'No finished personal record found for ${_targetDistance}m.',
+          i18n.t('room_create_no_pr_found', {'distance': _targetDistance}),
           suggestUpgrade: false,
         );
         return;
       }
       if (_coachModeType == 'plan' && (_selectedCoachPlanId == null || _selectedCoachPlanId!.isEmpty)) {
         _rejectWithOffer(
-          isFr ? 'Veuillez sélectionner ou créer un plan d\'entraînement.' : 'Please select or create a training plan.',
+          i18n.t('room_create_select_plan'),
           suggestUpgrade: false,
         );
         return;
@@ -443,20 +445,20 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         );
         widget.onRoomCreated(created);
       } else {
-        throw Exception(isFr ? 'Réponse serveur invalide.' : 'Invalid server response.');
+        throw Exception(i18n.t('room_create_invalid_response'));
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           _isSubmitting = false;
-          _errorMessage = _extractError(e, isFr);
+          _errorMessage = _extractError(e, i18n);
           _errorSuggestsUpgrade = _isQuotaOrOfferException(e) && widget.quota.canUpgrade;
         });
       }
     }
   }
 
-  Widget _buildUpgradeButton(String lang, bool isFr, {String? label}) {
+  Widget _buildUpgradeButton(String lang, I18nNotifier i18n, {String? label}) {
     return OutlinedButton.icon(
       onPressed: () => openWebPlatform(context, lang: lang),
       style: OutlinedButton.styleFrom(
@@ -464,19 +466,23 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         side: const BorderSide(color: Colors.amberAccent),
       ),
       icon: const Icon(Icons.open_in_new, size: 16),
-      label: Text(label ?? (isFr ? 'Voir les offres sur le Web' : 'View plans on Web')),
+      label: Text(label ?? i18n.t('room_create_view_plans_web')),
     );
   }
 
-  Widget _buildQuotaLimitAlert(String lang, bool isFr) {
+  Widget _buildQuotaLimitAlert(String lang, I18nNotifier i18n) {
     final isConc = widget.quota.isConcurrentReached;
     final msg = isConc
-        ? (isFr
-            ? 'Plafond de salons simultanés atteint (${widget.quota.concurrent.current}/${widget.quota.concurrent.max} pour l\'offre ${widget.quota.tierName}). Fermez un salon existant ou souscrivez une offre supérieure.'
-            : 'Concurrent room limit reached (${widget.quota.concurrent.current}/${widget.quota.concurrent.max} for ${widget.quota.tierName}). Close an existing room or upgrade your plan.')
-        : (isFr
-            ? 'Quota hebdomadaire atteint (${widget.quota.weekly.current}/${widget.quota.weekly.max} cette semaine pour l\'offre ${widget.quota.tierName}). Souscrivez une offre supérieure pour créer plus de salons.'
-            : 'Weekly room quota reached (${widget.quota.weekly.current}/${widget.quota.weekly.max} this week for ${widget.quota.tierName}). Upgrade your plan to create more rooms.');
+        ? i18n.t('room_create_quota_concurrent_alert', {
+            'current': widget.quota.concurrent.current,
+            'max': widget.quota.concurrent.max,
+            'tier': widget.quota.tierName,
+          })
+        : i18n.t('room_create_quota_weekly_alert', {
+            'current': widget.quota.weekly.current,
+            'max': widget.quota.weekly.max,
+            'tier': widget.quota.tierName,
+          });
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -494,7 +500,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  isFr ? 'Quota de salons atteint' : 'Room quota reached',
+                  i18n.t('room_create_quota_reached_title'),
                   style: const TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.w800, fontSize: 13),
                 ),
               ),
@@ -504,7 +510,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           Text(msg, style: const TextStyle(color: Colors.white70, fontSize: 12)),
           if (widget.quota.canUpgrade) ...[
             const SizedBox(height: 8),
-            _buildUpgradeButton(lang, isFr, label: isFr ? 'Souscrire une offre supérieure' : 'Upgrade plan on Web'),
+            _buildUpgradeButton(lang, i18n, label: i18n.t('room_create_upgrade_web')),
           ],
         ],
       ),
@@ -514,7 +520,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
   @override
   Widget build(BuildContext context) {
     final lang = ref.watch(i18nProvider);
-    final isFr = lang == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
     final isQuotaBlocked = widget.quota.isConcurrentReached || widget.quota.isWeeklyReached;
 
     return SafeArea(
@@ -527,15 +533,15 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildQuotaBanner(isFr),
+                  _buildQuotaBanner(i18n),
                   if (isQuotaBlocked) ...[
                     const SizedBox(height: 10),
-                    _buildQuotaLimitAlert(lang, isFr),
+                    _buildQuotaLimitAlert(lang, i18n),
                   ],
                   const SizedBox(height: 12),
 
                   Text(
-                    isFr ? '1. MODE DE JEU' : '1. GAME MODE',
+                    i18n.t('room_create_step_1_mode'),
                     style: const TextStyle(
                       color: Colors.white54,
                       fontSize: 12,
@@ -544,16 +550,16 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  _buildModeSelector(isFr),
+                  _buildModeSelector(i18n),
                   const SizedBox(height: 12),
 
                   if (_gameMode == PrivateGameMode.multi && !widget.quota.hasSubscriberRights) ...[
-                    _buildSubscriptionGateCard(lang, isFr),
+                    _buildSubscriptionGateCard(lang, i18n),
                     const SizedBox(height: 12),
                   ],
 
                   Text(
-                    isFr ? '2. PARAMÈTRES DE LA COURSE' : '2. RACE SETTINGS',
+                    i18n.t('room_create_step_2_settings'),
                     style: const TextStyle(
                       color: Colors.white54,
                       fontSize: 12,
@@ -562,13 +568,13 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  _buildCommonFields(lang, isFr),
+                  _buildCommonFields(lang, i18n),
                   const SizedBox(height: 12),
 
-                  if (_gameMode == PrivateGameMode.solo) _buildSoloOptions(isFr),
-                  if (_gameMode == PrivateGameMode.botDuel) _buildBotDuelOptions(isFr),
-                  if (_gameMode == PrivateGameMode.duel1v1) _buildDuel1v1Options(isFr),
-                  if (_gameMode == PrivateGameMode.multi) _buildMultiOptions(lang, isFr),
+                  if (_gameMode == PrivateGameMode.solo) _buildSoloOptions(i18n),
+                  if (_gameMode == PrivateGameMode.botDuel) _buildBotDuelOptions(i18n),
+                  if (_gameMode == PrivateGameMode.duel1v1) _buildDuel1v1Options(i18n),
+                  if (_gameMode == PrivateGameMode.multi) _buildMultiOptions(lang, i18n),
 
                   if (_errorMessage != null) ...[
                     const SizedBox(height: 12),
@@ -590,8 +596,8 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                             const SizedBox(height: 8),
                             _buildUpgradeButton(
                               lang,
-                              isFr,
-                              label: isFr ? 'Souscrire une offre supérieure' : 'Upgrade plan on Web',
+                              i18n,
+                              label: i18n.t('room_create_upgrade_web'),
                             ),
                           ],
                         ],
@@ -627,10 +633,10 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                     : Icon(_gameMode == PrivateGameMode.duel1v1 ? Icons.send : Icons.add_circle_outline),
                 label: Text(
                   _isSubmitting
-                      ? (isFr ? 'CRÉATION EN COURS...' : 'CREATING...')
+                      ? i18n.t('room_create_creating')
                       : _gameMode == PrivateGameMode.duel1v1
-                          ? (isFr ? 'ENVOYER LE DÉFI DUEL 1V1' : 'SEND 1V1 DUEL CHALLENGE')
-                          : (isFr ? 'CRÉER LE SALON PRIVÉ' : 'CREATE PRIVATE ROOM'),
+                          ? i18n.t('room_create_send_duel')
+                          : i18n.t('room_create_submit_room'),
                   style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
                 ),
               ),
@@ -641,7 +647,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     );
   }
 
-  Widget _buildQuotaBanner(bool isFr) {
+  Widget _buildQuotaBanner(I18nNotifier i18n) {
     final q = widget.quota;
     return Container(
       padding: const EdgeInsets.all(12),
@@ -675,16 +681,19 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      isFr ? 'Max ${q.maxDistance}m' : 'Max ${q.maxDistance}m',
+                      'Max ${q.maxDistance}m',
                       style: const TextStyle(color: Colors.white70, fontSize: 12),
                     ),
                   ],
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  isFr
-                      ? 'Actifs : ${q.concurrent.current}/${q.concurrent.max} · Hebdo : ${q.weekly.current}/${q.weekly.max}'
-                      : 'Active: ${q.concurrent.current}/${q.concurrent.max} · Weekly: ${q.weekly.current}/${q.weekly.max}',
+                  i18n.t('room_create_quota_banner_stats', {
+                    'cCurrent': q.concurrent.current,
+                    'cMax': q.concurrent.max,
+                    'wCurrent': q.weekly.current,
+                    'wMax': q.weekly.max,
+                  }),
                   style: const TextStyle(color: Colors.white60, fontSize: 12),
                 ),
               ],
@@ -705,34 +714,34 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     );
   }
 
-  Widget _buildModeSelector(bool isFr) {
+  Widget _buildModeSelector(I18nNotifier i18n) {
     final modes = [
       (
         mode: PrivateGameMode.solo,
         icon: Icons.person,
-        label: isFr ? 'Solo' : 'Solo',
-        sub: isFr ? '1er coup / chrono' : '1st stroke / timer',
+        label: i18n.t('room_create_mode_solo'),
+        sub: i18n.t('room_create_mode_solo_sub'),
         locked: false,
       ),
       (
         mode: PrivateGameMode.botDuel,
         icon: Icons.smart_toy,
-        label: isFr ? 'Duel Bot' : 'Bot Duel',
-        sub: isFr ? 'Allure réglable' : 'Custom pace',
+        label: i18n.t('room_create_mode_bot'),
+        sub: i18n.t('room_create_mode_bot_sub'),
         locked: false,
       ),
       (
         mode: PrivateGameMode.duel1v1,
         icon: Icons.sports_mma,
         label: 'Duel 1v1',
-        sub: isFr ? 'Défier un rameur' : 'Challenge a rower',
+        sub: i18n.t('room_create_mode_duel_sub'),
         locked: !widget.quota.isUserAdmin && !widget.quota.canCreateDuel1v1,
       ),
       (
         mode: PrivateGameMode.multi,
         icon: Icons.groups,
-        label: isFr ? 'Multi-joueurs' : 'Multi-player',
-        sub: isFr ? 'Jusqu\'à ${widget.quota.maxParticipants} pers.' : 'Up to ${widget.quota.maxParticipants} racers',
+        label: i18n.t('room_create_mode_multi'),
+        sub: i18n.t('room_create_mode_multi_sub', {'max': widget.quota.maxParticipants}),
         locked: !widget.quota.hasSubscriberRights,
       ),
     ];
@@ -828,7 +837,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     );
   }
 
-  Widget _buildSubscriptionGateCard(String lang, bool isFr) {
+  Widget _buildSubscriptionGateCard(String lang, I18nNotifier i18n) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -840,9 +849,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            isFr
-                ? '🔒 Mode Multi-joueurs réservé aux offres Compétiteur et Club / Élite'
-                : '🔒 Multi-player mode is reserved for Competitor and Club / Elite plans',
+            i18n.t('room_create_multi_gate_title'),
             style: const TextStyle(
               color: Colors.amberAccent,
               fontWeight: FontWeight.w800,
@@ -851,19 +858,17 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           ),
           const SizedBox(height: 6),
           Text(
-            isFr
-                ? 'Votre offre actuelle (${widget.quota.tierName}) permet 1 invité via Duel 1v1. Souscrivez une offre Compétiteur (5 joueurs, 3 bots, 5000m) ou Club / Élite (10 joueurs, 5 bots, 10000m) sur la plateforme web.'
-                : 'Your current plan (${widget.quota.tierName}) allows 1 guest via 1v1 Duel. Subscribe to Competitor (5 players, 3 bots, 5000m) or Club / Elite (10 players, 5 bots, 10000m) on the web platform.',
+            i18n.t('room_create_multi_gate_desc', {'tier': widget.quota.tierName}),
             style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
           const SizedBox(height: 8),
-          _buildUpgradeButton(lang, isFr),
+          _buildUpgradeButton(lang, i18n),
         ],
       ),
     );
   }
 
-  Widget _buildCommonFields(String lang, bool isFr) {
+  Widget _buildCommonFields(String lang, I18nNotifier i18n) {
     final presets = [500, 1000, 2000, 5000, 10000]
         .where((d) => widget.quota.isUserAdmin || d <= widget.quota.maxDistance)
         .toList();
@@ -883,8 +888,8 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             controller: _titleController,
             style: const TextStyle(color: Colors.white),
             decoration: InputDecoration(
-              labelText: isFr ? 'Nom du salon (optionnel)' : 'Room title (optional)',
-              hintText: isFr ? 'Ex: Entrainement 2000m' : 'e.g. 2000m Training',
+              labelText: i18n.t('room_create_room_title_label'),
+              hintText: i18n.t('room_create_room_title_hint'),
               labelStyle: const TextStyle(color: Colors.white60),
               hintStyle: const TextStyle(color: Colors.white30),
               filled: true,
@@ -895,7 +900,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           if (!(_gameMode == PrivateGameMode.botDuel && _coachModeEnabled && _coachModeType == 'plan')) ...[
             const SizedBox(height: 12),
             Text(
-              isFr ? 'Distance cible (mètres)' : 'Target distance (meters)',
+              i18n.t('room_create_target_distance'),
               style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
@@ -930,9 +935,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
               keyboardType: TextInputType.number,
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
-                labelText: isFr
-                    ? 'Distance personnalisée (100 - ${widget.quota.maxDistance}m)'
-                    : 'Custom distance (100 - ${widget.quota.maxDistance}m)',
+                labelText: i18n.t('room_create_custom_distance', {'max': widget.quota.maxDistance}),
                 labelStyle: const TextStyle(color: Colors.white60, fontSize: 12),
                 filled: true,
                 fillColor: AppColors.background,
@@ -963,14 +966,15 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    isFr
-                        ? 'Distance max pour l\'offre ${widget.quota.tierName} : ${widget.quota.maxDistance}m.'
-                        : 'Max distance for ${widget.quota.tierName} plan: ${widget.quota.maxDistance}m.',
+                    i18n.t('room_create_max_dist_plan', {
+                      'tier': widget.quota.tierName,
+                      'max': widget.quota.maxDistance,
+                    }),
                     style: const TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w700),
                   ),
                   if (widget.quota.canUpgrade) ...[
                     const SizedBox(height: 6),
-                    _buildUpgradeButton(lang, isFr, label: isFr ? 'Débloquer plus de distance' : 'Unlock longer distances'),
+                    _buildUpgradeButton(lang, i18n, label: i18n.t('room_create_unlock_distance')),
                   ],
                 ],
               ),
@@ -981,7 +985,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     );
   }
 
-  Widget _buildSoloOptions(bool isFr) {
+  Widget _buildSoloOptions(I18nNotifier i18n) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -993,7 +997,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            isFr ? 'Déclenchement du départ' : 'Start trigger',
+            i18n.t('room_create_start_trigger'),
             style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
@@ -1001,7 +1005,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             children: [
               Expanded(
                 child: ChoiceChip(
-                  label: Text(isFr ? '1er coup de rame' : '1st stroke'),
+                  label: Text(i18n.t('room_create_first_stroke')),
                   selected: _soloStartMode == 'first_stroke',
                   selectedColor: AppColors.cyan,
                   labelStyle: TextStyle(
@@ -1014,7 +1018,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
               const SizedBox(width: 8),
               Expanded(
                 child: ChoiceChip(
-                  label: Text(isFr ? 'Compte à rebours' : 'Countdown'),
+                  label: Text(i18n.t('room_create_countdown')),
                   selected: _soloStartMode == 'countdown',
                   selectedColor: AppColors.cyan,
                   labelStyle: TextStyle(
@@ -1075,10 +1079,10 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     }
   }
 
-  Future<void> _openPlanEditor(bool isFr, {CoachPlan? existing}) async {
+  Future<void> _openPlanEditor({CoachPlan? existing}) async {
     final saved = await showDialog<CoachPlan>(
       context: context,
-      builder: (_) => CoachPlanEditorDialog(initialPlan: existing, isFr: isFr),
+      builder: (_) => CoachPlanEditorDialog(initialPlan: existing),
     );
     if (saved != null) {
       if (saved.id != null) {
@@ -1104,7 +1108,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     return m > 0 ? '${m}m${s > 0 ? s.toString().padLeft(2, '0') + 's' : ''}' : '${s}s';
   }
 
-  Widget _buildBotDuelOptions(bool isFr) {
+  Widget _buildBotDuelOptions(I18nNotifier i18n) {
     final lang = ref.read(i18nProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1124,7 +1128,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                 children: [
                   const Text('🎓 ', style: TextStyle(fontSize: 16)),
                   Text(
-                    isFr ? 'Mode Coach' : 'Coach Mode',
+                    i18n.t('room_create_coach_mode'),
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14),
                   ),
                   const SizedBox(width: 8),
@@ -1163,16 +1167,14 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
               if (!_isClubEliteOrAdmin) ...[
                 const SizedBox(height: 6),
                 Text(
-                  isFr
-                      ? 'Affrontez votre meilleur fantôme (PR) ou suivez jusqu\'à 10 plans d\'entraînement guidés en direct.'
-                      : 'Race your personal best ghost (PR) or follow up to 10 structured coaching plans live.',
+                  i18n.t('room_create_coach_promo'),
                   style: const TextStyle(color: Colors.white70, fontSize: 12),
                 ),
                 const SizedBox(height: 8),
                 _buildUpgradeButton(
                   lang,
-                  isFr,
-                  label: isFr ? 'Débloquer avec Club / Élite' : 'Unlock with Club / Élite',
+                  i18n,
+                  label: i18n.t('room_create_unlock_club_elite'),
                 ),
               ] else if (_coachModeEnabled) ...[
                 const SizedBox(height: 10),
@@ -1180,7 +1182,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                   spacing: 8,
                   children: [
                     ChoiceChip(
-                      label: Text(isFr ? '👻 Mon Fantôme (PR)' : '👻 My Ghost (PR)'),
+                      label: Text(i18n.t('room_create_my_ghost_pr')),
                       selected: _coachModeType == 'ghost',
                       selectedColor: AppColors.cyan,
                       labelStyle: TextStyle(
@@ -1194,7 +1196,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                       },
                     ),
                     ChoiceChip(
-                      label: Text(isFr ? '📋 Plan d\'entraînement' : '📋 Training Plan'),
+                      label: Text(i18n.t('room_create_training_plan')),
                       selected: _coachModeType == 'plan',
                       selectedColor: AppColors.cyan,
                       labelStyle: TextStyle(
@@ -1222,24 +1224,21 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                         border: Border.all(color: Colors.greenAccent.withOpacity(0.4)),
                       ),
                       child: Text(
-                        isFr
-                            ? '🏆 PR sur ${_targetDistance}m : ${formatPaceSeconds(_ghostPr!.bestPaceSec!)}/500m'
-                            : '🏆 PR on ${_targetDistance}m: ${formatPaceSeconds(_ghostPr!.bestPaceSec!)}/500m',
+                        i18n.t('room_create_ghost_pr_found', {
+                          'distance': _targetDistance,
+                          'pace': formatPaceSeconds(_ghostPr!.bestPaceSec!),
+                        }),
                         style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.w700, fontSize: 13),
                       ),
                     )
                   else
                     Text(
-                      isFr
-                          ? 'Aucun record personnel terminé trouvé sur ${_targetDistance}m.'
-                          : 'No finished personal record found for ${_targetDistance}m.',
+                      i18n.t('room_create_no_pr_found', {'distance': _targetDistance}),
                       style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
                     ),
                 ] else ...[
                   Text(
-                    isFr
-                        ? 'Distance libre : fin automatique à la fin du plan (0 pt de ligue, stats enregistrées).'
-                        : 'Free distance: auto-finishes at end of plan (0 league pts, stats saved).',
+                    i18n.t('room_create_free_distance_note'),
                     style: const TextStyle(color: Colors.white60, fontSize: 11),
                   ),
                   const SizedBox(height: 8),
@@ -1247,13 +1246,13 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        '${isFr ? 'Mes plans' : 'My plans'} (${_coachPlans.length}/10)',
+                        '${i18n.t('room_create_my_plans')} (${_coachPlans.length}/10)',
                         style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
                       ),
                       TextButton.icon(
-                        onPressed: _coachPlans.length >= 10 ? null : () => _openPlanEditor(isFr),
+                        onPressed: _coachPlans.length >= 10 ? null : () => _openPlanEditor(),
                         icon: const Icon(Icons.add, size: 16, color: AppColors.cyan),
-                        label: Text(isFr ? 'Nouveau plan' : 'New plan', style: const TextStyle(color: AppColors.cyan)),
+                        label: Text(i18n.t('room_create_new_plan'), style: const TextStyle(color: AppColors.cyan)),
                       ),
                     ],
                   ),
@@ -1261,7 +1260,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                     const LinearProgressIndicator(color: AppColors.cyan)
                   else if (_coachPlans.isEmpty)
                     Text(
-                      isFr ? 'Aucun plan enregistré.' : 'No saved plans yet.',
+                      i18n.t('room_create_no_saved_plans'),
                       style: const TextStyle(color: Colors.white54, fontSize: 12),
                     )
                   else
@@ -1293,7 +1292,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                               ),
                               IconButton(
                                 icon: const Icon(Icons.edit_outlined, size: 18, color: Colors.white70),
-                                onPressed: () => _openPlanEditor(isFr, existing: p),
+                                onPressed: () => _openPlanEditor(existing: p),
                               ),
                               IconButton(
                                 icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
@@ -1322,7 +1321,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  isFr ? 'Allure du Bot (/500m)' : 'Bot Pace (/500m)',
+                  i18n.t('room_create_bot_pace_title'),
                   style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
@@ -1332,8 +1331,9 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                   children: [
                     ...kBotPacePresets.map((p) {
                       final selected = !_isCustomBotPace && _botMaxPace == p.paceSeconds;
+                      final paceLabel = i18n.t('room_create_pace_${p.paceSeconds}');
                       return ChoiceChip(
-                        label: Text('${isFr ? p.labelFr : p.labelEn} (${p.timeLabel})'),
+                        label: Text('$paceLabel (${p.timeLabel})'),
                         selected: selected,
                         selectedColor: AppColors.cyan,
                         labelStyle: TextStyle(
@@ -1349,7 +1349,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                       );
                     }),
                     ChoiceChip(
-                      label: Text(isFr ? 'Personnalisée' : 'Custom'),
+                      label: Text(i18n.t('room_create_custom_pace')),
                       selected: _isCustomBotPace,
                       selectedColor: AppColors.cyan,
                       labelStyle: TextStyle(
@@ -1371,7 +1371,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                     controller: _customBotPaceController,
                     style: const TextStyle(color: Colors.white),
                     decoration: InputDecoration(
-                      labelText: isFr ? 'Allure m:ss (1:45 à 2:45)' : 'Pace m:ss (1:45 to 2:45)',
+                      labelText: i18n.t('room_create_custom_pace_label'),
                       errorText: _botPaceError,
                       filled: true,
                       fillColor: AppColors.background,
@@ -1381,9 +1381,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                       final p = parsePaceText(v);
                       setState(() {
                         if (p == null || p < kBotPaceMinSeconds || p > kBotPaceMaxSeconds) {
-                          _botPaceError = isFr
-                              ? 'Allure entre 1:45 et 2:45 /500m.'
-                              : 'Pace between 1:45 and 2:45 /500m.';
+                          _botPaceError = i18n.t('room_create_custom_pace_error');
                         } else {
                           _botPaceError = null;
                           _botMaxPace = p;
@@ -1400,7 +1398,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     );
   }
 
-  Widget _buildDuel1v1Options(bool isFr) {
+  Widget _buildDuel1v1Options(I18nNotifier i18n) {
     final df = DateFormat('dd/MM/yyyy HH:mm');
     return Container(
       padding: const EdgeInsets.all(14),
@@ -1416,8 +1414,8 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             controller: _duelTargetController,
             style: const TextStyle(color: Colors.white),
             decoration: InputDecoration(
-              labelText: isFr ? 'Adversaire (@pseudo ou e-mail)' : 'Opponent (@username or email)',
-              hintText: isFr ? 'Ex: @marc_rower ou ami@mail.com' : 'e.g. @marc_rower or friend@mail.com',
+              labelText: i18n.t('room_create_duel_opponent_label'),
+              hintText: i18n.t('room_create_duel_opponent_hint'),
               labelStyle: const TextStyle(color: Colors.white60),
               hintStyle: const TextStyle(color: Colors.white30),
               filled: true,
@@ -1430,7 +1428,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.calendar_today, color: AppColors.cyan),
             title: Text(
-              isFr ? 'Créneau du duel' : 'Duel time slot',
+              i18n.t('room_create_duel_slot'),
               style: const TextStyle(color: Colors.white70, fontSize: 12),
             ),
             subtitle: Text(
@@ -1442,12 +1440,12 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                 final picked = await _pickDateTime(_duelSlotStart);
                 if (picked != null) setState(() => _duelSlotStart = picked);
               },
-              child: Text(isFr ? 'MODIFIER' : 'EDIT'),
+              child: Text(i18n.t('room_create_edit')),
             ),
           ),
           const SizedBox(height: 6),
           Text(
-            isFr ? 'Durée du créneau' : 'Slot duration',
+            i18n.t('room_create_slot_duration'),
             style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
@@ -1469,7 +1467,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           ),
           const Divider(color: Colors.white12, height: 24),
           Text(
-            isFr ? 'Rechercher un adversaire disponible' : 'Find an available opponent',
+            i18n.t('room_create_find_opponent'),
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
           ),
           const SizedBox(height: 8),
@@ -1480,18 +1478,18 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                   value: _duelFilterLeague,
                   dropdownColor: AppColors.surface,
                   decoration: InputDecoration(
-                    labelText: isFr ? 'Ligue' : 'League',
+                    labelText: i18n.t('room_create_league'),
                     filled: true,
                     fillColor: AppColors.background,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
-                  items: const [
-                    DropdownMenuItem(value: 'all', child: Text('Toutes')),
-                    DropdownMenuItem(value: 'BRONZE', child: Text('Bronze')),
-                    DropdownMenuItem(value: 'SILVER', child: Text('Argent')),
-                    DropdownMenuItem(value: 'GOLD', child: Text('Or')),
-                    DropdownMenuItem(value: 'DIAMOND', child: Text('Diamant')),
+                  items: [
+                    DropdownMenuItem(value: 'all', child: Text(i18n.t('room_create_all_leagues'))),
+                    const DropdownMenuItem(value: 'BRONZE', child: Text('Bronze')),
+                    DropdownMenuItem(value: 'SILVER', child: Text(i18n.t('room_create_league_silver'))),
+                    DropdownMenuItem(value: 'GOLD', child: Text(i18n.t('room_create_league_gold'))),
+                    DropdownMenuItem(value: 'DIAMOND', child: Text(i18n.t('room_create_league_diamond'))),
                   ],
                   onChanged: (v) => setState(() => _duelFilterLeague = v ?? 'all'),
                 ),
@@ -1502,16 +1500,16 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                   value: _duelFilterGender,
                   dropdownColor: AppColors.surface,
                   decoration: InputDecoration(
-                    labelText: isFr ? 'Genre' : 'Gender',
+                    labelText: i18n.t('room_create_gender'),
                     filled: true,
                     fillColor: AppColors.background,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
-                  items: const [
-                    DropdownMenuItem(value: 'all', child: Text('Tous')),
-                    DropdownMenuItem(value: 'M', child: Text('H / M')),
-                    DropdownMenuItem(value: 'F', child: Text('F')),
+                  items: [
+                    DropdownMenuItem(value: 'all', child: Text(i18n.t('room_create_all_genders'))),
+                    const DropdownMenuItem(value: 'M', child: Text('M')),
+                    const DropdownMenuItem(value: 'F', child: Text('F')),
                   ],
                   onChanged: (v) => setState(() => _duelFilterGender = v ?? 'all'),
                 ),
@@ -1526,14 +1524,14 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
               icon: _isSearchingPlayers
                   ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.search, size: 18),
-              label: Text(isFr ? 'Chercher des joueurs dispos' : 'Find available players'),
+              label: Text(i18n.t('room_create_find_players')),
             ),
           ),
           if (_hasSearchedPlayers) ...[
             const SizedBox(height: 8),
             if (_availablePlayers.isEmpty)
               Text(
-                isFr ? 'Aucun joueur disponible sur ce créneau.' : 'No players available for this slot.',
+                i18n.t('room_create_no_players'),
                 style: const TextStyle(color: Colors.white54, fontSize: 12),
               )
             else
@@ -1552,7 +1550,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                     onPressed: () => setState(
                       () => _duelTargetController.text = p.login.isNotEmpty ? p.login : p.userId,
                     ),
-                    child: Text(isFr ? 'CHOISIR' : 'SELECT'),
+                    child: Text(i18n.t('room_create_select')),
                   ),
                 );
               }),
@@ -1562,7 +1560,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     );
   }
 
-  Widget _buildMultiOptions(String lang, bool isFr) {
+  Widget _buildMultiOptions(String lang, I18nNotifier i18n) {
     final df = DateFormat('dd/MM/yyyy HH:mm');
     final maxP = widget.quota.maxParticipants.clamp(2, 100);
     final maxBots = widget.quota.maxBots.clamp(0, 20);
@@ -1581,7 +1579,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                isFr ? 'Participants max' : 'Max participants',
+                i18n.t('room_create_max_participants'),
                 style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
               ),
               Text(
@@ -1600,7 +1598,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           ),
           const SizedBox(height: 8),
           Text(
-            isFr ? 'Mode de départ' : 'Start mode',
+            i18n.t('room_create_start_mode'),
             style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
@@ -1608,7 +1606,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             children: [
               Expanded(
                 child: ChoiceChip(
-                  label: Text(isFr ? 'Manuel (hôte)' : 'Manual (host)'),
+                  label: Text(i18n.t('room_create_manual_host')),
                   selected: _startMode == 'manual',
                   selectedColor: AppColors.cyan,
                   labelStyle: TextStyle(
@@ -1621,7 +1619,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
               const SizedBox(width: 8),
               Expanded(
                 child: ChoiceChip(
-                  label: Text(isFr ? 'Programmé' : 'Scheduled'),
+                  label: Text(i18n.t('room_create_scheduled')),
                   selected: _startMode == 'scheduled',
                   selectedColor: AppColors.cyan,
                   labelStyle: TextStyle(
@@ -1644,7 +1642,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                   final picked = await _pickDateTime(_scheduledDateTime);
                   if (picked != null) setState(() => _scheduledDateTime = picked);
                 },
-                child: Text(isFr ? 'MODIFIER' : 'EDIT'),
+                child: Text(i18n.t('room_create_edit')),
               ),
             ),
             DropdownButtonFormField<String>(
@@ -1652,7 +1650,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
               dropdownColor: AppColors.surface,
               isExpanded: true,
               decoration: InputDecoration(
-                labelText: isFr ? 'Fuseau horaire' : 'Timezone',
+                labelText: i18n.t('room_create_timezone'),
                 filled: true,
                 fillColor: AppColors.background,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -1669,7 +1667,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  isFr ? 'Bots complémentaires' : 'Additional bots',
+                  i18n.t('room_create_additional_bots'),
                   style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
                 ),
                 Text(
@@ -1688,9 +1686,10 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             ),
             if (_multiBotCount > 0) ...[
               Text(
-                isFr
-                    ? 'Allure bots : ${formatPaceSeconds(_botMinPace)} - ${formatPaceSeconds(_botMaxPace)} /500m'
-                    : 'Bots pace: ${formatPaceSeconds(_botMinPace)} - ${formatPaceSeconds(_botMaxPace)} /500m',
+                i18n.t('room_create_bots_pace_range', {
+                  'min': formatPaceSeconds(_botMinPace),
+                  'max': formatPaceSeconds(_botMaxPace),
+                }),
                 style: const TextStyle(color: Colors.white54, fontSize: 11),
               ),
             ],
@@ -1699,7 +1698,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(
-              isFr ? 'Approbation manuelle des participants' : 'Manual participant approval',
+              i18n.t('room_create_manual_approval'),
               style: const TextStyle(color: Colors.white, fontSize: 13),
             ),
             value: _requireApproval,
@@ -1709,13 +1708,15 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           if (widget.quota.canUpgrade && widget.quota.hasSubscriberRights) ...[
             const SizedBox(height: 6),
             Text(
-              isFr
-                  ? 'Offre ${widget.quota.tierName} : max $maxP joueurs et $maxBots bots. Passez à Club / Élite pour jusqu\'à 10 joueurs et 5 bots.'
-                  : '${widget.quota.tierName} plan: max $maxP players and $maxBots bots. Upgrade to Club / Elite for up to 10 players and 5 bots.',
+              i18n.t('room_create_multi_upgrade_note', {
+                'tier': widget.quota.tierName,
+                'maxP': maxP,
+                'maxBots': maxBots,
+              }),
               style: const TextStyle(color: Colors.white54, fontSize: 11),
             ),
             const SizedBox(height: 6),
-            _buildUpgradeButton(lang, isFr, label: isFr ? 'Passer à Club / Élite' : 'Upgrade to Club / Elite'),
+            _buildUpgradeButton(lang, i18n, label: i18n.t('room_create_upgrade_club_elite')),
           ],
         ],
       ),

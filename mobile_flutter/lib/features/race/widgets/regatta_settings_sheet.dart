@@ -13,7 +13,8 @@ class RegattaSettingsSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(regattaPreferencesProvider);
     final notifier = ref.read(regattaPreferencesProvider.notifier);
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
 
     return Container(
       decoration: const BoxDecoration(
@@ -44,7 +45,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    isFr ? '⚙️ Paramètres Régate' : '⚙️ Regatta Settings',
+                    i18n.t('race_settings_title'),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 16,
@@ -54,7 +55,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                   TextButton(
                     onPressed: notifier.resetDefaults,
                     child: Text(
-                      isFr ? 'Réinitialiser' : 'Reset',
+                      i18n.t('race_settings_reset'),
                       style: const TextStyle(color: AppColors.cyan, fontSize: 12),
                     ),
                   ),
@@ -62,9 +63,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                isFr
-                    ? 'Métriques sous le plan d\'eau (3 par ligne, max 2 lignes en portrait) :'
-                    : 'HUD metrics under the water view (3 per row, max 2 rows in portrait):',
+                i18n.t('race_settings_hud_metrics_desc'),
                 style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
@@ -73,7 +72,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                 children: [
                   ChoiceChip(
                     selected: prefs.selectedMetrics.length <= 3,
-                    label: Text(isFr ? '1 ligne (3 données)' : '1 row (3 metrics)'),
+                    label: Text(i18n.t('race_settings_1_row')),
                     labelStyle: TextStyle(
                       color: prefs.selectedMetrics.length <= 3
                           ? const Color(0xFF060D1D)
@@ -87,7 +86,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                   ),
                   ChoiceChip(
                     selected: prefs.selectedMetrics.length > 3,
-                    label: Text(isFr ? '2 lignes (6 données)' : '2 rows (6 metrics)'),
+                    label: Text(i18n.t('race_settings_2_rows')),
                     labelStyle: TextStyle(
                       color: prefs.selectedMetrics.length > 3
                           ? const Color(0xFF060D1D)
@@ -109,7 +108,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                   for (final opt in regattaMetricsCatalog)
                     FilterChip(
                       selected: prefs.selectedMetrics.contains(opt.key),
-                      label: Text('${opt.icon} ${isFr ? opt.labelFr : opt.labelEn}'),
+                      label: Text('${opt.icon} ${_metricCatalogLabel(opt, i18n)}'),
                       labelStyle: TextStyle(
                         color: prefs.selectedMetrics.contains(opt.key)
                             ? const Color(0xFF060D1D)
@@ -131,7 +130,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                isFr ? 'Position du nom sur mon kayak :' : 'My kayak label position:',
+                i18n.t('race_settings_my_kayak_label_pos'),
                 style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
@@ -141,7 +140,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                   for (final pos in KayakNamePosition.values)
                     ChoiceChip(
                       selected: prefs.myNamePosition == pos,
-                      label: Text(_posLabel(pos, isFr)),
+                      label: Text(_posLabel(pos, i18n)),
                       labelStyle: TextStyle(
                         color: prefs.myNamePosition == pos ? const Color(0xFF060D1D) : Colors.white70,
                         fontSize: 11,
@@ -155,7 +154,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                isFr ? 'Position du nom des concurrents :' : 'Opponents label position:',
+                i18n.t('race_settings_opponents_label_pos'),
                 style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
@@ -165,7 +164,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                   for (final pos in KayakNamePosition.values)
                     ChoiceChip(
                       selected: prefs.opponentNamePosition == pos,
-                      label: Text(_posLabel(pos, isFr)),
+                      label: Text(_posLabel(pos, i18n)),
                       labelStyle: TextStyle(
                         color: prefs.opponentNamePosition == pos ? const Color(0xFF060D1D) : Colors.white70,
                         fontSize: 11,
@@ -179,7 +178,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                isFr ? 'Lignes d\'eau affichées :' : 'Water lanes display:',
+                i18n.t('race_settings_water_lanes_display'),
                 style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
@@ -188,7 +187,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                 children: [
                   ChoiceChip(
                     selected: !prefs.showAllLanes,
-                    label: Text(isFr ? '🎯 Autour de moi (actifs)' : '🎯 Around me (active)'),
+                    label: Text(i18n.t('race_settings_around_me')),
                     labelStyle: TextStyle(
                       color: !prefs.showAllLanes ? const Color(0xFF060D1D) : Colors.white70,
                       fontSize: 11,
@@ -200,7 +199,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                   ),
                   ChoiceChip(
                     selected: prefs.showAllLanes,
-                    label: Text(isFr ? '📋 Toutes les lignes' : '📋 All lanes'),
+                    label: Text(i18n.t('race_settings_all_lanes')),
                     labelStyle: TextStyle(
                       color: prefs.showAllLanes ? const Color(0xFF060D1D) : Colors.white70,
                       fontSize: 11,
@@ -234,7 +233,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                isFr ? 'Vue 3D Immersive (Paysage)' : '3D Immersive View (Landscape)',
+                                i18n.t('race_settings_3d_view_title'),
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 13,
@@ -242,9 +241,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                                 ),
                               ),
                               Text(
-                                isFr
-                                    ? 'Bassin 3D, kayakistes animés, faune & décors'
-                                    : '3D stadium, animated kayakers, wildlife & scenery',
+                                i18n.t('race_settings_3d_view_desc'),
                                 style: const TextStyle(color: Colors.white54, fontSize: 10.5),
                               ),
                             ],
@@ -260,7 +257,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                     if (prefs.enable3DView) ...[
                       const SizedBox(height: 10),
                       Text(
-                        isFr ? 'Caméra 3D :' : '3D Camera:',
+                        i18n.t('race_settings_3d_camera'),
                         style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 6),
@@ -270,7 +267,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                           for (final cam in Regatta3DCameraMode.values)
                             ChoiceChip(
                               selected: prefs.cameraMode3D == cam,
-                              label: Text(_camLabel(cam, isFr)),
+                              label: Text(_camLabel(cam, i18n)),
                               labelStyle: TextStyle(
                                 color: prefs.cameraMode3D == cam ? const Color(0xFF060D1D) : Colors.white70,
                                 fontSize: 11,
@@ -284,7 +281,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        isFr ? 'Éclairage du bassin :' : 'Lighting:',
+                        i18n.t('race_settings_3d_lighting'),
                         style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 6),
@@ -294,7 +291,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                           for (final light in Regatta3DLighting.values)
                             ChoiceChip(
                               selected: prefs.lighting3D == light,
-                              label: Text(_lightingLabel(light, isFr)),
+                              label: Text(_lightingLabel(light, i18n)),
                               labelStyle: TextStyle(
                                 color: prefs.lighting3D == light ? const Color(0xFF060D1D) : Colors.white70,
                                 fontSize: 11,
@@ -308,7 +305,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        isFr ? 'Qualité graphique :' : 'Graphics quality:',
+                        i18n.t('race_settings_3d_quality'),
                         style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 6),
@@ -318,7 +315,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                           for (final q in Regatta3DQuality.values)
                             ChoiceChip(
                               selected: prefs.quality3D == q,
-                              label: Text(_qualityLabel(q, isFr)),
+                              label: Text(_qualityLabel(q, i18n)),
                               labelStyle: TextStyle(
                                 color: prefs.quality3D == q ? const Color(0xFF060D1D) : Colors.white70,
                                 fontSize: 11,
@@ -351,7 +348,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
                     ),
                     icon: const Icon(Icons.kayaking, size: 18),
                     label: Text(
-                      isFr ? '🎨 Personnaliser mon kayak' : '🎨 Customize my kayak',
+                      i18n.t('race_settings_customize_kayak'),
                       style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
                     ),
                   ),
@@ -364,53 +361,57 @@ class RegattaSettingsSheet extends ConsumerWidget {
     );
   }
 
-  String _posLabel(KayakNamePosition pos, bool isFr) {
+  String _metricCatalogLabel(RegattaMetricOption opt, I18nNotifier i18n) {
+    return i18n.t('race_settings_metric_${opt.key.name}');
+  }
+
+  String _posLabel(KayakNamePosition pos, I18nNotifier i18n) {
     switch (pos) {
       case KayakNamePosition.auto:
         return 'Auto';
       case KayakNamePosition.above:
-        return isFr ? 'Dessus' : 'Above';
+        return i18n.t('race_settings_pos_above');
       case KayakNamePosition.below:
-        return isFr ? 'Dessous' : 'Below';
+        return i18n.t('race_settings_pos_below');
       case KayakNamePosition.front:
-        return isFr ? 'Devant' : 'Front';
+        return i18n.t('race_settings_pos_front');
       case KayakNamePosition.back:
-        return isFr ? 'Derrière' : 'Back';
+        return i18n.t('race_settings_pos_back');
       case KayakNamePosition.none:
-        return isFr ? 'Masqué' : 'Hidden';
+        return i18n.t('race_settings_pos_hidden');
     }
   }
 
-  String _camLabel(Regatta3DCameraMode cam, bool isFr) {
+  String _camLabel(Regatta3DCameraMode cam, I18nNotifier i18n) {
     switch (cam) {
       case Regatta3DCameraMode.chase:
-        return isFr ? '🎥 Poursuite' : '🎥 Chase';
+        return i18n.t('race_settings_cam_chase');
       case Regatta3DCameraMode.firstPerson:
-        return isFr ? '👁️ 1ère pers.' : '👁️ First-person';
+        return i18n.t('race_settings_cam_first_person');
       case Regatta3DCameraMode.broadcast:
-        return isFr ? '🚁 TV / Hélico' : '🚁 Broadcast';
+        return i18n.t('race_settings_cam_broadcast');
     }
   }
 
-  String _lightingLabel(Regatta3DLighting light, bool isFr) {
+  String _lightingLabel(Regatta3DLighting light, I18nNotifier i18n) {
     switch (light) {
       case Regatta3DLighting.morning:
-        return isFr ? '🌅 Matin' : '🌅 Morning';
+        return i18n.t('race_settings_light_morning');
       case Regatta3DLighting.day:
-        return isFr ? '☀️ Jour' : '☀️ Day';
+        return i18n.t('race_settings_light_day');
       case Regatta3DLighting.sunset:
-        return isFr ? '🌇 Coucher' : '🌇 Sunset';
+        return i18n.t('race_settings_light_sunset');
     }
   }
 
-  String _qualityLabel(Regatta3DQuality q, bool isFr) {
+  String _qualityLabel(Regatta3DQuality q, I18nNotifier i18n) {
     switch (q) {
       case Regatta3DQuality.eco:
-        return isFr ? '🔋 Éco' : '🔋 Eco';
+        return i18n.t('race_settings_quality_eco');
       case Regatta3DQuality.balanced:
-        return isFr ? '⚖️ Équilibré' : '⚖️ Balanced';
+        return i18n.t('race_settings_quality_balanced');
       case Regatta3DQuality.ultra:
-        return isFr ? '✨ Ultra' : '✨ Ultra';
+        return '✨ Ultra';
     }
   }
 }
