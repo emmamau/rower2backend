@@ -274,7 +274,7 @@ class _LegalSectionCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             intro,
-            style: const TextStyle(
+            style: TextStyle(
               color: Colors.white.withOpacity(0.88),
               fontSize: 13.5,
               height: 1.45,
