@@ -60,7 +60,7 @@ class PodiumFinishModal extends ConsumerWidget {
 
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       child: Container(
         constraints: const BoxConstraints(maxWidth: 500),
         decoration: BoxDecoration(
@@ -76,59 +76,78 @@ class PodiumFinishModal extends ConsumerWidget {
           ],
         ),
         padding: const EdgeInsets.all(20),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Titre & Badge
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    isDnf ? Icons.flag_outlined : Icons.emoji_events,
-                    color: isDnf ? Colors.redAccent : Colors.amberAccent,
-                    size: 32,
-                  ),
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      titleText,
-                      style: TextStyle(
-                        color: isDnf ? Colors.redAccent : Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.2,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // En-tête fixe : Titre & Badge + Croix de fermeture
+            Row(
+              children: [
+                const SizedBox(width: 36),
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        isDnf ? Icons.flag_outlined : Icons.emoji_events,
+                        color: isDnf ? Colors.redAccent : Colors.amberAccent,
+                        size: 28,
                       ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          titleText,
+                          style: TextStyle(
+                            color: isDnf ? Colors.redAccent : Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.2,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            const SizedBox(height: 16),
+                ),
+                IconButton(
+                  onPressed: onQuit,
+                  icon: const Icon(Icons.close, color: Colors.white70),
+                  tooltip: i18n.t('race_podium_return_home'),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
 
-            // Classement complet (officiel si disponible, sinon temps réel)
-            if (hasOfficialBoard || racers.isNotEmpty) ...[
-              Text(
-                i18n.t('race_podium_leaderboard_title'),
-                style: const TextStyle(
-                  color: Colors.white54,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.5,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                constraints: const BoxConstraints(maxHeight: 220),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF141A28),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.white10),
-                ),
-                child: hasOfficialBoard
-                    ? ListView.separated(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.symmetric(vertical: 6),
+            // Zone centrale scrollable : Classement + Bilan Joueur
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Classement complet (officiel si disponible, sinon temps réel)
+                    if (hasOfficialBoard || racers.isNotEmpty) ...[
+                      Text(
+                        i18n.t('race_podium_leaderboard_title'),
+                        style: const TextStyle(
+                          color: Colors.white54,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF141A28),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white10),
+                        ),
+                        child: hasOfficialBoard
+                            ? ListView.separated(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                padding: const EdgeInsets.symmetric(vertical: 6),
                         itemCount: sessionState.finalLeaderboard.length,
                         separatorBuilder: (_, __) => const Divider(color: Colors.white10, height: 1),
                         itemBuilder: (context, index) {
@@ -223,6 +242,7 @@ class PodiumFinishModal extends ConsumerWidget {
                       )
                     : ListView.separated(
                         shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
                         padding: const EdgeInsets.symmetric(vertical: 6),
                         itemCount: racers.length,
                         separatorBuilder: (_, __) => const Divider(color: Colors.white10, height: 1),
@@ -323,9 +343,13 @@ class PodiumFinishModal extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 20),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
 
-            // Bouton Quitter / Retour Salon
+            // Bouton Quitter / Retour Salon (fixe en bas)
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
@@ -353,7 +377,6 @@ class PodiumFinishModal extends ConsumerWidget {
           ],
         ),
       ),
-    ),
     );
   }
 }
