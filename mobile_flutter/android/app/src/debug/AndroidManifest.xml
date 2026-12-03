@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Autoriser le trafic HTTP local uniquement en mode debug -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>
