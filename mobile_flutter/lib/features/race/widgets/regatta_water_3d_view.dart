@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import '../models/live_racer_metric.dart';
 import '../models/regatta_preferences.dart';
 import 'boat_progression_physics.dart';
+import 'regatta_3d_scenery_renderer.dart';
 
 /// Vue 3D immersive du plan d'eau rendue nativement en Flutter (CustomPainter 60 FPS)
 /// avec projection perspective 3D, sans WebView ni SurfaceView.
@@ -460,110 +461,10 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
   }
 }
 
-class _Vec3 {
-  final double x;
-  final double y;
-  final double z;
-  const _Vec3(this.x, this.y, this.z);
-
-  _Vec3 operator +(_Vec3 o) => _Vec3(x + o.x, y + o.y, z + o.z);
-  _Vec3 operator -(_Vec3 o) => _Vec3(x - o.x, y - o.y, z - o.z);
-  _Vec3 operator *(double s) => _Vec3(x * s, y * s, z * s);
-
-  double dot(_Vec3 o) => x * o.x + y * o.y + z * o.z;
-
-  _Vec3 cross(_Vec3 o) => _Vec3(
-        y * o.z - z * o.y,
-        z * o.x - x * o.z,
-        x * o.y - y * o.x,
-      );
-
-  double get length => math.sqrt(x * x + y * y + z * z);
-
-  _Vec3 normalized() {
-    final len = length;
-    if (len < 1e-6) return const _Vec3(1, 0, 0);
-    return _Vec3(x / len, y / len, z / len);
-  }
-}
-
-class _Proj {
-  final Offset pt;
-  final double depth;
-  final double scale;
-  const _Proj(this.pt, this.depth, this.scale);
-}
-
-class _LightingTheme {
-  final Color skyTop;
-  final Color skyHorizon;
-  final Color sunColor;
-  final _Vec3 sunDir;
-  final Color waterDeep;
-  final Color waterShallow;
-  final Color mountainColor;
-  final Color treeDark;
-  final Color treeLight;
-
-  const _LightingTheme({
-    required this.skyTop,
-    required this.skyHorizon,
-    required this.sunColor,
-    required this.sunDir,
-    required this.waterDeep,
-    required this.waterShallow,
-    required this.mountainColor,
-    required this.treeDark,
-    required this.treeLight,
-  });
-
-  factory _LightingTheme.from(Regatta3DLighting lighting) {
-    switch (lighting) {
-      case Regatta3DLighting.morning:
-        return _LightingTheme(
-          skyTop: const Color(0xFF1B4B7A),
-          skyHorizon: const Color(0xFFFFCFA0),
-          sunColor: const Color(0xFFFFD59E),
-          sunDir: const _Vec3(0.65, 0.24, 0.72).normalized(),
-          waterDeep: const Color(0xFF072C44),
-          waterShallow: const Color(0xFF17627A),
-          mountainColor: const Color(0xFF3E4C63),
-          treeDark: const Color(0xFF1A3A2A),
-          treeLight: const Color(0xFF2E6342),
-        );
-      case Regatta3DLighting.sunset:
-        return _LightingTheme(
-          skyTop: const Color(0xFF1C1438),
-          skyHorizon: const Color(0xFFFF7B54),
-          sunColor: const Color(0xFFFF8C42),
-          sunDir: const _Vec3(0.75, 0.14, -0.64).normalized(),
-          waterDeep: const Color(0xFF091A30),
-          waterShallow: const Color(0xFF264863),
-          mountainColor: const Color(0xFF2D223D),
-          treeDark: const Color(0xFF152421),
-          treeLight: const Color(0xFF274036),
-        );
-      case Regatta3DLighting.day:
-        return _LightingTheme(
-          skyTop: const Color(0xFF0F5EA8),
-          skyHorizon: const Color(0xFF9BD4F5),
-          sunColor: const Color(0xFFFFF8E7),
-          sunDir: const _Vec3(0.55, 0.65, 0.52).normalized(),
-          waterDeep: const Color(0xFF053352),
-          waterShallow: const Color(0xFF0E7490),
-          mountainColor: const Color(0xFF476985),
-          treeDark: const Color(0xFF164A2B),
-          treeLight: const Color(0xFF287344),
-        );
-    }
-  }
-}
-
-class _RenderItem {
-  final double depth;
-  final void Function(Canvas canvas) draw;
-  const _RenderItem(this.depth, this.draw);
-}
+typedef _Vec3 = Vec3;
+typedef _Proj = Proj3D;
+typedef _LightingTheme = LightingTheme3D;
+typedef _RenderItem = RenderItem3D;
 
 class _Regatta3DPainter extends CustomPainter {
   final List<_BoatAnimState> boats;
@@ -618,14 +519,23 @@ class _Regatta3DPainter extends CustomPainter {
     const fovRad = 58.0 * math.pi / 180.0;
     _focal = ((size.height * 0.5) / math.tan(fovRad * 0.5)) * (1.0 + (zoomLevel - 1.0) * 0.6);
 
-    final theme = _LightingTheme.from(prefs.lighting3D);
+    final theme = _LightingTheme.from(prefs.lighting3D, prefs.scenery3D);
+    final sceneryRenderer = Regatta3DSceneryRenderer(
+      scenery: prefs.scenery3D,
+      quality: prefs.quality3D,
+      theme: theme,
+      project: _project,
+      camPos: camPos,
+      maxLanes: maxLanes,
+      elapsed: elapsed,
+    );
     final horizonProj = _project(
       _Vec3(camPos.x + _forward.x * 1200, 0, camPos.z + _forward.z * 1200),
     );
     final horizonY = (horizonProj?.pt.dy ?? size.height * 0.42)
         .clamp(size.height * 0.12, size.height * 0.68);
 
-    // 1. Ciel & Soleil
+    // 1. Ciel, Étoiles (nuit) & Soleil / Lune
     final skyRect = Rect.fromLTWH(0, 0, size.width, horizonY + 2);
     canvas.drawRect(
       skyRect,
@@ -636,22 +546,23 @@ class _Regatta3DPainter extends CustomPainter {
           colors: [theme.skyTop, theme.skyHorizon],
         ).createShader(skyRect),
     );
+    sceneryRenderer.drawNightSkyExtras(canvas, size, horizonY);
 
     final sunProj = _project(camPos + theme.sunDir * 800);
     if (sunProj != null && sunProj.pt.dy < horizonY + 40) {
       final sunPaint = Paint()
-        ..color = theme.sunColor.withOpacity(0.28)
+        ..color = theme.sunColor.withOpacity(theme.isNight ? 0.22 : 0.28)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 26);
-      canvas.drawCircle(sunProj.pt, 46, sunPaint);
+      canvas.drawCircle(sunProj.pt, theme.isNight ? 34 : 46, sunPaint);
       canvas.drawCircle(
         sunProj.pt,
-        18,
+        theme.isNight ? 14 : 18,
         Paint()..color = theme.sunColor.withOpacity(0.92),
       );
     }
 
-    // 2. Montagnes lointaines en silhouette
-    _drawDistantMountains(canvas, size, horizonY, theme);
+    // 2. Horizon & Skyline (Montagnes, Paris, New York, Venise, Le Caire)
+    sceneryRenderer.drawHorizonBackdrop(canvas, size, horizonY);
 
     // 3. Plan d'eau
     final waterRect = Rect.fromLTWH(0, horizonY, size.width, size.height - horizonY);
@@ -671,37 +582,13 @@ class _Regatta3DPainter extends CustomPainter {
     // 5. Éléments 3D triés par profondeur (Painter's Algorithm)
     final items = <_RenderItem>[];
     _collectCourseItems(items, theme);
-    _collectSceneryItems(items, theme);
+    sceneryRenderer.collectSceneryItems(items);
     _collectBoatItems(items);
 
     items.sort((a, b) => b.depth.compareTo(a.depth));
     for (final item in items) {
       item.draw(canvas);
     }
-  }
-
-  void _drawDistantMountains(
-    Canvas canvas,
-    Size size,
-    double horizonY,
-    _LightingTheme theme,
-  ) {
-    final path = Path()..moveTo(0, horizonY + 1);
-    const steps = 16;
-    for (int i = 0; i <= steps; i++) {
-      final t = i / steps;
-      final x = t * size.width;
-      final phase = t * 8.0 + camPos.x * 0.002;
-      final h = (math.sin(phase) * 0.5 + 0.5) * 26.0 +
-          (math.cos(phase * 2.3) * 0.5 + 0.5) * 14.0;
-      path.lineTo(x, horizonY - h);
-    }
-    path.lineTo(size.width, horizonY + 1);
-    path.close();
-    canvas.drawPath(
-      path,
-      Paint()..color = theme.mountainColor.withOpacity(0.65),
-    );
   }
 
   void _drawWaterDetails(
@@ -819,75 +706,6 @@ class _Regatta3DPainter extends CustomPainter {
             ..color = archColor.withOpacity(0.88)
             ..strokeWidth = (pBL.scale * 0.9).clamp(4.0, 18.0);
           canvas.drawLine(pTL.pt, pTR.pt, bannerPaint);
-        }));
-      }
-    }
-  }
-
-  void _collectSceneryItems(List<_RenderItem> items, _LightingTheme theme) {
-    final step = prefs.quality3D == Regatta3DQuality.eco
-        ? 36.0
-        : (prefs.quality3D == Regatta3DQuality.ultra ? 16.0 : 24.0);
-    final startX = ((camPos.x - 20) / step).floor() * step;
-    final endX = camPos.x + 220;
-
-    // Arbres sur les berges gauche et droite
-    final shoreBaseZ = maxLanes * 6.5 * 0.5 + 8.0;
-    for (double tx = startX; tx <= endX; tx += step) {
-      for (final side in [-1.0, 1.0]) {
-        final tz = side * (shoreBaseZ + ((tx.abs() * 7) % 14));
-        final base = _project(_Vec3(tx, 0, tz));
-        final top = _project(_Vec3(tx, 7.5 + ((tx.abs() * 3) % 4), tz));
-        if (base == null || top == null) continue;
-        final h = (base.pt.dy - top.pt.dy).abs();
-        if (h < 3) continue;
-        items.add(_RenderItem(base.depth, (canvas) {
-          final trunkW = (h * 0.11).clamp(1.2, 6.0);
-          canvas.drawLine(
-            base.pt,
-            Offset(base.pt.dx, base.pt.dy - h * 0.32),
-            Paint()
-              ..color = const Color(0xFF4E342E)
-              ..strokeWidth = trunkW,
-          );
-          final foliage = Path()
-            ..moveTo(top.pt.dx, top.pt.dy)
-            ..lineTo(base.pt.dx - h * 0.34, base.pt.dy - h * 0.25)
-            ..lineTo(base.pt.dx + h * 0.34, base.pt.dy - h * 0.25)
-            ..close();
-          canvas.drawPath(
-            foliage,
-            Paint()..color = side > 0 ? theme.treeLight : theme.treeDark,
-          );
-        }));
-      }
-    }
-
-    // Oiseaux animés dans le ciel
-    if (prefs.quality3D != Regatta3DQuality.eco) {
-      final birdCount = prefs.quality3D == Regatta3DQuality.ultra ? 8 : 4;
-      for (int i = 0; i < birdCount; i++) {
-        final bx = camPos.x + 40 + ((i * 37 + elapsed * 7.5) % 160);
-        final by = 11.0 + (i % 3) * 3.0 + math.sin(elapsed * 1.8 + i) * 0.9;
-        final bz = -22.0 + (i * 13) % 44;
-        final proj = _project(_Vec3(bx, by, bz));
-        if (proj == null) continue;
-        final span = (proj.scale * 0.7).clamp(4.0, 14.0);
-        final flap = math.sin(elapsed * 7.5 + i) * span * 0.45;
-        items.add(_RenderItem(proj.depth, (canvas) {
-          final p = Path()
-            ..moveTo(proj.pt.dx - span, proj.pt.dy - flap)
-            ..quadraticBezierTo(
-                proj.pt.dx - span * 0.4, proj.pt.dy - span * 0.35, proj.pt.dx, proj.pt.dy)
-            ..quadraticBezierTo(
-                proj.pt.dx + span * 0.4, proj.pt.dy - span * 0.35, proj.pt.dx + span, proj.pt.dy - flap);
-          canvas.drawPath(
-            p,
-            Paint()
-              ..color = Colors.white.withOpacity(0.8)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.6,
-          );
         }));
       }
     }

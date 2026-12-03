@@ -94,6 +94,16 @@ class UserProfile {
   /// Nom d'affichage prioritaire (login du compte sans jamais d'ID technique)
   String get displayPseudo => login.isNotEmpty ? login : name;
 
+  /// Accès exclusif à la vue 3D (abonnement Club / Élite ou administrateur)
+  bool get canAccess3DView {
+    if (isAdmin) return true;
+    final clean = subscriptionTier.trim().toLowerCase();
+    return clean == 'club_elite' ||
+        clean == 'premium' ||
+        clean == 'pro' ||
+        clean == 'elite_pro';
+  }
+
   UserProfile copyWith({
     String? id,
     String? login,

@@ -310,7 +310,12 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         ? sessionState.myUserId
         : (authState.value?.id ?? 'usr_me');
     final myKayak = authState.value?.kayakCustomization ?? const KayakCustomization();
-    final is3DActive = !_isOffline && !_isCockpitView && regattaPrefs.enable3DView && !_webGl3DUnsupported;
+    final canAccess3D = authState.valueOrNull?.canAccess3DView ?? false;
+    final is3DActive = canAccess3D &&
+        !_isOffline &&
+        !_isCockpitView &&
+        regattaPrefs.enable3DView &&
+        !_webGl3DUnsupported;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncOrientationFor3D(is3DActive);
     });
@@ -426,6 +431,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       isLeaderboardOpen: _isLeaderboardOpen,
                       onExit3D: () => ref.read(regattaPreferencesProvider.notifier).setEnable3DView(false),
                       onCycleCamera: () => ref.read(regattaPreferencesProvider.notifier).cycleCameraMode3D(),
+                      onCycleScenery: () => ref.read(regattaPreferencesProvider.notifier).cycleScenery3D(),
                       onZoomChanged: (z) {
                         ref.read(regattaPreferencesProvider.notifier).setZoomLevel(z);
                       },
@@ -709,7 +715,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 },
               ),
               const SizedBox(width: 2),
-              if (!_isCockpitView && !_webGl3DUnsupported) ...[
+              if ((ref.watch(authControllerProvider).valueOrNull?.canAccess3DView ?? false) &&
+                  !_isCockpitView &&
+                  !_webGl3DUnsupported) ...[
                 _QuickActionChip(
                   icon: '🎮',
                   label: '3D',

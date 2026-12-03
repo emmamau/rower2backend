@@ -160,13 +160,42 @@ enum Regatta3DQuality {
 enum Regatta3DLighting {
   morning,
   day,
-  sunset;
+  sunset,
+  night;
 
   static Regatta3DLighting fromString(String? value) {
     for (final l in Regatta3DLighting.values) {
       if (l.name == value) return l;
     }
     return Regatta3DLighting.day;
+  }
+}
+
+enum Regatta3DScenery {
+  nature,
+  paris,
+  newYork,
+  venice,
+  cairo;
+
+  static Regatta3DScenery fromString(String? value) {
+    final clean = (value ?? '').trim().toLowerCase();
+    switch (clean) {
+      case 'paris':
+        return Regatta3DScenery.paris;
+      case 'newyork':
+      case 'new_york':
+        return Regatta3DScenery.newYork;
+      case 'venice':
+      case 'venise':
+        return Regatta3DScenery.venice;
+      case 'cairo':
+      case 'le_caire':
+        return Regatta3DScenery.cairo;
+      case 'nature':
+      default:
+        return Regatta3DScenery.nature;
+    }
   }
 }
 
@@ -226,6 +255,7 @@ class RegattaPreferences {
   final Regatta3DCameraMode cameraMode3D;
   final Regatta3DQuality quality3D;
   final Regatta3DLighting lighting3D;
+  final Regatta3DScenery scenery3D;
 
   const RegattaPreferences({
     this.zoomLevel = 1.0,
@@ -237,6 +267,7 @@ class RegattaPreferences {
     this.cameraMode3D = Regatta3DCameraMode.chase,
     this.quality3D = Regatta3DQuality.balanced,
     this.lighting3D = Regatta3DLighting.day,
+    this.scenery3D = Regatta3DScenery.nature,
   });
 
   RegattaPreferences copyWith({
@@ -249,6 +280,7 @@ class RegattaPreferences {
     Regatta3DCameraMode? cameraMode3D,
     Regatta3DQuality? quality3D,
     Regatta3DLighting? lighting3D,
+    Regatta3DScenery? scenery3D,
   }) {
     return RegattaPreferences(
       zoomLevel: zoomLevel ?? this.zoomLevel,
@@ -260,6 +292,7 @@ class RegattaPreferences {
       cameraMode3D: cameraMode3D ?? this.cameraMode3D,
       quality3D: quality3D ?? this.quality3D,
       lighting3D: lighting3D ?? this.lighting3D,
+      scenery3D: scenery3D ?? this.scenery3D,
     );
   }
 
@@ -285,6 +318,7 @@ class RegattaPreferences {
       cameraMode3D: Regatta3DCameraMode.fromString(map['cameraMode3D']?.toString()),
       quality3D: Regatta3DQuality.fromString(map['quality3D']?.toString()),
       lighting3D: Regatta3DLighting.fromString(map['lighting3D']?.toString()),
+      scenery3D: Regatta3DScenery.fromString(map['scenery3D']?.toString()),
     );
   }
 
@@ -298,6 +332,7 @@ class RegattaPreferences {
         'cameraMode3D': cameraMode3D.name,
         'quality3D': quality3D.name,
         'lighting3D': lighting3D.name,
+        'scenery3D': scenery3D.name,
       };
 }
 
@@ -339,6 +374,7 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       cameraMode3D: state.cameraMode3D,
       quality3D: state.quality3D,
       lighting3D: state.lighting3D,
+      scenery3D: state.scenery3D,
     );
     try {
       await _storage.writeString(_storageKey, jsonEncode(state.toMap()));
@@ -443,6 +479,17 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
   void setLighting3D(Regatta3DLighting lighting) {
     state = state.copyWith(lighting3D: lighting);
     _save(syncBackend: false);
+  }
+
+  void setScenery3D(Regatta3DScenery scenery) {
+    state = state.copyWith(scenery3D: scenery);
+    _save(syncBackend: false);
+  }
+
+  void cycleScenery3D() {
+    final values = Regatta3DScenery.values;
+    final next = values[(state.scenery3D.index + 1) % values.length];
+    setScenery3D(next);
   }
 
   void resetDefaults() {

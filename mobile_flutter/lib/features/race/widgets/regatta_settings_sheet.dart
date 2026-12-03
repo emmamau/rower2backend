@@ -13,6 +13,8 @@ class RegattaSettingsSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(regattaPreferencesProvider);
     final notifier = ref.read(regattaPreferencesProvider.notifier);
+    final authUser = ref.watch(authControllerProvider).valueOrNull;
+    final canAccess3D = authUser?.canAccess3DView ?? false;
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
 
@@ -211,127 +213,155 @@ class RegattaSettingsSheet extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1A2235),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: prefs.enable3DView ? AppColors.cyan.withOpacity(0.7) : Colors.white12,
+              if (canAccess3D) ...[
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1A2235),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: prefs.enable3DView ? AppColors.cyan.withOpacity(0.7) : Colors.white12,
+                    ),
                   ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Text('🎮', style: TextStyle(fontSize: 16)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                i18n.t('race_settings_3d_view_title'),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w900,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Text('🎮', style: TextStyle(fontSize: 16)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  i18n.t('race_settings_3d_view_title'),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w900,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                i18n.t('race_settings_3d_view_desc'),
-                                style: const TextStyle(color: Colors.white54, fontSize: 10.5),
-                              ),
-                            ],
+                                Text(
+                                  i18n.t('race_settings_3d_view_desc'),
+                                  style: const TextStyle(color: Colors.white54, fontSize: 10.5),
+                                ),
+                              ],
+                            ),
                           ),
+                          Switch.adaptive(
+                            value: prefs.enable3DView,
+                            activeColor: AppColors.cyan,
+                            onChanged: notifier.setEnable3DView,
+                          ),
+                        ],
+                      ),
+                      if (prefs.enable3DView) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          i18n.t('race_settings_3d_scenery'),
+                          style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
                         ),
-                        Switch.adaptive(
-                          value: prefs.enable3DView,
-                          activeColor: AppColors.cyan,
-                          onChanged: notifier.setEnable3DView,
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final scenery in Regatta3DScenery.values)
+                              ChoiceChip(
+                                selected: prefs.scenery3D == scenery,
+                                label: Text(_sceneryLabel(scenery, i18n)),
+                                labelStyle: TextStyle(
+                                  color: prefs.scenery3D == scenery ? const Color(0xFF060D1D) : Colors.white70,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                selectedColor: AppColors.cyan,
+                                backgroundColor: const Color(0xFF141A28),
+                                onSelected: (_) => notifier.setScenery3D(scenery),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          i18n.t('race_settings_3d_camera'),
+                          style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            for (final cam in Regatta3DCameraMode.values)
+                              ChoiceChip(
+                                selected: prefs.cameraMode3D == cam,
+                                label: Text(_camLabel(cam, i18n)),
+                                labelStyle: TextStyle(
+                                  color: prefs.cameraMode3D == cam ? const Color(0xFF060D1D) : Colors.white70,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                selectedColor: AppColors.cyan,
+                                backgroundColor: const Color(0xFF141A28),
+                                onSelected: (_) => notifier.setCameraMode3D(cam),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          i18n.t('race_settings_3d_lighting'),
+                          style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final light in Regatta3DLighting.values)
+                              ChoiceChip(
+                                selected: prefs.lighting3D == light,
+                                label: Text(_lightingLabel(light, i18n)),
+                                labelStyle: TextStyle(
+                                  color: prefs.lighting3D == light ? const Color(0xFF060D1D) : Colors.white70,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                selectedColor: AppColors.cyan,
+                                backgroundColor: const Color(0xFF141A28),
+                                onSelected: (_) => notifier.setLighting3D(light),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          i18n.t('race_settings_3d_quality'),
+                          style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            for (final q in Regatta3DQuality.values)
+                              ChoiceChip(
+                                selected: prefs.quality3D == q,
+                                label: Text(_qualityLabel(q, i18n)),
+                                labelStyle: TextStyle(
+                                  color: prefs.quality3D == q ? const Color(0xFF060D1D) : Colors.white70,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                selectedColor: AppColors.cyan,
+                                backgroundColor: const Color(0xFF141A28),
+                                onSelected: (_) => notifier.setQuality3D(q),
+                              ),
+                          ],
                         ),
                       ],
-                    ),
-                    if (prefs.enable3DView) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        i18n.t('race_settings_3d_camera'),
-                        style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        children: [
-                          for (final cam in Regatta3DCameraMode.values)
-                            ChoiceChip(
-                              selected: prefs.cameraMode3D == cam,
-                              label: Text(_camLabel(cam, i18n)),
-                              labelStyle: TextStyle(
-                                color: prefs.cameraMode3D == cam ? const Color(0xFF060D1D) : Colors.white70,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              selectedColor: AppColors.cyan,
-                              backgroundColor: const Color(0xFF141A28),
-                              onSelected: (_) => notifier.setCameraMode3D(cam),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        i18n.t('race_settings_3d_lighting'),
-                        style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        children: [
-                          for (final light in Regatta3DLighting.values)
-                            ChoiceChip(
-                              selected: prefs.lighting3D == light,
-                              label: Text(_lightingLabel(light, i18n)),
-                              labelStyle: TextStyle(
-                                color: prefs.lighting3D == light ? const Color(0xFF060D1D) : Colors.white70,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              selectedColor: AppColors.cyan,
-                              backgroundColor: const Color(0xFF141A28),
-                              onSelected: (_) => notifier.setLighting3D(light),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        i18n.t('race_settings_3d_quality'),
-                        style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        children: [
-                          for (final q in Regatta3DQuality.values)
-                            ChoiceChip(
-                              selected: prefs.quality3D == q,
-                              label: Text(_qualityLabel(q, i18n)),
-                              labelStyle: TextStyle(
-                                color: prefs.quality3D == q ? const Color(0xFF060D1D) : Colors.white70,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              selectedColor: AppColors.cyan,
-                              backgroundColor: const Color(0xFF141A28),
-                              onSelected: (_) => notifier.setQuality3D(q),
-                            ),
-                        ],
-                      ),
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              if (ref.watch(authControllerProvider).valueOrNull != null) ...[
+              ],
+              if (authUser != null) ...[
                 const SizedBox(height: 18),
                 SizedBox(
                   width: double.infinity,
@@ -393,6 +423,21 @@ class RegattaSettingsSheet extends ConsumerWidget {
     }
   }
 
+  String _sceneryLabel(Regatta3DScenery scenery, I18nNotifier i18n) {
+    switch (scenery) {
+      case Regatta3DScenery.nature:
+        return i18n.t('race_settings_scenery_nature');
+      case Regatta3DScenery.paris:
+        return i18n.t('race_settings_scenery_paris');
+      case Regatta3DScenery.newYork:
+        return i18n.t('race_settings_scenery_new_york');
+      case Regatta3DScenery.venice:
+        return i18n.t('race_settings_scenery_venice');
+      case Regatta3DScenery.cairo:
+        return i18n.t('race_settings_scenery_cairo');
+    }
+  }
+
   String _lightingLabel(Regatta3DLighting light, I18nNotifier i18n) {
     switch (light) {
       case Regatta3DLighting.morning:
@@ -401,6 +446,8 @@ class RegattaSettingsSheet extends ConsumerWidget {
         return i18n.t('race_settings_light_day');
       case Regatta3DLighting.sunset:
         return i18n.t('race_settings_light_sunset');
+      case Regatta3DLighting.night:
+        return i18n.t('race_settings_light_night');
     }
   }
 

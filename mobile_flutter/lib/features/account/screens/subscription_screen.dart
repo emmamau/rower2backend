@@ -332,6 +332,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
     ];
 
     final eliteFeatures = [
+      i18n.t('acct_sub_elite_f_3d'),
       i18n.t('acct_sub_elite_f1'),
       i18n.t('acct_sub_elite_f2'),
       i18n.t('acct_sub_elite_f3'),
