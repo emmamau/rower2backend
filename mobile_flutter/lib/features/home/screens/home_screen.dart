@@ -159,8 +159,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         elevation: 0,
         title: const RowerRaceLogo(size: 32, fontSize: 18),
         actions: [
-          // Sélecteur de 6 langues (identique au frontend)
-          const LanguageAppBarButton(),
           // Bouton BLE Status
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -207,10 +205,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Sélecteur de 6 langues placé sous le logo gauche pour éviter tout chevauchement dans l'AppBar
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: LanguageAppBarButton(),
+              ),
+              const SizedBox(height: 8),
+
               // Bannière Utilisateur minimale (Pseudo + Connexion/Déconnexion)
               _buildUserBanner(context, authState),
               const SizedBox(height: 24),
