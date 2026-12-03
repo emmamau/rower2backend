@@ -1,0 +1,76 @@
+name: Build RowerRace Android AAB (Play Store)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Signed Release AAB
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'any'
+          flutter-version: '3.27.4'
+          cache: true
+
+      - name: Install dependencies
+        run: |
+          cd mobile_flutter
+          flutter pub get
+
+      - name: Run unit tests
+        run: |
+          cd mobile_flutter
+          flutter test
+
+      - name: Configure Android signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Missing signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_PASSWORD, KEY_ALIAS)."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "${{ github.workspace }}/mobile_flutter/android/upload-keystore.jks"
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=%s\n' \
+            "$KEYSTORE_PASSWORD" \
+            "$KEY_PASSWORD" \
+            "$KEY_ALIAS" \
+            "${{ github.workspace }}/mobile_flutter/android/upload-keystore.jks" \
+            > "${{ github.workspace }}/mobile_flutter/android/key.properties"
+
+      - name: Ensure Gradle wrapper executable
+        run: chmod +x mobile_flutter/android/gradlew
+
+      - name: Build Android Release AAB
+        run: |
+          cd mobile_flutter
+          flutter build appbundle --release --dart-define=API_URL=https://rower-api-service.onrender.com --android-skip-build-dependency-validation
+
+      - name: Clean up signing files
+        if: always()
+        run: |
+          rm -f "${{ github.workspace }}/mobile_flutter/android/upload-keystore.jks"
+          rm -f "${{ github.workspace }}/mobile_flutter/android/key.properties"
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RowerRace-Mobile-AAB
+          path: mobile_flutter/build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
