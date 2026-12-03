@@ -5,6 +5,7 @@
  * et repli sécurisé en mode simulation pour le développement et les tests.
  */
 import { buildShareableRoomUrl, normalizeSalonCode, withInvitationEmail, withRegattaMode } from "../utils/room-link.util";
+import { DEFAULT_EMAIL_BCC_ADDRESS } from "../models/platform-settings.model";
 import {
   CalendarEventParams,
   generateGoogleCalendarUrl,
@@ -20,6 +21,7 @@ export interface EmailAttachment {
 
 export interface EmailPayload {
   to: string;
+  bcc?: string | string[];
   subject: string;
   text: string;
   html?: string;
@@ -295,6 +297,8 @@ export function renderCyberEmailHtml(params: {
 export class EmailService {
   private static instance: EmailService;
   private sentEmailsLog: EmailPayload[] = [];
+  private bccEnabled = false;
+  private bccAddress = "contact@rowerrace.com";
 
   private constructor() {}
 
@@ -305,12 +309,42 @@ export class EmailService {
     return EmailService.instance;
   }
 
+  public setBccSettings(settings: { emailBccEnabled?: boolean; emailBccAddress?: string }): void {
+    if (typeof settings.emailBccEnabled === "boolean") {
+      this.bccEnabled = settings.emailBccEnabled;
+    }
+    if (typeof settings.emailBccAddress === "string") {
+      const trimmed = settings.emailBccAddress.trim();
+      if (trimmed) {
+        this.bccAddress = trimmed;
+      }
+    }
+  }
+
+  public getBccSettings(): { emailBccEnabled: boolean; emailBccAddress: string } {
+    return {
+      emailBccEnabled: this.bccEnabled,
+      emailBccAddress: this.bccAddress,
+    };
+  }
+
   /**
    * Envoi d'un courriel via l'API REST HTTPS Resend (ou simulation si non configuré)
    */
   public async sendEmail(payload: EmailPayload): Promise<{ success: boolean; messageId: string }> {
     const messageId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    this.sentEmailsLog.push(payload);
+
+    let effectiveBcc: string | string[] | undefined = payload.bcc;
+    if (!effectiveBcc && this.bccEnabled && this.bccAddress) {
+      const normalizedTo = (payload.to || "").trim().toLowerCase();
+      const normalizedBcc = this.bccAddress.trim().toLowerCase();
+      if (normalizedBcc && normalizedTo !== normalizedBcc) {
+        effectiveBcc = this.bccAddress.trim();
+      }
+    }
+
+    const loggedPayload: EmailPayload = effectiveBcc ? { ...payload, bcc: effectiveBcc } : payload;
+    this.sentEmailsLog.push(loggedPayload);
 
     const config = getEmailConfig();
 
@@ -323,6 +357,9 @@ export class EmailService {
           text: payload.text,
           html: payload.html || payload.text.replace(/\n/g, "<br>"),
         };
+        if (effectiveBcc) {
+          reqBody.bcc = effectiveBcc;
+        }
         if (payload.attachments && payload.attachments.length > 0) {
           reqBody.attachments = payload.attachments.map((att) => ({
             filename: att.filename,
@@ -350,7 +387,8 @@ export class EmailService {
         console.error("[EmailService/Resend] Exception envoi courriel:", err);
       }
     } else {
-      console.log(`[EmailService] Mode simulation (RESEND_API_KEY absente) vers: ${payload.to} | Sujet: ${payload.subject}`);
+      const bccLog = effectiveBcc ? ` | BCC: ${Array.isArray(effectiveBcc) ? effectiveBcc.join(",") : effectiveBcc}` : "";
+      console.log(`[EmailService] Mode simulation (RESEND_API_KEY absente) vers: ${payload.to}${bccLog} | Sujet: ${payload.subject}`);
     }
 
     return { success: true, messageId };

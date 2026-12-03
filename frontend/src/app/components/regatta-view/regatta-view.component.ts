@@ -25,6 +25,9 @@ export class RegattaViewComponent implements OnChanges {
   protected Math = Math;
   readonly regattaMetricsCatalog: RegattaMetricOption[] = REGATTA_METRICS_CATALOG;
   private lastCoachStepIndex: number | null = null;
+  coachHudOffset: { x: number; y: number } = { x: 0, y: 0 };
+  private coachHudDragging = false;
+  private coachHudDragStart = { pointerX: 0, pointerY: 0, offsetX: 0, offsetY: 0 };
 
   @Input() coachLiveState: CoachLiveState | null = null;
 
@@ -84,6 +87,39 @@ export class RegattaViewComponent implements OnChanges {
     } else if (changes['isRaceActive'] && !this.isRaceActive) {
       this.lastCoachStepIndex = null;
     }
+  }
+
+  onCoachHudPointerDown(event: PointerEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const el = event.currentTarget as HTMLElement | null;
+    try {
+      el?.setPointerCapture?.(event.pointerId);
+    } catch {}
+    this.coachHudDragging = true;
+    this.coachHudDragStart = {
+      pointerX: event.clientX,
+      pointerY: event.clientY,
+      offsetX: this.coachHudOffset.x,
+      offsetY: this.coachHudOffset.y,
+    };
+  }
+
+  onCoachHudPointerMove(event: PointerEvent): void {
+    if (!this.coachHudDragging) return;
+    this.coachHudOffset = {
+      x: this.coachHudDragStart.offsetX + (event.clientX - this.coachHudDragStart.pointerX),
+      y: this.coachHudDragStart.offsetY + (event.clientY - this.coachHudDragStart.pointerY),
+    };
+  }
+
+  onCoachHudPointerUp(event: PointerEvent): void {
+    if (!this.coachHudDragging) return;
+    this.coachHudDragging = false;
+    const el = event.currentTarget as HTMLElement | null;
+    try {
+      el?.releasePointerCapture?.(event.pointerId);
+    } catch {}
   }
 
   private playCoachPhaseBeep(freq = 880): void {

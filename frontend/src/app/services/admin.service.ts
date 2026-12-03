@@ -512,6 +512,30 @@ export class AdminService {
       { headers: this.getAuthHeaders() }
     );
   }
+
+  // ---------------------------------------------------------------------------
+  // 8. Configuration des e-mails (Copie cachée BCC)
+  // ---------------------------------------------------------------------------
+
+  getEmailSettings(): Observable<{ success: boolean; settings: AdminEmailSettings }> {
+    return this.http.get<{ success: boolean; settings: AdminEmailSettings }>(
+      `${this.apiUrl}/api/admin/email/settings`,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  updateEmailSettings(settings: Partial<AdminEmailSettings>): Observable<{ success: boolean; message: string; settings: AdminEmailSettings }> {
+    return this.http.put<{ success: boolean; message: string; settings: AdminEmailSettings }>(
+      `${this.apiUrl}/api/admin/email/settings`,
+      settings,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+}
+
+export interface AdminEmailSettings {
+  emailBccEnabled: boolean;
+  emailBccAddress: string;
 }
 
 export interface BlockedAttemptLog {

@@ -826,8 +826,15 @@
                                 <input type="number" class="priv-input priv-input-sm" [name]="'blkHr' + bIdx" placeholder="-" [(ngModel)]="blk.targetHrBpm" />
                               </div>
                               <div>
-                                <label style="font-size: 10px; opacity: 0.8;">Allure (s/500)</label>
-                                <input type="number" class="priv-input priv-input-sm" [name]="'blkPace' + bIdx" placeholder="-" [(ngModel)]="blk.targetPaceSec" />
+                                <label style="font-size: 10px; opacity: 0.8;">Allure (m:ss)</label>
+                                <input
+                                  type="text"
+                                  class="priv-input priv-input-sm"
+                                  [name]="'blkPace' + bIdx"
+                                  placeholder="ex. 1:55"
+                                  maxlength="5"
+                                  [ngModel]="blockPaceTexts[bIdx]"
+                                  (ngModelChange)="onBlockPaceTextChange(bIdx, $event)" />
                               </div>
                             </div>
                           </div>

@@ -34,6 +34,10 @@ export default (app: Application): void => {
   // 4. Supervision globale & Système
   router.get("/system/metrics", AdminController.getSystemMetrics);
   router.post("/system/trigger-league-cycle", AdminController.triggerLeagueCycle);
+  router.get("/email/settings", AdminController.getEmailSettings);
+  router.put("/email/settings", AdminController.updateEmailSettings);
+  router.get("/email/settings", AdminController.getEmailSettings);
+  router.put("/email/settings", AdminController.updateEmailSettings);
 
   // 5. Statistiques & Analyse Plateforme
   router.get("/stats", AdminController.getPlatformStats);
@@ -51,6 +55,10 @@ export default (app: Application): void => {
   router.post("/anti-cheat/close-load-test", AdminController.closeLoadTest);
   router.post("/anti-cheat/toggle", AdminController.toggleAntiCheat);
   router.post("/anti-cheat/reset-stats", AdminController.resetAntiCheatStats);
+
+  // 8. Configuration des e-mails (Copie cachée BCC)
+  router.get("/email/settings", AdminController.getEmailSettings);
+  router.put("/email/settings", AdminController.updateEmailSettings);
 
   app.use("/api/admin", router);
 };

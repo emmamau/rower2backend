@@ -13,7 +13,8 @@ import {
   AdminStatsTimelineItem,
   AntiCheatStatusResponse,
   AdminPioneerStatsResponse,
-  PioneerUserItem
+  PioneerUserItem,
+  AdminEmailSettings
 } from '../../services/admin.service';
 import { I18nService } from '../../services/i18n.service';
 import { RaceCanvasModeService, RaceCanvasMode, normalizeRaceCanvasMode } from '../../services/race-canvas-mode.service';
@@ -65,6 +66,14 @@ export class AdminDashboardComponent implements OnInit {
   isPublicLoading = false;
   isPublicSubmitting = false;
   isAbortingPublicRace = false;
+
+  // Onglet 5 : Système - E-mails (Copie cachée BCC)
+  emailSettings: AdminEmailSettings = {
+    emailBccEnabled: false,
+    emailBccAddress: 'contact@rowerrace.com'
+  };
+  isLoadingEmailSettings = false;
+  isSavingEmailSettings = false;
 
   // Onglet 2 : Utilisateurs
   usersList: AdminUserItem[] = [];
@@ -180,6 +189,7 @@ export class AdminDashboardComponent implements OnInit {
       this.loadPlans();
     } else if (tab === 'system') {
       this.loadSystemMetrics();
+      this.loadEmailSettings();
     } else if (tab === 'stats') {
       this.loadStats();
     } else if (tab === 'anticheat') {
@@ -988,6 +998,56 @@ export class AdminDashboardComponent implements OnInit {
       error: (err) => {
         this.isLoadingMetrics = false;
         this.errorMessage = this.formatAdminError(err, 'ADMIN_ERR_LOAD_METRICS');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  loadEmailSettings(): void {
+    this.isLoadingEmailSettings = true;
+    this.adminService.getEmailSettings().subscribe({
+      next: (res) => {
+        this.isLoadingEmailSettings = false;
+        if (res.success && res.settings) {
+          this.emailSettings = { ...res.settings };
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isLoadingEmailSettings = false;
+        this.errorMessage = this.formatAdminError(err, 'ADMIN_ERR_LOAD_EMAIL_SETTINGS');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  saveEmailSettings(): void {
+    const trimmedAddress = (this.emailSettings.emailBccAddress || '').trim();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!trimmedAddress || !emailRegex.test(trimmedAddress)) {
+      this.errorMessage = this.i18n.t('ADMIN_SYS_EMAIL_BCC_INVALID');
+      this.cdr.markForCheck();
+      return;
+    }
+
+    this.isSavingEmailSettings = true;
+    this.clearMessages();
+
+    this.adminService.updateEmailSettings({
+      emailBccEnabled: Boolean(this.emailSettings.emailBccEnabled),
+      emailBccAddress: trimmedAddress
+    }).subscribe({
+      next: (res) => {
+        this.isSavingEmailSettings = false;
+        if (res.success && res.settings) {
+          this.emailSettings = { ...res.settings };
+          this.feedbackMessage = res.message || this.i18n.t('ADMIN_SYS_EMAIL_SAVED');
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isSavingEmailSettings = false;
+        this.errorMessage = this.formatAdminError(err, 'ADMIN_ERR_SAVE_EMAIL_SETTINGS');
         this.cdr.markForCheck();
       }
     });

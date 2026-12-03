@@ -6,6 +6,7 @@ import defineUsers, { UserModel } from "./user.model";
 import defineLoginRequests, { LoginRequestModel } from "./login-request.model";
 import definePairings, { PairingModel } from "./pairing.model";
 import definePublicRaceSettings, { PublicRaceSettingsModel } from "./public-race-settings.model";
+import definePlatformSettings, { PlatformSettingsModel } from "./platform-settings.model";
 import defineSubscriptionPlans, { SubscriptionPlanModel } from "./subscription-plan.model";
 import defineDuelChallenges, { DuelChallengeModel } from "./duel-challenge.model";
 import definePlanUpgradeInterests, { PlanUpgradeInterestModel } from "./plan-upgrade-interest.model";
@@ -47,6 +48,7 @@ export interface Database {
   loginRequests: LoginRequestModel;
   pairings: PairingModel;
   publicRaceSettings: PublicRaceSettingsModel;
+  platformSettings: PlatformSettingsModel;
   subscriptionPlans: SubscriptionPlanModel;
   duelChallenges: DuelChallengeModel;
   planUpgradeInterests: PlanUpgradeInterestModel;
@@ -63,6 +65,7 @@ export const db: Database = {
   loginRequests: defineLoginRequests(sequelize, DataTypes),
   pairings: definePairings(sequelize, DataTypes),
   publicRaceSettings: definePublicRaceSettings(sequelize, DataTypes),
+  platformSettings: definePlatformSettings(sequelize, DataTypes),
   subscriptionPlans: defineSubscriptionPlans(sequelize, DataTypes),
   duelChallenges: defineDuelChallenges(sequelize, DataTypes),
   planUpgradeInterests: definePlanUpgradeInterests(sequelize, DataTypes),

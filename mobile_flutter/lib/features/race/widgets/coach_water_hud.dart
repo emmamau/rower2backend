@@ -155,36 +155,42 @@ class _CoachWaterHudState extends State<CoachWaterHud> {
     final zone = _zoneFeedback(isFr);
     final nextLbl = _nextPhaseLabel(isFr);
 
-    return IgnorePointer(
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 340),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: const Color(0xDF0B1426),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFF00D4FF).withOpacity(0.5)),
-          boxShadow: [
-            BoxShadow(color: Colors.black.withOpacity(0.45), blurRadius: 14, offset: const Offset(0, 4)),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  _phaseTitle(isFr),
-                  style: const TextStyle(color: Color(0xFF38BDF8), fontWeight: FontWeight.w800, fontSize: 13),
-                ),
-                if (remaining.isNotEmpty)
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 340),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xDF0B1426),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF00D4FF).withOpacity(0.5)),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(0.45), blurRadius: 14, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.drag_indicator, size: 16, color: Colors.white54),
+                  const SizedBox(width: 4),
                   Text(
-                    remaining,
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15),
+                    _phaseTitle(isFr),
+                    style: const TextStyle(color: Color(0xFF38BDF8), fontWeight: FontWeight.w800, fontSize: 13),
                   ),
-              ],
-            ),
+                ],
+              ),
+              if (remaining.isNotEmpty)
+                Text(
+                  remaining,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15),
+                ),
+            ],
+          ),
             if (targets.isNotEmpty || zone != null) ...[
               const SizedBox(height: 4),
               Row(
@@ -212,15 +218,14 @@ class _CoachWaterHudState extends State<CoachWaterHud> {
                 ],
               ),
             ],
-            if (nextLbl.isNotEmpty) ...[
-              const SizedBox(height: 3),
-              Text(
-                nextLbl,
-                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
-              ),
-            ],
+          if (nextLbl.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              nextLbl,
+              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

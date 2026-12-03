@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -26,6 +27,7 @@ class FtmsBlePeripheral(private val activity: FlutterActivity) :
     MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
 
     companion object {
+        private const val TAG = "FtmsBlePeripheral"
         const val METHOD_CHANNEL = "com.connectiq.rowerrace/ftms_broadcaster"
         const val EVENT_CHANNEL = "com.connectiq.rowerrace/ftms_broadcaster_events"
         const val REQUEST_BLE_ADVERTISE_PERMS = 4102
@@ -202,29 +204,51 @@ class FtmsBlePeripheral(private val activity: FlutterActivity) :
             return
         }
 
+        // Attendre onServiceAdded avant startAdvertising, et onStartSuccess/Failure avant result.success
+        pendingDeviceName = deviceName
+        pendingStartResult = result
+        Log.d(TAG, "addService(0x1826) initiated, waiting for onServiceAdded...")
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startAdvertisingNow() {
+        val bleAdvertiser = advertiser ?: return
+        val adapter = bluetoothAdapter
+
         val settings = AdvertiseSettings.Builder()
             .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
             .setConnectable(true)
             .build()
 
+        // Inclure le nom dans advData s'il tient dans les 31 octets avec l'UUID 0x1826 (<= 20 octets)
+        val adapterNameBytes = try {
+            (adapter?.name ?: "").toByteArray(Charsets.UTF_8).size
+        } catch (_: SecurityException) {
+            999
+        }
+        val includeNameInPrimary = adapterNameBytes in 1..20
+
         val advData = AdvertiseData.Builder()
-            .setIncludeDeviceName(false)
+            .setIncludeDeviceName(includeNameInPrimary)
             .addServiceUuid(ParcelUuid(FTMS_SERVICE_UUID))
             .build()
 
         val scanResponse = AdvertiseData.Builder()
-            .setIncludeDeviceName(true)
+            .setIncludeDeviceName(!includeNameInPrimary)
             .build()
 
+        Log.d(TAG, "startAdvertising(includeNameInPrimary=$includeNameInPrimary, adapterName=${adapter?.name})")
         bleAdvertiser.startAdvertising(settings, advData, scanResponse, advertiseCallback)
-        isAdvertising = true
-        emitStatus()
-        result.success(true)
     }
 
     @SuppressLint("MissingPermission")
     fun stopBroadcast() {
+        val pending = pendingStartResult
+        pendingStartResult = null
+        if (pending != null) {
+            mainHandler.post { pending.success(false) }
+        }
         try {
             advertiser?.stopAdvertising(advertiseCallback)
         } catch (_: Exception) {
@@ -266,18 +290,47 @@ class FtmsBlePeripheral(private val activity: FlutterActivity) :
 
     private val advertiseCallback = object : AdvertiseCallback() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings?) {
+            Log.d(TAG, "onStartSuccess: advertising active")
             isAdvertising = true
             emitStatus()
+            val pending = pendingStartResult
+            pendingStartResult = null
+            if (pending != null) {
+                mainHandler.post { pending.success(true) }
+            }
         }
 
         override fun onStartFailure(errorCode: Int) {
+            Log.e(TAG, "onStartFailure: errorCode=$errorCode")
             isAdvertising = false
             emitStatus("Échec advertising BLE (code $errorCode)")
+            val pending = pendingStartResult
+            pendingStartResult = null
+            if (pending != null) {
+                mainHandler.post {
+                    pending.error("ADVERTISE_FAILED", "Échec advertising BLE (code $errorCode)", null)
+                }
+            }
         }
     }
 
     private val gattServerCallback = object : BluetoothGattServerCallback() {
+        override fun onServiceAdded(status: Int, service: BluetoothGattService) {
+            Log.d(TAG, "onServiceAdded: uuid=${service.uuid}, status=$status")
+            mainHandler.post {
+                if (status == BluetoothGatt.GATT_SUCCESS) {
+                    startAdvertisingNow()
+                } else {
+                    val pending = pendingStartResult
+                    pendingStartResult = null
+                    stopBroadcast()
+                    pending?.error("GATT_SERVICE_ERROR", "Échec ajout service FTMS (status $status)", null)
+                }
+            }
+        }
+
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
+            Log.d(TAG, "onConnectionStateChange: device=${device.address}, status=$status, newState=$newState")
             if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 subscribedDevices.remove(device.address)
                 emitStatus()
@@ -316,6 +369,7 @@ class FtmsBlePeripheral(private val activity: FlutterActivity) :
             if (descriptor.uuid == CCCD_UUID) {
                 val enabled = value != null && value.isNotEmpty() &&
                     (value[0].toInt() and 0x03) != 0
+                Log.d(TAG, "onDescriptorWriteRequest: device=${device.address}, char=${descriptor.characteristic?.uuid}, enabled=$enabled")
                 if (descriptor.characteristic?.uuid == ROWER_DATA_CHAR_UUID) {
                     if (enabled) {
                         subscribedDevices[device.address] = device

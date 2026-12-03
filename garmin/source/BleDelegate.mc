@@ -241,8 +241,19 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         for (var res = scanResults.next(); res != null; res = scanResults.next()) {
             if (res instanceof BluetoothLowEnergy.ScanResult) {
                 var sr = res as BluetoothLowEnergy.ScanResult;
-                if (isMatchingRower(sr)) {
-                    var name = sr.getDeviceName();
+                var name = sr.getDeviceName();
+                var matched = isMatchingRower(sr);
+                var uuidList = "";
+                var uuids = sr.getServiceUuids();
+                if (uuids != null) {
+                    for (var u = uuids.next(); u != null; u = uuids.next()) {
+                        if (u instanceof BluetoothLowEnergy.Uuid) {
+                            uuidList += (u as BluetoothLowEnergy.Uuid).toString() + " ";
+                        }
+                    }
+                }
+                System.println("BLE Scan: name=" + (name != null ? name : "<null>") + " rssi=" + sr.getRssi() + " uuids=[" + uuidList + "] match=" + matched);
+                if (matched) {
                     if (_lastPairedName != null && name != null && name.equals(_lastPairedName)) {
                         connectToScanResult(sr);
                         return;

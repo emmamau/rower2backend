@@ -1337,6 +1337,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   planEditorError = '';
   isSavingPlan = false;
   editingPlan: CoachPlan = this.createEmptyCoachPlan();
+  blockPaceTexts: string[] = [];
 
   get isClubEliteOrAdmin(): boolean {
     const tier = String(this.userSubscriptionTier || '').toLowerCase().trim();
@@ -1447,6 +1448,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   openNewPlanEditor(): void {
     if (this.coachPlans.length >= 10) return;
     this.editingPlan = this.createEmptyCoachPlan();
+    this.blockPaceTexts = this.editingPlan.blocks.map(b => b.targetPaceSec && b.targetPaceSec > 0 ? this.formatPace(b.targetPaceSec) : '');
     this.planEditorError = '';
     this.showPlanEditor = true;
     this.cdr.markForCheck();
@@ -1462,6 +1464,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       cooldownDurationSec: plan.cooldownDurationSec || 0,
       cooldownTarget: { ...(plan.cooldownTarget || {}) },
     };
+    this.blockPaceTexts = this.editingPlan.blocks.map(b => b.targetPaceSec && b.targetPaceSec > 0 ? this.formatPace(b.targetPaceSec) : '');
     this.planEditorError = '';
     this.showPlanEditor = true;
     this.cdr.markForCheck();
@@ -1487,13 +1490,28 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       targetHrBpm: null,
       targetPaceSec: null,
     });
+    this.blockPaceTexts.push('');
     this.cdr.markForCheck();
   }
 
   removePlanBlock(index: number): void {
     if (!this.editingPlan.blocks || this.editingPlan.blocks.length <= 1) return;
     this.editingPlan.blocks.splice(index, 1);
+    this.blockPaceTexts.splice(index, 1);
     this.cdr.markForCheck();
+  }
+
+  onBlockPaceTextChange(index: number, value: string): void {
+    this.blockPaceTexts[index] = value;
+    const blk = this.editingPlan.blocks[index];
+    if (!blk) return;
+    const clean = String(value || '').trim();
+    if (!clean) {
+      blk.targetPaceSec = null;
+      return;
+    }
+    const parsed = this.parsePace(clean);
+    blk.targetPaceSec = parsed !== null && parsed >= 75 && parsed <= 300 ? parsed : null;
   }
 
   saveCoachPlan(): void {
@@ -1502,6 +1520,20 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       this.planEditorError = 'Le titre du plan est obligatoire.';
       this.cdr.markForCheck();
       return;
+    }
+    for (let i = 0; i < (this.editingPlan.blocks || []).length; i++) {
+      const txt = String(this.blockPaceTexts[i] || '').trim();
+      if (txt) {
+        const p = this.parsePace(txt);
+        if (p === null || p < 75 || p > 300) {
+          this.planEditorError = `Allure invalide sur le bloc ${i + 1} (format m:ss entre 1:15 et 5:00, ex. 1:55).`;
+          this.cdr.markForCheck();
+          return;
+        }
+        this.editingPlan.blocks[i].targetPaceSec = p;
+      } else {
+        this.editingPlan.blocks[i].targetPaceSec = null;
+      }
     }
     this.isSavingPlan = true;
     this.planEditorError = '';

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/coach_models.dart';
+import '../models/private_room_models.dart';
 
 class CoachPlanEditorDialog extends ConsumerStatefulWidget {
   final CoachPlan? initialPlan;
@@ -24,6 +25,7 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
   late final TextEditingController _warmupCtrl;
   late final TextEditingController _cooldownCtrl;
   late List<CoachBlock> _blocks;
+  late List<String> _paceTexts;
   bool _saving = false;
   String? _error;
 
@@ -49,6 +51,9 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                 ))
             .toList()
         : [CoachBlock(targetHrBpm: 160)];
+    _paceTexts = _blocks
+        .map((b) => b.targetPaceSec != null && b.targetPaceSec! > 0 ? formatPaceSeconds(b.targetPaceSec!) : '')
+        .toList();
   }
 
   @override
@@ -65,6 +70,22 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
     if (title.isEmpty) {
       setState(() => _error = isFr ? 'Le titre du plan est obligatoire.' : 'Plan title is required.');
       return;
+    }
+
+    for (var i = 0; i < _blocks.length; i++) {
+      final txt = _paceTexts[i].trim();
+      if (txt.isEmpty) {
+        _blocks[i].targetPaceSec = null;
+      } else {
+        final parsed = parsePaceText(txt);
+        if (parsed == null || parsed < 75 || parsed > 300) {
+          setState(() => _error = isFr
+              ? 'Allure invalide sur le bloc ${i + 1} (format m:ss entre 1:15 et 5:00, ex. 1:55).'
+              : 'Invalid pace on block ${i + 1} (use m:ss between 1:15 and 5:00, e.g. 1:55).');
+          return;
+        }
+        _blocks[i].targetPaceSec = parsed;
+      }
     }
 
     final warmup = int.tryParse(_warmupCtrl.text.trim()) ?? 0;
@@ -197,9 +218,12 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                         TextButton.icon(
                           onPressed: _blocks.length >= 12
                               ? null
-                              : () => setState(() => _blocks.add(
-                                    CoachBlock(id: 'blk_${_blocks.length + 1}', effortValue: 60, repetitions: 4),
-                                  )),
+                              : () => setState(() {
+                                    _blocks.add(
+                                      CoachBlock(id: 'blk_${_blocks.length + 1}', effortValue: 60, repetitions: 4),
+                                    );
+                                    _paceTexts.add('');
+                                  }),
                           icon: const Icon(Icons.add, size: 16, color: AppColors.cyan),
                           label: Text(isFr ? 'Ajouter' : 'Add', style: const TextStyle(color: AppColors.cyan)),
                         ),
@@ -272,7 +296,10 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                   icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
-                  onPressed: () => setState(() => _blocks.removeAt(idx)),
+                  onPressed: () => setState(() {
+                    _blocks.removeAt(idx);
+                    _paceTexts.removeAt(idx);
+                  }),
                 ),
             ],
           ),
@@ -398,16 +425,21 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
               const SizedBox(width: 6),
               Expanded(
                 child: TextFormField(
-                  initialValue: blk.targetPaceSec?.toString() ?? '',
-                  keyboardType: TextInputType.number,
+                  initialValue: _paceTexts[idx],
+                  keyboardType: TextInputType.datetime,
                   style: const TextStyle(color: Colors.white, fontSize: 12),
                   decoration: InputDecoration(
-                    labelText: 's/500m',
+                    labelText: isFr ? 'Allure (m:ss)' : 'Pace (m:ss)',
+                    hintText: '1:55',
                     labelStyle: const TextStyle(color: Colors.white60, fontSize: 11),
                     isDense: true,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
-                  onChanged: (v) => blk.targetPaceSec = int.tryParse(v),
+                  onChanged: (v) {
+                    _paceTexts[idx] = v;
+                    final parsed = parsePaceText(v);
+                    _blocks[idx].targetPaceSec = (parsed != null && parsed >= 75 && parsed <= 300) ? parsed : null;
+                  },
                 ),
               ),
             ],

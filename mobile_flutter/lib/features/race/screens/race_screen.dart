@@ -51,6 +51,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   bool _showPodiumModal = false;
   bool _podiumTriggerScheduled = false;
   bool _isLeaderboardOpen = false;
+  Offset _coachHudOffset = Offset.zero;
   bool _isPrivateBannerCollapsed = false;
   bool _isPinCopied = false;
   String? _followedUserId;
@@ -544,14 +545,30 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             if (sessionState.coachState != null &&
                 (sessionState.isRacing || sessionState.phase == RacePhase.countdown15s))
               Positioned(
-                top: MediaQuery.of(context).padding.top + 60,
-                left: 16,
-                right: 16,
+                top: (MediaQuery.of(context).padding.top + 60 + _coachHudOffset.dy)
+                    .clamp(MediaQuery.of(context).padding.top + 8, MediaQuery.of(context).size.height - 140),
+                left: 0,
+                right: 0,
                 child: Center(
-                  child: CoachWaterHud(
-                    coachState: sessionState.coachState!,
-                    myMetrics: sessionState.myMetrics,
-                    isFr: isFr,
+                  child: Transform.translate(
+                    offset: Offset(_coachHudOffset.dx, 0),
+                    child: GestureDetector(
+                      onPanUpdate: (details) {
+                        final maxW = MediaQuery.of(context).size.width * 0.4;
+                        final maxH = MediaQuery.of(context).size.height - 180;
+                        setState(() {
+                          _coachHudOffset = Offset(
+                            (_coachHudOffset.dx + details.delta.dx).clamp(-maxW, maxW),
+                            (_coachHudOffset.dy + details.delta.dy).clamp(-50.0, maxH),
+                          );
+                        });
+                      },
+                      child: CoachWaterHud(
+                        coachState: sessionState.coachState!,
+                        myMetrics: sessionState.myMetrics,
+                        isFr: isFr,
+                      ),
+                    ),
                   ),
                 ),
               ),

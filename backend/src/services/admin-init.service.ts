@@ -1,9 +1,12 @@
 import db from "../models";
+import { DEFAULT_EMAIL_BCC_ADDRESS } from "../models/platform-settings.model";
 import { hashPassword } from "./auth.service";
+import emailService from "./email.service";
 import userStore from "./user-store.service";
 
 const Users = db.users;
 const PublicRaceSettings = db.publicRaceSettings;
+const PlatformSettings = db.platformSettings;
 const SubscriptionPlans = db.subscriptionPlans;
 
 export class AdminInitService {
@@ -15,6 +18,7 @@ export class AdminInitService {
       console.log("[AdminInit] Initialisation du schéma d'administration et des données par défaut...");
       await this.ensureTablesAndColumns();
       await this.ensurePublicRaceSettings();
+      await this.ensurePlatformSettings();
       await this.ensureSubscriptionPlans();
       await this.ensureDefaultAdmin();
       console.log("[AdminInit] Initialisation administrative terminée avec succès.");
@@ -81,6 +85,16 @@ export class AdminInitService {
               ALTER TABLE public_race_settings ADD COLUMN race_canvas_mode VARCHAR(20) NOT NULL DEFAULT 'follow_camera';
             END IF;
           END IF;
+
+          -- Colonnes sur platform_settings
+          IF EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'platform_settings') THEN
+            IF NOT EXISTS (SELECT FROM information_schema.columns WHERE table_name = 'platform_settings' AND column_name = 'email_bcc_enabled') THEN
+              ALTER TABLE platform_settings ADD COLUMN email_bcc_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+            END IF;
+            IF NOT EXISTS (SELECT FROM information_schema.columns WHERE table_name = 'platform_settings' AND column_name = 'email_bcc_address') THEN
+              ALTER TABLE platform_settings ADD COLUMN email_bcc_address VARCHAR(255) NOT NULL DEFAULT 'contact@rowerrace.com';
+            END IF;
+          END IF;
         END $$;
       `);
     } catch (err: unknown) {
@@ -128,6 +142,35 @@ export class AdminInitService {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       console.error("[AdminInit] Erreur initialisation public_race_settings:", message);
+    }
+  }
+
+  /**
+   * 2b. Table de configuration générale plateforme (platform_settings) : ligne unique id=1
+   */
+  public static async ensurePlatformSettings(): Promise<void> {
+    try {
+      const [setting, created] = await PlatformSettings.findOrCreate({
+        where: { id: 1 },
+        defaults: {
+          id: 1,
+          emailBccEnabled: false,
+          emailBccAddress: DEFAULT_EMAIL_BCC_ADDRESS,
+        },
+      });
+      if (created) {
+        console.log("[AdminInit] Configuration générale plateforme créée (id=1).");
+      }
+      if (setting) {
+        const plain: any = typeof setting.toJSON === "function" ? setting.toJSON() : setting;
+        emailService.setBccSettings({
+          emailBccEnabled: Boolean(plain.emailBccEnabled ?? plain.email_bcc_enabled ?? false),
+          emailBccAddress: String(plain.emailBccAddress ?? plain.email_bcc_address ?? DEFAULT_EMAIL_BCC_ADDRESS),
+        });
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error("[AdminInit] Erreur initialisation platform_settings:", message);
     }
   }
 

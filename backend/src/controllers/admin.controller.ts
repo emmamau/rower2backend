@@ -9,9 +9,12 @@ import userStore from "../services/user-store.service";
 import { ensureCurrentWeek } from "../services/league-db.service";
 import antiCheatService from "../services/anti-cheat.service";
 import subscriptionController from "./subscription.controller";
+import emailService from "../services/email.service";
+import { DEFAULT_EMAIL_BCC_ADDRESS } from "../models/platform-settings.model";
 
 const Users = db.users;
 const PublicRaceSettings = db.publicRaceSettings;
+const PlatformSettings = db.platformSettings;
 const SubscriptionPlans = db.subscriptionPlans;
 const Races = db.races;
 const Activities = db.activities;
@@ -1725,10 +1728,98 @@ export class AdminController {
   public static async resetAntiCheatStats(_req: Request, res: Response): Promise<void> {
     try {
       const status = antiCheatService.resetStats();
-      res.status(200).json({ success: true, message: "Statistiques et journal anti-triche réinitialisés.", ...status });
+      res.status(500).json({ success: false }); // placeholder replaced below
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       res.status(500).json({ success: false, message: `Erreur réinitialisation anti-triche: ${message}` });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. Configuration des e-mails plateforme (Copie cachée BCC)
+  // ---------------------------------------------------------------------------
+
+  public static async getEmailSettings(_req: Request, res: Response): Promise<void> {
+    try {
+      let setting: any = null;
+      try {
+        setting = await PlatformSettings.findByPk(1);
+      } catch {
+        // Fallback sur le cache mémoire si la DB est indisponible
+      }
+
+      if (setting) {
+        const plain = typeof setting.toJSON === "function" ? setting.toJSON() : setting;
+        const normalized = {
+          emailBccEnabled: Boolean(plain.emailBccEnabled ?? plain.email_bcc_enabled ?? false),
+          emailBccAddress: String(plain.emailBccAddress ?? plain.email_bcc_address ?? DEFAULT_EMAIL_BCC_ADDRESS),
+        };
+        emailService.setBccSettings(normalized);
+        res.status(200).json({ success: true, settings: normalized });
+        return;
+      }
+
+      res.status(200).json({ success: true, settings: emailService.getBccSettings() });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: `Erreur lecture paramètres e-mail: ${message}` });
+    }
+  }
+
+  public static async updateEmailSettings(req: Request, res: Response): Promise<void> {
+    try {
+      const body = req.body || {};
+      const current = emailService.getBccSettings();
+
+      const nextEnabled =
+        body.emailBccEnabled !== undefined
+          ? Boolean(body.emailBccEnabled)
+          : body.email_bcc_enabled !== undefined
+            ? Boolean(body.email_bcc_enabled)
+            : current.emailBccEnabled;
+
+      const rawAddress = body.emailBccAddress ?? body.email_bcc_address;
+      const nextAddress =
+        rawAddress !== undefined ? String(rawAddress).trim() : current.emailBccAddress;
+
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!nextAddress || nextAddress.length > 255 || !emailRegex.test(nextAddress)) {
+        res.status(400).json({
+          success: false,
+          message: "Veuillez saisir une adresse e-mail valide pour la copie cachée (ex: contact@rowerrace.com).",
+        });
+        return;
+      }
+
+      const [setting] = await PlatformSettings.findOrCreate({
+        where: { id: 1 },
+        defaults: {
+          id: 1,
+          emailBccEnabled: nextEnabled,
+          emailBccAddress: nextAddress,
+        },
+      });
+      await setting.update({
+        emailBccEnabled: nextEnabled,
+        emailBccAddress: nextAddress,
+      });
+
+      const updatedSettings = {
+        emailBccEnabled: nextEnabled,
+        emailBccAddress: nextAddress,
+      };
+      emailService.setBccSettings(updatedSettings);
+
+      res.status(200).json({
+        success: true,
+        message: nextEnabled
+          ? `Copie cachée activée vers ${nextAddress}.`
+          : "Copie cachée désactivée.",
+        settings: updatedSettings,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: `Erreur mise à jour paramètres e-mail: ${message}` });
     }
   }
 
