@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
-import '../../../core/localization/language_selector_sheet.dart';
 import '../../../core/widgets/rower_race_logo.dart';
 import '../../account/screens/account_screen.dart';
 import '../../account/screens/subscription_screen.dart';
@@ -205,17 +204,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Sélecteur de 6 langues placé sous le logo gauche pour éviter tout chevauchement dans l'AppBar
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: LanguageAppBarButton(),
-              ),
-              const SizedBox(height: 8),
-
               // Bannière Utilisateur minimale (Pseudo + Connexion/Déconnexion)
               _buildUserBanner(context, authState),
               const SizedBox(height: 24),
