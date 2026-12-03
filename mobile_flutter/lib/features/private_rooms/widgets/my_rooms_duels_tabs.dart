@@ -28,7 +28,8 @@ class MyRoomsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
 
     if (isLoading && rooms.isEmpty) {
       return const Center(child: CircularProgressIndicator(color: AppColors.cyan));
@@ -42,7 +43,7 @@ class MyRoomsTab extends ConsumerWidget {
             const SizedBox(height: 80),
             Center(
               child: Text(
-                isFr ? 'Aucun salon privé actif.' : 'No active private rooms.',
+                i18n.t('room_list_empty'),
                 style: const TextStyle(color: Colors.white54, fontSize: 14),
               ),
             ),
@@ -95,7 +96,7 @@ class MyRoomsTab extends ConsumerWidget {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => onSelectRoom(room),
-                        child: Text(isFr ? 'GÉRER / PARTAGER' : 'MANAGE / SHARE', style: const TextStyle(fontSize: 12)),
+                        child: Text(i18n.t('room_list_manage_share'), style: const TextStyle(fontSize: 12)),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -103,7 +104,7 @@ class MyRoomsTab extends ConsumerWidget {
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(backgroundColor: AppColors.green, foregroundColor: Colors.black),
                         onPressed: room.isCompleted ? null : () => onEnterRoom(room),
-                        child: Text(isFr ? 'REJOINDRE' : 'JOIN', style: const TextStyle(fontSize: 12)),
+                        child: Text(i18n.t('room_list_join'), style: const TextStyle(fontSize: 12)),
                       ),
                     ),
                   ],
@@ -171,7 +172,8 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
 
   @override
   Widget build(BuildContext context) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final df = DateFormat('dd/MM HH:mm');
 
     if (widget.isLoading && widget.challenges.isEmpty) {
@@ -186,7 +188,7 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
             const SizedBox(height: 80),
             Center(
               child: Text(
-                isFr ? 'Aucun défi Duel 1v1 pour le moment.' : 'No 1v1 Duel challenges yet.',
+                i18n.t('room_duel_empty'),
                 style: const TextStyle(color: Colors.white54, fontSize: 14),
               ),
             ),
@@ -225,7 +227,7 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
                   children: [
                     Expanded(
                       child: Text(
-                        isChallenger ? '⚔️ vs $opponent' : '⚔️ ${isFr ? 'Défi de' : 'From'} $opponent',
+                        isChallenger ? '⚔️ vs $opponent' : '⚔️ ${i18n.t('room_duel_from', {'opponent': opponent})}',
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
                       ),
                     ),
@@ -267,7 +269,7 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(backgroundColor: AppColors.green, foregroundColor: Colors.black),
                           onPressed: isBusy ? null : () => _respond(c.id, 'accept'),
-                          child: Text(isFr ? 'ACCEPTER' : 'ACCEPT', style: const TextStyle(fontSize: 12)),
+                          child: Text(i18n.t('room_duel_accept'), style: const TextStyle(fontSize: 12)),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -275,7 +277,7 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
                         child: OutlinedButton(
                           style: OutlinedButton.styleFrom(foregroundColor: AppColors.red, side: const BorderSide(color: AppColors.red)),
                           onPressed: isBusy ? null : () => _respond(c.id, 'refuse'),
-                          child: Text(isFr ? 'REFUSER' : 'REFUSE', style: const TextStyle(fontSize: 12)),
+                          child: Text(i18n.t('room_duel_refuse'), style: const TextStyle(fontSize: 12)),
                         ),
                       ),
                     ],
@@ -284,7 +286,7 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
                   OutlinedButton(
                     style: OutlinedButton.styleFrom(foregroundColor: AppColors.red, side: const BorderSide(color: AppColors.red)),
                     onPressed: isBusy ? null : () => _cancel(c.id),
-                    child: Text(isFr ? 'ANNULER LE DÉFI' : 'CANCEL CHALLENGE', style: const TextStyle(fontSize: 12)),
+                    child: Text(i18n.t('room_duel_cancel'), style: const TextStyle(fontSize: 12)),
                   )
                 else if (c.status == 'ACCEPTED' && (c.raceId != null || c.roomCode != null))
                   SizedBox(
@@ -293,7 +295,7 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
                       style: ElevatedButton.styleFrom(backgroundColor: AppColors.cyan, foregroundColor: Colors.black),
                       onPressed: () => widget.onEnterDuel(c),
                       icon: const Icon(Icons.rowing, size: 16),
-                      label: Text(isFr ? 'ENTRER DANS LE DUEL' : 'ENTER DUEL'),
+                      label: Text(i18n.t('room_duel_enter')),
                     ),
                   ),
               ],

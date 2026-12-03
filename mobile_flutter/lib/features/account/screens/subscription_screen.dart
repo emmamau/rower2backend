@@ -56,11 +56,9 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
     if (!mounted) return;
     final newTier = _currentNormalizedTier;
     if (_tierBeforeCheckout != null && newTier != _tierBeforeCheckout && newTier != 'free') {
-      final isFr = ref.read(i18nProvider) == 'fr';
+      final i18n = ref.read(i18nProvider.notifier);
       setState(() {
-        _successMessage = isFr
-            ? 'Abonnement activé avec succès !'
-            : 'Subscription activated successfully!';
+        _successMessage = i18n.t('acct_sub_activated');
       });
     }
     _tierBeforeCheckout = null;
@@ -173,7 +171,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
 
   Future<void> _subscribeToTier(String tierId) async {
     if (_isSubmitting) return;
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
 
     var user = ref.read(authControllerProvider).valueOrNull;
     if (user == null) {
@@ -188,9 +186,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
     final normalizedTier = _normalizeTier(tierId);
     if (!_isTierActive(normalizedTier)) {
       setState(() {
-        _errorMessage = isFr
-            ? 'Cette offre d\'abonnement est actuellement désactivée par l\'administrateur.'
-            : 'This subscription plan is currently disabled by the administrator.';
+        _errorMessage = i18n.t('acct_sub_tier_disabled_err');
       });
       return;
     }
@@ -228,9 +224,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
         if (!launched && mounted) {
           _awaitingExternalCheckout = false;
           setState(() {
-            _errorMessage = isFr
-                ? 'Impossible d\'ouvrir la page de paiement Stripe.'
-                : 'Unable to open Stripe checkout page.';
+            _errorMessage = i18n.t('acct_sub_stripe_open_err');
           });
         }
       } else if (data['success'] == true) {
@@ -239,16 +233,12 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
         if (mounted) {
           setState(() {
             _successMessage = data['message']?.toString() ??
-                (isFr
-                    ? 'Abonnement mis à jour avec succès !'
-                    : 'Subscription updated successfully!');
+                i18n.t('acct_sub_updated');
           });
         }
       }
     } catch (e) {
-      String msg = isFr
-          ? 'Erreur lors de l\'accès au paiement sécurisé.'
-          : 'Error accessing secure checkout.';
+      String msg = i18n.t('acct_sub_checkout_err');
       if (e is DioException && e.response?.data is Map) {
         final errMap = e.response!.data as Map;
         if (errMap['message'] != null) {
@@ -269,7 +259,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
     if (_isSubmitting) return;
     final user = ref.read(authControllerProvider).valueOrNull;
     if (user == null) return;
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
 
     setState(() {
       _isSubmitting = true;
@@ -295,16 +285,12 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
         if (!launched && mounted) {
           _awaitingExternalCheckout = false;
           setState(() {
-            _errorMessage = isFr
-                ? 'Impossible d\'ouvrir le portail client Stripe.'
-                : 'Unable to open Stripe customer portal.';
+            _errorMessage = i18n.t('acct_sub_portal_open_err');
           });
         }
       }
     } catch (e) {
-      String msg = isFr
-          ? 'Erreur lors de l\'ouverture du portail Stripe.'
-          : 'Error opening Stripe portal.';
+      String msg = i18n.t('acct_sub_portal_err');
       if (e is DioException && e.response?.data is Map && e.response!.data['message'] != null) {
         msg = e.response!.data['message'].toString();
       }
@@ -320,70 +306,40 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
 
   @override
   Widget build(BuildContext context) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final user = ref.watch(authControllerProvider).valueOrNull;
 
-    final freeFeatures = isFr
-        ? const [
-            'Courses publiques illimitées (Ligue Bronze)',
-            '1 salon privé ouvert à la fois (2 salons max / semaine)',
-            'Jusqu\'à 2 joueurs max par salon privé (1 invité)',
-            'Courses jusqu\'à 2 000 m (2 km)',
-            '1 bot d\'entraînement virtuel (allure fixe)',
-            'Historique des courses limité aux 10 derniers jours',
-            'Cockpit en direct et classements publics',
-          ]
-        : const [
-            'Unlimited public races (Bronze League)',
-            '1 open private room at a time (2 max / week)',
-            'Up to 2 players max per private room (1 guest)',
-            'Races up to 2,000 m (2 km)',
-            '1 virtual training bot (fixed pace)',
-            'Race history limited to the last 10 days',
-            'Live cockpit and public leaderboards',
-          ];
+    final freeFeatures = [
+      i18n.t('acct_sub_free_f1'),
+      i18n.t('acct_sub_free_f2'),
+      i18n.t('acct_sub_free_f3'),
+      i18n.t('acct_sub_free_f4'),
+      i18n.t('acct_sub_free_f5'),
+      i18n.t('acct_sub_free_f6'),
+      i18n.t('acct_sub_free_f7'),
+    ];
 
-    final competitorFeatures = isFr
-        ? const [
-            'Accès complet Ligues Argent & Or + défis 1v1 illimités',
-            'Jusqu\'à 3 salons privés ouverts à la fois (5 max / semaine)',
-            'Jusqu\'à 5 joueurs max par salon privé',
-            'Courses jusqu\'à 5 000 m (5 km)',
-            'Jusqu\'à 3 bots configurables',
-            'Historique et statistiques avancées illimités',
-            'Départ manuel ou programmé à l\'heure',
-          ]
-        : const [
-            'Full access to Silver & Gold Leagues + unlimited 1v1 duels',
-            'Up to 3 open private rooms at a time (5 max / week)',
-            'Up to 5 players max per private room',
-            'Races up to 5,000 m (5 km)',
-            'Up to 3 configurable bots',
-            'Unlimited history and advanced statistics',
-            'Manual or scheduled race start',
-          ];
+    final competitorFeatures = [
+      i18n.t('acct_sub_comp_f1'),
+      i18n.t('acct_sub_comp_f2'),
+      i18n.t('acct_sub_comp_f3'),
+      i18n.t('acct_sub_comp_f4'),
+      i18n.t('acct_sub_comp_f5'),
+      i18n.t('acct_sub_comp_f6'),
+      i18n.t('acct_sub_comp_f7'),
+    ];
 
-    final eliteFeatures = isFr
-        ? const [
-            'Tout l\'accès Compétiteur (Ligues Argent & Or, défis 1v1)',
-            'Jusqu\'à 5 salons privés ouverts à la fois (10 max / semaine)',
-            'Jusqu\'à 10 joueurs max par salon privé',
-            'Courses longues jusqu\'à 10 000 m (ou marathon)',
-            'Jusqu\'à 5 bots configurables avec allure max',
-            'Mode Coach : duel contre votre Fantôme (PR) & jusqu\'à 10 plans d\'entraînement guidés',
-            'Historique illimité',
-            'Support prioritaire & accès anticipé aux nouveautés',
-          ]
-        : const [
-            'All Competitor access (Silver & Gold Leagues, 1v1 duels)',
-            'Up to 5 open private rooms at a time (10 max / week)',
-            'Up to 10 players max per private room',
-            'Long races up to 10,000 m (or marathon)',
-            'Up to 5 configurable bots with max pace',
-            'Coach Mode: race your Ghost (PR) & up to 10 guided training plans',
-            'Unlimited history',
-            'Priority support & early access to new features',
-          ];
+    final eliteFeatures = [
+      i18n.t('acct_sub_elite_f1'),
+      i18n.t('acct_sub_elite_f2'),
+      i18n.t('acct_sub_elite_f3'),
+      i18n.t('acct_sub_elite_f4'),
+      i18n.t('acct_sub_elite_f5'),
+      i18n.t('acct_sub_elite_f6'),
+      i18n.t('acct_sub_elite_f7'),
+      i18n.t('acct_sub_elite_f8'),
+    ];
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -391,12 +347,12 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
         backgroundColor: AppColors.background,
         elevation: 0,
         title: Text(
-          isFr ? 'Offres d\'Abonnement' : 'Subscription Plans',
+          i18n.t('acct_sub_title'),
           style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.5),
         ),
         actions: [
           IconButton(
-            tooltip: isFr ? 'Actualiser' : 'Refresh',
+            tooltip: i18n.t('acct_sub_refresh'),
             onPressed: () async {
               await ref.read(authControllerProvider.notifier).refreshProfile();
               await _loadData();
@@ -412,16 +368,19 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
         },
         color: AppColors.cyan,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            16,
+            36 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
                   child: Text(
-                    isFr
-                        ? '🛶 Offres d\'Abonnement Rower Race'
-                        : '🛶 Rower Race Subscription Plans',
+                    i18n.t('acct_sub_header'),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 18,
@@ -438,7 +397,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
                       border: Border.all(color: AppColors.green.withOpacity(0.45)),
                     ),
                     child: Text(
-                      isFr ? 'Paiements sécurisés' : 'Secure payments',
+                      i18n.t('acct_sub_secure_payments'),
                       style: const TextStyle(
                         color: AppColors.green,
                         fontSize: 11,
@@ -450,9 +409,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
             ),
             const SizedBox(height: 6),
             Text(
-              isFr
-                  ? 'Choisissez l\'offre qui correspond à votre pratique.'
-                  : 'Choose the plan that fits your training.',
+              i18n.t('acct_sub_subtitle'),
               style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
             ),
 
@@ -471,9 +428,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        isFr
-                            ? 'Connectez-vous lors de votre choix pour associer l\'abonnement à votre compte.'
-                            : 'Sign in when selecting a plan to link the subscription to your account.',
+                        i18n.t('acct_sub_signin_hint'),
                         style: const TextStyle(color: Colors.white70, fontSize: 12),
                       ),
                     ),
@@ -510,19 +465,19 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
 
             // 1. Offre Découverte (0 €)
             _PricingTierCard(
-              title: isFr ? 'Découverte' : 'Discovery',
+              title: i18n.t('acct_sub_free_title'),
               price: '0 €',
-              period: isFr ? 'par mois' : 'per month',
+              period: i18n.t('acct_sub_per_month'),
               features: freeFeatures,
               accentColor: Colors.white70,
               isCurrent: _isCurrentTier('free'),
               isEnabled: _isTierActive('free'),
               isSubmitting: _isSubmitting,
               buttonLabel: _isCurrentTier('free')
-                  ? (isFr ? '✓ Votre offre actuelle' : '✓ Your current plan')
+                  ? i18n.t('acct_sub_current_plan')
                   : (!_isTierActive('free')
-                      ? (isFr ? '⚠️ Offre désactivée' : '⚠️ Plan Disabled')
-                      : (isFr ? 'Sélectionner' : 'Select')),
+                      ? i18n.t('acct_sub_plan_disabled')
+                      : i18n.t('acct_sub_select')),
               onPressed: () => _subscribeToTier('free'),
             ),
 
@@ -530,22 +485,20 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
 
             // 2. Offre Compétiteur (5,99 €) - Recommandée
             _PricingTierCard(
-              title: isFr ? 'Compétiteur' : 'Competitor',
+              title: i18n.t('acct_sub_comp_title'),
               price: '5,99 €',
-              period: isFr ? 'par mois' : 'per month',
+              period: i18n.t('acct_sub_per_month'),
               features: competitorFeatures,
               accentColor: AppColors.cyan,
-              badgeText: isFr ? '⭐ Recommandé' : '⭐ Recommended',
+              badgeText: i18n.t('acct_sub_recommended'),
               isCurrent: _isCurrentTier('competitor'),
               isEnabled: _isTierActive('competitor'),
               isSubmitting: _isSubmitting,
               buttonLabel: _isCurrentTier('competitor')
-                  ? (isFr ? '✓ Votre offre actuelle' : '✓ Your current plan')
+                  ? i18n.t('acct_sub_current_plan')
                   : (!_isTierActive('competitor')
-                      ? (isFr ? '⚠️ Offre désactivée' : '⚠️ Plan Disabled')
-                      : (isFr
-                          ? 'Choisir l\'Offre Compétiteur (5,99 €/m)'
-                          : 'Choose Competitor Plan (€5.99/mo)')),
+                      ? i18n.t('acct_sub_plan_disabled')
+                      : i18n.t('acct_sub_choose_comp')),
               onPressed: () => _subscribeToTier('intermediate'),
             ),
 
@@ -553,21 +506,19 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
 
             // 3. Offre Club / Élite (8,99 €)
             _PricingTierCard(
-              title: isFr ? 'Club / Élite' : 'Club / Elite',
+              title: i18n.t('acct_sub_elite_title'),
               price: '8,99 €',
-              period: isFr ? 'par mois' : 'per month',
+              period: i18n.t('acct_sub_per_month'),
               features: eliteFeatures,
               accentColor: Colors.amberAccent,
               isCurrent: _isCurrentTier('club_elite'),
               isEnabled: _isTierActive('club_elite'),
               isSubmitting: _isSubmitting,
               buttonLabel: _isCurrentTier('club_elite')
-                  ? (isFr ? '✓ Votre offre actuelle' : '✓ Your current plan')
+                  ? i18n.t('acct_sub_current_plan')
                   : (!_isTierActive('club_elite')
-                      ? (isFr ? '⚠️ Offre désactivée' : '⚠️ Plan Disabled')
-                      : (isFr
-                          ? 'Choisir Club / Élite (8,99 €/m)'
-                          : 'Choose Club / Elite (€8.99/mo)')),
+                      ? i18n.t('acct_sub_plan_disabled')
+                      : i18n.t('acct_sub_choose_elite')),
               onPressed: () => _subscribeToTier('premium'),
             ),
 
@@ -577,20 +528,20 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
                 onPressed: _isSubmitting ? null : _openStripePortal,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.cyan,
-                  side: BorderSide(color: AppColors.cyan.withOpacity(0.5)),
-                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                  backgroundColor: AppColors.cyan.withOpacity(0.16),
+                  side: const BorderSide(color: AppColors.cyan, width: 1.5),
+                  minimumSize: const Size.fromHeight(52),
+                  padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                icon: const Icon(Icons.manage_accounts_outlined, size: 18),
+                icon: const Icon(Icons.manage_accounts_outlined, size: 20),
                 label: Text(
-                  isFr
-                      ? 'GÉRER MON ABONNEMENT (PORTAIL STRIPE)'
-                      : 'MANAGE MY SUBSCRIPTION (STRIPE PORTAL)',
+                  i18n.t('acct_sub_manage_portal'),
                   style: const TextStyle(
                     fontWeight: FontWeight.w800,
-                    fontSize: 12,
+                    fontSize: 13,
                     letterSpacing: 0.6,
                   ),
                 ),
@@ -746,18 +697,19 @@ class _PricingTierCard extends StatelessWidget {
             onPressed: (isSubmitting || isCurrent || !isEnabled) ? null : onPressed,
             style: ElevatedButton.styleFrom(
               backgroundColor: isCurrent
-                  ? AppColors.green.withOpacity(0.2)
+                  ? AppColors.green.withOpacity(0.22)
                   : accentColor,
               foregroundColor: isCurrent ? AppColors.green : AppColors.background,
               disabledBackgroundColor: isCurrent
-                  ? AppColors.green.withOpacity(0.18)
+                  ? AppColors.green.withOpacity(0.2)
                   : Colors.white12,
-              disabledForegroundColor: isCurrent ? AppColors.green : Colors.white38,
+              disabledForegroundColor: isCurrent ? AppColors.green : Colors.white60,
+              minimumSize: const Size.fromHeight(50),
               padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
                 side: isCurrent
-                    ? const BorderSide(color: AppColors.green, width: 1.2)
+                    ? const BorderSide(color: AppColors.green, width: 1.5)
                     : BorderSide.none,
               ),
             ),
@@ -772,7 +724,7 @@ class _PricingTierCard extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontWeight: FontWeight.w900,
-                      fontSize: 13,
+                      fontSize: 14,
                     ),
                   ),
           ),

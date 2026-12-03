@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/app_config.dart';
+import '../localization/app_strings.dart';
 
 /// Ouvre la plateforme web RowerRace dans le navigateur externe du téléphone.
 Future<void> openWebPlatform(
@@ -26,13 +27,10 @@ Future<void> openWebPlatform(
 }
 
 void _showLaunchError(BuildContext context, String lang) {
-  final isFr = lang == 'fr';
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(
-        isFr
-            ? 'Impossible d\'ouvrir le navigateur (${AppConfig.webBaseUrl}).'
-            : 'Unable to open browser (${AppConfig.webBaseUrl}).',
+        AppStrings.get('err_open_browser', lang, {'url': AppConfig.webBaseUrl}),
       ),
       backgroundColor: Colors.redAccent,
     ),

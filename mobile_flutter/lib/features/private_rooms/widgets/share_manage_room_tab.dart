@@ -55,17 +55,17 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
     );
   }
 
-  String _extractError(Object e, bool isFr) {
+  String _extractError(Object e, I18nNotifier i18n) {
     if (e is DioException && e.response?.data is Map) {
       final m = e.response!.data as Map;
       final msg = m['error'] ?? m['message'];
       if (msg != null && msg.toString().trim().isNotEmpty) return msg.toString().trim();
     }
-    return isFr ? 'Erreur lors de l\'opération.' : 'Operation failed.';
+    return i18n.t('room_share_op_failed');
   }
 
   Future<void> _sendInvites(PrivateRoomSummary room) async {
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
     final raw = _emailsController.text.trim();
     final emails = raw
         .split(RegExp(r'[\s,;]+'))
@@ -76,9 +76,7 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
     if (emails.isEmpty) {
       setState(() {
         _isError = true;
-        _statusMessage = isFr
-            ? 'Veuillez saisir au moins une adresse e-mail valide.'
-            : 'Please enter at least one valid email address.';
+        _statusMessage = i18n.t('room_share_invalid_email');
       });
       return;
     }
@@ -102,23 +100,21 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
       setState(() {
         _isBusy = false;
         _isError = false;
-        _statusMessage = isFr
-            ? 'Invitation(s) envoyée(s) à ${emails.length} destinataire(s).'
-            : 'Invitation(s) sent to ${emails.length} recipient(s).';
+        _statusMessage = i18n.t('room_share_invites_sent', {'count': emails.length});
       });
     } catch (e) {
       if (mounted) {
         setState(() {
           _isBusy = false;
           _isError = true;
-          _statusMessage = _extractError(e, isFr);
+          _statusMessage = _extractError(e, i18n);
         });
       }
     }
   }
 
   Future<void> _toggleApproval(PrivateRoomSummary room, bool val) async {
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
     setState(() {
       _isBusy = true;
       _statusMessage = null;
@@ -139,14 +135,14 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
         setState(() {
           _isBusy = false;
           _isError = true;
-          _statusMessage = _extractError(e, isFr);
+          _statusMessage = _extractError(e, i18n);
         });
       }
     }
   }
 
   Future<void> _handleParticipant(PrivateRoomSummary room, String targetUserId, bool approve) async {
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
     setState(() => _isBusy = true);
     try {
       final res = await ref.read(apiClientProvider).approveParticipant(
@@ -165,30 +161,28 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
         setState(() {
           _isBusy = false;
           _isError = true;
-          _statusMessage = _extractError(e, isFr);
+          _statusMessage = _extractError(e, i18n);
         });
       }
     }
   }
 
   Future<void> _closeRoom(PrivateRoomSummary room) async {
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
-        title: Text(isFr ? 'Fermer le salon ?' : 'Close room?'),
+        title: Text(i18n.t('room_share_close_title')),
         content: Text(
-          isFr
-              ? 'Cette action fermera définitivement le salon "${room.title}".'
-              : 'This will permanently close the room "${room.title}".',
+          i18n.t('room_share_close_confirm', {'title': room.title}),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(isFr ? 'ANNULER' : 'CANCEL')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(i18n.t('room_share_cancel'))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.red),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(isFr ? 'FERMER' : 'CLOSE'),
+            child: Text(i18n.t('room_share_close')),
           ),
         ],
       ),
@@ -209,7 +203,7 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
         setState(() {
           _isBusy = false;
           _isError = true;
-          _statusMessage = _extractError(e, isFr);
+          _statusMessage = _extractError(e, i18n);
         });
       }
     }
@@ -217,7 +211,8 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
 
   @override
   Widget build(BuildContext context) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final room = widget.activeRoom;
 
     if (room == null) {
@@ -225,9 +220,7 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            isFr
-                ? 'Créez un salon ou sélectionnez-en un dans "Mes Salons" pour le partager et le gérer.'
-                : 'Create a room or select one from "My Rooms" to share and manage it.',
+            i18n.t('room_share_empty_hint'),
             textAlign: TextAlign.center,
             style: const TextStyle(color: Colors.white54, fontSize: 14),
           ),
@@ -237,9 +230,12 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
 
     final isHost = room.hostUserId == widget.user.id || widget.user.isAdmin;
     final pin = room.pinCode.isNotEmpty ? room.pinCode : room.code;
-    final inviteText = isFr
-        ? 'Rejoins ma régate privée "${room.title}" (${room.targetDistance}m) sur RowerRace !\nCode PIN : $pin\nLien : ${room.shareUrl}'
-        : 'Join my private regatta "${room.title}" (${room.targetDistance}m) on RowerRace!\nPIN Code: $pin\nLink: ${room.shareUrl}';
+    final inviteText = i18n.t('room_share_invite_text', {
+      'title': room.title,
+      'distance': room.targetDistance,
+      'pin': pin,
+      'url': room.shareUrl,
+    });
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -282,9 +278,10 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  isFr
-                      ? 'Mode : ${room.gameMode} · Participants max : ${room.maxParticipants}'
-                      : 'Mode: ${room.gameMode} · Max participants: ${room.maxParticipants}',
+                  i18n.t('room_share_mode_participants', {
+                    'mode': room.gameMode,
+                    'max': room.maxParticipants,
+                  }),
                   style: const TextStyle(color: Colors.white60, fontSize: 12),
                 ),
               ],
@@ -303,7 +300,7 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
             ),
             icon: const Icon(Icons.rowing),
             label: Text(
-              isFr ? 'REJOINDRE LA RÉGATE' : 'ENTER REGATTA',
+              i18n.t('room_share_enter_regatta'),
               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
             ),
           ),
@@ -327,7 +324,7 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            isFr ? 'CODE PIN / GARMIN' : 'PIN CODE / GARMIN',
+                            i18n.t('room_share_pin_label'),
                             style: const TextStyle(color: Colors.white54, fontSize: 11, fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: 2),
@@ -344,9 +341,9 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                       ),
                     ),
                     ElevatedButton.icon(
-                      onPressed: () => _copy(pin, isFr ? 'Code PIN copié !' : 'PIN copied!'),
+                      onPressed: () => _copy(pin, i18n.t('room_share_pin_copied')),
                       icon: const Icon(Icons.copy, size: 16),
-                      label: Text(isFr ? 'COPIER' : 'COPY'),
+                      label: Text(i18n.t('room_share_copy')),
                     ),
                   ],
                 ),
@@ -360,17 +357,17 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () => _copy(room.shareUrl, isFr ? 'Lien copié !' : 'Link copied!'),
+                        onPressed: () => _copy(room.shareUrl, i18n.t('room_share_link_copied')),
                         icon: const Icon(Icons.link, size: 16),
-                        label: Text(isFr ? 'Copier lien' : 'Copy link'),
+                        label: Text(i18n.t('room_share_copy_link')),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () => _copy(inviteText, isFr ? 'Invitation copiée !' : 'Invite copied!'),
+                        onPressed: () => _copy(inviteText, i18n.t('room_share_invite_copied')),
                         icon: const Icon(Icons.share, size: 16),
-                        label: Text(isFr ? 'Copier invite' : 'Copy invite'),
+                        label: Text(i18n.t('room_share_copy_invite')),
                       ),
                     ),
                   ],
@@ -393,7 +390,7 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    isFr ? 'INVITER PAR E-MAIL' : 'INVITE BY EMAIL',
+                    i18n.t('room_share_invite_email_title'),
                     style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 8),
@@ -401,7 +398,7 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                     controller: _emailsController,
                     style: const TextStyle(color: Colors.white),
                     decoration: InputDecoration(
-                      hintText: isFr ? 'ami1@mail.com, ami2@mail.com' : 'friend1@mail.com, friend2@mail.com',
+                      hintText: i18n.t('room_share_invite_email_hint'),
                       hintStyle: const TextStyle(color: Colors.white30),
                       filled: true,
                       fillColor: AppColors.background,
@@ -411,7 +408,7 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                      isFr ? 'Joindre une invitation calendrier (.ics)' : 'Include calendar invite (.ics)',
+                      i18n.t('room_share_include_ics'),
                       style: const TextStyle(color: Colors.white70, fontSize: 12),
                     ),
                     value: _includeCalendar,
@@ -421,7 +418,7 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                   ElevatedButton.icon(
                     onPressed: _isBusy ? null : () => _sendInvites(room),
                     icon: const Icon(Icons.email, size: 16),
-                    label: Text(isFr ? 'ENVOYER LES INVITATIONS' : 'SEND INVITATIONS'),
+                    label: Text(i18n.t('room_share_send_invites')),
                   ),
                 ],
               ),
@@ -442,14 +439,14 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    isFr ? 'GESTION HÔTE' : 'HOST CONTROLS',
+                    i18n.t('room_share_host_controls'),
                     style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w800),
                   ),
                   if (!room.isSolo && !room.isBotDuel)
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(
-                        isFr ? 'Approbation manuelle requise' : 'Manual approval required',
+                        i18n.t('room_share_manual_approval'),
                         style: const TextStyle(color: Colors.white, fontSize: 13),
                       ),
                       value: room.requireApproval,
@@ -459,7 +456,7 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                   if (room.pendingParticipants.isNotEmpty) ...[
                     const Divider(color: Colors.white12),
                     Text(
-                      isFr ? 'Demandes en attente' : 'Pending requests',
+                      i18n.t('room_share_pending_requests'),
                       style: const TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w700),
                     ),
                     ...room.pendingParticipants.map((p) => ListTile(
@@ -489,7 +486,7 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                       side: const BorderSide(color: AppColors.red),
                     ),
                     icon: const Icon(Icons.delete_forever, size: 18),
-                    label: Text(isFr ? 'FERMER LE SALON' : 'CLOSE ROOM'),
+                    label: Text(i18n.t('room_share_close_room_btn')),
                   ),
                 ],
               ),

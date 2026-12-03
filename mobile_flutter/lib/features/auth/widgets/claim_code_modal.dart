@@ -76,7 +76,8 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
     }
   }
 
-  String _extractErrorMessage(Object e, bool isFr) {
+  String _extractErrorMessage(Object e) {
+    final i18n = ref.read(i18nProvider.notifier);
     if (e is DioException) {
       final data = e.response?.data;
       if (data is Map) {
@@ -85,20 +86,16 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
           return msg.toString().trim();
         }
       }
-      return isFr
-          ? 'Impossible de rejoindre le salon. Vérifiez le code PIN.'
-          : 'Unable to join room. Check the PIN code.';
+      return i18n.t('auth_claim_err_join_failed');
     }
     return e.toString().replaceAll('Exception:', '').trim();
   }
 
   Future<void> _joinWithCode(String code, {PrivateRoomSummary? room}) async {
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
     final user = ref.read(authControllerProvider).valueOrNull;
     if (user == null) {
-      setState(() => _errorMessage = isFr
-          ? 'Vous devez être connecté pour rejoindre un salon privé.'
-          : 'You must be logged in to join a private room.');
+      setState(() => _errorMessage = i18n.t('auth_claim_err_login_required'));
       return;
     }
 
@@ -138,12 +135,12 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
         data['userId'] = data['userId'] ?? user.id;
         if (mounted) Navigator.of(context).pop(data);
       } else {
-        throw Exception(isFr ? 'Code PIN invalide ou salon expiré.' : 'Invalid PIN code or expired room.');
+        throw Exception(i18n.t('auth_claim_err_invalid_pin'));
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = _extractErrorMessage(e, isFr);
+          _errorMessage = _extractErrorMessage(e);
           _isLoading = false;
           _joiningRoomId = null;
         });
@@ -153,12 +150,10 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
 
   Future<void> _submit() async {
     final code = _codeController.text.trim().toUpperCase();
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
 
     if (code.length < 4) {
-      setState(() => _errorMessage = isFr
-          ? 'Veuillez saisir le code PIN du salon (au moins 4 caractères).'
-          : 'Please enter the room PIN code (at least 4 characters).');
+      setState(() => _errorMessage = i18n.t('auth_claim_err_pin_length'));
       return;
     }
 
@@ -172,22 +167,23 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
     await _joinWithCode(code, room: room);
   }
 
-  String _roleLabel(PrivateRoomSummary room, bool isFr) {
+  String _roleLabel(PrivateRoomSummary room) {
+    final i18n = ref.read(i18nProvider.notifier);
     if (room.isPendingDuelInvite) {
-      return isFr ? 'Duel reçu' : 'Duel invite';
+      return i18n.t('auth_claim_role_duel_invite');
     }
     switch (room.myRole) {
       case 'host':
-        return isFr ? 'Hôte' : 'Host';
+        return i18n.t('auth_claim_role_host');
       case 'pending':
-        return isFr ? 'En attente' : 'Pending';
+        return i18n.t('auth_claim_role_pending');
       case 'duel_challenger':
-        return isFr ? 'Duel envoyé' : 'Duel sent';
+        return i18n.t('auth_claim_role_duel_sent');
       case 'duel_challenged':
-        return isFr ? 'Duel' : 'Duel';
+        return i18n.t('auth_claim_role_duel');
       case 'participant':
       default:
-        return isFr ? 'Participant' : 'Participant';
+        return i18n.t('auth_claim_role_participant');
     }
   }
 
@@ -206,12 +202,13 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
     }
   }
 
-  String _gameModeLabel(PrivateRoomSummary room, bool isFr) {
+  String _gameModeLabel(PrivateRoomSummary room) {
+    final i18n = ref.read(i18nProvider.notifier);
     switch (room.gameMode) {
       case 'solo':
         return 'Solo';
       case 'bot_duel':
-        return isFr ? 'Duel Bot' : 'Bot Duel';
+        return i18n.t('auth_claim_mode_bot_duel');
       case 'duel_1v1':
         return 'Duel 1v1';
       case 'multi':
@@ -220,13 +217,14 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
     }
   }
 
-  String _statusLabel(PrivateRoomSummary room, bool isFr) {
+  String _statusLabel(PrivateRoomSummary room) {
+    final i18n = ref.read(i18nProvider.notifier);
     final s = room.status.toLowerCase();
     if (s == 'running' || s == 'active') {
-      return isFr ? 'En cours' : 'Running';
+      return i18n.t('auth_claim_status_running');
     }
     if (s == 'countdown') {
-      return isFr ? 'Décompte' : 'Countdown';
+      return i18n.t('auth_claim_status_countdown');
     }
     if (room.scheduledStartTime != null && room.scheduledStartTime!.isNotEmpty) {
       final parsed = DateTime.tryParse(room.scheduledStartTime!)?.toLocal();
@@ -234,12 +232,13 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
         return DateFormat('dd/MM HH:mm').format(parsed);
       }
     }
-    return isFr ? 'En attente' : 'Lobby';
+    return i18n.t('auth_claim_status_lobby');
   }
 
   @override
   Widget build(BuildContext context) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    final lang = ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
 
     return Container(
       padding: EdgeInsets.only(
@@ -260,7 +259,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
             Text(
-              isFr ? 'Rejoindre un Salon Privé' : 'Join Private Room',
+              i18n.t('auth_claim_title'),
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
@@ -269,9 +268,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
             ),
             const SizedBox(height: 4),
             Text(
-              isFr
-                  ? 'Saisissez le code PIN du salon privé créé sur la plateforme web.'
-                  : 'Enter the PIN code of the private room created on the web platform.',
+              i18n.t('auth_claim_subtitle'),
               style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
             const SizedBox(height: 20),
@@ -334,7 +331,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
                         height: 22,
                         child: CircularProgressIndicator(strokeWidth: 2.2, color: AppColors.background),
                       )
-                    : Text(isFr ? 'Rejoindre le salon' : 'Join Room'),
+                    : Text(i18n.t('auth_claim_btn_join_room')),
               ),
             ),
 
@@ -346,7 +343,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
               children: [
                 Expanded(
                   child: Text(
-                    isFr ? 'Mes salons associés' : 'My associated rooms',
+                    i18n.t('auth_claim_associated_rooms'),
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
@@ -375,7 +372,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
                   onPressed: _isLoadingRooms ? null : _loadAssociatedRooms,
                   icon: const Icon(Icons.refresh_rounded, size: 18, color: AppColors.textMuted),
                   visualDensity: VisualDensity.compact,
-                  tooltip: isFr ? 'Actualiser' : 'Refresh',
+                  tooltip: i18n.t('auth_claim_refresh_tooltip'),
                 ),
               ],
             ),
@@ -396,9 +393,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Text(
-                  isFr
-                      ? 'Aucun salon privé associé pour le moment.'
-                      : 'No associated private rooms yet.',
+                  i18n.t('auth_claim_no_rooms'),
                   style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
                 ),
               )
@@ -471,7 +466,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
                                           borderRadius: BorderRadius.circular(6),
                                         ),
                                         child: Text(
-                                          _roleLabel(room, isFr),
+                                          _roleLabel(room),
                                           style: TextStyle(
                                             color: roleColor,
                                             fontSize: 11,
@@ -480,7 +475,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
                                         ),
                                       ),
                                       Text(
-                                        '${_gameModeLabel(room, isFr)} · ${_statusLabel(room, isFr)} · ${room.activeParticipantsCount}/${room.maxParticipants}',
+                                        '${_gameModeLabel(room)} · ${_statusLabel(room)} · ${room.activeParticipantsCount}/${room.maxParticipants}',
                                         style: const TextStyle(
                                           color: AppColors.textMuted,
                                           fontSize: 11,
@@ -506,7 +501,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
-                                  isFr ? 'Rejoindre' : 'Join',
+                                  i18n.t('auth_claim_btn_join_short'),
                                   style: const TextStyle(
                                     color: AppColors.green,
                                     fontSize: 12,
@@ -524,10 +519,8 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
 
             const SizedBox(height: 16),
             WebPlatformLinkBanner(
-              text: isFr
-                  ? 'Pas encore de code PIN ? Créer un salon privé sur la plateforme web.'
-                  : 'No PIN code yet? Create a private room on the web platform.',
-              lang: isFr ? 'fr' : 'en',
+              text: i18n.t('auth_claim_web_banner'),
+              lang: lang,
             ),
           ],
         ),

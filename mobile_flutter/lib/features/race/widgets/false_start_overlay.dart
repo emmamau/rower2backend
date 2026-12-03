@@ -67,7 +67,8 @@ class _FalseStartOverlayState extends ConsumerState<FalseStartOverlay>
       return const SizedBox.shrink();
     }
 
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
 
     if (widget.isCountingDownWarning) {
       return AnimatedBuilder(
@@ -87,7 +88,7 @@ class _FalseStartOverlayState extends ConsumerState<FalseStartOverlay>
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  isFr ? 'ARRÊTEZ DE RAMER !' : 'STOP ROWING!',
+                  i18n.t('race_false_start_stop_rowing'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.white,
@@ -105,9 +106,7 @@ class _FalseStartOverlayState extends ConsumerState<FalseStartOverlay>
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  isFr
-                      ? 'DÉPART ARRÊTÉ DANS ${widget.countdownSeconds}s'
-                      : 'STANDING START IN ${widget.countdownSeconds}s',
+                  i18n.t('race_false_start_standing_start', {'seconds': widget.countdownSeconds}),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.white,
@@ -118,9 +117,7 @@ class _FalseStartOverlayState extends ConsumerState<FalseStartOverlay>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  isFr
-                      ? 'Tout mouvement avant le signal de départ sera sanctionné.'
-                      : 'Any motion before the start signal will be penalized.',
+                  i18n.t('race_false_start_penalty_warning'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.white70,
@@ -165,7 +162,7 @@ class _FalseStartOverlayState extends ConsumerState<FalseStartOverlay>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      isFr ? 'DÉPART BLOQUÉ !' : 'START BLOCKED!',
+                      i18n.t('race_false_start_blocked'),
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w900,
@@ -174,9 +171,7 @@ class _FalseStartOverlayState extends ConsumerState<FalseStartOverlay>
                       ),
                     ),
                     Text(
-                      isFr
-                          ? 'Arrêtez complètement le rameur (0 W) pour débloquer le départ.'
-                          : 'Come to a complete stop (0 W) to unlock the start.',
+                      i18n.t('race_false_start_stop_to_unlock'),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 12,

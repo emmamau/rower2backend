@@ -129,7 +129,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
 
   @override
   Widget build(BuildContext context) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final user = ref.watch(authControllerProvider).valueOrNull;
 
     return Scaffold(
@@ -138,7 +139,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
         backgroundColor: AppColors.background,
         elevation: 0,
         title: Text(
-          isFr ? 'Classements' : 'Leaderboards',
+          i18n.t('acct_lb_title'),
           style: const TextStyle(fontWeight: FontWeight.w900),
         ),
         bottom: TabBar(
@@ -148,14 +149,14 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
           unselectedLabelColor: Colors.white54,
           labelStyle: const TextStyle(fontWeight: FontWeight.w800),
           tabs: [
-            Tab(text: isFr ? '🏆 Général' : '🏆 General'),
-            Tab(text: isFr ? '⚔️ Duels 1v1' : '⚔️ 1v1 Duels'),
+            Tab(text: i18n.t('acct_lb_tab_general')),
+            Tab(text: i18n.t('acct_lb_tab_duels')),
           ],
         ),
       ),
       body: Column(
         children: [
-          _buildFiltersBar(isFr),
+          _buildFiltersBar(i18n),
           Expanded(
             child: TabBarView(
               controller: _tabController,
@@ -166,7 +167,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
                   error: _errorGeneral,
                   isDuel: false,
                   user: user,
-                  isFr: isFr,
+                  i18n: i18n,
                   onRefresh: _fetchGeneral,
                 ),
                 _buildList(
@@ -175,7 +176,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
                   error: _errorDuels,
                   isDuel: true,
                   user: user,
-                  isFr: isFr,
+                  i18n: i18n,
                   onRefresh: _fetchDuels,
                 ),
               ],
@@ -186,18 +187,18 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
     );
   }
 
-  Widget _buildFiltersBar(bool isFr) {
+  Widget _buildFiltersBar(I18nNotifier i18n) {
     final leagues = [
-      ('all', isFr ? 'Toutes ligues' : 'All leagues'),
+      ('all', i18n.t('acct_lb_all_leagues')),
       ('DIAMOND', '💎 Diamant'),
       ('GOLD', '🥇 Or'),
       ('SILVER', '🥈 Argent'),
       ('BRONZE', '🥉 Bronze'),
     ];
     final genders = [
-      ('all', isFr ? 'Tous' : 'All'),
-      ('M', isFr ? 'Hommes' : 'Men'),
-      ('F', isFr ? 'Femmes' : 'Women'),
+      ('all', i18n.t('acct_lb_all_genders')),
+      ('M', i18n.t('acct_lb_men')),
+      ('F', i18n.t('acct_lb_women')),
     ];
 
     return Container(
@@ -261,7 +262,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
     required String? error,
     required bool isDuel,
     required UserProfile? user,
-    required bool isFr,
+    required I18nNotifier i18n,
     required Future<void> Function() onRefresh,
   }) {
     if (loading) {
@@ -276,7 +277,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
             const SizedBox(height: 10),
             OutlinedButton(
               onPressed: onRefresh,
-              child: Text(isFr ? 'Réessayer' : 'Retry'),
+              child: Text(i18n.t('acct_lb_retry')),
             ),
           ],
         ),
@@ -290,7 +291,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
             const SizedBox(height: 80),
             Center(
               child: Text(
-                isFr ? 'Aucun joueur trouvé pour ces filtres.' : 'No players found for these filters.',
+                i18n.t('acct_lb_empty'),
                 style: const TextStyle(color: Colors.white54),
               ),
             ),
@@ -305,7 +306,12 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
       onRefresh: onRefresh,
       color: AppColors.cyan,
       child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+        padding: EdgeInsets.fromLTRB(
+          14,
+          12,
+          14,
+          24 + MediaQuery.paddingOf(context).bottom,
+        ),
         itemCount: players.length + (myIndex >= 0 ? 1 : 0),
         itemBuilder: (context, index) {
           if (myIndex >= 0 && index == 0) {
@@ -324,9 +330,10 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      isFr
-                          ? 'Ta position : #${myIndex + 1} sur ${players.length}'
-                          : 'Your rank: #${myIndex + 1} of ${players.length}',
+                      i18n.t('acct_lb_my_rank', {
+                        'rank': myIndex + 1,
+                        'total': players.length,
+                      }),
                       style: const TextStyle(
                         color: AppColors.cyan,
                         fontWeight: FontWeight.w900,
@@ -394,7 +401,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        name + (isMe ? (isFr ? ' (Moi)' : ' (You)') : ''),
+                        name + (isMe ? i18n.t('acct_lb_me_suffix') : ''),
                         style: TextStyle(
                           color: isMe ? AppColors.cyan : Colors.white,
                           fontWeight: FontWeight.w800,
@@ -406,9 +413,10 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
                       Text(
                         isDuel
                             ? '${p['duelsWon'] ?? 0}V • ${p['duelsLost'] ?? 0}D • ${p['duelsDrawn'] ?? 0}N'
-                            : (isFr
-                                ? '${p['totalRaces'] ?? 0} courses • ${p['totalWins'] ?? 0} victoires'
-                                : '${p['totalRaces'] ?? 0} races • ${p['totalWins'] ?? 0} wins'),
+                            : i18n.t('acct_lb_races_wins', {
+                                'races': p['totalRaces'] ?? 0,
+                                'wins': p['totalWins'] ?? 0,
+                              }),
                         style: const TextStyle(color: Colors.white54, fontSize: 11),
                       ),
                     ],

@@ -109,7 +109,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   @override
   Widget build(BuildContext context) {
     final lang = ref.watch(i18nProvider);
-    final isFr = lang == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
 
     return DefaultTabController(
       length: 3,
@@ -119,7 +119,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
           backgroundColor: AppColors.background,
           elevation: 0,
           title: Text(
-            isFr ? 'Mes Statistiques' : 'My Statistics',
+            i18n.t('acct_stats_title'),
             style: const TextStyle(fontWeight: FontWeight.w900),
           ),
           actions: [
@@ -134,18 +134,18 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
             unselectedLabelColor: Colors.white60,
             labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
             tabs: [
-              Tab(text: isFr ? 'Aperçu' : 'Overview'),
-              Tab(text: isFr ? 'Catégorie' : 'Category'),
-              Tab(text: isFr ? 'Coaching' : 'Coaching'),
+              Tab(text: i18n.t('acct_stats_tab_overview')),
+              Tab(text: i18n.t('acct_stats_tab_category')),
+              Tab(text: i18n.t('acct_stats_tab_coaching')),
             ],
           ),
         ),
-        body: _buildBody(lang, isFr),
+        body: _buildBody(lang, i18n),
       ),
     );
   }
 
-  Widget _buildBody(String lang, bool isFr) {
+  Widget _buildBody(String lang, I18nNotifier i18n) {
     if (_loading && _statsData == null) {
       return const Center(child: CircularProgressIndicator(color: AppColors.cyan));
     }
@@ -158,7 +158,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
             const SizedBox(height: 10),
             OutlinedButton(
               onPressed: _fetchStats,
-              child: Text(isFr ? 'Réessayer' : 'Retry'),
+              child: Text(i18n.t('acct_stats_retry')),
             ),
           ],
         ),
@@ -177,9 +177,9 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
         Expanded(
           child: TabBarView(
             children: [
-              _buildOverviewTab(data, isFr),
-              _buildCategoryTab(data, isFr),
-              _buildCoachingTab(data, lang, isFr),
+              _buildOverviewTab(data, i18n),
+              _buildCategoryTab(data, lang, i18n),
+              _buildCoachingTab(data, lang, i18n),
             ],
           ),
         ),
@@ -187,7 +187,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     );
   }
 
-  Widget _buildOverviewTab(Map<String, dynamic> data, bool isFr) {
+  Widget _buildOverviewTab(Map<String, dynamic> data, I18nNotifier i18n) {
     final isSubscriber = data['isSubscriber'] == true;
     final olderLocked = _asInt(data['olderRacesLocked']);
     final historyDaysLimit = data['historyDaysLimit'];
@@ -199,7 +199,12 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       onRefresh: _fetchStats,
       color: AppColors.cyan,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           if (!isSubscriber && (historyDaysLimit != null || olderLocked > 0))
             Container(
@@ -216,9 +221,14 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      isFr
-                          ? 'Compte gratuit : historique limité aux $historyDaysLimit derniers jours${olderLocked > 0 ? ' ($olderLocked courses plus anciennes verrouillées)' : ''}.'
-                          : 'Free account: history limited to the last $historyDaysLimit days${olderLocked > 0 ? ' ($olderLocked older races locked)' : ''}.',
+                      olderLocked > 0
+                          ? i18n.t('acct_stats_free_limit_locked', {
+                              'days': historyDaysLimit ?? 0,
+                              'locked': olderLocked,
+                            })
+                          : i18n.t('acct_stats_free_limit', {
+                              'days': historyDaysLimit ?? 0,
+                            }),
                       style: const TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                   ),
@@ -226,7 +236,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               ),
             ),
           Text(
-            isFr ? 'RÉSUMÉ GLOBAL' : 'OVERALL SUMMARY',
+            i18n.t('acct_stats_overall_summary'),
             style: const TextStyle(
               color: Colors.white54,
               fontSize: 12,
@@ -244,37 +254,37 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
             childAspectRatio: 1.85,
             children: [
               _KpiCard(
-                label: isFr ? 'Courses' : 'Races',
+                label: i18n.t('acct_stats_races'),
                 value: '${summary['totalRaces'] ?? 0}',
                 icon: Icons.flag,
                 color: AppColors.cyan,
               ),
               _KpiCard(
-                label: isFr ? 'Victoires / Podiums' : 'Wins / Podiums',
+                label: i18n.t('acct_stats_wins_podiums'),
                 value: '${summary['totalWins'] ?? 0} / ${summary['podiums'] ?? 0}',
                 icon: Icons.emoji_events,
                 color: Colors.amberAccent,
               ),
               _KpiCard(
-                label: isFr ? 'Distance totale' : 'Total distance',
+                label: i18n.t('acct_stats_total_distance'),
                 value: '${totalDistKm.toStringAsFixed(1)} km',
                 icon: Icons.straighten,
                 color: Colors.lightBlueAccent,
               ),
               _KpiCard(
-                label: isFr ? 'Temps total' : 'Total time',
+                label: i18n.t('acct_stats_total_time'),
                 value: _formatDuration(summary['totalDurationSeconds'] as num?),
                 icon: Icons.timer,
                 color: Colors.purpleAccent,
               ),
               _KpiCard(
-                label: isFr ? 'Puissance moy.' : 'Avg power',
+                label: i18n.t('acct_stats_avg_power'),
                 value: '${summary['avgPowerWatts'] ?? 0} W',
                 icon: Icons.bolt,
                 color: Colors.orangeAccent,
               ),
               _KpiCard(
-                label: isFr ? 'Meilleure allure' : 'Best pace',
+                label: i18n.t('acct_stats_best_pace'),
                 value: _formatPace(summary['bestPaceSec'] as num?),
                 icon: Icons.speed,
                 color: Colors.greenAccent,
@@ -283,7 +293,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
           ),
           const SizedBox(height: 22),
           Text(
-            isFr ? 'HISTORIQUE RÉCENT' : 'RECENT RACES',
+            i18n.t('acct_stats_recent_races'),
             style: const TextStyle(
               color: Colors.white54,
               fontSize: 12,
@@ -302,40 +312,35 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               ),
               child: Center(
                 child: Text(
-                  isFr ? 'Aucune course enregistrée sur cette période.' : 'No races recorded in this period.',
+                  i18n.t('acct_stats_no_races'),
                   style: const TextStyle(color: Colors.white54),
                 ),
               ),
             )
           else
             for (final rawAct in activities.take(30))
-              if (rawAct is Map) _buildActivityTile(Map<String, dynamic>.from(rawAct), isFr),
+              if (rawAct is Map) _buildActivityTile(Map<String, dynamic>.from(rawAct), i18n),
         ],
       ),
     );
   }
 
-  Widget _buildCategoryTab(Map<String, dynamic> data, bool isFr) {
+  Widget _buildCategoryTab(Map<String, dynamic> data, String lang, I18nNotifier i18n) {
     final isSubscriber = data['isSubscriber'] == true;
     if (!isSubscriber) {
       return _buildLockedPanel(
-        isFr: isFr,
+        i18n: i18n,
         icon: Icons.groups,
-        title: isFr ? 'Comparaison catégorie réservée aux abonnés' : 'Category Comparison for Subscribers',
-        description: isFr
-            ? 'Passez à un abonnement pour comparer votre puissance, votre allure et votre volume hebdomadaire avec votre ligue et votre tranche d\'âge.'
-            : 'Upgrade your plan to benchmark your power, pace, and weekly volume against your league and demographic.',
+        title: i18n.t('acct_stats_cat_locked_title'),
+        description: i18n.t('acct_stats_cat_locked_desc'),
       );
     }
 
     final comp = data['categoryComparison'] is Map ? _asMap(data['categoryComparison']) : null;
     if (comp == null || comp.isEmpty) {
       return _buildEmptyAnalyticsPanel(
-        isFr: isFr,
         icon: Icons.groups,
-        message: isFr
-            ? 'Aucune donnée de comparaison disponible pour le moment. Terminez une course pour débloquer l\'analyse.'
-            : 'No category benchmark data available yet. Finish a race to unlock this comparison.',
+        message: i18n.t('acct_stats_cat_empty'),
       );
     }
 
@@ -354,7 +359,12 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       onRefresh: _fetchStats,
       color: AppColors.cyan,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Container(
             padding: const EdgeInsets.all(14),
@@ -375,11 +385,11 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            isFr ? 'Ligue : $league' : 'League: $league',
+                            i18n.t('acct_stats_league', {'league': league}),
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15),
                           ),
                           Text(
-                            isFr ? '$sampleSize rameurs dans l\'échantillon' : '$sampleSize players in sample',
+                            i18n.t('acct_stats_sample_size', {'count': sampleSize}),
                             style: const TextStyle(color: Colors.white54, fontSize: 12),
                           ),
                         ],
@@ -392,7 +402,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        isFr ? 'Filtrer par âge / sexe' : 'Filter by age / gender',
+                        i18n.t('acct_stats_filter_demographic'),
                         style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -415,7 +425,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               Expanded(
                 child: _PercentileCard(
                   value: 'Top $topPower%',
-                  label: isFr ? 'Puissance' : 'Power',
+                  label: i18n.t('acct_stats_power'),
                   color: Colors.orangeAccent,
                 ),
               ),
@@ -423,7 +433,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               Expanded(
                 child: _PercentileCard(
                   value: 'Top $topPace%',
-                  label: isFr ? 'Allure /500m' : 'Pace /500m',
+                  label: i18n.t('acct_stats_pace_500m'),
                   color: AppColors.cyan,
                 ),
               ),
@@ -431,7 +441,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               Expanded(
                 child: _PercentileCard(
                   value: 'Top $topDist%',
-                  label: isFr ? 'Vol. hebdo' : 'Weekly vol.',
+                  label: i18n.t('acct_stats_weekly_vol'),
                   color: Colors.greenAccent,
                 ),
               ),
@@ -439,76 +449,71 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
           ),
           const SizedBox(height: 16),
           _CategoryMetricBar(
-            title: isFr ? 'Puissance moyenne' : 'Average Power',
+            title: i18n.t('acct_stats_avg_power_title'),
             userValue: _asDouble(userMetrics['avgPowerWatts']),
             avgValue: _asDouble(categoryAvg['avgPowerWatts']),
             top10Value: _asDouble(categoryTop10['avgPowerWatts']),
             formatValue: (v) => '${v.round()} W',
-            isFr: isFr,
+            lang: lang,
           ),
           _CategoryMetricBar(
-            title: isFr ? 'Allure moyenne (/500m)' : 'Average Pace (/500m)',
+            title: i18n.t('acct_stats_avg_pace_title'),
             userValue: _asDouble(userMetrics['avgPaceSec']),
             avgValue: _asDouble(categoryAvg['avgPaceSec']),
             top10Value: _asDouble(categoryTop10['avgPaceSec']),
             formatValue: (v) => _formatPace(v),
-            isFr: isFr,
+            lang: lang,
           ),
           _CategoryMetricBar(
-            title: isFr ? 'Vitesse moyenne' : 'Average Speed',
+            title: i18n.t('acct_stats_avg_speed_title'),
             userValue: _asDouble(userMetrics['avgSpeedKmh']),
             avgValue: _asDouble(categoryAvg['avgSpeedKmh']),
             top10Value: _asDouble(categoryTop10['avgSpeedKmh']),
             formatValue: (v) => '${v.toStringAsFixed(1)} km/h',
-            isFr: isFr,
+            lang: lang,
           ),
           _CategoryMetricBar(
-            title: isFr ? 'Cadence moyenne' : 'Average Stroke Rate',
+            title: i18n.t('acct_stats_avg_spm_title'),
             userValue: _asDouble(userMetrics['avgStrokeRate']),
             avgValue: _asDouble(categoryAvg['avgStrokeRate']),
             formatValue: (v) => '${v.round()} SPM',
-            isFr: isFr,
+            lang: lang,
           ),
           _CategoryMetricBar(
-            title: isFr ? 'Fréquence cardiaque moy.' : 'Average Heart Rate',
+            title: i18n.t('acct_stats_avg_hr_title'),
             userValue: _asDouble(userMetrics['avgHeartRateBpm']),
             avgValue: _asDouble(categoryAvg['avgHeartRateBpm']),
             formatValue: (v) => v > 0 ? '${v.round()} bpm' : '—',
-            isFr: isFr,
+            lang: lang,
           ),
           _CategoryMetricBar(
-            title: isFr ? 'Volume hebdomadaire' : 'Weekly Volume',
+            title: i18n.t('acct_stats_weekly_vol_title'),
             userValue: _asDouble(userMetrics['weeklyDistanceMeters']) / 1000.0,
             avgValue: _asDouble(categoryAvg['weeklyDistanceMeters']) / 1000.0,
             formatValue: (v) => '${v.toStringAsFixed(1)} km',
-            isFr: isFr,
+            lang: lang,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildCoachingTab(Map<String, dynamic> data, String lang, bool isFr) {
+  Widget _buildCoachingTab(Map<String, dynamic> data, String lang, I18nNotifier i18n) {
     final isSubscriber = data['isSubscriber'] == true;
     if (!isSubscriber) {
       return _buildLockedPanel(
-        isFr: isFr,
+        i18n: i18n,
         icon: Icons.psychology,
-        title: isFr ? 'Analyse & Coaching réservé aux abonnés' : 'Analysis & Coaching for Subscribers',
-        description: isFr
-            ? 'Débloquez votre indice de forme, l\'analyse de gestion d\'allure, vos points forts et votre prochaine séance sur mesure.'
-            : 'Unlock your readiness score, pacing strategy analysis, strengths & improvements, and tailored next session targets.',
+        title: i18n.t('acct_stats_coach_locked_title'),
+        description: i18n.t('acct_stats_coach_locked_desc'),
       );
     }
 
     final coaching = data['coaching'] is Map ? _asMap(data['coaching']) : null;
     if (coaching == null || coaching.isEmpty) {
       return _buildEmptyAnalyticsPanel(
-        isFr: isFr,
         icon: Icons.psychology,
-        message: isFr
-            ? 'Aucune analyse de coaching disponible pour le moment. Terminez au moins une course.'
-            : 'No coaching analysis available yet. Complete at least one race first.',
+        message: i18n.t('acct_stats_coach_empty'),
       );
     }
 
@@ -530,7 +535,12 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       onRefresh: _fetchStats,
       color: AppColors.cyan,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           // 1. Indice de forme & charge
           _CoachingCard(
@@ -694,27 +704,27 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                     childAspectRatio: 2.35,
                     children: [
                       _TargetPill(
-                        label: isFr ? 'Distance' : 'Distance',
+                        label: i18n.t('acct_stats_distance'),
                         value: '${nextSession['recommendedDistanceM'] ?? 0} m',
                       ),
                       _TargetPill(
-                        label: isFr ? 'Durée' : 'Duration',
+                        label: i18n.t('acct_stats_duration'),
                         value: '~${nextSession['durationMin'] ?? 0} min',
                       ),
                       _TargetPill(
-                        label: isFr ? 'Puissance' : 'Power',
+                        label: i18n.t('acct_stats_power'),
                         value: '${nextSession['targetPowerWatts'] ?? 0} W',
                       ),
                       _TargetPill(
-                        label: isFr ? 'Allure cible' : 'Target pace',
+                        label: i18n.t('acct_stats_target_pace'),
                         value: _formatPace(nextSession['targetPaceSec'] as num?),
                       ),
                       _TargetPill(
-                        label: isFr ? 'Cadence' : 'Stroke rate',
+                        label: i18n.t('acct_stats_stroke_rate'),
                         value: '${nextSession['targetSpm'] ?? 0} SPM',
                       ),
                       _TargetPill(
-                        label: isFr ? 'Zone cardio' : 'HR target',
+                        label: i18n.t('acct_stats_hr_target'),
                         value: '${nextSession['targetHrMin'] ?? '--'}-${nextSession['targetHrMax'] ?? '--'} bpm',
                       ),
                     ],
@@ -729,7 +739,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   }
 
   Widget _buildLockedPanel({
-    required bool isFr,
+    required I18nNotifier i18n,
     required IconData icon,
     required String title,
     required String description,
@@ -771,7 +781,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                 ),
                 icon: const Icon(Icons.star, size: 18),
                 label: Text(
-                  isFr ? 'Découvrir les abonnements' : 'Explore Subscriptions',
+                  i18n.t('acct_stats_explore_subs'),
                   style: const TextStyle(fontWeight: FontWeight.w900),
                 ),
               ),
@@ -783,7 +793,6 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   }
 
   Widget _buildEmptyAnalyticsPanel({
-    required bool isFr,
     required IconData icon,
     required String message,
   }) {
@@ -814,8 +823,8 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     );
   }
 
-  Widget _buildActivityTile(Map<String, dynamic> act, bool isFr) {
-    final title = act['raceName']?.toString() ?? act['title']?.toString() ?? (isFr ? 'Course' : 'Race');
+  Widget _buildActivityTile(Map<String, dynamic> act, I18nNotifier i18n) {
+    final title = act['raceName']?.toString() ?? act['title']?.toString() ?? i18n.t('acct_stats_race_fallback');
     final dist = act['distanceMeters'] ?? act['distance'] ?? 0;
     final dur = act['durationSeconds'] ?? act['duration'] ?? 0;
     final avgPower = act['avgPower'] ?? act['avgPowerWatts'];
@@ -969,7 +978,7 @@ class _CategoryMetricBar extends StatelessWidget {
   final double avgValue;
   final double? top10Value;
   final String Function(double) formatValue;
-  final bool isFr;
+  final String lang;
 
   const _CategoryMetricBar({
     required this.title,
@@ -977,7 +986,7 @@ class _CategoryMetricBar extends StatelessWidget {
     required this.avgValue,
     this.top10Value,
     required this.formatValue,
-    required this.isFr,
+    required this.lang,
   });
 
   @override
@@ -1004,14 +1013,14 @@ class _CategoryMetricBar extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           _BarLine(
-            label: isFr ? 'Vous' : 'You',
+            label: AppStrings.get('acct_stats_you', lang),
             valueText: formatValue(userValue),
             ratio: (userValue / maxVal).clamp(0.0, 1.0),
             color: AppColors.cyan,
           ),
           const SizedBox(height: 6),
           _BarLine(
-            label: isFr ? 'Moy. ligue' : 'League avg',
+            label: AppStrings.get('acct_stats_league_avg', lang),
             valueText: formatValue(avgValue),
             ratio: (avgValue / maxVal).clamp(0.0, 1.0),
             color: Colors.white38,

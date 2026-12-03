@@ -37,7 +37,8 @@ class PodiumFinishModal extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final racers = List<LiveRacerMetric>.from(sessionState.leaderboard);
     // Trier par rang croissant ou distance décroissante
     racers.sort((a, b) {
@@ -52,10 +53,10 @@ class PodiumFinishModal extends ConsumerWidget {
     final hasOfficialBoard = sessionState.finalLeaderboard.isNotEmpty;
 
     final titleText = isDnf
-        ? (isFr ? 'COURSE ABANDONNÉE (DNF)' : 'RACE ABANDONED (DNF)')
+        ? i18n.t('race_podium_dnf')
         : (sessionState.isRaceStoppedByOrganizer
-            ? (isFr ? 'COURSE ARRÊTÉE' : 'RACE STOPPED')
-            : (isFr ? 'COURSE TERMINÉE' : 'RACE FINISHED'));
+            ? i18n.t('race_podium_stopped')
+            : i18n.t('race_podium_finished'));
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -108,7 +109,7 @@ class PodiumFinishModal extends ConsumerWidget {
             // Classement complet (officiel si disponible, sinon temps réel)
             if (hasOfficialBoard || racers.isNotEmpty) ...[
               Text(
-                isFr ? 'CLASSEMENT GÉNÉRAL' : 'FINAL LEADERBOARD',
+                i18n.t('race_podium_leaderboard_title'),
                 style: const TextStyle(
                   color: Colors.white54,
                   fontSize: 12,
@@ -299,7 +300,7 @@ class PodiumFinishModal extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
                   _MetricStat(
-                    label: isFr ? 'RANG' : 'RANK',
+                    label: i18n.t('race_podium_rank_label'),
                     value: isDnf ? 'DNF' : (totalRacers > 0 ? '$myRank / $totalRacers' : '$myRank'),
                     color: isDnf ? Colors.redAccent : Colors.cyanAccent,
                   ),
@@ -309,7 +310,7 @@ class PodiumFinishModal extends ConsumerWidget {
                     color: Colors.white,
                   ),
                   _MetricStat(
-                    label: isFr ? 'ALLURE MOY' : 'AVG PACE',
+                    label: i18n.t('race_podium_avg_pace_label'),
                     value: _formatPace(sessionState.myMetrics.avgPace),
                     color: Colors.white,
                   ),
@@ -340,7 +341,7 @@ class PodiumFinishModal extends ConsumerWidget {
                   ),
                 ),
                 child: Text(
-                  isFr ? 'RETOURNER À L\'ACCUEIL' : 'RETURN TO HOME',
+                  i18n.t('race_podium_return_home'),
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w900,

@@ -89,14 +89,14 @@ class _LoginModalState extends ConsumerState<LoginModal> {
     'Autre',
   ];
 
-  static const List<({int id, String fr, String en})> _weekDays = [
-    (id: 1, fr: 'Lun', en: 'Mon'),
-    (id: 2, fr: 'Mar', en: 'Tue'),
-    (id: 3, fr: 'Mer', en: 'Wed'),
-    (id: 4, fr: 'Jeu', en: 'Thu'),
-    (id: 5, fr: 'Ven', en: 'Fri'),
-    (id: 6, fr: 'Sam', en: 'Sat'),
-    (id: 0, fr: 'Dim', en: 'Sun'),
+  static const List<({int id, String key})> _weekDays = [
+    (id: 1, key: 'auth_login_day_mon'),
+    (id: 2, key: 'auth_login_day_tue'),
+    (id: 3, key: 'auth_login_day_wed'),
+    (id: 4, key: 'auth_login_day_thu'),
+    (id: 5, key: 'auth_login_day_fri'),
+    (id: 6, key: 'auth_login_day_sat'),
+    (id: 0, key: 'auth_login_day_sun'),
   ];
 
   @override
@@ -135,7 +135,8 @@ class _LoginModalState extends ConsumerState<LoginModal> {
     });
   }
 
-  String _extractErrorMessage(Object e, bool isFr) {
+  String _extractErrorMessage(Object e) {
+    final i18n = ref.read(i18nProvider.notifier);
     if (e is DioException) {
       final data = e.response?.data;
       if (data is Map) {
@@ -144,9 +145,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           return msg.toString().trim();
         }
       }
-      return isFr
-          ? 'Impossible de joindre le serveur. Vérifiez votre connexion.'
-          : 'Unable to reach server. Check your connection.';
+      return i18n.t('auth_login_err_network');
     }
     return e.toString().replaceAll('Exception:', '').trim();
   }
@@ -160,7 +159,8 @@ class _LoginModalState extends ConsumerState<LoginModal> {
     return true;
   }
 
-  ({int score, String label, Color color, double widthFraction}) _passwordStrength(String pwd, bool isFr) {
+  ({int score, String label, Color color, double widthFraction}) _passwordStrength(String pwd) {
+    final i18n = ref.read(i18nProvider.notifier);
     if (pwd.isEmpty) {
       return (score: 0, label: '', color: Colors.transparent, widthFraction: 0.0);
     }
@@ -172,12 +172,12 @@ class _LoginModalState extends ConsumerState<LoginModal> {
     if (RegExp(r'[!@#$%^&*(),.?":{}|<>]').hasMatch(pwd)) score++;
 
     if (score <= 2) {
-      return (score: score, label: isFr ? 'Faible' : 'Weak', color: AppColors.red, widthFraction: 0.33);
+      return (score: score, label: i18n.t('auth_login_pwd_weak'), color: AppColors.red, widthFraction: 0.33);
     }
     if (score <= 4) {
-      return (score: score, label: isFr ? 'Moyen' : 'Medium', color: AppColors.yellow, widthFraction: 0.66);
+      return (score: score, label: i18n.t('auth_login_pwd_medium'), color: AppColors.yellow, widthFraction: 0.66);
     }
-    return (score: score, label: isFr ? 'Fort' : 'Strong', color: AppColors.green, widthFraction: 1.0);
+    return (score: score, label: i18n.t('auth_login_pwd_strong'), color: AppColors.green, widthFraction: 1.0);
   }
 
   String _formatTime(TimeOfDay t) =>
@@ -199,12 +199,10 @@ class _LoginModalState extends ConsumerState<LoginModal> {
   Future<void> _submitLogin() async {
     final login = _loginController.text.trim();
     final password = _passwordController.text;
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
 
     if (login.isEmpty || password.isEmpty) {
-      setState(() => _errorMessage = isFr
-          ? 'Veuillez saisir votre identifiant et mot de passe.'
-          : 'Please enter your username and password.');
+      setState(() => _errorMessage = i18n.t('auth_login_err_empty_credentials'));
       return;
     }
 
@@ -219,7 +217,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = _extractErrorMessage(e, isFr);
+          _errorMessage = _extractErrorMessage(e);
           _isLoading = false;
         });
       }
@@ -227,7 +225,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
   }
 
   Future<void> _submitRegister() async {
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
     final nom = _regNomController.text.trim();
     final prenom = _regPrenomController.text.trim();
     final birthYear = int.tryParse(_regBirthYearController.text.trim());
@@ -238,35 +236,31 @@ class _LoginModalState extends ConsumerState<LoginModal> {
     final passwordConfirm = _regPasswordConfirmController.text;
 
     if (nom.isEmpty || prenom.isEmpty) {
-      setState(() => _errorMessage = isFr ? 'Le nom et le prénom sont obligatoires.' : 'First and last name are required.');
+      setState(() => _errorMessage = i18n.t('auth_login_err_name_required'));
       return;
     }
     if (birthYear == null || birthYear < 1920 || birthYear > DateTime.now().year) {
-      setState(() => _errorMessage = isFr ? 'Année de naissance invalide.' : 'Invalid birth year.');
+      setState(() => _errorMessage = i18n.t('auth_login_err_birth_year'));
       return;
     }
     if (country.isEmpty) {
-      setState(() => _errorMessage = isFr ? 'Le pays est obligatoire.' : 'Country is required.');
+      setState(() => _errorMessage = i18n.t('auth_login_err_country_required'));
       return;
     }
     if (!RegExp(r'^[a-zA-Z0-9_-]{3,32}$').hasMatch(login)) {
-      setState(() => _errorMessage = isFr
-          ? 'Le login doit comporter 3 à 32 caractères (lettres, chiffres, - ou _).'
-          : 'Login must be 3-32 characters (letters, digits, - or _).');
+      setState(() => _errorMessage = i18n.t('auth_login_err_login_format'));
       return;
     }
     if (email.isEmpty || !email.contains('@')) {
-      setState(() => _errorMessage = isFr ? 'Adresse email invalide.' : 'Invalid email address.');
+      setState(() => _errorMessage = i18n.t('auth_login_err_email_invalid'));
       return;
     }
     if (!_isPasswordPolicySatisfied(password)) {
-      setState(() => _errorMessage = isFr
-          ? 'Le mot de passe doit contenir au moins 8 caractères, 1 majuscule, 1 minuscule, 1 chiffre et 1 caractère spécial.'
-          : 'Password must have 8+ chars, 1 uppercase, 1 lowercase, 1 digit, and 1 special character.');
+      setState(() => _errorMessage = i18n.t('auth_login_err_pwd_policy'));
       return;
     }
     if (password != passwordConfirm) {
-      setState(() => _errorMessage = isFr ? 'Les mots de passe ne correspondent pas.' : 'Passwords do not match.');
+      setState(() => _errorMessage = i18n.t('auth_login_err_pwd_mismatch'));
       return;
     }
 
@@ -308,7 +302,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = _extractErrorMessage(e, isFr);
+          _errorMessage = _extractErrorMessage(e);
           _isLoading = false;
         });
       }
@@ -316,12 +310,10 @@ class _LoginModalState extends ConsumerState<LoginModal> {
   }
 
   Future<void> _submitForgotPassword() async {
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
     final input = _forgotInputController.text.trim();
     if (input.isEmpty) {
-      setState(() => _errorMessage = isFr
-          ? 'Veuillez saisir votre email ou votre login.'
-          : 'Please enter your email or username.');
+      setState(() => _errorMessage = i18n.t('auth_login_err_forgot_empty'));
       return;
     }
 
@@ -341,15 +333,13 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           _isLoading = false;
           _forgotSuccessMessage = msg.isNotEmpty
               ? msg
-              : (isFr
-                  ? 'Si un compte correspond à cette saisie, un courriel de réinitialisation a été envoyé.'
-                  : 'If an account matches, a reset email has been sent.');
+              : i18n.t('auth_login_forgot_sent');
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = _extractErrorMessage(e, isFr);
+          _errorMessage = _extractErrorMessage(e);
           _isLoading = false;
         });
       }
@@ -357,25 +347,21 @@ class _LoginModalState extends ConsumerState<LoginModal> {
   }
 
   Future<void> _submitResetPassword() async {
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
     final token = _extractTokenFromInput(_resetTokenController.text);
     final newPwd = _resetNewPwdController.text;
     final confirmPwd = _resetConfirmPwdController.text;
 
     if (token.isEmpty) {
-      setState(() => _errorMessage = isFr
-          ? 'Veuillez coller le jeton ou le lien reçu par e-mail.'
-          : 'Please paste the token or link received by email.');
+      setState(() => _errorMessage = i18n.t('auth_login_err_reset_token_empty'));
       return;
     }
     if (!_isPasswordPolicySatisfied(newPwd)) {
-      setState(() => _errorMessage = isFr
-          ? 'Le mot de passe ne respecte pas les critères de sécurité.'
-          : 'Password does not meet security requirements.');
+      setState(() => _errorMessage = i18n.t('auth_login_err_reset_pwd_policy'));
       return;
     }
     if (newPwd != confirmPwd) {
-      setState(() => _errorMessage = isFr ? 'Les mots de passe ne correspondent pas.' : 'Passwords do not match.');
+      setState(() => _errorMessage = i18n.t('auth_login_err_pwd_mismatch'));
       return;
     }
 
@@ -392,7 +378,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(isFr ? 'Mot de passe mis à jour ! Connectez-vous.' : 'Password updated! Please log in.'),
+          content: Text(i18n.t('auth_login_reset_success')),
           backgroundColor: AppColors.green,
         ),
       );
@@ -407,7 +393,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = _extractErrorMessage(e, isFr);
+          _errorMessage = _extractErrorMessage(e);
           _isLoading = false;
         });
       }
@@ -416,7 +402,8 @@ class _LoginModalState extends ConsumerState<LoginModal> {
 
   @override
   Widget build(BuildContext context) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final media = MediaQuery.of(context);
 
     return Container(
@@ -453,7 +440,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    _headerTitle(isFr),
+                    _headerTitle(),
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
@@ -475,7 +462,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
                 children: [
                   Expanded(
                     child: _tabButton(
-                      label: isFr ? 'Connexion' : 'Log In',
+                      label: i18n.t('auth_login_tab_login'),
                       active: _activeTab == AuthModalTab.login,
                       onTap: () => _switchTab(AuthModalTab.login),
                     ),
@@ -483,7 +470,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: _tabButton(
-                      label: isFr ? 'Créer un compte' : 'Create Account',
+                      label: i18n.t('auth_login_tab_register'),
                       active: _activeTab == AuthModalTab.register,
                       onTap: () => _switchTab(AuthModalTab.register),
                     ),
@@ -493,23 +480,24 @@ class _LoginModalState extends ConsumerState<LoginModal> {
               const SizedBox(height: 16),
             ],
 
-            if (_activeTab == AuthModalTab.login) _buildLoginForm(isFr),
-            if (_activeTab == AuthModalTab.register) _buildRegisterForm(isFr),
-            if (_activeTab == AuthModalTab.forgot) _buildForgotForm(isFr),
+            if (_activeTab == AuthModalTab.login) _buildLoginForm(),
+            if (_activeTab == AuthModalTab.register) _buildRegisterForm(),
+            if (_activeTab == AuthModalTab.forgot) _buildForgotForm(),
           ],
         ),
       ),
     );
   }
 
-  String _headerTitle(bool isFr) {
+  String _headerTitle() {
+    final i18n = ref.read(i18nProvider.notifier);
     switch (_activeTab) {
       case AuthModalTab.login:
-        return isFr ? 'Connexion Compte' : 'Account Login';
+        return i18n.t('auth_login_header_login');
       case AuthModalTab.register:
-        return isFr ? 'Créer un compte' : 'Create Account';
+        return i18n.t('auth_login_header_register');
       case AuthModalTab.forgot:
-        return isFr ? 'Mot de passe oublié' : 'Reset Password';
+        return i18n.t('auth_login_header_forgot');
     }
   }
 
@@ -537,15 +525,13 @@ class _LoginModalState extends ConsumerState<LoginModal> {
     );
   }
 
-  Widget _buildLoginForm(bool isFr) {
+  Widget _buildLoginForm() {
     final i18n = ref.read(i18nProvider.notifier);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          isFr
-              ? 'Connectez-vous avec votre compte RowerRace.'
-              : 'Log in with your RowerRace account.',
+          i18n.t('auth_login_subtitle'),
           style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
         ),
         const SizedBox(height: 14),
@@ -581,7 +567,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           child: TextButton(
             onPressed: () => _switchTab(AuthModalTab.forgot),
             child: Text(
-              isFr ? 'Mot de passe oublié ?' : 'Forgot password?',
+              i18n.t('auth_login_forgot_link'),
               style: const TextStyle(color: AppColors.cyan, fontSize: 12.5),
             ),
           ),
@@ -609,10 +595,11 @@ class _LoginModalState extends ConsumerState<LoginModal> {
     );
   }
 
-  Widget _buildRegisterForm(bool isFr) {
+  Widget _buildRegisterForm() {
+    final i18n = ref.read(i18nProvider.notifier);
     final pwd = _regPasswordController.text;
     final confirm = _regPasswordConfirmController.text;
-    final strength = _passwordStrength(pwd, isFr);
+    final strength = _passwordStrength(pwd);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -623,7 +610,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
               child: TextField(
                 controller: _regNomController,
                 textInputAction: TextInputAction.next,
-                decoration: _inputDeco(isFr ? 'Nom' : 'Last name'),
+                decoration: _inputDeco(i18n.t('auth_login_field_lastname')),
               ),
             ),
             const SizedBox(width: 10),
@@ -631,7 +618,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
               child: TextField(
                 controller: _regPrenomController,
                 textInputAction: TextInputAction.next,
-                decoration: _inputDeco(isFr ? 'Prénom' : 'First name'),
+                decoration: _inputDeco(i18n.t('auth_login_field_firstname')),
               ),
             ),
           ],
@@ -645,7 +632,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
                 controller: _regBirthYearController,
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.next,
-                decoration: _inputDeco(isFr ? 'Année naiss.' : 'Birth year'),
+                decoration: _inputDeco(i18n.t('auth_login_field_birthyear')),
               ),
             ),
             const SizedBox(width: 8),
@@ -654,11 +641,11 @@ class _LoginModalState extends ConsumerState<LoginModal> {
               child: DropdownButtonFormField<String>(
                 value: _regGender,
                 dropdownColor: AppColors.surfaceLight,
-                decoration: _inputDeco(isFr ? 'Sexe' : 'Gender'),
+                decoration: _inputDeco(i18n.t('auth_login_field_gender')),
                 items: [
-                  DropdownMenuItem(value: 'M', child: Text(isFr ? 'Homme (M)' : 'Male (M)')),
-                  DropdownMenuItem(value: 'F', child: Text(isFr ? 'Femme (F)' : 'Female (F)')),
-                  DropdownMenuItem(value: 'Autre', child: Text(isFr ? 'Autre' : 'Other')),
+                  DropdownMenuItem(value: 'M', child: Text(i18n.t('auth_login_gender_male'))),
+                  DropdownMenuItem(value: 'F', child: Text(i18n.t('auth_login_gender_female'))),
+                  DropdownMenuItem(value: 'Autre', child: Text(i18n.t('auth_login_gender_other'))),
                 ],
                 onChanged: (v) => setState(() => _regGender = v ?? 'M'),
               ),
@@ -669,7 +656,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
         DropdownButtonFormField<String>(
           value: _regCountry,
           dropdownColor: AppColors.surfaceLight,
-          decoration: _inputDeco(isFr ? 'Pays' : 'Country'),
+          decoration: _inputDeco(i18n.t('auth_login_field_country')),
           items: _countries.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
           onChanged: (v) => setState(() => _regCountry = v ?? 'France'),
         ),
@@ -677,15 +664,15 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           const SizedBox(height: 10),
           TextField(
             controller: _regCustomCountryController,
-            decoration: _inputDeco(isFr ? 'Précisez votre pays' : 'Specify your country'),
+            decoration: _inputDeco(i18n.t('auth_login_field_custom_country')),
           ),
         ],
         const SizedBox(height: 12),
         TextField(
           controller: _regLoginController,
           textInputAction: TextInputAction.next,
-          decoration: _inputDeco(isFr ? 'Identifiant (Login)' : 'Username (Login)').copyWith(
-            helperText: isFr ? '3 à 32 caractères (lettres, chiffres, - ou _)' : '3-32 chars (letters, digits, - or _)',
+          decoration: _inputDeco(i18n.t('auth_login_field_reg_username')).copyWith(
+            helperText: i18n.t('auth_login_field_reg_username_helper'),
             helperStyle: const TextStyle(color: Colors.white54, fontSize: 11),
           ),
         ),
@@ -711,7 +698,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
             iconColor: AppColors.cyan,
             collapsedIconColor: Colors.white54,
             title: Text(
-              isFr ? '⚔️ Préférences de duel 1v1' : '⚔️ 1v1 Duel Preferences',
+              i18n.t('auth_login_duel_prefs_title'),
               style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
             ),
             children: [
@@ -719,7 +706,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
                 contentPadding: EdgeInsets.zero,
                 activeColor: AppColors.cyan,
                 title: Text(
-                  isFr ? 'Accepter les défis 1v1' : 'Accept 1v1 challenges',
+                  i18n.t('auth_login_duel_accept'),
                   style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
                 value: _regAcceptsDuels,
@@ -728,7 +715,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
               if (_regAcceptsDuels) ...[
                 Row(
                   children: [
-                    Text(isFr ? 'Créneau : ' : 'Window: ', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                    Text(i18n.t('auth_login_duel_window'), style: const TextStyle(color: Colors.white70, fontSize: 12)),
                     TextButton(
                       onPressed: () async {
                         final picked = await showTimePicker(context: context, initialTime: _regDuelStart);
@@ -736,7 +723,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
                       },
                       child: Text(_formatTime(_regDuelStart), style: const TextStyle(color: AppColors.cyan)),
                     ),
-                    Text(isFr ? 'à' : 'to', style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                    Text(i18n.t('auth_login_duel_to'), style: const TextStyle(color: Colors.white54, fontSize: 12)),
                     TextButton(
                       onPressed: () async {
                         final picked = await showTimePicker(context: context, initialTime: _regDuelEnd);
@@ -749,7 +736,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    isFr ? 'Jours refusés :' : 'Refused days:',
+                    i18n.t('auth_login_duel_refused_days'),
                     style: const TextStyle(color: Colors.white70, fontSize: 12),
                   ),
                 ),
@@ -761,7 +748,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
                     final refused = _regDuelRefusedDays.contains(d.id);
                     return FilterChip(
                       selected: refused,
-                      label: Text(isFr ? d.fr : d.en, style: const TextStyle(fontSize: 11)),
+                      label: Text(i18n.t(d.key), style: const TextStyle(fontSize: 11)),
                       selectedColor: AppColors.red.withOpacity(0.35),
                       checkmarkColor: Colors.white,
                       backgroundColor: AppColors.surface,
@@ -787,7 +774,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           controller: _regPasswordController,
           obscureText: !_showRegPwd,
           onChanged: (_) => setState(() {}),
-          decoration: _inputDeco(isFr ? 'Mot de passe' : 'Password').copyWith(
+          decoration: _inputDeco(i18n.t('auth_login_field_password')).copyWith(
             suffixIcon: IconButton(
               icon: Icon(_showRegPwd ? Icons.visibility_off : Icons.visibility, color: Colors.white54),
               onPressed: () => setState(() => _showRegPwd = !_showRegPwd),
@@ -807,15 +794,13 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           ),
           const SizedBox(height: 3),
           Text(
-            '${isFr ? "Robustesse :" : "Strength:"} ${strength.label}',
+            i18n.t('auth_login_pwd_strength', {'label': strength.label}),
             style: TextStyle(color: strength.color, fontSize: 11, fontWeight: FontWeight.w700),
           ),
         ],
         const SizedBox(height: 4),
         Text(
-          isFr
-              ? 'Min. 8 caractères, 1 majuscule, 1 minuscule, 1 chiffre, 1 caractère spécial.'
-              : 'Min. 8 chars, 1 uppercase, 1 lowercase, 1 digit, 1 special char.',
+          i18n.t('auth_login_pwd_hint'),
           style: const TextStyle(color: Colors.white54, fontSize: 11),
         ),
         const SizedBox(height: 12),
@@ -824,7 +809,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           controller: _regPasswordConfirmController,
           obscureText: !_showRegPwdConfirm,
           onChanged: (_) => setState(() {}),
-          decoration: _inputDeco(isFr ? 'Confirmer le mot de passe' : 'Confirm password').copyWith(
+          decoration: _inputDeco(i18n.t('auth_login_field_confirm_pwd')).copyWith(
             suffixIcon: IconButton(
               icon: Icon(_showRegPwdConfirm ? Icons.visibility_off : Icons.visibility, color: Colors.white54),
               onPressed: () => setState(() => _showRegPwdConfirm = !_showRegPwdConfirm),
@@ -835,7 +820,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              isFr ? '⚠️ Les mots de passe ne correspondent pas.' : '⚠️ Passwords do not match.',
+              i18n.t('auth_login_pwd_mismatch_inline'),
               style: const TextStyle(color: AppColors.red, fontSize: 11.5),
             ),
           )
@@ -843,7 +828,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              isFr ? '✓ Les mots de passe correspondent.' : '✓ Passwords match.',
+              i18n.t('auth_login_pwd_match_inline'),
               style: const TextStyle(color: AppColors.green, fontSize: 11.5),
             ),
           ),
@@ -864,26 +849,25 @@ class _LoginModalState extends ConsumerState<LoginModal> {
                     height: 22,
                     child: CircularProgressIndicator(strokeWidth: 2.2, color: AppColors.background),
                   )
-                : Text(isFr ? 'Créer mon compte' : 'Create my account'),
+                : Text(i18n.t('auth_login_btn_create_account')),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildForgotForm(bool isFr) {
+  Widget _buildForgotForm() {
+    final i18n = ref.read(i18nProvider.notifier);
     final newPwd = _resetNewPwdController.text;
     final confirmPwd = _resetConfirmPwdController.text;
-    final strength = _passwordStrength(newPwd, isFr);
+    final strength = _passwordStrength(newPwd);
 
     if (!_showResetFields) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            isFr
-                ? 'Saisissez votre adresse email ou votre identifiant pour recevoir un lien de réinitialisation.'
-                : 'Enter your email address or username to receive a password reset link.',
+            i18n.t('auth_login_forgot_desc'),
             style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
           ),
           const SizedBox(height: 14),
@@ -904,7 +888,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           ] else ...[
             TextField(
               controller: _forgotInputController,
-              decoration: _inputDeco(isFr ? 'Email ou Login' : 'Email or Username'),
+              decoration: _inputDeco(i18n.t('auth_login_field_forgot_input')),
             ),
             const SizedBox(height: 14),
             if (_errorMessage != null)
@@ -923,7 +907,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
                         height: 22,
                         child: CircularProgressIndicator(strokeWidth: 2.2, color: AppColors.background),
                       )
-                    : Text(isFr ? 'Envoyer le lien' : 'Send reset link'),
+                    : Text(i18n.t('auth_login_btn_send_link')),
               ),
             ),
           ],
@@ -937,7 +921,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
               }),
               style: OutlinedButton.styleFrom(side: const BorderSide(color: AppColors.cyan)),
               child: Text(
-                isFr ? 'J\'ai déjà un code / lien de réinitialisation' : 'I already have a reset token / link',
+                i18n.t('auth_login_btn_have_token'),
                 style: const TextStyle(color: AppColors.cyan, fontSize: 12.5),
               ),
             ),
@@ -948,7 +932,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
             child: TextButton(
               onPressed: () => _switchTab(AuthModalTab.login),
               child: Text(
-                isFr ? 'Retour à la connexion' : 'Back to login',
+                i18n.t('auth_login_btn_back_to_login'),
                 style: const TextStyle(color: Colors.white60),
               ),
             ),
@@ -961,22 +945,20 @@ class _LoginModalState extends ConsumerState<LoginModal> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          isFr
-              ? 'Collez le jeton ou le lien complet reçu par email, puis choisissez votre nouveau mot de passe.'
-              : 'Paste the token or full link received by email, then choose your new password.',
+          i18n.t('auth_login_reset_desc'),
           style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
         ),
         const SizedBox(height: 14),
         TextField(
           controller: _resetTokenController,
-          decoration: _inputDeco(isFr ? 'Jeton ou lien reçu par email' : 'Token or link from email'),
+          decoration: _inputDeco(i18n.t('auth_login_field_reset_token')),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _resetNewPwdController,
           obscureText: !_showResetPwd,
           onChanged: (_) => setState(() {}),
-          decoration: _inputDeco(isFr ? 'Nouveau mot de passe' : 'New password').copyWith(
+          decoration: _inputDeco(i18n.t('auth_login_field_new_pwd')).copyWith(
             suffixIcon: IconButton(
               icon: Icon(_showResetPwd ? Icons.visibility_off : Icons.visibility, color: Colors.white54),
               onPressed: () => setState(() => _showResetPwd = !_showResetPwd),
@@ -996,7 +978,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           ),
           const SizedBox(height: 3),
           Text(
-            '${isFr ? "Robustesse :" : "Strength:"} ${strength.label}',
+            i18n.t('auth_login_pwd_strength', {'label': strength.label}),
             style: TextStyle(color: strength.color, fontSize: 11, fontWeight: FontWeight.w700),
           ),
         ],
@@ -1005,7 +987,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           controller: _resetConfirmPwdController,
           obscureText: !_showResetPwdConfirm,
           onChanged: (_) => setState(() {}),
-          decoration: _inputDeco(isFr ? 'Confirmer le nouveau mot de passe' : 'Confirm new password').copyWith(
+          decoration: _inputDeco(i18n.t('auth_login_field_confirm_new_pwd')).copyWith(
             suffixIcon: IconButton(
               icon: Icon(_showResetPwdConfirm ? Icons.visibility_off : Icons.visibility, color: Colors.white54),
               onPressed: () => setState(() => _showResetPwdConfirm = !_showResetPwdConfirm),
@@ -1016,7 +998,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              isFr ? '⚠️ Les mots de passe ne correspondent pas.' : '⚠️ Passwords do not match.',
+              i18n.t('auth_login_pwd_mismatch_inline'),
               style: const TextStyle(color: AppColors.red, fontSize: 11.5),
             ),
           ),
@@ -1036,7 +1018,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
                     height: 22,
                     child: CircularProgressIndicator(strokeWidth: 2.2, color: AppColors.background),
                   )
-                : Text(isFr ? 'Mettre à jour le mot de passe' : 'Update password'),
+                : Text(i18n.t('auth_login_btn_update_pwd')),
           ),
         ),
         const SizedBox(height: 8),
@@ -1045,7 +1027,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           child: TextButton(
             onPressed: () => _switchTab(AuthModalTab.login),
             child: Text(
-              isFr ? 'Retour à la connexion' : 'Back to login',
+              i18n.t('auth_login_btn_back_to_login'),
               style: const TextStyle(color: Colors.white60),
             ),
           ),

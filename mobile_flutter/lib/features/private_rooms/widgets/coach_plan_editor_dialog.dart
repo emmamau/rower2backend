@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/coach_models.dart';
@@ -8,12 +9,10 @@ import '../models/private_room_models.dart';
 
 class CoachPlanEditorDialog extends ConsumerStatefulWidget {
   final CoachPlan? initialPlan;
-  final bool isFr;
 
   const CoachPlanEditorDialog({
     super.key,
     this.initialPlan,
-    this.isFr = true,
   });
 
   @override
@@ -65,10 +64,10 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
   }
 
   Future<void> _save() async {
-    final isFr = widget.isFr;
+    final i18n = ref.read(i18nProvider.notifier);
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) {
-      setState(() => _error = isFr ? 'Le titre du plan est obligatoire.' : 'Plan title is required.');
+      setState(() => _error = i18n.t('room_coach_title_required'));
       return;
     }
 
@@ -79,9 +78,7 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
       } else {
         final parsed = parsePaceText(txt);
         if (parsed == null || parsed < 75 || parsed > 300) {
-          setState(() => _error = isFr
-              ? 'Allure invalide sur le bloc ${i + 1} (format m:ss entre 1:15 et 5:00, ex. 1:55).'
-              : 'Invalid pace on block ${i + 1} (use m:ss between 1:15 and 5:00, e.g. 1:55).');
+          setState(() => _error = i18n.t('room_coach_invalid_pace', {'index': i + 1}));
           return;
         }
         _blocks[i].targetPaceSec = parsed;
@@ -118,14 +115,15 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = isFr ? 'Erreur lors de la sauvegarde.' : 'Failed to save plan.';
+        _error = i18n.t('room_coach_save_failed');
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isFr = widget.isFr;
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     return Dialog(
       backgroundColor: AppColors.surface,
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
@@ -142,8 +140,8 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                   Expanded(
                     child: Text(
                       widget.initialPlan?.id != null
-                          ? (isFr ? 'Modifier le plan Coach' : 'Edit Coach Plan')
-                          : (isFr ? 'Nouveau plan Coach' : 'New Coach Plan'),
+                          ? i18n.t('room_coach_edit_title')
+                          : i18n.t('room_coach_new_title'),
                       style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
                     ),
                   ),
@@ -165,8 +163,8 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                       controller: _titleCtrl,
                       style: const TextStyle(color: Colors.white),
                       decoration: InputDecoration(
-                        labelText: isFr ? 'Titre du plan' : 'Plan title',
-                        hintText: isFr ? 'Ex: Fractionné 30/30' : 'e.g. 30/30 Intervals',
+                        labelText: i18n.t('room_coach_plan_title_label'),
+                        hintText: i18n.t('room_coach_plan_title_hint'),
                         labelStyle: const TextStyle(color: Colors.white60),
                         filled: true,
                         fillColor: AppColors.background,
@@ -182,7 +180,7 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                             keyboardType: TextInputType.number,
                             style: const TextStyle(color: Colors.white),
                             decoration: InputDecoration(
-                              labelText: isFr ? 'Échauffement (sec)' : 'Warmup (sec)',
+                              labelText: i18n.t('room_coach_warmup_sec'),
                               labelStyle: const TextStyle(color: Colors.white60, fontSize: 12),
                               filled: true,
                               fillColor: AppColors.background,
@@ -197,7 +195,7 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                             keyboardType: TextInputType.number,
                             style: const TextStyle(color: Colors.white),
                             decoration: InputDecoration(
-                              labelText: isFr ? 'Récupération (sec)' : 'Cooldown (sec)',
+                              labelText: i18n.t('room_coach_cooldown_sec'),
                               labelStyle: const TextStyle(color: Colors.white60, fontSize: 12),
                               filled: true,
                               fillColor: AppColors.background,
@@ -212,7 +210,7 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          isFr ? 'Blocs d\'entraînement' : 'Training blocks',
+                          i18n.t('room_coach_training_blocks'),
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                         ),
                         TextButton.icon(
@@ -225,11 +223,11 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                                     _paceTexts.add('');
                                   }),
                           icon: const Icon(Icons.add, size: 16, color: AppColors.cyan),
-                          label: Text(isFr ? 'Ajouter' : 'Add', style: const TextStyle(color: AppColors.cyan)),
+                          label: Text(i18n.t('room_coach_add'), style: const TextStyle(color: AppColors.cyan)),
                         ),
                       ],
                     ),
-                    ...List.generate(_blocks.length, (i) => _buildBlockCard(i, isFr)),
+                    ...List.generate(_blocks.length, (i) => _buildBlockCard(i, i18n)),
                     if (_error != null) ...[
                       const SizedBox(height: 8),
                       Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
@@ -245,7 +243,7 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      child: Text(isFr ? 'Annuler' : 'Cancel'),
+                      child: Text(i18n.t('room_coach_cancel')),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -257,7 +255,7 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                         foregroundColor: AppColors.background,
                       ),
                       child: Text(
-                        _saving ? '...' : (isFr ? 'Enregistrer' : 'Save'),
+                        _saving ? '...' : i18n.t('room_coach_save'),
                         style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),
@@ -271,7 +269,7 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
     );
   }
 
-  Widget _buildBlockCard(int idx, bool isFr) {
+  Widget _buildBlockCard(int idx, I18nNotifier i18n) {
     final blk = _blocks[idx];
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -288,7 +286,7 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '${isFr ? 'Bloc' : 'Block'} ${idx + 1}',
+                i18n.t('room_coach_block_num', {'index': idx + 1}),
                 style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w700, fontSize: 12),
               ),
               if (_blocks.length > 1)
@@ -313,14 +311,14 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                   dropdownColor: AppColors.surface,
                   style: const TextStyle(color: Colors.white, fontSize: 12),
                   decoration: InputDecoration(
-                    labelText: isFr ? 'Critère' : 'Type',
+                    labelText: i18n.t('room_coach_type'),
                     labelStyle: const TextStyle(color: Colors.white60, fontSize: 11),
                     isDense: true,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                   items: [
-                    DropdownMenuItem(value: 'duration', child: Text(isFr ? 'Durée (s)' : 'Duration (s)')),
-                    DropdownMenuItem(value: 'strokes', child: Text(isFr ? 'Coups' : 'Strokes')),
+                    DropdownMenuItem(value: 'duration', child: Text(i18n.t('room_coach_duration_s'))),
+                    DropdownMenuItem(value: 'strokes', child: Text(i18n.t('room_coach_strokes'))),
                   ],
                   onChanged: (v) => setState(() => blk.effortType = v ?? 'duration'),
                 ),
@@ -333,7 +331,7 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                   keyboardType: TextInputType.number,
                   style: const TextStyle(color: Colors.white, fontSize: 12),
                   decoration: InputDecoration(
-                    labelText: blk.effortType == 'strokes' ? (isFr ? 'Coups' : 'Strokes') : (isFr ? 'Sec' : 'Sec'),
+                    labelText: blk.effortType == 'strokes' ? i18n.t('room_coach_strokes') : i18n.t('room_coach_sec'),
                     labelStyle: const TextStyle(color: Colors.white60, fontSize: 11),
                     isDense: true,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -349,7 +347,7 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                   keyboardType: TextInputType.number,
                   style: const TextStyle(color: Colors.white, fontSize: 12),
                   decoration: InputDecoration(
-                    labelText: isFr ? 'Repos (s)' : 'Rest (s)',
+                    labelText: i18n.t('room_coach_rest_s'),
                     labelStyle: const TextStyle(color: Colors.white60, fontSize: 11),
                     isDense: true,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -365,7 +363,7 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                   keyboardType: TextInputType.number,
                   style: const TextStyle(color: Colors.white, fontSize: 12),
                   decoration: InputDecoration(
-                    labelText: isFr ? 'Rép.' : 'Reps',
+                    labelText: i18n.t('room_coach_reps'),
                     labelStyle: const TextStyle(color: Colors.white60, fontSize: 11),
                     isDense: true,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -429,7 +427,7 @@ class _CoachPlanEditorDialogState extends ConsumerState<CoachPlanEditorDialog> {
                   keyboardType: TextInputType.datetime,
                   style: const TextStyle(color: Colors.white, fontSize: 12),
                   decoration: InputDecoration(
-                    labelText: isFr ? 'Allure (m:ss)' : 'Pace (m:ss)',
+                    labelText: i18n.t('room_coach_pace_label'),
                     hintText: '1:55',
                     labelStyle: const TextStyle(color: Colors.white60, fontSize: 11),
                     isDense: true,

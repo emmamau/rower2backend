@@ -1,26 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/i18n_service.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../private_rooms/models/coach_models.dart';
 
-class CoachWaterHud extends StatefulWidget {
+class CoachWaterHud extends ConsumerStatefulWidget {
   final CoachLiveState coachState;
   final RowingMetrics myMetrics;
-  final bool isFr;
 
   const CoachWaterHud({
     super.key,
     required this.coachState,
     required this.myMetrics,
-    this.isFr = true,
   });
 
   @override
-  State<CoachWaterHud> createState() => _CoachWaterHudState();
+  ConsumerState<CoachWaterHud> createState() => _CoachWaterHudState();
 }
 
-class _CoachWaterHudState extends State<CoachWaterHud> {
+class _CoachWaterHudState extends ConsumerState<CoachWaterHud> {
   int? _lastStepIndex;
 
   @override
@@ -34,32 +34,32 @@ class _CoachWaterHudState extends State<CoachWaterHud> {
     _lastStepIndex = idx;
   }
 
-  String _phaseTitle(bool isFr) {
+  String _phaseTitle(I18nNotifier i18n) {
     final s = widget.coachState;
     if (s.mode == 'ghost') {
-      return isFr ? '👻 Duel Fantôme (PR)' : '👻 Ghost Duel (PR)';
+      return i18n.t('race_coach_ghost_duel');
     }
     switch (s.phaseType) {
       case 'warmup':
-        return isFr ? '🔥 Échauffement' : '🔥 Warmup';
+        return i18n.t('race_coach_warmup');
       case 'work':
-        return isFr ? '⚡ Effort ${s.repIndex}/${s.repTotal}' : '⚡ Work ${s.repIndex}/${s.repTotal}';
+        return i18n.t('race_coach_work_rep', {'rep': s.repIndex, 'total': s.repTotal});
       case 'rest':
-        return isFr ? '😮‍💨 Repos ${s.repIndex}/${s.repTotal}' : '😮‍💨 Rest ${s.repIndex}/${s.repTotal}';
+        return i18n.t('race_coach_rest_rep', {'rep': s.repIndex, 'total': s.repTotal});
       case 'cooldown':
-        return isFr ? '🧘 Récupération' : '🧘 Cooldown';
+        return i18n.t('race_coach_cooldown');
       case 'finished':
-        return isFr ? '🏁 Séance terminée' : '🏁 Session Complete';
+        return i18n.t('race_coach_finished');
       default:
         return '🎓 Coach';
     }
   }
 
-  String _remainingLabel(bool isFr) {
+  String _remainingLabel(I18nNotifier i18n) {
     final s = widget.coachState;
     if (s.mode != 'plan' || s.phaseType == 'finished') return '';
     if (s.criterion == 'strokes') {
-      return isFr ? '${s.remainingValue} coups' : '${s.remainingValue} strokes';
+      return i18n.t('race_coach_strokes_count', {'count': s.remainingValue});
     }
     final sec = s.remainingValue.clamp(0, 86400);
     final m = sec ~/ 60;
@@ -81,79 +81,80 @@ class _CoachWaterHudState extends State<CoachWaterHud> {
     return parts.join(' · ');
   }
 
-  ({Color bg, Color fg, String label})? _zoneFeedback(bool isFr) {
+  ({Color bg, Color fg, String label})? _zoneFeedback(I18nNotifier i18n) {
     final s = widget.coachState;
     final m = widget.myMetrics;
     if (s.phaseType == 'finished') return null;
 
     if (s.targetPowerW != null && s.targetPowerW! > 0 && m.instantPower > 0) {
       if (m.instantPower < s.targetPowerW! * 0.9) {
-        return (bg: Colors.amber.withOpacity(0.25), fg: Colors.amberAccent, label: isFr ? '▲ Accélérer' : '▲ Push');
+        return (bg: Colors.amber.withOpacity(0.25), fg: Colors.amberAccent, label: i18n.t('race_coach_zone_push'));
       }
       if (m.instantPower > s.targetPowerW! * 1.1) {
-        return (bg: Colors.red.withOpacity(0.25), fg: Colors.redAccent, label: isFr ? '▼ Ralentir' : '▼ Ease');
+        return (bg: Colors.red.withOpacity(0.25), fg: Colors.redAccent, label: i18n.t('race_coach_zone_ease'));
       }
-      return (bg: Colors.green.withOpacity(0.25), fg: Colors.greenAccent, label: isFr ? '✓ Dans la zone' : '✓ In zone');
+      return (bg: Colors.green.withOpacity(0.25), fg: Colors.greenAccent, label: i18n.t('race_coach_zone_in_zone'));
     }
 
     if (s.targetSpm != null && s.targetSpm! > 0 && m.strokeRate > 0) {
       if (m.strokeRate < s.targetSpm! - 2) {
-        return (bg: Colors.amber.withOpacity(0.25), fg: Colors.amberAccent, label: isFr ? '▲ Accélérer' : '▲ Push');
+        return (bg: Colors.amber.withOpacity(0.25), fg: Colors.amberAccent, label: i18n.t('race_coach_zone_push'));
       }
       if (m.strokeRate > s.targetSpm! + 2) {
-        return (bg: Colors.red.withOpacity(0.25), fg: Colors.redAccent, label: isFr ? '▼ Ralentir' : '▼ Ease');
+        return (bg: Colors.red.withOpacity(0.25), fg: Colors.redAccent, label: i18n.t('race_coach_zone_ease'));
       }
-      return (bg: Colors.green.withOpacity(0.25), fg: Colors.greenAccent, label: isFr ? '✓ Dans la zone' : '✓ In zone');
+      return (bg: Colors.green.withOpacity(0.25), fg: Colors.greenAccent, label: i18n.t('race_coach_zone_in_zone'));
     }
 
     if (s.targetHrBpm != null && s.targetHrBpm! > 0 && m.heartRate > 0) {
       if (m.heartRate < s.targetHrBpm! - 6) {
-        return (bg: Colors.amber.withOpacity(0.25), fg: Colors.amberAccent, label: isFr ? '▲ Monter cardio' : '▲ Raise HR');
+        return (bg: Colors.amber.withOpacity(0.25), fg: Colors.amberAccent, label: i18n.t('race_coach_zone_raise_hr'));
       }
       if (m.heartRate > s.targetHrBpm! + 6) {
-        return (bg: Colors.red.withOpacity(0.25), fg: Colors.redAccent, label: isFr ? '▼ Baisser cardio' : '▼ Lower HR');
+        return (bg: Colors.red.withOpacity(0.25), fg: Colors.redAccent, label: i18n.t('race_coach_zone_lower_hr'));
       }
-      return (bg: Colors.green.withOpacity(0.25), fg: Colors.greenAccent, label: isFr ? '✓ Dans la zone' : '✓ In zone');
+      return (bg: Colors.green.withOpacity(0.25), fg: Colors.greenAccent, label: i18n.t('race_coach_zone_in_zone'));
     }
 
     if (s.targetPaceSec != null && s.targetPaceSec! > 0 && m.instantPace > 0) {
       if (m.instantPace > s.targetPaceSec! + 4) {
-        return (bg: Colors.amber.withOpacity(0.25), fg: Colors.amberAccent, label: isFr ? '▲ Accélérer' : '▲ Push');
+        return (bg: Colors.amber.withOpacity(0.25), fg: Colors.amberAccent, label: i18n.t('race_coach_zone_push'));
       }
       if (m.instantPace < s.targetPaceSec! - 4) {
-        return (bg: Colors.red.withOpacity(0.25), fg: Colors.redAccent, label: isFr ? '▼ Ralentir' : '▼ Ease');
+        return (bg: Colors.red.withOpacity(0.25), fg: Colors.redAccent, label: i18n.t('race_coach_zone_ease'));
       }
-      return (bg: Colors.green.withOpacity(0.25), fg: Colors.greenAccent, label: isFr ? '✓ Dans la zone' : '✓ In zone');
+      return (bg: Colors.green.withOpacity(0.25), fg: Colors.greenAccent, label: i18n.t('race_coach_zone_in_zone'));
     }
 
     return null;
   }
 
-  String _nextPhaseLabel(bool isFr) {
+  String _nextPhaseLabel(I18nNotifier i18n) {
     final n = widget.coachState.nextPhase;
     if (n == null) return '';
     final name = n.phaseType == 'work'
-        ? (isFr ? 'Effort ${n.repIndex}/${n.repTotal}' : 'Work ${n.repIndex}/${n.repTotal}')
+        ? i18n.t('race_coach_next_work', {'rep': n.repIndex, 'total': n.repTotal})
         : n.phaseType == 'rest'
-            ? (isFr ? 'Repos' : 'Rest')
+            ? i18n.t('race_coach_next_rest')
             : n.phaseType == 'cooldown'
-                ? (isFr ? 'Récupération' : 'Cooldown')
-                : (isFr ? 'Fin' : 'Finish');
+                ? i18n.t('race_coach_next_cooldown')
+                : i18n.t('race_coach_next_finish');
     final val = n.criterion == 'strokes'
-        ? (isFr ? '${n.targetValue} coups' : '${n.targetValue} strokes')
+        ? i18n.t('race_coach_strokes_count', {'count': n.targetValue})
         : (n.targetValue >= 60
             ? '${n.targetValue ~/ 60}m${n.targetValue % 60 > 0 ? '${n.targetValue % 60}s' : ''}'
             : '${n.targetValue}s');
-    return isFr ? 'Suivant : $name ($val)' : 'Next: $name ($val)';
+    return i18n.t('race_coach_next_phase', {'name': name, 'val': val});
   }
 
   @override
   Widget build(BuildContext context) {
-    final isFr = widget.isFr;
-    final remaining = _remainingLabel(isFr);
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
+    final remaining = _remainingLabel(i18n);
     final targets = _targetsSummary();
-    final zone = _zoneFeedback(isFr);
-    final nextLbl = _nextPhaseLabel(isFr);
+    final zone = _zoneFeedback(i18n);
+    final nextLbl = _nextPhaseLabel(i18n);
 
     return Container(
       constraints: const BoxConstraints(maxWidth: 340),
@@ -179,7 +180,7 @@ class _CoachWaterHudState extends State<CoachWaterHud> {
                   const Icon(Icons.drag_indicator, size: 16, color: Colors.white54),
                   const SizedBox(width: 4),
                   Text(
-                    _phaseTitle(isFr),
+                    _phaseTitle(i18n),
                     style: const TextStyle(color: Color(0xFF38BDF8), fontWeight: FontWeight.w800, fontSize: 13),
                   ),
                 ],

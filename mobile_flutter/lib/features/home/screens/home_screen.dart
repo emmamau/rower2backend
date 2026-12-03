@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
+import '../../../core/localization/language_selector_sheet.dart';
 import '../../../core/widgets/rower_race_logo.dart';
 import '../../account/screens/account_screen.dart';
 import '../../account/screens/subscription_screen.dart';
+import '../../legal/screens/legal_terms_screen.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
 import '../../auth/widgets/kayak_customizer_modal.dart';
@@ -112,9 +114,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (data is Map && (data['message'] ?? data['error']) != null) {
           msg = (data['message'] ?? data['error']).toString();
         } else {
-          msg = ref.read(i18nProvider) == 'fr'
-              ? 'Impossible de rejoindre la course publique.'
-              : 'Unable to join public race.';
+          msg = ref.read(i18nProvider.notifier).t('home_err_join_public');
         }
       }
       ScaffoldMessenger.of(context).showSnackBar(
@@ -159,29 +159,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         elevation: 0,
         title: const RowerRaceLogo(size: 32, fontSize: 18),
         actions: [
-          // Sélecteur de langue (FR / EN)
-          IconButton(
-            tooltip: i18n.t('language'),
-            icon: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.white24),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                currentLang.toUpperCase(),
-                style: const TextStyle(
-                  color: Colors.cyanAccent,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 11,
-                ),
-              ),
-            ),
-            onPressed: () {
-              final nextLang = currentLang == 'fr' ? 'en' : 'fr';
-              ref.read(i18nProvider.notifier).setLanguage(nextLang);
-            },
-          ),
+          // Sélecteur de 6 langues (identique au frontend)
+          const LanguageAppBarButton(),
           // Bouton BLE Status
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -211,7 +190,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     const SizedBox(width: 6),
                     Text(
                       isBleConnected
-                          ? (bleDeviceName ?? (currentLang == 'fr' ? 'Rameur' : 'Rower'))
+                          ? (bleDeviceName ?? i18n.t('home_ble_default_name'))
                           : i18n.t('ble_disconnected'),
                       style: TextStyle(
                         color: isBleConnected ? Colors.greenAccent : Colors.redAccent,
@@ -251,16 +230,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          currentLang == 'fr'
-                              ? 'Connectez votre rameur Bluetooth FTMS pour démarrer une régate ou une séance.'
-                              : 'Connect your Bluetooth FTMS rower to start a regatta or workout.',
+                          i18n.t('home_ble_prompt'),
                           style: TextStyle(color: Colors.amber.shade100, fontSize: 13),
                         ),
                       ),
                       TextButton(
                         onPressed: _showBleScanner,
                         child: Text(
-                          currentLang == 'fr' ? 'SCANNER' : 'SCAN',
+                          i18n.t('home_btn_scan'),
                           style: const TextStyle(
                             color: Colors.cyanAccent,
                             fontWeight: FontWeight.bold,
@@ -274,7 +251,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ],
 
               Text(
-                currentLang == 'fr' ? 'MODES DE COURSE' : 'RACE MODES',
+                i18n.t('home_section_race'),
                 style: const TextStyle(
                   color: Colors.white54,
                   fontSize: 13,
@@ -286,10 +263,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
               // Carte 1 : Course Publique
               _ActionCard(
-                title: currentLang == 'fr' ? 'COURSE PUBLIQUE' : 'PUBLIC RACE',
-                subtitle: currentLang == 'fr'
-                    ? 'Rejoignez la prochaine régate publique multijoueur en direct (lignes d\'eau & cockpit).'
-                    : 'Join the next live multiplayer public regatta (lanes & cockpit).',
+                title: i18n.t('home_card_public_title'),
+                subtitle: i18n.t('home_card_public_sub'),
                 icon: Icons.flash_on,
                 accentColor: Colors.cyanAccent,
                 isLoading: _isJoiningPublic,
@@ -299,12 +274,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
               // Carte 2 : Rejoindre un Salon Privé (Code PIN)
               _ActionCard(
-                title: currentLang == 'fr'
-                    ? 'REJOINDRE UN SALON PRIVÉ (CODE PIN)'
-                    : 'JOIN PRIVATE ROOM (PIN CODE)',
-                subtitle: currentLang == 'fr'
-                    ? 'Saisissez le code PIN d\'un salon existant pour rejoindre la régate.'
-                    : 'Enter the PIN code of an existing room to join the regatta.',
+                title: i18n.t('home_card_join_pin_title'),
+                subtitle: i18n.t('home_card_join_pin_sub'),
                 icon: Icons.vpn_key,
                 accentColor: Colors.purpleAccent,
                 onTap: _showPrivateRoomPin,
@@ -313,24 +284,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
               // Carte 3 : Créer un Salon Privé (Solo, Duel Bot, Duel 1v1, Multi)
               _ActionCard(
-                title: currentLang == 'fr'
-                    ? 'CRÉER UN SALON PRIVÉ'
-                    : 'CREATE PRIVATE ROOM',
-                subtitle: currentLang == 'fr'
-                    ? 'Solo, Duel Bot, Duel 1v1 ou Multi-joueurs : créez, planifiez et partagez votre régate.'
-                    : 'Solo, Bot Duel, 1v1 Duel or Multi-player: create, schedule and share your regatta.',
+                title: i18n.t('home_card_create_room_title'),
+                subtitle: i18n.t('home_card_create_room_sub'),
                 icon: Icons.add_circle_outline,
                 accentColor: Colors.tealAccent,
                 onTap: _openCreatePrivateRoom,
               ),
               const SizedBox(height: 14),
 
-              // Carte 3 : Mode Hors-Ligne (Cockpit)
+              // Carte 4 : Mode Hors-Ligne (Cockpit)
               _ActionCard(
-                title: currentLang == 'fr' ? 'MODE HORS-LIGNE (COCKPIT)' : 'OFFLINE MODE (COCKPIT)',
-                subtitle: currentLang == 'fr'
-                    ? '100% local sans compte ni réseau : Watts, SPM, Allure /500m et distance libre.'
-                    : '100% local, no account or network needed: Watts, SPM, 500m pace, and open distance.',
+                title: i18n.t('home_card_offline_title'),
+                subtitle: i18n.t('home_card_offline_sub'),
                 icon: Icons.speed,
                 accentColor: Colors.amberAccent,
                 onTap: _joinOfflineCockpit,
@@ -353,9 +318,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                     icon: const Icon(Icons.history, size: 18),
                     label: Text(
-                      currentLang == 'fr'
-                          ? 'HISTORIQUE HORS-LIGNE ($count)'
-                          : 'OFFLINE HISTORY ($count)',
+                      i18n.t('home_btn_offline_history', {'count': count}),
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
@@ -368,7 +331,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               const SizedBox(height: 24),
 
               Text(
-                currentLang == 'fr' ? 'COMPTE, SALONS & STATS' : 'ACCOUNT, ROOMS & STATS',
+                i18n.t('home_section_account'),
                 style: const TextStyle(
                   color: Colors.white54,
                   fontSize: 13,
@@ -378,19 +341,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Carte 4 : Abonnement & Offres (3 offres identiques au frontweb)
+              // Carte 5 : Abonnement & Offres (3 offres identiques au frontweb)
               _ActionCard(
-                title: currentLang == 'fr'
-                    ? 'ABONNEMENT & OFFRES'
-                    : 'SUBSCRIPTION & PLANS',
+                title: i18n.t('home_card_subscription_title'),
                 subtitle: _subscriptionCardSubtitle(
                   authState.valueOrNull,
-                  currentLang == 'fr',
+                  i18n,
                 ),
                 icon: Icons.workspace_premium,
                 accentColor: Colors.amberAccent,
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Carte 6 : Conditions d'utilisation & RGPD
+              _ActionCard(
+                title: i18n.t('legal_card_title'),
+                subtitle: i18n.t('legal_card_sub'),
+                icon: Icons.gavel_rounded,
+                accentColor: Colors.lightBlueAccent,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const LegalTermsScreen()),
                 ),
               ),
             ],
@@ -400,35 +373,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  String _subscriptionCardSubtitle(UserProfile? user, bool isFr) {
+  String _subscriptionCardSubtitle(UserProfile? user, I18nNotifier i18n) {
     if (user == null) {
-      return isFr
-          ? 'Découverte (0 €), Compétiteur (5,99 €/m) et Club / Élite (8,99 €/m).'
-          : 'Discovery (€0), Competitor (€5.99/mo) and Club / Elite (€8.99/mo).';
+      return i18n.t('home_sub_tier_guest');
     }
     final tier = user.subscriptionTier.toLowerCase().trim();
     if (tier == 'club_elite' || tier == 'premium' || tier == 'pro' || tier == 'elite_pro') {
-      return isFr
-          ? 'Offre actuelle : Club / Élite (8,99 €/m) • Gérer ou comparer les offres.'
-          : 'Current plan: Club / Elite (€8.99/mo) • Manage or compare plans.';
+      return i18n.t('home_sub_tier_elite');
     }
     if (tier == 'competitor' || tier == 'intermediate' || tier == 'standard' || tier == 'club') {
-      return isFr
-          ? 'Offre actuelle : Compétiteur (5,99 €/m) • Changer ou gérer votre offre.'
-          : 'Current plan: Competitor (€5.99/mo) • Change or manage your plan.';
+      return i18n.t('home_sub_tier_competitor');
     }
-    return isFr
-        ? 'Offre actuelle : Découverte (0 €) • Passez à Compétiteur ou Club / Élite.'
-        : 'Current plan: Discovery (€0) • Upgrade to Competitor or Club / Elite.';
+    return i18n.t('home_sub_tier_free');
   }
 
   Widget _buildUserBanner(BuildContext context, AsyncValue<UserProfile?> authAsync) {
-    final currentLang = ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
     final user = authAsync.valueOrNull;
     final isLoggedIn = user != null;
-    final displayName = user?.displayPseudo ??
-        (currentLang == 'fr' ? 'Non connecté' : 'Not logged in');
+    final displayName = user?.displayPseudo ?? i18n.t('home_not_logged_in');
 
     return Material(
       color: const Color(0xFF141A28),
@@ -475,12 +438,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     const SizedBox(height: 2),
                     Text(
                       isLoggedIn
-                          ? (currentLang == 'fr'
-                              ? 'Mon compte • Duels, Kayak, Stats'
-                              : 'My account • Duels, Kayak, Stats')
-                          : (currentLang == 'fr'
-                              ? 'Connexion requise pour les courses en ligne'
-                              : 'Login required for online races'),
+                          ? i18n.t('home_banner_logged_in_sub')
+                          : i18n.t('home_banner_guest_sub'),
                       style: TextStyle(
                         color: isLoggedIn ? Colors.cyanAccent.withOpacity(0.85) : Colors.white54,
                         fontSize: 12,
@@ -491,7 +450,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               if (isLoggedIn) ...[
                 IconButton(
-                  tooltip: currentLang == 'fr' ? 'Personnaliser mon kayak' : 'Customize my kayak',
+                  tooltip: i18n.t('home_tooltip_customize_kayak'),
                   onPressed: () => KayakCustomizerModal.show(context),
                   icon: const Icon(Icons.kayaking, color: Colors.cyanAccent),
                 ),

@@ -99,7 +99,8 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
 
   @override
   Widget build(BuildContext context) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final isOffline = raceState.phase == RacePhase.solo;
     final configuredMetrics = ref.watch(cockpitConfigProvider);
     final spmWindow = ref.watch(cockpitSpmWindowProvider);
@@ -158,10 +159,10 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                                 ),
                                 child: Text(
                                   isOffline
-                                      ? (isFr ? 'MODE HORS-LIGNE' : 'OFFLINE MODE')
+                                      ? i18n.t('race_cockpit_mode_offline')
                                       : (raceState.isPrivateSalon
-                                          ? (isFr ? 'SALON PRIVÉ' : 'PRIVATE ROOM')
-                                          : (isFr ? 'RÉGATE OFFICIELLE' : 'OFFICIAL REGATTA')),
+                                          ? i18n.t('race_cockpit_mode_private_room')
+                                          : i18n.t('race_cockpit_mode_official_regatta')),
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: isOffline ? AppColors.yellow : AppColors.cyan,
@@ -175,7 +176,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                             if (!isOffline) ...[
                               const SizedBox(width: 8),
                               Text(
-                                '${isFr ? "Ligne" : "Lane"} ${raceState.myAssignedLane}',
+                                i18n.t('race_cockpit_lane', {'lane': raceState.myAssignedLane}),
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.textMuted,
@@ -198,7 +199,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                                 _buildWaveIconButton(
                                   icon: Icons.history,
                                   color: AppColors.yellow,
-                                  tooltip: isFr ? 'Historique' : 'History',
+                                  tooltip: i18n.t('race_cockpit_history'),
                                   onPressed: onOpenHistory!,
                                 ),
                                 const SizedBox(width: 6),
@@ -206,7 +207,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                               _buildWaveIconButton(
                                 icon: Icons.tune,
                                 color: AppColors.cyan,
-                                tooltip: isFr ? 'Configurer le cockpit' : 'Configure cockpit',
+                                tooltip: i18n.t('race_cockpit_configure'),
                                 onPressed: () => showCockpitConfigSheet(context),
                               ),
                               const SizedBox(width: 6),
@@ -215,7 +216,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                                     onPauseOffline != null) ...[
                                   _buildWaveActionButton(
                                     icon: Icons.pause,
-                                    label: isFr ? 'Pause' : 'Pause',
+                                    label: i18n.t('race_cockpit_pause'),
                                     color: AppColors.cyan,
                                     onPressed: onPauseOffline!,
                                   ),
@@ -224,7 +225,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                                 if (onStopOffline != null)
                                   _buildWaveActionButton(
                                     icon: Icons.stop,
-                                    label: isFr ? 'Arrêter' : 'Stop',
+                                    label: i18n.t('race_cockpit_stop'),
                                     color: AppColors.red,
                                     filled: true,
                                     onPressed: onStopOffline!,
@@ -232,7 +233,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                               ] else
                                 _buildWaveActionButton(
                                   icon: Icons.waves,
-                                  label: isFr ? 'Plan d’eau 2D' : '2D Course',
+                                  label: i18n.t('race_cockpit_2d_course'),
                                   color: AppColors.cyan,
                                   onPressed: onToggleRegatta,
                                 ),
@@ -272,7 +273,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                                         ),
                                         child: _buildMetricTile(
                                           metric: metric,
-                                          isFr: isFr,
+                                          i18n: i18n,
                                           isOffline: isOffline,
                                           chronoSeconds: chronoSeconds,
                                           displayedSpm: displayedSpm,
@@ -296,11 +297,11 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
 
           // Overlays centraux du mode hors-ligne : Start, Compte à rebours 3-2-1, Pause
           if (isOffline && offlineStatus == OfflineSessionStatus.ready)
-            _buildOfflineStartOverlay(isFr),
+            _buildOfflineStartOverlay(i18n),
           if (isOffline && offlineStatus == OfflineSessionStatus.countdown)
             _buildOfflineCountdownOverlay(raceState.offlineCountdown),
           if (isOffline && offlineStatus == OfflineSessionStatus.paused)
-            _buildOfflinePauseOverlay(isFr),
+            _buildOfflinePauseOverlay(i18n),
         ],
       ),
     );

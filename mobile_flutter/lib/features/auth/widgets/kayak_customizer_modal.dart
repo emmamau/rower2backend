@@ -80,7 +80,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
   }
 
   Future<void> _save() async {
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
     setState(() {
       _isSaving = true;
       _errorMessage = null;
@@ -97,7 +97,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(isFr ? 'Kayak enregistré avec succès !' : 'Kayak saved successfully!'),
+            content: Text(i18n.t('auth_kayak_saved')),
             backgroundColor: AppColors.green,
           ),
         );
@@ -111,7 +111,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
         if (data is Map && (data['message'] ?? data['error']) != null) {
           msg = (data['message'] ?? data['error']).toString();
         } else {
-          msg = isFr ? 'Erreur réseau lors de la sauvegarde.' : 'Network error while saving.';
+          msg = i18n.t('auth_kayak_err_network');
         }
       }
       setState(() {
@@ -138,35 +138,38 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
     }
   }
 
-  String _patternLabel(KayakPattern p, bool isFr) {
+  String _patternLabel(KayakPattern p) {
+    final i18n = ref.read(i18nProvider.notifier);
     switch (p) {
       case KayakPattern.solid:
-        return isFr ? '🎨 Uni' : '🎨 Solid';
+        return i18n.t('auth_kayak_pattern_solid');
       case KayakPattern.racingStripe:
-        return isFr ? '⚡ Bande Racing' : '⚡ Racing Stripe';
+        return i18n.t('auth_kayak_pattern_stripe');
       case KayakPattern.dualTone:
-        return isFr ? '🌗 Bi-ton' : '🌗 Dual-Tone';
+        return i18n.t('auth_kayak_pattern_dual');
       case KayakPattern.gradient:
-        return isFr ? '🌈 Dégradé' : '🌈 Gradient';
+        return i18n.t('auth_kayak_pattern_gradient');
     }
   }
 
-  String _patternDesc(KayakPattern p, bool isFr) {
+  String _patternDesc(KayakPattern p) {
+    final i18n = ref.read(i18nProvider.notifier);
     switch (p) {
       case KayakPattern.solid:
-        return isFr ? 'Couleur uniforme épurée' : 'Clean uniform color';
+        return i18n.t('auth_kayak_pattern_solid_desc');
       case KayakPattern.racingStripe:
-        return isFr ? 'Ligne centrale sportive' : 'Sporty center stripe';
+        return i18n.t('auth_kayak_pattern_stripe_desc');
       case KayakPattern.dualTone:
-        return isFr ? 'Coque & flancs contrastés' : 'Contrasting hull & flanks';
+        return i18n.t('auth_kayak_pattern_dual_desc');
       case KayakPattern.gradient:
-        return isFr ? 'Fusion coque vers aura' : 'Hull to glow gradient';
+        return i18n.t('auth_kayak_pattern_gradient_desc');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final media = MediaQuery.of(context);
 
     return Container(
@@ -204,7 +207,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    isFr ? 'Personnalisation du Kayak' : 'Kayak Customizer',
+                    i18n.t('auth_kayak_title'),
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
@@ -237,7 +240,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            isFr ? 'Bienvenue sur RowerRace !' : 'Welcome to RowerRace!',
+                            i18n.t('auth_kayak_welcome'),
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w800,
@@ -246,9 +249,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            isFr
-                                ? 'Personnalisez votre kayak avant votre première régate.'
-                                : 'Customize your kayak before your first regatta.',
+                            i18n.t('auth_kayak_onboarding_desc'),
                             style: const TextStyle(color: Colors.white70, fontSize: 12),
                           ),
                         ],
@@ -260,9 +261,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
             ] else ...[
               const SizedBox(height: 4),
               Text(
-                isFr
-                    ? 'Choisissez le motif et les couleurs de votre kayak en régate.'
-                    : 'Choose your kayak pattern and colors for live regattas.',
+                i18n.t('auth_kayak_subtitle'),
                 style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
               ),
             ],
@@ -284,7 +283,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          isFr ? '✨ APERÇU EN DIRECT' : '✨ LIVE PREVIEW',
+                          i18n.t('auth_kayak_live_preview'),
                           style: const TextStyle(
                             color: AppColors.cyan,
                             fontSize: 11,
@@ -293,7 +292,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
                           ),
                         ),
                         Text(
-                          _patternLabel(_pattern, isFr),
+                          _patternLabel(_pattern),
                           style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700),
                         ),
                       ],
@@ -328,7 +327,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
 
             // Sélection du motif
             Text(
-              isFr ? '🎨 Motif de la coque' : '🎨 Hull Pattern',
+              i18n.t('auth_kayak_hull_pattern'),
               style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 8),
@@ -359,7 +358,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          _patternLabel(pat, isFr),
+                          _patternLabel(pat),
                           style: TextStyle(
                             color: isSelected ? AppColors.cyan : Colors.white,
                             fontSize: 12,
@@ -370,7 +369,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          _patternDesc(pat, isFr),
+                          _patternDesc(pat),
                           style: const TextStyle(color: Colors.white54, fontSize: 10),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -384,24 +383,21 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
 
             const SizedBox(height: 16),
             _buildColorSection(
-              title: isFr ? '🛶 Couleur de la coque' : '🛶 Hull Color',
+              title: i18n.t('auth_kayak_hull_color'),
               selected: _hullColor,
               onChanged: (c) => setState(() => _hullColor = c),
-              isFr: isFr,
             ),
             const SizedBox(height: 14),
             _buildColorSection(
-              title: isFr ? '⚡ Couleur des pales' : '⚡ Blade Color',
+              title: i18n.t('auth_kayak_blade_color'),
               selected: _bladeColor,
               onChanged: (c) => setState(() => _bladeColor = c),
-              isFr: isFr,
             ),
             const SizedBox(height: 14),
             _buildColorSection(
-              title: isFr ? '🌟 Couleur de l\'aura' : '🌟 Glow Color',
+              title: i18n.t('auth_kayak_glow_color'),
               selected: _glowColor,
               onChanged: (c) => setState(() => _glowColor = c),
-              isFr: isFr,
             ),
 
             if (_errorMessage != null) ...[
@@ -424,7 +420,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
                         height: 22,
                         child: CircularProgressIndicator(strokeWidth: 2.2, color: AppColors.background),
                       )
-                    : Text(isFr ? 'Enregistrer mon kayak' : 'Save my kayak'),
+                    : Text(i18n.t('auth_kayak_btn_save')),
               ),
             ),
             const SizedBox(height: 8),
@@ -435,8 +431,8 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
                 onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
                 child: Text(
                   widget.isPostRegisterOnboarding
-                      ? (isFr ? 'Passer cette étape' : 'Skip for now')
-                      : (isFr ? 'Annuler' : 'Cancel'),
+                      ? i18n.t('auth_kayak_btn_skip')
+                      : i18n.t('auth_kayak_btn_cancel'),
                   style: const TextStyle(color: Colors.white60),
                 ),
               ),
@@ -451,7 +447,6 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
     required String title,
     required Color selected,
     required ValueChanged<Color> onChanged,
-    required bool isFr,
   }) {
     final hex = KayakCustomization.colorToHex(selected).toUpperCase();
     return Column(
@@ -720,7 +715,7 @@ class _KayakPreviewPainter extends CustomPainter {
   }
 }
 
-class _HsvColorPickerDialog extends StatefulWidget {
+class _HsvColorPickerDialog extends ConsumerStatefulWidget {
   final String title;
   final Color initialColor;
 
@@ -730,10 +725,10 @@ class _HsvColorPickerDialog extends StatefulWidget {
   });
 
   @override
-  State<_HsvColorPickerDialog> createState() => _HsvColorPickerDialogState();
+  ConsumerState<_HsvColorPickerDialog> createState() => _HsvColorPickerDialogState();
 }
 
-class _HsvColorPickerDialogState extends State<_HsvColorPickerDialog> {
+class _HsvColorPickerDialogState extends ConsumerState<_HsvColorPickerDialog> {
   late HSVColor _hsv;
   late TextEditingController _hexController;
 
@@ -773,6 +768,8 @@ class _HsvColorPickerDialogState extends State<_HsvColorPickerDialog> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final currentColor = _hsv.toColor();
     return AlertDialog(
       backgroundColor: AppColors.surface,
@@ -791,16 +788,16 @@ class _HsvColorPickerDialogState extends State<_HsvColorPickerDialog> {
               ),
             ),
             const SizedBox(height: 14),
-            _sliderRow('Teinte', _hsv.hue, 0, 360, (v) => _updateHsv(_hsv.withHue(v))),
-            _sliderRow('Saturation', _hsv.saturation, 0, 1, (v) => _updateHsv(_hsv.withSaturation(v))),
-            _sliderRow('Luminosité', _hsv.value, 0, 1, (v) => _updateHsv(_hsv.withValue(v))),
+            _sliderRow(i18n.t('auth_kayak_picker_hue'), _hsv.hue, 0, 360, (v) => _updateHsv(_hsv.withHue(v))),
+            _sliderRow(i18n.t('auth_kayak_picker_saturation'), _hsv.saturation, 0, 1, (v) => _updateHsv(_hsv.withSaturation(v))),
+            _sliderRow(i18n.t('auth_kayak_picker_brightness'), _hsv.value, 0, 1, (v) => _updateHsv(_hsv.withValue(v))),
             const SizedBox(height: 10),
             TextField(
               controller: _hexController,
               onChanged: _onHexChanged,
               style: const TextStyle(color: Colors.white, fontFamily: 'monospace'),
               decoration: InputDecoration(
-                labelText: 'Code Hex (#RRGGBB)',
+                labelText: i18n.t('auth_kayak_picker_hex'),
                 filled: true,
                 fillColor: AppColors.surfaceLight,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -812,11 +809,11 @@ class _HsvColorPickerDialogState extends State<_HsvColorPickerDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Annuler', style: TextStyle(color: Colors.white60)),
+          child: Text(i18n.t('auth_kayak_btn_cancel'), style: const TextStyle(color: Colors.white60)),
         ),
         ElevatedButton(
           onPressed: () => Navigator.of(context).pop(currentColor),
-          child: const Text('Valider'),
+          child: Text(i18n.t('auth_kayak_picker_confirm')),
         ),
       ],
     );

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 
@@ -19,28 +20,28 @@ enum CockpitMetricType {
 }
 
 extension CockpitMetricTypeX on CockpitMetricType {
-  String label(bool isFr) {
+  String label(String lang) {
     switch (this) {
       case CockpitMetricType.instantPower:
-        return isFr ? 'Puissance instantanée' : 'Instant Power';
+        return AppStrings.get('race_cockpit_metric_instant_power', lang);
       case CockpitMetricType.pace500m:
-        return isFr ? 'Allure / 500m' : 'Pace / 500m';
+        return AppStrings.get('race_cockpit_metric_pace_500m', lang);
       case CockpitMetricType.strokeRate:
-        return isFr ? 'Cadence (SPM)' : 'Stroke Rate (SPM)';
+        return AppStrings.get('race_cockpit_metric_stroke_rate', lang);
       case CockpitMetricType.distance:
-        return isFr ? 'Distance parcourue' : 'Distance';
+        return AppStrings.get('race_cockpit_metric_distance', lang);
       case CockpitMetricType.heartRate:
-        return isFr ? 'Fréquence cardiaque' : 'Heart Rate';
+        return AppStrings.get('race_cockpit_metric_heart_rate', lang);
       case CockpitMetricType.strokeCount:
-        return isFr ? 'Coups de rame' : 'Total Strokes';
+        return AppStrings.get('race_cockpit_metric_stroke_count', lang);
       case CockpitMetricType.chrono:
-        return isFr ? 'Chronomètre' : 'Chrono';
+        return AppStrings.get('race_cockpit_metric_chrono', lang);
       case CockpitMetricType.calories:
-        return isFr ? 'Calories' : 'Calories';
+        return AppStrings.get('race_cockpit_metric_calories', lang);
       case CockpitMetricType.speedKmh:
-        return isFr ? 'Vitesse (km/h)' : 'Speed (km/h)';
+        return AppStrings.get('race_cockpit_metric_speed_kmh', lang);
       case CockpitMetricType.liveRanking:
-        return isFr ? 'Classement en direct' : 'Live Ranking';
+        return AppStrings.get('race_cockpit_metric_live_ranking', lang);
     }
   }
 

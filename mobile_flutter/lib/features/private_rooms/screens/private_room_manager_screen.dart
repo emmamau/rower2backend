@@ -166,7 +166,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     if (!await _ensureBleConnected()) return;
     if (!mounted) return;
 
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
     try {
       final devToken = await ref.read(authControllerProvider.notifier).ensureDeviceToken(
             guestName: user.displayPseudo,
@@ -204,7 +204,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            isFr ? 'Impossible d\'entrer dans le salon : $e' : 'Unable to enter room: $e',
+            i18n.t('room_mgr_unable_enter', {'error': e}),
           ),
           backgroundColor: AppColors.red,
         ),
@@ -254,7 +254,8 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
 
   @override
   Widget build(BuildContext context) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final user = ref.watch(authControllerProvider).valueOrNull;
 
     if (user == null) {
@@ -262,11 +263,11 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
         backgroundColor: const Color(0xFF0F141E),
         appBar: AppBar(
           backgroundColor: const Color(0xFF141A28),
-          title: Text(isFr ? 'SALONS PRIVÉS' : 'PRIVATE ROOMS'),
+          title: Text(i18n.t('room_mgr_title')),
         ),
         body: Center(
           child: Text(
-            isFr ? 'Veuillez vous connecter.' : 'Please log in.',
+            i18n.t('room_mgr_please_login'),
             style: const TextStyle(color: Colors.white70),
           ),
         ),
@@ -277,7 +278,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
       backgroundColor: const Color(0xFF0F141E),
       appBar: AppBar(
         backgroundColor: const Color(0xFF141A28),
-        title: Text(isFr ? 'SALONS PRIVÉS' : 'PRIVATE ROOMS'),
+        title: Text(i18n.t('room_mgr_title')),
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
@@ -285,11 +286,11 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
           labelColor: AppColors.cyan,
           unselectedLabelColor: Colors.white60,
           tabs: [
-            Tab(icon: const Icon(Icons.add_circle_outline, size: 18), text: isFr ? 'Créer' : 'Create'),
-            Tab(icon: const Icon(Icons.share, size: 18), text: isFr ? 'Partager' : 'Share'),
+            Tab(icon: const Icon(Icons.add_circle_outline, size: 18), text: i18n.t('room_mgr_tab_create')),
+            Tab(icon: const Icon(Icons.share, size: 18), text: i18n.t('room_mgr_tab_share')),
             Tab(
               icon: const Icon(Icons.list_alt, size: 18),
-              text: isFr ? 'Mes Salons (${_myRooms.length})' : 'My Rooms (${_myRooms.length})',
+              text: i18n.t('room_mgr_tab_my_rooms', {'count': _myRooms.length}),
             ),
             Tab(
               icon: const Icon(Icons.sports_mma, size: 18),

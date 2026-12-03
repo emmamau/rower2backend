@@ -18,7 +18,8 @@ class CockpitConfigSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    final lang = ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final activeMetrics = ref.watch(cockpitConfigProvider);
     final notifier = ref.read(cockpitConfigProvider.notifier);
     final spmWindow = ref.watch(cockpitSpmWindowProvider);
@@ -67,7 +68,7 @@ class CockpitConfigSheet extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              isFr ? 'Configuration du cockpit' : 'Cockpit Configuration',
+                              i18n.t('race_cockpit_config_title'),
                               style: const TextStyle(
                                 color: AppColors.textPrimary,
                                 fontSize: 17,
@@ -75,9 +76,7 @@ class CockpitConfigSheet extends ConsumerWidget {
                               ),
                             ),
                             Text(
-                              isFr
-                                  ? '${activeMetrics.length} / $maxCockpitMetrics cases actives'
-                                  : '${activeMetrics.length} / $maxCockpitMetrics active tiles',
+                              i18n.t('race_cockpit_active_tiles_count', {'count': activeMetrics.length, 'max': maxCockpitMetrics}),
                               style: TextStyle(
                                 color: isMaxReached ? AppColors.yellow : AppColors.textMuted,
                                 fontSize: 12,
@@ -94,7 +93,7 @@ class CockpitConfigSheet extends ConsumerWidget {
                         },
                         icon: const Icon(Icons.restart_alt, size: 18, color: AppColors.cyan),
                         label: Text(
-                          isFr ? 'Défaut' : 'Reset',
+                          i18n.t('race_cockpit_reset'),
                           style: const TextStyle(
                             color: AppColors.cyan,
                             fontWeight: FontWeight.w700,
@@ -115,15 +114,13 @@ class CockpitConfigSheet extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                     children: [
                       _buildSpmAveragingSection(
-                        isFr: isFr,
+                        i18n: i18n,
                         spmWindow: spmWindow,
                         onSelect: spmWindowNotifier.setWindow,
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        isFr
-                            ? 'CASES AFFICHÉES (GLISSER POUR RÉORGANISER)'
-                            : 'ACTIVE TILES (DRAG TO REORDER)',
+                        i18n.t('race_cockpit_active_tiles_header'),
                         style: const TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 11,
@@ -171,7 +168,7 @@ class CockpitConfigSheet extends ConsumerWidget {
                                   const SizedBox(width: 10),
                                   Flexible(
                                     child: Text(
-                                      metric.label(isFr),
+                                      metric.label(lang),
                                       style: const TextStyle(
                                         color: AppColors.textPrimary,
                                         fontWeight: FontWeight.w700,
@@ -184,9 +181,7 @@ class CockpitConfigSheet extends ConsumerWidget {
                               ),
                               subtitle: metric == CockpitMetricType.liveRanking
                                   ? Text(
-                                      isFr
-                                          ? 'Régate uniquement (remplacé par Cardio hors-ligne)'
-                                          : 'Regatta only (replaced by HR offline)',
+                                      i18n.t('race_cockpit_regatta_only_hr_fallback'),
                                       style: const TextStyle(
                                         color: AppColors.textMuted,
                                         fontSize: 11,
@@ -201,7 +196,7 @@ class CockpitConfigSheet extends ConsumerWidget {
                                       : AppColors.red,
                                 ),
                                 onPressed: isMinReached ? null : () => notifier.toggleMetric(metric),
-                                tooltip: isFr ? 'Retirer' : 'Remove',
+                                tooltip: i18n.t('race_cockpit_remove'),
                               ),
                             ),
                           );
@@ -212,7 +207,7 @@ class CockpitConfigSheet extends ConsumerWidget {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            isFr ? 'MÉTRIQUES DISPONIBLES' : 'AVAILABLE METRICS',
+                            i18n.t('race_cockpit_available_metrics'),
                             style: const TextStyle(
                               color: AppColors.textMuted,
                               fontSize: 11,
@@ -222,7 +217,7 @@ class CockpitConfigSheet extends ConsumerWidget {
                           ),
                           if (isMaxReached)
                             Text(
-                              isFr ? 'Max $maxCockpitMetrics atteint' : 'Max $maxCockpitMetrics reached',
+                              i18n.t('race_cockpit_max_reached', {'max': maxCockpitMetrics}),
                               style: const TextStyle(
                                 color: AppColors.yellow,
                                 fontSize: 11,
@@ -241,9 +236,7 @@ class CockpitConfigSheet extends ConsumerWidget {
                             border: Border.all(color: AppColors.cardBorder.withOpacity(0.5)),
                           ),
                           child: Text(
-                            isFr
-                                ? 'Toutes les métriques disponibles sont déjà affichées.'
-                                : 'All available metrics are already displayed.',
+                            i18n.t('race_cockpit_all_displayed'),
                             style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
                           ),
                         )
@@ -265,7 +258,7 @@ class CockpitConfigSheet extends ConsumerWidget {
                                 color: metric.accentColor.withOpacity(isMaxReached ? 0.4 : 1.0),
                               ),
                               title: Text(
-                                metric.label(isFr),
+                                metric.label(lang),
                                 style: TextStyle(
                                   color: isMaxReached
                                       ? AppColors.textMuted
@@ -276,7 +269,7 @@ class CockpitConfigSheet extends ConsumerWidget {
                               ),
                               subtitle: metric == CockpitMetricType.liveRanking
                                   ? Text(
-                                      isFr ? 'Régate uniquement' : 'Regatta only',
+                                      i18n.t('race_cockpit_regatta_only'),
                                       style: const TextStyle(
                                         color: AppColors.textMuted,
                                         fontSize: 11,
@@ -291,7 +284,7 @@ class CockpitConfigSheet extends ConsumerWidget {
                                       : AppColors.cyan,
                                 ),
                                 onPressed: isMaxReached ? null : () => notifier.toggleMetric(metric),
-                                tooltip: isFr ? 'Ajouter' : 'Add',
+                                tooltip: i18n.t('race_cockpit_add'),
                               ),
                             ),
                           );
@@ -308,7 +301,7 @@ class CockpitConfigSheet extends ConsumerWidget {
   }
 
   Widget _buildSpmAveragingSection({
-    required bool isFr,
+    required I18nNotifier i18n,
     required int spmWindow,
     required ValueChanged<int> onSelect,
   }) {
@@ -328,9 +321,7 @@ class CockpitConfigSheet extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  isFr
-                      ? 'LISSAGE CADENCE (VUE HORS-LIGNE)'
-                      : 'STROKE RATE SMOOTHING (OFFLINE VIEW)',
+                  i18n.t('race_cockpit_spm_smoothing_title'),
                   style: const TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 11,
@@ -344,12 +335,8 @@ class CockpitConfigSheet extends ConsumerWidget {
           const SizedBox(height: 6),
           Text(
             spmWindow == 1
-                ? (isFr
-                    ? 'Affichage instantané (dernier coup de rame)'
-                    : 'Instant display (latest stroke)')
-                : (isFr
-                    ? 'Moyenne glissante sur les $spmWindow derniers coups de rame'
-                    : 'Rolling average over the last $spmWindow strokes'),
+                ? i18n.t('race_cockpit_spm_instant_desc')
+                : i18n.t('race_cockpit_spm_rolling_desc', {'count': spmWindow}),
             style: const TextStyle(
               color: AppColors.textPrimary,
               fontSize: 12.5,
@@ -363,8 +350,8 @@ class CockpitConfigSheet extends ConsumerWidget {
             children: cockpitSpmWindowOptions.map((option) {
               final selected = option == spmWindow;
               final label = option == 1
-                  ? (isFr ? '1 (Inst.)' : '1 (Inst.)')
-                  : '$option ${isFr ? 'coups' : 'strk'}';
+                  ? i18n.t('race_cockpit_spm_option_instant')
+                  : i18n.t('race_cockpit_spm_option_strokes', {'count': option});
               return ChoiceChip(
                 label: Text(
                   label,

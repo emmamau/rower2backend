@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
+import '../../../core/localization/language_selector_sheet.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
 import '../../auth/widgets/kayak_customizer_modal.dart';
+import '../../legal/screens/legal_terms_screen.dart';
 import '../../race/models/regatta_preferences.dart';
 import '../../race/widgets/regatta_settings_sheet.dart';
 import 'duel_availability_screen.dart';
@@ -30,7 +32,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    final currentLang = ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
+    final langOption = I18nNotifier.optionFor(currentLang);
     final authState = ref.watch(authControllerProvider);
     final user = authState.valueOrNull;
     final regattaPrefs = ref.watch(regattaPreferencesProvider);
@@ -40,11 +44,11 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         backgroundColor: AppColors.background,
         appBar: AppBar(
           backgroundColor: AppColors.background,
-          title: Text(isFr ? 'Mon Compte' : 'My Account'),
+          title: Text(i18n.t('account_my_account')),
         ),
         body: Center(
           child: Text(
-            isFr ? 'Vous n\'êtes pas connecté.' : 'You are not logged in.',
+            i18n.t('account_not_logged_in'),
             style: const TextStyle(color: Colors.white70),
           ),
         ),
@@ -55,15 +59,13 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     final String duelStatusText;
     final Color duelStatusColor;
     if (!duelPrefs.acceptsDuels) {
-      duelStatusText = isFr ? 'Défis désactivés' : 'Challenges disabled';
+      duelStatusText = i18n.t('account_duel_disabled');
       duelStatusColor = Colors.redAccent;
     } else if (duelPrefs.isAbsent) {
-      duelStatusText = isFr ? 'Absent' : 'Away';
+      duelStatusText = i18n.t('account_duel_away');
       duelStatusColor = Colors.orangeAccent;
     } else {
-      duelStatusText = isFr
-          ? 'Disponible (${duelPrefs.availableWindows.length} plage${duelPrefs.availableWindows.length > 1 ? 's' : ''})'
-          : 'Available (${duelPrefs.availableWindows.length} window${duelPrefs.availableWindows.length > 1 ? 's' : ''})';
+      duelStatusText = i18n.t('account_duel_available', {'count': duelPrefs.availableWindows.length});
       duelStatusColor = Colors.greenAccent;
     }
 
@@ -73,12 +75,12 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         backgroundColor: AppColors.background,
         elevation: 0,
         title: Text(
-          isFr ? 'Mon Compte' : 'My Account',
+          i18n.t('account_my_account'),
           style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.5),
         ),
         actions: [
           IconButton(
-            tooltip: isFr ? 'Actualiser' : 'Refresh',
+            tooltip: i18n.t('btn_refresh'),
             onPressed: () => ref.read(authControllerProvider.notifier).refreshProfile(),
             icon: const Icon(Icons.refresh, color: AppColors.cyan),
           ),
@@ -88,19 +90,34 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         onRefresh: () => ref.read(authControllerProvider.notifier).refreshProfile(),
         color: AppColors.cyan,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            16,
+            32 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
-            _buildHeaderCard(user, isFr),
+            _buildHeaderCard(user, i18n),
             const SizedBox(height: 20),
 
-            _sectionLabel(isFr ? 'CONFIGURATION' : 'CONFIGURATION'),
+            _sectionLabel(i18n.t('account_section_config')),
+            const SizedBox(height: 10),
+
+            _AccountMenuTile(
+              icon: Icons.language,
+              accentColor: AppColors.cyan,
+              title: i18n.t('language'),
+              subtitle: '${langOption.flag} ${langOption.label}',
+              subtitleColor: AppColors.cyan,
+              onTap: () => showLanguagePickerSheet(context, ref),
+            ),
             const SizedBox(height: 10),
 
             _AccountMenuTile(
               icon: Icons.workspace_premium,
               accentColor: Colors.amberAccent,
-              title: isFr ? 'Mon abonnement' : 'My subscription',
-              subtitle: _subscriptionTierLabel(user, isFr),
+              title: i18n.t('account_my_subscription'),
+              subtitle: _subscriptionTierLabel(user, i18n),
               subtitleColor: user.isSubscriber ? Colors.greenAccent : Colors.white60,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
@@ -111,7 +128,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             _AccountMenuTile(
               icon: Icons.sports_mma,
               accentColor: Colors.orangeAccent,
-              title: isFr ? 'Disponibilité pour les duels' : 'Duel availability',
+              title: i18n.t('account_duel_availability'),
               subtitle: duelStatusText,
               subtitleColor: duelStatusColor,
               onTap: () => Navigator.of(context).push(
@@ -123,10 +140,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             _AccountMenuTile(
               icon: Icons.kayaking,
               accentColor: AppColors.cyan,
-              title: isFr ? 'Configuration de mon kayak' : 'Kayak customization',
-              subtitle: isFr
-                  ? 'Couleurs de coque, pale, motif et aura'
-                  : 'Hull, blade colors, pattern & glow',
+              title: i18n.t('account_kayak_config'),
+              subtitle: i18n.t('account_kayak_config_sub'),
               trailingWidget: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -144,10 +159,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             _AccountMenuTile(
               icon: Icons.water,
               accentColor: Colors.lightBlueAccent,
-              title: isFr ? 'Lignes d\'eau & Régate' : 'Water lanes & Regatta',
+              title: i18n.t('account_water_lanes'),
               subtitle: regattaPrefs.showAllLanes
-                  ? (isFr ? 'Toutes les lignes affichées' : 'Showing all lanes')
-                  : (isFr ? 'Lignes autour de moi (actifs)' : 'Lanes around me (active)'),
+                  ? i18n.t('account_lanes_all')
+                  : i18n.t('account_lanes_around'),
               onTap: () => showModalBottomSheet(
                 context: context,
                 isScrollControlled: true,
@@ -155,18 +170,31 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                 builder: (_) => const RegattaSettingsSheet(),
               ),
             ),
+            const SizedBox(height: 10),
+
+            _AccountMenuTile(
+              icon: Icons.gavel_rounded,
+              accentColor: Colors.lightBlueAccent,
+              title: i18n.t('MODAL_LEGAL_TITLE'),
+              subtitle: i18n.t('legal_card_sub'),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const LegalTermsScreen()),
+              ),
+            ),
 
             const SizedBox(height: 24),
-            _sectionLabel(isFr ? 'PERFORMANCES' : 'PERFORMANCE'),
+            _sectionLabel(i18n.t('account_section_perf')),
             const SizedBox(height: 10),
 
             _AccountMenuTile(
               icon: Icons.leaderboard,
               accentColor: Colors.amberAccent,
-              title: isFr ? 'Mon classement' : 'My ranking',
-              subtitle: isFr
-                  ? '${user.league.badgeEmoji} Ligue ${user.league.displayName} • ${user.leaguePoints} pts'
-                  : '${user.league.badgeEmoji} ${user.league.displayName} League • ${user.leaguePoints} pts',
+              title: i18n.t('account_my_ranking'),
+              subtitle: i18n.t('account_league_summary', {
+                'emoji': user.league.badgeEmoji,
+                'league': user.league.displayName,
+                'points': user.leaguePoints,
+              }),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
               ),
@@ -176,10 +204,11 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             _AccountMenuTile(
               icon: Icons.bar_chart,
               accentColor: Colors.greenAccent,
-              title: isFr ? 'Mes statistiques' : 'My statistics',
-              subtitle: isFr
-                  ? '${user.totalRaces} course${user.totalRaces > 1 ? 's' : ''} • ${user.totalWins} victoire${user.totalWins > 1 ? 's' : ''}'
-                  : '${user.totalRaces} race${user.totalRaces > 1 ? 's' : ''} • ${user.totalWins} win${user.totalWins > 1 ? 's' : ''}',
+              title: i18n.t('account_my_stats'),
+              subtitle: i18n.t('account_stats_summary', {
+                'races': user.totalRaces,
+                'wins': user.totalWins,
+              }),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const StatisticsScreen()),
               ),
@@ -193,14 +222,20 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               },
               style: OutlinedButton.styleFrom(
                 foregroundColor: Colors.redAccent,
-                side: const BorderSide(color: Colors.redAccent),
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                backgroundColor: Colors.redAccent.withOpacity(0.16),
+                side: const BorderSide(color: Colors.redAccent, width: 1.5),
+                minimumSize: const Size.fromHeight(52),
+                padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              icon: const Icon(Icons.logout, size: 18),
+              icon: const Icon(Icons.logout, size: 20),
               label: Text(
-                isFr ? 'SE DÉCONNECTER' : 'LOG OUT',
-                style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.8),
+                i18n.t('account_btn_logout'),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                ),
               ),
             ),
           ],
@@ -209,15 +244,15 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     );
   }
 
-  String _subscriptionTierLabel(UserProfile user, bool isFr) {
+  String _subscriptionTierLabel(UserProfile user, I18nNotifier i18n) {
     final tier = user.subscriptionTier.toLowerCase().trim();
     if (tier == 'club_elite' || tier == 'premium' || tier == 'pro' || tier == 'elite_pro') {
-      return isFr ? 'Club / Élite (8,99 €/m)' : 'Club / Elite (€8.99/mo)';
+      return i18n.t('account_tier_elite');
     }
     if (tier == 'competitor' || tier == 'intermediate' || tier == 'standard' || tier == 'club') {
-      return isFr ? 'Compétiteur (5,99 €/m)' : 'Competitor (€5.99/mo)';
+      return i18n.t('account_tier_competitor');
     }
-    return isFr ? 'Découverte (Gratuit)' : 'Discovery (Free)';
+    return i18n.t('account_tier_free');
   }
 
   Widget _sectionLabel(String text) {
@@ -232,7 +267,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     );
   }
 
-  Widget _buildHeaderCard(UserProfile user, bool isFr) {
+  Widget _buildHeaderCard(UserProfile user, I18nNotifier i18n) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -280,8 +315,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                         ),
                         _BadgePill(
                           label: user.isSubscriber
-                              ? (isFr ? 'Abonné' : 'Subscriber')
-                              : (isFr ? 'Gratuit' : 'Free'),
+                              ? i18n.t('account_badge_subscriber')
+                              : i18n.t('account_badge_free'),
                           color: user.isSubscriber ? Colors.greenAccent : Colors.white54,
                         ),
                       ],
@@ -297,10 +332,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _MiniStat(label: isFr ? 'Points' : 'Points', value: '${user.leaguePoints}'),
-              _MiniStat(label: isFr ? 'Courses' : 'Races', value: '${user.totalRaces}'),
-              _MiniStat(label: isFr ? 'Victoires' : 'Wins', value: '${user.totalWins}'),
-              _MiniStat(label: 'Duels', value: '${user.duelsWon}V-${user.duelsLost}D'),
+              _MiniStat(label: i18n.t('account_stat_points'), value: '${user.leaguePoints}'),
+              _MiniStat(label: i18n.t('account_stat_races'), value: '${user.totalRaces}'),
+              _MiniStat(label: i18n.t('account_stat_wins'), value: '${user.totalWins}'),
+              _MiniStat(label: i18n.t('account_stat_duels'), value: '${user.duelsWon}V-${user.duelsLost}D'),
             ],
           ),
         ],

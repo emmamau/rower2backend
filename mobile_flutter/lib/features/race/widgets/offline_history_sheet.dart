@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/offline_activity.dart';
@@ -19,7 +20,8 @@ class OfflineHistorySheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
+    final lang = ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final history = ref.watch(offlineHistoryProvider);
 
     return DraggableScrollableSheet(
@@ -55,7 +57,7 @@ class OfflineHistorySheet extends ConsumerWidget {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          isFr ? 'Historique Hors-Ligne' : 'Offline History',
+                          i18n.t('race_offline_history_title'),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 18,
@@ -65,7 +67,7 @@ class OfflineHistorySheet extends ConsumerWidget {
                       ),
                       if (history.isNotEmpty)
                         IconButton(
-                          tooltip: isFr ? 'Tout effacer' : 'Clear all',
+                          tooltip: i18n.t('race_offline_history_clear_all'),
                           icon: const Icon(Icons.delete_sweep, color: Colors.white54),
                           onPressed: () async {
                             final confirm = await showDialog<bool>(
@@ -73,19 +75,17 @@ class OfflineHistorySheet extends ConsumerWidget {
                               builder: (dCtx) => AlertDialog(
                                 backgroundColor: AppColors.surfaceLight,
                                 title: Text(
-                                  isFr ? 'Effacer l\'historique ?' : 'Clear history?',
+                                  i18n.t('race_offline_history_clear_title'),
                                   style: const TextStyle(color: Colors.white),
                                 ),
                                 content: Text(
-                                  isFr
-                                      ? 'Toutes les séances hors-ligne enregistrées seront supprimées.'
-                                      : 'All saved offline workouts will be deleted.',
+                                  i18n.t('race_offline_history_clear_body'),
                                   style: const TextStyle(color: Colors.white70),
                                 ),
                                 actions: [
                                   TextButton(
                                     onPressed: () => Navigator.of(dCtx).pop(false),
-                                    child: Text(isFr ? 'Annuler' : 'Cancel'),
+                                    child: Text(i18n.t('race_offline_history_cancel')),
                                   ),
                                   ElevatedButton(
                                     style: ElevatedButton.styleFrom(
@@ -93,7 +93,7 @@ class OfflineHistorySheet extends ConsumerWidget {
                                       foregroundColor: Colors.white,
                                     ),
                                     onPressed: () => Navigator.of(dCtx).pop(true),
-                                    child: Text(isFr ? 'Effacer' : 'Clear'),
+                                    child: Text(i18n.t('race_offline_history_clear_confirm')),
                                   ),
                                 ],
                               ),
@@ -126,9 +126,7 @@ class OfflineHistorySheet extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 12),
                                 Text(
-                                  isFr
-                                      ? 'Aucune séance hors-ligne enregistrée.\nLancez une session et cliquez sur Arrêter pour la sauvegarder.'
-                                      : 'No offline workouts saved yet.\nStart a session and stop it to save your stats.',
+                                  i18n.t('race_offline_history_empty'),
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
                                     color: Colors.white54,
@@ -149,7 +147,7 @@ class OfflineHistorySheet extends ConsumerWidget {
                             final item = history[idx];
                             return _HistoryCard(
                               activity: item,
-                              isFr: isFr,
+                              lang: lang,
                               onDelete: () => ref
                                   .read(offlineHistoryProvider.notifier)
                                   .deleteActivity(item.id),
@@ -168,12 +166,12 @@ class OfflineHistorySheet extends ConsumerWidget {
 
 class _HistoryCard extends StatelessWidget {
   final OfflineActivity activity;
-  final bool isFr;
+  final String lang;
   final VoidCallback onDelete;
 
   const _HistoryCard({
     required this.activity,
-    required this.isFr,
+    required this.lang,
     required this.onDelete,
   });
 
@@ -216,19 +214,19 @@ class _HistoryCard extends StatelessWidget {
           Row(
             children: [
               _StatPill(
-                label: isFr ? 'DURÉE' : 'DURATION',
+                label: AppStrings.get('race_offline_history_duration', lang),
                 value: activity.formattedDuration,
                 color: AppColors.cyan,
               ),
               const SizedBox(width: 8),
               _StatPill(
-                label: isFr ? 'DISTANCE' : 'DISTANCE',
+                label: AppStrings.get('race_offline_history_distance', lang),
                 value: activity.formattedKm,
                 color: AppColors.yellow,
               ),
               const SizedBox(width: 8),
               _StatPill(
-                label: isFr ? 'PUISS. MOY.' : 'AVG POWER',
+                label: AppStrings.get('race_offline_history_avg_power', lang),
                 value: '${activity.avgPowerWatts} W',
                 color: AppColors.green,
               ),

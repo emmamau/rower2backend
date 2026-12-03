@@ -61,7 +61,7 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
   }
 
   Future<void> _save() async {
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
     setState(() => _saving = true);
     try {
       await ref.read(authControllerProvider.notifier).updateDuelPreferences(_prefs);
@@ -69,9 +69,7 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: Colors.green.shade700,
-            content: Text(
-              isFr ? 'Disponibilités duel enregistrées !' : 'Duel availability saved!',
-            ),
+            content: Text(i18n.t('acct_duel_saved')),
           ),
         );
         Navigator.of(context).pop();
@@ -112,18 +110,18 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
   }
 
   Future<void> _addTimeWindow() async {
-    final isFr = ref.read(i18nProvider) == 'fr';
+    final i18n = ref.read(i18nProvider.notifier);
     final start = await showTimePicker(
       context: context,
       initialTime: const TimeOfDay(hour: 18, minute: 0),
-      helpText: isFr ? 'Heure de début' : 'Start time',
+      helpText: i18n.t('acct_duel_start_time'),
     );
     if (start == null || !mounted) return;
 
     final end = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: (start.hour + 2).clamp(0, 23), minute: start.minute),
-      helpText: isFr ? 'Heure de fin' : 'End time',
+      helpText: i18n.t('acct_duel_end_time'),
     );
     if (end == null || !mounted) return;
 
@@ -133,11 +131,7 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: Colors.orangeAccent,
-          content: Text(
-            isFr
-                ? 'L\'heure de fin doit être après l\'heure de début.'
-                : 'End time must be after start time.',
-          ),
+          content: Text(i18n.t('acct_duel_end_after_start')),
         ),
       );
       return;
@@ -170,10 +164,17 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
 
   @override
   Widget build(BuildContext context) {
-    final isFr = ref.watch(i18nProvider) == 'fr';
-    final dayLabels = isFr
-        ? const {1: 'Lun', 2: 'Mar', 3: 'Mer', 4: 'Jeu', 5: 'Ven', 6: 'Sam', 0: 'Dim'}
-        : const {1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 0: 'Sun'};
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
+    final dayLabels = {
+      1: i18n.t('acct_duel_day_mon'),
+      2: i18n.t('acct_duel_day_tue'),
+      3: i18n.t('acct_duel_day_wed'),
+      4: i18n.t('acct_duel_day_thu'),
+      5: i18n.t('acct_duel_day_fri'),
+      6: i18n.t('acct_duel_day_sat'),
+      0: i18n.t('acct_duel_day_sun'),
+    };
 
     final tzOptions = _commonTimezones.contains(_prefs.timezone)
         ? _commonTimezones
@@ -185,27 +186,30 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
         backgroundColor: AppColors.background,
         elevation: 0,
         title: Text(
-          isFr ? 'Disponibilité Duels' : 'Duel Availability',
+          i18n.t('acct_duel_title'),
           style: const TextStyle(fontWeight: FontWeight.w900),
         ),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: AppColors.cyan))
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                32 + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
                 _CardSection(
                   child: SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     activeColor: AppColors.cyan,
                     title: Text(
-                      isFr ? 'Accepter les défis 1v1' : 'Accept 1v1 challenges',
+                      i18n.t('acct_duel_accept_title'),
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
                     ),
                     subtitle: Text(
-                      isFr
-                          ? 'Permet aux autres rameurs de te proposer un duel.'
-                          : 'Allows other rowers to challenge you to a duel.',
+                      i18n.t('acct_duel_accept_sub'),
                       style: const TextStyle(color: Colors.white54, fontSize: 12),
                     ),
                     value: _prefs.acceptsDuels,
@@ -222,13 +226,11 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
                         contentPadding: EdgeInsets.zero,
                         activeColor: Colors.orangeAccent,
                         title: Text(
-                          isFr ? 'Mode absent' : 'Away mode',
+                          i18n.t('acct_duel_away_title'),
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
                         ),
                         subtitle: Text(
-                          isFr
-                              ? 'Suspend temporairement ta disponibilité aux duels.'
-                              : 'Temporarily pauses your duel availability.',
+                          i18n.t('acct_duel_away_sub'),
                           style: const TextStyle(color: Colors.white54, fontSize: 12),
                         ),
                         value: _prefs.isAbsent,
@@ -237,7 +239,7 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
                       const Divider(color: Colors.white10),
                       const SizedBox(height: 8),
                       Text(
-                        isFr ? 'Période d\'absence planifiée (optionnel)' : 'Scheduled absence (optional)',
+                        i18n.t('acct_duel_absence_title'),
                         style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 8),
@@ -245,7 +247,7 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
                         children: [
                           Expanded(
                             child: _DatePickButton(
-                              label: isFr ? 'Début' : 'Start',
+                              label: i18n.t('acct_duel_start_date'),
                               value: _prefs.absenceStartDate,
                               onTap: () => _pickDate(isStart: true),
                               onClear: _prefs.absenceStartDate != null
@@ -256,7 +258,7 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
                           const SizedBox(width: 10),
                           Expanded(
                             child: _DatePickButton(
-                              label: isFr ? 'Fin' : 'End',
+                              label: i18n.t('acct_duel_end_date'),
                               value: _prefs.absenceEndDate,
                               onTap: () => _pickDate(isStart: false),
                               onClear: _prefs.absenceEndDate != null
@@ -276,14 +278,12 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        isFr ? 'Jours refusés' : 'Unavailable days',
+                        i18n.t('acct_duel_unavailable_days'),
                         style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        isFr
-                            ? 'Sélectionne les jours où tu ne souhaites pas recevoir de duel.'
-                            : 'Select days when you are not available for duels.',
+                        i18n.t('acct_duel_unavailable_days_sub'),
                         style: const TextStyle(color: Colors.white54, fontSize: 12),
                       ),
                       const SizedBox(height: 10),
@@ -322,14 +322,14 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            isFr ? 'Plages horaires disponibles' : 'Available time windows',
+                            i18n.t('acct_duel_time_windows'),
                             style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800),
                           ),
                           TextButton.icon(
                             onPressed: _addTimeWindow,
                             icon: const Icon(Icons.add, size: 18, color: AppColors.cyan),
                             label: Text(
-                              isFr ? 'Ajouter' : 'Add',
+                              i18n.t('acct_duel_add'),
                               style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w700),
                             ),
                           ),
@@ -339,9 +339,7 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           child: Text(
-                            isFr
-                                ? 'Aucune plage horaire configurée.'
-                                : 'No time windows configured.',
+                            i18n.t('acct_duel_no_windows'),
                             style: const TextStyle(color: Colors.white54, fontSize: 12),
                           ),
                         )
@@ -391,7 +389,7 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          isFr ? 'Fuseau horaire' : 'Timezone',
+                          i18n.t('acct_duel_timezone'),
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                         ),
                       ),
@@ -419,6 +417,7 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.cyan,
                     foregroundColor: const Color(0xFF060D1D),
+                    minimumSize: const Size.fromHeight(52),
                     padding: const EdgeInsets.symmetric(vertical: 15),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
@@ -429,8 +428,12 @@ class _DuelAvailabilityScreenState extends ConsumerState<DuelAvailabilityScreen>
                           child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF060D1D)),
                         )
                       : Text(
-                          isFr ? 'ENREGISTRER' : 'SAVE',
-                          style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.8),
+                          i18n.t('acct_duel_save'),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.8,
+                          ),
                         ),
                 ),
               ],
