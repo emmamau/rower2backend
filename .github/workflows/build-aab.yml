@@ -1,6 +1,9 @@
 name: Build RowerRace Android AAB (Play Store)
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 jobs:
