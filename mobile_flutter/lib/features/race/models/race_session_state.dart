@@ -55,8 +55,11 @@ class RaceSessionState {
   final bool isSpectatorOnly;
   final String privateRoomPin;
   final String privateRoomCode;
+  final String startMode; // 'manual' | 'scheduled' | 'auto'
   final String? scheduledStartTime;
+  final int maxParticipants;
   final bool isOrganizer;
+  final bool isStartingPrivateRace;
   final bool isRaceStoppedByOrganizer;
   final List<Map<String, dynamic>> finalLeaderboard;
   final int overtakeThresholdM;
@@ -95,8 +98,11 @@ class RaceSessionState {
     this.isSpectatorOnly = false,
     this.privateRoomPin = '',
     this.privateRoomCode = '',
+    this.startMode = 'manual',
     this.scheduledStartTime,
+    this.maxParticipants = 0,
     this.isOrganizer = false,
+    this.isStartingPrivateRace = false,
     this.isRaceStoppedByOrganizer = false,
     this.finalLeaderboard = const [],
     this.overtakeThresholdM = 5,
@@ -161,8 +167,11 @@ class RaceSessionState {
     bool? isSpectatorOnly,
     String? privateRoomPin,
     String? privateRoomCode,
+    String? startMode,
     String? scheduledStartTime,
+    int? maxParticipants,
     bool? isOrganizer,
+    bool? isStartingPrivateRace,
     bool? isRaceStoppedByOrganizer,
     List<Map<String, dynamic>>? finalLeaderboard,
     int? overtakeThresholdM,
@@ -202,8 +211,11 @@ class RaceSessionState {
       isSpectatorOnly: isSpectatorOnly ?? this.isSpectatorOnly,
       privateRoomPin: privateRoomPin ?? this.privateRoomPin,
       privateRoomCode: privateRoomCode ?? this.privateRoomCode,
+      startMode: startMode ?? this.startMode,
       scheduledStartTime: scheduledStartTime ?? this.scheduledStartTime,
+      maxParticipants: maxParticipants ?? this.maxParticipants,
       isOrganizer: isOrganizer ?? this.isOrganizer,
+      isStartingPrivateRace: isStartingPrivateRace ?? this.isStartingPrivateRace,
       isRaceStoppedByOrganizer: isRaceStoppedByOrganizer ?? this.isRaceStoppedByOrganizer,
       finalLeaderboard: finalLeaderboard ?? this.finalLeaderboard,
       overtakeThresholdM: overtakeThresholdM ?? this.overtakeThresholdM,

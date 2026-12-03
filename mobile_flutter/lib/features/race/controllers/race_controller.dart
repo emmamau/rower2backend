@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
@@ -62,6 +63,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   bool _isHydratingLeaderboard = false;
   int _lastLeaderboardUpdateMs = 0;
   int _sessionChronometerSec = 0;
+  int _lobbyHydrateTick = 0;
   int _offlinePausedDistanceOffset = 0;
   int _offlinePausedStrokesOffset = 0;
 
@@ -356,8 +358,15 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final canonicalUserId = data['userId']?.toString() ?? '';
     final pin = data['pinCode']?.toString() ?? raceObj?['pinCode']?.toString() ?? '';
     final code = data['code']?.toString() ?? raceObj?['code']?.toString() ?? '';
+    final startMode = (data['startMode'] ?? raceObj?['startMode'] ?? 'manual').toString();
     final sched = data['scheduledStartTime']?.toString() ?? raceObj?['scheduledStartTime']?.toString();
-    final isOrg = data['isOrganizer'] == true || data['isHost'] == true;
+    final maxP = (data['maxParticipants'] as num?)?.toInt() ??
+        (raceObj?['maxParticipants'] as num?)?.toInt() ??
+        0;
+    final hostUid = (data['hostUserId'] ?? raceObj?['hostUserId'] ?? '').toString();
+    final isOrg = data['isOrganizer'] == true ||
+        data['isHost'] == true ||
+        (hostUid.isNotEmpty && canonicalUserId.isNotEmpty && _isSameUserId(hostUid, canonicalUserId));
     final overtakeM = raceObj?['overtakeThresholdM'] is num
         ? (raceObj!['overtakeThresholdM'] as num).toInt()
         : 5;
@@ -381,8 +390,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
       isRaceStoppedByOrganizer: false,
       privateRoomPin: pin,
       privateRoomCode: code,
+      startMode: startMode,
       scheduledStartTime: sched,
+      maxParticipants: maxP,
       isOrganizer: isOrg,
+      isStartingPrivateRace: false,
       overtakeThresholdM: overtakeM,
       racers: initialRacers,
       totalRacers: initialRacers.length,
@@ -394,6 +406,58 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _socketService.connect(userId: canonicalUserId);
     _socketService.joinRace(raceId);
     _hydrateRacersFromLeaderboard(raceId);
+    _hydratePrivateRoomDetails(raceId);
+  }
+
+  /// Hydrate les métadonnées complètes du salon privé (organisateur, capacité, horaire)
+  Future<void> _hydratePrivateRoomDetails(String raceId) async {
+    if (raceId.isEmpty || raceId == 'offline_solo') return;
+    try {
+      final res = await _apiClient.getPrivateRace(raceId);
+      if (!mounted || state.raceId != raceId) return;
+      if (res.statusCode == 200 && res.data is Map) {
+        final d = Map<String, dynamic>.from(res.data as Map);
+        final raceObj = d['race'] is Map ? Map<String, dynamic>.from(d['race'] as Map) : d;
+        final hostUid = (raceObj['hostUserId'] ?? d['hostUserId'] ?? '').toString();
+        final myUid = state.myUserId.isNotEmpty ? state.myUserId : ((await _storage.getUserId()) ?? '');
+        final isOrg = state.isOrganizer ||
+            d['isOrganizer'] == true ||
+            d['isHost'] == true ||
+            (hostUid.isNotEmpty && myUid.isNotEmpty && _isSameUserId(hostUid, myUid));
+        final maxP = (raceObj['maxParticipants'] as num?)?.toInt() ??
+            (d['maxParticipants'] as num?)?.toInt() ??
+            state.maxParticipants;
+        final startMode = (raceObj['startMode'] ?? d['startMode'] ?? state.startMode).toString();
+        final sched = (raceObj['scheduledStartTime'] ?? d['scheduledStartTime'])?.toString() ??
+            state.scheduledStartTime;
+        final pin = (raceObj['pinCode'] ?? d['pinCode'] ?? '').toString();
+        final code = (raceObj['code'] ?? d['code'] ?? '').toString();
+        final cd = (d['countdownSeconds'] as num?)?.toInt() ??
+            (d['secondsRemaining'] as num?)?.toInt() ??
+            state.countdownSeconds;
+        final rawStatus = (raceObj['status'] ?? d['internalStatus'] ?? d['status'] ?? '').toString().toUpperCase();
+        var nextPhase = state.phase;
+        if (rawStatus == 'COUNTDOWN' &&
+            state.phase != RacePhase.racing &&
+            state.phase != RacePhase.finished) {
+          nextPhase = RacePhase.countdown15s;
+        } else if ((rawStatus == 'RUNNING' || rawStatus == 'IN_PROGRESS') &&
+            state.phase != RacePhase.finished) {
+          nextPhase = RacePhase.racing;
+        }
+
+        state = state.copyWith(
+          phase: nextPhase,
+          countdownSeconds: (nextPhase == RacePhase.countdown15s && cd > 0 && cd <= 15) ? cd : state.countdownSeconds,
+          isOrganizer: isOrg,
+          maxParticipants: maxP,
+          startMode: startMode,
+          scheduledStartTime: sched,
+          privateRoomPin: pin.isNotEmpty ? pin : state.privateRoomPin,
+          privateRoomCode: code.isNotEmpty ? code : state.privateRoomCode,
+        );
+      }
+    } catch (_) {}
   }
 
   /// Initialise une session d'entraînement hors-ligne 100% locale en attente du bouton Start
@@ -692,6 +756,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       if (state.countdownSeconds > 0) {
         final newCd = state.countdownSeconds - 1;
         if (newCd <= 15 && state.phase != RacePhase.countdown15s) {
+          HapticFeedback.lightImpact();
           state = state.copyWith(
             phase: RacePhase.countdown15s,
             countdownSeconds: newCd,
@@ -720,14 +785,25 @@ class RaceController extends StateNotifier<RaceSessionState> {
               isFalseStartWarningActive: false,
             );
             _bleService.reTareToZero();
+            HapticFeedback.heavyImpact();
             HapticFeedback.vibrate();
           }
           _sessionChronometerSec = 0;
         } else {
+          if (state.phase == RacePhase.countdown15s && newCd >= 1 && newCd <= 3) {
+            HapticFeedback.lightImpact();
+          }
           state = state.copyWith(countdownSeconds: newCd);
           if (state.phase == RacePhase.lobbyWaiting && newCd % 5 == 0 && state.raceId.isNotEmpty) {
             _hydrateRacersFromLeaderboard(state.raceId);
           }
+        }
+      } else if (state.phase == RacePhase.lobbyWaiting &&
+          state.isPrivateSalon &&
+          state.raceId.isNotEmpty) {
+        _lobbyHydrateTick++;
+        if (_lobbyHydrateTick % 5 == 0) {
+          _hydrateRacersFromLeaderboard(state.raceId);
         }
       }
     } else if (state.phase == RacePhase.solo) {
@@ -1172,8 +1248,25 @@ class RaceController extends StateNotifier<RaceSessionState> {
       return;
     }
     final newStatus = data['status']?.toString();
-    if (newStatus == 'in_progress' || newStatus == 'RUNNING') {
+    if (newStatus == 'COUNTDOWN' || newStatus == 'countdown') {
       if (state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
+        final rawCd = data['countdownSeconds'] ?? data['secondsUntilStart'] ?? data['secondsRemaining'];
+        final cd = rawCd is num ? rawCd.toInt().clamp(1, 15) : 15;
+        if (state.phase != RacePhase.countdown15s) {
+          HapticFeedback.lightImpact();
+        }
+        final currentCd = state.countdownSeconds;
+        final monotonicCd = (state.phase == RacePhase.countdown15s && currentCd > 0 && currentCd <= 15)
+            ? (cd < currentCd && (currentCd - cd > 2) ? cd : currentCd)
+            : cd;
+        state = state.copyWith(
+          phase: RacePhase.countdown15s,
+          countdownSeconds: monotonicCd,
+        );
+      }
+    } else if (newStatus == 'in_progress' || newStatus == 'RUNNING') {
+      if (state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
+        HapticFeedback.heavyImpact();
         state = state.copyWith(
           phase: RacePhase.racing,
           countdownSeconds: 0,
@@ -1194,11 +1287,43 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
   }
 
-  /// Démarre un salon privé (organisateur)
-  Future<void> startPrivateRace() async {
-    if (state.raceId.isEmpty) return;
-    final uid = state.myUserId.isNotEmpty ? state.myUserId : await _storage.getUserId();
-    await _apiClient.startPrivateRace(state.raceId, userId: uid);
+  /// Démarre un salon privé (organisateur) et retourne un éventuel message d'erreur
+  Future<String?> startPrivateRace() async {
+    if (state.raceId.isEmpty || state.isStartingPrivateRace) return null;
+    state = state.copyWith(isStartingPrivateRace: true);
+    try {
+      final uid = state.myUserId.isNotEmpty ? state.myUserId : await _storage.getUserId();
+      final res = await _apiClient.startPrivateRace(state.raceId, userId: uid);
+      if (!mounted) return null;
+      if (res.data is Map) {
+        final d = Map<String, dynamic>.from(res.data as Map);
+        final rawCd = d['countdownSeconds'] ?? d['secondsRemaining'];
+        final cd = rawCd is num ? rawCd.toInt() : 0;
+        if (cd > 0 && cd <= 15 && state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
+          if (state.phase != RacePhase.countdown15s) {
+            HapticFeedback.lightImpact();
+          }
+          state = state.copyWith(
+            phase: RacePhase.countdown15s,
+            countdownSeconds: cd,
+          );
+        }
+      }
+      return null;
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (data is Map) {
+        final msg = (data['error'] ?? data['message'])?.toString().trim();
+        if (msg != null && msg.isNotEmpty) return msg;
+      }
+      return e.message ?? 'Erreur lors du démarrage de la course.';
+    } catch (e) {
+      return e.toString();
+    } finally {
+      if (mounted) {
+        state = state.copyWith(isStartingPrivateRace: false);
+      }
+    }
   }
 
   /// Arrête la course en cours (organisateur / admin)
@@ -1238,6 +1363,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     if (data['secondsRemaining'] is num) {
       final cd = (data['secondsRemaining'] as num).toInt();
       if (cd > 0 && cd <= 15 && state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
+        if (state.phase != RacePhase.countdown15s) {
+          HapticFeedback.lightImpact();
+        }
         final currentCd = state.countdownSeconds;
         final monotonicCd = (state.phase == RacePhase.countdown15s && currentCd > 0 && currentCd <= 15)
             ? (cd < currentCd && (currentCd - cd > 2) ? cd : currentCd)

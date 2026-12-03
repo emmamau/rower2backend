@@ -544,6 +544,7 @@ class ApiClient {
     return _dio.post(
       '/api/rooms/${Uri.encodeComponent(identifier.trim())}/start',
       data: {
+        if (userId != null && userId.isNotEmpty) 'hostUserId': userId,
         if (userId != null && userId.isNotEmpty) 'userId': userId,
       },
     );

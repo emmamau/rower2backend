@@ -188,6 +188,21 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
           ? Map<String, dynamic>.from(res.data as Map)
           : Map<String, dynamic>.from(room.rawJson);
       payload['userId'] = payload['userId'] ?? user.id;
+      payload['pinCode'] = payload['pinCode'] ?? room.pinCode;
+      payload['code'] = payload['code'] ?? room.code;
+      payload['maxParticipants'] = payload['maxParticipants'] ?? room.maxParticipants;
+      payload['targetDistance'] = payload['targetDistance'] ?? room.targetDistance;
+      payload['startMode'] = payload['startMode'] ?? room.startMode;
+      if (room.scheduledStartTime != null && room.scheduledStartTime!.isNotEmpty) {
+        payload['scheduledStartTime'] ??= room.scheduledStartTime;
+      }
+      if (room.hostUserId.isNotEmpty) {
+        payload['hostUserId'] ??= room.hostUserId;
+        if (room.hostUserId.toLowerCase() == user.id.toLowerCase()) {
+          payload['isOrganizer'] = true;
+        }
+      }
+      payload['gameMode'] = payload['gameMode'] ?? room.gameMode;
 
       ref.read(raceControllerProvider.notifier).setupFromPrivateRoom(payload);
       Navigator.of(context).push(
