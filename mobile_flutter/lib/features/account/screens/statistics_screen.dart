@@ -318,7 +318,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               ),
             )
           else
-            for (final rawAct in activities.take(30))
+            for (final rawAct in activities)
               if (rawAct is Map) _buildActivityTile(Map<String, dynamic>.from(rawAct), i18n),
         ],
       ),

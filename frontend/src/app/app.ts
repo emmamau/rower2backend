@@ -2548,7 +2548,7 @@ export class AppComponent implements OnInit, OnDestroy {
           gender: this.leaderboardGenderFilter,
           ageCategory: this.leaderboardAgeCategoryFilter
         }).pipe(catchError(() => of(null))),
-        hist: this.rowerService.getRaceHistory().pipe(catchError(() => of(null)))
+        hist: this.rowerService.getRaceHistory(this.activeUserId).pipe(catchError(() => of(null)))
       }))
     ).subscribe(({ lb, hist }) => {
       if ((lb as any)?.players) {
@@ -2587,7 +2587,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   loadPastRaces(): void {
-    this.rowerService.getRaceHistory().pipe(
+    this.rowerService.getRaceHistory(this.activeUserId).pipe(
       catchError(() => of([]))
     ).subscribe((history) => {
       this.applyPastRaces(history as any[]);
@@ -2596,15 +2596,11 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private applyPastRaces(history: any[]): void {
     {
-      const excludedStatuses = new Set([
-        'STOPPED', 'CANCELLED', 'ABORTED', 'ABANDONED',
-        'stopped', 'cancelled', 'aborted', 'abandoned'
-      ]);
       this.raceHistory = (history || []).filter((item: any) => {
         if (!item) return false;
-        const st = String(item.status || item.race?.status || '').trim();
-        if (excludedStatuses.has(st)) return false;
-        // Exclure toute course sans podium ou sans distance parcourue
+        const userDist = Number(item.userActivity?.netDistance || 0);
+        if (userDist > 0) return true;
+        // Fallback si podium présent
         const podium = item.podium || item.finalRanking;
         if (!Array.isArray(podium) || podium.length === 0) return false;
         const maxDist = podium.reduce((acc: number, cur: any) => Math.max(acc, Number(cur.distance || cur.netDistance || 0)), 0);

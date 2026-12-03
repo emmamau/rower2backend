@@ -18,6 +18,7 @@ import {
   buildCategoryComparison,
   buildCoachingReport,
 } from "../services/statistics-analytics.service";
+import { getUserParticipatedActivities } from "../services/user-history.service";
 
 const Activities = db.activities;
 
@@ -1031,12 +1032,16 @@ export const getUserProfile = async (req: Request, res: Response): Promise<void>
 
     let pastActivities: any[] = [];
     try {
-      pastActivities = await Activities.findAll({
-        where: { userId },
-        order: [["createdAt", "DESC"]],
-        limit: 10,
-        attributes: ["activityId", "targetDistance", "netDistance", "elapsedTime", "status", "finalRank", "createdAt"],
-      });
+      const historyResult = await getUserParticipatedActivities(user.id || userId);
+      pastActivities = historyResult.activities.map((act) => ({
+        activityId: getActField(act, "activityId"),
+        targetDistance: Number(getActField(act, "targetDistance")) || 0,
+        netDistance: Number(getActField(act, "netDistance")) || 0,
+        elapsedTime: Number(getActField(act, "elapsedTime")) || 0,
+        status: String(getActField(act, "status") || "finished"),
+        finalRank: getActField(act, "finalRank"),
+        createdAt: getActField(act, "createdAt"),
+      }));
     } catch {
       // Tolérance test / DB
     }
@@ -1415,45 +1420,14 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
       return;
     }
 
-    const isEmma = isEmmaAdminUser(user.id, user.name);
-    const resolvedTier = String(user.subscriptionTier || "free").toLowerCase().trim();
-    const isPaidTier = resolvedTier !== "free" && resolvedTier !== "none" && Boolean(resolvedTier);
-    const isSubscriber = Boolean(isEmma || user.isAdmin || (isPaidTier && (user.isSubscriber ?? true)));
-
-    let allUserActivities: any[] = [];
-    try {
-      allUserActivities = await Activities.findAll({
-        where: {
-          [Op.or]: [
-            { userId: user.id },
-            { userId: user.login },
-            ...(user.watchUserId ? [{ userId: user.watchUserId }] : [])
-          ],
-          isBot: false,
-        },
-        order: [["createdAt", "DESC"]]
-      });
-    } catch {
-      allUserActivities = [];
-    }
-
-    if (allUserActivities.length === 0) {
-      allUserActivities = userStore.findActivitiesForUser(user.id, [user.login, user.watchUserId || ""]);
-    }
-
-    const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
-    const totalRacesAvailable = allUserActivities.length;
-
-    let filteredActivities = allUserActivities;
-    let olderRacesLocked = 0;
-
-    if (!isSubscriber) {
-      filteredActivities = allUserActivities.filter((act) => {
-        const d = new Date(getActField(act, "createdAt") || getActField(act, "updatedAt") || Date.now());
-        return d >= tenDaysAgo;
-      });
-      olderRacesLocked = totalRacesAvailable - filteredActivities.length;
-    }
+    const historyData = await getUserParticipatedActivities(user.id || cleanId);
+    const {
+      isSubscriber,
+      historyDaysLimit,
+      totalRacesAvailable,
+      olderRacesLocked,
+      activities: filteredActivities,
+    } = historyData;
 
     let totalDist = 0;
     let totalSec = 0;
@@ -1555,7 +1529,7 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
       success: true,
       isSubscriber,
       subscriptionTier: user.subscriptionTier || (isSubscriber ? "intermediate" : "free"),
-      historyDaysLimit: isSubscriber ? null : 10,
+      historyDaysLimit,
       totalRacesAvailable,
       olderRacesLocked,
       summary: {

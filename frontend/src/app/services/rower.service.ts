@@ -285,8 +285,16 @@ export class RowerService {
     return this.http.get<LeaderboardResponse>(`${this.apiUrl}/api/activity/race/${encodeURIComponent(raceId)}/leaderboard`);
   }
 
-  getRaceHistory(): Observable<PastRaceResult[]> {
-    return this.http.get<PastRaceResult[]>(`${this.apiUrl}/api/race/history`);
+  getRaceHistory(userId?: string): Observable<PastRaceResult[]> {
+    let params = new HttpParams();
+    const cleanId = String(userId || '').trim();
+    if (cleanId && cleanId !== 'guest' && cleanId !== 'anonymous') {
+      params = params.set('userId', cleanId);
+    }
+    return this.http.get<PastRaceResult[]>(`${this.apiUrl}/api/race/history`, {
+      params,
+      headers: this.getAuthHeaders(),
+    });
   }
 
   getUserLatestActivity(userId: string): Observable<RowerData> {

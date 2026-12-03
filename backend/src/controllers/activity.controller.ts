@@ -9,6 +9,7 @@ import socketGateway from "../websocket/socket.gateway";
 import pairingService from "../services/pairing.service";
 import userStore from "../services/user-store.service";
 import { TelemetryValidator } from "../services/telemetry-validator.service";
+import { resolveRequestUserId, getUserParticipatedActivities } from "../services/user-history.service";
 
 const Activities = db.activities;
 const Races = db.races;
@@ -566,15 +567,26 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
 
 /**
  * GET /api/activity/history
+ * Retourne uniquement les activités auxquelles l'utilisateur a participé,
+ * dans les limites de son offre (10 jours pour Gratuit, illimité pour Abonnés).
  */
 export const getAll = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { limit = 50, offset = 0 } = req.query;
-    const data = await Activities.findAll({
-      order: [["updatedAt", "DESC"]],
-      limit: Number(limit),
-      offset: Number(offset),
-    });
+    const userId = resolveRequestUserId(req);
+    if (!userId) {
+      res.status(200).json([]);
+      return;
+    }
+
+    const history = await getUserParticipatedActivities(userId);
+    const offset = Math.max(0, Number(req.query.offset) || 0);
+    const hasExplicitLimit = req.query.limit !== undefined && req.query.limit !== "";
+    const limit = hasExplicitLimit ? Math.max(1, Number(req.query.limit) || 50) : null;
+
+    const data = limit !== null
+      ? history.activities.slice(offset, offset + limit)
+      : history.activities.slice(offset);
+
     res.status(200).json(data);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);

@@ -11,6 +11,7 @@ import { IpGeoService } from "../services/ip-geo.service";
 import { generateRealisticBotPace, calculateBotPhysics, getLeagueByPoints, calculateRacePoints } from "../utils/league.util";
 import pairingService from "../services/pairing.service";
 import socketGateway from "../websocket/socket.gateway";
+import { resolveRequestUserId, getUserParticipatedActivities, getActField } from "../services/user-history.service";
 
 const Activities = db.activities;
 const Races = db.races;
@@ -498,76 +499,107 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
 
 /**
  * GET /api/race/history
- * Visualiser les résultats des précédentes courses
+ * Visualiser les résultats des précédentes courses auxquelles l'utilisateur a participé,
+ * dans les limites de l'offre qu'il a souscrite (10 jours pour Gratuit, illimité pour Abonnés).
  */
-export const getRaceHistory = async (_req: Request, res: Response): Promise<void> => {
+export const getRaceHistory = async (req: Request, res: Response): Promise<void> => {
   try {
-    const finishedRaces = await Races.findAll({
-      where: {
-        status: { [Op.in]: ["finished", "completed", "COMPLETED", "FINISHED"] },
-      },
-      order: [["startTime", "DESC"]],
-      limit: 25,
-    });
+    const userId = resolveRequestUserId(req);
+    if (!userId) {
+      res.status(200).json([]);
+      return;
+    }
 
-    const eligibleRaces = finishedRaces.filter((r) => {
-      const raceStatus = String(r.get("status") || "").toLowerCase();
-      return !["cancelled", "stopped", "aborted", "abandoned"].includes(raceStatus);
-    });
+    const history = await getUserParticipatedActivities(userId);
+    if (history.activities.length === 0) {
+      res.status(200).json([]);
+      return;
+    }
 
-    const eligibleRaceIds = eligibleRaces.map((r) => String(r.get("id")));
+    const seenRaceIds = new Set<string>();
+    const orderedUserActivities: any[] = [];
+    for (const act of history.activities) {
+      const rid = String(getActField(act, "activityId") || "").trim();
+      if (!rid || seenRaceIds.has(rid)) continue;
+      seenRaceIds.add(rid);
+      orderedUserActivities.push(act);
+    }
+
+    const raceIds = Array.from(seenRaceIds);
+    const raceMap = new Map<string, any>();
+    if (raceIds.length > 0) {
+      try {
+        const races = await Races.findAll({
+          where: { id: { [Op.in]: raceIds } },
+        });
+        for (const r of races) {
+          raceMap.set(String(r.get("id")), r);
+        }
+      } catch {}
+    }
+
     const activitiesByRaceId = new Map<string, any[]>();
-    if (eligibleRaceIds.length > 0) {
-      const allRaceActivities = await Activities.findAll({
-        where: {
-          activityId: { [Op.in]: eligibleRaceIds },
+    if (raceIds.length > 0) {
+      try {
+        const allRaceActivities = await Activities.findAll({
+          where: {
+            activityId: { [Op.in]: raceIds },
+            netDistance: { [Op.gt]: 0 },
+          },
+          order: [
+            ["status", "ASC"], // finished avant abandoned
+            ["netDistance", "DESC"],
+            ["elapsedTime", "ASC"],
+          ],
+          attributes: ["activityId", "userId", "userName", "netDistance", "elapsedTime", "avgSpeedKmh", "status", "finalRank"],
+        });
+        for (const act of allRaceActivities) {
+          const rid = String(act.get("activityId") || "");
+          if (!rid) continue;
+          let list = activitiesByRaceId.get(rid);
+          if (!list) {
+            list = [];
+            activitiesByRaceId.set(rid, list);
+          }
+          if (list.length < 3) {
+            list.push(act);
+          }
+        }
+      } catch {}
+    }
+
+    const result = orderedUserActivities.map((userAct) => {
+      const rid = String(getActField(userAct, "activityId") || "");
+      const existingRace = raceMap.get(rid);
+      const raceMode = String(getActField(userAct, "raceMode") || "race");
+      const race = existingRace || {
+        id: rid,
+        name: raceMode === "solo" ? "Entraînement Solo" : "Course",
+        targetDistance: Number(getActField(userAct, "targetDistance")) || 2000,
+        status: String(getActField(userAct, "status") || "finished"),
+        startTime: getActField(userAct, "createdAt") || getActField(userAct, "updatedAt") || new Date(),
+        raceMode,
+      };
+      const dbPodium = activitiesByRaceId.get(rid);
+      const podium = dbPodium && dbPodium.length > 0 ? dbPodium : [userAct];
+
+      return {
+        race,
+        podium,
+        userActivity: {
+          activityId: rid,
+          userId: getActField(userAct, "userId"),
+          userName: getActField(userAct, "userName"),
+          netDistance: Number(getActField(userAct, "netDistance")) || 0,
+          targetDistance: Number(getActField(userAct, "targetDistance")) || 0,
+          elapsedTime: Number(getActField(userAct, "elapsedTime")) || 0,
+          avgSpeedKmh: Number(getActField(userAct, "avgSpeedKmh")) || 0,
+          status: String(getActField(userAct, "status") || "finished"),
+          finalRank: getActField(userAct, "finalRank"),
+          createdAt: getActField(userAct, "createdAt"),
         },
-        order: [
-          ["status", "ASC"], // finished avant abandoned
-          ["netDistance", "DESC"],
-          ["elapsedTime", "ASC"],
-        ],
-        attributes: ["activityId", "userId", "userName", "netDistance", "elapsedTime", "avgSpeedKmh", "status", "finalRank"],
-      });
-      for (const act of allRaceActivities) {
-        const rid = String(act.get("activityId") || "");
-        if (!rid) continue;
-        let list = activitiesByRaceId.get(rid);
-        if (!list) {
-          list = [];
-          activitiesByRaceId.set(rid, list);
-        }
-        if (list.length < 3) {
-          list.push(act);
-        }
-      }
-    }
-
-    const result = [];
-    for (const r of eligibleRaces) {
-      const top3Activities = activitiesByRaceId.get(String(r.get("id"))) || [];
-
-      // Exclure les courses non menées à terme ou sans aucun participant
-      if (!top3Activities || top3Activities.length === 0) {
-        continue;
-      }
-      const hasAnyDistance = top3Activities.some((act: any) => {
-        const d = Number(act.get("netDistance")) || 0;
-        return d > 0;
-      });
-      if (!hasAnyDistance) {
-        continue;
-      }
-
-      result.push({
-        race: r,
-        podium: top3Activities,
-      });
-
-      if (result.length >= 15) {
-        break;
-      }
-    }
+      };
+    });
 
     res.status(200).json(result);
   } catch (err: unknown) {
