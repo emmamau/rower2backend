@@ -19,6 +19,41 @@ enum RaceEntryMode {
   privateRoom,
 }
 
+/// Calcule le rang et les écarts (leader, bateau devant, bateau derrière) depuis la liste des coureurs.
+({int myRank, int totalRacers, int distToLeader, int distToPrev, int distToNext})
+computeLiveRankAndGaps(List<LiveRacerMetric> racers, String myUserId) {
+  if (racers.isEmpty) {
+    return (myRank: 1, totalRacers: 1, distToLeader: 0, distToPrev: 0, distToNext: 0);
+  }
+  final sorted = List<LiveRacerMetric>.from(racers)
+    ..sort((a, b) => b.exactDist.compareTo(a.exactDist));
+  final targetId = myUserId.trim().toLowerCase();
+  final idx = targetId.isEmpty
+      ? -1
+      : sorted.indexWhere((r) => r.userId.trim().toLowerCase() == targetId);
+  if (idx < 0) {
+    return (
+      myRank: 1,
+      totalRacers: sorted.length,
+      distToLeader: 0,
+      distToPrev: 0,
+      distToNext: 0,
+    );
+  }
+  final me = sorted[idx];
+  final distToLeader = math.max(0, (sorted.first.exactDist - me.exactDist).round());
+  final distToPrev = idx > 0 ? math.max(0, (sorted[idx - 1].exactDist - me.exactDist).round()) : 0;
+  final distToNext =
+      idx < sorted.length - 1 ? math.max(0, (me.exactDist - sorted[idx + 1].exactDist).round()) : 0;
+  return (
+    myRank: idx + 1,
+    totalRacers: sorted.length,
+    distToLeader: distToLeader,
+    distToPrev: distToPrev,
+    distToNext: distToNext,
+  );
+}
+
 final raceControllerProvider = StateNotifierProvider<RaceController, RaceSessionState>((ref) {
   final apiClient = ref.watch(apiClientProvider);
   final socketService = ref.watch(realtimeSocketServiceProvider);
@@ -192,7 +227,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
           isAbandoned: false,
           isRaceStoppedByOrganizer: false,
           racers: initialRacers,
+          myRank: computeLiveRankAndGaps(initialRacers, canonicalUserId).myRank,
           totalRacers: initialRacers.length,
+          distToLeader: computeLiveRankAndGaps(initialRacers, canonicalUserId).distToLeader,
+          distToPrev: computeLiveRankAndGaps(initialRacers, canonicalUserId).distToPrev,
+          distToNext: computeLiveRankAndGaps(initialRacers, canonicalUserId).distToNext,
           overtakeThresholdM: overtakeM,
           waitingStatusMessage: data['message']?.toString() ??
               'Course en cours — Pré-inscrit pour le prochain départ',
@@ -263,7 +302,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
         isAbandoned: false,
         isRaceStoppedByOrganizer: false,
         racers: initialRacers,
+        myRank: computeLiveRankAndGaps(initialRacers, canonicalUserId).myRank,
         totalRacers: initialRacers.length,
+        distToLeader: computeLiveRankAndGaps(initialRacers, canonicalUserId).distToLeader,
+        distToPrev: computeLiveRankAndGaps(initialRacers, canonicalUserId).distToPrev,
+        distToNext: computeLiveRankAndGaps(initialRacers, canonicalUserId).distToNext,
         overtakeThresholdM: overtakeM,
       );
 
@@ -313,9 +356,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
               ),
             );
           }
+          final rankData = computeLiveRankAndGaps(merged, state.myUserId);
           state = state.copyWith(
             racers: merged,
-            totalRacers: merged.length,
+            myRank: rankData.myRank,
+            totalRacers: rankData.totalRacers,
+            distToLeader: rankData.distToLeader,
+            distToPrev: rankData.distToPrev,
+            distToNext: rankData.distToNext,
           );
         }
       }
@@ -397,7 +445,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
       isStartingPrivateRace: false,
       overtakeThresholdM: overtakeM,
       racers: initialRacers,
+      myRank: computeLiveRankAndGaps(initialRacers, canonicalUserId).myRank,
       totalRacers: initialRacers.length,
+      distToLeader: computeLiveRankAndGaps(initialRacers, canonicalUserId).distToLeader,
+      distToPrev: computeLiveRankAndGaps(initialRacers, canonicalUserId).distToPrev,
+      distToNext: computeLiveRankAndGaps(initialRacers, canonicalUserId).distToNext,
     );
 
     if (!isInProgress) {
@@ -916,6 +968,26 @@ class RaceController extends StateNotifier<RaceSessionState> {
   }
 
   void _updateLiveRankFromBoost(Map<String, dynamic> data) {
+    final normDist = data['normDistM'] is num ? (data['normDistM'] as num).toInt() : 0;
+    if (normDist > 0) {
+      _bleService.alignDistance(normDist);
+    }
+
+    final hasRacers = state.racers.isNotEmpty &&
+        state.myUserId.isNotEmpty &&
+        state.racers.any((r) => _isSameUserId(r.userId, state.myUserId));
+    if (hasRacers) {
+      final rankData = computeLiveRankAndGaps(state.racers, state.myUserId);
+      state = state.copyWith(
+        myRank: rankData.myRank,
+        totalRacers: rankData.totalRacers,
+        distToLeader: rankData.distToLeader,
+        distToPrev: rankData.distToPrev,
+        distToNext: rankData.distToNext,
+      );
+      return;
+    }
+
     final rk = data['rk'] is num
         ? (data['rk'] as num).toInt()
         : (data['rank'] is num ? (data['rank'] as num).toInt() : state.myRank);
@@ -925,11 +997,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final dLead = data['distToLeader'] is num
         ? (data['distToLeader'] as num).toInt()
         : (data['gapM'] is num ? (data['gapM'] as num).abs().toInt() : state.distToLeader);
-
-    final normDist = data['normDistM'] is num ? (data['normDistM'] as num).toInt() : 0;
-    if (normDist > 0) {
-      _bleService.alignDistance(normDist);
-    }
 
     state = state.copyWith(
       myRank: rk,
@@ -1172,7 +1239,15 @@ class RaceController extends StateNotifier<RaceSessionState> {
       spm: metrics.strokeRate,
       status: safeDist >= targetDist ? 'finished' : 'in_progress',
     );
-    state = state.copyWith(racers: updatedList);
+    final rankData = computeLiveRankAndGaps(updatedList, state.myUserId);
+    state = state.copyWith(
+      racers: updatedList,
+      myRank: rankData.myRank,
+      totalRacers: rankData.totalRacers,
+      distToLeader: rankData.distToLeader,
+      distToPrev: rankData.distToPrev,
+      distToNext: rankData.distToNext,
+    );
   }
 
   void _onLeaderboardReceived(LeaderboardPayload payload) {
@@ -1185,10 +1260,15 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
     _lastLeaderboardUpdateMs = DateTime.now().millisecondsSinceEpoch;
     final merged = _mergeWithExistingRacers(payload.leaderboard);
+    final rankData = computeLiveRankAndGaps(merged, state.myUserId);
 
     state = state.copyWith(
       racers: merged,
-      totalRacers: merged.length,
+      myRank: rankData.myRank,
+      totalRacers: rankData.totalRacers,
+      distToLeader: rankData.distToLeader,
+      distToPrev: rankData.distToPrev,
+      distToNext: rankData.distToNext,
       coachState: payload.coachState,
     );
   }
@@ -1234,9 +1314,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
     } else {
       updated.add(parsed.copyWith(lane: resolvedLane));
     }
+    final rankData = computeLiveRankAndGaps(updated, state.myUserId);
     state = state.copyWith(
       racers: updated,
-      totalRacers: updated.length,
+      myRank: rankData.myRank,
+      totalRacers: rankData.totalRacers,
+      distToLeader: rankData.distToLeader,
+      distToPrev: rankData.distToPrev,
+      distToNext: rankData.distToNext,
     );
   }
 
