@@ -532,10 +532,8 @@
                 <span class="priv-mode-icon">🤖</span>
                 <span class="priv-mode-badge priv-badge-free">Gratuit • Sans compte</span>
               </div>
-              <h3 class="priv-mode-title">Duel contre un Bot</h3>
-              <p class="priv-mode-desc">
-                Défiez un adversaire virtuel au niveau choisi. <strong>Génération immédiate du PIN • Départ au 1er coup.</strong>
-              </p>
+              <h3 class="priv-mode-title">{{ i18n.t('PRIV_MODE_BOT_TITLE') }}</h3>
+              <p class="priv-mode-desc" [innerHTML]="i18n.t('PRIV_MODE_BOT_DESC')"></p>
             </div>
 
             <!-- CARTE 3 : DUEL 1V1 (JOUEUR CONTRE JOUEUR) -->

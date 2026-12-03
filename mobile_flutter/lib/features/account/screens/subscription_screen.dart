@@ -326,6 +326,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
       i18n.t('acct_sub_comp_f3'),
       i18n.t('acct_sub_comp_f4'),
       i18n.t('acct_sub_comp_f5'),
+      i18n.t('acct_sub_comp_f_coach'),
       i18n.t('acct_sub_comp_f6'),
       i18n.t('acct_sub_comp_f7'),
     ];
