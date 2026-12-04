@@ -397,7 +397,7 @@
   }
 
   <!-- 4. ARÈNE PRINCIPALE DE COURSE (Salons Privés, Vue Régate, Vue Cockpit ou Accueil) -->
-  <main class="race-arena">
+  <main class="race-arena" [class.is-home-view]="siteView === 'home' && !isMobileFullscreenOnly">
     <!-- Gestionnaire de Salons Privés chargé en différé (@defer) -->
     @defer (when !isMobileFullscreenOnly || isPrivateModalOpen) {
       <app-private-room-manager

@@ -12384,3 +12384,248 @@ body:has(.legal-standalone-overlay) {
     padding: 5px 8px;
   }
 }
+
+
+/* ==========================================================================
+   REFONTE DESKTOP (>= 769px) : GRILLE 70/30 & PRIORITÉ SALON PRIVÉ / LIGNES D'EAU
+   ========================================================================== */
+@media (min-width: 769px) {
+  .race-arena.is-home-view {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+    gap: 0.9rem;
+    align-items: start;
+  }
+
+  .race-arena.is-home-view app-private-room-manager,
+  .race-arena.is-home-view app-home-dashboard {
+    display: contents;
+  }
+
+  .race-arena.is-home-view .priv-active-banner {
+    grid-column: 1;
+    margin-bottom: 0;
+  }
+
+  .race-arena.is-home-view .home-left-column {
+    grid-column: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-inline-size: 0;
+  }
+
+  .race-arena.is-home-view .home-right-column {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    min-inline-size: 0;
+  }
+
+  .race-arena.is-home-view app-seo-footer {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+
+  /* Canevas compacté en haut de la colonne gauche pour affichage complet sans scroll */
+  .race-arena.is-home-view .lobby-preview-card {
+    padding: 0.65rem 0.85rem;
+  }
+
+  .race-arena.is-home-view .lobby-preview-card .panel-subdesc {
+    margin-bottom: 0.35rem;
+    font-size: 0.78rem;
+  }
+
+  .race-arena.is-home-view .lobby-fairness-banner {
+    margin-top: 0.45rem;
+    padding: 0.45rem 0.75rem;
+  }
+
+  /* Colonne droite 30% : Classement Général compact + Historique */
+  .standings-desktop-compact {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .standings-mobile-full {
+    display: none;
+  }
+
+  .sidebar-league-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .league-pill-btn {
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: rgba(15, 23, 42, 0.75);
+    color: #cbd5e1;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.25rem 0.55rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .league-pill-btn:hover {
+    border-color: var(--neon-cyan);
+    color: #fff;
+  }
+
+  .league-pill-btn.active {
+    background: rgba(0, 240, 255, 0.18);
+    border-color: var(--neon-cyan);
+    color: var(--neon-cyan);
+  }
+
+  .sidebar-compact-table-wrap {
+    overflow-x: auto;
+  }
+
+  .sidebar-standings-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+  }
+
+  .sidebar-standings-table th {
+    text-align: left;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #94a3b8;
+    padding: 0.3rem 0.35rem;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  }
+
+  .sidebar-standings-table td {
+    padding: 0.34rem 0.35rem;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+    color: #e2e8f0;
+    vertical-align: middle;
+  }
+
+  .sidebar-standings-table .col-rank {
+    width: 2.4rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .sidebar-standings-table .col-name {
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sidebar-standings-table .col-pts,
+  .sidebar-standings-table .col-pts-hdr {
+    text-align: right;
+    font-weight: 700;
+    color: var(--neon-cyan);
+    white-space: nowrap;
+  }
+
+  .sidebar-standings-table .col-duel,
+  .sidebar-standings-table .col-duel-hdr {
+    text-align: center;
+    width: 2.5rem;
+  }
+
+  .sidebar-standings-table tr.is-current-user {
+    background: rgba(0, 240, 255, 0.14);
+  }
+
+  .sidebar-standings-table tr.is-current-user td {
+    color: #fff;
+    font-weight: 700;
+  }
+
+  .sidebar-pinned-separator td {
+    text-align: center;
+    color: #64748b;
+    padding: 0.1rem 0;
+    letter-spacing: 0.2em;
+  }
+
+  .btn-challenge-mini {
+    background: rgba(255, 0, 85, 0.18);
+    border: 1px solid rgba(255, 0, 85, 0.45);
+    color: #fff;
+    border-radius: 6px;
+    padding: 0.15rem 0.38rem;
+    font-size: 0.72rem;
+    cursor: pointer;
+  }
+
+  .btn-challenge-mini:hover {
+    background: rgba(255, 0, 85, 0.35);
+  }
+
+  .sidebar-panel-footer {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 0.2rem;
+  }
+
+  .btn-sidebar-more {
+    background: transparent;
+    border: 1px solid rgba(0, 240, 255, 0.35);
+    color: var(--neon-cyan);
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.3rem 0.65rem;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .btn-sidebar-more:hover {
+    background: rgba(0, 240, 255, 0.14);
+  }
+
+  /* Historique compact dans la colonne droite 30% */
+  .race-arena.is-home-view .panel-history .scroll-elevator-container {
+    max-block-size: 320px;
+  }
+
+  .btn-history-details-pill {
+    background: rgba(255, 230, 0, 0.14);
+    border: 1px solid rgba(255, 230, 0, 0.4);
+    color: var(--neon-yellow);
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .btn-history-details-pill:hover {
+    background: rgba(255, 230, 0, 0.28);
+  }
+}
+
+@media (max-width: 768px) {
+  .home-left-column {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .standings-desktop-compact {
+    display: none;
+  }
+
+  .standings-mobile-full {
+    display: block;
+  }
+
+  .home-right-column.is-hidden-mobile-private {
+    display: none;
+  }
+}

@@ -100,6 +100,14 @@
           }
           <button
             type="button"
+            class="priv-btn priv-btn-leave"
+            [disabled]="isActionBusy"
+            (click)="leaveToPublicRace()"
+            [title]="i18n.t('RETURN_PUBLIC_RACE_TOOLTIP')">
+            {{ i18n.t('BTN_LEAVE_ROOM_TO_PUBLIC') }}
+          </button>
+          <button
+            type="button"
             class="priv-btn-collapse-toggle"
             (click)="toggleBannerCollapse()"
             [attr.aria-expanded]="true"
@@ -320,7 +328,7 @@
           class="priv-btn priv-btn-leave"
           [disabled]="isActionBusy"
           (click)="leaveToPublicRace()">
-          🚪 {{ i18n.t('BTN_LEAVE_ROOM') || 'Quitter le salon' }}
+          {{ i18n.t('BTN_LEAVE_ROOM_TO_PUBLIC') }}
         </button>
       </div>
 

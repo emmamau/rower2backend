@@ -203,6 +203,38 @@ export class HomeDashboardComponent {
     return this.i18n.t('MOB_PLAN_FREE');
   }
 
+  selectedLeagueFilter: 'ALL' | 'GOLD' | 'SILVER' | 'BRONZE' = 'ALL';
+
+  setLeagueFilter(tier: 'ALL' | 'GOLD' | 'SILVER' | 'BRONZE'): void {
+    this.selectedLeagueFilter = tier;
+  }
+
+  get desktopSidebarStandings(): {
+    topTen: { rank: number; player: UserProfile }[];
+    currentUserEntry: { rank: number; player: UserProfile } | null;
+    totalCount: number;
+  } {
+    const source = this.generalLeaderboard || [];
+    const filtered = this.selectedLeagueFilter === 'ALL'
+      ? source
+      : source.filter((p) => getLeagueByPoints(p.points || 0).tier === this.selectedLeagueFilter);
+
+    const topTen = filtered.slice(0, 10).map((player, idx) => ({
+      rank: idx + 1,
+      player
+    }));
+
+    let currentUserEntry: { rank: number; player: UserProfile } | null = null;
+    if (this.activeUserId) {
+      const idx = filtered.findIndex((p) => this.isCurrentUserRow(p));
+      if (idx >= 10) {
+        currentUserEntry = { rank: idx + 1, player: filtered[idx] };
+      }
+    }
+
+    return { topTen, currentUserEntry, totalCount: filtered.length };
+  }
+
   get mobileTopTenLeaderboard(): UserProfile[] {
     return (this.generalLeaderboard || []).slice(0, 10);
   }
