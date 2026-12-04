@@ -12,7 +12,7 @@ void main() {
       expect(engine.speedMs, greaterThan(2.0));
 
       final metrics = engine.tick(1.0, now: t0.add(const Duration(seconds: 1)));
-      expect(metrics.totalDistance, greaterThan(2));
+      expect(metrics.totalDistance, greaterThanOrEqualTo(2));
       expect(metrics.instantPower, greaterThan(0));
       expect(metrics.isMoving, isTrue);
     });

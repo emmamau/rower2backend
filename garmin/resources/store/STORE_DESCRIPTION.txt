@@ -1,0 +1,32 @@
+ROWER RACE — Live Multiplayer & Solo Indoor Rowing for rowerrace.com
+
+Turn every rowing session into a live regatta! Rower Race connects your Garmin watch to the rowerrace.com platform so you can compete in real-time multiplayer races, challenge friends in private rooms, or train offline—with OR without a smart connected rower.
+
+KEY FEATURES
+
+1. PLAY WITH OR WITHOUT A CONNECTED ROWER
+• Bluetooth LE (FTMS & SmartRow): Automatic discovery and connection to 50+ smart rowers including Concept2 PM5, WaterRower (S4/ComModule & SmartRow Direct Pulley with V3 unlock), Merach, Domyos, Skillrow, RP3, EXR, and standard FTMS (0x1826) ergometers.
+• Watch-Only Estimation Mode (No Rower Needed): Don't have a connected rower? Select "No Rower (Watch)" at startup. Using your watch's 25 Hz accelerometer, Rower Race detects your rowing strokes from wrist motion, filters out false starts, and estimates cadence (SPM), power (Watts), 500m split, and distance using the Concept2 kinematic curve so you can compete fairly on rowerrace.com.
+• Flexible Preference: Choose whether to remember your BLE or Watch-only choice at launch, and switch or reset it anytime under More Options > Rower Mode / BLE.
+
+2. LIVE ONLINE RACING ON ROWERRACE.COM
+• Public Races: Jump into scheduled live regattas against rowers worldwide with synchronized countdowns, lane assignments, and live leaderboards.
+• Private Rooms & 1v1 Duels: Enter a 5-character session/PIN code directly on your watch to join private rooms, solo challenges, or bot-paced duels.
+• Quick Account Pairing: Link your watch to your rowerrace.com profile with a 5-character code, or race immediately as a guest with a customizable nickname.
+• Fair Play & Anti-False-Start Guard: Synchronized 5-second start sequence with vibration alerts and automatic false-start detection.
+
+3. CUSTOMIZABLE RACE COCKPIT & TELEMETRY
+• Dual 2x2 Data Grids: High-contrast, bezel-safe layouts showing Power (W), Pace (/500m), Stroke Rate (SPM), Distance (m), Heart Rate (watch optical/ANT+ or BLE), Live Rank, and Gaps to Leader / Ahead / Behind.
+• Configurable Data Screens: Customize displayed metrics and footer presets directly from the watch.
+• Post-Race Podium & Local History: View final rank, Top 3 podium results, and your last 5 saved races directly on your watch.
+
+4. GARMIN CONNECT .FIT RECORDING
+• Records full Indoor Rowing activities to Garmin Connect with rich FitContributor metrics: Power, Stroke Rate, Instant & Average /500m Split, Distance, Stroke Count, Force, Work, Handle Length, Race Rank, and Points.
+
+5. MULTILINGUAL SUPPORT
+• Automatically adapts to your watch language: English, French, German, Spanish, Italian, and Portuguese.
+
+GETTING STARTED
+1. Create an account or open a race at https://rowerrace.com
+2. Launch Rower Race on your Garmin watch and choose BLE Rower or Watch-Only mode.
+3. Enter your 5-character pairing or room code, or join a Public Race—and row!

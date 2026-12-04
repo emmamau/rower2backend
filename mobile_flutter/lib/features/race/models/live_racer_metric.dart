@@ -170,6 +170,7 @@ class BoatRenderState {
   bool ready;
   String connectionState;
   bool isBot;
+  bool isSimulated;
   bool isPaired;
   double? inactivityRemainingSec;
   double? inactivityUpdatedAtSec;
