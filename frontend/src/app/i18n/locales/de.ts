@@ -1506,5 +1506,19 @@ export const de: Record<string, string> = {
   'ADMIN_ERR_PURGE_USERS': 'Fehler beim Bereinigen der Gastbenutzer.',
   'RACE_FINISH_GUEST_SAVE_TITLE': 'Tolles Rennen! Speichern Sie Ihre offizielle Zeit',
   'RACE_FINISH_GUEST_SAVE_DESC': 'Erstellen Sie Ihr kostenloses Konto in 15 Sekunden, um Ihren Rennverlauf zu speichern, der Liga-Rangliste beizutreten und Uhren zu synchronisieren.',
-  'RACE_FINISH_GUEST_REGISTER_BTN': 'Konto erstellen & speichern'
+  'RACE_FINISH_GUEST_REGISTER_BTN': 'Konto erstellen & speichern',
+
+  // Mobile Redesign (< 768px) & Public Preview
+  'HEADER_RETURN_SALON_BTN': 'Zurück zu meinem Raum',
+  'HEADER_PUBLIC_PREVIEW_TEXT': 'Öffentliche Rennvorschau (Zuschauermodus)',
+  'BANNER_PUBLIC_PREVIEW_TEXT': 'Öffentliche Rennvorschau (Zuschauermodus)',
+  'MOB_PUBLIC_PREVIEW_BTN': 'Zurück zur öffentlichen Regatta',
+  'MOB_JOIN_REGATTA_BTN': 'Regatta beitreten',
+  'MOB_GUEST_MODE': 'Gastmodus',
+  'MOB_LOGIN_REGISTER_SHORT': 'Anmelden / Registrieren',
+  'MOB_SEE_ALL': 'Alle ansehen',
+  'MOB_PLAN_FREE': 'Kostenlos',
+  'MOB_PLAN_CLUB': 'Club',
+  'MOB_PLAN_ELITE': 'Elite Pro',
+  'MOB_GUIDE_COMPACT_TITLE': 'Vernetztes Rudern & E-Sport-Guide'
 };

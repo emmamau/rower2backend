@@ -194,6 +194,36 @@
         </div>
       </div>
 
+      <!-- En-tête mobile unifié (< 768px) : Pilule Montre Garmin unique + Langue compacte -->
+      <div class="mobile-header-right">
+        <button
+          type="button"
+          class="mobile-watch-pill"
+          [class.is-linked]="isPaired || isWatchConfirmed"
+          [class.is-unlinked]="!(isPaired || isWatchConfirmed)"
+          (click)="openWatchGuidanceAndPair()"
+          [title]="(isPaired || isWatchConfirmed) ? i18n.t('HOME_WATCH_LINKED') : i18n.t('HOME_WATCH_UNLINKED_TIP')">
+          <span class="mw-icon" aria-hidden="true">⌚</span>
+          <span class="mw-text">{{ (isPaired || isWatchConfirmed) ? i18n.t('HOME_WATCH_LINKED') : i18n.t('HOME_WATCH_UNLINKED') }}</span>
+        </button>
+
+        <div class="lang-dropdown-wrapper mobile-header-lang">
+          <select
+            id="mobile-header-lang-select"
+            class="lang-select-input"
+            [value]="i18n.getCurrentLang()"
+            (change)="languageChange.emit($event)"
+            [attr.aria-label]="i18n.t('SELECT_LANGUAGE')"
+            [title]="i18n.t('SELECT_LANGUAGE')">
+            @for (item of i18n.languages; track item.code) {
+              <option [value]="item.code">
+                {{ item.flag }} {{ item.code.toUpperCase() }}
+              </option>
+            }
+          </select>
+        </div>
+      </div>
+
       <!-- Navigation modes d'affichage épurés -->
       <nav class="home-nav-modes" role="navigation" [attr.aria-label]="i18n.t('HEADER_SITE_MODES_ARIA')">
         <button

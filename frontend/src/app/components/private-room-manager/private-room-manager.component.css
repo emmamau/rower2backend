@@ -2194,6 +2194,35 @@
   font-size: 0.75rem;
 }
 
+.priv-btn-public-preview {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+}
+
+.priv-btn-leave {
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  color: #fda4af;
+}
+
+@media (max-width: 768px) {
+  .priv-active-banner {
+    margin: 6px 10px 0 10px;
+    padding: 10px 12px;
+    border-radius: 14px 14px 0 0;
+  }
+  .priv-banner-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .priv-banner-actions .priv-btn {
+    font-size: 0.78rem;
+    padding: 7px 10px;
+  }
+}
+
 
 
 

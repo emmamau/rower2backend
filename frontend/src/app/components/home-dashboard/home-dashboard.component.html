@@ -195,8 +195,37 @@
   </div>
 </section>
 
+<!-- CARTE HÉROS RÉGATE PUBLIQUE MOBILE (< 768px, MASQUÉE SI SALON PRIVÉ ACTIF) -->
+<section
+  class="mobile-public-hero-top mobile-only-section"
+  *ngIf="!isMobileFullscreenOnly && !hasActivePrivateRoom && nextRaceInfo"
+  [attr.aria-label]="i18n.t('NEXT_RACE')">
+  <div class="mph-header-row">
+    <div class="mph-title-group">
+      <span class="mph-kicker">
+        {{ nextRaceInfo.status === 'in_progress' ? i18n.t('RACE_IN_PROGRESS') : i18n.t('NEXT_RACE') }} ({{ nextRaceInfo.race.targetDistance }}M)
+      </span>
+      <div class="mph-timer-row">
+        <span class="mph-timer-digits" [class.is-running]="nextRaceInfo.status === 'in_progress'">
+          {{ nextRaceInfo.status === 'in_progress' ? formattedGameRemaining : formattedPreRaceCountdown }}
+        </span>
+        <span class="mph-racers-badge" [class.has-players]="activeRacersCount > 0">
+          <span class="mph-dot">●</span>
+          {{ activeRacersCount }} {{ i18n.t('ACTIVE_RACERS') }}
+        </span>
+      </div>
+    </div>
+    <button
+      type="button"
+      class="mph-join-btn"
+      (click)="setSiteView('regatta')">
+      {{ i18n.t('MOB_JOIN_REGATTA_BTN') }} ▶
+    </button>
+  </div>
+</section>
+
 <!-- VUE 2D AU-DESSUS DES CLASSEMENTS ET HISTORIQUES AVEC LES LIGNES D'EAU OÙ LES JOUEURS SONT ENGAGÉS -->
-<section class="lobby-regatta-preview-section" *ngIf="!isSmartphone && !isMobileFullscreenOnly" [attr.aria-label]="i18n.t('HOME_GRID_ARIA')">
+<section class="lobby-regatta-preview-section" *ngIf="!isMobileFullscreenOnly" [attr.aria-label]="i18n.t('HOME_GRID_ARIA')">
   <div class="lobby-preview-card">
     <div class="panel-header">
       <div class="panel-title-group">
@@ -204,7 +233,7 @@
         <h3 class="panel-title">{{ i18n.t('HOME_GRID_TITLE') }}</h3>
       </div>
       <div class="preview-badges-cluster">
-        <span class="panel-badge-target">🎯 {{ i18n.t('HOME_GRID_TARGET', { dist: nextRaceInfo?.race?.targetDistance || 2000 }) }}</span>
+        <span class="panel-badge-target">🎯 {{ i18n.t('HOME_GRID_TARGET', { dist: activePrivateRoom?.race?.targetDistance || nextRaceInfo?.race?.targetDistance || 2000 }) }}</span>
         <span class="panel-badge">{{ i18n.t('HOME_GRID_ENGAGED_COUNT', { count: liveMetricsList.length }) }}</span>
       </div>
     </div>
@@ -237,7 +266,7 @@
     <div class="canvas-display-card">
       <app-regatta-canvas
         [racers]="liveMetricsList"
-        [targetDistance]="nextRaceInfo?.race?.targetDistance || 2000"
+        [targetDistance]="activePrivateRoom?.race?.targetDistance || nextRaceInfo?.race?.targetDistance || 2000"
         [activeUserId]="activeUserId"
         [canSelectKayak]="canManualSelectPublicKayak"
         [myKayakCustomization]="currentKayakCustomization"
@@ -263,6 +292,150 @@
       </div>
     </div>
   </div>
+</section>
+
+<!-- PIED DE CARTE INTÉGRÉ MOBILE (< 768px) : UTILISATEUR, FORFAIT & ADMIN -->
+<section
+  class="mobile-public-hero-footer mobile-only-section"
+  *ngIf="!isMobileFullscreenOnly && !hasActivePrivateRoom">
+  @if (!isLoggedInAccount) {
+    <div class="mhf-row">
+      <span class="mhf-guest-label">👤 {{ i18n.t('MOB_GUEST_MODE') }}</span>
+      <button
+        type="button"
+        class="mhf-btn-login"
+        (click)="openAccountModalRequest.emit('login')">
+        {{ i18n.t('MOB_LOGIN_REGISTER_SHORT') }}
+      </button>
+    </div>
+  } @else {
+    <div class="mhf-row">
+      <button
+        type="button"
+        class="mhf-user-btn"
+        (click)="openAccountModalRequest.emit('profile')">
+        <span class="mhf-avatar">{{ (currentUser.name || 'U').slice(0, 2).toUpperCase() }}</span>
+        <span class="mhf-username">{{ currentUser.name }}</span>
+      </button>
+      <div class="mhf-badges-right">
+        <button
+          type="button"
+          class="mhf-plan-pill"
+          (click)="openSubscriptionModalRequest.emit()">
+          ★ {{ subscriptionPlanLabel }}
+        </button>
+        @if (isUserAdmin === true) {
+          <span class="mhf-admin-badge">🛡️ {{ i18n.t('HEADER_ADMIN_SHORT') }}</span>
+        }
+      </div>
+    </div>
+  }
+</section>
+
+<!-- GRILLE 2 COLONNES ACCÈS RAPIDE MOBILE (< 768px) -->
+<section
+  class="mobile-quick-grid mobile-only-section"
+  *ngIf="!isMobileFullscreenOnly && !hasActivePrivateRoom">
+  <button
+    type="button"
+    class="mqg-tile mqg-tile-private"
+    (click)="openPrivateModalRequest.emit(undefined)">
+    <span class="mqg-icon">🔒</span>
+    <span class="mqg-label">{{ i18n.t('BTN_PRIVATE_ROOMS') }}</span>
+  </button>
+
+  @if (isLoggedInAccount) {
+    <button
+      type="button"
+      class="mqg-tile mqg-tile-stats"
+      (click)="openStatisticsModalRequest.emit()">
+      <span class="mqg-icon">📊</span>
+      <span class="mqg-label">{{ i18n.t('HEADER_STATS_BTN') }}</span>
+    </button>
+  } @else {
+    <button
+      type="button"
+      class="mqg-tile mqg-tile-subs"
+      (click)="openSubscriptionModalRequest.emit()">
+      <span class="mqg-icon">⭐</span>
+      <span class="mqg-label">{{ i18n.t('HEADER_SUBS_BTN') }}</span>
+    </button>
+  }
+</section>
+
+<!-- CARTE CLASSEMENT GÉNÉRAL MOBILE (TOP 10 + ELLIPSE + JOUEUR ÉPINGLÉ) -->
+<section
+  class="mobile-standings-card mobile-only-section"
+  *ngIf="!isMobileFullscreenOnly && !hasActivePrivateRoom">
+  <div class="msc-header">
+    <div class="msc-title">
+      <span>🏆 {{ i18n.t('MODAL_STANDINGS_TITLE') }}</span>
+      <span class="msc-league">• {{ i18n.t('LEAGUE_PREFIX') }} {{ currentUserLeague.name }}</span>
+    </div>
+    <button
+      type="button"
+      class="msc-see-all"
+      (click)="openStandingsModal()">
+      {{ i18n.t('MOB_SEE_ALL') }} &rsaquo;
+    </button>
+  </div>
+
+  <div class="msc-list">
+    @for (player of mobileTopTenLeaderboard; track player.id; let pIdx = $index) {
+      <div class="msc-row" [class.is-current-user]="isCurrentUserRow(player)">
+        <span class="msc-rank">
+          @if (pIdx === 0) { 🥇 } @else if (pIdx === 1) { 🥈 } @else if (pIdx === 2) { 🥉 }
+          #{{ pIdx + 1 }}
+        </span>
+        <span class="msc-name">
+          <span class="msc-badge">{{ getLeagueBadge(player.points) }}</span>
+          <span class="msc-username">{{ player.name || player.id }}</span>
+        </span>
+        <span class="msc-pts">{{ player.points || 0 }} {{ i18n.t('POINTS') }}</span>
+      </div>
+    } @empty {
+      <div class="msc-empty">{{ i18n.t('STANDINGS_GENERAL_EMPTY') }}</div>
+    }
+
+    @if (mobileCurrentUserRankEntry; as myEntry) {
+      <div class="msc-ellipsis" aria-hidden="true">• • •</div>
+      <div class="msc-row is-current-user is-pinned">
+        <span class="msc-rank">#{{ myEntry.rank }}</span>
+        <span class="msc-name">
+          <span class="msc-badge">{{ getLeagueBadge(myEntry.player.points) }}</span>
+          <span class="msc-username">{{ myEntry.player.name || myEntry.player.id }}</span>
+        </span>
+        <span class="msc-pts">{{ myEntry.player.points || 0 }} {{ i18n.t('POINTS') }}</span>
+      </div>
+    }
+  </div>
+</section>
+
+<!-- TUILES COMPACTES 1 LIGNE : HISTORIQUE & GUIDE (< 768px) -->
+<section
+  class="mobile-compact-links mobile-only-section"
+  *ngIf="!isMobileFullscreenOnly && !hasActivePrivateRoom">
+  <button
+    type="button"
+    class="mcl-row"
+    (click)="openHistoryModal()">
+    <span class="mcl-left">
+      <span class="mcl-icon">📜</span>
+      <span class="mcl-title">{{ i18n.t('MODAL_HISTORY_TITLE') }}</span>
+    </span>
+    <span class="mcl-chevron">&rsaquo;</span>
+  </button>
+
+  <button
+    type="button"
+    class="mcl-row"
+    (click)="openMobileSeoGuideRequest.emit()">
+    <span class="mcl-left">
+      <span class="mcl-icon">📘</span>
+      <span class="mcl-title">{{ i18n.t('MOB_GUIDE_COMPACT_TITLE') }}</span>
+    </span>
+    <span class="mcl-chevron">&rsaquo;</span>
+  </button>
 </section>
 
 <!-- LIENS SMARTPHONE POUR AFFICHER LE CLASSEMENT ET L'HISTORIQUE (MASQUÉS EN MODE SALON PRIVÉ ÉPURÉ) -->

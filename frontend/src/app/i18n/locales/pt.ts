@@ -1506,5 +1506,19 @@ export const pt: Record<string, string> = {
   'ADMIN_ERR_PURGE_USERS': 'Erro ao purgar os usuários convidados.',
   'RACE_FINISH_GUEST_SAVE_TITLE': 'Ótima corrida! Salve seu tempo oficial',
   'RACE_FINISH_GUEST_SAVE_DESC': 'Crie sua conta gratuita em 15 segundos para manter seu histórico, entrar na classificação das ligas e sincronizar seus relógios.',
-  'RACE_FINISH_GUEST_REGISTER_BTN': 'Criar conta e salvar'
+  'RACE_FINISH_GUEST_REGISTER_BTN': 'Criar conta e salvar',
+
+  // Mobile Redesign (< 768px) & Public Preview
+  'HEADER_RETURN_SALON_BTN': 'Voltar à minha sala',
+  'HEADER_PUBLIC_PREVIEW_TEXT': 'Pré-visualização da regata pública (espetador)',
+  'BANNER_PUBLIC_PREVIEW_TEXT': 'Pré-visualização da regata pública (espetador)',
+  'MOB_PUBLIC_PREVIEW_BTN': 'Voltar à regata pública',
+  'MOB_JOIN_REGATTA_BTN': 'Entrar na regata',
+  'MOB_GUEST_MODE': 'Modo Convidado',
+  'MOB_LOGIN_REGISTER_SHORT': 'Entrar / Registar',
+  'MOB_SEE_ALL': 'Ver tudo',
+  'MOB_PLAN_FREE': 'Gratuito',
+  'MOB_PLAN_CLUB': 'Clube',
+  'MOB_PLAN_ELITE': 'Elite Pro',
+  'MOB_GUIDE_COMPACT_TITLE': 'Guia Remo Conectado & E-Sport'
 };

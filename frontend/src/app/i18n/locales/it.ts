@@ -1506,5 +1506,19 @@ export const it: Record<string, string> = {
   'ADMIN_ERR_PURGE_USERS': 'Errore durante l\'eliminazione degli utenti ospiti.',
   'RACE_FINISH_GUEST_SAVE_TITLE': 'Grande gara! Salva il tuo tempo ufficiale',
   'RACE_FINISH_GUEST_SAVE_DESC': 'Crea il tuo account gratuito in 15 secondi per conservare la tua cronologia, entrare nella classifica delle leghe e sincronizzare gli orologi.',
-  'RACE_FINISH_GUEST_REGISTER_BTN': 'Crea account e salva'
+  'RACE_FINISH_GUEST_REGISTER_BTN': 'Crea account e salva',
+
+  // Mobile Redesign (< 768px) & Public Preview
+  'HEADER_RETURN_SALON_BTN': 'Torna alla mia stanza',
+  'HEADER_PUBLIC_PREVIEW_TEXT': 'Anteprima regata pubblica (spettatore)',
+  'BANNER_PUBLIC_PREVIEW_TEXT': 'Anteprima regata pubblica (spettatore)',
+  'MOB_PUBLIC_PREVIEW_BTN': 'Torna alla regata pubblica',
+  'MOB_JOIN_REGATTA_BTN': 'Unisciti alla regata',
+  'MOB_GUEST_MODE': 'Modalità Ospite',
+  'MOB_LOGIN_REGISTER_SHORT': 'Accedi / Registrati',
+  'MOB_SEE_ALL': 'Vedi tutto',
+  'MOB_PLAN_FREE': 'Gratuito',
+  'MOB_PLAN_CLUB': 'Club',
+  'MOB_PLAN_ELITE': 'Elite Pro',
+  'MOB_GUIDE_COMPACT_TITLE': 'Guida Canottaggio Connesso & E-Sport'
 };

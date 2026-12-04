@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { I18nService } from '../../services/i18n.service';
 import { LiveRacerMetric } from '../../services/socket.service';
-import { NextRaceInfo, PastRaceResult } from '../../models/rower-data.model';
+import { NextRaceInfo, PastRaceResult, PrivateRacePayload } from '../../models/rower-data.model';
 import { UserProfile, UserLastRaceSummary, KayakCustomization, RegattaPreferences } from '../../models/user.model';
 import { LeagueInfo, getLeagueByPoints } from '../../utils/league.util';
 import { RegattaCanvasComponent } from '../regatta-canvas/regatta-canvas.component';
@@ -30,6 +30,9 @@ export class HomeDashboardComponent {
   @Input() isWatchConfirmed = false;
   @Input() isRaceActive = false;
   @Input() nextRaceInfo: NextRaceInfo | null = null;
+  @Input() activePrivateRoom: PrivateRacePayload | null = null;
+  @Input() formattedPreRaceCountdown = '0m 00s';
+  @Input() isPrivateRoomCompleted = false;
   @Input() activeRacersCount = 0;
   @Input() isGeneratingPairingCode = false;
   @Input() pairingCode = '';
@@ -72,6 +75,10 @@ export class HomeDashboardComponent {
   @Output() applyLeaderboardFiltersRequest = new EventEmitter<void>();
   @Output() resetLeaderboardFiltersRequest = new EventEmitter<void>();
   @Output() challengePlayerRequest = new EventEmitter<string>();
+  @Output() openAccountModalRequest = new EventEmitter<'login' | 'register' | 'profile'>();
+  @Output() openSubscriptionModalRequest = new EventEmitter<void>();
+  @Output() openStatisticsModalRequest = new EventEmitter<void>();
+  @Output() openMobileSeoGuideRequest = new EventEmitter<void>();
 
   constructor(public i18n: I18nService) {}
 
@@ -179,5 +186,40 @@ export class HomeDashboardComponent {
     this.leaderboardAgeCategoryFilter = val;
     this.leaderboardAgeCategoryFilterChange.emit(val);
     this.applyLeaderboardFiltersRequest.emit();
+  }
+
+  get isLoggedInAccount(): boolean {
+    return Boolean(this.isRegisteredUser || this.isSubscriber || this.isUserAdmin);
+  }
+
+  get subscriptionPlanLabel(): string {
+    const tier = (this.currentUser?.subscriptionTier || '').toLowerCase();
+    if (tier === 'elite' || tier === 'pro' || tier === 'elite_pro') {
+      return this.i18n.t('MOB_PLAN_ELITE');
+    }
+    if (this.isSubscriber || tier === 'club' || tier === 'intermediate') {
+      return this.i18n.t('MOB_PLAN_CLUB');
+    }
+    return this.i18n.t('MOB_PLAN_FREE');
+  }
+
+  get mobileTopTenLeaderboard(): UserProfile[] {
+    return (this.generalLeaderboard || []).slice(0, 10);
+  }
+
+  get mobileCurrentUserRankEntry(): { rank: number; player: UserProfile } | null {
+    if (!this.activeUserId || !this.generalLeaderboard?.length) return null;
+    const idx = this.generalLeaderboard.findIndex(
+      (p) => p.id === this.activeUserId || (p.login && p.login === this.activeUserId)
+    );
+    if (idx >= 10) {
+      return { rank: idx + 1, player: this.generalLeaderboard[idx] };
+    }
+    return null;
+  }
+
+  isCurrentUserRow(player: UserProfile): boolean {
+    if (!this.activeUserId) return false;
+    return player.id === this.activeUserId || Boolean(player.login && player.login === this.activeUserId);
   }
 }

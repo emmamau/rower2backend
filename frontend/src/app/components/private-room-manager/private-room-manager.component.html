@@ -307,6 +307,21 @@
             </button>
           }
         }
+
+        <button
+          type="button"
+          class="priv-btn priv-btn-public-preview"
+          (click)="togglePublicRacePreviewRequest.emit()">
+          👁️ {{ i18n.t('MOB_PUBLIC_PREVIEW_BTN') }}
+        </button>
+
+        <button
+          type="button"
+          class="priv-btn priv-btn-leave"
+          [disabled]="isActionBusy"
+          (click)="leaveToPublicRace()">
+          🚪 {{ i18n.t('BTN_LEAVE_ROOM') || 'Quitter le salon' }}
+        </button>
       </div>
 
       <!-- MACHINE À ÉTATS BLE : VOYANT ORANGE ("En attente du rameur") / VERT ("Rameur prêt") PAR BATEAU -->

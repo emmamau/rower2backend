@@ -1513,5 +1513,19 @@ export const fr: Record<string, string> = {
   'ADMIN_ERR_PURGE_USERS': 'Erreur lors de la purge des utilisateurs invités.',
   'RACE_FINISH_GUEST_SAVE_TITLE': 'Bravo pour votre course ! Enregistrez votre chrono',
   'RACE_FINISH_GUEST_SAVE_DESC': 'Créez votre compte gratuit en 15 secondes pour conserver votre historique, intégrer le classement des ligues et synchroniser vos montres.',
-  'RACE_FINISH_GUEST_REGISTER_BTN': 'Créer mon compte & Enregistrer'
+  'RACE_FINISH_GUEST_REGISTER_BTN': 'Créer mon compte & Enregistrer',
+
+  // Mobile Refonte (< 768px) & Aperçu Public
+  'HEADER_RETURN_SALON_BTN': 'Revenir à mon salon',
+  'HEADER_PUBLIC_PREVIEW_TEXT': 'Aperçu de la course publique en mode spectateur',
+  'BANNER_PUBLIC_PREVIEW_TEXT': 'Aperçu de la course publique en mode spectateur',
+  'MOB_PUBLIC_PREVIEW_BTN': 'Retour à la régate publique',
+  'MOB_JOIN_REGATTA_BTN': 'Rejoindre la régate',
+  'MOB_GUEST_MODE': 'Mode Invité',
+  'MOB_LOGIN_REGISTER_SHORT': 'Connexion / S\'inscrire',
+  'MOB_SEE_ALL': 'Voir tout',
+  'MOB_PLAN_FREE': 'Gratuit',
+  'MOB_PLAN_CLUB': 'Club',
+  'MOB_PLAN_ELITE': 'Élite Pro',
+  'MOB_GUIDE_COMPACT_TITLE': 'Guide Connecté & E-Sport Rowing'
 };

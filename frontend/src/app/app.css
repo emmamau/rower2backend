@@ -3745,9 +3745,6 @@ select:autofill:focus {
 }
 
 @media (max-width: 768px) {
-  .lobby-regatta-preview-section {
-    display: none !important;
-  }
   .header-hero-row {
     flex-direction: column;
     align-items: flex-start;
@@ -11902,4 +11899,488 @@ body:has(.legal-standalone-overlay) {
   color: #34d399;
   border: 1px solid rgba(52, 211, 153, 0.45);
   margin-right: 4px;
+}
+
+/* ============================================================================
+   REFONTE MOBILE (< 768px) - ISOLATION STRICTE DU DESKTOP (>= 769px)
+   ============================================================================ */
+.mobile-header-right,
+.mobile-only-section {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* 1. En-tête unifié & Pilule Montre Garmin unique */
+  .hud-header {
+    padding: 8px 12px !important;
+  }
+  .header-hero-row {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+  }
+  .hero-left-cluster {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    gap: 8px !important;
+  }
+  .game-logo.hero-logo {
+    gap: 8px !important;
+    min-width: 0;
+  }
+  .game-logo.hero-logo .kayak-svg-logo.hero-svg {
+    width: 34px !important;
+    height: 34px !important;
+  }
+  .game-logo.hero-logo .game-title.hero-game-title {
+    font-size: 1.05rem !important;
+    line-height: 1.15 !important;
+    white-space: nowrap;
+  }
+  .game-logo.hero-logo .game-subtitle {
+    display: none !important;
+  }
+  .mobile-header-right {
+    display: flex !important;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .mobile-watch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .mobile-watch-pill.is-unlinked {
+    background: rgba(245, 158, 11, 0.16);
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.45);
+  }
+  .mobile-watch-pill.is-linked {
+    background: rgba(16, 185, 129, 0.18);
+    color: #34d399;
+    border-color: rgba(52, 211, 153, 0.45);
+  }
+  .mobile-header-lang {
+    padding: 2px 4px !important;
+    margin: 0 !important;
+  }
+  .mobile-header-lang .lang-select-input {
+    font-size: 0.75rem !important;
+    padding: 4px 2px !important;
+  }
+
+  /* Suppression des doublons sur mobile */
+  .smartphone-header-user-bar,
+  .hero-schedule-cluster,
+  .header-user-row,
+  .home-welcome-banner,
+  .home-active-race-callout,
+  .garmin-pairing-section,
+  .smartphone-table-links,
+  .seo-mobile-link-wrapper,
+  .footer-redundant-mobile {
+    display: none !important;
+  }
+
+  /* 2. Carte Héros Régate Publique (Zone supérieure) */
+  .mobile-public-hero-top {
+    display: block !important;
+    margin: 8px 10px 0 10px;
+    padding: 12px 14px;
+    background: linear-gradient(145deg, rgba(13, 21, 40, 0.96), rgba(8, 13, 26, 0.98));
+    border: 1px solid rgba(0, 240, 255, 0.25);
+    border-bottom: none;
+    border-radius: 14px 14px 0 0;
+  }
+  .mph-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .mph-title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .mph-kicker {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #94a3b8;
+    text-transform: uppercase;
+  }
+  .mph-timer-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .mph-timer-digits {
+    font-size: 1.35rem;
+    font-weight: 900;
+    color: #f8fafc;
+    font-variant-numeric: tabular-nums;
+  }
+  .mph-timer-digits.is-running {
+    color: #34d399;
+  }
+  .mph-racers-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background: rgba(16, 185, 129, 0.16);
+    color: #34d399;
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    white-space: nowrap;
+  }
+  .mph-dot {
+    font-size: 0.65rem;
+  }
+  .mph-join-btn {
+    flex-shrink: 0;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(135deg, #00f0ff, #0284c7);
+    color: #04101f;
+    font-weight: 800;
+    font-size: 0.85rem;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0, 240, 255, 0.28);
+  }
+
+  /* Canevas compact visible sans scroll (Régate Publique & Salon Privé) */
+  .lobby-regatta-preview-section {
+    display: block !important;
+    margin: 0 10px !important;
+    padding: 0 !important;
+  }
+  .lobby-regatta-preview-section .lobby-preview-card {
+    padding: 8px 10px !important;
+    border-radius: 0 !important;
+    border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16) !important;
+    border-left: 1px solid rgba(0, 240, 255, 0.25) !important;
+    border-right: 1px solid rgba(0, 240, 255, 0.25) !important;
+  }
+  .lobby-regatta-preview-section .panel-header {
+    margin-bottom: 6px !important;
+    gap: 6px !important;
+  }
+  .lobby-regatta-preview-section .panel-title {
+    font-size: 0.85rem !important;
+  }
+  .lobby-regatta-preview-section .preview-badges-cluster {
+    gap: 4px !important;
+  }
+  .lobby-regatta-preview-section .panel-badge-target,
+  .lobby-regatta-preview-section .panel-badge {
+    font-size: 0.7rem !important;
+    padding: 2px 6px !important;
+  }
+  .lobby-regatta-preview-section .panel-subdesc,
+  .lobby-regatta-preview-section .lobby-live-race-banner {
+    display: none !important;
+  }
+  .lobby-regatta-preview-section .canvas-display-card,
+  .lobby-regatta-preview-section app-regatta-canvas {
+    display: block;
+    height: 220px !important;
+    min-height: 220px !important;
+    max-height: 240px !important;
+  }
+
+  /* Pied de carte intégré (Utilisateur, Forfait & Admin - sans troncature) */
+  .mobile-public-hero-footer {
+    display: block !important;
+    margin: 0 10px 12px 10px;
+    padding: 10px 14px;
+    background: rgba(10, 17, 34, 0.96);
+    border: 1px solid rgba(0, 240, 255, 0.25);
+    border-top: none;
+    border-radius: 0 0 14px 14px;
+  }
+  .mhf-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .mhf-guest-label {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #e2e8f0;
+    white-space: nowrap;
+  }
+  .mhf-btn-login {
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(0, 240, 255, 0.45);
+    background: rgba(0, 240, 255, 0.14);
+    color: #00f0ff;
+    font-weight: 700;
+    font-size: 0.8rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .mhf-user-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: #f8fafc;
+    cursor: pointer;
+  }
+  .mhf-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #00f0ff, #3b82f6);
+    color: #06101e;
+    font-weight: 800;
+    font-size: 0.75rem;
+    flex-shrink: 0;
+  }
+  .mhf-username {
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: #f8fafc;
+  }
+  .mhf-badges-right {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .mhf-plan-pill {
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(250, 204, 21, 0.55);
+    background: rgba(250, 204, 21, 0.15);
+    color: #fde047;
+    font-weight: 800;
+    font-size: 0.76rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .mhf-admin-badge {
+    padding: 4px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(168, 85, 247, 0.55);
+    background: rgba(168, 85, 247, 0.2);
+    color: #d8b4fe;
+    font-weight: 800;
+    font-size: 0.74rem;
+    white-space: nowrap;
+  }
+
+  /* 3. Grille 2 colonnes */
+  .mobile-quick-grid {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 0 10px 12px 10px;
+  }
+  .mqg-tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 13px 10px;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: rgba(15, 23, 42, 0.9);
+    color: #f8fafc;
+    font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+  .mqg-tile-private {
+    border-color: rgba(236, 72, 153, 0.4);
+    background: rgba(236, 72, 153, 0.1);
+  }
+  .mqg-tile-subs {
+    border-color: rgba(250, 204, 21, 0.4);
+    background: rgba(250, 204, 21, 0.1);
+  }
+  .mqg-tile-stats {
+    border-color: rgba(0, 240, 255, 0.35);
+    background: rgba(0, 240, 255, 0.08);
+  }
+
+  /* Carte Classement Général Top 10 + Ellipse + Joueur épinglé */
+  .mobile-standings-card {
+    display: block !important;
+    margin: 0 10px 12px 10px;
+    padding: 12px;
+    border-radius: 14px;
+    background: rgba(13, 21, 40, 0.94);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+  }
+  .msc-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .msc-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: #f8fafc;
+  }
+  .msc-league {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #94a3b8;
+  }
+  .msc-see-all {
+    background: transparent;
+    border: none;
+    color: #00f0ff;
+    font-weight: 700;
+    font-size: 0.8rem;
+    cursor: pointer;
+    white-space: nowrap;
+    padding: 4px 2px;
+  }
+  .msc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .msc-row {
+    display: grid;
+    grid-template-columns: 52px 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 0.84rem;
+  }
+  .msc-row.is-current-user {
+    background: rgba(0, 240, 255, 0.14);
+    border: 1px solid rgba(0, 240, 255, 0.45);
+  }
+  .msc-rank {
+    font-weight: 800;
+    color: #cbd5e1;
+    white-space: nowrap;
+  }
+  .msc-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-weight: 600;
+    color: #f8fafc;
+  }
+  .msc-username {
+    overflow-wrap: anywhere;
+  }
+  .msc-pts {
+    font-weight: 800;
+    color: #38bdf8;
+    white-space: nowrap;
+  }
+  .msc-ellipsis {
+    text-align: center;
+    color: #64748b;
+    font-weight: 900;
+    letter-spacing: 3px;
+    padding: 2px 0;
+  }
+  .msc-empty {
+    text-align: center;
+    color: #94a3b8;
+    font-size: 0.85rem;
+    padding: 12px 0;
+  }
+
+  /* Tuiles compactes 1 ligne : Historique & Guide */
+  .mobile-compact-links {
+    display: flex !important;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0 10px 14px 10px;
+  }
+  .mcl-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(15, 23, 42, 0.9);
+    color: #f8fafc;
+    cursor: pointer;
+  }
+  .mcl-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .mcl-title {
+    font-weight: 700;
+    font-size: 0.88rem;
+    text-align: left;
+  }
+  .mcl-chevron {
+    color: #94a3b8;
+    font-size: 1.15rem;
+    font-weight: 700;
+  }
+
+  /* 4. Pied de page mobile épuré au-dessus de la barre de navigation fixe */
+  .app-footer {
+    padding: 14px 12px calc(76px + env(safe-area-inset-bottom, 0px)) 12px !important;
+  }
+  .app-footer .footer-links {
+    gap: 6px 10px !important;
+  }
+  .app-footer .footer-copyright {
+    font-size: 0.72rem !important;
+    opacity: 0.75;
+  }
+}
+
+@media (max-width: 480px) {
+  .hud-header .pro-racing-tag {
+    display: none !important;
+  }
+  .mobile-watch-pill {
+    font-size: 0.72rem;
+    padding: 5px 8px;
+  }
 }

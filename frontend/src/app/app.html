@@ -428,7 +428,8 @@
         (viewRankingRequest)="openRaceLeaderboard($event)"
         (raceStartTriggered)="onPrivateRaceStartTriggered($event)"
         (roomsOrDuelsCountChanged)="refreshPendingPrivateAndDuels()"
-        (openSubscriptionModalRequest)="openSubscriptionModal()">
+        (openSubscriptionModalRequest)="openSubscriptionModal()"
+        (togglePublicRacePreviewRequest)="togglePublicRacePreview()">
       </app-private-room-manager>
     }
 
@@ -583,6 +584,9 @@
         [isWatchConfirmed]="isWatchConfirmed"
         [isRaceActive]="isRaceActive"
         [nextRaceInfo]="nextRaceInfo"
+        [activePrivateRoom]="activePrivateRoom"
+        [formattedPreRaceCountdown]="formattedPreRaceCountdown"
+        [isPrivateRoomCompleted]="isPrivateRoomCompleted"
         [activeRacersCount]="activeRacersCount"
         [isGeneratingPairingCode]="isGeneratingPairingCode"
         [pairingCode]="pairingCode"
@@ -620,7 +624,11 @@
         (openRaceLeaderboardRequest)="openRaceLeaderboard($event)"
         (applyLeaderboardFiltersRequest)="applyLeaderboardFilters()"
         (resetLeaderboardFiltersRequest)="resetLeaderboardFilters()"
-        (challengePlayerRequest)="openDuelChallengeForPlayer($event)">
+        (challengePlayerRequest)="openDuelChallengeForPlayer($event)"
+        (openAccountModalRequest)="openAccountModal($event)"
+        (openSubscriptionModalRequest)="openSubscriptionModal()"
+        (openStatisticsModalRequest)="openStatisticsModal()"
+        (openMobileSeoGuideRequest)="toggleMobileSeoGuide()">
       </app-home-dashboard>
     }
 
