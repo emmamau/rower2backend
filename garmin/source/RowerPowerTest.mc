@@ -1117,6 +1117,39 @@ function testRowerModeChoicePersistence(logger as Logger) as Boolean {
     return true;
 }
 
+//! Regression test 37: Sustained horizontal wrist pulls (orthogonal to 1g Z gravity)
+//! must stay continuously detected across the race without dropping to 0W.
+(:test)
+function testWristRowerEstimatorSustainedHorizontalPulls(logger as Logger) as Boolean {
+    var model = new RowerDataModel();
+    model.setWristModeConnected();
+    model.startWorkout();
+
+    var est = new WristRowerEstimator(model, null);
+
+    // Simulate 10 consecutive horizontal strokes at ~25 SPM (60 samples = 2.4s per stroke)
+    // Pure X-axis pull of 320 mG while Z stays constant at 1000 mG (scalar |a|-g would be only 50 mG!)
+    for (var s = 0; s < 10; s++) {
+        var x = new [60] as Array<Number>;
+        var y = new [60] as Array<Number>;
+        var z = new [60] as Array<Number>;
+        for (var i = 0; i < 60; i++) {
+            x[i] = (i >= 10 && i < 22) ? 320 : 0;
+            y[i] = 0;
+            z[i] = 1000;
+        }
+        est.processAccelSamples(x, y, z);
+        est.onOneSecondTick();
+        est.onOneSecondTick();
+    }
+
+    Test.assert(model.strokeCount >= 9);
+    Test.assert(model.instantPower >= 40 && model.instantPower <= 290);
+    Test.assert(model.strokeRate >= 18.0f && model.strokeRate <= 32.0f);
+    Test.assertEqual(false, model.isHalted);
+    return true;
+}
+
 
 
 
