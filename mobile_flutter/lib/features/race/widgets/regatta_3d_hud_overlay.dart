@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../ble/models/rowing_metrics.dart';
+import '../../ble/services/ble_ftms_service.dart';
 import '../models/live_racer_metric.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
+import 'virtual_rower_control_bar.dart';
 
 /// HUD transparent façon jeu vidéo superposé à la vue 3D en mode paysage.
 class Regatta3DHudOverlay extends ConsumerWidget {
@@ -45,6 +47,7 @@ class Regatta3DHudOverlay extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
+    final isVirtualRower = ref.watch(bleFtmsServiceProvider).isVirtualRower;
     final rankInfo = _computeMyRank();
     final selectedMetrics = prefs.selectedMetrics.isNotEmpty
         ? prefs.selectedMetrics
@@ -56,51 +59,73 @@ class Regatta3DHudOverlay extends ConsumerWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // Barre supérieure : Position + Chrono à gauche, Contrôles jeu vidéo à droite
+            // Barre supérieure : Position + Chrono à gauche, Contrôles scrollables + Croix épinglée à droite
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 _buildTopLeftBadge(rankInfo),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Align(
-                    alignment: Alignment.topRight,
-                    child: _buildTopRightActions(i18n),
+                    alignment: Alignment.centerRight,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: _buildTopRightActions(i18n),
+                    ),
                   ),
+                ),
+                const SizedBox(width: 6),
+                _HudPillButton(
+                  icon: '✕',
+                  label: '',
+                  onTap: onLeaveRace,
                 ),
               ],
             ),
 
-            // Bandeau inférieur translucide : métriques RegattaPreferences
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              decoration: BoxDecoration(
-                color: const Color(0xFF060D1D).withOpacity(0.62),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.cyan.withOpacity(0.32), width: 1),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.35),
-                    blurRadius: 12,
+            // Zone inférieure : Mode Test en sur-impression (si actif) + Bandeau métriques translucide
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (isVirtualRower) ...[
+                  const Align(
+                    alignment: Alignment.centerRight,
+                    child: VirtualRower3DOverlay(),
                   ),
+                  const SizedBox(height: 8),
                 ],
-              ),
-              child: Row(
-                children: [
-                  for (int i = 0; i < selectedMetrics.length; i++) ...[
-                    if (i > 0)
-                      Container(
-                        width: 1,
-                        height: 24,
-                        color: Colors.white12,
-                        margin: const EdgeInsets.symmetric(horizontal: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF060D1D).withOpacity(0.62),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.cyan.withOpacity(0.32), width: 1),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.35),
+                        blurRadius: 12,
                       ),
-                    Expanded(
-                      child: _buildCompactMetric(selectedMetrics[i], rankInfo, i18n),
-                    ),
-                  ],
-                ],
-              ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      for (int i = 0; i < selectedMetrics.length; i++) ...[
+                        if (i > 0)
+                          Container(
+                            width: 1,
+                            height: 24,
+                            color: Colors.white12,
+                            margin: const EdgeInsets.symmetric(horizontal: 6),
+                          ),
+                        Expanded(
+                          child: _buildCompactMetric(selectedMetrics[i], rankInfo, i18n),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -154,8 +179,8 @@ class Regatta3DHudOverlay extends ConsumerWidget {
   }
 
   Widget _buildTopRightActions(I18nNotifier i18n) {
-    return Wrap(
-      spacing: 6,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         _HudPillButton(
           icon: _cameraIcon(prefs.cameraMode3D),
@@ -163,29 +188,34 @@ class Regatta3DHudOverlay extends ConsumerWidget {
           active: true,
           onTap: onCycleCamera,
         ),
+        const SizedBox(width: 6),
         _HudPillButton(
           icon: _sceneryIcon(prefs.scenery3D),
           label: _sceneryShortLabel(prefs.scenery3D, i18n),
           active: prefs.scenery3D != Regatta3DScenery.nature,
           onTap: onCycleScenery,
         ),
+        const SizedBox(width: 6),
         _HudPillButton(
           icon: '🏆',
           label: '${sessionState.racers.length}',
           active: isLeaderboardOpen,
           onTap: onToggleLeaderboard,
         ),
+        const SizedBox(width: 6),
         _HudPillButton(
           icon: '🎯',
           label: i18n.t('race_3d_follow'),
           onTap: onSelectFollow,
         ),
+        const SizedBox(width: 6),
         _HudPillButton(
-          icon: '2D',
-          label: i18n.t('race_3d_2d_view'),
+          icon: '🎮',
+          label: '2D',
           onTap: onExit3D,
         ),
         if (onZoomChanged != null) ...[
+          const SizedBox(width: 6),
           _HudPillButton(
             icon: '−',
             label: 'x${prefs.zoomLevel.toStringAsFixed(prefs.zoomLevel % 1 == 0 ? 0 : 1)}',
@@ -193,6 +223,7 @@ class Regatta3DHudOverlay extends ConsumerWidget {
                 ? () => onZoomChanged!((prefs.zoomLevel - 0.5).clamp(1.0, 3.0))
                 : null,
           ),
+          const SizedBox(width: 6),
           _HudPillButton(
             icon: '+',
             label: '',
@@ -201,15 +232,11 @@ class Regatta3DHudOverlay extends ConsumerWidget {
                 : null,
           ),
         ],
+        const SizedBox(width: 6),
         _HudPillButton(
           icon: '⚙️',
           label: '',
           onTap: onOpenSettings,
-        ),
-        _HudPillButton(
-          icon: '✕',
-          label: '',
-          onTap: onLeaveRace,
         ),
       ],
     );

@@ -6,14 +6,25 @@ import Toybox.Sensor;
 //! for players using a non-connected (non-BLE) ergometer.
 class WristRowerEstimator {
 
-    // 25 Hz sampling: 1.28s..5.00s between strokes => 12.0..46.8 SPM (clamped 14..42 SPM)
-    private static const MIN_STROKE_SAMPLES = 32;
+    // 25 Hz sampling: 1.44s..5.00s between strokes => 12.0..41.7 SPM (clamped 14..42 SPM)
+    private static const MIN_STROKE_SAMPLES = 36;
     private static const MAX_STROKE_SAMPLES = 125;
-    private static const MIN_PULL_SAMPLES   = 3;     // >= 120ms pull rejects sharp wrist taps
+    private static const MIN_PULL_SAMPLES   = 4;     // >= 160ms pull rejects sharp wrist taps & catch jolts
     private static const MAX_PULL_SAMPLES   = 45;    // <= 1.80s pull cap
     private static const PULL_START_THRESH  = 140.0f; // 3D dynamic acceleration (mG)
     private static const PULL_END_THRESH    = 65.0f;  // mG hysteresis
     private static const IDLE_TIMEOUT_SEC   = 8;
+
+    // Realistic & fair power bounds (Concept2 equivalent: 35W..200W => ~3:30..2:00/500m)
+    public static const MIN_WATTS           = 35;
+    public static const MAX_WATTS           = 200;
+
+    // Heart rate physiological modulation (standard zones, no UserProfile permission required)
+    private static const HR_GRACE_SEC       = 30;    // Grace window at race start for HR ramp-up
+    private static const HR_RAMP_SEC        = 30;    // Full HR weight reached at 60s
+    private static const HR_LOW_CAP_SEC     = 45;    // Anti-cheat low-HR cap activation time
+    private static const HR_LOW_CAP_BPM     = 110;   // Low HR threshold (bpm)
+    private static const HR_LOW_CAP_WATTS   = 115;   // Max watts allowed when HR stays below 110 bpm after 45s
 
     private var _model as RowerDataModel;
     private var _delegate as BleDelegate?;
@@ -27,13 +38,14 @@ class WristRowerEstimator {
     private var _smoothDyn as Float = 0.0f;
     private var _inPull as Boolean = false;
     private var _pullStartSample as Number = 0;
-    private var _pullPeakDyn as Float = 0.0f;
+    private var _pullDynSum as Float = 0.0f;
     private var _pullSamples as Number = 0;
 
     private var _sampleCounter as Number = 0;
     private var _lastStrokeSample as Number = 0;
     private var _consecutiveStrokes as Number = 0;
     private var _smoothedSpm as Float = 0.0f;
+    private var _smoothedWatts as Float = 0.0f;
     private var _secondsSinceStroke as Number = 0;
 
     public function initialize(model as RowerDataModel, delegate as BleDelegate?) {
@@ -89,12 +101,13 @@ class WristRowerEstimator {
         _smoothDyn = 0.0f;
         _inPull = false;
         _pullStartSample = 0;
-        _pullPeakDyn = 0.0f;
+        _pullDynSum = 0.0f;
         _pullSamples = 0;
         _sampleCounter = 0;
         _lastStrokeSample = 0;
         _consecutiveStrokes = 0;
         _smoothedSpm = 0.0f;
+        _smoothedWatts = 0.0f;
         _secondsSinceStroke = 0;
     }
 
@@ -144,18 +157,17 @@ class WristRowerEstimator {
                 if (_smoothDyn > PULL_START_THRESH) {
                     _inPull = true;
                     _pullStartSample = _sampleCounter;
-                    _pullPeakDyn = _smoothDyn;
+                    _pullDynSum = _smoothDyn;
                     _pullSamples = 1;
                 }
             } else {
                 _pullSamples += 1;
-                if (_smoothDyn > _pullPeakDyn) {
-                    _pullPeakDyn = _smoothDyn;
-                }
+                _pullDynSum += _smoothDyn;
                 if (_smoothDyn < PULL_END_THRESH || _pullSamples >= MAX_PULL_SAMPLES) {
                     _inPull = false;
                     if (_pullSamples >= MIN_PULL_SAMPLES) {
-                        if (onPullCompleted(_pullStartSample, _pullPeakDyn)) {
+                        var meanDyn = _pullDynSum / _pullSamples.toFloat();
+                        if (onPullCompleted(_pullStartSample, meanDyn)) {
                             strokeDetectedThisBatch = true;
                         }
                     }
@@ -168,7 +180,7 @@ class WristRowerEstimator {
         }
     }
 
-    private function onPullCompleted(pullStartSample as Number, peakDyn as Float) as Boolean {
+    private function onPullCompleted(pullStartSample as Number, meanDyn as Float) as Boolean {
         var isActiveRace = (_model.workoutStarted && _model.hasStartedRowing);
 
         if (_lastStrokeSample == 0) {
@@ -181,14 +193,14 @@ class WristRowerEstimator {
             // During active race, resume immediately on 1st detected stroke
             var resumeSpm = (_smoothedSpm > 0.0f) ? _smoothedSpm : 22.0f;
             _smoothedSpm = resumeSpm;
-            var watts0 = estimateWatts(resumeSpm, peakDyn);
+            var watts0 = estimateWatts(resumeSpm, meanDyn);
             _model.updateFromWristEstimation(watts0, resumeSpm);
             return true;
         }
 
         var dtSamples = pullStartSample - _lastStrokeSample;
         if (dtSamples < MIN_STROKE_SAMPLES) {
-            // Too fast (< 1.28s): ignore double-bounce/recovery deceleration
+            // Too fast (< 1.44s): ignore double-bounce/recovery deceleration
             return false;
         }
 
@@ -203,7 +215,7 @@ class WristRowerEstimator {
             }
             var resumeSpm2 = (_smoothedSpm > 0.0f) ? _smoothedSpm : 20.0f;
             _smoothedSpm = resumeSpm2;
-            var watts1 = estimateWatts(resumeSpm2, peakDyn);
+            var watts1 = estimateWatts(resumeSpm2, meanDyn);
             _model.updateFromWristEstimation(watts1, resumeSpm2);
             return true;
         }
@@ -227,25 +239,84 @@ class WristRowerEstimator {
             return false;
         }
 
-        var watts = estimateWatts(_smoothedSpm, peakDyn);
+        var watts = estimateWatts(_smoothedSpm, meanDyn);
         _model.updateFromWristEstimation(watts, _smoothedSpm);
         return true;
     }
 
-    private function estimateWatts(spm as Float, peakDyn as Float) as Number {
-        var intensity = (peakDyn - PULL_START_THRESH) / 900.0f;
+    private function estimateWatts(spm as Float, meanDyn as Float) as Number {
+        var intensity = (meanDyn - PULL_START_THRESH) / 1100.0f;
         if (intensity < 0.0f) { intensity = 0.0f; }
         if (intensity > 1.0f) { intensity = 1.0f; }
 
-        var cadenceNorm = (spm - 14.0f) / 28.0f;
+        var cadenceNorm = (spm - 14.0f) / 26.0f;
         if (cadenceNorm < 0.0f) { cadenceNorm = 0.0f; }
         if (cadenceNorm > 1.0f) { cadenceNorm = 1.0f; }
 
-        var wattsFloat = 45.0f + (cadenceNorm * 135.0f) + (intensity * 110.0f);
-        var watts = (wattsFloat + 0.5f).toNumber();
-        if (watts < 40) { watts = 40; }
-        if (watts > 290) { watts = 290; }
+        // Non-linear mechanical curve calibrated for realistic & fair ergometer power:
+        // ~65-90W (18-22 SPM easy), ~100-145W (24-28 SPM endurance/tempo), ~165-200W (32-40 SPM sprint)
+        var baseWatts = 45.0f + (cadenceNorm * 80.0f) + (cadenceNorm * cadenceNorm * 25.0f) + (intensity * (30.0f + (cadenceNorm * 30.0f)));
+
+        var modulated = applyHeartRateModulation(baseWatts);
+
+        if (_smoothedWatts <= 0.0f) {
+            _smoothedWatts = modulated;
+        } else {
+            _smoothedWatts = (_smoothedWatts * 0.60f) + (modulated * 0.40f);
+        }
+
+        var watts = (_smoothedWatts + 0.5f).toNumber();
+        if (watts < MIN_WATTS) { watts = MIN_WATTS; }
+        if (watts > MAX_WATTS) { watts = MAX_WATTS; }
         return watts;
+    }
+
+    //! Modulates mechanical estimate with watch optical HR after a 30s start grace window.
+    //! Falls back cleanly to accelerometer-only when HR is unavailable (0 bpm).
+    private function applyHeartRateModulation(baseWatts as Float) as Float {
+        var hr = _model.heartRate;
+        if (hr <= 0 || !_model.workoutStarted) {
+            return baseWatts;
+        }
+
+        var hrFactor = 1.0f;
+        if (hr <= 105) {
+            hrFactor = 0.70f;
+        } else if (hr <= 135) {
+            hrFactor = 0.70f + (((hr - 105).toFloat() / 30.0f) * 0.25f);
+        } else if (hr <= 160) {
+            hrFactor = 0.95f + (((hr - 135).toFloat() / 25.0f) * 0.13f);
+        } else if (hr < 180) {
+            hrFactor = 1.08f + (((hr - 160).toFloat() / 20.0f) * 0.07f);
+        } else {
+            hrFactor = 1.15f;
+        }
+
+        var elapsed = _model.elapsedTime;
+        var sessionSec = _model.getSessionTimerSec();
+        if (sessionSec > elapsed) {
+            elapsed = sessionSec;
+        }
+
+        if (elapsed < HR_GRACE_SEC) {
+            // Do not penalize race start while HR is still ramping up; allow gentle boost if already warmed up
+            if (hrFactor > 1.0f) {
+                return baseWatts * (1.0f + ((hrFactor - 1.0f) * 0.5f));
+            }
+            return baseWatts;
+        }
+
+        var hrWeight = (elapsed - HR_GRACE_SEC).toFloat() / HR_RAMP_SEC.toFloat();
+        if (hrWeight < 0.0f) { hrWeight = 0.0f; }
+        if (hrWeight > 1.0f) { hrWeight = 1.0f; }
+
+        var effectiveFactor = 1.0f + (hrWeight * (hrFactor - 1.0f));
+        var modulated = baseWatts * effectiveFactor;
+
+        if (elapsed >= HR_LOW_CAP_SEC && hr < HR_LOW_CAP_BPM && modulated > HR_LOW_CAP_WATTS.toFloat()) {
+            modulated = HR_LOW_CAP_WATTS.toFloat();
+        }
+        return modulated;
     }
 
     public function onOneSecondTick() as Void {
@@ -256,6 +327,7 @@ class WristRowerEstimator {
         if (_secondsSinceStroke >= IDLE_TIMEOUT_SEC) {
             _consecutiveStrokes = 0;
             _lastStrokeSample = 0;
+            _smoothedWatts = 0.0f;
             _model.onWristIdleTick();
         }
     }

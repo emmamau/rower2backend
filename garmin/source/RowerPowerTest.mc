@@ -1093,7 +1093,7 @@ function testWristRowerEstimatorStrokeDetectionAndFairnessCap(logger as Logger) 
     );
     Test.assertEqual(1, model.strokeCount);
     Test.assert(model.strokeRate >= 20.0f && model.strokeRate <= 35.0f);
-    Test.assert(model.instantPower >= 40 && model.instantPower <= 290);
+    Test.assert(model.instantPower >= WristRowerEstimator.MIN_WATTS && model.instantPower <= WristRowerEstimator.MAX_WATTS);
     Test.assert(model.instantPace >= 60 && model.instantPace < 600);
     return true;
 }
@@ -1144,9 +1144,161 @@ function testWristRowerEstimatorSustainedHorizontalPulls(logger as Logger) as Bo
     }
 
     Test.assert(model.strokeCount >= 9);
-    Test.assert(model.instantPower >= 40 && model.instantPower <= 290);
+    Test.assert(model.instantPower >= WristRowerEstimator.MIN_WATTS && model.instantPower <= WristRowerEstimator.MAX_WATTS);
     Test.assert(model.strokeRate >= 18.0f && model.strokeRate <= 32.0f);
     Test.assertEqual(false, model.isHalted);
+    return true;
+}
+
+//! Regression test 38: Realistic wrist power calibration (moderate endurance vs hard sprint)
+//! Moderate 24 SPM rowing must stay realistic (~85-135W, not 185-230W), and hard sprints cap at 200W.
+(:test)
+function testWristRowerEstimatorRealisticCalibrationAndCap(logger as Logger) as Boolean {
+    // 1. Moderate endurance rowing: ~24 SPM (62 samples = 2.48s/stroke), moderate 600 mG pull, HR = 0 (fallback)
+    var modelEndurance = new RowerDataModel();
+    modelEndurance.setWristModeConnected();
+    modelEndurance.startWorkout();
+    var estEndurance = new WristRowerEstimator(modelEndurance, null);
+
+    for (var s = 0; s < 8; s++) {
+        var x = new [62] as Array<Number>;
+        var y = new [62] as Array<Number>;
+        var z = new [62] as Array<Number>;
+        for (var i = 0; i < 62; i++) {
+            x[i] = (i >= 10 && i < 22) ? 600 : 0;
+            y[i] = 0;
+            z[i] = 1000;
+        }
+        estEndurance.processAccelSamples(x, y, z);
+    }
+    Test.assert(modelEndurance.instantPower >= 75 && modelEndurance.instantPower <= 135);
+
+    // 2. Hard sprint: ~37.5 SPM (40 samples = 1.60s/stroke), strong zero-mean drive/recovery cycle, high HR = 180 bpm at 60s
+    var modelSprint = new RowerDataModel();
+    modelSprint.setWristModeConnected();
+    modelSprint.startWorkout();
+    modelSprint.elapsedTime = 60;
+    modelSprint.heartRate = 180;
+    var estSprint = new WristRowerEstimator(modelSprint, null);
+
+    for (var s2 = 0; s2 < 10; s2++) {
+        var x2 = new [40] as Array<Number>;
+        var y2 = new [40] as Array<Number>;
+        var z2 = new [40] as Array<Number>;
+        for (var i2 = 0; i2 < 40; i2++) {
+            if (i2 >= 4 && i2 < 14) {
+                x2[i2] = 1800;   // Explosive drive
+            } else if (i2 >= 14 && i2 < 24) {
+                x2[i2] = -1800;  // Finish reversal / recovery return (zero-mean over cycle)
+            } else {
+                x2[i2] = 0;
+            }
+            y2[i2] = 0;
+            z2[i2] = 1000;
+        }
+        estSprint.processAccelSamples(x2, y2, z2);
+    }
+    logger.debug("Endurance W=" + modelEndurance.instantPower + " SPM=" + modelEndurance.strokeRate);
+    logger.debug("Sprint W=" + modelSprint.instantPower + " SPM=" + modelSprint.strokeRate);
+    Test.assert(modelSprint.instantPower >= 170 && modelSprint.instantPower <= WristRowerEstimator.MAX_WATTS);
+    return true;
+}
+
+//! Regression test 39: HR modulation respects 30s start grace window and caps low-HR wrist shaking after 45s.
+(:test)
+function testWristRowerEstimatorHeartRateModulation(logger as Logger) as Boolean {
+    // 1. Within 30s grace period (elapsed=15s): low HR (95 bpm) must NOT penalize race start
+    var modelGrace = new RowerDataModel();
+    modelGrace.setWristModeConnected();
+    modelGrace.startWorkout();
+    modelGrace.elapsedTime = 15;
+    modelGrace.heartRate = 95;
+    var estGrace = new WristRowerEstimator(modelGrace, null);
+
+    var modelNoHr = new RowerDataModel();
+    modelNoHr.setWristModeConnected();
+    modelNoHr.startWorkout();
+    modelNoHr.elapsedTime = 15;
+    modelNoHr.heartRate = 0;
+    var estNoHr = new WristRowerEstimator(modelNoHr, null);
+
+    for (var s = 0; s < 6; s++) {
+        var x = new [50] as Array<Number>;
+        var y = new [50] as Array<Number>;
+        var z = new [50] as Array<Number>;
+        for (var i = 0; i < 50; i++) {
+            x[i] = (i >= 8 && i < 20) ? 1400 : 0;
+            y[i] = 0;
+            z[i] = 1000;
+        }
+        estGrace.processAccelSamples(x, y, z);
+        estNoHr.processAccelSamples(x, y, z);
+    }
+    Test.assertEqual(modelNoHr.instantPower, modelGrace.instantPower);
+
+    // 2. After 45s (elapsed=60s): low HR (95 bpm) caps vigorous shaking at <= 115W,
+    // whereas high HR (172 bpm) allows realistic high power (> 140W, <= 200W).
+    var modelLowHr = new RowerDataModel();
+    modelLowHr.setWristModeConnected();
+    modelLowHr.startWorkout();
+    modelLowHr.elapsedTime = 60;
+    modelLowHr.heartRate = 95;
+    var estLowHr = new WristRowerEstimator(modelLowHr, null);
+
+    var modelHighHr = new RowerDataModel();
+    modelHighHr.setWristModeConnected();
+    modelHighHr.startWorkout();
+    modelHighHr.elapsedTime = 60;
+    modelHighHr.heartRate = 172;
+    var estHighHr = new WristRowerEstimator(modelHighHr, null);
+
+    for (var s2 = 0; s2 < 10; s2++) {
+        var x2 = new [45] as Array<Number>;
+        var y2 = new [45] as Array<Number>;
+        var z2 = new [45] as Array<Number>;
+        for (var i2 = 0; i2 < 45; i2++) {
+            x2[i2] = (i2 >= 6 && i2 < 18) ? 1600 : 0;
+            y2[i2] = 0;
+            z2[i2] = 1000;
+        }
+        estLowHr.processAccelSamples(x2, y2, z2);
+        estHighHr.processAccelSamples(x2, y2, z2);
+    }
+    Test.assert(modelLowHr.instantPower <= 115);
+    Test.assert(modelHighHr.instantPower > 140 && modelHighHr.instantPower <= WristRowerEstimator.MAX_WATTS);
+    return true;
+}
+
+//! Regression test 40: Anti-double-counting rejects brief wrist jolts (< 160ms) and fast recovery bounces (< 1.44s).
+(:test)
+function testWristRowerEstimatorAntiDoubleCount(logger as Logger) as Boolean {
+    var model = new RowerDataModel();
+    model.setWristModeConnected();
+    model.startWorkout();
+    var est = new WristRowerEstimator(model, null);
+
+    // Build 6 strokes at 25 SPM (60 samples each) with a fake recovery bounce 25 samples (1.0s) after each drive
+    for (var s = 0; s < 6; s++) {
+        var x = new [60] as Array<Number>;
+        var y = new [60] as Array<Number>;
+        var z = new [60] as Array<Number>;
+        for (var i = 0; i < 60; i++) {
+            // Real drive: samples 5..16 (12 samples = 480ms)
+            // Fake recovery jolt: samples 30..36 (6 samples, only 1.0s after drive -> < MIN_STROKE_SAMPLES=36)
+            if ((i >= 5 && i < 17) || (i >= 30 && i < 36)) {
+                x[i] = 500;
+            } else {
+                x[i] = 0;
+            }
+            y[i] = 0;
+            z[i] = 1000;
+        }
+        est.processAccelSamples(x, y, z);
+    }
+
+    // Must NOT double-count to 12 strokes or ~50 SPM; must stay ~6 strokes & ~25 SPM
+    Test.assert(model.strokeCount <= 6);
+    Test.assert(model.strokeRate >= 20.0f && model.strokeRate <= 29.0f);
     return true;
 }
 

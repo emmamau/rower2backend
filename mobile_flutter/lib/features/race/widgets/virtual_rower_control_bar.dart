@@ -98,7 +98,7 @@ class VirtualRowerControlBar extends ConsumerWidget {
                     ),
                     icon: const Icon(Icons.rowing, size: 22),
                     label: const Text(
-                      'COUP DE RAME (TAPER POUR AVANCER)',
+                      'COUP DE RAME',
                       style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.5),
                     ),
                     onPressed: () {
@@ -110,6 +110,135 @@ class VirtualRowerControlBar extends ConsumerWidget {
               ],
             ),
           ),
+        );
+      },
+    );
+  }
+}
+
+/// Contrôles flottants semi-transparents du Mode Test (Rameur Virtuel) en sur-impression sur la vue 3D.
+/// Ne déforme pas le canvas 3D : pilule compacte pour cycler l'Auto-rame + bouton « COUP DE RAME ».
+class VirtualRower3DOverlay extends ConsumerWidget {
+  const VirtualRower3DOverlay({super.key});
+
+  AutoRowPace? _nextPace(AutoRowPace? current) {
+    const paces = AutoRowPace.values;
+    if (current == null) return paces.first;
+    final idx = paces.indexOf(current);
+    if (idx < 0 || idx >= paces.length - 1) return null;
+    return paces[idx + 1];
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bleService = ref.watch(bleFtmsServiceProvider);
+    if (!bleService.isVirtualRower) return const SizedBox.shrink();
+
+    return StreamBuilder<AutoRowPace?>(
+      stream: bleService.autoRowPaceStream,
+      initialData: bleService.autoRowPace,
+      builder: (context, snap) {
+        final activePace = snap.data;
+        final isAutoOn = activePace != null;
+
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  bleService.setVirtualAutoRowPace(_nextPace(activePace));
+                },
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: isAutoOn
+                        ? const Color(0xFF10B981).withOpacity(0.28)
+                        : const Color(0xFF060D1D).withOpacity(0.68),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isAutoOn ? const Color(0xFF34D399) : Colors.white24,
+                      width: 1.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.35),
+                        blurRadius: 10,
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isAutoOn ? Icons.autorenew : Icons.play_disabled,
+                        size: 15,
+                        color: isAutoOn ? const Color(0xFF34D399) : Colors.white70,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        isAutoOn
+                            ? 'Auto : ${activePace.label} (${activePace.spm})'
+                            : 'Auto : Off',
+                        style: TextStyle(
+                          color: isAutoOn ? const Color(0xFF34D399) : Colors.white70,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  bleService.triggerVirtualStroke();
+                },
+                borderRadius: BorderRadius.circular(22),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF10B981).withOpacity(0.78),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                      color: const Color(0xFF6EE7B7),
+                      width: 1.4,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF10B981).withOpacity(0.35),
+                        blurRadius: 12,
+                      ),
+                    ],
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.rowing, size: 18, color: Colors.black),
+                      SizedBox(width: 6),
+                      Text(
+                        'COUP DE RAME',
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         );
       },
     );
