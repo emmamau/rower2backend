@@ -194,6 +194,70 @@ module I18n {
             if (_currentLang == LANG_PT) { return "Outras opcoes"; }
             return "More Options";
         }
+        if (key.equals("MODE_CHOICE_TITLE")) {
+            if (_currentLang == LANG_FR) { return "RAMEUR CONNECTE ?"; }
+            if (_currentLang == LANG_DE) { return "RUDERGERAT ?"; }
+            if (_currentLang == LANG_ES) { return "REMO CONECTADO ?"; }
+            if (_currentLang == LANG_IT) { return "VOGATORE BLE ?"; }
+            if (_currentLang == LANG_PT) { return "REMO CONECTADO ?"; }
+            return "CONNECTED ROWER?";
+        }
+        if (key.equals("MODE_CHOICE_BLE")) {
+            if (_currentLang == LANG_FR) { return "Rameur connecte BLE"; }
+            if (_currentLang == LANG_DE) { return "BLE-Rudergerat"; }
+            if (_currentLang == LANG_ES) { return "Remo conectado BLE"; }
+            if (_currentLang == LANG_IT) { return "Vogatore BLE"; }
+            if (_currentLang == LANG_PT) { return "Remo conectado BLE"; }
+            return "BLE Connected Rower";
+        }
+        if (key.equals("MODE_CHOICE_WRIST")) {
+            if (_currentLang == LANG_FR) { return "Sans rameur (Montre)"; }
+            if (_currentLang == LANG_DE) { return "Ohne Gerat (Uhr)"; }
+            if (_currentLang == LANG_ES) { return "Sin remo (Reloj)"; }
+            if (_currentLang == LANG_IT) { return "Senza (Orologio)"; }
+            if (_currentLang == LANG_PT) { return "Sem remo (Relogio)"; }
+            return "No Rower (Watch)";
+        }
+        if (key.equals("REMEMBER_CHOICE_TITLE")) {
+            if (_currentLang == LANG_FR) { return "MEMORISER CE CHOIX ?"; }
+            if (_currentLang == LANG_DE) { return "WAHL MERKEN ?"; }
+            if (_currentLang == LANG_ES) { return "RECORDAR ELECCION ?"; }
+            if (_currentLang == LANG_IT) { return "RICORDARE SCELTA ?"; }
+            if (_currentLang == LANG_PT) { return "LEMBRAR ESCOLHA ?"; }
+            return "REMEMBER CHOICE?";
+        }
+        if (key.equals("REMEMBER_YES")) {
+            if (_currentLang == LANG_FR) { return "Oui, memoriser"; }
+            if (_currentLang == LANG_DE) { return "Ja, merken"; }
+            if (_currentLang == LANG_ES) { return "Si, recordar"; }
+            if (_currentLang == LANG_IT) { return "Si, ricorda"; }
+            if (_currentLang == LANG_PT) { return "Sim, lembrar"; }
+            return "Yes, remember";
+        }
+        if (key.equals("REMEMBER_NO")) {
+            if (_currentLang == LANG_FR) { return "Non, cette fois"; }
+            if (_currentLang == LANG_DE) { return "Nein, nur diesmal"; }
+            if (_currentLang == LANG_ES) { return "No, solo esta vez"; }
+            if (_currentLang == LANG_IT) { return "No, solo ora"; }
+            if (_currentLang == LANG_PT) { return "Nao, so desta vez"; }
+            return "No, this time";
+        }
+        if (key.equals("MENU_RESET_ROWER_MODE")) {
+            if (_currentLang == LANG_FR) { return "Mode rameur / BLE"; }
+            if (_currentLang == LANG_DE) { return "Rudermodus / BLE"; }
+            if (_currentLang == LANG_ES) { return "Modo remo / BLE"; }
+            if (_currentLang == LANG_IT) { return "Modalita voga / BLE"; }
+            if (_currentLang == LANG_PT) { return "Modo remo / BLE"; }
+            return "Rower Mode / BLE";
+        }
+        if (key.equals("TAG_WRIST_MODE")) {
+            if (_currentLang == LANG_FR) { return "[Montre Est.]"; }
+            if (_currentLang == LANG_DE) { return "[Uhr Sch.]"; }
+            if (_currentLang == LANG_ES) { return "[Reloj Est.]"; }
+            if (_currentLang == LANG_IT) { return "[Orologio Est.]"; }
+            if (_currentLang == LANG_PT) { return "[Relogio Est.]"; }
+            return "[Watch Est.]";
+        }
         if (key.equals("SUBMENU_MORE_TITLE")) {
             if (_currentLang == LANG_FR) { return "AUTRES CHOIX"; }
             if (_currentLang == LANG_DE) { return "WEITERE OPTIONEN"; }

@@ -1050,6 +1050,73 @@ function testRaceStartHotRetryDispatchesWakePings(logger as Logger) as Boolean {
     return true;
 }
 
+//! Regression test 35: WristRowerEstimator requires 2 consecutive rhythmic strokes,
+//! caps power for fairness, and rejects single wrist taps/shakes.
+(:test)
+function testWristRowerEstimatorStrokeDetectionAndFairnessCap(logger as Logger) as Boolean {
+    var model = new RowerDataModel();
+    model.setWristModeConnected();
+    Test.assertEqual(true, model.isConnected());
+    Test.assertEqual("Garmin Wrist (Est.)", model.deviceName);
+    model.startWorkout();
+
+    var est = new WristRowerEstimator(model, null);
+
+    // Build 25 Hz samples: 10 idle (1000 mG), 10 pull (1900 mG), 45 recovery (1000 mG), 10 pull (1900 mG), 10 idle
+    var x = new [85] as Array<Number>;
+    var y = new [85] as Array<Number>;
+    var z = new [85] as Array<Number>;
+    for (var i = 0; i < 85; i++) {
+        x[i] = 0;
+        y[i] = 0;
+        if ((i >= 10 && i < 20) || (i >= 65 && i < 75)) {
+            z[i] = 1900;
+        } else {
+            z[i] = 1000;
+        }
+    }
+
+    // Feed first 40 samples (only 1st pull) -> must NOT trigger active rowing yet (anti-false-start)
+    est.processAccelSamples(
+        x.slice(0, 40) as Array<Number>,
+        y.slice(0, 40) as Array<Number>,
+        z.slice(0, 40) as Array<Number>
+    );
+    Test.assertEqual(0, model.strokeCount);
+    Test.assertEqual(0, model.instantPower);
+
+    // Feed remaining 45 samples (includes 2nd rhythmic pull ~2.2s later => ~27 SPM)
+    est.processAccelSamples(
+        x.slice(40, 85) as Array<Number>,
+        y.slice(40, 85) as Array<Number>,
+        z.slice(40, 85) as Array<Number>
+    );
+    Test.assertEqual(1, model.strokeCount);
+    Test.assert(model.strokeRate >= 20.0f && model.strokeRate <= 35.0f);
+    Test.assert(model.instantPower >= 40 && model.instantPower <= 290);
+    Test.assert(model.instantPace >= 60 && model.instantPace < 600);
+    return true;
+}
+
+//! Regression test 36: UserManager rower mode choice persistence and clearing
+(:test)
+function testRowerModeChoicePersistence(logger as Logger) as Boolean {
+    UserManager.clearSavedRowerMode();
+    Test.assert(UserManager.getSavedRowerMode() == null);
+
+    UserManager.saveRowerMode("wrist");
+    var saved1 = UserManager.getSavedRowerMode();
+    Test.assert(saved1 != null && (saved1 as String).equals("wrist"));
+
+    UserManager.saveRowerMode("ble");
+    var saved2 = UserManager.getSavedRowerMode();
+    Test.assert(saved2 != null && (saved2 as String).equals("ble"));
+
+    UserManager.clearSavedRowerMode();
+    Test.assert(UserManager.getSavedRowerMode() == null);
+    return true;
+}
+
 
 
 

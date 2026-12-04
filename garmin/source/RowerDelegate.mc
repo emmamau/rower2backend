@@ -62,13 +62,48 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         _view.setAppState(RowerView.STATE_MENU);
     }
 
+    private function confirmRowerModeChoice() as Void {
+        var chosen = (_view.getChoiceMenuIndex() == 0) ? "ble" : "wrist";
+        _view.setPendingRowerMode(chosen);
+        _view.setAppState(RowerView.STATE_REMEMBER_CHOICE);
+    }
+
+    private function confirmRememberChoice() as Void {
+        var mode = _view.getPendingRowerMode();
+        if (_view.getChoiceMenuIndex() == 0) {
+            UserManager.saveRowerMode(mode);
+        } else {
+            UserManager.clearSavedRowerMode();
+        }
+        if (mode.equals("wrist")) {
+            _bleDelegate.activateWristMode();
+        } else {
+            _bleDelegate.activateBleMode();
+        }
+        _view.setAppState(RowerView.STATE_MENU);
+    }
+
+    private function proceedFromWelcome() as Void {
+        var savedMode = UserManager.getSavedRowerMode();
+        if (savedMode != null) {
+            if (savedMode.equals("wrist")) {
+                _bleDelegate.activateWristMode();
+            } else {
+                _bleDelegate.activateBleMode();
+            }
+            _view.setAppState(RowerView.STATE_MENU);
+        } else {
+            _view.setAppState(RowerView.STATE_ROWER_MODE_CHOICE);
+        }
+    }
+
     // Section 5.1 : Neutralisation formelle du bouton START / STOP / ENTER durant l'attente et les 15s de compte à rebours
     public function onKey(keyEvent as WatchUi.KeyEvent) as Boolean {
         var key = keyEvent.getKey();
         var state = _view.getAppState();
         if (state == RowerView.STATE_WELCOME) {
             if (key == WatchUi.KEY_ENTER || key == WatchUi.KEY_START) {
-                _view.setAppState(RowerView.STATE_MENU);
+                proceedFromWelcome();
                 return true;
             }
         }
@@ -88,7 +123,13 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         var state = _view.getAppState();
 
         if (state == RowerView.STATE_WELCOME) {
-            _view.setAppState(RowerView.STATE_MENU);
+            proceedFromWelcome();
+            return true;
+        } else if (state == RowerView.STATE_ROWER_MODE_CHOICE) {
+            confirmRowerModeChoice();
+            return true;
+        } else if (state == RowerView.STATE_REMEMBER_CHOICE) {
+            confirmRememberChoice();
             return true;
         } else if (state == RowerView.STATE_SCANNING) {
             if (_bleDelegate.getModel().isConnected()) {
@@ -132,6 +173,10 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             } else if (subIdx == 2) {
                 // 3. Historique local (G9)
                 _view.setAppState(RowerView.STATE_HISTORY);
+            } else if (subIdx == 3) {
+                // 4. Annuler choix memorise / changer mode rameur (BLE vs Montre)
+                UserManager.clearSavedRowerMode();
+                _view.setAppState(RowerView.STATE_ROWER_MODE_CHOICE);
             }
             return true;
         } else if (state == RowerView.STATE_PAIRING_INPUT) {
@@ -154,7 +199,7 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         } else if (state == RowerView.STATE_PAIRING_RESULT) {
             if (UserManager.isPaired()) {
                 _view.setAppState(RowerView.STATE_MENU);
-                if (!_bleDelegate.getModel().isConnected()) {
+                if (!_bleDelegate.isWristMode() && !_bleDelegate.getModel().isConnected()) {
                     _bleDelegate.startScan();
                 }
             } else {
@@ -181,16 +226,28 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             return true;
         } else if (state == RowerView.STATE_PAUSED) {
             var pIdx = _view.getPauseMenuIndex();
-            if (pIdx == 0) {
-                _bleDelegate.resumeSession();
-            } else if (pIdx == 1) {
-                openDataScreenConfig();
-            } else if (pIdx == 2) {
-                _bleDelegate.reconnectBle();
-            } else if (pIdx == 3) {
-                _bleDelegate.saveAndExitSession();
-            } else if (pIdx == 4) {
-                _bleDelegate.discardSession();
+            if (_bleDelegate.isWristMode()) {
+                if (pIdx == 0) {
+                    _bleDelegate.resumeSession();
+                } else if (pIdx == 1) {
+                    openDataScreenConfig();
+                } else if (pIdx == 2) {
+                    _bleDelegate.saveAndExitSession();
+                } else if (pIdx == 3) {
+                    _bleDelegate.discardSession();
+                }
+            } else {
+                if (pIdx == 0) {
+                    _bleDelegate.resumeSession();
+                } else if (pIdx == 1) {
+                    openDataScreenConfig();
+                } else if (pIdx == 2) {
+                    _bleDelegate.reconnectBle();
+                } else if (pIdx == 3) {
+                    _bleDelegate.saveAndExitSession();
+                } else if (pIdx == 4) {
+                    _bleDelegate.discardSession();
+                }
             }
             return true;
         } else if (state == RowerView.STATE_FINISHED) {
@@ -227,7 +284,9 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             return true;
         } else if (state == RowerView.STATE_PIN_INPUT) {
             return _roomPinPickerDelegate.onNextPage();
-        } else if (state == RowerView.STATE_LATE_CHOICE) {
+        } else if (state == RowerView.STATE_LATE_CHOICE ||
+                   state == RowerView.STATE_ROWER_MODE_CHOICE ||
+                   state == RowerView.STATE_REMEMBER_CHOICE) {
             _view.toggleChoiceMenu();
             return true;
         } else if (state == RowerView.STATE_RACING || state == RowerView.STATE_LATE_JOIN) {
@@ -263,7 +322,9 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             return true;
         } else if (state == RowerView.STATE_PIN_INPUT) {
             return _roomPinPickerDelegate.onPreviousPage();
-        } else if (state == RowerView.STATE_LATE_CHOICE) {
+        } else if (state == RowerView.STATE_LATE_CHOICE ||
+                   state == RowerView.STATE_ROWER_MODE_CHOICE ||
+                   state == RowerView.STATE_REMEMBER_CHOICE) {
             _view.toggleChoiceMenu();
             return true;
         } else if (state == RowerView.STATE_RACING || state == RowerView.STATE_LATE_JOIN) {
@@ -284,7 +345,13 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
     public function onTap(clickEvent as ClickEvent) as Boolean {
         var state = _view.getAppState();
         if (state == RowerView.STATE_WELCOME) {
-            _view.setAppState(RowerView.STATE_MENU);
+            proceedFromWelcome();
+            return true;
+        } else if (state == RowerView.STATE_ROWER_MODE_CHOICE) {
+            confirmRowerModeChoice();
+            return true;
+        } else if (state == RowerView.STATE_REMEMBER_CHOICE) {
+            confirmRememberChoice();
             return true;
         } else if (state == RowerView.STATE_SCANNING && _bleDelegate.getModel().isConnected()) {
             _view.setAppState(RowerView.STATE_MENU);
@@ -317,12 +384,20 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         var state = _view.getAppState();
 
         if (state == RowerView.STATE_WELCOME) {
+            _bleDelegate.stopWristEstimator();
             _bleDelegate.disconnect();
             return false; // Quitte l'application Garmin proprement
+        } else if (state == RowerView.STATE_ROWER_MODE_CHOICE) {
+            _view.setAppState(RowerView.STATE_WELCOME);
+            return true;
+        } else if (state == RowerView.STATE_REMEMBER_CHOICE) {
+            _view.setAppState(RowerView.STATE_ROWER_MODE_CHOICE);
+            return true;
         } else if (state == RowerView.STATE_SCANNING) {
             _bleDelegate.disconnect();
             return false; // Standard Garmin watch-app exit
         } else if (state == RowerView.STATE_MENU) {
+            _bleDelegate.stopWristEstimator();
             _bleDelegate.disconnect();
             return false; // Quitte l'application Garmin proprement
         } else if (state == RowerView.STATE_SUBMENU_MORE) {
@@ -338,7 +413,7 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         } else if (state == RowerView.STATE_PAIRING_RESULT) {
             if (UserManager.isPaired()) {
                 _view.setAppState(RowerView.STATE_MENU);
-                if (!_bleDelegate.getModel().isConnected()) {
+                if (!_bleDelegate.isWristMode() && !_bleDelegate.getModel().isConnected()) {
                     _bleDelegate.startScan();
                 }
             } else {

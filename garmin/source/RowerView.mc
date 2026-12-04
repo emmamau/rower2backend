@@ -28,6 +28,8 @@ class RowerView extends WatchUi.View {
     public static const STATE_PSEUDO_INPUT     = 17; // Saisie pseudo invite local (UnifiedCodePickerView)
     public static const STATE_SUBMENU_MORE     = 18; // G10 : Sous-menu Autres choix
     public static const STATE_WELCOME          = 19; // G0 : Message d'accueil / invitation rowerrace.com
+    public static const STATE_ROWER_MODE_CHOICE = 20; // Choix source : Rameur BLE vs Montre
+    public static const STATE_REMEMBER_CHOICE   = 21; // Choix de memoriser la preference rameur/montre
 
     // Garmin Pro Dark Carbon Palette (64-color MIP & AMOLED compatible)
     private static const COL_BG        = Graphics.COLOR_BLACK;
@@ -107,6 +109,7 @@ class RowerView extends WatchUi.View {
     private var _isPrivateSalon as Boolean = false;
     private var _privateGameMode as String = "";
     private var _startMode as String = "manual";
+    private var _pendingRowerMode as String = "ble";
 
     public function initialize(model as RowerDataModel) {
         View.initialize();
@@ -176,7 +179,8 @@ class RowerView extends WatchUi.View {
             _subMenuIndex = 0;
         } else if (state == STATE_PAUSED) {
             _pauseMenuIndex = 0;
-        } else if (state == STATE_LATE_CHOICE || state == STATE_BOTS_PROMPT) {
+        } else if (state == STATE_LATE_CHOICE || state == STATE_BOTS_PROMPT ||
+                   state == STATE_ROWER_MODE_CHOICE || state == STATE_REMEMBER_CHOICE) {
             _choiceMenuIndex = 0;
         }
         WatchUi.requestUpdate();
@@ -471,17 +475,27 @@ class RowerView extends WatchUi.View {
     }
 
     public function getSubMenuItemCount() as Number {
-        return 3;
+        return 4;
     }
 
     public function nextPauseMenu() as Void {
-        _pauseMenuIndex = (_pauseMenuIndex + 1) % 5;
+        var count = _model.isWristMode() ? 4 : 5;
+        _pauseMenuIndex = (_pauseMenuIndex + 1) % count;
         WatchUi.requestUpdate();
     }
 
     public function prevPauseMenu() as Void {
-        _pauseMenuIndex = (_pauseMenuIndex + 4) % 5;
+        var count = _model.isWristMode() ? 4 : 5;
+        _pauseMenuIndex = (_pauseMenuIndex + count - 1) % count;
         WatchUi.requestUpdate();
+    }
+
+    public function setPendingRowerMode(mode as String) as Void {
+        _pendingRowerMode = mode;
+    }
+
+    public function getPendingRowerMode() as String {
+        return _pendingRowerMode;
     }
 
     public function getPauseMenuIndex() as Number {
@@ -707,6 +721,7 @@ class RowerView extends WatchUi.View {
             subItems.add("Kayak : " + UserManager.getDisplayPseudo());
             subItems.add(I18n.getText("MENU_DATA_SCREENS"));
             subItems.add(I18n.getText("MENU_HISTORY"));
+            subItems.add(I18n.getText("MENU_RESET_ROWER_MODE"));
             if (_subMenuIndex >= subItems.size()) {
                 _subMenuIndex = 0;
             }
@@ -719,6 +734,37 @@ class RowerView extends WatchUi.View {
                 subItems,
                 _subMenuIndex,
                 I18n.getText("MENU_FOOTER")
+            );
+        } else if (_currentState == STATE_ROWER_MODE_CHOICE) {
+            var modeItems = [
+                I18n.getText("MODE_CHOICE_BLE"),
+                I18n.getText("MODE_CHOICE_WRIST")
+            ] as Array<String>;
+            drawGarminMenuScreen(
+                dc,
+                I18n.getText("MODE_CHOICE_TITLE"),
+                COL_ACCENT,
+                "",
+                modeItems,
+                _choiceMenuIndex,
+                I18n.getText("NAV_CHOICE_OK")
+            );
+        } else if (_currentState == STATE_REMEMBER_CHOICE) {
+            var remItems = [
+                I18n.getText("REMEMBER_YES"),
+                I18n.getText("REMEMBER_NO")
+            ] as Array<String>;
+            var remSub = _pendingRowerMode.equals("wrist")
+                ? I18n.getText("MODE_CHOICE_WRIST")
+                : I18n.getText("MODE_CHOICE_BLE");
+            drawGarminMenuScreen(
+                dc,
+                I18n.getText("REMEMBER_CHOICE_TITLE"),
+                COL_ACCENT,
+                remSub,
+                remItems,
+                _choiceMenuIndex,
+                I18n.getText("NAV_CHOICE_OK")
             );
         } else if (_currentState == STATE_PIN_INPUT) {
             drawG3PinInput(dc, w, h);
@@ -747,13 +793,17 @@ class RowerView extends WatchUi.View {
         } else if (_currentState == STATE_HISTORY) {
             drawG9History(dc, w, h);
         } else if (_currentState == STATE_PAUSED) {
-            var pauseItems = [
-                I18n.getText("MENU_RESUME"),
-                I18n.getText("MENU_DATA_SCREENS"),
-                I18n.getText("MENU_RECONNECT_BLE"),
-                I18n.getText("MENU_SAVE_EXIT"),
-                I18n.getText("MENU_ABANDON")
-            ] as Array<String>;
+            var pauseItems = [] as Array<String>;
+            pauseItems.add(I18n.getText("MENU_RESUME"));
+            pauseItems.add(I18n.getText("MENU_DATA_SCREENS"));
+            if (!_model.isWristMode()) {
+                pauseItems.add(I18n.getText("MENU_RECONNECT_BLE"));
+            }
+            pauseItems.add(I18n.getText("MENU_SAVE_EXIT"));
+            pauseItems.add(I18n.getText("MENU_ABANDON"));
+            if (_pauseMenuIndex >= pauseItems.size()) {
+                _pauseMenuIndex = 0;
+            }
             drawGarminMenuScreen(
                 dc,
                 I18n.getText("PAUSED_TITLE"),
@@ -1021,14 +1071,18 @@ class RowerView extends WatchUi.View {
     }
 
     private function getBleProtocolTag() as String {
-        if (_model.connectionState == RowerDataModel.STATE_CONNECTED_SMARTROW) {
+        if (_model.connectionState == RowerDataModel.STATE_CONNECTED_WRIST) {
+            return I18n.getText("TAG_WRIST_MODE");
+        } else if (_model.connectionState == RowerDataModel.STATE_CONNECTED_SMARTROW) {
             return "[SmartRow] " + _model.deviceName;
         } else if (_model.connectionState == RowerDataModel.STATE_CONNECTED_FTMS) {
             return "[FTMS] " + _model.deviceName;
         } else if (_model.connectionState == RowerDataModel.STATE_CONNECTING) {
             return "BLE... " + _model.deviceName;
+        } else if (_model.connectionState == RowerDataModel.STATE_SCANNING) {
+            return "BLE Scan...";
         }
-        return "BLE Scan...";
+        return "BLE";
     }
 
     // =========================================================================
@@ -1201,9 +1255,9 @@ class RowerView extends WatchUi.View {
             dc.setPenWidth(1);
 
             // Protocol + Ready Header (38..48% h)
-            var protoTag = (_model.connectionState == RowerDataModel.STATE_CONNECTED_SMARTROW)
-                ? "SMARTROW"
-                : "FTMS";
+            var protoTag = (_model.connectionState == RowerDataModel.STATE_CONNECTED_WRIST)
+                ? "MONTRE (EST.)"
+                : ((_model.connectionState == RowerDataModel.STATE_CONNECTED_SMARTROW) ? "SMARTROW" : "FTMS");
             var protoStr = I18n.getText("PRE_READY_TITLE") + " (" + protoTag + ")";
             dc.setColor(COL_GOOD, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, (h * 39) / 100, Graphics.FONT_XTINY, truncateToWidth(dc, protoStr, Graphics.FONT_XTINY, getSafeWidthAtY(w, h, (h * 39) / 100, (h * 47) / 100)), Graphics.TEXT_JUSTIFY_CENTER);

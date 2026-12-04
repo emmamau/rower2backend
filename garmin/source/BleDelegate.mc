@@ -97,6 +97,8 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _isBleRowerReady as Boolean = false;
     private var _isWaitingForReadyOrHost as Boolean = false;
     private var _isRaceEngaged as Boolean = false;
+    private var _isWristMode as Boolean = false;
+    private var _wristEstimator as WristRowerEstimator;
 
     // FitContributor developer fields
     private var _fitFieldRaceRank as FitContributor.Field?;
@@ -123,6 +125,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         _model = model;
         _syncManager = new RestSyncManager(self);
         _userId = UserManager.getUserId();
+        _wristEstimator = new WristRowerEstimator(model, self);
     }
 
     public function setView(view as RowerView) as Void {
@@ -141,12 +144,47 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         return _raceMode;
     }
 
+    public function isWristMode() as Boolean {
+        return _isWristMode;
+    }
+
+    public function activateWristMode() as Void {
+        _isWristMode = true;
+        disconnect();
+        _model.setWristModeConnected();
+        _wristEstimator.start();
+        WatchUi.requestUpdate();
+    }
+
+    public function activateBleMode() as Void {
+        _isWristMode = false;
+        _wristEstimator.stop();
+        _isManualDisconnect = false;
+        if (_model.connectionState == RowerDataModel.STATE_CONNECTED_WRIST) {
+            _model.connectionState = RowerDataModel.STATE_DISCONNECTED;
+            _model.deviceName = "Scan BLE...";
+        }
+        if (!_profilesRegistered) {
+            registerProfiles();
+        } else if (_model.connectionState == RowerDataModel.STATE_DISCONNECTED) {
+            startScan();
+        }
+        WatchUi.requestUpdate();
+    }
+
+    public function onWristStrokeDetected() as Void {
+        onModelUpdated();
+    }
+
     // =========================================================================
     // 1. BLE PROFILE REGISTRATION, SCANNING & SMARTROW V3 HANDSHAKE (rower.iq)
     // =========================================================================
 
     //! Register FTMS (0x1826) and SmartRow Direct (0x1234) BLE profiles (2 profiles max)
     public function registerProfiles() as Void {
+        if (_isWristMode) {
+            return;
+        }
         if (_profilesRegistered) {
             if (_model.connectionState == RowerDataModel.STATE_DISCONNECTED && !_isManualDisconnect) {
                 startScan();
@@ -181,6 +219,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function startScan() as Void {
+        if (_isWristMode) {
+            return;
+        }
         _isManualDisconnect = false;
         _isRaceBlePrewarmed = false;
         _raceStartWatchdogSec = 0;
@@ -233,7 +274,13 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             _ftmsCtrlChar = null;
             _activeDataChar = null;
         }
-        _model.connectionState = RowerDataModel.STATE_DISCONNECTED;
+        if (!_isWristMode) {
+            _model.connectionState = RowerDataModel.STATE_DISCONNECTED;
+        }
+    }
+
+    public function stopWristEstimator() as Void {
+        _wristEstimator.stop();
     }
 
     public function onScanResults(scanResults as BluetoothLowEnergy.Iterator) as Void {
@@ -841,6 +888,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
     //! 1Hz BLE health & SmartRow keep-alive watchdog (ported from rower.iq)
     private function onBleWatchdogTick() as Void {
+        if (_isWristMode) {
+            return;
+        }
         if (_bleWriteBusy) {
             _bleBusyTicks += 1;
             if (_bleBusyTicks >= 2) {
@@ -1002,6 +1052,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
     public function onOneSecondTick() as Void {
         _tickCounter += 1;
+        if (_isWristMode) {
+            _wristEstimator.onOneSecondTick();
+        }
         _model.onOneSecondTick();
         onBleWatchdogTick();
 
@@ -2169,11 +2222,13 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         _userId = UserManager.getUserId();
         _syncManager.fetchUserProfile(_userId);
         triggerApprovalVibe();
-        // Une fois la montre appairée, activer les profils BLE et lancer la recherche du rameur
-        if (!_profilesRegistered) {
-            registerProfiles();
-        } else if (_model.connectionState == RowerDataModel.STATE_DISCONNECTED && !_isManualDisconnect) {
-            startScan();
+        // Une fois la montre appairée, activer les profils BLE et lancer la recherche du rameur (sauf mode montre)
+        if (!_isWristMode) {
+            if (!_profilesRegistered) {
+                registerProfiles();
+            } else if (_model.connectionState == RowerDataModel.STATE_DISCONNECTED && !_isManualDisconnect) {
+                startScan();
+            }
         }
         var welcomeMsg = "Bienvenue !";
         if (data != null && data.hasKey("message") && data.get("message") != null) {

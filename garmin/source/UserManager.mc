@@ -135,6 +135,28 @@ class UserManager {
         Storage.deleteValue("isGuestPaired");
     }
 
+    // Persistent rower connection mode choice: null (ask), "ble" (connected rower), or "wrist" (watch estimation)
+    static function getSavedRowerMode() as String? {
+        var mode = Storage.getValue("rowerModeChoice");
+        if (mode != null && mode instanceof String) {
+            var m = mode as String;
+            if (m.equals("ble") || m.equals("wrist")) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    static function saveRowerMode(mode as String) as Void {
+        if (mode.equals("ble") || mode.equals("wrist")) {
+            Storage.setValue("rowerModeChoice", mode);
+        }
+    }
+
+    static function clearSavedRowerMode() as Void {
+        Storage.deleteValue("rowerModeChoice");
+    }
+
     // Alias for explicit user login display
     static function getUserLogin() as String {
         return getUserId();

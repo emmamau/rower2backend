@@ -25,10 +25,14 @@ class RowerApp extends Application.AppBase {
         // Generate or load persistent 6-char player ID
         UserManager.getUserId();
 
-        // Register FTMS (0x1826) & SmartRow Direct (0x1234) profiles
-        // Dès le démarrage, la montre active le BLE et lance la recherche de son rameur
+        // Register FTMS (0x1826) & SmartRow Direct (0x1234) profiles, or activate wrist mode if saved
         BluetoothLowEnergy.setDelegate(_bleDelegate);
-        _bleDelegate.registerProfiles();
+        var savedMode = UserManager.getSavedRowerMode();
+        if (savedMode != null && savedMode.equals("wrist")) {
+            _bleDelegate.activateWristMode();
+        } else if (savedMode != null && savedMode.equals("ble")) {
+            _bleDelegate.registerProfiles();
+        }
 
         // Enable internal optical / ANT+ heart rate sensor (with BLE HR fallback)
         try {
@@ -55,6 +59,7 @@ class RowerApp extends Application.AppBase {
         if (_bleDelegate.isSessionActive()) {
             _bleDelegate.discardSession();
         }
+        _bleDelegate.stopWristEstimator();
         _bleDelegate.disconnect();
     }
 

@@ -10,6 +10,7 @@ class RowerDataModel {
     public static const STATE_CONNECTING         = 2;
     public static const STATE_CONNECTED_FTMS     = 3;
     public static const STATE_CONNECTED_SMARTROW = 4;
+    public static const STATE_CONNECTED_WRIST    = 5;
 
     public var connectionState as Number = STATE_DISCONNECTED;
     public var deviceName as String = "Scan BLE...";
@@ -89,7 +90,92 @@ class RowerDataModel {
     }
 
     public function isConnected() as Boolean {
-        return (connectionState == STATE_CONNECTED_FTMS || connectionState == STATE_CONNECTED_SMARTROW);
+        return (connectionState == STATE_CONNECTED_FTMS ||
+                connectionState == STATE_CONNECTED_SMARTROW ||
+                connectionState == STATE_CONNECTED_WRIST);
+    }
+
+    public function isWristMode() as Boolean {
+        return connectionState == STATE_CONNECTED_WRIST;
+    }
+
+    public function setWristModeConnected() as Void {
+        connectionState = STATE_CONNECTED_WRIST;
+        deviceName = "Garmin Wrist (Est.)";
+        onBleConnected();
+    }
+
+    //! Update rowing telemetry from 25 Hz wrist accelerometer stroke estimation
+    public function updateFromWristEstimation(watts as Number, spm as Float) as Void {
+        if (watts <= 0 || spm <= 0.0f) {
+            return;
+        }
+        _secondsSinceLastPacket = 0;
+        liveMovementDetected = true;
+
+        var paceSec = 0;
+        var spdCmS = 0;
+        var cr = Math.pow(2.80f / watts.toFloat(), 1.0f / 3.0f).toFloat();
+        var dp = ((500.0f * cr) + 0.5f).toNumber();
+        if (dp >= 60 && dp < 600) {
+            paceSec = dp;
+            spdCmS = (50000 / paceSec).toNumber();
+        }
+
+        if (!workoutStarted) {
+            instantPower = watts;
+            strokeRate = spm;
+            instantPace = paceSec;
+            speedCmS = spdCmS;
+            totalDistance = 0;
+            strokeCount = 0;
+            _accumulatedDistanceMetersFloat = 0.0f;
+            return;
+        }
+
+        onActiveRowingDetected();
+        strokeCount += 1;
+        instantPower = watts;
+        strokeRate = spm;
+        instantPace = paceSec;
+        speedCmS = spdCmS;
+
+        if (instantPower > maxPower) {
+            maxPower = instantPower;
+        }
+        _wattsSum += instantPower;
+        _wattsSamples += 1;
+        _avgWattsFloat = _wattsSum.toFloat() / _wattsSamples.toFloat();
+        avgPower = (_avgWattsFloat + 0.5f).toNumber();
+
+        work = (instantPower.toFloat() * 60.0f) / spm;
+        var dynHandleCm = (136.0f - (1.2f * spm)).toNumber();
+        if (dynHandleCm < 80) { dynHandleCm = 80; }
+        if (dynHandleCm > 135) { dynHandleCm = 135; }
+        handleLengthCm = dynHandleCm;
+        var effLenM = handleLengthCm.toFloat() / 100.0f;
+        if (effLenM > 0.0f && work > 0.0f) {
+            force = (work / effLenM).toNumber();
+        }
+
+        updateRunningAverages(false, false);
+    }
+
+    //! Called by WristRowerEstimator when no rhythmic stroke is detected for IDLE_TIMEOUT_SEC
+    public function onWristIdleTick() as Void {
+        if (connectionState != STATE_CONNECTED_WRIST) {
+            return;
+        }
+        liveMovementDetected = false;
+        if (!workoutStarted) {
+            instantPower = 0;
+            strokeRate = 0.0f;
+            instantPace = 0;
+            speedCmS = 0;
+            force = 0;
+        } else if (hasStartedRowing && !isHalted) {
+            onRowingHalted(true);
+        }
     }
 
     public function isMerachRower() as Boolean {
