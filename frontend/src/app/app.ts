@@ -1,10 +1,11 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, ViewChild, ElementRef, ViewEncapsulation } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, ViewChild, ElementRef, ViewEncapsulation, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RowerService } from './services/rower.service';
 import { WakeLockService } from './services/wake-lock.service';
 import { I18nService, SupportedLang } from './services/i18n.service';
 import { SocketService, LiveRacerMetric } from './services/socket.service';
+import { VirtualRowerService } from './services/virtual-rower.service';
 import {
   PrivateRoomManagerComponent,
   PrivateModalTab
@@ -56,6 +57,7 @@ import { StatisticsModalComponent } from './components/modals/statistics-modal/s
 import { SubscriptionModalComponent } from './components/modals/subscription-modal/subscription-modal.component';
 import { UnifiedConfigModalComponent } from './components/modals/unified-config-modal/unified-config-modal.component';
 import { LegalTermsModalComponent } from './components/modals/legal-terms-modal/legal-terms-modal.component';
+import { VirtualRowerBarComponent } from './components/virtual-rower-bar/virtual-rower-bar.component';
 
 @Component({
   selector: 'app-root',
@@ -77,7 +79,8 @@ import { LegalTermsModalComponent } from './components/modals/legal-terms-modal/
     UnifiedConfigModalComponent,
     LegalTermsModalComponent,
     PrivateRoomManagerComponent,
-    AdminDashboardComponent
+    AdminDashboardComponent,
+    VirtualRowerBarComponent
   ],
   templateUrl: './app.html',
   styleUrls: ['./app.css'],
@@ -297,6 +300,12 @@ export class AppComponent implements OnInit, OnDestroy {
       formattedText: `Course abandonnée (DNF) · Distance: ${currentDistance} m`
     };
 
+    if (this.virtualRowerService.isActive()) {
+      this.virtualRowerService.stopAutoRow();
+      this.virtualRowerFinished = true;
+      this.sendVirtualRowerTelemetry('abandoned');
+    }
+
     if (this.dnfAutoExitTimer) {
       clearTimeout(this.dnfAutoExitTimer);
     }
@@ -321,6 +330,8 @@ export class AppComponent implements OnInit, OnDestroy {
       clearTimeout(this.dnfAutoExitTimer);
       this.dnfAutoExitTimer = null;
     }
+    this.stopVirtualRowerTelemetryLoop();
+    this.virtualRowerService.deactivate();
     this.activeDnfSummary = null;
     if (this.activePrivateRoom) {
       const roomIdent = this.activePrivateRoom.race?.id || this.activePrivateRoom.code;
@@ -1362,7 +1373,8 @@ export class AppComponent implements OnInit, OnDestroy {
     private wakeLockService: WakeLockService,
     public i18n: I18nService,
     private socketService: SocketService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    public virtualRowerService: VirtualRowerService
   ) {
     this.apiUrl = this.rowerService.getApiUrl();
     this.customApiUrlInput = this.apiUrl;
@@ -1697,6 +1709,8 @@ export class AppComponent implements OnInit, OnDestroy {
       clearTimeout(this.dnfAutoExitTimer);
       this.dnfAutoExitTimer = null;
     }
+    this.stopVirtualRowerTelemetryLoop();
+    this.virtualRowerService.deactivate();
     if (this.joinedSocketRaceId) {
       this.socketService.leaveRaceRoom(this.joinedSocketRaceId);
       this.joinedSocketRaceId = null;
@@ -7992,5 +8006,273 @@ export class AppComponent implements OnInit, OnDestroy {
       document.title = 'Rower Race — Plateforme Aviron Indoor & Régates Connectées Garmin / WaterRower / Concept2';
       setRobotsMetaTag('index, follow');
     }
+  }
+
+  // =========================================================================
+  // MODE TEST : RAMEUR VIRTUEL WEB (TESTEURS AUTORISÉS UNIQUEMENT)
+  // =========================================================================
+
+  private virtualRowerTelemetryTimer: ReturnType<typeof setInterval> | null = null;
+  private virtualRowerRaceId = '';
+  private virtualRowerWasRunning = false;
+  private virtualRowerFinished = false;
+  private virtualRowerStartTimeMs = 0;
+  private virtualRowerSending = false;
+
+  get canUseVirtualRower(): boolean {
+    const u = this.currentUser as any;
+    if (!u || !this.isIdentified) return false;
+    const isTester = Boolean(u.isTester ?? u.is_tester);
+    const testModeEnabled = Boolean(u.testModeEnabled ?? u.test_mode_enabled);
+    return isTester && testModeEnabled;
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  onVirtualRowerKeyDown(event: KeyboardEvent): void {
+    if (event.code !== 'Space' && event.key !== ' ') return;
+    if (!this.virtualRowerService.isActive()) return;
+    const target = event.target as HTMLElement | null;
+    const tag = target?.tagName?.toUpperCase() || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+      return;
+    }
+    event.preventDefault();
+    this.virtualRowerService.triggerManualStroke();
+  }
+
+  toggleVirtualRower(): void {
+    if (this.virtualRowerService.isActive()) {
+      this.deactivateVirtualRower();
+      return;
+    }
+    if (!this.canUseVirtualRower) return;
+
+    this.virtualRowerService.activate();
+    this.virtualRowerFinished = false;
+    this.virtualRowerRaceId = this.resolveActiveVirtualRaceId();
+    this.virtualRowerWasRunning = this.isActiveVirtualRaceRunning();
+    this.virtualRowerStartTimeMs = Date.now();
+
+    if (this.siteView === 'home') {
+      this.setSiteView('regatta');
+    }
+
+    this.engageVirtualRowerInActiveRace();
+    this.startVirtualRowerTelemetryLoop();
+    this.cdr.markForCheck();
+  }
+
+  deactivateVirtualRower(): void {
+    this.stopVirtualRowerTelemetryLoop();
+    this.virtualRowerService.deactivate();
+    this.virtualRowerFinished = false;
+    this.virtualRowerWasRunning = false;
+    this.virtualRowerRaceId = '';
+    this.cdr.markForCheck();
+  }
+
+  private resolveActiveVirtualRaceId(): string {
+    return (
+      this.activePrivateRoom?.race?.id ||
+      this.nextRaceInfo?.race?.id ||
+      ''
+    ).trim();
+  }
+
+  private resolveActiveVirtualTargetDistance(): number {
+    const raw =
+      this.activePrivateRoom?.race?.targetDistance ??
+      this.nextRaceInfo?.race?.targetDistance ??
+      this.configTargetDistance ??
+      2000;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 2000;
+  }
+
+  private isActiveVirtualRaceRunning(): boolean {
+    if (this.activePrivateRoom) {
+      const status = String(this.activePrivateRoom.race?.status || this.activePrivateRoom.status || '').toUpperCase();
+      return status === 'RUNNING' || status === 'IN_PROGRESS';
+    }
+    const pubStatus = String(this.nextRaceInfo?.race?.status || this.nextRaceInfo?.status || '').toUpperCase();
+    return Boolean(this.isRaceActive || pubStatus === 'RUNNING' || pubStatus === 'IN_PROGRESS');
+  }
+
+  private getVirtualRowerIdentity(): { userId: string; userName: string; deviceId: string } {
+    const userId = (this.currentUser?.login || this.currentUser?.id || this.activeUserId || '').trim();
+    const userName = (this.currentUser?.name || this.currentUser?.login || userId || 'Testeur').trim();
+    let deviceId = `web_virtual_${userId || 'guest'}`;
+    if (typeof localStorage !== 'undefined') {
+      const stored = localStorage.getItem('rower_web_virtual_device_id');
+      if (stored && stored.trim()) {
+        deviceId = stored.trim();
+      } else {
+        try {
+          localStorage.setItem('rower_web_virtual_device_id', deviceId);
+        } catch {}
+      }
+    }
+    return { userId, userName, deviceId };
+  }
+
+  private engageVirtualRowerInActiveRace(): void {
+    const raceId = this.resolveActiveVirtualRaceId();
+    if (!raceId) return;
+
+    const { userId, userName, deviceId } = this.getVirtualRowerIdentity();
+    if (!userId) return;
+
+    if (this.activePrivateRoom) {
+      this.rowerService.updateRoomReadyStatus(raceId, true, userId, this.deviceToken || undefined).subscribe({
+        error: () => {}
+      });
+    } else {
+      this.rowerService.joinPublicRace({
+        userId,
+        userName,
+        deviceId,
+        deviceToken: this.deviceToken || undefined,
+        action: 'join'
+      }).subscribe({
+        error: () => {}
+      });
+    }
+  }
+
+  private startVirtualRowerTelemetryLoop(): void {
+    this.stopVirtualRowerTelemetryLoop();
+    this.virtualRowerTelemetryTimer = setInterval(() => {
+      if (!this.virtualRowerService.isActive()) {
+        this.stopVirtualRowerTelemetryLoop();
+        return;
+      }
+
+      if (!this.canUseVirtualRower) {
+        this.deactivateVirtualRower();
+        return;
+      }
+
+      const currentRaceId = this.resolveActiveVirtualRaceId();
+      if (!currentRaceId) return;
+
+      const isRunning = this.isActiveVirtualRaceRunning();
+
+      // Changement de course -> réengagement + remise à zéro à 0m
+      if (currentRaceId !== this.virtualRowerRaceId) {
+        this.virtualRowerRaceId = currentRaceId;
+        this.virtualRowerFinished = false;
+        this.virtualRowerWasRunning = false;
+        this.virtualRowerService.resetToZero();
+        this.engageVirtualRowerInActiveRace();
+      }
+
+      // Transition vers le départ de la course -> remise à zéro à 0m
+      if (isRunning && !this.virtualRowerWasRunning) {
+        this.virtualRowerWasRunning = true;
+        this.virtualRowerFinished = false;
+        this.virtualRowerStartTimeMs = Date.now();
+        this.virtualRowerService.resetToZero();
+        this.cdr.markForCheck();
+        return;
+      }
+
+      // Transition fin de course -> arrêt auto-rame
+      if (!isRunning && this.virtualRowerWasRunning) {
+        this.virtualRowerWasRunning = false;
+        this.virtualRowerService.stopAutoRow();
+        this.cdr.markForCheck();
+        return;
+      }
+
+      if (!isRunning || this.virtualRowerFinished) {
+        return;
+      }
+
+      const m = this.virtualRowerService.metrics();
+      const targetDistance = this.resolveActiveVirtualTargetDistance();
+      if (m.totalDistance >= targetDistance) {
+        this.virtualRowerFinished = true;
+        this.virtualRowerService.stopAutoRow();
+        this.sendVirtualRowerTelemetry('completed', targetDistance);
+        this.cdr.markForCheck();
+      } else {
+        this.sendVirtualRowerTelemetry('active');
+      }
+    }, 1000);
+  }
+
+  private stopVirtualRowerTelemetryLoop(): void {
+    if (this.virtualRowerTelemetryTimer !== null) {
+      clearInterval(this.virtualRowerTelemetryTimer);
+      this.virtualRowerTelemetryTimer = null;
+    }
+    this.virtualRowerSending = false;
+  }
+
+  private sendVirtualRowerTelemetry(status: 'active' | 'completed' | 'abandoned', overrideDistance?: number): void {
+    if (this.virtualRowerSending && status === 'active') return;
+    const raceId = this.resolveActiveVirtualRaceId();
+    if (!raceId) return;
+
+    const { userId, userName, deviceId } = this.getVirtualRowerIdentity();
+    if (!userId) return;
+
+    const m = this.virtualRowerService.metrics();
+    const targetDistance = this.resolveActiveVirtualTargetDistance();
+    const dist = overrideDistance !== undefined ? overrideDistance : m.totalDistance;
+    const elapsedSec = this.virtualRowerStartTimeMs > 0
+      ? Math.max(0, Math.round((Date.now() - this.virtualRowerStartTimeMs) / 1000))
+      : m.elapsedTime;
+
+    const payload = {
+      raceId,
+      userId,
+      userName,
+      raceMode: this.activePrivateRoom?.race?.gameMode === 'solo' ? 'solo' : 'race',
+      status,
+      targetDistance,
+      seq: m.strokeCount,
+      timestamp: Date.now(),
+      elapsedTime: elapsedSec,
+      currentDistance: dist,
+      instantPower: m.instantPower,
+      instantPace: m.instantPace,
+      strokeRate: m.strokeRate,
+      spm: m.strokeRate,
+      deviceToken: this.deviceToken || undefined,
+      deviceId,
+      deviceName: 'Virtual Rower (TEST)',
+      rowerModel: 'Virtual Rower (TEST)',
+      watchModel: 'RowerRace Web (Mode Test)',
+      isSimulated: true,
+      metrics: {
+        distanceM: dist,
+        splitSec: m.instantPace,
+        powerWatts: m.instantPower,
+        strokeRate: m.strokeRate,
+        spm: m.strokeRate,
+        heartRate: 0,
+      },
+    };
+
+    this.virtualRowerSending = true;
+    this.rowerService.sendTelemetry(payload).subscribe({
+      next: () => {
+        this.virtualRowerSending = false;
+      },
+      error: (err) => {
+        this.virtualRowerSending = false;
+        const errCode = err?.error?.error;
+        if (err?.status === 403 && (errCode === 'TEST_MODE_DISABLED' || errCode === 'NOT_A_TESTER')) {
+          this.deactivateVirtualRower();
+          const msg = err?.error?.message || 'Le mode test a été désactivé par l’administrateur.';
+          this.pairingErrorMessage = msg;
+          if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+            window.alert(msg);
+          }
+          this.cdr.markForCheck();
+        }
+      },
+    });
   }
 }

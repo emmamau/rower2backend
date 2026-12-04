@@ -350,8 +350,27 @@ export class RaceManager {
   private static readonly HUMAN_INACTIVE_MS = 5 * 60 * 1000;
   /** Un coureur n'ayant plus ramé (inactivité / rupture) depuis 1 minute (60s) est considéré comme ayant abandonné (DNF). */
   public static readonly INACTIVITY_ABANDON_MS = 60 * 1000;
-  /** Délai d'inactivité avant abandon (configurable dynamiquement par l'admin). */
+  public static readonly INACTIVITY_ABANDON_SOLO_MS = 120 * 1000;
+  /** Délai d'inactivité avant abandon pour courses duel / multi / publiques (configurable dynamiquement par l'admin). */
   public inactivityAbandonMs: number = 60 * 1000;
+  /** Délai d'inactivité avant abandon pour courses solo / contre un bot (configurable dynamiquement par l'admin). */
+  public inactivityAbandonSoloMs: number = 120 * 1000;
+
+  public static isSoloOrBotRace(race?: Partial<RaceState> | null): boolean {
+    if (!race) return false;
+    return Boolean(
+      race.isSolo ||
+      race.isBotDuel ||
+      race.gameMode === "solo" ||
+      race.gameMode === "bot_duel"
+    );
+  }
+
+  public getInactivityAbandonMs(race?: Partial<RaceState> | null): number {
+    return RaceManager.isSoloOrBotRace(race)
+      ? this.inactivityAbandonSoloMs
+      : this.inactivityAbandonMs;
+  }
   /** Distance minimale de dépassement pour le changement d'eau (configurable dynamiquement par l'admin). */
   public overtakeThresholdM: number = 5;
   public raceCanvasMode: "global_fit" | "follow_camera" = "follow_camera";
@@ -421,6 +440,10 @@ export class RaceManager {
           const customInactivity = Number(plain.inactivityAbandonSec ?? plain.inactivity_abandon_sec ?? 60);
           if (!isNaN(customInactivity) && customInactivity >= 15 && customInactivity <= 600) {
             this.inactivityAbandonMs = customInactivity * 1000;
+          }
+          const customInactivitySolo = Number(plain.inactivityAbandonSoloSec ?? plain.inactivity_abandon_solo_sec ?? 120);
+          if (!isNaN(customInactivitySolo) && customInactivitySolo >= 15 && customInactivitySolo <= 1800) {
+            this.inactivityAbandonSoloMs = customInactivitySolo * 1000;
           }
 
           this.adminPublicRaceConfig.targetDistance = this.publicRaceDistanceM;
@@ -936,7 +959,7 @@ export class RaceManager {
       if (!isBot && race?.status === "RUNNING" && (status === "in_progress" || status === "paused")) {
         const memAct = userStore.findActivityById(getVal("id"));
         const baselineMs = RaceManager.getLastRowedBaselineMs(r, participantInfo, memAct, race);
-        const thresholdMs = RaceManager.instance?.inactivityAbandonMs || 60 * 1000;
+        const thresholdMs = RaceManager.instance?.getInactivityAbandonMs(race) || 60 * 1000;
         const ageMs = baselineMs > 0 ? Math.max(0, Date.now() - baselineMs) : 0;
         inactivityRemainingSec = Number(Math.max(0, (thresholdMs - ageMs) / 1000).toFixed(1));
       }
@@ -966,15 +989,141 @@ export class RaceManager {
     });
   }
 
-  /** A human racer still taking part in the race (not abandoned / finished, and still sending data). */
-  private isActiveHuman(row: any, now: Date): boolean {
-    if (Boolean(row.get("isBot"))) return false;
-    const status = row.get("status");
-    if (status !== "in_progress" && status !== "waiting" && status !== "paused") return false;
-    const updatedAt = row.get("updatedAt");
-    if (!updatedAt) return true;
-    const age = now.getTime() - new Date(updatedAt).getTime();
-    return !(age > RaceManager.HUMAN_INACTIVE_MS);
+  /**
+   * Évalue si une course RUNNING doit se clôturer immédiatement :
+   * - Tous les participants non-abandonnés ont franchi la ligne d'arrivée -> completed
+   * - Tous les humains restants ont fini (il ne reste que des bots en piste, éventuellement après abandon du dernier humain) -> extrapolation des bots + all_humans_finished
+   * - Tous les humains ont abandonné / quitté (aucun humain n'a franchi la ligne d'arrivée, il ne reste plus que des bots ou personne) -> clôture immédiate no_active_humans
+   */
+  public async evaluateRunningRaceCompletion(
+    race: RaceState,
+    rows: any[],
+    isPublic: boolean,
+    now: Date = new Date()
+  ): Promise<boolean> {
+    if (race.status !== "RUNNING") return false;
+
+    const nonAbandoned = rows.filter((act: any) => act.get("status") !== "abandoned");
+    const nonAbandonedHumans = nonAbandoned.filter((act: any) => !act.get("isBot"));
+    const botsInProgress = nonAbandoned.filter(
+      (act: any) =>
+        Boolean(act.get("isBot")) &&
+        act.get("status") !== "finished" &&
+        ((act.get("netDistance") as number) || 0) < race.targetDistance
+    );
+
+    const allFinished =
+      nonAbandoned.length > 0 &&
+      nonAbandoned.every(
+        (act: any) =>
+          act.get("status") === "finished" ||
+          ((act.get("netDistance") as number) || 0) >= race.targetDistance
+      );
+    if (allFinished) {
+      if (isPublic) {
+        await this.finishRace(race.id, false, "completed");
+      } else {
+        await this.finishPrivateRace(race, "completed");
+      }
+      return true;
+    }
+
+    const rowHumanStatusById = new Map<string, string>();
+    for (const r of rows) {
+      if (!r.get("isBot")) {
+        rowHumanStatusById.set(String(r.get("userId") || ""), String(r.get("status") || ""));
+      }
+    }
+
+    const engagedParticipants = race.participants
+      ? Array.from(race.participants.values()).filter(
+          (p) =>
+            !RaceManager.isBotParticipant(p.userId, p) &&
+            !p.hasLeft &&
+            p.status !== "abandoned" &&
+            p.status !== "finished"
+        )
+      : [];
+
+    const hasUnfinishedEngagedParticipant = engagedParticipants.some((p) => {
+      const st = rowHumanStatusById.get(p.userId);
+      return st !== "finished" && st !== "abandoned";
+    });
+
+    const unfinishedHumansInRows = nonAbandonedHumans.filter(
+      (act: any) =>
+        act.get("status") !== "finished" &&
+        ((act.get("netDistance") as number) || 0) < race.targetDistance
+    );
+
+    if (unfinishedHumansInRows.length > 0 || hasUnfinishedEngagedParticipant) {
+      return false;
+    }
+
+    const finishedHumans = nonAbandonedHumans.filter(
+      (act: any) =>
+        act.get("status") === "finished" ||
+        ((act.get("netDistance") as number) || 0) >= race.targetDistance
+    );
+
+    if (finishedHumans.length > 0) {
+      if (botsInProgress.length > 0) {
+        console.log(
+          `[RaceManager] Plus aucun humain actif sur ${isPublic ? "course publique" : "salon"} ${race.id}. Clôture immédiate avec extrapolation des bots.`
+        );
+        await this.estimateAndFinishRemainingBots(race, botsInProgress, finishedHumans, now);
+        if (isPublic) {
+          await this.finishRace(race.id, false, "all_humans_finished");
+        } else {
+          await this.finishPrivateRace(race, "all_humans_finished");
+        }
+      } else {
+        if (isPublic) {
+          await this.finishRace(race.id, false, "completed");
+        } else {
+          await this.finishPrivateRace(race, "completed");
+        }
+      }
+      return true;
+    }
+
+    const hasAnyHumanRow = rows.some((r: any) => !r.get("isBot"));
+    const justStarted = race.startedAt ? now.getTime() - race.startedAt.getTime() < 10000 : true;
+    if (!isPublic && !hasAnyHumanRow && justStarted) {
+      return false;
+    }
+
+    console.log(
+      `[RaceManager] Plus aucun joueur humain actif sur ${isPublic ? "course publique" : "salon"} ${race.id} (uniquement des bots ou tous abandonnés). Clôture immédiate.`
+    );
+    if (isPublic) {
+      await this.finishRace(race.id, false, "no_active_humans");
+    } else {
+      await this.finishPrivateRace(race, "no_active_humans");
+    }
+    return true;
+  }
+
+  /**
+   * À appeler lorsqu'un joueur humain abandonne ou quitte une course en cours,
+   * afin de clôturer immédiatement la course s'il ne reste plus que des bots (et aucun autre humain en course).
+   */
+  public async checkRaceCompletionAfterAbandon(raceId: string, userId?: string): Promise<boolean> {
+    const isPublic = Boolean(this.currentPublicRace && this.currentPublicRace.id === raceId);
+    const race = isPublic ? this.currentPublicRace : this.privateRacesById.get(raceId);
+    if (!race || race.status !== "RUNNING") return false;
+
+    if (userId && race.participants) {
+      const p = race.participants.get(userId);
+      if (p && p.status !== "finished") {
+        p.status = "abandoned";
+      }
+    }
+
+    if (race.coachMode === "plan") return false;
+
+    const rows = await this.loadRaceActivities(race.id);
+    return this.evaluateRunningRaceCompletion(race, rows, isPublic, new Date());
   }
 
   public async getMergedRaceActivities(raceId: string): Promise<any[]> {
@@ -1610,7 +1759,8 @@ export class RaceManager {
         try {
           const rows = await this.loadRaceActivities(race.id);
 
-          // Détection d'inactivité post-départ (> 60s sans ramer / rupture de flux) -> passage en Abandon (DNF)
+          // Détection d'inactivité post-départ (délai paramétrable selon solo/bot vs duel/multi) -> passage en Abandon (DNF)
+          const inactivityThresholdMs = this.getInactivityAbandonMs(race);
           for (const row of rows) {
             if (!row.get("isBot") && (row.get("status") === "in_progress" || row.get("status") === "paused")) {
               const uid = String(row.get("userId") || "");
@@ -1619,8 +1769,8 @@ export class RaceManager {
               const baselineMs = RaceManager.getLastRowedBaselineMs(row, participant, memAct, race);
               const ageMs = now.getTime() - baselineMs;
 
-              if (ageMs > this.inactivityAbandonMs) {
-                console.log(`[RaceManager] Rupture de flux / inactivité détectée pour ${uid} (${Math.round(ageMs / 1000)}s > ${Math.round(this.inactivityAbandonMs / 1000)}s). Marquage Abandon (DNF).`);
+              if (ageMs > inactivityThresholdMs) {
+                console.log(`[RaceManager] Rupture de flux / inactivité détectée pour ${uid} (${Math.round(ageMs / 1000)}s > ${Math.round(inactivityThresholdMs / 1000)}s). Marquage Abandon (DNF).`);
                 if (participant) {
                   participant.status = "abandoned";
                 }
@@ -1649,57 +1799,10 @@ export class RaceManager {
           const live = RaceManager.sortRanking(rows);
           if (live.length > 0) {
             socketGateway.broadcastLeaderboard(race.id, RaceManager.toLiveMetrics(live, race));
-
-            const nonAbandoned = live.filter((act: any) => act.get("status") !== "abandoned");
-            const nonAbandonedHumans = nonAbandoned.filter((act: any) => !act.get("isBot"));
-            const botsInProgress = nonAbandoned.filter(
-              (act: any) => Boolean(act.get("isBot")) && act.get("status") !== "finished" && ((act.get("netDistance") as number) || 0) < race.targetDistance
-            );
-            const allFinished =
-              nonAbandoned.length > 0 &&
-              nonAbandoned.every(
-                (act: any) =>
-                  act.get("status") === "finished" ||
-                  ((act.get("netDistance") as number) || 0) >= race.targetDistance
-              );
-            if (allFinished) {
-              await this.finishRace(race.id, false, "completed");
-              return this.currentPublicRace!;
-            }
-
-            // Règle: Lorsque tous les participants engagés en mémoire et les activités ont terminé (ou tous les humains), la course se termine immédiatement.
-            const engagedParticipants = race.participants
-              ? Array.from(race.participants.values()).filter((p) => !RaceManager.isBotParticipant(p.userId, p) && !p.hasLeft && p.status !== "abandoned")
-              : [];
-            const activeIds = new Set(nonAbandonedHumans.map((a: any) => String(a.get("userId") || "")));
-            const hasUnfinishedEngagedParticipant = engagedParticipants.some((p) => !activeIds.has(p.userId));
-
-            const allHumansFinished =
-              !hasUnfinishedEngagedParticipant &&
-              nonAbandonedHumans.length > 0 &&
-              nonAbandonedHumans.every(
-                (act: any) =>
-                  act.get("status") === "finished" ||
-                  ((act.get("netDistance") as number) || 0) >= race.targetDistance
-              );
-
-            if (allHumansFinished) {
-              if (botsInProgress.length > 0) {
-                console.log(`[RaceManager] Tous les humains sont arrivés en course publique ${race.id}. Clôture immédiate avec extrapolation des bots.`);
-                await this.estimateAndFinishRemainingBots(race, botsInProgress, nonAbandonedHumans, now);
-                await this.finishRace(race.id, false, "all_humans_finished");
-              } else {
-                await this.finishRace(race.id, false, "completed");
-              }
-              return this.currentPublicRace!;
-            }
           }
 
-          const activeHumans = rows.filter((r: any) => this.isActiveHuman(r, now));
-          const hasFinishedHuman = rows.some((r: any) => !r.get("isBot") && r.get("status") === "finished");
-          if (activeHumans.length === 0 && !hasFinishedHuman) {
-            console.log(`[RaceManager] No human racer left in race ${race.id} (only bots, no finisher). Closing race.`);
-            await this.finishRace(race.id, false, "no_active_humans");
+          if (await this.evaluateRunningRaceCompletion(race, rows, true, now)) {
+            return this.currentPublicRace!;
           }
         } catch (err) {
           console.error(`[RaceManager] Public race tick failed for ${race.id}:`, err);
@@ -1884,7 +1987,8 @@ export class RaceManager {
         try {
           const rows = await this.loadRaceActivities(race.id);
 
-          // Détection d'inactivité post-départ (> 60s sans ramer / rupture de flux) -> passage en Abandon (DNF)
+          // Détection d'inactivité post-départ (délai paramétrable selon solo/bot vs duel/multi) -> passage en Abandon (DNF)
+          const inactivityThresholdMs = this.getInactivityAbandonMs(race);
           for (const row of rows) {
             if (!row.get("isBot") && (row.get("status") === "in_progress" || row.get("status") === "paused")) {
               const uid = String(row.get("userId") || "");
@@ -1893,8 +1997,8 @@ export class RaceManager {
               const baselineMs = RaceManager.getLastRowedBaselineMs(row, participant, memAct, race);
               const ageMs = now.getTime() - baselineMs;
 
-              if (ageMs > this.inactivityAbandonMs) {
-                console.log(`[RaceManager] Rupture de flux / inactivité détectée pour ${uid} (${Math.round(ageMs / 1000)}s > ${Math.round(this.inactivityAbandonMs / 1000)}s). Marquage Abandon (DNF).`);
+              if (ageMs > inactivityThresholdMs) {
+                console.log(`[RaceManager] Rupture de flux / inactivité détectée pour ${uid} (${Math.round(ageMs / 1000)}s > ${Math.round(inactivityThresholdMs / 1000)}s). Marquage Abandon (DNF).`);
                 if (participant) {
                   participant.status = "abandoned";
                 }
@@ -1923,56 +2027,15 @@ export class RaceManager {
           const live = RaceManager.sortRanking(rows);
           if (live.length > 0) {
             socketGateway.broadcastLeaderboard(race.id, RaceManager.toLiveMetrics(live, race), race.coachLiveState);
-
-            if (race.coachMode === "plan") {
-              if (race.coachRuntime?.finished) {
-                await this.finishPrivateRace(race, "coach_plan_completed");
-                continue;
-              }
-            } else {
-              const nonAbandoned = live.filter((act: any) => act.get("status") !== "abandoned");
-              const nonAbandonedHumans = nonAbandoned.filter((act: any) => !act.get("isBot"));
-              const botsInProgress = nonAbandoned.filter(
-                (act: any) => Boolean(act.get("isBot")) && act.get("status") !== "finished" && ((act.get("netDistance") as number) || 0) < race.targetDistance
-              );
-              const allFinished =
-                nonAbandoned.length > 0 &&
-                nonAbandoned.every(
-                  (act: any) =>
-                    act.get("status") === "finished" ||
-                    ((act.get("netDistance") as number) || 0) >= race.targetDistance
-                );
-              if (allFinished) {
-                await this.finishPrivateRace(race, "completed");
-                continue;
-              }
-
-              // Règle: Lorsque tous les humains sont arrivés et qu'il ne reste plus que des bots, la course se termine
-              // et le chrono des bots restants est estimé par rapport à leur allure.
-              const allHumansFinished =
-                nonAbandonedHumans.length > 0 &&
-                nonAbandonedHumans.every(
-                  (act: any) =>
-                    act.get("status") === "finished" ||
-                    ((act.get("netDistance") as number) || 0) >= race.targetDistance
-                );
-
-              if (allHumansFinished && botsInProgress.length > 0) {
-                console.log(`[RaceManager] Tous les humains sont arrivés dans le salon ${race.id}. Clôture immédiate avec extrapolation des bots.`);
-                await this.estimateAndFinishRemainingBots(race, botsInProgress, nonAbandonedHumans, now);
-                await this.finishPrivateRace(race, "all_humans_finished");
-                continue;
-              }
-            }
           }
 
-          const activeHumans = rows.filter((r: any) => this.isActiveHuman(r, now));
-          const hasMemoryHumans = Boolean(race.participants && race.participants.size > 0);
-          const hasFinishedHuman = rows.some((r: any) => !r.get("isBot") && r.get("status") === "finished");
-          const justStarted = race.startedAt ? (now.getTime() - race.startedAt.getTime() < 10000) : true;
-          if (activeHumans.length === 0 && !hasFinishedHuman && !hasMemoryHumans && !justStarted) {
-            console.log(`[RaceManager] No active human racer left in private race ${race.id} (only bots, no finisher). Closing race.`);
-            await this.finishPrivateRace(race, "no_active_humans");
+          if (race.coachMode === "plan") {
+            if (race.coachRuntime?.finished) {
+              await this.finishPrivateRace(race, "coach_plan_completed");
+              continue;
+            }
+          } else if (await this.evaluateRunningRaceCompletion(race, rows, false, now)) {
+            continue;
           }
         } catch (err) {
           console.error(`[RaceManager] Private race tick failed for ${race.id}:`, err);
@@ -5073,6 +5136,12 @@ export class RaceManager {
           socketGateway.broadcastLeaderboard(race.id, RaceManager.toLiveMetrics(sorted, race));
         } catch {}
       })();
+    }
+
+    if (isRunning) {
+      void dbOp
+        .then(() => this.checkRaceCompletionAfterAbandon(race.id, resolvedKey))
+        .catch(() => {});
     }
 
     return { success: true, roomClosed: false, remainingParticipants };

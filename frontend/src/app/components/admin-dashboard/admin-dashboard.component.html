@@ -219,6 +219,22 @@
                   {{ i18n.t('ADMIN_INACTIVITY_ABANDON_DESC') }}
                 </small>
               </div>
+              <div class="form-group">
+                <label>{{ i18n.t('ADMIN_INACTIVITY_ABANDON_SOLO_LABEL') }}</label>
+                <input
+                  type="number"
+                  class="form-input"
+                  name="inactivityAbandonSoloSec"
+                  [(ngModel)]="publicSettings.inactivityAbandonSoloSec"
+                  min="15"
+                  max="1800"
+                  step="5"
+                  required
+                />
+                <small class="form-help-text" style="color: #94a3b8; font-size: 0.78rem; margin-top: 4px; display: block;">
+                  {{ i18n.t('ADMIN_INACTIVITY_ABANDON_SOLO_DESC') }}
+                </small>
+              </div>
             </div>
           </div>
 

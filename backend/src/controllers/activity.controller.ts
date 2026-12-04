@@ -411,6 +411,10 @@ export const syncActivity = async (req: Request, res: Response): Promise<void> =
       speedKmh: item.get("avgSpeedKmh"),
     }));
 
+    if (isAbandoned) {
+      await raceManager.checkRaceCompletionAfterAbandon(actualActivityId, userId);
+    }
+
     res.status(200).json({
       success: true,
       activity,

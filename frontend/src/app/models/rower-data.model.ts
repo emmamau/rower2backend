@@ -7,6 +7,8 @@ export interface RowerData {
   userName?: string;
   isBot?: boolean;
   isPaired?: boolean;
+  isSimulated?: boolean;
+  is_simulated?: boolean;
   raceMode: 'race' | 'solo';
   targetDistance: number;
   status: 'waiting' | 'in_progress' | 'paused' | 'abandoned' | 'finished' | 'out_of_time';
@@ -49,6 +51,8 @@ export interface PrivateRoomParticipant {
   connectionState?: 'CONNECTED' | 'READY' | 'PENDING_PIN';
   isBot?: boolean;
   isPaired?: boolean;
+  isSimulated?: boolean;
+  is_simulated?: boolean;
   deviceToken?: string;
   kayak?: KayakCustomization;
 }

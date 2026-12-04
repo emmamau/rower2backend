@@ -22,6 +22,11 @@ test('AdminService: interface AdminPublicRaceSettings contains overtakeThreshold
     /inactivityAbandonSec\??\s*:\s*number;/,
     'AdminPublicRaceSettings must declare inactivityAbandonSec?: number'
   );
+  assert.match(
+    content,
+    /inactivityAbandonSoloSec\??\s*:\s*number;/,
+    'AdminPublicRaceSettings must declare inactivityAbandonSoloSec?: number'
+  );
 });
 
 test('AdminDashboardComponent: includes form controls for race arbitrage and water change distance', () => {
@@ -42,6 +47,11 @@ test('AdminDashboardComponent: includes form controls for race arbitrage and wat
     htmlContent,
     /\[\(ngModel\)\]="publicSettings\.inactivityAbandonSec"/,
     'Admin dashboard template must bind publicSettings.inactivityAbandonSec'
+  );
+  assert.match(
+    htmlContent,
+    /\[\(ngModel\)\]="publicSettings\.inactivityAbandonSoloSec"/,
+    'Admin dashboard template must bind publicSettings.inactivityAbandonSoloSec'
   );
 });
 
@@ -80,6 +90,8 @@ test('I18n: all 6 locales contain the new admin keys for arbitrage rules', () =>
     'ADMIN_OVERTAKE_THRESHOLD_DESC',
     'ADMIN_INACTIVITY_ABANDON_LABEL',
     'ADMIN_INACTIVITY_ABANDON_DESC',
+    'ADMIN_INACTIVITY_ABANDON_SOLO_LABEL',
+    'ADMIN_INACTIVITY_ABANDON_SOLO_DESC',
   ];
 
   for (const loc of locales) {

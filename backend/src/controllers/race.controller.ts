@@ -189,13 +189,13 @@ export async function buildPublicRacePayload(): Promise<any> {
     totalParticipants: count,
     participants: participantsList,
     overtakeThresholdM: raceManager.overtakeThresholdM,
-    inactivityAbandonSec: Math.round(raceManager.inactivityAbandonMs / 1000),
+    inactivityAbandonSec: Math.round(raceManager.getInactivityAbandonMs(state) / 1000),
   };
 
   return {
     race,
     overtakeThresholdM: raceManager.overtakeThresholdM,
-    inactivityAbandonSec: Math.round(raceManager.inactivityAbandonMs / 1000),
+    inactivityAbandonSec: Math.round(raceManager.getInactivityAbandonMs(state) / 1000),
     secondsRemaining: isPostRacePause ? pauseRemaining : timing.secondsUntilStart,
     remainingSeconds: isPostRacePause ? pauseRemaining : timing.remainingSeconds,
     elapsedSeconds: timing.elapsedSeconds,

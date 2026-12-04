@@ -247,6 +247,10 @@ export interface UserProfile {
   lastRank?: number;
   isAdmin?: boolean;
   is_admin?: boolean;
+  isTester?: boolean;
+  is_tester?: boolean;
+  testModeEnabled?: boolean;
+  test_mode_enabled?: boolean;
   role?: string;
   isRevoked?: boolean;
   isGarminPaired?: boolean;

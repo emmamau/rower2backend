@@ -11889,3 +11889,17 @@ body:has(.legal-standalone-overlay) {
     justify-content: center;
   }
 }
+
+.badge-test-mode {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  margin-right: 4px;
+}

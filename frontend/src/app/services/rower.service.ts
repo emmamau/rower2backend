@@ -800,6 +800,29 @@ export class RowerService {
     );
   }
 
+  // Mode Test (Rameur Virtuel Web) : engagement course publique & télémétrie simulée
+  joinPublicRace(payload: {
+    userId: string;
+    userName: string;
+    deviceId: string;
+    deviceToken?: string;
+    action?: 'join' | 'leave';
+  }): Observable<any> {
+    return this.http.post<any>(
+      `${this.apiUrl}/api/race/join`,
+      { ...payload, action: payload.action || 'join' },
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  sendTelemetry(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(
+      `${this.apiUrl}/api/v1/telemetry`,
+      payload,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
   checkHealth(): Observable<{ status: string; database: string }> {
     return this.http.get<{ status: string; database: string }>(`${this.apiUrl}/health`);
   }

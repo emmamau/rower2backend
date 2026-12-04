@@ -121,6 +121,9 @@
     [pendingPrivateSalonsCount]="pendingPrivateSalonsCount"
     [pendingDuelsCount]="pendingDuelsCount"
     [isPublicRaceSuspended]="isPublicRaceSuspended"
+    [canUseVirtualRower]="canUseVirtualRower"
+    [isVirtualRowerActive]="virtualRowerService.isActive()"
+    (toggleVirtualRowerRequest)="toggleVirtualRower()"
     (siteViewChange)="setSiteView($event)"
     (openAccountModalRequest)="openAccountModal($event)"
     (selectPublicKayak)="onSelectPublicKayak($event)"
@@ -558,6 +561,10 @@
           (toggleFullscreenRequest)="toggleFullscreen()">
         </app-cockpit-view>
       }
+      <app-virtual-rower-bar
+        *ngIf="virtualRowerService.isActive()"
+        (deactivateRequest)="deactivateVirtualRower()">
+      </app-virtual-rower-bar>
     } @else {
       <!-- ========================================================================= -->
       <!-- PAGE D'ACCUEIL : TOUTES LES INFORMATIONS NÉCESSAIRES -->

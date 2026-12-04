@@ -4,54 +4,66 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/rower_race_logo.dart';
 import '../../account/screens/account_screen.dart';
 import '../../account/screens/leaderboard_screen.dart';
+import '../../account/screens/statistics_screen.dart';
 import '../../account/screens/subscription_screen.dart';
-import '../../legal/screens/legal_terms_screen.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
-import '../../auth/widgets/kayak_customizer_modal.dart';
-import '../../auth/widgets/login_modal.dart';
 import '../../auth/widgets/claim_code_modal.dart';
+import '../../auth/widgets/login_modal.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
 import '../../ble/widgets/ble_scanner_sheet.dart';
+import '../../private_rooms/screens/private_room_manager_screen.dart';
 import '../../race/controllers/race_controller.dart';
 import '../../race/screens/race_screen.dart';
 import '../../race/services/offline_history_service.dart';
 import '../../race/widgets/offline_history_sheet.dart';
-import '../../private_rooms/screens/private_room_manager_screen.dart';
 
-class _HomeLastRaceInfo {
+class _HomeRaceSummaryItem {
   final DateTime date;
   final int? rank;
   final double distanceMeters;
 
-  const _HomeLastRaceInfo({
+  const _HomeRaceSummaryItem({
     required this.date,
     required this.rank,
     required this.distanceMeters,
   });
+}
 
-  int get daysSince {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final raceDay = DateTime(date.year, date.month, date.day);
-    final diff = today.difference(raceDay).inDays;
-    return diff < 0 ? 0 : diff;
-  }
+class _HomeLeaderboardEntry {
+  final int rank;
+  final String id;
+  final String login;
+  final LeagueTier league;
+  final int points;
+
+  const _HomeLeaderboardEntry({
+    required this.rank,
+    required this.id,
+    required this.login,
+    required this.league,
+    required this.points,
+  });
 }
 
 class _HomeSummaryData {
   final int? generalRank;
   final int totalRankedPlayers;
-  final _HomeLastRaceInfo? lastRace;
+  final _HomeLeaderboardEntry? currentUserEntry;
+  final List<_HomeLeaderboardEntry> top10Players;
+  final List<_HomeRaceSummaryItem> recentRaces;
 
   const _HomeSummaryData({
     this.generalRank,
     this.totalRankedPlayers = 0,
-    this.lastRace,
+    this.currentUserEntry,
+    this.top10Players = const [],
+    this.recentRaces = const [],
   });
 }
 
@@ -61,7 +73,9 @@ final _homeSummaryProvider = FutureProvider.autoDispose<_HomeSummaryData>((ref) 
 
   int? generalRank;
   int totalRankedPlayers = 0;
-  _HomeLastRaceInfo? lastRace;
+  _HomeLeaderboardEntry? currentUserEntry;
+  final top10Players = <_HomeLeaderboardEntry>[];
+  final recentRaces = <_HomeRaceSummaryItem>[];
 
   try {
     final lbFuture = api.getGeneralLeaderboard();
@@ -74,19 +88,39 @@ final _homeSummaryProvider = FutureProvider.autoDispose<_HomeSummaryData>((ref) 
       final rawList = lbRes.data['players'] ?? lbRes.data['leaderboard'] ?? [];
       if (rawList is List) {
         totalRankedPlayers = rawList.length;
-        if (user != null) {
-          final uid = user.id.toLowerCase();
-          final ulogin = user.login.toLowerCase();
-          final upseudo = user.displayPseudo.toLowerCase();
-          for (var i = 0; i < rawList.length; i++) {
-            final item = rawList[i];
-            if (item is Map) {
-              final pid = item['id']?.toString().toLowerCase() ?? '';
-              final plogin = item['login']?.toString().toLowerCase() ?? '';
-              if (pid == uid || plogin == ulogin || plogin == upseudo) {
-                generalRank = i + 1;
-                break;
-              }
+        final uid = user?.id.toLowerCase() ?? '';
+        final ulogin = user?.login.toLowerCase() ?? '';
+        final upseudo = user?.displayPseudo.toLowerCase() ?? '';
+
+        for (var i = 0; i < rawList.length; i++) {
+          final item = rawList[i];
+          if (item is! Map) continue;
+
+          final pid = item['id']?.toString() ?? '';
+          final plogin = item['login']?.toString() ?? item['name']?.toString() ?? 'Rameur';
+          final rawPts = item['points'] ?? item['leaguePoints'] ?? 0;
+          final pts = rawPts is num ? rawPts.toInt() : (int.tryParse(rawPts.toString()) ?? 0);
+          final league = LeagueTier.fromString(
+            item['currentLeague']?.toString() ?? item['league']?.toString(),
+          );
+          final entry = _HomeLeaderboardEntry(
+            rank: i + 1,
+            id: pid,
+            login: plogin,
+            league: league,
+            points: pts,
+          );
+
+          if (i < 10) {
+            top10Players.add(entry);
+          }
+
+          if (user != null && currentUserEntry == null) {
+            final pidLow = pid.toLowerCase();
+            final ploginLow = plogin.toLowerCase();
+            if (pidLow == uid || ploginLow == ulogin || ploginLow == upseudo) {
+              generalRank = i + 1;
+              currentUserEntry = entry;
             }
           }
         }
@@ -97,29 +131,28 @@ final _homeSummaryProvider = FutureProvider.autoDispose<_HomeSummaryData>((ref) 
     if (statsRes != null && statsRes.statusCode == 200 && statsRes.data is Map) {
       final rawActivities = statsRes.data['activities'];
       if (rawActivities is List && rawActivities.isNotEmpty) {
-        DateTime? latestDate;
-        Map? latestAct;
         for (final item in rawActivities) {
           if (item is Map) {
             final dt = DateTime.tryParse(item['createdAt']?.toString() ?? '')?.toLocal();
-            if (dt != null && (latestDate == null || dt.isAfter(latestDate))) {
-              latestDate = dt;
-              latestAct = item;
-            }
+            if (dt == null) continue;
+            final rawRank = item['finalRank'];
+            final rank = rawRank is num ? rawRank.toInt() : int.tryParse(rawRank?.toString() ?? '');
+            final rawNet = item['netDistance'] ?? item['targetDistance'];
+            final dist = rawNet is num
+                ? rawNet.toDouble()
+                : (double.tryParse(rawNet?.toString() ?? '') ?? 0.0);
+            recentRaces.add(
+              _HomeRaceSummaryItem(
+                date: dt,
+                rank: (rank != null && rank > 0) ? rank : null,
+                distanceMeters: dist,
+              ),
+            );
           }
         }
-        if (latestAct != null && latestDate != null) {
-          final rawRank = latestAct['finalRank'];
-          final rank = rawRank is num ? rawRank.toInt() : int.tryParse(rawRank?.toString() ?? '');
-          final rawNet = latestAct['netDistance'] ?? latestAct['targetDistance'];
-          final dist = rawNet is num
-              ? rawNet.toDouble()
-              : (double.tryParse(rawNet?.toString() ?? '') ?? 0.0);
-          lastRace = _HomeLastRaceInfo(
-            date: latestDate,
-            rank: (rank != null && rank > 0) ? rank : null,
-            distanceMeters: dist,
-          );
+        recentRaces.sort((a, b) => b.date.compareTo(a.date));
+        if (recentRaces.length > 10) {
+          recentRaces.removeRange(10, recentRaces.length);
         }
       }
     }
@@ -130,11 +163,13 @@ final _homeSummaryProvider = FutureProvider.autoDispose<_HomeSummaryData>((ref) 
   return _HomeSummaryData(
     generalRank: generalRank,
     totalRankedPlayers: totalRankedPlayers,
-    lastRace: lastRace,
+    currentUserEntry: currentUserEntry,
+    top10Players: top10Players,
+    recentRaces: recentRaces,
   );
 });
 
-/// Écran d'accueil mobile épuré offrant 3 accès directs et l'état en direct du rameur BLE.
+/// Écran d'accueil mobile structuré en 3 onglets : Courses, Ligue, Profil.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -143,6 +178,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  int _currentTab = 0;
   bool _isJoiningPublic = false;
 
   void _showBleScanner() {
@@ -202,6 +238,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Future<void> _joinPublicRace() async {
     if (_isJoiningPublic) return;
     if (!await _ensureAuthenticated()) return;
+    if (!await _ensureBleConnected()) return;
     if (!mounted) return;
 
     setState(() => _isJoiningPublic = true);
@@ -254,31 +291,83 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  Future<void> _refreshHome() async {
+    await ref.read(authControllerProvider.notifier).refreshProfile();
+    ref.invalidate(_homeSummaryProvider);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final currentLang = ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F141E),
+      body: IndexedStack(
+        index: _currentTab,
+        children: [
+          _buildRacesTab(context, currentLang, i18n),
+          _buildLeagueTab(context, i18n),
+          const AccountScreen(embedded: true),
+        ],
+      ),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _currentTab,
+        onTap: (index) => setState(() => _currentTab = index),
+        backgroundColor: const Color(0xFF141A28),
+        selectedItemColor: AppColors.cyan,
+        unselectedItemColor: Colors.white54,
+        type: BottomNavigationBarType.fixed,
+        selectedLabelStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+        unselectedLabelStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+        items: [
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.directions_boat_outlined),
+            activeIcon: const Icon(Icons.directions_boat),
+            label: i18n.t('nav_races'),
+          ),
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.emoji_events_outlined),
+            activeIcon: const Icon(Icons.emoji_events),
+            label: i18n.t('nav_league'),
+          ),
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.person_outline),
+            activeIcon: const Icon(Icons.person),
+            label: i18n.t('nav_profile'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // ONGLET 1 : COURSES (Cockpit d'action rapide sans empilement)
+  // ---------------------------------------------------------------------------
+  Widget _buildRacesTab(BuildContext context, String currentLang, I18nNotifier i18n) {
     final authState = ref.watch(authControllerProvider);
     final summaryAsync = ref.watch(_homeSummaryProvider);
     final bleStatusAsync = ref.watch(bleConnectionStatusProvider);
     final bleDeviceName = ref.watch(connectedDeviceNameProvider);
-    final currentLang = ref.watch(i18nProvider);
-    final i18n = ref.read(i18nProvider.notifier);
 
     final isBleConnected = bleStatusAsync.valueOrNull == BleConnectionStatus.connected;
+    final user = authState.valueOrNull;
 
     return Scaffold(
       backgroundColor: const Color(0xFF0F141E),
       appBar: AppBar(
         backgroundColor: const Color(0xFF141A28),
         elevation: 0,
-        title: const RowerRaceLogo(size: 32, fontSize: 18),
+        centerTitle: false,
+        title: const RowerRaceLogo(size: 30, fontSize: 17),
         actions: [
-          // Bouton BLE Status
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: InkWell(
               onTap: _showBleScanner,
               borderRadius: BorderRadius.circular(20),
               child: Container(
+                constraints: const BoxConstraints(maxWidth: 165),
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: isBleConnected
@@ -296,17 +385,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     Icon(
                       isBleConnected ? Icons.bluetooth_connected : Icons.bluetooth_disabled,
                       color: isBleConnected ? Colors.greenAccent : Colors.redAccent,
-                      size: 16,
+                      size: 15,
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      isBleConnected
-                          ? (bleDeviceName ?? i18n.t('home_ble_default_name'))
-                          : i18n.t('ble_disconnected'),
-                      style: TextStyle(
-                        color: isBleConnected ? Colors.greenAccent : Colors.redAccent,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        isBleConnected
+                            ? (bleDeviceName ?? i18n.t('home_ble_default_name'))
+                            : i18n.t('ble_disconnected'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: isBleConnected ? Colors.greenAccent : Colors.redAccent,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
@@ -317,183 +410,61 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ],
       ),
       body: SafeArea(
+        top: false,
         child: RefreshIndicator(
-          onRefresh: () async {
-            await ref.read(authControllerProvider.notifier).refreshProfile();
-            ref.invalidate(_homeSummaryProvider);
-          },
-          color: Colors.cyanAccent,
+          onRefresh: _refreshHome,
+          color: AppColors.cyan,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Carte Compte (Pseudo + dernière course + rappel d'activité)
-                _buildUserBanner(context, authState, summaryAsync, currentLang),
-                const SizedBox(height: 8),
-
-                // Carte Classement général sous la carte compte
-                _buildLeaderboardCard(context, authState, summaryAsync),
+                // 1. Bandeau utilisateur & forfait (1 ligne compacte)
+                _buildCompactUserBanner(context, user, i18n),
                 const SizedBox(height: 14),
 
-                // Avertissement BLE si non connecté
-                if (!isBleConnected) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.amberAccent.withOpacity(0.4)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.info_outline, color: Colors.amberAccent, size: 20),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            i18n.t('home_ble_prompt'),
-                            style: TextStyle(color: Colors.amber.shade100, fontSize: 12),
-                          ),
+                // 2. Carte Héros : Course Publique
+                _buildPublicRaceHeroCard(i18n),
+                const SizedBox(height: 10),
+
+                // 3. Grille 2 colonnes : Rejoindre (PIN) | Créer un salon
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _CompactGridCard(
+                          title: i18n.t('home_pin_short_title'),
+                          subtitle: i18n.t('home_pin_short_sub'),
+                          icon: Icons.vpn_key,
+                          accentColor: Colors.purpleAccent,
+                          onTap: _showPrivateRoomPin,
                         ),
-                        TextButton(
-                          onPressed: _showBleScanner,
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          child: Text(
-                            i18n.t('home_btn_scan'),
-                            style: const TextStyle(
-                              color: Colors.cyanAccent,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                          ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _CompactGridCard(
+                          title: i18n.t('home_create_short_title'),
+                          subtitle: i18n.t('home_create_short_sub'),
+                          icon: Icons.add_circle_outline,
+                          accentColor: Colors.tealAccent,
+                          onTap: _openCreatePrivateRoom,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
+                ),
+                const SizedBox(height: 10),
+
+                // 4. Tuile Hors-Ligne fusionnée (1 ligne)
+                _buildMergedOfflineTile(context, i18n),
+
+                // 5. Carrousel horizontal « Dernières courses »
+                if (user != null) ...[
+                  const SizedBox(height: 18),
+                  _buildRecentRacesSection(context, summaryAsync, currentLang, i18n),
                 ],
-
-                Text(
-                  i18n.t('home_section_race'),
-                  style: const TextStyle(
-                    color: Colors.white54,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 8),
-
-                // Carte 1 : Course Publique
-                _ActionCard(
-                  title: i18n.t('home_card_public_title'),
-                  subtitle: i18n.t('home_card_public_sub'),
-                  icon: Icons.flash_on,
-                  accentColor: Colors.cyanAccent,
-                  isLoading: _isJoiningPublic,
-                  onTap: _joinPublicRace,
-                ),
-                const SizedBox(height: 8),
-
-                // Carte 2 : Rejoindre un Salon Privé (Code PIN)
-                _ActionCard(
-                  title: i18n.t('home_card_join_pin_title'),
-                  subtitle: i18n.t('home_card_join_pin_sub'),
-                  icon: Icons.vpn_key,
-                  accentColor: Colors.purpleAccent,
-                  onTap: _showPrivateRoomPin,
-                ),
-                const SizedBox(height: 8),
-
-                // Carte 3 : Créer un Salon Privé (Solo, Duel Bot, Duel 1v1, Multi)
-                _ActionCard(
-                  title: i18n.t('home_card_create_room_title'),
-                  subtitle: i18n.t('home_card_create_room_sub'),
-                  icon: Icons.add_circle_outline,
-                  accentColor: Colors.tealAccent,
-                  onTap: _openCreatePrivateRoom,
-                ),
-                const SizedBox(height: 8),
-
-                // Carte 4 : Mode Hors-Ligne (Cockpit)
-                _ActionCard(
-                  title: i18n.t('home_card_offline_title'),
-                  subtitle: i18n.t('home_card_offline_sub'),
-                  icon: Icons.speed,
-                  accentColor: Colors.amberAccent,
-                  onTap: _joinOfflineCockpit,
-                ),
-                const SizedBox(height: 8),
-                // Accès rapide à l'historique des séances hors-ligne
-                Consumer(
-                  builder: (ctx, ref, _) {
-                    final count = ref.watch(offlineHistoryProvider).length;
-                    return OutlinedButton.icon(
-                      onPressed: () => showOfflineHistorySheet(context),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.amberAccent,
-                        side: BorderSide(color: Colors.amberAccent.withOpacity(0.4)),
-                        backgroundColor: const Color(0xFF141A28),
-                        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      icon: const Icon(Icons.history, size: 16),
-                      label: Text(
-                        i18n.t('home_btn_offline_history', {'count': count}),
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.7,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 14),
-
-                Text(
-                  i18n.t('home_section_account'),
-                  style: const TextStyle(
-                    color: Colors.white54,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 8),
-
-                // Carte 5 : Abonnement & Offres (3 offres identiques au frontweb)
-                _ActionCard(
-                  title: i18n.t('home_card_subscription_title'),
-                  subtitle: _subscriptionCardSubtitle(
-                    authState.valueOrNull,
-                    i18n,
-                  ),
-                  icon: Icons.workspace_premium,
-                  accentColor: Colors.amberAccent,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
-                  ),
-                ),
-                const SizedBox(height: 8),
-
-                // Carte 6 : Conditions d'utilisation & RGPD
-                _ActionCard(
-                  title: i18n.t('legal_card_title'),
-                  subtitle: i18n.t('legal_card_sub'),
-                  icon: Icons.gavel_rounded,
-                  accentColor: Colors.lightBlueAccent,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const LegalTermsScreen()),
-                  ),
-                ),
               ],
             ),
           ),
@@ -502,18 +473,636 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  String _subscriptionCardSubtitle(UserProfile? user, I18nNotifier i18n) {
-    if (user == null) {
-      return i18n.t('home_sub_tier_guest');
-    }
+  String _tierPillLabel(UserProfile? user, I18nNotifier i18n) {
+    if (user == null) return i18n.t('home_tier_pill_free');
     final tier = user.subscriptionTier.toLowerCase().trim();
     if (tier == 'club_elite' || tier == 'premium' || tier == 'pro' || tier == 'elite_pro') {
-      return i18n.t('home_sub_tier_elite');
+      return i18n.t('home_tier_pill_elite');
     }
     if (tier == 'competitor' || tier == 'intermediate' || tier == 'standard' || tier == 'club') {
-      return i18n.t('home_sub_tier_competitor');
+      return i18n.t('home_tier_pill_competitor');
     }
-    return i18n.t('home_sub_tier_free');
+    return i18n.t('home_tier_pill_free');
+  }
+
+  Widget _buildCompactUserBanner(
+    BuildContext context,
+    UserProfile? user,
+    I18nNotifier i18n,
+  ) {
+    final isLoggedIn = user != null;
+    final displayName = user?.displayPseudo ?? i18n.t('home_not_logged_in');
+    final tierLabel = _tierPillLabel(user, i18n);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF141A28),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isLoggedIn ? AppColors.cyan.withOpacity(0.25) : Colors.white12,
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: () {
+                if (isLoggedIn) {
+                  setState(() => _currentTab = 2);
+                } else {
+                  LoginModal.show(context);
+                }
+              },
+              borderRadius: BorderRadius.circular(10),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 16,
+                    backgroundColor:
+                        (isLoggedIn ? AppColors.cyan : Colors.grey).withOpacity(0.18),
+                    child: Icon(
+                      isLoggedIn ? Icons.person : Icons.person_outline,
+                      color: isLoggedIn ? AppColors.cyan : Colors.white60,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
+            ),
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: Colors.amberAccent.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.amberAccent.withOpacity(0.55)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('★', style: TextStyle(color: Colors.amberAccent, fontSize: 12)),
+                  const SizedBox(width: 4),
+                  Text(
+                    tierLabel,
+                    style: const TextStyle(
+                      color: Colors.amberAccent,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPublicRaceHeroCard(I18nNotifier i18n) {
+    return InkWell(
+      onTap: _isJoiningPublic ? null : _joinPublicRace,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF0E2E3E), Color(0xFF141A28)],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.cyan.withOpacity(0.45), width: 1.3),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.cyan.withOpacity(0.08),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.cyan.withOpacity(0.16),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.cyan.withOpacity(0.5)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: Colors.greenAccent,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        i18n.t('home_live_badge'),
+                        style: const TextStyle(
+                          color: AppColors.cyan,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                const Icon(Icons.flash_on, color: AppColors.cyan, size: 22),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              i18n.t('home_card_public_title'),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.6,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              i18n.t('home_card_public_sub'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12.5,
+                height: 1.3,
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _isJoiningPublic ? null : _joinPublicRace,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.cyan,
+                  foregroundColor: AppColors.background,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: _isJoiningPublic
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.background,
+                        ),
+                      )
+                    : const Icon(Icons.play_arrow_rounded, size: 20),
+                label: Text(
+                  i18n.t('home_btn_join_regatta'),
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMergedOfflineTile(BuildContext context, I18nNotifier i18n) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF141A28),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.amberAccent.withOpacity(0.32)),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: InkWell(
+                onTap: _joinOfflineCockpit,
+                borderRadius: const BorderRadius.horizontal(left: Radius.circular(14)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: Colors.amberAccent.withOpacity(0.14),
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: const Icon(Icons.speed, color: Colors.amberAccent, size: 18),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          i18n.t('home_offline_merged_title'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Container(width: 1, color: Colors.white12),
+            Consumer(
+              builder: (ctx, ref, _) {
+                final count = ref.watch(offlineHistoryProvider).length;
+                return InkWell(
+                  onTap: () => showOfflineHistorySheet(context),
+                  borderRadius: const BorderRadius.horizontal(right: Radius.circular(14)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.history, color: Colors.amberAccent, size: 15),
+                        const SizedBox(width: 5),
+                        Text(
+                          i18n.t('home_offline_history_badge', {'count': count}),
+                          style: const TextStyle(
+                            color: Colors.amberAccent,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(Icons.chevron_right, color: Colors.amberAccent, size: 16),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecentRacesSection(
+    BuildContext context,
+    AsyncValue<_HomeSummaryData> summaryAsync,
+    String currentLang,
+    I18nNotifier i18n,
+  ) {
+    final races = summaryAsync.valueOrNull?.recentRaces ?? const <_HomeRaceSummaryItem>[];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          i18n.t('home_recent_races_title'),
+          style: const TextStyle(
+            color: Colors.white70,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.4,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (summaryAsync.isLoading && summaryAsync.valueOrNull == null)
+          const SizedBox(
+            height: 82,
+            child: Center(
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.cyan),
+              ),
+            ),
+          )
+        else if (races.isEmpty)
+          InkWell(
+            onTap: _joinPublicRace,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              height: 62,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF141A28),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.rowing, color: Colors.white38, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      i18n.t('home_recent_races_empty'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          SizedBox(
+            height: 82,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: races.length,
+              itemBuilder: (context, index) {
+                final item = races[index];
+                final rankStr = _formatRank(item.rank, currentLang);
+                final distStr = '${item.distanceMeters.round()} m';
+                final dateStr = _formatDateShort(item.date);
+
+                return Container(
+                  width: 142,
+                  margin: EdgeInsets.only(right: index == races.length - 1 ? 0 : 10),
+                  child: Material(
+                    color: const Color(0xFF141A28),
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const StatisticsScreen()),
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.cyan.withOpacity(0.22)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  rankStr,
+                                  style: TextStyle(
+                                    color: item.rank == 1 ? Colors.amberAccent : AppColors.cyan,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                Text(
+                                  distStr,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              dateStr,
+                              style: const TextStyle(
+                                color: Colors.white54,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // ONGLET 2 : LIGUE (Top 10 + Ellipse '• • •' + Position du joueur)
+  // ---------------------------------------------------------------------------
+  Widget _buildLeagueTab(BuildContext context, I18nNotifier i18n) {
+    final user = ref.watch(authControllerProvider).valueOrNull;
+    final summaryAsync = ref.watch(_homeSummaryProvider);
+    final summary = summaryAsync.valueOrNull;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F141E),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF141A28),
+        elevation: 0,
+        centerTitle: false,
+        title: Text(
+          i18n.t('league_tab_title'),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 17,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
+            ),
+            icon: const Icon(Icons.open_in_new, size: 15, color: AppColors.cyan),
+            label: Text(
+              i18n.t('league_tab_full_btn'),
+              style: const TextStyle(
+                color: AppColors.cyan,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: RefreshIndicator(
+          onRefresh: _refreshHome,
+          color: AppColors.cyan,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            children: [
+              // En-tête de la ligue actuelle
+              if (user != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF141A28),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.amberAccent.withOpacity(0.38)),
+                  ),
+                  child: Row(
+                    children: [
+                      Text(
+                        user.league.badgeEmoji,
+                        style: const TextStyle(fontSize: 24),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          i18n.t('account_league_summary', {
+                            'emoji': '',
+                            'league': user.league.displayName,
+                            'points': user.leaguePoints,
+                          }).trim(),
+                          style: const TextStyle(
+                            color: Colors.amberAccent,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                InkWell(
+                  onTap: () => LoginModal.show(context),
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF141A28),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.cyan.withOpacity(0.35)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.login, color: AppColors.cyan, size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            i18n.t('league_tab_guest_cta'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right, color: Colors.white54, size: 18),
+                      ],
+                    ),
+                  ),
+                ),
+
+              const SizedBox(height: 16),
+              Text(
+                i18n.t('league_tab_top10'),
+                style: const TextStyle(
+                  color: Colors.white54,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              if (summaryAsync.isLoading && summary == null)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40),
+                  child: Center(
+                    child: CircularProgressIndicator(color: AppColors.cyan),
+                  ),
+                )
+              else if (summary == null || summary.top10Players.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  child: Center(
+                    child: Text(
+                      i18n.t('acct_lb_empty'),
+                      style: const TextStyle(color: Colors.white54),
+                    ),
+                  ),
+                )
+              else ...[
+                for (final entry in summary.top10Players)
+                  _LeaguePlayerRow(
+                    entry: entry,
+                    isCurrentUser: summary.currentUserEntry?.rank == entry.rank,
+                  ),
+                if (user != null && summary.currentUserEntry != null && summary.currentUserEntry!.rank > 10) ...[
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Center(
+                      child: Text(
+                        '•  •  •',
+                        style: TextStyle(
+                          color: Colors.white54,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 3,
+                        ),
+                      ),
+                    ),
+                  ),
+                  _LeaguePlayerRow(
+                    entry: summary.currentUserEntry!,
+                    isCurrentUser: true,
+                  ),
+                ] else if (user != null && summary.currentUserEntry == null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF141A28),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.white12),
+                    ),
+                    child: Text(
+                      i18n.t('league_tab_unranked'),
+                      style: const TextStyle(color: Colors.white60, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   String _formatDateShort(DateTime dt) {
@@ -530,349 +1119,145 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     return '#$rank';
   }
+}
 
-  Widget _buildUserBanner(
-    BuildContext context,
-    AsyncValue<UserProfile?> authAsync,
-    AsyncValue<_HomeSummaryData> summaryAsync,
-    String currentLang,
-  ) {
-    final i18n = ref.read(i18nProvider.notifier);
-    final user = authAsync.valueOrNull;
-    final isLoggedIn = user != null;
-    final displayName = user?.displayPseudo ?? i18n.t('home_not_logged_in');
-    final lastRace = summaryAsync.valueOrNull?.lastRace;
-    final isSummaryLoading = summaryAsync.isLoading;
+class _CompactGridCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color accentColor;
+  final VoidCallback onTap;
 
-    String? lastRaceLine;
-    int daysInactive = 0;
-    if (isLoggedIn) {
-      if (lastRace != null) {
-        final dateStr = _formatDateShort(lastRace.date);
-        final rankStr = _formatRank(lastRace.rank, currentLang);
-        final distStr = '${lastRace.distanceMeters.round()} m';
-        lastRaceLine = i18n.t('home_last_race', {
-          'date': dateStr,
-          'rank': rankStr,
-          'distance': distStr,
-        });
-        daysInactive = lastRace.daysSince;
-      } else if (!isSummaryLoading) {
-        lastRaceLine = i18n.t('home_no_race_yet');
-      }
-    }
+  const _CompactGridCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.accentColor,
+    required this.onTap,
+  });
 
+  @override
+  Widget build(BuildContext context) {
     return Material(
       color: const Color(0xFF141A28),
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
-        onTap: isLoggedIn
-            ? () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const AccountScreen()),
-                )
-            : () => LoginModal.show(context),
+        onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.all(13),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isLoggedIn ? Colors.cyanAccent.withOpacity(0.25) : Colors.white10,
-            ),
+            border: Border.all(color: accentColor.withOpacity(0.32), width: 1.1),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: (isLoggedIn ? Colors.cyanAccent : Colors.grey).withOpacity(0.2),
-                child: Icon(
-                  isLoggedIn ? Icons.person : Icons.person_outline,
-                  color: isLoggedIn ? Colors.cyanAccent : Colors.white54,
-                  size: 22,
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: accentColor.withOpacity(0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: accentColor, size: 20),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      displayName,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    if (!isLoggedIn)
-                      Text(
-                        i18n.t('home_banner_guest_sub'),
-                        style: const TextStyle(
-                          color: Colors.white54,
-                          fontSize: 11.5,
-                        ),
-                      )
-                    else ...[
-                      Text(
-                        lastRaceLine ?? i18n.t('home_banner_logged_in_sub'),
-                        style: TextStyle(
-                          color: lastRace != null
-                              ? Colors.cyanAccent.withOpacity(0.9)
-                              : Colors.white54,
-                          fontSize: 11.5,
-                          fontWeight: lastRace != null ? FontWeight.w600 : FontWeight.normal,
-                        ),
-                      ),
-                      if (lastRace != null && daysInactive >= 3) ...[
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.notifications_active_outlined,
-                              color: Colors.amberAccent,
-                              size: 13,
-                            ),
-                            const SizedBox(width: 5),
-                            Expanded(
-                              child: Text(
-                                i18n.t('home_inactivity_reminder', {'days': daysInactive}),
-                                style: const TextStyle(
-                                  color: Colors.amberAccent,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ],
+              const SizedBox(height: 3),
+              Text(
+                subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white60,
+                  fontSize: 11.5,
+                  height: 1.25,
                 ),
               ),
-              if (isLoggedIn) ...[
-                IconButton(
-                  tooltip: i18n.t('home_tooltip_customize_kayak'),
-                  onPressed: () => KayakCustomizerModal.show(context),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                  icon: const Icon(Icons.kayaking, color: Colors.cyanAccent, size: 20),
-                ),
-                const Icon(Icons.chevron_right, color: Colors.white54, size: 18),
-              ] else
-                OutlinedButton(
-                  onPressed: () => LoginModal.show(context),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Colors.cyanAccent),
-                    foregroundColor: Colors.cyanAccent,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  child: Text(
-                    i18n.t('login').toUpperCase(),
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                  ),
-                ),
             ],
           ),
         ),
       ),
     );
   }
-
-  Widget _buildLeaderboardCard(
-    BuildContext context,
-    AsyncValue<UserProfile?> authAsync,
-    AsyncValue<_HomeSummaryData> summaryAsync,
-  ) {
-    final i18n = ref.read(i18nProvider.notifier);
-    final user = authAsync.valueOrNull;
-    final summary = summaryAsync.valueOrNull;
-    final rank = summary?.generalRank;
-    final total = summary?.totalRankedPlayers ?? 0;
-
-    final String subtitle;
-    if (user == null) {
-      subtitle = i18n.t('home_leaderboard_guest');
-    } else if (summaryAsync.isLoading && summary == null) {
-      subtitle = '...';
-    } else if (rank != null && total > 0) {
-      subtitle = i18n.t('home_leaderboard_rank', {'rank': rank, 'total': total});
-    } else {
-      subtitle = i18n.t('home_leaderboard_unranked');
-    }
-
-    return InkWell(
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
-      ),
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: const Color(0xFF141A28),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.amberAccent.withOpacity(0.32), width: 1.1),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.amberAccent.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.emoji_events, color: Colors.amberAccent, size: 22),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          i18n.t('home_leaderboard_title'),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.7,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (user != null) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.amberAccent.withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.amberAccent.withOpacity(0.35)),
-                          ),
-                          child: Text(
-                            '${user.league.badgeEmoji} ${user.league.displayName} • ${i18n.t('home_leaderboard_points', {'points': user.leaguePoints})}',
-                            style: const TextStyle(
-                              color: Colors.amberAccent,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11.5,
-                      height: 1.2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Icon(Icons.arrow_forward_ios, color: Colors.white38, size: 14),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
-class _ActionCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Color accentColor;
-  final VoidCallback onTap;
-  final bool isLoading;
-  final IconData trailingIcon;
+class _LeaguePlayerRow extends StatelessWidget {
+  final _HomeLeaderboardEntry entry;
+  final bool isCurrentUser;
 
-  const _ActionCard({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.accentColor,
-    required this.onTap,
-    this.isLoading = false,
-    this.trailingIcon = Icons.arrow_forward_ios,
+  const _LeaguePlayerRow({
+    required this.entry,
+    required this.isCurrentUser,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: isLoading ? null : onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: const Color(0xFF141A28),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: accentColor.withOpacity(0.3), width: 1.1),
-          boxShadow: [
-            BoxShadow(
-              color: accentColor.withOpacity(0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
+    final rankColor = entry.rank == 1
+        ? Colors.amberAccent
+        : entry.rank == 2
+            ? Colors.grey.shade300
+            : entry.rank == 3
+                ? Colors.orange.shade300
+                : Colors.white54;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: isCurrentUser ? AppColors.cyan.withOpacity(0.12) : const Color(0xFF141A28),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isCurrentUser ? AppColors.cyan : Colors.white10,
+          width: isCurrentUser ? 1.4 : 1,
         ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: accentColor.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, color: accentColor, size: 22),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.7,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white60,
-                      fontSize: 11.5,
-                      height: 1.2,
-                    ),
-                  ),
-                ],
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 36,
+            child: Text(
+              '#${entry.rank}',
+              style: TextStyle(
+                color: isCurrentUser ? AppColors.cyan : rankColor,
+                fontWeight: FontWeight.w900,
+                fontSize: 13.5,
               ),
             ),
-            const SizedBox(width: 8),
-            if (isLoading)
-              SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2, color: accentColor),
-              )
-            else
-              Icon(trailingIcon, color: Colors.white38, size: 14),
-          ],
-        ),
+          ),
+          Text(entry.league.badgeEmoji, style: const TextStyle(fontSize: 16)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              entry.login,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: isCurrentUser ? AppColors.cyan : Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 13.5,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '${entry.points} pts',
+            style: TextStyle(
+              color: isCurrentUser ? AppColors.cyan : Colors.white,
+              fontWeight: FontWeight.w900,
+              fontSize: 13.5,
+            ),
+          ),
+        ],
       ),
     );
   }

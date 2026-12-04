@@ -211,12 +211,12 @@ module I18n {
             return "BLE Connected Rower";
         }
         if (key.equals("MODE_CHOICE_WRIST")) {
-            if (_currentLang == LANG_FR) { return "Sans rameur (Montre)"; }
-            if (_currentLang == LANG_DE) { return "Ohne Gerat (Uhr)"; }
-            if (_currentLang == LANG_ES) { return "Sin remo (Reloj)"; }
-            if (_currentLang == LANG_IT) { return "Senza (Orologio)"; }
-            if (_currentLang == LANG_PT) { return "Sem remo (Relogio)"; }
-            return "No Rower (Watch)";
+            if (_currentLang == LANG_FR) { return "Rameur non connecte"; }
+            if (_currentLang == LANG_DE) { return "Ruderer ohne BLE"; }
+            if (_currentLang == LANG_ES) { return "Remo no conectado"; }
+            if (_currentLang == LANG_IT) { return "Vogatore non BLE"; }
+            if (_currentLang == LANG_PT) { return "Remo nao conectado"; }
+            return "Non-connected Rower";
         }
         if (key.equals("REMEMBER_CHOICE_TITLE")) {
             if (_currentLang == LANG_FR) { return "MEMORISER CE CHOIX ?"; }

@@ -118,6 +118,7 @@
                     <div class="user-cell">
                       <span class="user-league-badge" *ngIf="entry.league" [title]="entry.league.name">{{ entry.league.badge }}</span>
                       <span class="bot-indicator" *ngIf="entry.isBot" [title]="i18n.t('RACE_BOT_TIP')">🤖</span>
+                      <span class="badge-test-mode" *ngIf="entry.isSimulated || entry.is_simulated" title="Rameur Virtuel (Mode Test)">TEST</span>
                       <strong class="user-name">{{ entry.userName }}</strong>
                       <span class="badge-estimated" *ngIf="entry.isEstimated" [title]="i18n.t('RACE_ESTIMATED_TIP')">⏱️ {{ i18n.t('RACE_ESTIMATED_BADGE') }}</span>
                     </div>

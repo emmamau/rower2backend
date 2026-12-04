@@ -56,6 +56,8 @@ export class AppHeaderComponent {
   @Input() pendingPrivateSalonsCount = 0;
   @Input() pendingDuelsCount = 0;
   @Input() isPublicRaceSuspended = false;
+  @Input() canUseVirtualRower = false;
+  @Input() isVirtualRowerActive = false;
 
   @Output() siteViewChange = new EventEmitter<'home' | 'regatta' | 'cockpit'>();
   @Output() openAccountModalRequest = new EventEmitter<'login' | 'register' | 'profile' | 'forgot' | 'kayak-customizer' | 'regatta-settings'>();
@@ -76,6 +78,7 @@ export class AppHeaderComponent {
   @Output() openSubscriptionModalRequest = new EventEmitter<void>();
   @Output() openBotDuelModalRequest = new EventEmitter<void>();
   @Output() togglePublicRacePreviewRequest = new EventEmitter<void>();
+  @Output() toggleVirtualRowerRequest = new EventEmitter<void>();
 
   constructor(public i18n: I18nService) {}
 

@@ -60,6 +60,7 @@ export class AdminDashboardComponent implements OnInit {
     interRaceDelaySec: 120,
     overtakeThresholdM: 5,
     inactivityAbandonSec: 60,
+    inactivityAbandonSoloSec: 120,
     raceCanvasMode: 'follow_camera'
   };
   isCanvasModeSaving = false;

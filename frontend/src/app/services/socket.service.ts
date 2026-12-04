@@ -88,7 +88,7 @@ export class SocketService {
   private privateRoomUpdateSubject = new Subject<PrivateRoomUpdatePayload>();
   private publicParticipantJoinedSubject = new Subject<PublicParticipantJoinedPayload>();
   private duelEventSubject = new Subject<DuelSocketEventPayload>();
-  private settingsUpdatedSubject = new Subject<{ overtakeThresholdM?: number; inactivityAbandonSec?: number; raceCanvasMode?: string }>();
+  private settingsUpdatedSubject = new Subject<{ overtakeThresholdM?: number; inactivityAbandonSec?: number; inactivityAbandonSoloSec?: number; raceCanvasMode?: string }>();
   private garminPairedSubject = new Subject<{
     userId: string;
     deviceId?: string;
@@ -226,7 +226,7 @@ export class SocketService {
     return this.duelEventSubject.asObservable();
   }
 
-  public onSettingsUpdated(): Observable<{ overtakeThresholdM?: number; inactivityAbandonSec?: number; raceCanvasMode?: string }> {
+  public onSettingsUpdated(): Observable<{ overtakeThresholdM?: number; inactivityAbandonSec?: number; inactivityAbandonSoloSec?: number; raceCanvasMode?: string }> {
     return this.settingsUpdatedSubject.asObservable();
   }
 

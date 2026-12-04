@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
 import '../../auth/widgets/kayak_customizer_modal.dart';
+import '../../auth/widgets/login_modal.dart';
 import '../../legal/screens/legal_terms_screen.dart';
 import '../../race/models/regatta_preferences.dart';
 import '../../race/widgets/regatta_settings_sheet.dart';
@@ -15,7 +16,9 @@ import 'statistics_screen.dart';
 import 'subscription_screen.dart';
 
 class AccountScreen extends ConsumerStatefulWidget {
-  const AccountScreen({super.key});
+  final bool embedded;
+
+  const AccountScreen({super.key, this.embedded = false});
 
   @override
   ConsumerState<AccountScreen> createState() => _AccountScreenState();
@@ -43,14 +46,89 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       return Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
-          backgroundColor: AppColors.background,
-          title: Text(i18n.t('account_my_account')),
-        ),
-        body: Center(
-          child: Text(
-            i18n.t('account_not_logged_in'),
-            style: const TextStyle(color: Colors.white70),
+          backgroundColor: const Color(0xFF141A28),
+          automaticallyImplyLeading: !widget.embedded,
+          centerTitle: !widget.embedded,
+          elevation: 0,
+          title: Text(
+            i18n.t('account_my_account'),
+            style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.5),
           ),
+        ),
+        body: ListView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            24 + MediaQuery.paddingOf(context).bottom,
+          ),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.cyan.withOpacity(0.3)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 22,
+                        backgroundColor: AppColors.cyan.withOpacity(0.15),
+                        child: const Icon(Icons.person_outline, color: AppColors.cyan),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              i18n.t('profile_guest_title'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              i18n.t('profile_guest_sub'),
+                              style: const TextStyle(color: Colors.white60, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => LoginModal.show(context),
+                      icon: const Icon(Icons.login, size: 18),
+                      label: Text(i18n.t('login')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            _buildSubscriptionHighlightCard(context, null, i18n),
+            const SizedBox(height: 12),
+            _AccountMenuTile(
+              icon: Icons.language,
+              accentColor: AppColors.cyan,
+              title: i18n.t('language'),
+              subtitle: '${langOption.flag} ${langOption.label}',
+              subtitleColor: AppColors.cyan,
+              onTap: () => showLanguagePickerSheet(context, ref),
+            ),
+            const SizedBox(height: 20),
+            _buildLegalFooter(context, i18n),
+          ],
         ),
       );
     }
@@ -72,7 +150,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: widget.embedded ? const Color(0xFF141A28) : AppColors.background,
+        automaticallyImplyLeading: !widget.embedded,
+        centerTitle: !widget.embedded,
         elevation: 0,
         title: Text(
           i18n.t('account_my_account'),
@@ -92,14 +172,50 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         child: ListView(
           padding: EdgeInsets.fromLTRB(
             16,
-            8,
+            12,
             16,
-            32 + MediaQuery.paddingOf(context).bottom,
+            24 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
             _buildHeaderCard(user, i18n),
+            const SizedBox(height: 16),
+
+            // Carte Abonnement & Offres mise en avant
+            _buildSubscriptionHighlightCard(context, user, i18n),
             const SizedBox(height: 20),
 
+            _sectionLabel(i18n.t('account_section_perf')),
+            const SizedBox(height: 10),
+
+            _AccountMenuTile(
+              icon: Icons.bar_chart,
+              accentColor: Colors.greenAccent,
+              title: i18n.t('account_my_stats'),
+              subtitle: i18n.t('account_stats_summary', {
+                'races': user.totalRaces,
+                'wins': user.totalWins,
+              }),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const StatisticsScreen()),
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            _AccountMenuTile(
+              icon: Icons.leaderboard,
+              accentColor: Colors.amberAccent,
+              title: i18n.t('account_my_ranking'),
+              subtitle: i18n.t('account_league_summary', {
+                'emoji': user.league.badgeEmoji,
+                'league': user.league.displayName,
+                'points': user.leaguePoints,
+              }),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
+              ),
+            ),
+
+            const SizedBox(height: 20),
             _sectionLabel(i18n.t('account_section_config')),
             const SizedBox(height: 10),
 
@@ -110,18 +226,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               subtitle: '${langOption.flag} ${langOption.label}',
               subtitleColor: AppColors.cyan,
               onTap: () => showLanguagePickerSheet(context, ref),
-            ),
-            const SizedBox(height: 10),
-
-            _AccountMenuTile(
-              icon: Icons.workspace_premium,
-              accentColor: Colors.amberAccent,
-              title: i18n.t('account_my_subscription'),
-              subtitle: _subscriptionTierLabel(user, i18n),
-              subtitleColor: user.isSubscriber ? Colors.greenAccent : Colors.white60,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
-              ),
             ),
             const SizedBox(height: 10),
 
@@ -170,62 +274,21 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                 builder: (_) => const RegattaSettingsSheet(),
               ),
             ),
-            const SizedBox(height: 10),
-
-            _AccountMenuTile(
-              icon: Icons.gavel_rounded,
-              accentColor: Colors.lightBlueAccent,
-              title: i18n.t('MODAL_LEGAL_TITLE'),
-              subtitle: i18n.t('legal_card_sub'),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const LegalTermsScreen()),
-              ),
-            ),
 
             const SizedBox(height: 24),
-            _sectionLabel(i18n.t('account_section_perf')),
-            const SizedBox(height: 10),
-
-            _AccountMenuTile(
-              icon: Icons.leaderboard,
-              accentColor: Colors.amberAccent,
-              title: i18n.t('account_my_ranking'),
-              subtitle: i18n.t('account_league_summary', {
-                'emoji': user.league.badgeEmoji,
-                'league': user.league.displayName,
-                'points': user.leaguePoints,
-              }),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            _AccountMenuTile(
-              icon: Icons.bar_chart,
-              accentColor: Colors.greenAccent,
-              title: i18n.t('account_my_stats'),
-              subtitle: i18n.t('account_stats_summary', {
-                'races': user.totalRaces,
-                'wins': user.totalWins,
-              }),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const StatisticsScreen()),
-              ),
-            ),
-
-            const SizedBox(height: 28),
             OutlinedButton.icon(
               onPressed: () async {
                 await ref.read(authControllerProvider.notifier).logout();
-                if (context.mounted) Navigator.of(context).pop();
+                if (!widget.embedded && context.mounted) {
+                  Navigator.of(context).pop();
+                }
               },
               style: OutlinedButton.styleFrom(
                 foregroundColor: Colors.redAccent,
                 backgroundColor: Colors.redAccent.withOpacity(0.16),
                 side: const BorderSide(color: Colors.redAccent, width: 1.5),
-                minimumSize: const Size.fromHeight(52),
-                padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
+                minimumSize: const Size.fromHeight(50),
+                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               icon: const Icon(Icons.logout, size: 20),
@@ -238,7 +301,123 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 16),
+            _buildLegalFooter(context, i18n),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSubscriptionHighlightCard(
+    BuildContext context,
+    UserProfile? user,
+    I18nNotifier i18n,
+  ) {
+    final tierLabel = user != null ? _subscriptionTierLabel(user, i18n) : i18n.t('home_sub_tier_guest');
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.amberAccent.withOpacity(0.45), width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.amberAccent.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.workspace_premium, color: Colors.amberAccent, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      i18n.t('home_card_subscription_title'),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      tierLabel,
+                      style: TextStyle(
+                        color: (user?.isSubscriber ?? false) ? Colors.greenAccent : Colors.amberAccent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.amberAccent,
+                side: BorderSide(color: Colors.amberAccent.withOpacity(0.6)),
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text(
+                i18n.t('profile_sub_cta'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLegalFooter(BuildContext context, I18nNotifier i18n) {
+    return Center(
+      child: InkWell(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const LegalTermsScreen()),
+        ),
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.gavel_rounded, color: Colors.white38, size: 14),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  i18n.t('MODAL_LEGAL_TITLE'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white54,
+                    fontSize: 12,
+                    decoration: TextDecoration.underline,
+                    decorationColor: Colors.white38,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
