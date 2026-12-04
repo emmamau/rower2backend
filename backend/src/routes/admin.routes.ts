@@ -22,6 +22,7 @@ export default (app: Application): void => {
   router.patch("/users/:id/revoke", AdminController.revokeUser);
   router.patch("/users/:id/password", AdminController.resetUserPassword);
   router.patch("/users/:id/role", AdminController.updateUserRole);
+  router.patch("/users/:id/tester", AdminController.updateUserTester);
   router.patch("/users/:id/plan", AdminController.updateUserPlan);
   router.patch("/users/:id/room-quotas", AdminController.updateUserRoomQuotas);
 
@@ -59,6 +60,10 @@ export default (app: Application): void => {
   // 8. Configuration des e-mails (Copie cachée BCC)
   router.get("/email/settings", AdminController.getEmailSettings);
   router.put("/email/settings", AdminController.updateEmailSettings);
+
+  // 9. Mode Test de la plateforme (Rameur virtuel)
+  router.get("/test-mode/settings", AdminController.getTestModeSettings);
+  router.put("/test-mode/settings", AdminController.updateTestModeSettings);
 
   app.use("/api/admin", router);
 };

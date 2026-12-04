@@ -173,6 +173,24 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
                                   padding: EdgeInsets.only(right: 4),
                                   child: Text('🤖', style: TextStyle(fontSize: 11)),
                                 ),
+                              if (r.isSimulated)
+                                Container(
+                                  margin: const EdgeInsets.only(right: 4),
+                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF10B981).withOpacity(0.25),
+                                    borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(color: const Color(0xFF34D399).withOpacity(0.6)),
+                                  ),
+                                  child: const Text(
+                                    'TEST',
+                                    style: TextStyle(
+                                      color: Color(0xFF34D399),
+                                      fontSize: 8.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
                               Expanded(
                                 child: Text(
                                   isMe ? i18n.t('race_leaderboard_you', {'name': r.name}) : r.name,

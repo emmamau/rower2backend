@@ -15,6 +15,7 @@ import { calculateRacePointsEarned, calculateRacePointsBreakdown, getLeagueByPoi
 import { ensureCurrentWeek, getTodayRewardedBotRaces } from "../services/league-db.service";
 import duelService from "../services/duel.service";
 import lastRaceTraceService from "../services/last-race-trace.service";
+import platformSettingsService from "../services/platform-settings.service";
 
 const Activities = db.activities;
 const Races = db.races;
@@ -387,6 +388,35 @@ export class TelemetryController {
         }
       }
 
+      const isSimulated = Boolean(body.isSimulated === true || body.is_simulated === true);
+      if (isSimulated) {
+        if (!platformSettingsService.isTestModeEnabled()) {
+          res.status(403).json({
+            success: false,
+            error: "TEST_MODE_DISABLED",
+            message: "Le mode test est actuellement désactivé par l'administrateur.",
+          });
+          return;
+        }
+        let testerUser: any = await userStore.findUser(String(userId));
+        if (!testerUser) {
+          try {
+            testerUser = await Users.findByPk(String(userId));
+          } catch {}
+        }
+        const isAllowedTester = Boolean(
+          testerUser && (testerUser.isTester ?? testerUser.is_tester ?? (typeof testerUser.get === "function" ? testerUser.get("isTester") : false))
+        );
+        if (!isAllowedTester) {
+          res.status(403).json({
+            success: false,
+            error: "NOT_A_TESTER",
+            message: "Votre compte n'est pas autorisé à utiliser le rameur virtuel (Mode Test).",
+          });
+          return;
+        }
+      }
+
       // Extract metrics either from standard format or legacy flat format
       const distanceM = Number(body.metrics?.distanceM ?? body.currentDistance ?? body.distanceM ?? 0);
       const splitSec = Number(body.metrics?.splitSec ?? body.instantPace ?? body.splitSec ?? body.pace ?? 0);
@@ -654,6 +684,9 @@ export class TelemetryController {
           if (isTelemetryPaired) {
             existingP.isPaired = true;
           }
+          if (isSimulated) {
+            existingP.isSimulated = true;
+          }
           if ((actualPower > 0 || actualSpm > 0) && existingP.ready === false) {
             raceManager.setParticipantReadyStatus(matchedRace.id, userId, true);
           }
@@ -713,7 +746,8 @@ export class TelemetryController {
             maxHeartRate: traceStats.maxHeartRate,
             avgSpeedKmh: computedSpeedKmh,
             watchModel,
-            rowerModel
+            rowerModel,
+            isSimulated
           });
         } catch {}
       } else {
@@ -752,7 +786,8 @@ export class TelemetryController {
             avgSpeedKmh: computedSpeedKmh,
             finishedAt: isFinished ? new Date() : (activity.get("finishedAt") as Date),
             watchModel,
-            rowerModel
+            rowerModel,
+            ...(isSimulated ? { isSimulated: true } : {}),
           });
         } catch {}
       }
@@ -787,6 +822,7 @@ export class TelemetryController {
           maxHeartRate: traceStats.maxHeartRate,
           status: activityStatus,
           isBot: false,
+          isSimulated,
           rowerModel,
           watchModel,
         });
@@ -809,8 +845,8 @@ export class TelemetryController {
         }).catch(() => {});
       }
 
-      // Sync equipment to user profile if user exists
-      if (userId && userId !== "anonymous") {
+      // Sync equipment to user profile if user exists (skip for simulated virtual rower)
+      if (!isSimulated && userId && userId !== "anonymous") {
         try {
           await Users.update(
             { watchModel, rowerModel },
@@ -898,6 +934,7 @@ export class TelemetryController {
               if (field === "userId") return rUserId;
               if (field === "userName") return (typeof r.get === "function" ? r.get("userName") : r.userName) || body.userName || rUserId;
               if (field === "isBot") return false;
+              if (field === "isSimulated") return isSimulated || Boolean(typeof r.get === "function" ? r.get("isSimulated") : r.isSimulated);
               if (field === "isPaired") return isTelemetryPaired;
               if (field === "netDistance") return effectiveDistance;
               if (field === "exactDistance") return exactDistance;
@@ -919,6 +956,22 @@ export class TelemetryController {
       let pointsEarned: number | undefined = undefined;
       let pointsBreakdownDesc: string | undefined = undefined;
       if (isFinished && !wasAlreadyFinished && userId && userId !== "anonymous") {
+        if (isSimulated) {
+          pointsEarned = 0;
+          pointsBreakdownDesc = "Mode Test (Rameur virtuel) - Hors classement";
+          if (activity) {
+            try {
+              await activity.update({
+                points: 0,
+                pointsEarned: 0,
+                pointsBreakdown: pointsBreakdownDesc,
+                isDnf: false,
+                isSimulated: true,
+                avgPaceMs: actualSplit * 1000,
+              } as any);
+            } catch {}
+          }
+        } else {
         try {
           await ensureCurrentWeek();
           const humanFinishers = activeRacers.filter((a: any) => {
@@ -987,6 +1040,7 @@ export class TelemetryController {
             });
           }
         } catch {}
+        }
       }
 
       // Si le joueur vient de franchir la ligne d'arrivée sur une course publique en cours, déclencher immédiatement un tick de vérification pour clôturer la course si tous les joueurs ont franchi la ligne

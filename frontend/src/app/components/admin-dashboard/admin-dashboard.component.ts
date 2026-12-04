@@ -75,6 +75,11 @@ export class AdminDashboardComponent implements OnInit {
   isLoadingEmailSettings = false;
   isSavingEmailSettings = false;
 
+  // Onglet 5 : Système - Mode Test (Rameur virtuel)
+  testModeEnabled = false;
+  isLoadingTestMode = false;
+  isSavingTestMode = false;
+
   // Onglet 2 : Utilisateurs
   usersList: AdminUserItem[] = [];
   searchQuery = '';
@@ -190,6 +195,7 @@ export class AdminDashboardComponent implements OnInit {
     } else if (tab === 'system') {
       this.loadSystemMetrics();
       this.loadEmailSettings();
+      this.loadTestModeSettings();
     } else if (tab === 'stats') {
       this.loadStats();
     } else if (tab === 'anticheat') {
@@ -1048,6 +1054,61 @@ export class AdminDashboardComponent implements OnInit {
       error: (err) => {
         this.isSavingEmailSettings = false;
         this.errorMessage = this.formatAdminError(err, 'ADMIN_ERR_SAVE_EMAIL_SETTINGS');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  loadTestModeSettings(): void {
+    this.isLoadingTestMode = true;
+    this.adminService.getTestModeSettings().subscribe({
+      next: (res) => {
+        this.isLoadingTestMode = false;
+        if (res.success && res.settings) {
+          this.testModeEnabled = Boolean(res.settings.testModeEnabled);
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.isLoadingTestMode = false;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  toggleTestMode(nextValue: boolean): void {
+    this.isSavingTestMode = true;
+    this.clearMessages();
+    this.adminService.updateTestModeSettings(nextValue).subscribe({
+      next: (res) => {
+        this.isSavingTestMode = false;
+        if (res.success && res.settings) {
+          this.testModeEnabled = Boolean(res.settings.testModeEnabled);
+          this.feedbackMessage = res.message || (this.testModeEnabled ? 'Mode test activé.' : 'Mode test désactivé.');
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isSavingTestMode = false;
+        this.errorMessage = this.formatAdminError(err, 'ADMIN_ERR_GENERIC');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  toggleUserTester(user: AdminUserItem): void {
+    const nextIsTester = !user.isTester;
+    this.clearMessages();
+    this.adminService.updateUserTester(user.id, nextIsTester).subscribe({
+      next: (res) => {
+        if (res.success) {
+          user.isTester = nextIsTester;
+          this.feedbackMessage = res.message;
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.errorMessage = this.formatAdminError(err, 'ADMIN_ERR_GENERIC');
         this.cdr.markForCheck();
       }
     });

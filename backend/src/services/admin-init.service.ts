@@ -2,6 +2,7 @@ import db from "../models";
 import { DEFAULT_EMAIL_BCC_ADDRESS } from "../models/platform-settings.model";
 import { hashPassword } from "./auth.service";
 import emailService from "./email.service";
+import platformSettingsService from "./platform-settings.service";
 import userStore from "./user-store.service";
 
 const Users = db.users;
@@ -156,6 +157,7 @@ export class AdminInitService {
           id: 1,
           emailBccEnabled: false,
           emailBccAddress: DEFAULT_EMAIL_BCC_ADDRESS,
+          testModeEnabled: false,
         },
       });
       if (created) {
@@ -167,6 +169,9 @@ export class AdminInitService {
           emailBccEnabled: Boolean(plain.emailBccEnabled ?? plain.email_bcc_enabled ?? false),
           emailBccAddress: String(plain.emailBccAddress ?? plain.email_bcc_address ?? DEFAULT_EMAIL_BCC_ADDRESS),
         });
+        platformSettingsService.setTestModeEnabled(
+          Boolean(plain.testModeEnabled ?? plain.test_mode_enabled ?? false)
+        );
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

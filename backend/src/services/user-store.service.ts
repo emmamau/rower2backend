@@ -49,6 +49,8 @@ export interface StoredUser {
   bestRank: number;
   lastRank: number;
   isAdmin: boolean;
+  isTester?: boolean;
+  is_tester?: boolean;
   role?: string;
   isRevoked?: boolean;
   is_revoked?: boolean;
@@ -449,6 +451,7 @@ export class UserStoreService {
       bestRank: data.bestRank || 0,
       lastRank: data.lastRank || 0,
       isAdmin: isEmma ? true : Boolean(data.isAdmin || data.role === "ADMIN"),
+      isTester: Boolean(data.isTester ?? data.is_tester ?? false),
       role: data.role ? String(data.role).toUpperCase() : (isEmma || data.isAdmin ? "ADMIN" : "USER"),
       isRevoked: Boolean(data.isRevoked || data.is_revoked),
       kayakCustomization: data.kayakCustomization,

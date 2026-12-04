@@ -6,6 +6,7 @@ export interface ActivityAttributes {
   userId: string;           // identifiant de la montre
   userName?: string;        // login du joueur
   isBot?: boolean;          // true si c'est un bot virtuel
+  isSimulated?: boolean;    // true si la course est simulée (Mode Test / rameur virtuel)
   raceMode: string;         // 'race' | 'solo'
   targetDistance: number;   // default 10000m
   status: string;           // 'waiting' | 'in_progress' | 'paused' | 'abandoned' | 'finished' | 'out_of_time'
@@ -78,6 +79,11 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Act
       },
       isBot: {
         type: DataTypes.BOOLEAN,
+        defaultValue: false,
+      },
+      isSimulated: {
+        type: DataTypes.BOOLEAN,
+        field: "is_simulated",
         defaultValue: false,
       },
       raceMode: {

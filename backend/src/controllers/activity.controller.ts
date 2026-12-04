@@ -8,6 +8,7 @@ import { ensureCurrentWeek, getTodayRewardedBotRaces } from "../services/league-
 import socketGateway from "../websocket/socket.gateway";
 import pairingService from "../services/pairing.service";
 import userStore from "../services/user-store.service";
+import platformSettingsService from "../services/platform-settings.service";
 import { TelemetryValidator } from "../services/telemetry-validator.service";
 import { resolveRequestUserId, getUserParticipatedActivities } from "../services/user-history.service";
 
@@ -40,6 +41,7 @@ export const syncActivity = async (req: Request, res: Response): Promise<void> =
       lastResistance = 1,
       totalEnergy = 0,
       elapsedTime = 0,
+      isSimulated: bodyIsSimulated = false,
     } = req.body || {};
 
     const authHeader = String(req.headers.authorization || "");
@@ -245,8 +247,13 @@ export const syncActivity = async (req: Request, res: Response): Promise<void> =
         finishedAt: isFinished ? new Date() : (activity.get("finishedAt") as Date),
       });
 
-      // Mettre à jour les stats du coureur s'il termine pour la première fois
-      if (isFinished && !wasAlreadyFinished) {
+      // Mettre à jour les stats du coureur s'il termine pour la première fois (exclu si mode test simulé)
+      const isSimulatedAct = Boolean(bodyIsSimulated) || Boolean(activity.get("isSimulated"));
+      if (isSimulatedAct && Boolean(bodyIsSimulated) && !platformSettingsService.isTestModeEnabled()) {
+        res.status(403).json({ success: false, message: "Le mode test est actuellement désactivé." });
+        return;
+      }
+      if (isFinished && !wasAlreadyFinished && !isSimulatedAct) {
         await ensureCurrentWeek();
         let user = await Users.findByPk(userId);
         if (user) {
@@ -336,6 +343,13 @@ export const syncActivity = async (req: Request, res: Response): Promise<void> =
             } as any);
           }
         }
+      } else if (isFinished && !wasAlreadyFinished && isSimulatedAct) {
+        await activity.update({
+          points: 0,
+          pointsEarned: 0,
+          pointsBreakdown: "Mode Test (Rameur virtuel) - Hors classement",
+          isSimulated: true,
+        } as any);
       }
     }
 

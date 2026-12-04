@@ -22,6 +22,7 @@ export interface AdminUserItem {
   login?: string;
   email?: string;
   role: string;
+  isTester?: boolean;
   subscriptionTier: string;
   currentLeague?: string;
   leagueName?: string;
@@ -322,6 +323,14 @@ export class AdminService {
     );
   }
 
+  updateUserTester(userId: string, isTester: boolean): Observable<{ success: boolean; message: string; user: AdminUserItem }> {
+    return this.http.patch<{ success: boolean; message: string; user: AdminUserItem }>(
+      `${this.apiUrl}/api/admin/users/${encodeURIComponent(userId)}/tester`,
+      { isTester },
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
   updateUserPlan(userId: string, subscriptionTier: string): Observable<{ success: boolean; message: string; user: AdminUserItem }> {
     return this.http.patch<{ success: boolean; message: string; user: AdminUserItem }>(
       `${this.apiUrl}/api/admin/users/${encodeURIComponent(userId)}/plan`,
@@ -531,6 +540,25 @@ export class AdminService {
       { headers: this.getAuthHeaders() }
     );
   }
+
+  getTestModeSettings(): Observable<{ success: boolean; settings: AdminTestModeSettings }> {
+    return this.http.get<{ success: boolean; settings: AdminTestModeSettings }>(
+      `${this.apiUrl}/api/admin/test-mode/settings`,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  updateTestModeSettings(testModeEnabled: boolean): Observable<{ success: boolean; message: string; settings: AdminTestModeSettings }> {
+    return this.http.put<{ success: boolean; message: string; settings: AdminTestModeSettings }>(
+      `${this.apiUrl}/api/admin/test-mode/settings`,
+      { testModeEnabled },
+      { headers: this.getAuthHeaders() }
+    );
+  }
+}
+
+export interface AdminTestModeSettings {
+  testModeEnabled: boolean;
 }
 
 export interface AdminEmailSettings {

@@ -26,6 +26,7 @@ import '../widgets/regatta_3d_hud_overlay.dart';
 import '../widgets/regatta_water_3d_view.dart';
 import '../widgets/regatta_water_painter.dart';
 import '../widgets/telemetry_hud_bar.dart';
+import '../widgets/virtual_rower_control_bar.dart';
 import '../widgets/coach_water_hud.dart';
 
 /// Écran principal de la régate en temps réel.
@@ -544,6 +545,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                     },
                     onOpenSettings: _openSettingsSheet,
                   ),
+
+                  // 7. Panneau tactile du Rameur Virtuel (Mode Test) si actif
+                  const VirtualRowerControlBar(),
                 ],
               ),
 

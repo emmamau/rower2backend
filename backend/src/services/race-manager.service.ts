@@ -36,6 +36,7 @@ export interface PrivateParticipantInfo {
   lastRowedAtMs?: number;
   lastElapsedSec?: number;
   isPaired?: boolean;
+  isSimulated?: boolean;
   kayak?: KayakCustomization;
   hasLeft?: boolean;
   status?: string;
@@ -338,6 +339,7 @@ export interface RaceRankingEntry {
   netDistance: number;
   status: string;
   isBot: boolean;
+  isSimulated?: boolean;
   points?: number;
   isEstimated?: boolean;
   estimatedTime?: number;
@@ -956,6 +958,7 @@ export class RaceManager {
         ready: isParticipantReady,
         connectionState,
         isBot,
+        isSimulated: Boolean(getVal("isSimulated") ?? getVal("is_simulated") ?? participantInfo?.isSimulated ?? false),
         isPaired,
         kayak,
         inactivityRemainingSec,
@@ -1381,9 +1384,10 @@ export class RaceManager {
       const rank = i + 1;
       const isFinisher = r.get("status") === "finished";
       const isBot = r.get("isBot") === true;
+      const isSimulated = Boolean(r.get("isSimulated") ?? r.get("is_simulated") ?? false);
       let pts = 0;
 
-      if (!isBot && r.get("userId")) {
+      if (!isBot && !isSimulated && r.get("userId")) {
         if (isCoachPlanSession) {
           pts = 0; // Séance d'entraînement Coach : 0 point de ligue (historique + stats uniquement)
         } else {
@@ -1398,7 +1402,7 @@ export class RaceManager {
             todayRewardedBotRacesCount: todayBots,
           });
         }
-      } else {
+      } else if (isBot) {
         pts = calculateRacePoints(rank, totalParticipants, isFinisher);
       }
 
@@ -1406,38 +1410,40 @@ export class RaceManager {
       try {
         await r.update({
           finalRank: rank,
-          points: pts,
-          pointsEarned: pts,
+          points: isSimulated ? 0 : pts,
+          pointsEarned: isSimulated ? 0 : pts,
           isDnf: !isFinisher,
           totalHumanFinishers: humanFinishers,
           avgPaceMs: ((r.get("avgPace") as number) || 0) * 1000,
         } as any);
       } catch {}
 
-      // Mettre à jour les points et le statut de ligue du joueur humain si non déjà comptabilisés
+      // Mettre à jour les points et le statut de ligue du joueur humain si non déjà comptabilisés (exclu si mode test simulé)
       let resolvedUserName = r.get("userName") || r.get("userId");
       if (!isBot && r.get("userId")) {
         try {
           const u = await userStore.findUser(r.get("userId"));
           if (u) {
             resolvedUserName = u.login || u.name;
-            const currentPts = (u.points as number) || 0;
-            const currentCareerPts = (u.totalCareerPoints as number) || currentPts;
-            const newPts = alreadyAwarded ? currentPts : (currentPts + pts);
-            const newCareerPts = alreadyAwarded ? currentCareerPts : (currentCareerPts + pts);
-            const league = getLeagueByPoints(newPts);
-            const totalWins = (u.totalWins || 0) + (rank === 1 && isFinisher ? 1 : 0);
-            const podiums = (u.podiums || 0) + (rank <= 3 && isFinisher ? 1 : 0);
-            const bestRank = !u.bestRank || rank < u.bestRank ? rank : u.bestRank;
-            await userStore.updateUser(u.id, {
-              points: newPts,
-              totalCareerPoints: newCareerPts,
-              league: league.id,
-              totalWins,
-              podiums,
-              lastRank: rank,
-              bestRank,
-            });
+            if (!isSimulated) {
+              const currentPts = (u.points as number) || 0;
+              const currentCareerPts = (u.totalCareerPoints as number) || currentPts;
+              const newPts = alreadyAwarded ? currentPts : (currentPts + pts);
+              const newCareerPts = alreadyAwarded ? currentCareerPts : (currentCareerPts + pts);
+              const league = getLeagueByPoints(newPts);
+              const totalWins = (u.totalWins || 0) + (rank === 1 && isFinisher ? 1 : 0);
+              const podiums = (u.podiums || 0) + (rank <= 3 && isFinisher ? 1 : 0);
+              const bestRank = !u.bestRank || rank < u.bestRank ? rank : u.bestRank;
+              await userStore.updateUser(u.id, {
+                points: newPts,
+                totalCareerPoints: newCareerPts,
+                league: league.id,
+                totalWins,
+                podiums,
+                lastRank: rank,
+                bestRank,
+              });
+            }
           }
         } catch {}
       }
@@ -1449,6 +1455,7 @@ export class RaceManager {
         netDistance: (r.get("netDistance") as number) || 0,
         status: r.get("status"),
         isBot: r.get("isBot") === true,
+        isSimulated,
         points: pts,
         isEstimated: r.get("isEstimated") === true,
         estimatedTime: r.get("isEstimated") ? ((r.get("elapsedTime") as number) || 0) : undefined

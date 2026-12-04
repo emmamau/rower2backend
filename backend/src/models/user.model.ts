@@ -103,6 +103,7 @@ export interface UserAttributes {
   bestRank?: number;        // Meilleur classement jamais obtenu (ex: 1, 2...)
   lastRank?: number;        // Classement à la précédente course
   isAdmin?: boolean;        // Rôle administrateur (EmmaRacer en dur)
+  isTester?: boolean;       // Compte testeur autorisé à utiliser le rameur virtuel (Mode Test)
   role?: string;            // 'USER' | 'ADMIN'
   isRevoked?: boolean;      // Compte banni/révoqué
   customConcurrentRooms?: number | null; // Surcharge admin du nombre max de salons en parallèle
@@ -296,6 +297,11 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Use
       isAdmin: {
         type: DataTypes.BOOLEAN,
         field: "is_admin",
+        defaultValue: false,
+      },
+      isTester: {
+        type: DataTypes.BOOLEAN,
+        field: "is_tester",
         defaultValue: false,
       },
       role: {

@@ -10,6 +10,7 @@ import { ensureCurrentWeek } from "../services/league-db.service";
 import antiCheatService from "../services/anti-cheat.service";
 import subscriptionController from "./subscription.controller";
 import emailService from "../services/email.service";
+import platformSettingsService from "../services/platform-settings.service";
 import { DEFAULT_EMAIL_BCC_ADDRESS } from "../models/platform-settings.model";
 
 const Users = db.users;
@@ -28,6 +29,7 @@ function sanitizeAdminUser(user: any): Record<string, any> {
   delete plain.resetPasswordToken;
   delete plain.resetPasswordExpires;
   plain.role = plain.role ? String(plain.role).toUpperCase() : (plain.isAdmin ? "ADMIN" : "USER");
+  plain.isTester = Boolean(plain.isTester ?? plain.is_tester ?? false);
   plain.isRevoked = plain.isRevoked !== undefined ? Boolean(plain.isRevoked) : Boolean(plain.is_revoked);
   plain.subscriptionTier = plain.subscriptionTier || plain.subscription_tier || "free";
   plain.customConcurrentRooms = plain.customConcurrentRooms !== undefined ? plain.customConcurrentRooms : (plain.custom_concurrent_rooms ?? null);
@@ -464,6 +466,55 @@ export class AdminController {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       res.status(500).json({ success: false, message: `Erreur réinitialisation mot de passe: ${message}` });
+    }
+  }
+
+  public static async updateUserTester(req: Request, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const rawIsTester = req.body?.isTester;
+      if (rawIsTester === undefined) {
+        res.status(400).json({ success: false, message: "Le champ isTester est requis." });
+        return;
+      }
+      const nextIsTester = Boolean(rawIsTester);
+      const targetId = String(id).trim();
+      let user: any = null;
+      try {
+        user = await Users.findByPk(targetId);
+        if (!user) {
+          user = await Users.findOne({ where: { login: targetId } });
+        }
+      } catch {}
+      if (!user) {
+        user = await userStore.findUser(targetId);
+      }
+
+      if (!user) {
+        res.status(404).json({ success: false, message: "Utilisateur introuvable." });
+        return;
+      }
+
+      const targetUserId = String(user.id || (typeof user.get === "function" ? user.get("id") : targetId));
+      try {
+        if (typeof user.update === "function") {
+          await user.update({ isTester: nextIsTester });
+        }
+      } catch {}
+      await userStore.updateUser(targetUserId, { isTester: nextIsTester });
+
+      const displayLogin = typeof user.get === "function" ? (user.get("login") || user.get("id")) : (user.login || user.id);
+      const plain = typeof user.toJSON === "function" ? user.toJSON() : { ...user };
+      res.status(200).json({
+        success: true,
+        message: nextIsTester
+          ? `${displayLogin} est maintenant identifié comme testeur (rameur virtuel autorisé).`
+          : `Statut testeur retiré pour ${displayLogin}.`,
+        user: sanitizeAdminUser({ ...plain, isTester: nextIsTester }),
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: `Erreur mise à jour statut testeur: ${message}` });
     }
   }
 
@@ -1820,6 +1871,73 @@ export class AdminController {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       res.status(500).json({ success: false, message: `Erreur mise à jour paramètres e-mail: ${message}` });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. Mode Test de la plateforme (Rameur virtuel pour testeurs identifiés)
+  // ---------------------------------------------------------------------------
+
+  public static async getTestModeSettings(_req: Request, res: Response): Promise<void> {
+    try {
+      let setting: any = null;
+      try {
+        setting = await PlatformSettings.findByPk(1);
+      } catch {}
+
+      if (setting) {
+        const plain = typeof setting.toJSON === "function" ? setting.toJSON() : setting;
+        const enabled = Boolean(plain.testModeEnabled ?? plain.test_mode_enabled ?? false);
+        platformSettingsService.setTestModeEnabled(enabled);
+        res.status(200).json({ success: true, settings: { testModeEnabled: enabled } });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        settings: { testModeEnabled: platformSettingsService.isTestModeEnabled() },
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: `Erreur lecture mode test: ${message}` });
+    }
+  }
+
+  public static async updateTestModeSettings(req: Request, res: Response): Promise<void> {
+    try {
+      const body = req.body || {};
+      const nextEnabled =
+        body.testModeEnabled !== undefined
+          ? Boolean(body.testModeEnabled)
+          : body.test_mode_enabled !== undefined
+            ? Boolean(body.test_mode_enabled)
+            : platformSettingsService.isTestModeEnabled();
+
+      try {
+        const [setting] = await PlatformSettings.findOrCreate({
+          where: { id: 1 },
+          defaults: {
+            id: 1,
+            emailBccEnabled: false,
+            emailBccAddress: DEFAULT_EMAIL_BCC_ADDRESS,
+            testModeEnabled: nextEnabled,
+          },
+        });
+        await setting.update({ testModeEnabled: nextEnabled });
+      } catch {}
+
+      platformSettingsService.setTestModeEnabled(nextEnabled);
+
+      res.status(200).json({
+        success: true,
+        message: nextEnabled
+          ? "Mode test activé : les testeurs identifiés peuvent utiliser le rameur virtuel."
+          : "Mode test désactivé.",
+        settings: { testModeEnabled: nextEnabled },
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: `Erreur mise à jour mode test: ${message}` });
     }
   }
 

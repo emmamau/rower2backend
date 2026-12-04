@@ -15,6 +15,7 @@ class LiveRacerMetric {
   final bool ready;
   final String connectionState; // 'CONNECTED' | 'READY'
   final bool isBot;
+  final bool isSimulated;
   final bool isPaired;
   final double? inactivityRemainingSec;
   final Map<String, dynamic>? kayak;
@@ -36,6 +37,7 @@ class LiveRacerMetric {
     this.ready = true,
     this.connectionState = 'READY',
     this.isBot = false,
+    this.isSimulated = false,
     this.isPaired = false,
     this.inactivityRemainingSec,
     this.kayak,
@@ -66,6 +68,7 @@ class LiveRacerMetric {
     bool? ready,
     String? connectionState,
     bool? isBot,
+    bool? isSimulated,
     bool? isPaired,
     double? inactivityRemainingSec,
     bool clearInactivity = false,
@@ -89,6 +92,7 @@ class LiveRacerMetric {
       ready: ready ?? this.ready,
       connectionState: connectionState ?? this.connectionState,
       isBot: isBot ?? this.isBot,
+      isSimulated: isSimulated ?? this.isSimulated,
       isPaired: isPaired ?? this.isPaired,
       inactivityRemainingSec: clearInactivity ? null : (inactivityRemainingSec ?? this.inactivityRemainingSec),
       kayak: kayak ?? this.kayak,
@@ -138,6 +142,7 @@ class LiveRacerMetric {
       ready: isReady,
       connectionState: connState,
       isBot: botFlag,
+      isSimulated: map['isSimulated'] == true || map['is_simulated'] == true,
       isPaired: pairedFlag,
       inactivityRemainingSec: parsedInactivity,
       kayak: rawKayak is Map ? Map<String, dynamic>.from(rawKayak) : null,
@@ -189,6 +194,7 @@ class BoatRenderState {
     required this.ready,
     required this.connectionState,
     this.isBot = false,
+    this.isSimulated = false,
     this.isPaired = false,
     this.inactivityRemainingSec,
     this.inactivityUpdatedAtSec,

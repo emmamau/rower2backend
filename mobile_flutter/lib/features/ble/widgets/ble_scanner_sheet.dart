@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../auth/controllers/auth_controller.dart';
 import '../models/rowing_metrics.dart';
 import '../services/ble_ftms_broadcaster_service.dart';
 import '../services/ble_ftms_service.dart';
@@ -170,6 +171,70 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                       ),
                       onPressed: () => _reconnectSavedDevice(bleService),
                     ),
+                  ),
+                ),
+
+              if (ref.watch(authControllerProvider).valueOrNull?.canUseVirtualRower == true)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF10B981).withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: bleService.isVirtualRower
+                          ? const Color(0xFF10B981)
+                          : const Color(0xFF10B981).withOpacity(0.45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.science_outlined, color: Color(0xFF34D399), size: 22),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Rameur virtuel (Mode Test)',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Simuler les coups de rame à l’écran sans rameur Bluetooth.',
+                              style: TextStyle(color: AppColors.textMuted, fontSize: 11),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: bleService.isVirtualRower
+                              ? Colors.redAccent
+                              : const Color(0xFF10B981),
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        ),
+                        onPressed: () async {
+                          if (bleService.isVirtualRower) {
+                            await bleService.disconnect();
+                          } else {
+                            await bleService.stopScan();
+                            await bleService.connectVirtualRower();
+                            if (mounted) Navigator.of(context).pop();
+                          }
+                        },
+                        child: Text(
+                          bleService.isVirtualRower ? 'Désactiver' : 'Activer',
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
 

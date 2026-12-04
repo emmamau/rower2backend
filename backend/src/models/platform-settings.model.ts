@@ -6,6 +6,7 @@ export interface PlatformSettingsAttributes {
   id: number;
   emailBccEnabled: boolean;
   emailBccAddress: string;
+  testModeEnabled?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -32,6 +33,12 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Pla
         field: "email_bcc_address",
         allowNull: false,
         defaultValue: DEFAULT_EMAIL_BCC_ADDRESS,
+      },
+      testModeEnabled: {
+        type: DataTypes.BOOLEAN,
+        field: "test_mode_enabled",
+        allowNull: false,
+        defaultValue: false,
       },
     },
     {

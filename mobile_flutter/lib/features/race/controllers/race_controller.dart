@@ -943,8 +943,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'deviceToken': devToken,
         'deviceId': deviceId,
         'deviceName': _bleService.deviceName ?? 'Rameur BLE',
-        'rowerModel': _bleService.deviceName ?? 'Rameur BLE',
+        'rowerModel': _bleService.isVirtualRower
+            ? 'Virtual Rower (TEST)'
+            : (_bleService.deviceName ?? 'Rameur BLE'),
         'watchModel': 'RowerRace Mobile (Flutter)',
+        if (_bleService.isVirtualRower) 'isSimulated': true,
         'metrics': {
           'distanceM': dist,
           'splitSec': m.instantPace,
@@ -1036,6 +1039,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'strokeRate': m.strokeRate,
         'deviceToken': devToken,
         'deviceId': deviceId,
+        if (_bleService.isVirtualRower) 'isSimulated': true,
         'metrics': {
           'distanceM': state.targetDistance,
           'splitSec': m.instantPace,
@@ -1091,6 +1095,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'currentDistance': _bleService.currentMetrics.totalDistance,
         'deviceToken': devToken,
         'deviceId': deviceId,
+        if (_bleService.isVirtualRower) 'isSimulated': true,
       };
 
       await _apiClient.sendBoostTelemetry(payload);
@@ -1237,6 +1242,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       watts: wattsVal,
       split: metrics.instantPace > 0 ? metrics.instantPace : current.split,
       spm: metrics.strokeRate,
+      isSimulated: _bleService.isVirtualRower || current.isSimulated,
       status: safeDist >= targetDist ? 'finished' : 'in_progress',
     );
     final rankData = computeLiveRankAndGaps(updatedList, state.myUserId);

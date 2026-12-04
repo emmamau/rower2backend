@@ -47,6 +47,7 @@ export async function getTodayRewardedBotRaces(userId: string): Promise<number> 
        WHERE "userId" = :userId
          AND ("points_earned" > 0 OR "points" > 0)
          AND "isBot" = FALSE
+         AND ("is_simulated" IS NULL OR "is_simulated" = FALSE)
          AND (UPPER("raceMode") = 'BOT' OR UPPER("raceMode") = 'SOLO')
          AND "finishedAt" >= (CURRENT_DATE AT TIME ZONE 'Europe/Paris')`,
       {

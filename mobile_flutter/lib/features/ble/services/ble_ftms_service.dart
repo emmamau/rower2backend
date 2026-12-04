@@ -6,8 +6,10 @@ import '../../../core/storage/secure_storage_service.dart';
 import '../models/rowing_metrics.dart';
 import 'ble_ftms_decoder.dart';
 import 'rowing_metrics_stabilizer.dart';
+import 'virtual_rower_engine.dart';
 
 export 'ble_ftms_decoder.dart';
+export 'virtual_rower_engine.dart';
 
 final bleFtmsServiceProvider = Provider<BleFtmsService>((ref) {
   final storage = ref.watch(secureStorageServiceProvider);
@@ -79,6 +81,17 @@ class BleFtmsService {
 
   bool _isSmartRowDirect = false;
   bool get isSmartRowDirect => _isSmartRowDirect;
+
+  // Mode Test : Rameur virtuel (simulation sans matériel BLE)
+  final VirtualRowerEngine _virtualEngine = VirtualRowerEngine();
+  bool _isVirtualRower = false;
+  bool get isVirtualRower => _isVirtualRower;
+  AutoRowPace? _autoRowPace;
+  AutoRowPace? get autoRowPace => _autoRowPace;
+  Timer? _virtualTickTimer;
+  Timer? _virtualAutoStrokeTimer;
+  final _autoRowPaceController = StreamController<AutoRowPace?>.broadcast();
+  Stream<AutoRowPace?> get autoRowPaceStream => _autoRowPaceController.stream;
 
   RowingMetrics _currentMetrics = const RowingMetrics();
   RowingMetrics get currentMetrics => _currentMetrics;
@@ -789,6 +802,12 @@ class BleFtmsService {
 
   /// Déconnexion manuelle
   Future<void> disconnect() async {
+    _stopVirtualRowerTimers();
+    _isVirtualRower = false;
+    _autoRowPace = null;
+    if (!_autoRowPaceController.isClosed) {
+      _autoRowPaceController.add(null);
+    }
     _stopWatchdogTimer();
     _charNotificationsSub?.cancel();
     _connectionStateSub?.cancel();
@@ -854,7 +873,62 @@ class BleFtmsService {
     }
   }
 
+  void _stopVirtualRowerTimers() {
+    _virtualTickTimer?.cancel();
+    _virtualTickTimer = null;
+    _virtualAutoStrokeTimer?.cancel();
+    _virtualAutoStrokeTimer = null;
+  }
+
+  /// Active le rameur virtuel (Mode Test) sans appareil Bluetooth physique.
+  Future<void> connectVirtualRower() async {
+    await disconnect();
+    _virtualEngine.reset();
+    _isVirtualRower = true;
+    _deviceName = 'Rameur virtuel (TEST)';
+    _currentMetrics = const RowingMetrics();
+    _currentStatus = BleConnectionStatus.connected;
+    _statusController.add(_currentStatus);
+    _metricsController.add(_currentMetrics);
+
+    _virtualTickTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!_isVirtualRower || _metricsController.isClosed) return;
+      _currentMetrics = _virtualEngine.tick(0.25);
+      _metricsController.add(_currentMetrics);
+    });
+  }
+
+  /// Déclenche un coup de rame manuel sur le rameur virtuel.
+  void triggerVirtualStroke({int targetWatts = 220}) {
+    if (!_isVirtualRower) return;
+    _virtualEngine.triggerStroke(targetWatts: targetWatts);
+    _currentMetrics = _virtualEngine.currentMetrics();
+    if (!_metricsController.isClosed) {
+      _metricsController.add(_currentMetrics);
+    }
+  }
+
+  /// Active ou désactive l'auto-rame à une cadence prédéfinie (Lent / Moyen / Rapide).
+  void setVirtualAutoRowPace(AutoRowPace? pace) {
+    _virtualAutoStrokeTimer?.cancel();
+    _virtualAutoStrokeTimer = null;
+    _autoRowPace = pace;
+    if (!_autoRowPaceController.isClosed) {
+      _autoRowPaceController.add(pace);
+    }
+    if (pace == null || !_isVirtualRower) return;
+
+    // Coup initial immédiat puis cadence régulière
+    triggerVirtualStroke(targetWatts: pace.targetWatts);
+    _virtualAutoStrokeTimer = Timer.periodic(pace.strokeInterval, (_) {
+      if (!_isVirtualRower) return;
+      triggerVirtualStroke(targetWatts: pace.targetWatts);
+    });
+  }
+
   void dispose() {
+    _stopVirtualRowerTimers();
+    _autoRowPaceController.close();
     _stopWatchdogTimer();
     stopScan();
     disconnect();

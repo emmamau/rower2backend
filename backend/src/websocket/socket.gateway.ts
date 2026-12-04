@@ -19,6 +19,7 @@ export interface LiveRacerMetric {
   ready?: boolean;
   connectionState?: "CONNECTED" | "READY" | "PENDING_PIN";
   isBot?: boolean;
+  isSimulated?: boolean;
   isPaired?: boolean;
   kayak?: KayakCustomization;
   inactivityRemainingSec?: number;

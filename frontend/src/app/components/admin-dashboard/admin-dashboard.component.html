@@ -347,6 +347,19 @@
                   <option value="USER">👤 USER</option>
                   <option value="ADMIN">👑 ADMIN</option>
                 </select>
+                <div style="margin-top: 6px;">
+                  <button
+                    type="button"
+                    (click)="toggleUserTester(u)"
+                    [style.background]="u.isTester ? 'rgba(16, 185, 129, 0.22)' : 'rgba(148, 163, 184, 0.12)'"
+                    [style.color]="u.isTester ? '#34d399' : '#94a3b8'"
+                    [style.border]="u.isTester ? '1px solid rgba(52, 211, 153, 0.45)' : '1px solid rgba(148, 163, 184, 0.25)'"
+                    style="font-size: 0.72rem; padding: 3px 8px; border-radius: 999px; cursor: pointer; font-weight: 600;"
+                    title="Autoriser ce compte à utiliser le rameur virtuel (Mode Test)"
+                  >
+                    🧪 {{ u.isTester ? 'Testeur actif' : 'Non testeur' }}
+                  </button>
+                </div>
               </td>
               <td>
                 <select
@@ -802,6 +815,36 @@
               💾 {{ isSavingEmailSettings ? i18n.t('ADMIN_SYS_EMAIL_SAVING') : i18n.t('ADMIN_SYS_EMAIL_SAVE') }}
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- Mode Test de la plateforme (Rameur virtuel) -->
+      <div class="admin-card" style="margin-top: 20px; border: 1px solid rgba(16, 185, 129, 0.28);">
+        <h4 style="margin: 0 0 8px 0; color: #34d399; display: flex; align-items: center; gap: 8px;">
+          🧪 Mode Test Plateforme (Rameur virtuel)
+        </h4>
+        <p style="margin: 0 0 16px 0; color: #94a3b8; font-size: 0.85rem;">
+          Permet aux comptes identifiés comme <strong>Testeurs</strong> (dans l'onglet Utilisateurs) de simuler un rameur directement depuis l'application mobile sans matériel Bluetooth. Les courses simulées sont marquées <code>TEST</code> et exclues des classements officiels, ligues et statistiques.
+        </p>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+          <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; color: #e2e8f0; font-size: 0.95rem;">
+            <input
+              type="checkbox"
+              [ngModel]="testModeEnabled"
+              (ngModelChange)="toggleTestMode($event)"
+              [disabled]="isLoadingTestMode || isSavingTestMode"
+              style="width: 18px; height: 18px; accent-color: #10b981; cursor: pointer;"
+            />
+            <span>{{ testModeEnabled ? 'Mode Test ACTIVÉ pour les testeurs identifiés' : 'Mode Test DÉSACTIVÉ' }}</span>
+          </label>
+          <span
+            class="table-badge"
+            [style.background]="testModeEnabled ? 'rgba(16, 185, 129, 0.2)' : 'rgba(148, 163, 184, 0.15)'"
+            [style.color]="testModeEnabled ? '#34d399' : '#94a3b8'"
+          >
+            {{ testModeEnabled ? 'ACTIF' : 'INACTIF' }}
+          </span>
         </div>
       </div>
     </section>

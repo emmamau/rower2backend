@@ -60,6 +60,8 @@ class UserProfile {
   final int duelPoints;
   final bool isSubscriber;
   final bool isAdmin;
+  final bool isTester;
+  final bool testModeEnabled;
   final String subscriptionTier;
   final String? deviceToken;
   final KayakCustomization kayakCustomization;
@@ -84,6 +86,8 @@ class UserProfile {
     this.duelPoints = 0,
     this.isSubscriber = false,
     this.isAdmin = false,
+    this.isTester = false,
+    this.testModeEnabled = false,
     this.subscriptionTier = 'free',
     this.deviceToken,
     this.kayakCustomization = const KayakCustomization(),
@@ -93,6 +97,9 @@ class UserProfile {
 
   /// Nom d'affichage prioritaire (login du compte sans jamais d'ID technique)
   String get displayPseudo => login.isNotEmpty ? login : name;
+
+  /// Autorisation d'utiliser le rameur virtuel (Mode Test activé sur la plateforme + compte testeur)
+  bool get canUseVirtualRower => isTester && testModeEnabled;
 
   /// Accès exclusif à la vue 3D (abonnement Club / Élite ou administrateur)
   bool get canAccess3DView {
@@ -122,6 +129,8 @@ class UserProfile {
     int? duelPoints,
     bool? isSubscriber,
     bool? isAdmin,
+    bool? isTester,
+    bool? testModeEnabled,
     String? subscriptionTier,
     String? deviceToken,
     KayakCustomization? kayakCustomization,
@@ -146,6 +155,8 @@ class UserProfile {
       duelPoints: duelPoints ?? this.duelPoints,
       isSubscriber: isSubscriber ?? this.isSubscriber,
       isAdmin: isAdmin ?? this.isAdmin,
+      isTester: isTester ?? this.isTester,
+      testModeEnabled: testModeEnabled ?? this.testModeEnabled,
       subscriptionTier: subscriptionTier ?? this.subscriptionTier,
       deviceToken: deviceToken ?? this.deviceToken,
       kayakCustomization: kayakCustomization ?? this.kayakCustomization,
@@ -189,6 +200,10 @@ class UserProfile {
       duelPoints: userMap['duelPoints'] is num ? (userMap['duelPoints'] as num).toInt() : 0,
       isSubscriber: rawIsSub,
       isAdmin: userMap['isAdmin'] == true || userMap['is_admin'] == true,
+      isTester: userMap['isTester'] == true || userMap['is_tester'] == true,
+      testModeEnabled: map['testModeEnabled'] == true ||
+          userMap['testModeEnabled'] == true ||
+          userMap['test_mode_enabled'] == true,
       subscriptionTier: resolvedTier,
       deviceToken: deviceToken ?? userMap['deviceToken']?.toString(),
       kayakCustomization: rawKayak is Map

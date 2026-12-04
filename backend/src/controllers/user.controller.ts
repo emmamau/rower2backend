@@ -5,6 +5,7 @@ import { KayakCustomization, RegattaPreferences, RegattaMetricKey } from "../mod
 import { hashPassword, verifyPassword, isEmmaAdminUser, generateSecureToken } from "../services/auth.service";
 import JwtService from "../services/jwt.service";
 import emailService from "../services/email.service";
+import platformSettingsService from "../services/platform-settings.service";
 import stripeService from "../services/stripe.service";
 import userStore, { StoredUser } from "../services/user-store.service";
 import raceManager from "../services/race-manager.service";
@@ -196,6 +197,8 @@ function sanitizeUser(user: any): Record<string, any> {
   plain.isRevoked = plain.isRevoked !== undefined ? Boolean(plain.isRevoked) : Boolean(plain.is_revoked);
   plain.subscriptionTier = String(plain.subscriptionTier || plain.subscription_tier || "free").toLowerCase();
   plain.isAdmin = Boolean(plain.isAdmin || plain.is_admin || plain.role === "ADMIN");
+  plain.isTester = Boolean(plain.isTester ?? plain.is_tester ?? false);
+  plain.testModeEnabled = platformSettingsService.isTestModeEnabled();
   const isPaidTier = plain.subscriptionTier !== "free" && plain.subscriptionTier !== "none" && Boolean(plain.subscriptionTier);
   plain.isSubscriber = Boolean(plain.isAdmin || (isPaidTier && (plain.isSubscriber ?? true)));
   plain.regattaPreferences = sanitizeRegattaPreferences(plain.regattaPreferences);
@@ -703,6 +706,8 @@ export const loginUser = async (req: Request, res: Response): Promise<void> => {
       pairedDevice,
       isSubscriber: Boolean(sanitized.isSubscriber),
       isAdmin: Boolean(sanitized.isAdmin),
+      isTester: Boolean(sanitized.isTester),
+      testModeEnabled: Boolean(sanitized.testModeEnabled),
       subscriptionTier: sanitized.subscriptionTier,
     });
   } catch (err: unknown) {
@@ -1736,6 +1741,8 @@ export const getMe = async (req: Request, res: Response): Promise<void> => {
       user: sanitized,
       role: sanitized.role,
       isAdmin: sanitized.isAdmin,
+      isTester: sanitized.isTester,
+      testModeEnabled: sanitized.testModeEnabled,
       isSubscriber: sanitized.isSubscriber,
       subscriptionTier: sanitized.subscriptionTier,
     });
