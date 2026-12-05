@@ -853,8 +853,8 @@ const Map<String, String> stringsPt = {
   'profile_guest_title': 'Modo Convidado',
   'profile_guest_sub': 'Entre para salvar suas corridas, ligas e estatísticas.',
   'profile_sub_cta': 'Ver planos Competidor e Clube / Elite',
-  'auth_login_field_promo_code': 'Código promocional / boas-vindas (opcional)',
-  'auth_login_promo_placeholder': 'Insira um código promocional',
+  'auth_login_field_promo_code': 'Código (opcional)',
+  'auth_login_promo_placeholder': 'Insira um código',
   'auth_login_promo_hint': '1 mês grátis com um código válido, não cumulativo.',
   'account_trial_until': 'Teste gratuito até',
 };
