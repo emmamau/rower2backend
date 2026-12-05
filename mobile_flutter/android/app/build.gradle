@@ -31,7 +31,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "com.connectiq.rowerrace"
+    namespace = "com.rowerrace.appmobile"
     compileSdk = 36
     ndkVersion = "27.0.12077973"
 
@@ -45,7 +45,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.connectiq.rowerrace"
+        applicationId = "com.rowerrace.appmobile"
         minSdk = 24
         targetSdk = 36
         versionCode = flutterVersionCode.toInteger()

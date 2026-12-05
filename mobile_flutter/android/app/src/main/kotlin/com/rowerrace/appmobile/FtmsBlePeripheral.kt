@@ -1,4 +1,4 @@
-package com.connectiq.rowerrace
+package com.rowerrace.appmobile
 
 import android.Manifest
 import android.annotation.SuppressLint

@@ -1,4 +1,4 @@
-package com.connectiq.rowerrace
+package com.rowerrace.appmobile
 
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
