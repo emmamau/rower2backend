@@ -43,14 +43,14 @@ class WristRowerEstimator {
     private static const VMAX_HANDLE         = 3.20f;
 
     // Gravity handling
-    private static const GRAVITY_TAU_SNAP    = 0.18f;  // rapid convergence when |acc| ~ 1g and wrist rotated > 23 deg
+    private static const GRAVITY_TAU_SNAP    = 0.10f;  // rapid convergence (~0.25s) when |acc| ~ 1g and wrist rotated > 23 deg
     private static const GRAVITY_TAU_SEC     = 2.0f;   // gentle tracking during normal rowing
-    private static const GRAVITY_GATE_MS2    = 1.5f;   // normal-mode gate (m/s^2)
+    private static const GRAVITY_GATE_MS2    = 1.0f;   // normal-mode gate (m/s^2)
     private static const STATIC_MAG_TOL_MG   = 120.0f; // |accMag - 1000 mG| window for orientation re-lock
     private static const REORIENT_PROJ_MG    = 920.0f; // dot(acc, g_hat) < 920 mG (~23 deg) with |acc|~1g => rotated
     private static const MAJOR_REORIENT_MG   = 800.0f; // > ~37 deg rotation also clears stale PCA/velocity
     private static const COV_TAU_SEC         = 3.5f;   // PCA memory (~1.5 strokes, adapts fast after wrist rotation)
-    private static const BIAS_TAU_SEC        = 10.0f;
+    private static const BIAS_TAU_SEC        = 20.0f;
     private static const VEL_LEAK_TAU_SEC    = 8.0f;
     private static const MG_TO_MS2           = 0.00980665f;
     private static const DEG_TO_RAD          = 0.0174533f;
@@ -467,7 +467,7 @@ class WristRowerEstimator {
         var rate = _sampleRateHz.toFloat();
         var dt = 1.0f / rate;
         var alphaGSnap = dt / GRAVITY_TAU_SNAP;
-        if (alphaGSnap > 0.35f) { alphaGSnap = 0.35f; }
+        if (alphaGSnap > 0.45f) { alphaGSnap = 0.45f; }
         var alphaG = dt / GRAVITY_TAU_SEC;
         var covDecay = 1.0f - (dt / COV_TAU_SEC);
         var biasAlpha = dt / BIAS_TAU_SEC;
@@ -524,9 +524,16 @@ class WristRowerEstimator {
                 _gx += errX * alphaGSnap;
                 _gy += errY * alphaGSnap;
                 _gz += errZ * alphaGSnap;
+                var snapMag = Math.sqrt((_gx * _gx) + (_gy * _gy) + (_gz * _gz)).toFloat();
+                if (snapMag > 100.0f) {
+                    var snapScale = 1000.0f / snapMag;
+                    _gx *= snapScale;
+                    _gy *= snapScale;
+                    _gz *= snapScale;
+                }
                 if (gProj < MAJOR_REORIENT_MG) {
-                    _cxx *= 0.7f; _cxy *= 0.7f; _cxz *= 0.7f;
-                    _cyy *= 0.7f; _cyz *= 0.7f; _czz *= 0.7f;
+                    _cxx *= 0.5f; _cxy *= 0.5f; _cxz *= 0.5f;
+                    _cyy *= 0.5f; _cyz *= 0.5f; _czz *= 0.5f;
                     _v = 0.0f;
                     _lobeSign = 0;
                     _lobeN = 0;
