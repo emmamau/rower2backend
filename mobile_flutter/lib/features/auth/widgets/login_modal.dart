@@ -842,7 +842,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           controller: _regPromoCodeController,
           textCapitalization: TextCapitalization.characters,
           decoration: _inputDeco(i18n.t('auth_login_field_promo_code')).copyWith(
-            hintText: 'WELCOME_CLUB / WELCOME_COMPET',
+            hintText: i18n.t('auth_login_promo_placeholder'),
           ),
         ),
         const SizedBox(height: 4),

@@ -327,7 +327,7 @@
               name="regPromoCode"
               [ngModel]="regPromoCode"
               (ngModelChange)="regPromoCode = $event; regPromoCodeChange.emit($event)"
-              placeholder="WELCOME_CLUB / WELCOME_COMPET"
+              [placeholder]="i18n.t('ACCOUNT_REG_PROMO_PLACEHOLDER')"
               autocomplete="off"
               style="text-transform: uppercase;"
             />
