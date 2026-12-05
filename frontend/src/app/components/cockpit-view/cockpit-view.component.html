@@ -320,21 +320,12 @@
       <div class="cockpit-quick-nav" role="toolbar" [attr.aria-label]="i18n.t('COCKPIT_QUICK_NAV_ARIA')">
         <button
           type="button"
-          class="btn-cockpit-quick btn-quick-home"
-          (click)="setSiteView('home')"
-          [title]="i18n.t('RACE_RETURN_HOME_TIP')"
-          [attr.aria-label]="i18n.t('BTN_RETURN_HOME')">
-          <span class="btn-quick-icon">🏠</span>
-          <span class="btn-quick-label">{{ i18n.t('BTN_RETURN_HOME') || 'Accueil' }}</span>
-        </button>
-        <button
-          type="button"
           class="btn-cockpit-quick btn-quick-regatta"
           (click)="setSiteView('regatta')"
           [title]="i18n.t('COCKPIT_REGATTA_TIP')"
           [attr.aria-label]="i18n.t('MODE_REGATTA')">
-          <span class="btn-quick-icon">🛶</span>
-          <span class="btn-quick-label">{{ i18n.t('RACE_SHORT_REGATTA') }}</span>
+          <span class="btn-quick-icon">◀</span>
+          <span class="btn-quick-label">{{ activePrivateRoom ? 'Salon' : i18n.t('RACE_SHORT_REGATTA') }}</span>
         </button>
 
         <!-- BOUTON DÉPART / ARRÊT DÉDIÉ ORGANISATEUR DANS LE COCKPIT QUICK NAV -->
@@ -371,13 +362,54 @@
           </button>
         }
       </div>
+    </div>
+
+    <div class="cockpit-head-center">
+      @if (canManualSelectPublicKayak) {
+        <select
+          class="spectator-select cockpit-inline-select"
+          [attr.aria-label]="i18n.t('COCKPIT_SELECT_KAYAK_ARIA')"
+          [ngModel]="claimedRacerUserId || ''"
+          (ngModelChange)="selectPublicKayak.emit($event)">
+          <option value="">{{ i18n.t('COCKPIT_IDENTIFY_KAYAK_OPT') }}</option>
+          <option *ngFor="let k of selectablePublicKayaks" [value]="k.userId">
+            🛶 {{ k.userName }} (L{{ k.lane }} · {{ k.netDistance }}m)
+          </option>
+        </select>
+      } @else {
+        <span class="cockpit-linked-badge">
+          ⌚ {{ i18n.t('COCKPIT_LINKED_KAYAK') }} {{ myActivity?.userName || currentUser.name }}
+        </span>
+      }
+      <span class="cockpit-center-sep">•</span>
+      <select
+        class="spectator-select cockpit-inline-select"
+        [attr.aria-label]="i18n.t('COCKPIT_RACER_TELEMETRY_LABEL')"
+        [ngModel]="selectedSpectatorUserId"
+        (ngModelChange)="spectatorSelect.emit($event)">
+        <option value="">{{ i18n.t('COCKPIT_MY_COCKPIT_OPT') }}</option>
+        <option *ngFor="let racer of racers" [value]="racer.userId">
+          🚣 {{ racer.userName || racer.userId }} ({{ racer.netDistance || 0 }}m · {{ racer.lastPower || 0 }}W)
+        </option>
+      </select>
+      <span class="cockpit-center-sep">•</span>
       <span class="cockpit-prog-title">
-        🚣 {{ myActivity?.netDistance || 0 }}m / {{ activeTargetDistance }}m ({{ myProgressPercent }}%)
+        🚣 {{ (focusedTelemetry || myActivity)?.netDistance || 0 }}m / {{ activeTargetDistance }}m • {{ myProgressPercent }}%
       </span>
     </div>
-    <span class="cockpit-prog-meta">
-      👥 {{ activeRacersCount }} · ⏱️ {{ activePrivateRoom?.waitingForHost ? i18n.t('STATUS_WAITING_HOST') : (nextRaceInfo?.status === 'post_race_pause' ? (i18n.t('RACE_PAUSE_PREFIX') + ' ' + formattedPreRaceCountdown) : (nextRaceInfo?.status === 'in_progress' ? (i18n.t('RACE_ENDS_IN_PREFIX') + ' ' + formattedGameRemaining) : formattedPreRaceCountdown)) }}
-    </span>
+
+    <div class="cockpit-head-right">
+      <span class="cockpit-prog-meta">
+        👥 {{ activeRacersCount }} · ⏱️ {{ activePrivateRoom?.waitingForHost ? i18n.t('STATUS_WAITING_HOST') : (nextRaceInfo?.status === 'post_race_pause' ? (i18n.t('RACE_PAUSE_PREFIX') + ' ' + formattedPreRaceCountdown) : (nextRaceInfo?.status === 'in_progress' ? (i18n.t('RACE_ENDS_IN_PREFIX') + ' ' + formattedGameRemaining) : formattedPreRaceCountdown)) }}
+      </span>
+      <button
+        type="button"
+        class="btn-cockpit-desktop-quit"
+        (click)="abandonRaceRequest.emit()"
+        title="Abandonner la course et quitter">
+        ✕ Quitter
+      </button>
+    </div>
   </div>
   <div class="cockpit-progress-track">
     <div class="cockpit-progress-fill" [style.inline-size.%]="myProgressPercent"></div>
@@ -391,7 +423,7 @@
     <div class="rank-gap-header-row">
       <div class="hud-label">{{ i18n.t('LEADERBOARD').toUpperCase() }}</div>
       <div class="hud-value-huge rank-val">
-        <span class="cockpit-mobile-only rank-prefix">Rang :&nbsp;</span><span class="cockpit-desktop-only" *ngIf="myRank">#</span>{{ myRank ? myRank : '--' }} <span class="unit">/ {{ totalActiveRacers || 1 }}</span>
+        <span class="rank-prefix">Rang :&nbsp;</span>{{ myRank ? myRank : '--' }} <span class="unit">/ {{ totalActiveRacers || 1 }}</span>
       </div>
     </div>
     <div class="gap-metrics-grid">
@@ -417,14 +449,11 @@
     </div>
     <div class="hud-value-huge">{{ (focusedTelemetry || myActivity)?.netDistance || 0 }} <span class="unit">M</span></div>
     <div class="hud-sub">
-      <span class="cockpit-desktop-only">{{ (focusedTelemetry || myActivity)?.status === 'abandoned' ? i18n.t('COCKPIT_RACE_ABANDONED') : (i18n.t('COCKPIT_START_DIST_PREFIX') + ' ' + ((focusedTelemetry || myActivity)?.initialDistance || 0) + 'm · ' + i18n.t('RACE_TARGET_PREFIX') + ' : ' + ((focusedTelemetry || myActivity)?.targetDistance || activeTargetDistance) + 'm') }}</span>
-      <span class="cockpit-mobile-only">
-        @if ((focusedTelemetry || myActivity)?.status === 'abandoned') {
-          <span class="cockpit-abandoned-badge">{{ i18n.t('COCKPIT_RACE_ABANDONED') }}</span>
-        } @else {
-          Reste : {{ remainingDistance }} m
-        }
-      </span>
+      @if ((focusedTelemetry || myActivity)?.status === 'abandoned') {
+        <span class="cockpit-abandoned-badge">{{ i18n.t('COCKPIT_RACE_ABANDONED') }}</span>
+      } @else {
+        Reste : {{ remainingDistance }} m
+      }
     </div>
   </div>
 
@@ -451,7 +480,7 @@
       <span class="hud-tile-icon cockpit-mobile-only" aria-hidden="true">⏱️</span>
       <span>{{ i18n.t('PACE_500M').toUpperCase() }}</span>
     </div>
-    <div class="hud-value">{{ formatPace((focusedTelemetry || myActivity)?.lastPace) }} <span class="unit cockpit-mobile-only">/500M</span></div>
+    <div class="hud-value">{{ formatPace((focusedTelemetry || myActivity)?.lastPace) }} <span class="unit">/500M</span></div>
     <div class="hud-sub">{{ i18n.t('COCKPIT_AVG_PACE_LABEL') }} {{ formatPace((focusedTelemetry || myActivity)?.avgPace) }}</div>
   </div>
 
