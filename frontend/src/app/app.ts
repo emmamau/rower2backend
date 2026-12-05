@@ -172,6 +172,9 @@ export class AppComponent implements OnInit, OnDestroy {
   // Identification directe & Nouveau protocole d'appairage Garmin sécurisé (Code Web -> Montre)
   isWatchConfirmed = false;
   isPaired = false;
+  get isSocketConnected(): boolean {
+    return this.socketService.isConnected();
+  }
   watchPairingRecovered = false;
   isWatchGuidanceModalOpen = false;
   deviceToken = '';
