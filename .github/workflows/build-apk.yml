@@ -26,6 +26,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+          flutter-version: '3.38.x'
           cache: true
 
       - name: Install dependencies
@@ -56,7 +57,7 @@ jobs:
       - name: Build Android Release APK
         run: |
           cd mobile_flutter
-          flutter build apk --release --dart-define=API_URL=https://rower-api-service.onrender.com --android-skip-build-dependency-validation
+          flutter build apk --release --dart-define=API_URL=https://rower-api-service.onrender.com --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
