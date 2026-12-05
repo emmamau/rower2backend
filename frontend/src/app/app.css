@@ -6445,7 +6445,26 @@ app-cockpit-view {
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  overflow: hidden;
+}
+
+.pure-kayak-select-wrapper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.pure-kayak-label {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pure-kayak-select {
+  min-width: 0;
+  max-width: clamp(120px, 14vw, 200px);
 }
 
 .pure-header-right {
@@ -6808,19 +6827,22 @@ app-cockpit-view {
 .pure-lang-dropdown {
   margin-left: 0;
   margin-right: 0.25rem;
-  padding: 0.2rem 0.65rem;
+  padding: 0.25rem 0.75rem;
   flex-shrink: 0;
+  width: auto;
 }
 
 .pure-lang-select {
-  padding: 0.15rem 0.25rem;
+  padding: 0.15rem 0.35rem 0.15rem 0.2rem;
   font-size: 0.8rem;
   background: transparent;
   border: none;
   border-radius: 0;
   color: #e2e8f0;
   cursor: pointer;
-  max-width: 100%;
+  width: auto;
+  min-width: 0;
+  max-width: none;
 }
 
 .pure-screen-tag {
@@ -7540,12 +7562,16 @@ app-cockpit-view {
   background: rgba(0, 240, 255, 0.12);
   border: 1px solid rgba(0, 240, 255, 0.35);
   border-radius: 20px;
-  margin-left: 0.75rem;
+  margin-left: 0;
+  min-width: 0;
+  max-width: clamp(130px, 18vw, 240px);
+  flex-shrink: 1;
 }
 
 .pure-league-badge {
   font-size: 1rem;
   line-height: 1;
+  flex-shrink: 0;
 }
 
 .pure-user-name {
@@ -7553,6 +7579,9 @@ app-cockpit-view {
   font-weight: 700;
   color: #e6f1ff;
   letter-spacing: 0.3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .profile-league-card {
@@ -9139,7 +9168,7 @@ app-cockpit-view {
 /* ==========================================================================
    REFONTE ERGONOMIQUE MODE COCKPIT DESKTOP (>= 769px) — PLEINE HAUTEUR 100DVH
    ========================================================================== */
-@media (min-width: 769px) and (min-height: 601px) {
+@media (min-width: 769px) {
   /* Suppression du widget flottant redondant et de l'ancienne barre spectateur */
   .cockpit-floating-leaderboard,
   .cockpit-spectator-bar {
@@ -9225,7 +9254,7 @@ app-cockpit-view {
   }
 
   .cockpit-inline-select {
-    max-width: 210px;
+    max-width: clamp(140px, 14vw, 220px);
     padding: 3px 8px;
     font-size: 0.78rem;
     border-radius: 6px;
@@ -9288,7 +9317,7 @@ app-cockpit-view {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-rows: auto repeat(2, minmax(0, 1fr));
-    gap: 16px;
+    gap: clamp(10px, 1.4vh, 16px);
     padding: 0;
     margin: 0;
   }
@@ -9302,7 +9331,7 @@ app-cockpit-view {
     align-items: center;
     justify-content: space-between;
     gap: 24px;
-    padding: 12px 24px;
+    padding: clamp(8px, 1.2vh, 14px) 24px;
     border-radius: 14px;
     border: 1.5px solid rgba(250, 204, 21, 0.55);
     background: linear-gradient(135deg, rgba(250, 204, 21, 0.12), rgba(13, 19, 33, 0.96));
@@ -9377,7 +9406,7 @@ app-cockpit-view {
     justify-content: center;
     align-items: center;
     text-align: center;
-    padding: 20px;
+    padding: clamp(10px, 1.8vh, 22px) 16px;
     min-height: 0;
     border-radius: 16px;
     border-width: 1.5px;
@@ -9386,12 +9415,12 @@ app-cockpit-view {
   .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .hud-label {
     font-size: clamp(12px, 1vw, 14px);
     letter-spacing: 0.1em;
-    margin-bottom: 10px;
+    margin-bottom: clamp(4px, 1vh, 10px);
   }
 
   .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .hud-value-huge,
   .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .hud-value {
-    font-size: clamp(2.75rem, 4.5vw, 4.5rem);
+    font-size: clamp(2.15rem, min(4.5vw, 6.8vh), 4.5rem);
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     line-height: 1.05;
@@ -9399,14 +9428,14 @@ app-cockpit-view {
   }
 
   .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .unit {
-    font-size: clamp(0.95rem, 1.3vw, 1.35rem);
+    font-size: clamp(0.85rem, min(1.3vw, 2.2vh), 1.35rem);
     font-weight: 800;
   }
 
   .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .hud-sub {
-    font-size: clamp(13px, 1.05vw, 15px);
+    font-size: clamp(12px, min(1.05vw, 1.8vh), 15px);
     color: #cbd5e1;
-    margin-top: 10px;
+    margin-top: clamp(4px, 1vh, 10px);
     font-weight: 600;
   }
 
@@ -9463,6 +9492,26 @@ app-cockpit-view {
   }
   .cockpit-hud.cockpit-expanded .hud-card-hr .hud-label {
     color: #fb7185;
+  }
+}
+
+/* Fallback Desktop si fenêtre très basse (< 560px de hauteur) : défilement vertical sûr */
+@media (min-width: 769px) and (max-height: 559px) {
+  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)),
+  .game-container.pure-screen-active:has(.cockpit-hud):not(:has(.finish-celebration-banner)) {
+    height: auto;
+    min-height: 100dvh;
+    max-height: none;
+    overflow-y: auto;
+  }
+
+  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)) .race-arena,
+  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)) app-cockpit-view {
+    overflow: visible;
+  }
+
+  .cockpit-hud.cockpit-expanded {
+    min-height: 460px;
   }
 }
 

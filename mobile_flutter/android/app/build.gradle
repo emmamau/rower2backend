@@ -46,7 +46,7 @@ android {
 
     defaultConfig {
         applicationId = "com.connectiq.rowerrace"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 36
         versionCode = flutterVersionCode.toInteger()
         versionName = flutterVersionName
