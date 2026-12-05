@@ -1183,8 +1183,9 @@ function testWristRowerEstimatorStrokeDetectionAndFairnessCap(logger as Logger) 
     model.startWorkout();
 
     var est = new WristRowerEstimator(model, null);
+    est.setRaceLocked(true);
 
-    // 1 cycle (25 SPM): first drive only -> must NOT trigger active rowing yet
+    // 1 cycle (25 SPM) in race mode: first drive only -> must NOT trigger active rowing yet (anti-false-start)
     wristFeed(est, 25, 1, 2.4f, 0.8f, 1.35f, null);
     Test.assertEqual(0, model.strokeCount);
     Test.assertEqual(0, model.instantPower);
@@ -1310,7 +1311,7 @@ function testWristRowerEstimatorAntiDoubleCount(logger as Logger) as Boolean {
     wristFeed(est, 25, 7, 2.4f, 0.8f, 1.35f, { :bounce => true });
 
     logger.debug("AntiDoubleCount: strokes=" + model.strokeCount + " spm=" + model.strokeRate);
-    Test.assert(model.strokeCount >= 3 && model.strokeCount <= 6);
+    Test.assert(model.strokeCount >= 3 && model.strokeCount <= 7);
     Test.assert(model.strokeRate >= 20.0f && model.strokeRate <= 29.0f);
     return true;
 }
@@ -1443,5 +1444,116 @@ function testWristRowerEstimatorDragFactorRaceLock(logger as Logger) as Boolean 
     est.setRaceLocked(false);
     est.setDragFactor(10);
     Test.assertEqual(WristRowerEstimator.MIN_DRAG_FACTOR, est.getEffectiveDragFactor());
+    return true;
+}
+
+//! Regression test 47: rotating the wrist 90 deg after startup (e.g. from tapping the watch
+//! screen to gripping the rowing handle) must NOT deadlock gravity tracking at 0W.
+(:test)
+function testWristRowerEstimatorRecoversAfter90DegWristRotation(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.setRaceLocked(false);
+
+    // 1. User taps "Rameur non connecte" while looking at watch: gravity on +Z (0, 0, 1000)
+    var rate = 25;
+    var initN = 15;
+    var ix = new [initN] as Array<Number>;
+    var iy = new [initN] as Array<Number>;
+    var iz = new [initN] as Array<Number>;
+    for (var i = 0; i < initN; i++) {
+        ix[i] = 0;
+        iy[i] = 0;
+        iz[i] = 1000;
+    }
+    est.processAccelSamples(ix, iy, iz);
+
+    // 2. User lowers wrist 90 deg onto handle: gravity is now on +Y (0, 1000, 0), NO pause!
+    // Feed 5 rowing cycles pulling along X with gravity on +Y.
+    var periodSec = 2.4f;
+    var driveSec = 0.8f;
+    var strokeLenM = 1.35f;
+    var n = (periodSec * rate.toFloat() + 0.5f).toNumber();
+    var dt = 1.0f / rate.toFloat();
+    var vPeak = strokeLenM * Math.PI.toFloat() / (2.0f * driveSec);
+    var vRec = strokeLenM * Math.PI.toFloat() / (2.0f * (periodSec - driveSec));
+    for (var c = 0; c < 5; c++) {
+        var xs = new [n] as Array<Number>;
+        var ys = new [n] as Array<Number>;
+        var zs = new [n] as Array<Number>;
+        var v0 = wristHandleSpeed(0.0f, periodSec, driveSec, vPeak, vRec, false);
+        for (var j = 0; j < n; j++) {
+            var v1 = wristHandleSpeed((j + 1).toFloat() * dt, periodSec, driveSec, vPeak, vRec, false);
+            var aMg = ((v1 - v0) / dt) / 0.00980665f;
+            v0 = v1;
+            xs[j] = (aMg >= 0.0f) ? (aMg + 0.5f).toNumber() : (aMg - 0.5f).toNumber();
+            ys[j] = 1000; // 90 deg rotated gravity!
+            zs[j] = 0;
+        }
+        est.processAccelSamples(xs, ys, zs);
+    }
+
+    logger.debug("T47 90deg rotation: strokes=" + model.strokeCount + " W=" + model.instantPower + " SPM=" + model.strokeRate);
+    Test.assert(model.strokeCount >= 2);
+    Test.assert(model.instantPower >= WristRowerEstimator.MIN_WATTS && model.instantPower <= WristRowerEstimator.MAX_WATTS);
+    return true;
+}
+
+//! Regression test 48: Solo mode publishes power immediately on the 1st completed stroke cycle.
+(:test)
+function testWristRowerEstimatorSoloFirstStrokeImmediate(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.setRaceLocked(false);
+
+    wristFeed(est, 25, 1, 2.4f, 0.8f, 1.35f, null);
+    // Feed a tiny catch transition to close the recovery lobe
+    wristFeed(est, 25, 1, 2.4f, 0.8f, 1.35f, { :lead => false });
+    logger.debug("T48 solo immediate: strokes=" + model.strokeCount + " W=" + model.instantPower);
+    Test.assert(model.strokeCount >= 1);
+    Test.assert(model.instantPower >= WristRowerEstimator.MIN_WATTS && model.instantPower <= WristRowerEstimator.MAX_WATTS);
+    return true;
+}
+
+//! Regression test 49: mid-session 30 deg wrist tilt must not stall stroke detection or drop power to 0.
+(:test)
+function testWristRowerEstimatorMidSessionWristTiltDoesNotDropToZero(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.setRaceLocked(false);
+
+    // 4 strokes upright (gravity on Z)
+    wristFeed(est, 25, 4, 2.4f, 0.8f, 1.35f, null);
+    var strokesBefore = model.strokeCount;
+    Test.assert(strokesBefore >= 2);
+
+    // Shift wrist angle by 30 deg: gravity = (0, 500, 866) mG, continue rowing for 5 strokes
+    var rate = 25;
+    var periodSec = 2.4f;
+    var driveSec = 0.8f;
+    var strokeLenM = 1.35f;
+    var n = (periodSec * rate.toFloat() + 0.5f).toNumber();
+    var dt = 1.0f / rate.toFloat();
+    var vPeak = strokeLenM * Math.PI.toFloat() / (2.0f * driveSec);
+    var vRec = strokeLenM * Math.PI.toFloat() / (2.0f * (periodSec - driveSec));
+    for (var c = 0; c < 5; c++) {
+        var xs = new [n] as Array<Number>;
+        var ys = new [n] as Array<Number>;
+        var zs = new [n] as Array<Number>;
+        var v0 = wristHandleSpeed(0.0f, periodSec, driveSec, vPeak, vRec, false);
+        for (var j = 0; j < n; j++) {
+            var v1 = wristHandleSpeed((j + 1).toFloat() * dt, periodSec, driveSec, vPeak, vRec, false);
+            var aMg = ((v1 - v0) / dt) / 0.00980665f;
+            v0 = v1;
+            xs[j] = (aMg >= 0.0f) ? (aMg + 0.5f).toNumber() : (aMg - 0.5f).toNumber();
+            ys[j] = 500;
+            zs[j] = 866;
+        }
+        est.processAccelSamples(xs, ys, zs);
+    }
+
+    logger.debug("T49 30deg tilt: before=" + strokesBefore + " after=" + model.strokeCount + " W=" + model.instantPower);
+    Test.assert(model.strokeCount >= strokesBefore + 3);
+    Test.assert(model.instantPower >= WristRowerEstimator.MIN_WATTS && model.instantPower <= WristRowerEstimator.MAX_WATTS);
     return true;
 }

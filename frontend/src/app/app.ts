@@ -1996,11 +1996,19 @@ export class AppComponent implements OnInit, OnDestroy {
               }
             }
             const combinedMetricsList = [...activeList, ...abandonedList];
+            const usedPollLanes = new Set<number>();
             this.liveMetricsList = combinedMetricsList.map((r, idx) => {
               const rLower = String(r.userId || '').trim().toLowerCase();
               const isMe = Boolean(myActiveLower && rLower === myActiveLower);
               const partInfo = findRoomParticipant(r.userId);
-              const assignedLane = Number((r as any).lane) || Number(partInfo?.lane) || (isMe && this.myAssignedLane ? this.myAssignedLane : (idx + 1));
+              let assignedLane = Number((r as any).lane) || Number(partInfo?.lane) || (isMe && this.myAssignedLane ? this.myAssignedLane : 0);
+              if (assignedLane <= 0 || usedPollLanes.has(assignedLane)) {
+                assignedLane = 1;
+                while (usedPollLanes.has(assignedLane)) {
+                  assignedLane++;
+                }
+              }
+              usedPollLanes.add(assignedLane);
               if (isMe && assignedLane) {
                 this.myAssignedLane = assignedLane;
               }
@@ -5454,7 +5462,7 @@ export class AppComponent implements OnInit, OnDestroy {
     }
 
     // Mettre à jour ou insérer dans liveMetricsList pour affichage immédiat sur le plan d'eau
-    const existingIndex = this.liveMetricsList.findIndex(m => m.userId === targetUserId || m.lane === assigned);
+    const existingIndex = this.liveMetricsList.findIndex(m => m.userId === targetUserId || (!this.isBotRacer(m) && m.lane === assigned));
     const metricEntry: LiveRacerMetric = {
       lane: assigned,
       userId: targetUserId,
@@ -6190,6 +6198,7 @@ export class AppComponent implements OnInit, OnDestroy {
         }
         const isCoachPlanMode = this.activeCoachState?.mode === 'plan' || this.nextRaceInfo?.race?.coachMode === 'plan';
         const targetDist = this.activeTargetDistance || 2000;
+        const usedSocketLanes = new Set<number>();
         this.liveMetricsList = update.leaderboard.map((m) => {
           const existing = this.liveMetricsList.find(x => x.userId === m.userId);
           const existingRacer = this.racers.find(x => x.userId === m.userId && x.activityId === update.raceId);
@@ -6238,6 +6247,15 @@ export class AppComponent implements OnInit, OnDestroy {
               updated.lane = this.myAssignedLane;
             }
           }
+          let resolvedLane = Number(updated.lane) || 0;
+          if (resolvedLane <= 0 || usedSocketLanes.has(resolvedLane)) {
+            resolvedLane = 1;
+            while (usedSocketLanes.has(resolvedLane)) {
+              resolvedLane++;
+            }
+          }
+          usedSocketLanes.add(resolvedLane);
+          updated.lane = resolvedLane;
           return updated;
         });
 
@@ -7502,8 +7520,18 @@ export class AppComponent implements OnInit, OnDestroy {
                 netDistance: r.netDistance || 0,
                 currentDistance: r.netDistance || 0,
               }));
-              this.liveMetricsList = activeRows.map((r: any, idx: number) => ({
-                lane: Number(r.lane) || (idx + 1),
+              const usedInitLanes = new Set<number>();
+              this.liveMetricsList = activeRows.map((r: any, idx: number) => {
+                let lane = Number(r.lane) || 0;
+                if (lane <= 0 || usedInitLanes.has(lane)) {
+                  lane = 1;
+                  while (usedInitLanes.has(lane)) {
+                    lane++;
+                  }
+                }
+                usedInitLanes.add(lane);
+                return {
+                lane,
                 userId: r.userId,
                 name: r.userName || r.name || r.userId,
                 dist: r.netDistance || 0,
@@ -7516,7 +7544,8 @@ export class AppComponent implements OnInit, OnDestroy {
                 isBot: Boolean(r.isBot),
                 isPaired: Boolean(r.isPaired),
                 kayak: r.kayak,
-              }));
+              };
+              });
               this.totalActiveRacers = this.liveMetricsList.length;
               this.activeRacersCount = this.liveMetricsList.length;
               this.cdr.markForCheck();

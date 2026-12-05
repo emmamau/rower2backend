@@ -1961,6 +1961,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
     public function startSoloSession() as Void {
         _raceMode = "solo";
+        _wristEstimator.setRaceLocked(false);
         if (_targetDistance <= 0) {
             _targetDistance = 2000;
         }
@@ -1984,6 +1985,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     private function launchSessionNow() as Void {
+        _wristEstimator.setRaceLocked(_raceMode.equals("race"));
         var triggerPower = _model.instantPower;
         var triggerSpm = _model.strokeRate;
         var triggerPace = _model.instantPace;

@@ -779,6 +779,29 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
       : null;
     const leaderDist = leaderRow ? (typeof leaderRow.get === "function" ? leaderRow.get("netDistance") : leaderRow.netDistance) || 0 : 0;
 
+    const usedLeaderboardLanes = new Set<number>();
+    const resolvedLeaderboardLanes: number[] = sortedAll.map((act: any) => {
+      const uid = typeof act.get === "function" ? act.get("userId") : act.userId;
+      const pInfo = findManagedParticipant(uid);
+      const explicitLane = Number(pInfo?.lane) || Number(typeof act.get === "function" ? act.get("lane") : act.lane) || 0;
+      if (explicitLane > 0 && !usedLeaderboardLanes.has(explicitLane)) {
+        usedLeaderboardLanes.add(explicitLane);
+        return explicitLane;
+      }
+      return 0;
+    });
+    let nextLeaderboardLane = 1;
+    for (let i = 0; i < resolvedLeaderboardLanes.length; i++) {
+      if (resolvedLeaderboardLanes[i] <= 0) {
+        while (usedLeaderboardLanes.has(nextLeaderboardLane)) {
+          nextLeaderboardLane++;
+        }
+        resolvedLeaderboardLanes[i] = nextLeaderboardLane;
+        usedLeaderboardLanes.add(nextLeaderboardLane);
+        nextLeaderboardLane++;
+      }
+    }
+
     const leaderboard = await Promise.all(
       sortedAll.map(async (act: any, idx: number) => {
         const getVal = (field: string) => (typeof act.get === "function" ? act.get(field) : act[field]);
@@ -859,9 +882,7 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
           earnedPoints = 0;
         }
 
-        const assignedLane = Number((typeof act.get === "function" ? act.get("lane") : act.lane)) ||
-          participantInfo?.lane ||
-          (idx + 1);
+        const assignedLane = resolvedLeaderboardLanes[idx] || (idx + 1);
 
         return {
           position: rank,

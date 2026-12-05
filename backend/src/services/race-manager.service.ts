@@ -2517,10 +2517,40 @@ export class RaceManager {
   private async ensureDefaultPublicBots(raceId: string, count: number, pace: number, targetDistance: number): Promise<void> {
     if (count <= 0) return;
     const names = ["Bot Argonaut", "Bot Poseidon", "Bot Nautilus", "Bot Triton", "Bot Thalassa", "Bot Albatros", "Bot Sirius", "Bot Orion"];
+    const race = this.getRaceById(raceId) || (this.currentPublicRace?.id === raceId ? this.currentPublicRace : null);
+    if (race && !race.participants) {
+      race.participants = new Map();
+    }
+
     for (let i = 0; i < count; i++) {
       const botId = `bot_pub_${i + 1}`;
       const compositeId = `${raceId}_${botId}`;
       const name = names[i % names.length];
+
+      let assignedBotLane = i + 1;
+      if (race && race.participants) {
+        if (race.participants.has(botId)) {
+          assignedBotLane = race.participants.get(botId)!.lane || assignedBotLane;
+        } else {
+          const usedLanes = new Set<number>();
+          for (const p of race.participants.values()) {
+            if (p.lane && p.lane > 0) usedLanes.add(p.lane);
+          }
+          assignedBotLane = 1;
+          while (usedLanes.has(assignedBotLane)) {
+            assignedBotLane++;
+          }
+          race.participants.set(botId, {
+            userId: botId,
+            userName: name,
+            joinedAt: new Date(),
+            lane: assignedBotLane,
+            ready: true,
+            connectionState: "READY",
+          });
+        }
+      }
+
       // Distribution réaliste pondérée : 60% entre 140s et 165s, 30% entre 125s et 140s, 10% entre 110s et 125s
       const botPace = generateRealisticBotPace();
       const { power, spm, speedMs } = calculateBotPhysics(botPace);
@@ -2529,6 +2559,7 @@ export class RaceManager {
         activityId: raceId,
         userId: botId,
         userName: name,
+        lane: assignedBotLane,
         isBot: true,
         raceMode: "race",
         targetDistance,

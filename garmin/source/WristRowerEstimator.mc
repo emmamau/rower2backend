@@ -43,13 +43,15 @@ class WristRowerEstimator {
     private static const VMAX_HANDLE         = 3.20f;
 
     // Gravity handling
-    private static const GRAVITY_TAU_FAST    = 0.45f;  // fast convergence when |acc| ~ 1g (wrist rotation at rest/catch)
-    private static const GRAVITY_TAU_SEC     = 2.0f;   // continuous tracking during motion (never deadlocks)
-    private static const GRAVITY_TAU_DRIVE   = 5.0f;   // gentle leak during drive without gyro
-    private static const STATIC_MAG_TOL_MG   = 200.0f; // |accMag - 1000 mG| threshold for fast gravity tracking
-    private static const COV_TAU_SEC         = 8.0f;   // PCA memory (~3-4 strokes)
-    private static const BIAS_TAU_SEC        = 3.0f;   // fast DC removal on pull axis to prevent velocity saturation
-    private static const VEL_LEAK_TAU_SEC    = 4.0f;
+    private static const GRAVITY_TAU_SNAP    = 0.18f;  // rapid convergence when |acc| ~ 1g and wrist rotated > 23 deg
+    private static const GRAVITY_TAU_SEC     = 2.0f;   // gentle tracking during normal rowing
+    private static const GRAVITY_GATE_MS2    = 1.5f;   // normal-mode gate (m/s^2)
+    private static const STATIC_MAG_TOL_MG   = 120.0f; // |accMag - 1000 mG| window for orientation re-lock
+    private static const REORIENT_PROJ_MG    = 920.0f; // dot(acc, g_hat) < 920 mG (~23 deg) with |acc|~1g => rotated
+    private static const MAJOR_REORIENT_MG   = 800.0f; // > ~37 deg rotation also clears stale PCA/velocity
+    private static const COV_TAU_SEC         = 3.5f;   // PCA memory (~1.5 strokes, adapts fast after wrist rotation)
+    private static const BIAS_TAU_SEC        = 10.0f;
+    private static const VEL_LEAK_TAU_SEC    = 8.0f;
     private static const MG_TO_MS2           = 0.00980665f;
     private static const DEG_TO_RAD          = 0.0174533f;
 
@@ -464,10 +466,9 @@ class WristRowerEstimator {
 
         var rate = _sampleRateHz.toFloat();
         var dt = 1.0f / rate;
-        var alphaGFast = dt / GRAVITY_TAU_FAST;
-        if (alphaGFast > 0.25f) { alphaGFast = 0.25f; }
+        var alphaGSnap = dt / GRAVITY_TAU_SNAP;
+        if (alphaGSnap > 0.35f) { alphaGSnap = 0.35f; }
         var alphaG = dt / GRAVITY_TAU_SEC;
-        var alphaGDrive = dt / GRAVITY_TAU_DRIVE;
         var covDecay = 1.0f - (dt / COV_TAU_SEC);
         var biasAlpha = dt / BIAS_TAU_SEC;
         var vLeak = 1.0f - (dt / VEL_LEAK_TAU_SEC);
@@ -504,11 +505,36 @@ class WristRowerEstimator {
                 _gravityInitialized = true;
             }
 
-            // --- 1. Gravity: never deadlocks after wrist rotation.
-            // During active drive (bounded to MAX_DRIVE_SEC): rotate by gyro when available, or slow leak.
-            // Otherwise: fast tracking when |acc| ~ 1g (rest / catch / finish), continuous low-pass during motion.
-            var frozen = isDriveFrozen() && (_lobeN < maxFreezeSamples);
-            if (frozen) {
+            // --- 1. Gravity: never deadlocks after wrist rotation, and never absorbs horizontal drives.
+            var errX = fx - _gx;
+            var errY = fy - _gy;
+            var errZ = fz - _gz;
+            var errMg = Math.sqrt((errX * errX) + (errY * errY) + (errZ * errZ)).toFloat();
+            var accMag = Math.sqrt((fx * fx) + (fy * fy) + (fz * fz)).toFloat();
+            var magDiff = accMag - 1000.0f;
+            if (magDiff < 0.0f) { magDiff = -magDiff; }
+            var gNorm = Math.sqrt((_gx * _gx) + (_gy * _gy) + (_gz * _gz)).toFloat();
+            var gProj = (gNorm > 100.0f) ? (((fx * _gx) + (fy * _gy) + (fz * _gz)) / gNorm) : 1000.0f;
+
+            // Pure wrist rotation has |acc| ~ 1000 mG AND projection onto _g drops below 920 mG (cos 23 deg),
+            // whereas a horizontal rowing pull keeps gProj ~ 1000 mG and never triggers reorientation.
+            var reorienting = (magDiff < STATIC_MAG_TOL_MG) && (gProj < REORIENT_PROJ_MG);
+            var frozen = isDriveFrozen() && (_lobeN < maxFreezeSamples) && !reorienting;
+            if (reorienting) {
+                _gx += errX * alphaGSnap;
+                _gy += errY * alphaGSnap;
+                _gz += errZ * alphaGSnap;
+                if (gProj < MAJOR_REORIENT_MG) {
+                    _cxx *= 0.7f; _cxy *= 0.7f; _cxz *= 0.7f;
+                    _cyy *= 0.7f; _cyz *= 0.7f; _czz *= 0.7f;
+                    _v = 0.0f;
+                    _lobeSign = 0;
+                    _lobeN = 0;
+                    _lobePeak = 0.0f;
+                    _pBias = 0.0f;
+                }
+                continue;
+            } else if (frozen) {
                 if (hasGyro) {
                     // dg/dt = -w x g (body frame)
                     var ndx = _gx - (((rwy * _gz) - (rwz * _gy)) * dt);
@@ -517,7 +543,6 @@ class WristRowerEstimator {
                     _gx = ndx;
                     _gy = ndy;
                     _gz = ndz;
-                    // Gentle magnitude stabilization (~1000 mG) so numerical drift never accumulates
                     var gMag = Math.sqrt((_gx * _gx) + (_gy * _gy) + (_gz * _gz)).toFloat();
                     if (gMag > 100.0f) {
                         var gScale = 1000.0f / gMag;
@@ -525,19 +550,19 @@ class WristRowerEstimator {
                         _gy *= gScale;
                         _gz *= gScale;
                     }
-                } else {
-                    _gx += (fx - _gx) * alphaGDrive;
-                    _gy += (fy - _gy) * alphaGDrive;
-                    _gz += (fz - _gz) * alphaGDrive;
                 }
             } else {
-                var accMag = Math.sqrt((fx * fx) + (fy * fy) + (fz * fz)).toFloat();
-                var magDiff = accMag - 1000.0f;
-                if (magDiff < 0.0f) { magDiff = -magDiff; }
-                var aTrack = (magDiff < STATIC_MAG_TOL_MG) ? alphaGFast : alphaG;
-                _gx += (fx - _gx) * aTrack;
-                _gy += (fy - _gy) * aTrack;
-                _gz += (fz - _gz) * aTrack;
+                var em = errMg * MG_TO_MS2;
+                if (em < GRAVITY_GATE_MS2) {
+                    _gx += errX * alphaG;
+                    _gy += errY * alphaG;
+                    _gz += errZ * alphaG;
+                } else if (gProj < REORIENT_PROJ_MG) {
+                    // Persistent orientation mismatch during active motion: track gently so it always converges
+                    _gx += errX * alphaG;
+                    _gy += errY * alphaG;
+                    _gz += errZ * alphaG;
+                }
             }
 
             // Dynamic acceleration in m/s^2
