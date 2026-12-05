@@ -106,7 +106,14 @@ class RowerDataModel {
     }
 
     //! Update rowing telemetry from 25 Hz wrist accelerometer stroke estimation
-    public function updateFromWristEstimation(watts as Number, spm as Float) as Void {
+    //! peakForceN / strokeLengthM / strokeWorkJ come from the wrist virtual-flywheel model (0 = unknown)
+    public function updateFromWristEstimation(
+        watts as Number,
+        spm as Float,
+        peakForceN as Float,
+        strokeLengthM as Float,
+        strokeWorkJ as Float
+    ) as Void {
         if (watts <= 0 || spm <= 0.0f) {
             return;
         }
@@ -148,14 +155,22 @@ class RowerDataModel {
         _avgWattsFloat = _wattsSum.toFloat() / _wattsSamples.toFloat();
         avgPower = (_avgWattsFloat + 0.5f).toNumber();
 
-        work = (instantPower.toFloat() * 60.0f) / spm;
-        var dynHandleCm = (136.0f - (1.2f * spm)).toNumber();
-        if (dynHandleCm < 80) { dynHandleCm = 80; }
-        if (dynHandleCm > 135) { dynHandleCm = 135; }
-        handleLengthCm = dynHandleCm;
-        var effLenM = handleLengthCm.toFloat() / 100.0f;
-        if (effLenM > 0.0f && work > 0.0f) {
-            force = (work / effLenM).toNumber();
+        work = (strokeWorkJ > 0.0f) ? strokeWorkJ : ((instantPower.toFloat() * 60.0f) / spm);
+        if (strokeLengthM > 0.0f) {
+            handleLengthCm = ((strokeLengthM * 100.0f) + 0.5f).toNumber();
+        } else {
+            var dynHandleCm = (136.0f - (1.2f * spm)).toNumber();
+            if (dynHandleCm < 80) { dynHandleCm = 80; }
+            if (dynHandleCm > 135) { dynHandleCm = 135; }
+            handleLengthCm = dynHandleCm;
+        }
+        if (peakForceN > 0.0f) {
+            force = (peakForceN + 0.5f).toNumber();
+        } else {
+            var effLenM = handleLengthCm.toFloat() / 100.0f;
+            if (effLenM > 0.0f && work > 0.0f) {
+                force = (work / effLenM).toNumber();
+            }
         }
 
         updateRunningAverages(false, false);

@@ -2,6 +2,8 @@
     <string id="AppName">Rower Race</string>
     <string id="UserLoginTitle">Login / Pseudo</string>
     <string id="UserLoginPrompt">Pseudo ou login invite</string>
+    <string id="WristDragTitle">Mode poignet - facteur de traînée</string>
+    <string id="WristDragPrompt">Traînée du volant virtuel (60-250, défaut 120). Forcée à 120 en course.</string>
     <string id="StatusDisconnected">BLE : Deconnecte</string>
     <string id="StatusScanning">BLE : Recherche...</string>
     <string id="StatusConnected">BLE : Connecte</string>

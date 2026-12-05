@@ -1052,8 +1052,24 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
     public function onOneSecondTick() as Void {
         _tickCounter += 1;
+        // Same drag factor for everybody in a race (fair power); player setting applies in solo
+        _wristEstimator.setRaceLocked(_raceMode.equals("race"));
         if (_isWristMode) {
             _wristEstimator.onOneSecondTick();
+        } else {
+            // Shadow mode: while a BLE rower is connected and rowing, the wrist estimator runs in
+            // parallel (never published) to log the wrist-vs-BLE power gap for calibration
+            var bleRowing = _model.workoutStarted &&
+                (_model.connectionState == RowerDataModel.STATE_CONNECTED_FTMS ||
+                 _model.connectionState == RowerDataModel.STATE_CONNECTED_SMARTROW);
+            if (bleRowing && !_wristEstimator.isRunning()) {
+                _wristEstimator.startShadow();
+            } else if (!bleRowing && _wristEstimator.isShadowMode()) {
+                _wristEstimator.stop();
+            }
+            if (_wristEstimator.isShadowMode()) {
+                _wristEstimator.onOneSecondTick();
+            }
         }
         _model.onOneSecondTick();
         onBleWatchdogTick();

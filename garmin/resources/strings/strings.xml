@@ -2,6 +2,8 @@
     <string id="AppName">Rower Race</string>
     <string id="UserLoginTitle">Login / Handle</string>
     <string id="UserLoginPrompt">Player handle or guest ID</string>
+    <string id="WristDragTitle">Wrist mode - drag factor</string>
+    <string id="WristDragPrompt">Virtual flywheel drag (60-250, default 120). Forced to 120 in races.</string>
     <string id="StatusDisconnected">BLE: Disconnected</string>
     <string id="StatusScanning">BLE: Scanning...</string>
     <string id="StatusConnected">BLE: Connected</string>

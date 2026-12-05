@@ -1,6 +1,7 @@
 <resources>
     <properties>
         <property id="userLogin" type="string"></property>
+        <property id="wristDragFactor" type="number">120</property>
 
         <!-- Page 1 Grid Slots & Footer -->
         <property id="dataField_p1_tl" type="number">0</property>
@@ -20,6 +21,10 @@
     <settings>
         <setting propertyKey="@Properties.userLogin" title="@Strings.UserLoginTitle" prompt="@Strings.UserLoginPrompt">
             <settingConfig type="alphaNumeric" maxLength="32" />
+        </setting>
+
+        <setting propertyKey="@Properties.wristDragFactor" title="@Strings.WristDragTitle" prompt="@Strings.WristDragPrompt">
+            <settingConfig type="numeric" min="60" max="250" />
         </setting>
 
         <!-- ================= PAGE 1 ================= -->
