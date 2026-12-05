@@ -435,6 +435,10 @@ class RegattaSettingsSheet extends ConsumerWidget {
         return i18n.t('race_settings_scenery_venice');
       case Regatta3DScenery.cairo:
         return i18n.t('race_settings_scenery_cairo');
+      case Regatta3DScenery.london:
+        return i18n.t('race_settings_scenery_london');
+      case Regatta3DScenery.istanbul:
+        return i18n.t('race_settings_scenery_istanbul');
     }
   }
 

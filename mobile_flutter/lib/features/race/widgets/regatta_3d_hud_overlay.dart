@@ -405,6 +405,10 @@ class Regatta3DHudOverlay extends ConsumerWidget {
         return '🏛️';
       case Regatta3DScenery.cairo:
         return '🏜️';
+      case Regatta3DScenery.london:
+        return '🎡';
+      case Regatta3DScenery.istanbul:
+        return '🕌';
     }
   }
 
@@ -420,6 +424,10 @@ class Regatta3DHudOverlay extends ConsumerWidget {
         return i18n.t('race_3d_scenery_venice');
       case Regatta3DScenery.cairo:
         return i18n.t('race_3d_scenery_cairo');
+      case Regatta3DScenery.london:
+        return i18n.t('race_3d_scenery_london');
+      case Regatta3DScenery.istanbul:
+        return i18n.t('race_3d_scenery_istanbul');
     }
   }
 }

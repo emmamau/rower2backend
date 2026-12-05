@@ -194,6 +194,31 @@ class LightingTheme3D {
           skyHorizon = const Color(0xFFFF6D3B);
         }
         break;
+      case Regatta3DScenery.london:
+        if (lighting == Regatta3DLighting.day) {
+          skyTop = const Color(0xFF285580);
+          skyHorizon = const Color(0xFFC5D6E6);
+          waterDeep = const Color(0xFF0B2536);
+          waterShallow = const Color(0xFF1B4B5E);
+        } else if (lighting == Regatta3DLighting.morning) {
+          skyHorizon = const Color(0xFFE6C8B0);
+        } else if (lighting == Regatta3DLighting.night) {
+          skyHorizon = const Color(0xFF162238);
+        }
+        break;
+      case Regatta3DScenery.istanbul:
+        if (lighting == Regatta3DLighting.day) {
+          skyTop = const Color(0xFF0F5C9E);
+          skyHorizon = const Color(0xFFBFE2F2);
+          waterDeep = const Color(0xFF062E47);
+          waterShallow = const Color(0xFF126E82);
+        } else if (lighting == Regatta3DLighting.sunset) {
+          skyTop = const Color(0xFF241338);
+          skyHorizon = const Color(0xFFFF6B4A);
+        } else if (lighting == Regatta3DLighting.night) {
+          skyHorizon = const Color(0xFF1D2040);
+        }
+        break;
     }
 
     return LightingTheme3D(
@@ -259,7 +284,8 @@ class Regatta3DSceneryRenderer {
     // Halo urbain doux à l'horizon pour les villes la nuit
     if (scenery != Regatta3DScenery.nature) {
       final glowRect = Rect.fromLTWH(0, horizonY - 46, size.width, 48);
-      final glowColor = scenery == Regatta3DScenery.cairo
+      final glowColor = scenery == Regatta3DScenery.cairo ||
+              scenery == Regatta3DScenery.istanbul
           ? const Color(0xFFFFB74D)
           : const Color(0xFF4FC3F7);
       canvas.drawRect(
@@ -295,6 +321,12 @@ class Regatta3DSceneryRenderer {
       case Regatta3DScenery.cairo:
         _drawCairoHorizon(canvas, size, horizonY);
         break;
+      case Regatta3DScenery.london:
+        _drawLondonHorizon(canvas, size, horizonY);
+        break;
+      case Regatta3DScenery.istanbul:
+        _drawIstanbulHorizon(canvas, size, horizonY);
+        break;
     }
   }
 
@@ -315,6 +347,12 @@ class Regatta3DSceneryRenderer {
         break;
       case Regatta3DScenery.cairo:
         _collectCairoScenery(items);
+        break;
+      case Regatta3DScenery.london:
+        _collectLondonScenery(items);
+        break;
+      case Regatta3DScenery.istanbul:
+        _collectIstanbulScenery(items);
         break;
     }
   }
@@ -543,9 +581,118 @@ class Regatta3DSceneryRenderer {
     canvas.drawCircle(Offset(spX + 9, horizonY - 12), 5.0, sphinxPaint);
   }
 
+  void _drawLondonHorizon(Canvas canvas, Size size, double horizonY) {
+    final silColor = theme.isNight
+        ? const Color(0xFF0E182B)
+        : theme.shade(const Color(0xFF3E5066), 0.78);
+    final paint = Paint()..color = silColor;
+    final shift = (camPos.x * 0.025) % 90;
+
+    // Skyline basse continue de Londres
+    for (int i = -1; i < 16; i++) {
+      final bx = i * (size.width / 13.0) - shift * 0.4;
+      final bh = 12.0 + ((i * 19 + 5) % 22);
+      canvas.drawRect(
+        Rect.fromLTWH(bx, horizonY - bh, size.width / 12.5, bh + 1),
+        paint,
+      );
+    }
+
+    // Dôme de Saint-Paul
+    final stPaulX = size.width * 0.25 - shift * 0.2;
+    canvas.drawArc(
+      Rect.fromCenter(center: Offset(stPaulX, horizonY - 16), width: 28, height: 26),
+      math.pi,
+      math.pi,
+      true,
+      paint,
+    );
+    canvas.drawLine(
+      Offset(stPaulX, horizonY - 29),
+      Offset(stPaulX, horizonY - 36),
+      Paint()
+        ..color = silColor
+        ..strokeWidth = 2.0,
+    );
+
+    // The Gherkin (30 St Mary Axe)
+    final gherkinX = size.width * 0.56 - shift * 0.2;
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(gherkinX, horizonY - 20), width: 15, height: 42),
+      paint,
+    );
+
+    // The Shard (pyramide effilée emblématique)
+    final shardX = size.width * 0.74 - shift * 0.2;
+    final shardPath = Path()
+      ..moveTo(shardX - 11, horizonY + 1)
+      ..lineTo(shardX, horizonY - 68)
+      ..lineTo(shardX + 11, horizonY + 1)
+      ..close();
+    canvas.drawPath(shardPath, paint);
+    if (theme.lightsOn) {
+      canvas.drawCircle(
+        Offset(shardX, horizonY - 68),
+        2.2,
+        Paint()..color = const Color(0xFFFFD57A),
+      );
+    }
+  }
+
+  void _drawIstanbulHorizon(Canvas canvas, Size size, double horizonY) {
+    final hillCol = theme.isNight
+        ? const Color(0xFF10152B)
+        : theme.shade(const Color(0xFF43536B), 0.8);
+    final paint = Paint()..color = hillCol;
+    final shift = (camPos.x * 0.02) % 80;
+
+    // Collines d'Istanbul
+    final hillPath = Path()..moveTo(0, horizonY + 1);
+    for (int i = 0; i <= 14; i++) {
+      final t = i / 14.0;
+      final px = t * size.width;
+      final h = 10.0 + 14.0 * math.sin(t * math.pi * 3.0 + 0.5).abs();
+      hillPath.lineTo(px, horizonY - h);
+    }
+    hillPath
+      ..lineTo(size.width, horizonY + 1)
+      ..close();
+    canvas.drawPath(hillPath, paint);
+
+    // Silhouettes de grandes mosquées ottomanes sur les collines
+    void drawMosqueSilhouette(double cx, double scale) {
+      final baseY = horizonY - 14.0 * scale;
+      canvas.drawArc(
+        Rect.fromCenter(center: Offset(cx, baseY), width: 30 * scale, height: 24 * scale),
+        math.pi,
+        math.pi,
+        true,
+        paint,
+      );
+      for (final dx in [-18.0 * scale, -13.0 * scale, 13.0 * scale, 18.0 * scale]) {
+        canvas.drawLine(
+          Offset(cx + dx, horizonY),
+          Offset(cx + dx, baseY - 22 * scale),
+          Paint()
+            ..color = hillCol
+            ..strokeWidth = 1.8 * scale,
+        );
+      }
+    }
+
+    drawMosqueSilhouette(size.width * 0.28 - shift * 0.2, 0.95);
+    drawMosqueSilhouette(size.width * 0.68 - shift * 0.2, 1.1);
+  }
+
   // ===========================================================================
   // 3D GEOMETRY HELPERS
   // ===========================================================================
+
+  Color _faceShade(Color base, Vec3 normal, [double boost = 1.0]) {
+    final ndl = normal.normalized().dot(theme.sunDir).clamp(-1.0, 1.0);
+    final dirFactor = 0.80 + 0.34 * ((ndl + 1.0) * 0.5);
+    return theme.shade(base, dirFactor * boost);
+  }
 
   void _drawQuad3D(Canvas canvas, Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color,
       {Color? strokeColor, double strokeWidth = 0.8}) {
@@ -572,7 +719,64 @@ class Regatta3DSceneryRenderer {
     }
   }
 
-  /// Dessine un bâtiment 3D (face avant vers l'eau + face latérale + toit + fenêtres)
+  /// Dessine un prisme 3D complet orienté vers le fleuve (face avant, face latérale et toit)
+  void _drawBox3D(
+    Canvas canvas, {
+    required double x0,
+    required double x1,
+    required double y0,
+    required double y1,
+    required double zFront,
+    required double zBack,
+    required double side,
+    required Color frontColor,
+    required Color sideColor,
+    required Color topColor,
+    Color? strokeColor,
+  }) {
+    final frontNormal = Vec3(0, 0, -side);
+    const sideNormal = Vec3(-1, 0, 0);
+    const topNormal = Vec3(0, 1, 0);
+
+    // Face latérale (tournée vers -X)
+    _drawQuad3D(
+      canvas,
+      Vec3(x0, y0, zFront),
+      Vec3(x0, y1, zFront),
+      Vec3(x0, y1, zBack),
+      Vec3(x0, y0, zBack),
+      _faceShade(sideColor, sideNormal, 0.94),
+      strokeColor: strokeColor,
+      strokeWidth: 0.55,
+    );
+
+    // Face principale (donnant sur le fleuve)
+    _drawQuad3D(
+      canvas,
+      Vec3(x0, y0, zFront),
+      Vec3(x1, y0, zFront),
+      Vec3(x1, y1, zFront),
+      Vec3(x0, y1, zFront),
+      _faceShade(frontColor, frontNormal),
+      strokeColor: strokeColor,
+      strokeWidth: 0.65,
+    );
+
+    // Toit / face supérieure
+    _drawQuad3D(
+      canvas,
+      Vec3(x0, y1, zFront),
+      Vec3(x1, y1, zFront),
+      Vec3(x1, y1, zBack),
+      Vec3(x0, y1, zBack),
+      _faceShade(topColor, topNormal, 1.06),
+      strokeColor: strokeColor,
+      strokeWidth: 0.5,
+    );
+  }
+
+  /// Dessine un bâtiment 3D détaillé (volume complet, ombrage solaire, corniches,
+  /// rez-de-chaussée, balcons, toitures 3D variées et fenêtres sur les 2 faces)
   void _addBuilding3D(
     List<RenderItem3D> items, {
     required double x,
@@ -586,74 +790,245 @@ class Regatta3DSceneryRenderer {
     required Color roofColor,
     required int seed,
     bool mansardRoof = false,
+    bool gabledRoof = false,
+    bool domedRoof = false,
     bool glassTower = false,
     bool archedWindows = false,
+    bool hasBalconies = false,
+    bool hasSetback = false,
     bool rooftopWaterTower = false,
   }) {
     final centerProj = project(Vec3(x + lengthX * 0.5, heightY * 0.4, zFront));
     if (centerProj == null) return;
     final zBack = zFront + side * depthZ;
-    final roofH = mansardRoof ? heightY * 0.22 : 0.0;
+    final roofH = mansardRoof
+        ? heightY * 0.22
+        : (gabledRoof ? heightY * 0.20 : 0.0);
     final wallTop = heightY - roofH;
+    final frontNormal = Vec3(0, 0, -side);
+    const sideNormal = Vec3(-1, 0, 0);
+    final edgeStroke = Colors.black.withOpacity(0.16);
 
     items.add(RenderItem3D(centerProj.depth, (canvas) {
-      // Face latérale visible (tournée vers la caméra en arrière -X)
-      _drawQuad3D(
+      // 1. Corps principal en vrai volume 3D (face latérale + face avant + toit)
+      _drawBox3D(
         canvas,
-        Vec3(x, 0, zFront),
-        Vec3(x, wallTop, zFront),
-        Vec3(x, wallTop, zBack),
-        Vec3(x, 0, zBack),
-        theme.shade(sideColor, 0.88),
+        x0: x,
+        x1: x + lengthX,
+        y0: 0,
+        y1: wallTop,
+        zFront: zFront,
+        zBack: zBack,
+        side: side,
+        frontColor: frontColor,
+        sideColor: sideColor,
+        topColor: roofColor,
+        strokeColor: edgeStroke,
       );
 
-      // Face principale donnant sur le fleuve
-      _drawQuad3D(
-        canvas,
-        Vec3(x, 0, zFront),
-        Vec3(x + lengthX, 0, zFront),
-        Vec3(x + lengthX, wallTop, zFront),
-        Vec3(x, wallTop, zFront),
-        theme.shade(frontColor),
-        strokeColor: Colors.black.withOpacity(0.18),
-        strokeWidth: 0.7,
-      );
-
-      // Toit (mansarde parisienne ou corniche plate)
-      if (mansardRoof) {
+      // 2. Socle / rez-de-chaussée différencié (pierre plus sombre ou vitrine)
+      if (wallTop > 7.0 && centerProj.depth < 185) {
+        final gfH = (wallTop * 0.22).clamp(2.2, 3.6);
+        final baseTone = Color.lerp(frontColor, Colors.black, 0.16)!;
         _drawQuad3D(
           canvas,
-          Vec3(x, wallTop, zFront),
-          Vec3(x + lengthX, wallTop, zFront),
-          Vec3(x + lengthX - 0.6, heightY, zFront + side * 1.6),
-          Vec3(x + 0.6, heightY, zFront + side * 1.6),
-          theme.shade(roofColor),
+          Vec3(x, 0, zFront - side * 0.02),
+          Vec3(x + lengthX, 0, zFront - side * 0.02),
+          Vec3(x + lengthX, gfH, zFront - side * 0.02),
+          Vec3(x, gfH, zFront - side * 0.02),
+          _faceShade(baseTone, frontNormal),
         );
-      } else {
+        // Bandeau / corniche séparant le RDC des étages
         _drawQuad3D(
           canvas,
-          Vec3(x, wallTop, zFront),
-          Vec3(x + lengthX, wallTop, zFront),
-          Vec3(x + lengthX, wallTop + 0.45, zFront),
-          Vec3(x, wallTop + 0.45, zFront),
-          theme.shade(roofColor),
+          Vec3(x - 0.12, gfH, zFront - side * 0.14),
+          Vec3(x + lengthX + 0.12, gfH, zFront - side * 0.14),
+          Vec3(x + lengthX + 0.12, gfH + 0.32, zFront - side * 0.14),
+          Vec3(x - 0.12, gfH + 0.32, zFront - side * 0.14),
+          _faceShade(Color.lerp(frontColor, Colors.white, 0.24)!, frontNormal),
         );
       }
 
-      // Fenêtres détaillées (selon distance et qualité)
+      // 3. Corniche sommitale en saillie
+      if (!glassTower && centerProj.depth < 190) {
+        final corniceColor = Color.lerp(frontColor, Colors.white, 0.28)!;
+        _drawQuad3D(
+          canvas,
+          Vec3(x - 0.18, wallTop - 0.42, zFront - side * 0.22),
+          Vec3(x + lengthX + 0.18, wallTop - 0.42, zFront - side * 0.22),
+          Vec3(x + lengthX + 0.18, wallTop + 0.12, zFront - side * 0.22),
+          Vec3(x - 0.18, wallTop + 0.12, zFront - side * 0.22),
+          _faceShade(corniceColor, frontNormal),
+        );
+      }
+
+      // 4. Toiture 3D complète selon le style architectural
+      if (mansardRoof) {
+        final insetX = math.min(1.1, lengthX * 0.12);
+        final insetZ = math.min(2.0, depthZ * 0.24);
+        final zRidgeFront = zFront + side * insetZ;
+        final zRidgeBack = zBack - side * insetZ;
+        // Pan latéral de la mansarde
+        _drawQuad3D(
+          canvas,
+          Vec3(x, wallTop, zFront),
+          Vec3(x + insetX, heightY, zRidgeFront),
+          Vec3(x + insetX, heightY, zRidgeBack),
+          Vec3(x, wallTop, zBack),
+          _faceShade(roofColor, Vec3(-0.7, 0.7, 0), 0.9),
+          strokeColor: edgeStroke,
+          strokeWidth: 0.5,
+        );
+        // Pan avant de la mansarde
+        _drawQuad3D(
+          canvas,
+          Vec3(x, wallTop, zFront),
+          Vec3(x + lengthX, wallTop, zFront),
+          Vec3(x + lengthX - insetX, heightY, zRidgeFront),
+          Vec3(x + insetX, heightY, zRidgeFront),
+          _faceShade(roofColor, Vec3(0, 0.65, -side * 0.75)),
+          strokeColor: edgeStroke,
+          strokeWidth: 0.5,
+        );
+        // Terrasse sommitale de la mansarde
+        _drawQuad3D(
+          canvas,
+          Vec3(x + insetX, heightY, zRidgeFront),
+          Vec3(x + lengthX - insetX, heightY, zRidgeFront),
+          Vec3(x + lengthX - insetX, heightY, zRidgeBack),
+          Vec3(x + insetX, heightY, zRidgeBack),
+          _faceShade(roofColor, const Vec3(0, 1, 0), 1.08),
+        );
+        // Cheminées parisiennes/londoniennes
+        if (centerProj.depth < 140 && quality != Regatta3DQuality.eco) {
+          for (final cx in [x + lengthX * 0.28, x + lengthX * 0.72]) {
+            _drawBox3D(
+              canvas,
+              x0: cx - 0.35,
+              x1: cx + 0.35,
+              y0: heightY,
+              y1: heightY + 1.35,
+              zFront: zRidgeFront + side * 0.4,
+              zBack: zRidgeFront + side * 1.1,
+              side: side,
+              frontColor: const Color(0xFFA97458),
+              sideColor: const Color(0xFF835842),
+              topColor: const Color(0xFF5D4037),
+            );
+          }
+        }
+      } else if (gabledRoof) {
+        final zMid = (zFront + zBack) * 0.5;
+        // Versant avant en pente
+        _drawQuad3D(
+          canvas,
+          Vec3(x, wallTop, zFront),
+          Vec3(x + lengthX, wallTop, zFront),
+          Vec3(x + lengthX, heightY, zMid),
+          Vec3(x, heightY, zMid),
+          _faceShade(roofColor, Vec3(0, 0.7, -side * 0.7)),
+          strokeColor: edgeStroke,
+          strokeWidth: 0.5,
+        );
+        // Pignon latéral triangulaire
+        final pA = project(Vec3(x, wallTop, zFront));
+        final pB = project(Vec3(x, heightY, zMid));
+        final pC = project(Vec3(x, wallTop, zBack));
+        if (pA != null && pB != null && pC != null) {
+          final gable = Path()
+            ..moveTo(pA.pt.dx, pA.pt.dy)
+            ..lineTo(pB.pt.dx, pB.pt.dy)
+            ..lineTo(pC.pt.dx, pC.pt.dy)
+            ..close();
+          canvas.drawPath(
+            gable,
+            Paint()..color = _faceShade(sideColor, sideNormal, 0.92),
+          );
+        }
+        // Cheminée brique
+        if (centerProj.depth < 140 && quality != Regatta3DQuality.eco) {
+          _drawBox3D(
+            canvas,
+            x0: x + lengthX * 0.65,
+            x1: x + lengthX * 0.65 + 0.85,
+            y0: wallTop + roofH * 0.4,
+            y1: heightY + 1.4,
+            zFront: zMid - side * 0.3,
+            zBack: zMid + side * 0.5,
+            side: side,
+            frontColor: const Color(0xFF9C4C3A),
+            sideColor: const Color(0xFF7B3B2D),
+            topColor: const Color(0xFF4E342E),
+          );
+        }
+      } else if (hasSetback && wallTop > 18) {
+        // Étage supérieur en retrait (gratte-ciel Art Déco / contemporain)
+        final tierH = wallTop * 0.22;
+        final insetX = lengthX * 0.16;
+        final insetZ = depthZ * 0.16;
+        _drawBox3D(
+          canvas,
+          x0: x + insetX,
+          x1: x + lengthX - insetX,
+          y0: wallTop,
+          y1: wallTop + tierH,
+          zFront: zFront + side * insetZ,
+          zBack: zBack - side * insetZ,
+          side: side,
+          frontColor: frontColor,
+          sideColor: sideColor,
+          topColor: roofColor,
+          strokeColor: edgeStroke,
+        );
+      } else {
+        // Acrotère / rebord de toit plat
+        _drawBox3D(
+          canvas,
+          x0: x,
+          x1: x + lengthX,
+          y0: wallTop,
+          y1: wallTop + 0.48,
+          zFront: zFront,
+          zBack: zBack,
+          side: side,
+          frontColor: roofColor,
+          sideColor: Color.lerp(roofColor, Colors.black, 0.12)!,
+          topColor: Color.lerp(roofColor, Colors.white, 0.12)!,
+        );
+      }
+
+      // Petit dôme ottoman/beaux-arts optionnel sur le toit
+      if (domedRoof && centerProj.depth < 165) {
+        final domeBase = project(Vec3(x + lengthX * 0.5, wallTop + 0.3, zFront + side * depthZ * 0.42));
+        if (domeBase != null) {
+          final dw = (domeBase.scale * math.min(lengthX * 0.52, 7.5)).clamp(8.0, 40.0);
+          final dh = dw * 0.72;
+          canvas.drawArc(
+            Rect.fromCenter(center: domeBase.pt, width: dw, height: dh),
+            math.pi,
+            math.pi,
+            true,
+            Paint()..color = _faceShade(roofColor, const Vec3(0, 0.85, -0.5), 1.05),
+          );
+        }
+      }
+
+      // 5. Fenêtres détaillées sur la face avant + la face latérale
       if (centerProj.depth < 175 &&
           (quality != Regatta3DQuality.eco || centerProj.depth < 90)) {
-        final floors = (wallTop / (glassTower ? 3.2 : 3.5)).floor().clamp(1, glassTower ? 12 : 5);
-        final cols = (lengthX / (glassTower ? 2.6 : 3.4)).floor().clamp(1, 6);
-        final stepY = (wallTop - 1.6) / floors;
+        final floors = (wallTop / (glassTower ? 3.2 : 3.5)).floor().clamp(1, glassTower ? 14 : 6);
+        final cols = (lengthX / (glassTower ? 2.6 : 3.3)).floor().clamp(1, 7);
+        final startY = wallTop > 7.0 ? (wallTop * 0.22).clamp(2.2, 3.6) + 0.9 : 1.1;
+        final usableH = math.max(2.0, wallTop - startY - 0.6);
+        final stepY = usableH / floors;
         final stepX = (lengthX - 1.4) / cols;
 
         for (int f = 0; f < floors; f++) {
-          final wy0 = 1.2 + f * stepY;
-          final wy1 = wy0 + stepY * (glassTower ? 0.68 : 0.56);
+          final wy0 = startY + f * stepY;
+          final wy1 = wy0 + stepY * (glassTower ? 0.72 : 0.56);
           for (int c = 0; c < cols; c++) {
             final wx0 = x + 0.7 + c * stepX;
-            final wx1 = wx0 + stepX * (glassTower ? 0.72 : 0.54);
+            final wx1 = wx0 + stepX * (glassTower ? 0.76 : 0.54);
             final lit = ((seed + f * 7 + c * 13) % 5) < (theme.isNight ? 3 : 2);
             final Color winColor;
             if (theme.lightsOn && lit) {
@@ -663,23 +1038,51 @@ class Regatta3DSceneryRenderer {
                       : const Color(0xFFFFE082))
                   : const Color(0xFFFFD57A);
             } else if (glassTower) {
-              winColor = theme.shade(const Color(0xFF456D8A), 1.05);
+              final skyTint = Color.lerp(const Color(0xFF456D8A), theme.skyHorizon, 0.25)!;
+              winColor = theme.shade(skyTint, 1.05);
             } else {
               winColor = theme.shade(const Color(0xFF1F2B38), 0.9);
             }
 
+            // Cadre clair discret pour les bâtiments en pierre/brique
+            if (!glassTower && centerProj.depth < 115 && quality != Regatta3DQuality.eco) {
+              _drawQuad3D(
+                canvas,
+                Vec3(wx0 - 0.08, wy0 - 0.08, zFront - side * 0.03),
+                Vec3(wx1 + 0.08, wy0 - 0.08, zFront - side * 0.03),
+                Vec3(wx1 + 0.08, wy1 + 0.08, zFront - side * 0.03),
+                Vec3(wx0 - 0.08, wy1 + 0.08, zFront - side * 0.03),
+                _faceShade(Color.lerp(frontColor, Colors.white, 0.3)!, frontNormal),
+              );
+            }
+
             _drawQuad3D(
               canvas,
-              Vec3(wx0, wy0, zFront - side * 0.04),
-              Vec3(wx1, wy0, zFront - side * 0.04),
-              Vec3(wx1, wy1, zFront - side * 0.04),
-              Vec3(wx0, wy1, zFront - side * 0.04),
+              Vec3(wx0, wy0, zFront - side * 0.05),
+              Vec3(wx1, wy0, zFront - side * 0.05),
+              Vec3(wx1, wy1, zFront - side * 0.05),
+              Vec3(wx0, wy1, zFront - side * 0.05),
               winColor,
             );
+
+            // Garde-corps / balcon en fer forgé
+            if (hasBalconies && f.isOdd && centerProj.depth < 120) {
+              final pBL = project(Vec3(wx0 - 0.06, wy0 + 0.28, zFront - side * 0.16));
+              final pBR = project(Vec3(wx1 + 0.06, wy0 + 0.28, zFront - side * 0.16));
+              if (pBL != null && pBR != null) {
+                canvas.drawLine(
+                  pBL.pt,
+                  pBR.pt,
+                  Paint()
+                    ..color = theme.shade(const Color(0xFF202730))
+                    ..strokeWidth = (pBL.scale * 0.1).clamp(0.8, 2.0),
+                );
+              }
+            }
+
             if (archedWindows && f == 0) {
-              // Petit linteau clair vénitien/parisien
-              final pL = project(Vec3(wx0, wy1 + 0.15, zFront - side * 0.05));
-              final pR = project(Vec3(wx1, wy1 + 0.15, zFront - side * 0.05));
+              final pL = project(Vec3(wx0, wy1 + 0.15, zFront - side * 0.06));
+              final pR = project(Vec3(wx1, wy1 + 0.15, zFront - side * 0.06));
               if (pL != null && pR != null) {
                 canvas.drawLine(
                   pL.pt,
@@ -692,9 +1095,35 @@ class Regatta3DSceneryRenderer {
             }
           }
         }
+
+        // Fenêtres sur la face latérale (visible vers -X) pour renforcer le volume 3D
+        if (centerProj.depth < 135 && quality != Regatta3DQuality.eco) {
+          final sideCols = (depthZ / 4.2).floor().clamp(1, 3);
+          final stepZ = (depthZ - 1.6) / sideCols;
+          for (int f = 0; f < floors; f += 1) {
+            final wy0 = startY + f * stepY;
+            final wy1 = wy0 + stepY * (glassTower ? 0.70 : 0.54);
+            for (int sc = 0; sc < sideCols; sc++) {
+              final wz0 = zFront + side * (0.8 + sc * stepZ);
+              final wz1 = wz0 + side * (stepZ * 0.56);
+              final litSide = ((seed + f * 11 + sc * 5) % 5) < (theme.isNight ? 3 : 1);
+              final sWinCol = (theme.lightsOn && litSide)
+                  ? const Color(0xFFFFD57A)
+                  : _faceShade(const Color(0xFF1A2530), sideNormal);
+              _drawQuad3D(
+                canvas,
+                Vec3(x - 0.04, wy0, wz0),
+                Vec3(x - 0.04, wy0, wz1),
+                Vec3(x - 0.04, wy1, wz1),
+                Vec3(x - 0.04, wy1, wz0),
+                sWinCol,
+              );
+            }
+          }
+        }
       }
 
-      // Château d'eau typique sur les toits de New York
+      // 6. Château d'eau typique sur les toits de New York
       if (rooftopWaterTower && centerProj.depth < 140) {
         final tx = x + lengthX * 0.7;
         final tz = zFront + side * 2.2;
@@ -918,6 +1347,7 @@ class Regatta3DSceneryRenderer {
           seed: idx * 31 + (side > 0 ? 5 : 1),
           mansardRoof: true,
           archedWindows: true,
+          hasBalconies: true,
         );
 
         // Arbre de quai parisien (platane) tous les 2 blocs
@@ -932,29 +1362,177 @@ class Regatta3DSceneryRenderer {
       }
     }
 
-    // Monuments emblématiques jalonnant le parcours :
-    // Tour Eiffel tous les 500m (x = 180, 680, 1180...)
-    final firstEiffel = ((camPos.x - 40) / 500).floor() * 500 + 180;
-    for (double ex = firstEiffel.toDouble(); ex <= camPos.x + 260; ex += 500) {
-      if (ex < camPos.x - 30) continue;
-      _addEiffelTower(items, ex, -(_shoreZ + 18.0));
+    // Rythme dynamique : monuments majeurs en alternance tous les 160m dès 60m
+    final firstMon = ((camPos.x - 40) / 160).floor() * 160 + 60;
+    for (double mx = firstMon.toDouble(); mx <= camPos.x + 260; mx += 160) {
+      if (mx < 40 || mx < camPos.x - 30) continue;
+      final slot = ((mx - 60) / 160).round().abs() % 3;
+      if (slot == 0) {
+        _addEiffelTower(items, mx, -(_shoreZ + 18.0));
+      } else if (slot == 1) {
+        _addNotreDame(items, mx, _shoreZ + 12.0);
+      } else {
+        _addArcDeTriomphe(items, mx, -(_shoreZ + 15.0), -1.0);
+      }
     }
 
-    // Notre-Dame de Paris tous les 500m en quinconce (x = 420, 920...)
-    final firstND = ((camPos.x - 40) / 500).floor() * 500 + 420;
-    for (double nx = firstND.toDouble(); nx <= camPos.x + 260; nx += 500) {
-      if (nx < camPos.x - 30) continue;
-      _addNotreDame(items, nx, _shoreZ + 12.0);
-    }
-
-    // Ponts parisiens en pierre à arches (tous les 340m)
-    final firstBridge = ((camPos.x - 20) / 340).ceil() * 340;
-    for (double bx = firstBridge.toDouble(); bx <= camPos.x + 240; bx += 340) {
+    // Ponts parisiens tous les 240m (alternance Pont Neuf / Pont Alexandre III doré)
+    final firstBridge = ((camPos.x - 20) / 240).ceil() * 240;
+    for (double bx = firstBridge.toDouble(); bx <= camPos.x + 240; bx += 240) {
       if (bx <= 40) continue;
-      _addParisBridge(items, bx);
+      final bIdx = (bx / 240).round().abs();
+      if (bIdx.isOdd) {
+        _addAlexandreIIIBridge(items, bx);
+      } else {
+        _addParisBridge(items, bx);
+      }
     }
 
     _collectBirds(items);
+  }
+
+  void _addArcDeTriomphe(List<RenderItem3D> items, double x, double z, double side) {
+    final center = project(Vec3(x, 14, z));
+    if (center == null) return;
+    items.add(RenderItem3D(center.depth, (canvas) {
+      const stone = Color(0xFFE4D8C1);
+      const stoneSide = Color(0xFFBEB097);
+      const top = Color(0xFFD0C3AB);
+      // Deux piliers massifs en 3D
+      _drawBox3D(
+        canvas,
+        x0: x - 11,
+        x1: x - 3.5,
+        y0: 0,
+        y1: 18,
+        zFront: z,
+        zBack: z + side * 8,
+        side: side,
+        frontColor: stone,
+        sideColor: stoneSide,
+        topColor: top,
+      );
+      _drawBox3D(
+        canvas,
+        x0: x + 3.5,
+        x1: x + 11,
+        y0: 0,
+        y1: 18,
+        zFront: z,
+        zBack: z + side * 8,
+        side: side,
+        frontColor: stone,
+        sideColor: stoneSide,
+        topColor: top,
+      );
+      // Entablement supérieur + attique
+      _drawBox3D(
+        canvas,
+        x0: x - 11.5,
+        x1: x + 11.5,
+        y0: 18,
+        y1: 27,
+        zFront: z - side * 0.3,
+        zBack: z + side * 8.3,
+        side: side,
+        frontColor: stone,
+        sideColor: stoneSide,
+        topColor: top,
+        strokeColor: Colors.black.withOpacity(0.18),
+      );
+      // Voûte sombre centrale
+      final pL = project(Vec3(x - 3.5, 11, z - side * 0.1));
+      final pR = project(Vec3(x + 3.5, 11, z - side * 0.1));
+      final pTop = project(Vec3(x, 19.5, z - side * 0.1));
+      if (pL != null && pR != null && pTop != null) {
+        final arch = Path()
+          ..moveTo(pL.pt.dx, pL.pt.dy)
+          ..quadraticBezierTo(pTop.pt.dx, pTop.pt.dy, pR.pt.dx, pR.pt.dy)
+          ..close();
+        canvas.drawPath(arch, Paint()..color = theme.shade(const Color(0xFF3E3A34)));
+      }
+      if (theme.lightsOn) {
+        final flame = project(Vec3(x, 1.2, z - side * 0.5));
+        if (flame != null) {
+          canvas.drawCircle(
+            flame.pt,
+            (flame.scale * 0.4).clamp(1.8, 4.5),
+            Paint()..color = const Color(0xFFFFB300),
+          );
+        }
+      }
+    }));
+  }
+
+  void _addAlexandreIIIBridge(List<RenderItem3D> items, double x) {
+    final halfW = _shoreZ + 2.0;
+    final pL = project(Vec3(x, 5.2, -halfW));
+    final pR = project(Vec3(x, 5.2, halfW));
+    if (pL == null || pR == null) return;
+    final depth = (pL.depth + pR.depth) * 0.5;
+
+    items.add(RenderItem3D(depth, (canvas) {
+      final iron = theme.shade(const Color(0xFF4F5D6B));
+      final gold = theme.shade(const Color(0xFFFFD54F));
+      final stone = theme.shade(const Color(0xFFE5DAC4));
+
+      // Grande arche métallique basse et élégante
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 1.8, 4.8, -halfW),
+        Vec3(x - 1.8, 4.8, halfW),
+        Vec3(x - 1.8, 6.1, halfW),
+        Vec3(x - 1.8, 6.1, -halfW),
+        iron,
+      );
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 1.8, 5.9, -halfW),
+        Vec3(x - 1.8, 5.9, halfW),
+        Vec3(x - 1.8, 6.3, halfW),
+        Vec3(x - 1.8, 6.3, -halfW),
+        gold,
+      );
+
+      // 2 pylônes sculptés surmontés de Pégases dorés
+      for (final pz in [-_shoreZ + 0.5, _shoreZ - 0.5]) {
+        _drawBox3D(
+          canvas,
+          x0: x - 1.4,
+          x1: x + 1.4,
+          y0: 0,
+          y1: 14.5,
+          zFront: pz - 1.2,
+          zBack: pz + 1.2,
+          side: 1.0,
+          frontColor: stone,
+          sideColor: const Color(0xFFC2B59B),
+          topColor: gold,
+        );
+        final topG = project(Vec3(x, 16.0, pz));
+        if (topG != null) {
+          canvas.drawCircle(
+            topG.pt,
+            (topG.scale * 0.85).clamp(2.8, 9.0),
+            Paint()..color = gold,
+          );
+        }
+      }
+
+      if (theme.lightsOn) {
+        for (int i = 1; i <= 4; i++) {
+          final lz = -halfW + (i / 5.0) * (2 * halfW);
+          final pl = project(Vec3(x, 7.6, lz));
+          if (pl != null) {
+            canvas.drawCircle(
+              pl.pt,
+              (pl.scale * 0.35).clamp(1.8, 4.5),
+              Paint()..color = const Color(0xFFFFE082),
+            );
+          }
+        }
+      }
+    }));
   }
 
   void _addRoundTree(List<RenderItem3D> items, double x, double z, double h) {
@@ -1254,33 +1832,141 @@ class Regatta3DSceneryRenderer {
           roofColor: const Color(0xFF2F3A45),
           seed: idx * 43 + (side > 0 ? 11 : 3),
           glassTower: isGlass,
+          hasSetback: isGlass && h > 30,
           rooftopWaterTower: !isGlass && idx % 2 == 0,
         );
       }
     }
 
-    // Statue de la Liberté (tous les 550m, côté gauche)
-    final firstLiberty = ((camPos.x - 40) / 550).floor() * 550 + 210;
-    for (double lx = firstLiberty.toDouble(); lx <= camPos.x + 260; lx += 550) {
-      if (lx < camPos.x - 30) continue;
-      _addStatueOfLiberty(items, lx, -(_shoreZ + 8.5));
+    // Monuments emblématiques de New York tous les ~165m dès 60m
+    final firstMon = ((camPos.x - 40) / 165).floor() * 165 + 60;
+    for (double mx = firstMon.toDouble(); mx <= camPos.x + 260; mx += 165) {
+      if (mx < 40 || mx < camPos.x - 30) continue;
+      final slot = ((mx - 60) / 165).round().abs() % 3;
+      if (slot == 0) {
+        _addStatueOfLiberty(items, mx, -(_shoreZ + 8.5));
+      } else if (slot == 1) {
+        _addEmpireState(items, mx, _shoreZ + 14.0);
+      } else {
+        _addOneWTC(items, mx, -(_shoreZ + 16.0), -1.0);
+      }
     }
 
-    // Empire State Building / One WTC (tous les 550m, côté droit)
-    final firstESB = ((camPos.x - 40) / 550).floor() * 550 + 380;
-    for (double ex = firstESB.toDouble(); ex <= camPos.x + 260; ex += 550) {
-      if (ex < camPos.x - 30) continue;
-      _addEmpireState(items, ex, _shoreZ + 14.0);
-    }
-
-    // Pont de Brooklyn (tous les 420m)
-    final firstBridge = ((camPos.x - 20) / 420).ceil() * 420;
-    for (double bx = firstBridge.toDouble(); bx <= camPos.x + 260; bx += 420) {
+    // Ponts de New York tous les 260m (Brooklyn Bridge & Manhattan Bridge)
+    final firstBridge = ((camPos.x - 20) / 260).ceil() * 260;
+    for (double bx = firstBridge.toDouble(); bx <= camPos.x + 260; bx += 260) {
       if (bx <= 50) continue;
-      _addBrooklynBridge(items, bx);
+      final bIdx = (bx / 260).round().abs();
+      if (bIdx.isOdd) {
+        _addBrooklynBridge(items, bx);
+      } else {
+        _addManhattanBridge(items, bx);
+      }
     }
 
     _collectBirds(items);
+  }
+
+  void _addOneWTC(List<RenderItem3D> items, double x, double z, double side) {
+    final center = project(Vec3(x, 32, z));
+    if (center == null) return;
+    items.add(RenderItem3D(center.depth, (canvas) {
+      _drawBox3D(
+        canvas,
+        x0: x - 6.5,
+        x1: x + 6.5,
+        y0: 0,
+        y1: 14,
+        zFront: z,
+        zBack: z + side * 12,
+        side: side,
+        frontColor: const Color(0xFF45637A),
+        sideColor: const Color(0xFF2D4557),
+        topColor: const Color(0xFF5C829E),
+      );
+      _drawBox3D(
+        canvas,
+        x0: x - 5.2,
+        x1: x + 5.2,
+        y0: 14,
+        y1: 68,
+        zFront: z + side * 1.0,
+        zBack: z + side * 11.0,
+        side: side,
+        frontColor: const Color(0xFF7CB4D8),
+        sideColor: const Color(0xFF4F82A6),
+        topColor: const Color(0xFFB3E5FC),
+      );
+      final pBase = project(Vec3(x, 68, z + side * 6));
+      final pTip = project(Vec3(x, 86, z + side * 6));
+      if (pBase != null && pTip != null) {
+        canvas.drawLine(
+          pBase.pt,
+          pTip.pt,
+          Paint()
+            ..color = theme.shade(const Color(0xFFE1F5FE))
+            ..strokeWidth = (pBase.scale * 0.4).clamp(1.8, 4.0),
+        );
+        if (theme.lightsOn) {
+          canvas.drawCircle(
+            pTip.pt,
+            (pTip.scale * 0.45).clamp(2.0, 5.5),
+            Paint()..color = const Color(0xFF81D4FA),
+          );
+        }
+      }
+    }));
+  }
+
+  void _addManhattanBridge(List<RenderItem3D> items, double x) {
+    final halfW = _shoreZ + 2.0;
+    final pL = project(Vec3(x, 9.0, -halfW));
+    final pR = project(Vec3(x, 9.0, halfW));
+    if (pL == null || pR == null) return;
+    final depth = (pL.depth + pR.depth) * 0.5;
+
+    items.add(RenderItem3D(depth, (canvas) {
+      final blueSteel = theme.shade(const Color(0xFF3E6B94));
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 1.6, 8.2, -halfW),
+        Vec3(x - 1.6, 8.2, halfW),
+        Vec3(x - 1.6, 9.4, halfW),
+        Vec3(x - 1.6, 9.4, -halfW),
+        blueSteel,
+      );
+      final pz = _shoreZ * 0.58;
+      for (final tz in [-pz, pz]) {
+        _drawBox3D(
+          canvas,
+          x0: x - 1.4,
+          x1: x + 1.4,
+          y0: 0,
+          y1: 31,
+          zFront: tz - 1.3,
+          zBack: tz + 1.3,
+          side: 1.0,
+          frontColor: const Color(0xFF3E6B94),
+          sideColor: const Color(0xFF284966),
+          topColor: const Color(0xFF5E8AB5),
+        );
+      }
+      final pTopL = project(Vec3(x, 30.5, -pz));
+      final pTopR = project(Vec3(x, 30.5, pz));
+      final pMid = project(Vec3(x, 12.5, 0));
+      if (pTopL != null && pTopR != null && pMid != null) {
+        final cable = Path()
+          ..moveTo(pTopL.pt.dx, pTopL.pt.dy)
+          ..quadraticBezierTo(pMid.pt.dx, pMid.pt.dy, pTopR.pt.dx, pTopR.pt.dy);
+        canvas.drawPath(
+          cable,
+          Paint()
+            ..color = theme.lightsOn ? const Color(0xFF81D4FA) : blueSteel
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = (pMid.scale * 0.25).clamp(1.4, 3.0),
+        );
+      }
+    }));
   }
 
   void _addStatueOfLiberty(List<RenderItem3D> items, double x, double z) {
@@ -1472,7 +2158,9 @@ class Regatta3DSceneryRenderer {
           sideColor: const Color(0xFF8C584C),
           roofColor: const Color(0xFFA64B38), // Tuiles terre cuite
           seed: idx * 29 + (side > 0 ? 9 : 2),
+          gabledRoof: true,
           archedWindows: true,
+          hasBalconies: true,
         );
 
         // Poteaux d'amarrage rayés (pali da casada)
@@ -1487,21 +2175,116 @@ class Regatta3DSceneryRenderer {
       }
     }
 
-    // Campanile & Dômes de Saint-Marc (tous les 480m)
-    final firstSanMarco = ((camPos.x - 40) / 480).floor() * 480 + 200;
-    for (double sx = firstSanMarco.toDouble(); sx <= camPos.x + 250; sx += 480) {
-      if (sx < camPos.x - 30) continue;
-      _addSanMarcoCampanile(items, sx, -(_shoreZ + 12.0));
+    // Monuments de Venise tous les 155m dès 55m (Campanile & Palais des Doges)
+    final firstMon = ((camPos.x - 40) / 155).floor() * 155 + 55;
+    for (double sx = firstMon.toDouble(); sx <= camPos.x + 250; sx += 155) {
+      if (sx < 40 || sx < camPos.x - 30) continue;
+      final slot = ((sx - 55) / 155).round().abs() % 2;
+      if (slot == 0) {
+        _addSanMarcoCampanile(items, sx, -(_shoreZ + 12.0));
+      } else {
+        _addDogesPalace(items, sx, _shoreZ + 11.0, 1.0);
+      }
     }
 
-    // Pont du Rialto (tous les 330m)
-    final firstRialto = ((camPos.x - 20) / 330).ceil() * 330;
-    for (double rx = firstRialto.toDouble(); rx <= camPos.x + 240; rx += 330) {
+    // Ponts de Venise tous les 230m (Rialto & Pont des Soupirs)
+    final firstBridge = ((camPos.x - 20) / 230).ceil() * 230;
+    for (double rx = firstBridge.toDouble(); rx <= camPos.x + 240; rx += 230) {
       if (rx <= 40) continue;
-      _addRialtoBridge(items, rx);
+      final bIdx = (rx / 230).round().abs();
+      if (bIdx.isOdd) {
+        _addRialtoBridge(items, rx);
+      } else {
+        _addBridgeOfSighs(items, rx);
+      }
     }
 
     _collectBirds(items);
+  }
+
+  void _addDogesPalace(List<RenderItem3D> items, double x, double z, double side) {
+    final center = project(Vec3(x, 12, z));
+    if (center == null) return;
+    items.add(RenderItem3D(center.depth, (canvas) {
+      _drawBox3D(
+        canvas,
+        x0: x - 14,
+        x1: x + 14,
+        y0: 0,
+        y1: 7.5,
+        zFront: z,
+        zBack: z + side * 12,
+        side: side,
+        frontColor: const Color(0xFFEDE8DF), // Loggia en pierre d'Istrie
+        sideColor: const Color(0xFFC8C1B4),
+        topColor: const Color(0xFFD6CFC2),
+      );
+      _drawBox3D(
+        canvas,
+        x0: x - 14,
+        x1: x + 14,
+        y0: 7.5,
+        y1: 18,
+        zFront: z,
+        zBack: z + side * 12,
+        side: side,
+        frontColor: const Color(0xFFE8BEB5), // Marbre rose de Vérone
+        sideColor: const Color(0xFFC2978E),
+        topColor: const Color(0xFF8C97A2),
+        strokeColor: Colors.black.withOpacity(0.15),
+      );
+      // Dômes de la basilique Saint-Marc à l'arrière-plan
+      for (final dx in [-6.0, 0.0, 6.0]) {
+        final dp = project(Vec3(x + dx, 18, z + side * 5));
+        if (dp != null) {
+          final dw = (dp.scale * 7.5).clamp(8.0, 34.0);
+          canvas.drawArc(
+            Rect.fromCenter(center: dp.pt, width: dw, height: dw * 0.85),
+            math.pi,
+            math.pi,
+            true,
+            Paint()..color = theme.shade(const Color(0xFF7D8B99)),
+          );
+        }
+      }
+    }));
+  }
+
+  void _addBridgeOfSighs(List<RenderItem3D> items, double x) {
+    final halfW = _shoreZ + 2.0;
+    final pApex = project(Vec3(x, 8.2, 0));
+    if (pApex == null) return;
+    items.add(RenderItem3D(pApex.depth, (canvas) {
+      const limestone = Color(0xFFF0ECE3);
+      const shadowStone = Color(0xFFC9C3B8);
+      // Pont couvert baroque blanc en pierre d'Istrie
+      _drawBox3D(
+        canvas,
+        x0: x - 2.0,
+        x1: x + 2.0,
+        y0: 5.5,
+        y1: 9.8,
+        zFront: -halfW,
+        zBack: halfW,
+        side: 1.0,
+        frontColor: limestone,
+        sideColor: shadowStone,
+        topColor: const Color(0xFF9C5444),
+        strokeColor: Colors.black.withOpacity(0.16),
+      );
+      if (theme.lightsOn) {
+        for (final lz in [-halfW * 0.45, 0.0, halfW * 0.45]) {
+          final pl = project(Vec3(x - 2.05, 7.6, lz));
+          if (pl != null) {
+            canvas.drawCircle(
+              pl.pt,
+              (pl.scale * 0.35).clamp(1.6, 4.5),
+              Paint()..color = const Color(0xFFFFD57A),
+            );
+          }
+        }
+      }
+    }));
   }
 
   void _addVenicePole(List<RenderItem3D> items, double x, double z, bool isRed) {
@@ -1661,6 +2444,7 @@ class Regatta3DSceneryRenderer {
           roofColor: const Color(0xFFC29E70),
           seed: idx * 37 + (side > 0 ? 7 : 1),
           archedWindows: true,
+          domedRoof: idx % 3 == 0,
         );
 
         // Palmiers-dattiers le long de la Corniche
@@ -1673,28 +2457,129 @@ class Regatta3DSceneryRenderer {
       }
     }
 
-    // Mosquée à dômes & minarets élancés (tous les 460m, côté gauche)
-    final firstMosque = ((camPos.x - 40) / 460).floor() * 460 + 170;
-    for (double mx = firstMosque.toDouble(); mx <= camPos.x + 260; mx += 460) {
-      if (mx < camPos.x - 30) continue;
-      _addCairoMosque(items, mx, -(_shoreZ + 14.0));
+    // Monuments du Caire tous les 160m dès 60m (Mosquée, Tour du Caire, Pyramides 3D)
+    final firstMon = ((camPos.x - 40) / 160).floor() * 160 + 60;
+    for (double mx = firstMon.toDouble(); mx <= camPos.x + 260; mx += 160) {
+      if (mx < 40 || mx < camPos.x - 30) continue;
+      final slot = ((mx - 60) / 160).round().abs() % 3;
+      if (slot == 0) {
+        _addCairoMosque(items, mx, -(_shoreZ + 14.0));
+      } else if (slot == 1) {
+        _addCairoTower(items, mx, _shoreZ + 14.0);
+      } else {
+        _addGizaPyramids3D(items, mx, -(_shoreZ + 26.0), -1.0);
+      }
     }
 
-    // Tour du Caire en treillis (tous les 460m, côté droit)
-    final firstTower = ((camPos.x - 40) / 460).floor() * 460 + 360;
-    for (double tx = firstTower.toDouble(); tx <= camPos.x + 260; tx += 460) {
-      if (tx < camPos.x - 30) continue;
-      _addCairoTower(items, tx, _shoreZ + 14.0);
-    }
-
-    // Pont du Nil (style Qasr El Nil, tous les 400m)
-    final firstBridge = ((camPos.x - 20) / 400).ceil() * 400;
-    for (double bx = firstBridge.toDouble(); bx <= camPos.x + 250; bx += 400) {
+    // Pont Qasr El Nil dédié avec ses lions en bronze (tous les 240m)
+    final firstBridge = ((camPos.x - 20) / 240).ceil() * 240;
+    for (double bx = firstBridge.toDouble(); bx <= camPos.x + 250; bx += 240) {
       if (bx <= 50) continue;
-      _addParisBridge(items, bx); // Même élégante structure en pierre & lampadaires
+      _addQasrElNilBridge(items, bx);
     }
 
     _collectBirds(items);
+  }
+
+  void _addGizaPyramids3D(List<RenderItem3D> items, double x, double z, double side) {
+    final center = project(Vec3(x, 18, z));
+    if (center == null) return;
+    items.add(RenderItem3D(center.depth, (canvas) {
+      void drawPyr(double px, double pz, double baseHalf, double h) {
+        final pFL = project(Vec3(px - baseHalf, 0, pz));
+        final pFR = project(Vec3(px + baseHalf, 0, pz));
+        final pBL = project(Vec3(px - baseHalf, 0, pz + side * baseHalf * 2));
+        final pApex = project(Vec3(px, h, pz + side * baseHalf));
+        if (pFL == null || pFR == null || pBL == null || pApex == null) return;
+
+        final front = Path()
+          ..moveTo(pFL.pt.dx, pFL.pt.dy)
+          ..lineTo(pFR.pt.dx, pFR.pt.dy)
+          ..lineTo(pApex.pt.dx, pApex.pt.dy)
+          ..close();
+        canvas.drawPath(
+          front,
+          Paint()..color = _faceShade(const Color(0xFFE0B97C), Vec3(0, 0.55, -side)),
+        );
+
+        final sideFace = Path()
+          ..moveTo(pFL.pt.dx, pFL.pt.dy)
+          ..lineTo(pBL.pt.dx, pBL.pt.dy)
+          ..lineTo(pApex.pt.dx, pApex.pt.dy)
+          ..close();
+        canvas.drawPath(
+          sideFace,
+          Paint()..color = _faceShade(const Color(0xFFB38B50), const Vec3(-0.7, 0.55, 0)),
+        );
+      }
+
+      drawPyr(x, z, 14, 28);
+      drawPyr(x + 22, z + side * 6, 10, 21);
+    }));
+  }
+
+  void _addQasrElNilBridge(List<RenderItem3D> items, double x) {
+    final halfW = _shoreZ + 2.0;
+    final pL = project(Vec3(x, 5.2, -halfW));
+    final pR = project(Vec3(x, 5.2, halfW));
+    if (pL == null || pR == null) return;
+    final depth = (pL.depth + pR.depth) * 0.5;
+
+    items.add(RenderItem3D(depth, (canvas) {
+      final sandStone = theme.shade(const Color(0xFFD5BE98));
+      final bronze = theme.shade(const Color(0xFF5D4632));
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 1.8, 5.0, -halfW),
+        Vec3(x - 1.8, 5.0, halfW),
+        Vec3(x - 1.8, 6.2, halfW),
+        Vec3(x - 1.8, 6.2, -halfW),
+        sandStone,
+      );
+      // Piliers d'entrée avec lions en bronze sur socles
+      for (final pz in [-_shoreZ + 0.4, _shoreZ - 0.4]) {
+        _drawBox3D(
+          canvas,
+          x0: x - 1.5,
+          x1: x + 1.5,
+          y0: 0,
+          y1: 9.2,
+          zFront: pz - 1.1,
+          zBack: pz + 1.1,
+          side: 1.0,
+          frontColor: const Color(0xFFD5BE98),
+          sideColor: const Color(0xFFAE9772),
+          topColor: const Color(0xFFE3CEA8),
+        );
+        // Silhouette de lion en bronze au sommet du socle
+        _drawBox3D(
+          canvas,
+          x0: x - 1.0,
+          x1: x + 1.0,
+          y0: 9.2,
+          y1: 11.4,
+          zFront: pz - 0.8,
+          zBack: pz + 0.8,
+          side: 1.0,
+          frontColor: bronze,
+          sideColor: const Color(0xFF3E2D1E),
+          topColor: bronze,
+        );
+      }
+      if (theme.lightsOn) {
+        for (int i = 1; i <= 5; i++) {
+          final lz = -halfW + (i / 6.0) * (2 * halfW);
+          final pl = project(Vec3(x, 7.2, lz));
+          if (pl != null) {
+            canvas.drawCircle(
+              pl.pt,
+              (pl.scale * 0.35).clamp(1.6, 4.5),
+              Paint()..color = const Color(0xFFFFD57A),
+            );
+          }
+        }
+      }
+    }));
   }
 
   void _addPalmTree(List<RenderItem3D> items, double x, double z, double h, double side) {
@@ -1829,6 +2714,929 @@ class Regatta3DSceneryRenderer {
         final pR = project(Vec3(x + 2.8, y + 6, z - 0.1));
         if (pL != null && pR != null) {
           canvas.drawLine(pL.pt, pR.pt, Paint()..color = latticeCol..strokeWidth = 1.0);
+        }
+      }
+    }));
+  }
+
+  // ===========================================================================
+  // 6. LONDRES — LA TAMISE (Tower Bridge, Big Ben, London Eye, The Shard, Bus)
+  // ===========================================================================
+
+  void _collectLondonScenery(List<RenderItem3D> items) {
+    final step = quality == Regatta3DQuality.eco ? 34.0 : 24.0;
+    final startX = ((camPos.x - 25) / step).floor() * step;
+    final endX = camPos.x + 235;
+
+    for (double x = startX; x <= endX; x += step) {
+      final idx = (x / step).round();
+      for (final side in [-1.0, 1.0]) {
+        _addQuaySegment(
+          items,
+          x: x,
+          lengthX: step + 0.5,
+          side: side,
+          stoneColor: const Color(0xFF7D8287), // Granit Embankment
+          capColor: const Color(0xFFA2A7AC),
+          withLamp: idx % 2 == 0,
+          lampColor: const Color(0xFFFFD180),
+        );
+
+        final zBld = side * (_shoreZ + 6.2);
+        final isModern = (idx.abs() + (side > 0 ? 1 : 0)) % 4 == 0;
+        final h = isModern
+            ? 24.0 + ((idx.abs() * 11) % 18)
+            : 13.0 + ((idx.abs() * 7 + (side > 0 ? 2 : 0)) % 7);
+
+        _addBuilding3D(
+          items,
+          x: x + 1.3,
+          zFront: zBld,
+          side: side,
+          lengthX: step - 2.8,
+          depthZ: 10.5,
+          heightY: h,
+          frontColor: isModern
+              ? const Color(0xFF6B8A9E)
+              : (idx.isEven ? const Color(0xFFA85442) : const Color(0xFFD8CCB8)),
+          sideColor: isModern
+              ? const Color(0xFF496678)
+              : (idx.isEven ? const Color(0xFF833F32) : const Color(0xFFB3A692)),
+          roofColor: isModern
+              ? const Color(0xFF4F6C7F)
+              : const Color(0xFF3E454E),
+          seed: idx * 43 + (side > 0 ? 13 : 5),
+          glassTower: isModern,
+          hasSetback: isModern && h > 28,
+          gabledRoof: !isModern && idx.isEven,
+          mansardRoof: !isModern && idx.isOdd,
+          hasBalconies: !isModern,
+        );
+
+        // Bus rouge à impériale sur les quais
+        if ((idx + (side > 0 ? 1 : 0)) % 4 == 0 && quality != Regatta3DQuality.eco) {
+          _addLondonBus(items, x + step * 0.45, side * (_shoreZ + 2.2), side);
+        }
+
+        // Bateau / clipper de la Tamise
+        if ((idx + (side > 0 ? 3 : 0)) % 6 == 0 && quality != Regatta3DQuality.eco) {
+          _addThamesBoat(items, x + 5.0, side * (_shoreZ - 2.2));
+        }
+      }
+    }
+
+    // Rythme dynamique : monuments majeurs tous les ~155 m dès 55 m
+    final firstMon = ((camPos.x - 40) / 155).floor() * 155 + 55;
+    for (double mx = firstMon.toDouble(); mx <= camPos.x + 260; mx += 155) {
+      if (mx < 40 || mx < camPos.x - 30) continue;
+      final slot = ((mx - 55) / 155).round().abs() % 3;
+      if (slot == 0) {
+        _addBigBen(items, mx, -(_shoreZ + 14.0), -1.0);
+      } else if (slot == 1) {
+        _addLondonEye(items, mx, _shoreZ + 11.5);
+      } else {
+        _addTheShard(items, mx, -(_shoreZ + 17.0), -1.0);
+      }
+    }
+
+    // Ponts de la Tamise tous les 240 m (alternance Tower Bridge & Westminster Bridge)
+    final firstBridge = ((camPos.x - 20) / 240).ceil() * 240;
+    for (double bx = firstBridge.toDouble(); bx <= camPos.x + 250; bx += 240) {
+      if (bx <= 40) continue;
+      final bIdx = (bx / 240).round().abs();
+      if (bIdx.isOdd) {
+        _addTowerBridge(items, bx);
+      } else {
+        _addWestminsterBridge(items, bx);
+      }
+    }
+
+    _collectBirds(items);
+  }
+
+  void _addLondonBus(List<RenderItem3D> items, double x, double z, double side) {
+    final p = project(Vec3(x + 3.0, 2.0, z));
+    if (p == null || p.depth > 150) return;
+    items.add(RenderItem3D(p.depth, (canvas) {
+      _drawBox3D(
+        canvas,
+        x0: x,
+        x1: x + 6.4,
+        y0: 1.4,
+        y1: 4.5,
+        zFront: z,
+        zBack: z + side * 1.9,
+        side: side,
+        frontColor: const Color(0xFFD32F2F),
+        sideColor: const Color(0xFFB71C1C),
+        topColor: const Color(0xFFE53935),
+      );
+      // Vitres du haut et du bas
+      for (final wy in [2.4, 3.6]) {
+        _drawQuad3D(
+          canvas,
+          Vec3(x + 0.5, wy, z - side * 0.04),
+          Vec3(x + 5.9, wy, z - side * 0.04),
+          Vec3(x + 5.9, wy + 0.65, z - side * 0.04),
+          Vec3(x + 0.5, wy + 0.65, z - side * 0.04),
+          theme.lightsOn ? const Color(0xFFFFE082) : const Color(0xFF1F2B38),
+        );
+      }
+    }));
+  }
+
+  void _addThamesBoat(List<RenderItem3D> items, double x, double z) {
+    final p = project(Vec3(x + 5.0, 1.0, z));
+    if (p == null) return;
+    items.add(RenderItem3D(p.depth, (canvas) {
+      _drawBox3D(
+        canvas,
+        x0: x,
+        x1: x + 10.5,
+        y0: 0.0,
+        y1: 1.3,
+        zFront: z - 1.2,
+        zBack: z + 1.2,
+        side: 1.0,
+        frontColor: const Color(0xFF263238),
+        sideColor: const Color(0xFF1A2226),
+        topColor: const Color(0xFFCFD8DC),
+      );
+      _drawBox3D(
+        canvas,
+        x0: x + 2.0,
+        x1: x + 8.5,
+        y0: 1.3,
+        y1: 2.7,
+        zFront: z - 0.9,
+        zBack: z + 0.9,
+        side: 1.0,
+        frontColor: const Color(0xFFF5F5F5),
+        sideColor: const Color(0xFFDADADA),
+        topColor: const Color(0xFFD32F2F),
+      );
+    }));
+  }
+
+  void _addBigBen(List<RenderItem3D> items, double x, double z, double side) {
+    final center = project(Vec3(x, 26, z));
+    if (center == null) return;
+    items.add(RenderItem3D(center.depth, (canvas) {
+      const stone = Color(0xFFD4BC94);
+      const stoneSide = Color(0xFFA8926E);
+      const roof = Color(0xFF36454F);
+
+      // Aile du Palais de Westminster au pied de la tour
+      _drawBox3D(
+        canvas,
+        x0: x - 18,
+        x1: x - 4,
+        y0: 0,
+        y1: 15,
+        zFront: z,
+        zBack: z + side * 10,
+        side: side,
+        frontColor: stone,
+        sideColor: stoneSide,
+        topColor: roof,
+        strokeColor: Colors.black.withOpacity(0.18),
+      );
+
+      // Fût de la tour Elizabeth (Big Ben)
+      _drawBox3D(
+        canvas,
+        x0: x - 4.5,
+        x1: x + 4.5,
+        y0: 0,
+        y1: 42,
+        zFront: z - side * 1.0,
+        zBack: z + side * 8.0,
+        side: side,
+        frontColor: stone,
+        sideColor: stoneSide,
+        topColor: roof,
+        strokeColor: Colors.black.withOpacity(0.2),
+      );
+
+      // Beffroi de l'horloge en saillie
+      _drawBox3D(
+        canvas,
+        x0: x - 5.0,
+        x1: x + 5.0,
+        y0: 42,
+        y1: 52,
+        zFront: z - side * 1.3,
+        zBack: z + side * 8.3,
+        side: side,
+        frontColor: const Color(0xFFE0CAA2),
+        sideColor: stoneSide,
+        topColor: roof,
+      );
+
+      // Cadran lumineux de Big Ben
+      final dial = project(Vec3(x, 47, z - side * 1.4));
+      if (dial != null) {
+        final r = (dial.scale * 2.8).clamp(4.0, 22.0);
+        canvas.drawCircle(
+          dial.pt,
+          r,
+          Paint()..color = theme.lightsOn ? const Color(0xFFFFECB3) : const Color(0xFFFFF8E1),
+        );
+        canvas.drawCircle(
+          dial.pt,
+          r,
+          Paint()
+            ..color = const Color(0xFFB8860B)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6,
+        );
+      }
+
+      // Flèche pyramidale néo-gothique
+      final pFL = project(Vec3(x - 5.0, 52, z - side * 1.3));
+      final pFR = project(Vec3(x + 5.0, 52, z - side * 1.3));
+      final pBL = project(Vec3(x - 5.0, 52, z + side * 8.3));
+      final pTop = project(Vec3(x, 68, z + side * 3.5));
+      if (pFL != null && pFR != null && pBL != null && pTop != null) {
+        final frontSpire = Path()
+          ..moveTo(pFL.pt.dx, pFL.pt.dy)
+          ..lineTo(pFR.pt.dx, pFR.pt.dy)
+          ..lineTo(pTop.pt.dx, pTop.pt.dy)
+          ..close();
+        canvas.drawPath(frontSpire, Paint()..color = _faceShade(roof, Vec3(0, 0.5, -side)));
+        final sideSpire = Path()
+          ..moveTo(pFL.pt.dx, pFL.pt.dy)
+          ..lineTo(pBL.pt.dx, pBL.pt.dy)
+          ..lineTo(pTop.pt.dx, pTop.pt.dy)
+          ..close();
+        canvas.drawPath(sideSpire, Paint()..color = _faceShade(roof, const Vec3(-0.7, 0.5, 0)));
+      }
+    }));
+  }
+
+  void _addLondonEye(List<RenderItem3D> items, double x, double z) {
+    final hub = project(Vec3(x, 27, z));
+    if (hub == null) return;
+    items.add(RenderItem3D(hub.depth, (canvas) {
+      final pBaseL = project(Vec3(x - 10, 0, z));
+      final pBaseR = project(Vec3(x + 10, 0, z));
+      final pRimTop = project(Vec3(x, 49, z));
+      if (pBaseL == null || pBaseR == null || pRimTop == null) return;
+
+      final radius = (hub.pt.dy - pRimTop.pt.dy).abs().clamp(14.0, 140.0);
+      final legPaint = Paint()
+        ..color = theme.shade(const Color(0xFFB0BEC5))
+        ..strokeWidth = (hub.scale * 0.45).clamp(1.8, 5.0);
+      canvas.drawLine(pBaseL.pt, hub.pt, legPaint);
+      canvas.drawLine(pBaseR.pt, hub.pt, legPaint);
+
+      final rimColor = theme.lightsOn
+          ? const Color(0xFF40C4FF)
+          : theme.shade(const Color(0xFFECEFF1));
+      canvas.drawCircle(
+        hub.pt,
+        radius,
+        Paint()
+          ..color = rimColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (hub.scale * 0.4).clamp(2.0, 5.0),
+      );
+
+      // Rayons et nacelles en rotation lente
+      final spokePaint = Paint()
+        ..color = rimColor.withOpacity(0.55)
+        ..strokeWidth = 0.9;
+      final capCount = quality == Regatta3DQuality.eco ? 10 : 16;
+      final rot = elapsed * 0.14;
+      for (int i = 0; i < capCount; i++) {
+        final a = rot + i * (math.pi * 2 / capCount);
+        final px = hub.pt.dx + math.cos(a) * radius * 0.88;
+        final py = hub.pt.dy + math.sin(a) * radius;
+        final podPt = Offset(px, py);
+        canvas.drawLine(hub.pt, podPt, spokePaint);
+        canvas.drawCircle(
+          podPt,
+          (hub.scale * 0.38).clamp(1.6, 4.5),
+          Paint()
+            ..color = theme.lightsOn
+                ? (i.isEven ? const Color(0xFFFF4081) : const Color(0xFFFFD54F))
+                : theme.shade(Colors.white),
+        );
+      }
+    }));
+  }
+
+  void _addTheShard(List<RenderItem3D> items, double x, double z, double side) {
+    final center = project(Vec3(x, 34, z));
+    if (center == null) return;
+    items.add(RenderItem3D(center.depth, (canvas) {
+      final pFL = project(Vec3(x - 9, 0, z));
+      final pFR = project(Vec3(x + 9, 0, z));
+      final pBL = project(Vec3(x - 9, 0, z + side * 14));
+      final pTop = project(Vec3(x, 76, z + side * 7));
+      if (pFL == null || pFR == null || pBL == null || pTop == null) return;
+
+      final frontGlass = _faceShade(const Color(0xFF6BA3C4), Vec3(0, 0.25, -side));
+      final sideGlass = _faceShade(const Color(0xFF427391), const Vec3(-0.85, 0.25, 0));
+
+      final frontFace = Path()
+        ..moveTo(pFL.pt.dx, pFL.pt.dy)
+        ..lineTo(pFR.pt.dx, pFR.pt.dy)
+        ..lineTo(pTop.pt.dx, pTop.pt.dy)
+        ..close();
+      canvas.drawPath(frontFace, Paint()..color = frontGlass);
+
+      final sideFace = Path()
+        ..moveTo(pFL.pt.dx, pFL.pt.dy)
+        ..lineTo(pBL.pt.dx, pBL.pt.dy)
+        ..lineTo(pTop.pt.dx, pTop.pt.dy)
+        ..close();
+      canvas.drawPath(sideFace, Paint()..color = sideGlass);
+
+      if (theme.lightsOn) {
+        canvas.drawCircle(
+          pTop.pt,
+          (pTop.scale * 0.5).clamp(2.0, 5.5),
+          Paint()..color = const Color(0xFFB3E5FC),
+        );
+      }
+    }));
+  }
+
+  void _addTowerBridge(List<RenderItem3D> items, double x) {
+    final halfW = _shoreZ + 2.0;
+    final pCenter = project(Vec3(x, 12.0, 0));
+    if (pCenter == null) return;
+
+    items.add(RenderItem3D(pCenter.depth, (canvas) {
+      const stone = Color(0xFFD6C5A7);
+      const stoneSide = Color(0xFFA89678);
+      const slateRoof = Color(0xFF3E4C59);
+      final bridgeBlue = theme.shade(const Color(0xFF2874A6));
+
+      // Tablier principal bleu & or
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 2.2, 6.2, -halfW),
+        Vec3(x - 2.2, 6.2, halfW),
+        Vec3(x + 2.2, 6.2, halfW),
+        Vec3(x + 2.2, 6.2, -halfW),
+        bridgeBlue,
+      );
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 2.2, 5.4, -halfW),
+        Vec3(x - 2.2, 5.4, halfW),
+        Vec3(x - 2.2, 6.2, halfW),
+        Vec3(x - 2.2, 6.2, -halfW),
+        theme.shade(const Color(0xFFD4AF37)),
+      );
+
+      // Deux hautes tours néo-gothiques dans le chenal
+      final towerZ = _shoreZ * 0.48;
+      for (final tz in [-towerZ, towerZ]) {
+        _drawBox3D(
+          canvas,
+          x0: x - 2.6,
+          x1: x + 2.6,
+          y0: 0,
+          y1: 24.0,
+          zFront: tz - 2.4,
+          zBack: tz + 2.4,
+          side: 1.0,
+          frontColor: stone,
+          sideColor: stoneSide,
+          topColor: slateRoof,
+          strokeColor: Colors.black.withOpacity(0.18),
+        );
+        // Toit pyramidal ardoise + tourelles
+        final pL = project(Vec3(x - 2.7, 24.0, tz));
+        final pR = project(Vec3(x + 2.7, 24.0, tz));
+        final pTop = project(Vec3(x, 31.5, tz));
+        if (pL != null && pR != null && pTop != null) {
+          final roof = Path()
+            ..moveTo(pL.pt.dx, pL.pt.dy)
+            ..lineTo(pR.pt.dx, pR.pt.dy)
+            ..lineTo(pTop.pt.dx, pTop.pt.dy)
+            ..close();
+          canvas.drawPath(roof, Paint()..color = theme.shade(slateRoof));
+        }
+
+        // Chaînes de suspension entre chaque tour et la berge
+        final pTowerTop = project(Vec3(x, 21.0, tz));
+        final pShore = project(Vec3(x, 6.4, tz > 0 ? halfW : -halfW));
+        if (pTowerTop != null && pShore != null) {
+          final chain = Path()
+            ..moveTo(pTowerTop.pt.dx, pTowerTop.pt.dy)
+            ..quadraticBezierTo(
+              (pTowerTop.pt.dx + pShore.pt.dx) * 0.5,
+              (pTowerTop.pt.dy + pShore.pt.dy) * 0.5 + 10,
+              pShore.pt.dx,
+              pShore.pt.dy,
+            );
+          canvas.drawPath(
+            chain,
+            Paint()
+              ..color = bridgeBlue
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = (pCenter.scale * 0.25).clamp(1.2, 3.0),
+          );
+        }
+      }
+
+      // Passerelles piétonnes hautes entre les 2 tours
+      for (final wy in [20.5, 22.2]) {
+        _drawQuad3D(
+          canvas,
+          Vec3(x - 1.2, wy, -towerZ),
+          Vec3(x - 1.2, wy, towerZ),
+          Vec3(x - 1.2, wy + 1.2, towerZ),
+          Vec3(x - 1.2, wy + 1.2, -towerZ),
+          bridgeBlue,
+        );
+      }
+
+      if (theme.lightsOn) {
+        for (final tz in [-towerZ, 0.0, towerZ]) {
+          final pl = project(Vec3(x, 7.6, tz));
+          if (pl != null) {
+            canvas.drawCircle(
+              pl.pt,
+              (pl.scale * 0.45).clamp(2.0, 5.0),
+              Paint()..color = const Color(0xFFFFD57A),
+            );
+          }
+        }
+      }
+    }));
+  }
+
+  void _addWestminsterBridge(List<RenderItem3D> items, double x) {
+    final halfW = _shoreZ + 2.0;
+    final pL = project(Vec3(x, 5.2, -halfW));
+    final pR = project(Vec3(x, 5.2, halfW));
+    if (pL == null || pR == null) return;
+    final depth = (pL.depth + pR.depth) * 0.5;
+
+    items.add(RenderItem3D(depth, (canvas) {
+      final green = theme.shade(const Color(0xFF1F6B4E));
+      final gold = theme.shade(const Color(0xFFD4AF37));
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 1.6, 4.8, -halfW),
+        Vec3(x - 1.6, 4.8, halfW),
+        Vec3(x - 1.6, 5.9, halfW),
+        Vec3(x - 1.6, 5.9, -halfW),
+        green,
+      );
+      // 3 arches vertes sur piles
+      for (int a = 0; a < 3; a++) {
+        final z0 = -halfW + (a / 3.0) * (2 * halfW);
+        final z1 = -halfW + ((a + 1) / 3.0) * (2 * halfW);
+        final pA = project(Vec3(x, 1.0, z0));
+        final pB = project(Vec3(x, 1.0, z1));
+        final pM = project(Vec3(x, 4.9, (z0 + z1) * 0.5));
+        if (pA != null && pB != null && pM != null) {
+          final arch = Path()
+            ..moveTo(pA.pt.dx, pA.pt.dy)
+            ..quadraticBezierTo(pM.pt.dx, pM.pt.dy, pB.pt.dx, pB.pt.dy);
+          canvas.drawPath(
+            arch,
+            Paint()
+              ..color = green
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = (pM.scale * 0.5).clamp(2.0, 6.0),
+          );
+        }
+      }
+      if (theme.lightsOn) {
+        for (int i = 0; i <= 4; i++) {
+          final lz = -halfW + (i / 4.0) * (2 * halfW);
+          final pl = project(Vec3(x, 6.8, lz));
+          if (pl != null) {
+            canvas.drawCircle(pl.pt, (pl.scale * 0.35).clamp(1.6, 4.5), Paint()..color = gold);
+          }
+        }
+      }
+    }));
+  }
+
+  // ===========================================================================
+  // 7. ISTANBUL — LE BOSPHORE (Pont du Bosphore, Ste-Sophie, Galata, Kız Kulesi)
+  // ===========================================================================
+
+  void _collectIstanbulScenery(List<RenderItem3D> items) {
+    final step = quality == Regatta3DQuality.eco ? 34.0 : 24.0;
+    final startX = ((camPos.x - 25) / step).floor() * step;
+    final endX = camPos.x + 235;
+
+    const yaliColors = [
+      Color(0xFFD99A7E), // Rose ottoman
+      Color(0xFFE6D6BC), // Crème
+      Color(0xFF7FA3B8), // Bleu Bosphore
+      Color(0xFFA94A4A), // Bordeaux yalı
+      Color(0xFF9EB39C), // Vert sauge
+    ];
+
+    for (double x = startX; x <= endX; x += step) {
+      final idx = (x / step).round();
+      for (final side in [-1.0, 1.0]) {
+        _addQuaySegment(
+          items,
+          x: x,
+          lengthX: step + 0.5,
+          side: side,
+          stoneColor: const Color(0xFFC2B7A3),
+          capColor: const Color(0xFFDDD3C0),
+          withLamp: idx % 2 == 0,
+          lampColor: const Color(0xFFFFCC70),
+        );
+
+        final zBld = side * (_shoreZ + 6.0);
+        final h = 11.0 + ((idx.abs() * 7 + (side > 0 ? 3 : 0)) % 8);
+        final baseCol = yaliColors[(idx.abs() + (side > 0 ? 2 : 0)) % yaliColors.length];
+
+        _addBuilding3D(
+          items,
+          x: x + 1.3,
+          zFront: zBld,
+          side: side,
+          lengthX: step - 2.8,
+          depthZ: 9.8,
+          heightY: h,
+          frontColor: baseCol,
+          sideColor: Color.lerp(baseCol, Colors.black, 0.22)!,
+          roofColor: const Color(0xFF9E5342), // Tuiles terre cuite
+          seed: idx * 47 + (side > 0 ? 9 : 2),
+          gabledRoof: idx % 3 != 0,
+          domedRoof: idx % 3 == 0,
+          archedWindows: true,
+          hasBalconies: true,
+        );
+
+        // Cyprès méditerranéens sur les rives
+        if (idx % 2 == 0) {
+          _addCypressTree(items, x + step * 0.5, side * (_shoreZ + 2.0), 9.0 + (idx.abs() % 4));
+        }
+
+        // Ferry du Bosphore (Vapur)
+        if ((idx + (side > 0 ? 2 : 0)) % 5 == 0 && quality != Regatta3DQuality.eco) {
+          _addBosphorusFerry(items, x + 5.0, side * (_shoreZ - 2.3));
+        }
+      }
+    }
+
+    // Monuments d'Istanbul tous les ~155 m dès 55 m
+    final firstMon = ((camPos.x - 40) / 155).floor() * 155 + 55;
+    for (double mx = firstMon.toDouble(); mx <= camPos.x + 260; mx += 155) {
+      if (mx < 40 || mx < camPos.x - 30) continue;
+      final slot = ((mx - 55) / 155).round().abs() % 3;
+      if (slot == 0) {
+        _addHagiaSophia(items, mx, -(_shoreZ + 16.0), -1.0);
+      } else if (slot == 1) {
+        _addGalataTower(items, mx, _shoreZ + 14.0, 1.0);
+      } else {
+        _addMaidensTower(items, mx, -(_shoreZ - 2.2), -1.0);
+      }
+    }
+
+    // Ponts d'Istanbul tous les 250 m (Pont du Bosphore & Pont de Galata)
+    final firstBridge = ((camPos.x - 20) / 250).ceil() * 250;
+    for (double bx = firstBridge.toDouble(); bx <= camPos.x + 250; bx += 250) {
+      if (bx <= 40) continue;
+      final bIdx = (bx / 250).round().abs();
+      if (bIdx.isOdd) {
+        _addBosphorusBridge(items, bx);
+      } else {
+        _addGalataBridge(items, bx);
+      }
+    }
+
+    _collectBirds(items);
+  }
+
+  void _addCypressTree(List<RenderItem3D> items, double x, double z, double h) {
+    final base = project(Vec3(x, 1.35, z));
+    final top = project(Vec3(x, 1.35 + h, z));
+    if (base == null || top == null) return;
+    final pxH = (base.pt.dy - top.pt.dy).abs();
+    if (pxH < 4) return;
+    items.add(RenderItem3D(base.depth, (canvas) {
+      final w = (pxH * 0.22).clamp(2.2, 9.0);
+      final tree = Path()
+        ..moveTo(top.pt.dx, top.pt.dy)
+        ..quadraticBezierTo(base.pt.dx - w, (base.pt.dy + top.pt.dy) * 0.55, base.pt.dx - w * 0.4, base.pt.dy)
+        ..lineTo(base.pt.dx + w * 0.4, base.pt.dy)
+        ..quadraticBezierTo(base.pt.dx + w, (base.pt.dy + top.pt.dy) * 0.55, top.pt.dx, top.pt.dy)
+        ..close();
+      canvas.drawPath(tree, Paint()..color = theme.shade(theme.treeDark));
+    }));
+  }
+
+  void _addBosphorusFerry(List<RenderItem3D> items, double x, double z) {
+    final p = project(Vec3(x + 5.5, 1.2, z));
+    if (p == null) return;
+    items.add(RenderItem3D(p.depth, (canvas) {
+      _drawBox3D(
+        canvas,
+        x0: x,
+        x1: x + 12.0,
+        y0: 0.0,
+        y1: 1.5,
+        zFront: z - 1.3,
+        zBack: z + 1.3,
+        side: 1.0,
+        frontColor: const Color(0xFF1F2730),
+        sideColor: const Color(0xFF121820),
+        topColor: const Color(0xFFFDFDFD),
+      );
+      _drawBox3D(
+        canvas,
+        x0: x + 1.8,
+        x1: x + 10.2,
+        y0: 1.5,
+        y1: 3.4,
+        zFront: z - 1.0,
+        zBack: z + 1.0,
+        side: 1.0,
+        frontColor: const Color(0xFFF8F9FA),
+        sideColor: const Color(0xFFDDE2E6),
+        topColor: const Color(0xFFE53935),
+      );
+      // Cheminée jaune et noire emblématique des vapur
+      _drawBox3D(
+        canvas,
+        x0: x + 5.2,
+        x1: x + 6.4,
+        y0: 3.4,
+        y1: 4.9,
+        zFront: z - 0.5,
+        zBack: z + 0.5,
+        side: 1.0,
+        frontColor: const Color(0xFFFBC02D),
+        sideColor: const Color(0xFFF9A825),
+        topColor: const Color(0xFF212121),
+      );
+    }));
+  }
+
+  void _addHagiaSophia(List<RenderItem3D> items, double x, double z, double side) {
+    final center = project(Vec3(x, 18, z));
+    if (center == null) return;
+    items.add(RenderItem3D(center.depth, (canvas) {
+      const roseStone = Color(0xFFD9B29C);
+      const roseSide = Color(0xFFB38B76);
+      const leadDome = Color(0xFF7B8794);
+
+      _drawBox3D(
+        canvas,
+        x0: x - 15,
+        x1: x + 15,
+        y0: 0,
+        y1: 16,
+        zFront: z,
+        zBack: z + side * 16,
+        side: side,
+        frontColor: roseStone,
+        sideColor: roseSide,
+        topColor: leadDome,
+        strokeColor: Colors.black.withOpacity(0.18),
+      );
+
+      // Grand dôme central et demi-dômes
+      final domeP = project(Vec3(x, 16, z + side * 6));
+      if (domeP != null) {
+        final dw = (domeP.scale * 18.0).clamp(20.0, 88.0);
+        final dh = (domeP.scale * 14.0).clamp(15.0, 68.0);
+        canvas.drawArc(
+          Rect.fromCenter(center: domeP.pt, width: dw, height: dh),
+          math.pi,
+          math.pi,
+          true,
+          Paint()..color = theme.shade(leadDome),
+        );
+      }
+
+      // 4 minarets élancés avec pointes coniques et lumières nocturnes
+      for (final dx in [-15.5, -12.5, 12.5, 15.5]) {
+        final mz = dx.abs() > 14 ? z : z + side * 12;
+        final mb = project(Vec3(x + dx, 0, mz));
+        final mt = project(Vec3(x + dx, 40, mz));
+        if (mb != null && mt != null) {
+          canvas.drawLine(
+            mb.pt,
+            mt.pt,
+            Paint()
+              ..color = theme.shade(const Color(0xFFEAD9C9))
+              ..strokeWidth = (mb.scale * 1.0).clamp(2.2, 7.5),
+          );
+          if (theme.lightsOn) {
+            canvas.drawCircle(
+              Offset.lerp(mb.pt, mt.pt, 0.72)!,
+              (mt.scale * 0.35).clamp(1.6, 4.5),
+              Paint()..color = const Color(0xFFFFD57A),
+            );
+          }
+        }
+      }
+    }));
+  }
+
+  void _addGalataTower(List<RenderItem3D> items, double x, double z, double side) {
+    final center = project(Vec3(x, 22, z));
+    if (center == null) return;
+    items.add(RenderItem3D(center.depth, (canvas) {
+      _drawBox3D(
+        canvas,
+        x0: x - 4.2,
+        x1: x + 4.2,
+        y0: 0,
+        y1: 34,
+        zFront: z,
+        zBack: z + side * 8.4,
+        side: side,
+        frontColor: const Color(0xFFB5AA98),
+        sideColor: const Color(0xFF8C8272),
+        topColor: const Color(0xFF4F5A65),
+        strokeColor: Colors.black.withOpacity(0.18),
+      );
+      // Galerie panoramique éclairée
+      _drawBox3D(
+        canvas,
+        x0: x - 4.6,
+        x1: x + 4.6,
+        y0: 34,
+        y1: 37.5,
+        zFront: z - side * 0.3,
+        zBack: z + side * 8.7,
+        side: side,
+        frontColor: theme.lightsOn ? const Color(0xFFFFD57A) : const Color(0xFFD6CCB9),
+        sideColor: const Color(0xFFA89E8E),
+        topColor: const Color(0xFF3E4A56),
+      );
+      // Toit conique en plomb
+      final pL = project(Vec3(x - 4.8, 37.5, z));
+      final pR = project(Vec3(x + 4.8, 37.5, z));
+      final pTop = project(Vec3(x, 49.0, z + side * 4.2));
+      if (pL != null && pR != null && pTop != null) {
+        final cone = Path()
+          ..moveTo(pL.pt.dx, pL.pt.dy)
+          ..lineTo(pR.pt.dx, pR.pt.dy)
+          ..lineTo(pTop.pt.dx, pTop.pt.dy)
+          ..close();
+        canvas.drawPath(cone, Paint()..color = theme.shade(const Color(0xFF3A4652)));
+      }
+    }));
+  }
+
+  void _addMaidensTower(List<RenderItem3D> items, double x, double z, double side) {
+    final center = project(Vec3(x, 10, z));
+    if (center == null) return;
+    items.add(RenderItem3D(center.depth, (canvas) {
+      // Îlot rocheux sur l'eau
+      _drawBox3D(
+        canvas,
+        x0: x - 5.5,
+        x1: x + 5.5,
+        y0: -0.2,
+        y1: 1.5,
+        zFront: z - 3.0,
+        zBack: z + 3.0,
+        side: 1.0,
+        frontColor: const Color(0xFF8D8579),
+        sideColor: const Color(0xFF6B645A),
+        topColor: const Color(0xFFC8BFB0),
+      );
+      // Bâtisse blanche & tour centrale (Kız Kulesi)
+      _drawBox3D(
+        canvas,
+        x0: x - 3.5,
+        x1: x + 3.5,
+        y0: 1.5,
+        y1: 7.5,
+        zFront: z - 2.0,
+        zBack: z + 2.0,
+        side: 1.0,
+        frontColor: const Color(0xFFF3EFE6),
+        sideColor: const Color(0xFFD4CEC2),
+        topColor: const Color(0xFFB55644),
+      );
+      _drawBox3D(
+        canvas,
+        x0: x - 1.5,
+        x1: x + 1.5,
+        y0: 7.5,
+        y1: 16.5,
+        zFront: z - 1.5,
+        zBack: z + 1.5,
+        side: 1.0,
+        frontColor: const Color(0xFFFDFBF7),
+        sideColor: const Color(0xFFDAD4C8),
+        topColor: const Color(0xFF3E4A56),
+      );
+      final pTop = project(Vec3(x, 19.5, z));
+      if (pTop != null && theme.lightsOn) {
+        canvas.drawCircle(
+          pTop.pt,
+          (pTop.scale * 0.5).clamp(2.2, 6.0),
+          Paint()..color = const Color(0xFFFFD57A),
+        );
+      }
+    }));
+  }
+
+  void _addBosphorusBridge(List<RenderItem3D> items, double x) {
+    final halfW = _shoreZ + 2.5;
+    final pL = project(Vec3(x, 9.0, -halfW));
+    final pR = project(Vec3(x, 9.0, halfW));
+    if (pL == null || pR == null) return;
+    final depth = (pL.depth + pR.depth) * 0.5;
+
+    items.add(RenderItem3D(depth, (canvas) {
+      final pylonCol = theme.shade(const Color(0xFFE0E5EC));
+      // Illumination LED emblématique du pont du Bosphore la nuit
+      final ledColor = theme.lightsOn
+          ? Color.lerp(
+              const Color(0xFF40C4FF),
+              const Color(0xFFE040FB),
+              0.5 + 0.5 * math.sin(elapsed * 0.9),
+            )!
+          : theme.shade(const Color(0xFFCFD8DC));
+
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 1.8, 8.6, -halfW),
+        Vec3(x - 1.8, 8.6, halfW),
+        Vec3(x - 1.8, 9.8, halfW),
+        Vec3(x - 1.8, 9.8, -halfW),
+        ledColor,
+      );
+
+      // Deux grands pylônes en H sur les rives
+      final pylonZ = _shoreZ + 1.0;
+      for (final pz in [-pylonZ, pylonZ]) {
+        _drawBox3D(
+          canvas,
+          x0: x - 1.2,
+          x1: x + 1.2,
+          y0: 0,
+          y1: 36.0,
+          zFront: pz - 1.4,
+          zBack: pz + 1.4,
+          side: 1.0,
+          frontColor: pylonCol,
+          sideColor: const Color(0xFFB0BEC5),
+          topColor: pylonCol,
+        );
+      }
+
+      // Câble porteur principal et suspentes obliques
+      final pTopL = project(Vec3(x, 35.5, -pylonZ));
+      final pTopR = project(Vec3(x, 35.5, pylonZ));
+      final pMid = project(Vec3(x, 12.5, 0));
+      if (pTopL != null && pTopR != null && pMid != null) {
+        final cable = Path()
+          ..moveTo(pTopL.pt.dx, pTopL.pt.dy)
+          ..quadraticBezierTo(pMid.pt.dx, pMid.pt.dy, pTopR.pt.dx, pTopR.pt.dy);
+        canvas.drawPath(
+          cable,
+          Paint()
+            ..color = ledColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = (pMid.scale * 0.25).clamp(1.5, 3.2),
+        );
+      }
+    }));
+  }
+
+  void _addGalataBridge(List<RenderItem3D> items, double x) {
+    final halfW = _shoreZ + 2.0;
+    final pL = project(Vec3(x, 4.8, -halfW));
+    final pR = project(Vec3(x, 4.8, halfW));
+    if (pL == null || pR == null) return;
+    final depth = (pL.depth + pR.depth) * 0.5;
+
+    items.add(RenderItem3D(depth, (canvas) {
+      final steel = theme.shade(const Color(0xFF4B5D6B));
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 1.6, 4.0, -halfW),
+        Vec3(x - 1.6, 4.0, halfW),
+        Vec3(x - 1.6, 5.4, halfW),
+        Vec3(x - 1.6, 5.4, -halfW),
+        steel,
+      );
+      if (theme.lightsOn) {
+        for (int i = 0; i <= 5; i++) {
+          final lz = -halfW + (i / 5.0) * (2 * halfW);
+          final pl = project(Vec3(x, 6.2, lz));
+          if (pl != null) {
+            canvas.drawCircle(
+              pl.pt,
+              (pl.scale * 0.35).clamp(1.6, 4.5),
+              Paint()..color = const Color(0xFFFFD57A),
+            );
+          }
         }
       }
     }));
