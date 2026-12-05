@@ -521,6 +521,8 @@
           [nextRaceInfo]="nextRaceInfo"
           [selectedRaceLeaderboard]="selectedRaceLeaderboard"
           [isPaired]="isPaired"
+          [isWatchConfirmed]="isWatchConfirmed"
+          [isSocketConnected]="socketService.isConnected()"
           [isGeneratingPairingCode]="isGeneratingPairingCode"
           [pairingCode]="pairingCode"
           [formattedPairingCountdown]="formattedPairingCountdown"
@@ -559,7 +561,8 @@
           (siteViewChange)="setSiteView($event)"
           (stopActiveRaceRequest)="stopActiveRace()"
           (startActivePrivateRaceRequest)="startActivePrivateRace()"
-          (toggleFullscreenRequest)="toggleFullscreen()">
+          (toggleFullscreenRequest)="toggleFullscreen()"
+          (abandonRaceRequest)="confirmAbandonRace()">
         </app-cockpit-view>
       }
       <app-virtual-rower-bar

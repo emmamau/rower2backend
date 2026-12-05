@@ -261,7 +261,60 @@
 
 <!-- Dedicated Ergometer Cockpit Live Progress Bar -->
 <section class="cockpit-progress-strip" [attr.aria-label]="i18n.t('COCKPIT_PROGRESS_ARIA')">
-  <div class="cockpit-progress-head">
+  <!-- Barre compacte unifiée smartphone (<= 768px) -->
+  <div class="cockpit-mobile-topbar cockpit-mobile-only">
+    <button
+      type="button"
+      class="btn-cockpit-mobile-back"
+      (click)="setSiteView('regatta')"
+      [title]="i18n.t('COCKPIT_REGATTA_TIP')">
+      ◀ {{ activePrivateRoom ? 'Salon' : 'Régate' }}
+    </button>
+
+    <div class="cockpit-mobile-center">
+      <span
+        class="cockpit-status-dot"
+        [ngClass]="mobileConnectionStatusClass"
+        [title]="isSocketConnected ? 'Connecté' : 'Déconnecté'"
+        aria-hidden="true">●</span>
+      <span class="cockpit-mobile-timer">⏱ {{ mobileCompactTimer }}</span>
+      <span class="cockpit-mobile-sep">·</span>
+      <span class="cockpit-mobile-prog">{{ (focusedTelemetry || myActivity)?.netDistance || 0 }}m / {{ activeTargetDistance }}m • {{ myProgressPercent }}%</span>
+    </div>
+
+    <div class="cockpit-mobile-right">
+      @if (canStartOrStopRace) {
+        @if (isRaceActive) {
+          <button
+            type="button"
+            class="btn-cockpit-mobile-org is-stop"
+            (click)="stopActiveRaceRequest.emit()"
+            [title]="i18n.t('RACE_STOP_TIP')"
+            [attr.aria-label]="i18n.t('RACE_BTN_STOP')">
+            🛑
+          </button>
+        } @else if (canStartRace) {
+          <button
+            type="button"
+            class="btn-cockpit-mobile-org is-start"
+            (click)="startActivePrivateRaceRequest.emit()"
+            [title]="i18n.t('RACE_START_TIP')"
+            [attr.aria-label]="i18n.t('RACE_BTN_START')">
+            🚀
+          </button>
+        }
+      }
+      <button
+        type="button"
+        class="btn-cockpit-mobile-quit"
+        (click)="abandonRaceRequest.emit()"
+        title="Abandonner la course et quitter">
+        ✕ Quitter
+      </button>
+    </div>
+  </div>
+
+  <div class="cockpit-progress-head cockpit-desktop-only">
     <div class="cockpit-head-left">
       <!-- BOUTONS D'ACTION RAPIDE / BASCULE DIRECTE RÉGATE -->
       <div class="cockpit-quick-nav" role="toolbar" [attr.aria-label]="i18n.t('COCKPIT_QUICK_NAV_ARIA')">
@@ -335,9 +388,11 @@
 <section class="cockpit-hud cockpit-expanded">
   <!-- CARTE POSITION & ÉCARTS AU CLASSEMENT -->
   <div class="hud-card rank-gap-card">
-    <div class="hud-label">{{ i18n.t('LEADERBOARD').toUpperCase() }}</div>
-    <div class="hud-value-huge rank-val">
-      {{ myRank ? ('#' + myRank) : '--' }} <span class="unit">/ {{ totalActiveRacers || 1 }}</span>
+    <div class="rank-gap-header-row">
+      <div class="hud-label">{{ i18n.t('LEADERBOARD').toUpperCase() }}</div>
+      <div class="hud-value-huge rank-val">
+        <span class="cockpit-mobile-only rank-prefix">Rang :&nbsp;</span><span class="cockpit-desktop-only" *ngIf="myRank">#</span>{{ myRank ? myRank : '--' }} <span class="unit">/ {{ totalActiveRacers || 1 }}</span>
+      </div>
     </div>
     <div class="gap-metrics-grid">
       <div class="gap-col">
@@ -355,40 +410,65 @@
     </div>
   </div>
 
-  <div class="hud-card primary-card">
-    <div class="hud-label">{{ i18n.t('DISTANCE').toUpperCase() }}</div>
+  <div class="hud-card primary-card hud-card-distance">
+    <div class="hud-label">
+      <span class="hud-tile-icon cockpit-mobile-only" aria-hidden="true">📏</span>
+      <span>{{ i18n.t('DISTANCE').toUpperCase() }}</span>
+    </div>
     <div class="hud-value-huge">{{ (focusedTelemetry || myActivity)?.netDistance || 0 }} <span class="unit">M</span></div>
     <div class="hud-sub">
-      {{ (focusedTelemetry || myActivity)?.status === 'abandoned' ? i18n.t('COCKPIT_RACE_ABANDONED') : (i18n.t('COCKPIT_START_DIST_PREFIX') + ' ' + ((focusedTelemetry || myActivity)?.initialDistance || 0) + 'm · ' + i18n.t('RACE_TARGET_PREFIX') + ' : ' + ((focusedTelemetry || myActivity)?.targetDistance || activeTargetDistance) + 'm') }}
+      <span class="cockpit-desktop-only">{{ (focusedTelemetry || myActivity)?.status === 'abandoned' ? i18n.t('COCKPIT_RACE_ABANDONED') : (i18n.t('COCKPIT_START_DIST_PREFIX') + ' ' + ((focusedTelemetry || myActivity)?.initialDistance || 0) + 'm · ' + i18n.t('RACE_TARGET_PREFIX') + ' : ' + ((focusedTelemetry || myActivity)?.targetDistance || activeTargetDistance) + 'm') }}</span>
+      <span class="cockpit-mobile-only">
+        @if ((focusedTelemetry || myActivity)?.status === 'abandoned') {
+          <span class="cockpit-abandoned-badge">{{ i18n.t('COCKPIT_RACE_ABANDONED') }}</span>
+        } @else {
+          Reste : {{ remainingDistance }} m
+        }
+      </span>
     </div>
   </div>
 
-  <div class="hud-card">
-    <div class="hud-label">{{ i18n.t('CADENCE').toUpperCase() }}</div>
+  <div class="hud-card hud-card-cadence">
+    <div class="hud-label">
+      <span class="hud-tile-icon cockpit-mobile-only" aria-hidden="true">🚣</span>
+      <span>{{ i18n.t('CADENCE').toUpperCase() }}</span>
+    </div>
     <div class="hud-value">{{ (focusedTelemetry || myActivity) ? ((focusedTelemetry || myActivity)!.lastStrokeRate | number:'1.1-1') : '0.0' }} <span class="unit">SPM</span></div>
     <div class="hud-sub">{{ i18n.t('COCKPIT_TOTAL_STROKES') }} {{ (focusedTelemetry || myActivity)?.totalStrokes || 0 }}</div>
   </div>
 
-  <div class="hud-card">
-    <div class="hud-label">{{ i18n.t('POWER').toUpperCase() }}</div>
+  <div class="hud-card hud-card-power">
+    <div class="hud-label">
+      <span class="hud-tile-icon cockpit-mobile-only" aria-hidden="true">⚡</span>
+      <span>{{ i18n.t('POWER').toUpperCase() }}</span>
+    </div>
     <div class="hud-value">{{ (focusedTelemetry || myActivity)?.lastPower || 0 }} <span class="unit">WATTS</span></div>
     <div class="hud-sub">{{ i18n.t('AVG_POWER') }} : {{ (focusedTelemetry || myActivity)?.avgPower || 0 }} W</div>
   </div>
 
-  <div class="hud-card">
-    <div class="hud-label">{{ i18n.t('PACE_500M').toUpperCase() }}</div>
-    <div class="hud-value">{{ formatPace((focusedTelemetry || myActivity)?.lastPace) }}</div>
+  <div class="hud-card hud-card-pace">
+    <div class="hud-label">
+      <span class="hud-tile-icon cockpit-mobile-only" aria-hidden="true">⏱️</span>
+      <span>{{ i18n.t('PACE_500M').toUpperCase() }}</span>
+    </div>
+    <div class="hud-value">{{ formatPace((focusedTelemetry || myActivity)?.lastPace) }} <span class="unit cockpit-mobile-only">/500M</span></div>
     <div class="hud-sub">{{ i18n.t('COCKPIT_AVG_PACE_LABEL') }} {{ formatPace((focusedTelemetry || myActivity)?.avgPace) }}</div>
   </div>
 
-  <div class="hud-card">
-    <div class="hud-label">{{ i18n.t('COCKPIT_AVG_SPEED_TITLE') }}</div>
+  <div class="hud-card hud-card-speed">
+    <div class="hud-label">
+      <span class="hud-tile-icon cockpit-mobile-only" aria-hidden="true">💨</span>
+      <span>{{ i18n.t('COCKPIT_AVG_SPEED_TITLE') }}</span>
+    </div>
     <div class="hud-value">{{ (focusedTelemetry || myActivity)?.avgSpeedKmh || 0 }} <span class="unit">KM/H</span></div>
     <div class="hud-sub">{{ i18n.t('TIME_ELAPSED') }} : {{ formatTime((focusedTelemetry || myActivity)?.elapsedTime) }}</div>
   </div>
 
-  <div class="hud-card">
-    <div class="hud-label">{{ i18n.t('COCKPIT_HR_CALORIES_TITLE') }}</div>
+  <div class="hud-card hud-card-hr">
+    <div class="hud-label">
+      <span class="hud-tile-icon cockpit-mobile-only" aria-hidden="true">❤️</span>
+      <span>{{ i18n.t('COCKPIT_HR_CALORIES_TITLE') }}</span>
+    </div>
     <div class="hud-value">{{ (focusedTelemetry || myActivity)?.lastHeartRate || '--' }} <span class="unit">BPM</span></div>
     <div class="hud-sub">{{ i18n.t('COCKPIT_CALORIES_LABEL') }} {{ (focusedTelemetry || myActivity)?.totalEnergy || 0 }} kcal</div>
   </div>

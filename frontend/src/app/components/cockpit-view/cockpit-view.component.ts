@@ -34,6 +34,8 @@ export class CockpitViewComponent {
   @Input() nextRaceInfo: NextRaceInfo | null = null;
   @Input() selectedRaceLeaderboard: any[] = [];
   @Input() isPaired = false;
+  @Input() isWatchConfirmed = false;
+  @Input() isSocketConnected = false;
   @Input() isGeneratingPairingCode = false;
   @Input() pairingCode = '';
   @Input() formattedPairingCountdown = '05:00';
@@ -74,6 +76,7 @@ export class CockpitViewComponent {
   @Output() stopActiveRaceRequest = new EventEmitter<void>();
   @Output() startActivePrivateRaceRequest = new EventEmitter<void>();
   @Output() toggleFullscreenRequest = new EventEmitter<void>();
+  @Output() abandonRaceRequest = new EventEmitter<void>();
 
   constructor(public i18n: I18nService) {}
 
@@ -154,5 +157,32 @@ export class CockpitViewComponent {
       label += ` (+${secDiff}s)`;
     }
     return label;
+  }
+
+  get remainingDistance(): number {
+    const activity = this.focusedTelemetry || this.myActivity;
+    const target = Number(activity?.targetDistance || this.activeTargetDistance || 0);
+    const covered = Number(activity?.netDistance || 0);
+    return Math.max(0, Math.round(target - covered));
+  }
+
+  get mobileConnectionStatusClass(): 'is-connected' | 'is-partial' | 'is-disconnected' {
+    if (this.isSocketConnected && (this.isPaired || this.isWatchConfirmed)) {
+      return 'is-connected';
+    }
+    if (this.isSocketConnected) {
+      return 'is-partial';
+    }
+    return 'is-disconnected';
+  }
+
+  get mobileCompactTimer(): string {
+    if (this.activePrivateRoom?.waitingForHost) {
+      return 'Hôte';
+    }
+    if (this.nextRaceInfo?.status === 'in_progress') {
+      return this.formattedGameRemaining || '0s';
+    }
+    return this.formattedPreRaceCountdown || '0s';
   }
 }
