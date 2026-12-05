@@ -354,7 +354,7 @@
         @if (fullscreenSupported || isFullscreen || isPseudoFullscreen) {
           <button
             type="button"
-            class="btn-cockpit-quick"
+            class="btn-cockpit-quick btn-quick-fullscreen"
             (click)="toggleFullscreenRequest.emit()"
             [title]="isFullscreen ? i18n.t('FULLSCREEN_EXIT') : i18n.t('FULLSCREEN_ENTER')">
             <span class="btn-quick-icon">{{ isFullscreen ? '✕' : '⛶' }}</span>
@@ -381,9 +381,9 @@
           ⌚ {{ i18n.t('COCKPIT_LINKED_KAYAK') }} {{ myActivity?.userName || currentUser.name }}
         </span>
       }
-      <span class="cockpit-center-sep">•</span>
+      <span class="cockpit-center-sep cockpit-spectator-sep">•</span>
       <select
-        class="spectator-select cockpit-inline-select"
+        class="spectator-select cockpit-inline-select cockpit-spectator-select"
         [attr.aria-label]="i18n.t('COCKPIT_RACER_TELEMETRY_LABEL')"
         [ngModel]="selectedSpectatorUserId"
         (ngModelChange)="spectatorSelect.emit($event)">

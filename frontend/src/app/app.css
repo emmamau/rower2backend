@@ -9515,6 +9515,179 @@ app-cockpit-view {
   }
 }
 
+/* ==========================================================================
+   CORRECTIF FINAL MODE COCKPIT SMARTPHONE PAYSAGE (max-height: 500px)
+   ========================================================================== */
+@media (max-height: 500px) and (orientation: landscape) {
+  /* Verrouillage strict 100dvh sans défilement vertical ni espace vide */
+  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)),
+  .game-container.pure-screen-active:has(.cockpit-hud):not(:has(.finish-celebration-banner)),
+  .game-container.rigid-viewport:has(.cockpit-hud):not(:has(.finish-celebration-banner)) {
+    height: 100dvh !important;
+    min-height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: max(4px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(4px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)) !important;
+    box-sizing: border-box !important;
+  }
+
+  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)) .race-arena,
+  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)) app-cockpit-view {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    padding: 0 !important;
+    gap: 6px !important;
+  }
+
+  /* 1. Barre supérieure : suppression du doublon Quitter (plein écran) et du chevron vide */
+  .cockpit-progress-strip {
+    padding: 5px 10px 4px !important;
+    margin: 0 !important;
+    border-radius: 10px !important;
+  }
+
+  .cockpit-progress-head.cockpit-desktop-only {
+    margin-bottom: 4px !important;
+    gap: 8px !important;
+  }
+
+  .cockpit-quick-nav .btn-quick-fullscreen,
+  .cockpit-head-center .cockpit-spectator-sep,
+  .cockpit-head-center .cockpit-spectator-select {
+    display: none !important;
+  }
+
+  .cockpit-progress-track {
+    block-size: 4px !important;
+  }
+
+  /* 2. Grille 5 colonnes : 2 blocs en haut (3+2 cols) et 5 tuiles côte à côte en bas */
+  .cockpit-hud.cockpit-expanded {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    display: grid !important;
+    grid-template-columns: repeat(5, 1fr) !important;
+    grid-template-rows: minmax(0, 0.9fr) minmax(0, 1.1fr) !important;
+    gap: 8px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .rank-gap-card {
+    grid-column: 1 / 4 !important;
+    grid-row: 1 !important;
+    order: 0 !important;
+    min-height: 0 !important;
+    padding: 8px 12px !important;
+    gap: 10px !important;
+    overflow: hidden !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .primary-card,
+  .cockpit-hud.cockpit-expanded .hud-card-distance {
+    grid-column: 4 / 6 !important;
+    grid-row: 1 !important;
+    order: 1 !important;
+    min-height: 0 !important;
+    padding: 8px 10px !important;
+    overflow: hidden !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .hud-card-pace    { grid-column: 1 !important; grid-row: 2 !important; order: 2 !important; }
+  .cockpit-hud.cockpit-expanded .hud-card-power   { grid-column: 2 !important; grid-row: 2 !important; order: 3 !important; }
+  .cockpit-hud.cockpit-expanded .hud-card-cadence { grid-column: 3 !important; grid-row: 2 !important; order: 4 !important; }
+  .cockpit-hud.cockpit-expanded .hud-card-speed   { grid-column: 4 !important; grid-row: 2 !important; order: 5 !important; }
+  .cockpit-hud.cockpit-expanded .hud-card-hr      { grid-column: 5 !important; grid-row: 2 !important; order: 6 !important; }
+
+  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card):not(.primary-card) {
+    padding: 8px 4px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card):not(.primary-card) .hud-label {
+    font-size: clamp(9px, 1.05vw, 11px) !important;
+    letter-spacing: 0.04em !important;
+    margin-bottom: 2px !important;
+    white-space: nowrap !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card):not(.primary-card) .hud-value,
+  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card):not(.primary-card) .hud-value-huge {
+    font-size: clamp(1.25rem, 2.8vw, 1.75rem) !important;
+    line-height: 1.05 !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .primary-card .hud-value-huge {
+    font-size: clamp(1.6rem, 3.4vw, 2.25rem) !important;
+    line-height: 1.05 !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .unit {
+    font-size: clamp(0.62rem, 0.95vw, 0.78rem) !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .hud-sub {
+    font-size: clamp(9.5px, 1.05vw, 11px) !important;
+    margin-top: 2px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    max-width: 100% !important;
+  }
+
+  /* 3. Recadrage du titre Rang : -- / 3 dans CLASSEMENT DIRECT */
+  .cockpit-hud.cockpit-expanded .rank-gap-card .rank-gap-header-row {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    gap: 2px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .rank-gap-card .hud-label {
+    font-size: 10px !important;
+    line-height: 1.1 !important;
+    margin: 0 !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .rank-gap-card .rank-val {
+    font-size: 1.5rem !important;
+    line-height: 1.1 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .rank-gap-card .rank-val .unit {
+    font-size: 0.85rem !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .rank-gap-card .gap-metrics-grid {
+    padding-left: 12px !important;
+    gap: 6px !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .rank-gap-card .gap-col {
+    padding: 0 4px !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .rank-gap-card .gap-title {
+    font-size: 9.5px !important;
+  }
+
+  .cockpit-hud.cockpit-expanded .rank-gap-card .gap-val {
+    font-size: 0.95rem !important;
+  }
+}
+
 /* -------------------------------------------------------------
    STYLES FIN DE COURSE SALON PRIVÉ & ACTIONS RETOUR PUBLIC
    ------------------------------------------------------------- */
