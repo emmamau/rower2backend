@@ -28,8 +28,9 @@ class WristRowerEstimator {
     private static const IDLE_TIMEOUT_SEC    = 6;
 
     // Velocity-lobe thresholds (m/s)
-    private static const LOBE_MIN_PEAK       = 0.35f;
-    private static const SIGN_DOMINANCE      = 1.20f;  // drive peak must exceed recovery peak by 20%
+    private static const LOBE_MIN_PEAK       = 0.25f;
+    private static const MIN_LOBE_SEC        = 0.20f;
+    private static const SIGN_DOMINANCE      = 1.12f;  // drive peak/dur must exceed recovery by 12%
     private static const FREEZE_SPEED        = 0.25f;  // gravity frozen above this speed (before sign is known)
 
     // Handle plausibility (stroke length in m, peak handle speed in m/s)
@@ -37,16 +38,18 @@ class WristRowerEstimator {
     private static const LEN_MAX_GYRO        = 1.90f;
     private static const LEN_MIN_NOGYRO      = 1.00f;
     private static const LEN_MAX_NOGYRO      = 1.80f;
-    private static const LEN_HARD_MIN        = 0.60f;  // below/above: stroke rejected instead of rescaled
-    private static const LEN_HARD_MAX        = 2.50f;
+    private static const LEN_HARD_MIN        = 0.25f;  // below/above: stroke rejected instead of rescaled
+    private static const LEN_HARD_MAX        = 3.50f;
     private static const VMAX_HANDLE         = 3.20f;
 
     // Gravity handling
-    private static const GRAVITY_TAU_SEC     = 2.0f;
-    private static const GRAVITY_GATE_MS2    = 1.0f;   // update gravity only if |dynamic accel| below this
+    private static const GRAVITY_TAU_FAST    = 0.45f;  // fast convergence when |acc| ~ 1g (wrist rotation at rest/catch)
+    private static const GRAVITY_TAU_SEC     = 2.0f;   // continuous tracking during motion (never deadlocks)
+    private static const GRAVITY_TAU_DRIVE   = 5.0f;   // gentle leak during drive without gyro
+    private static const STATIC_MAG_TOL_MG   = 200.0f; // |accMag - 1000 mG| threshold for fast gravity tracking
     private static const COV_TAU_SEC         = 8.0f;   // PCA memory (~3-4 strokes)
-    private static const BIAS_TAU_SEC        = 20.0f;
-    private static const VEL_LEAK_TAU_SEC    = 8.0f;
+    private static const BIAS_TAU_SEC        = 3.0f;   // fast DC removal on pull axis to prevent velocity saturation
+    private static const VEL_LEAK_TAU_SEC    = 4.0f;
     private static const MG_TO_MS2           = 0.00980665f;
     private static const DEG_TO_RAD          = 0.0174533f;
 
@@ -461,10 +464,14 @@ class WristRowerEstimator {
 
         var rate = _sampleRateHz.toFloat();
         var dt = 1.0f / rate;
+        var alphaGFast = dt / GRAVITY_TAU_FAST;
+        if (alphaGFast > 0.25f) { alphaGFast = 0.25f; }
         var alphaG = dt / GRAVITY_TAU_SEC;
+        var alphaGDrive = dt / GRAVITY_TAU_DRIVE;
         var covDecay = 1.0f - (dt / COV_TAU_SEC);
         var biasAlpha = dt / BIAS_TAU_SEC;
         var vLeak = 1.0f - (dt / VEL_LEAK_TAU_SEC);
+        var maxFreezeSamples = ((MAX_DRIVE_SEC * rate) + 0.5f).toNumber();
 
         _strokeDetectedThisBatch = false;
 
@@ -497,8 +504,10 @@ class WristRowerEstimator {
                 _gravityInitialized = true;
             }
 
-            // --- 1. Gravity: frozen (and gyro-rotated) during the drive, gated low-pass otherwise
-            var frozen = isDriveFrozen();
+            // --- 1. Gravity: never deadlocks after wrist rotation.
+            // During active drive (bounded to MAX_DRIVE_SEC): rotate by gyro when available, or slow leak.
+            // Otherwise: fast tracking when |acc| ~ 1g (rest / catch / finish), continuous low-pass during motion.
+            var frozen = isDriveFrozen() && (_lobeN < maxFreezeSamples);
             if (frozen) {
                 if (hasGyro) {
                     // dg/dt = -w x g (body frame)
@@ -508,17 +517,27 @@ class WristRowerEstimator {
                     _gx = ndx;
                     _gy = ndy;
                     _gz = ndz;
+                    // Gentle magnitude stabilization (~1000 mG) so numerical drift never accumulates
+                    var gMag = Math.sqrt((_gx * _gx) + (_gy * _gy) + (_gz * _gz)).toFloat();
+                    if (gMag > 100.0f) {
+                        var gScale = 1000.0f / gMag;
+                        _gx *= gScale;
+                        _gy *= gScale;
+                        _gz *= gScale;
+                    }
+                } else {
+                    _gx += (fx - _gx) * alphaGDrive;
+                    _gy += (fy - _gy) * alphaGDrive;
+                    _gz += (fz - _gz) * alphaGDrive;
                 }
             } else {
-                var ex = (fx - _gx) * MG_TO_MS2;
-                var ey = (fy - _gy) * MG_TO_MS2;
-                var ez = (fz - _gz) * MG_TO_MS2;
-                var em = Math.sqrt((ex * ex) + (ey * ey) + (ez * ez)).toFloat();
-                if (em < GRAVITY_GATE_MS2) {
-                    _gx += (fx - _gx) * alphaG;
-                    _gy += (fy - _gy) * alphaG;
-                    _gz += (fz - _gz) * alphaG;
-                }
+                var accMag = Math.sqrt((fx * fx) + (fy * fy) + (fz * fz)).toFloat();
+                var magDiff = accMag - 1000.0f;
+                if (magDiff < 0.0f) { magDiff = -magDiff; }
+                var aTrack = (magDiff < STATIC_MAG_TOL_MG) ? alphaGFast : alphaG;
+                _gx += (fx - _gx) * aTrack;
+                _gy += (fy - _gy) * aTrack;
+                _gz += (fz - _gz) * aTrack;
             }
 
             // Dynamic acceleration in m/s^2
@@ -640,7 +659,9 @@ class WristRowerEstimator {
     private function finalizeLobe() as Boolean {
         var n = _lobeN;
         var s = _lobeSign;
-        if (n < 3 || _lobePeak < LOBE_MIN_PEAK) {
+        var minLobeSamples = ((MIN_LOBE_SEC * _sampleRateHz.toFloat()) + 0.5f).toNumber();
+        if (minLobeSamples < 3) { minLobeSamples = 3; }
+        if (n < minLobeSamples || _lobePeak < LOBE_MIN_PEAK) {
             return false;
         }
         var startS = _lobeStartSample;
@@ -808,12 +829,14 @@ class WristRowerEstimator {
             }
         }
 
+        var allowFirstStroke = (!_raceLocked) || canResumeSingleStroke;
+
         if (firstOrBroken) {
             _consecutiveStrokes = 1;
-            if (!canResumeSingleStroke) {
+            if (!allowFirstStroke) {
                 return;
             }
-            // Active race after at least 1 stroke: resume immediately
+            // Solo mode (instant feedback) or active race resuming after a pause: publish right away
             if (_smoothedSpm <= 0.0f) {
                 _smoothedSpm = 22.0f;
             }
@@ -830,8 +853,8 @@ class WristRowerEstimator {
                 var spmAlpha = (spm > _smoothedSpm) ? 0.65f : 0.45f;
                 _smoothedSpm = (_smoothedSpm * (1.0f - spmAlpha)) + (spm * spmAlpha);
             }
-            // Require 2 consecutive rhythmic strokes to start rowing (anti-false-start)
-            if (!canResumeSingleStroke && _consecutiveStrokes < 2) {
+            // In Race mode, require 2 consecutive rhythmic strokes to start rowing (anti-false-start)
+            if (!allowFirstStroke && _consecutiveStrokes < 2) {
                 return;
             }
         }
