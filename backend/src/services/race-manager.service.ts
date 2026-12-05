@@ -351,10 +351,12 @@ export class RaceManager {
   /** Un coureur n'ayant plus ramé (inactivité / rupture) depuis 1 minute (60s) est considéré comme ayant abandonné (DNF). */
   public static readonly INACTIVITY_ABANDON_MS = 60 * 1000;
   public static readonly INACTIVITY_ABANDON_SOLO_MS = 120 * 1000;
-  /** Délai d'inactivité avant abandon pour courses duel / multi / publiques (configurable dynamiquement par l'admin). */
+  /** Délai d'inactivité avant abandon pour courses duel / multi (configurable dynamiquement par l'admin). */
   public inactivityAbandonMs: number = 60 * 1000;
   /** Délai d'inactivité avant abandon pour courses solo / contre un bot (configurable dynamiquement par l'admin). */
   public inactivityAbandonSoloMs: number = 120 * 1000;
+  /** Délai d'inactivité avant abandon pour courses publiques (configurable dynamiquement par l'admin). */
+  public inactivityAbandonPublicMs: number = 60 * 1000;
 
   public static isSoloOrBotRace(race?: Partial<RaceState> | null): boolean {
     if (!race) return false;
@@ -367,6 +369,9 @@ export class RaceManager {
   }
 
   public getInactivityAbandonMs(race?: Partial<RaceState> | null): number {
+    if (race?.type === "PUBLIC_HOURLY") {
+      return this.inactivityAbandonPublicMs;
+    }
     return RaceManager.isSoloOrBotRace(race)
       ? this.inactivityAbandonSoloMs
       : this.inactivityAbandonMs;
@@ -444,6 +449,10 @@ export class RaceManager {
           const customInactivitySolo = Number(plain.inactivityAbandonSoloSec ?? plain.inactivity_abandon_solo_sec ?? 120);
           if (!isNaN(customInactivitySolo) && customInactivitySolo >= 15 && customInactivitySolo <= 1800) {
             this.inactivityAbandonSoloMs = customInactivitySolo * 1000;
+          }
+          const customInactivityPublic = Number(plain.inactivityAbandonPublicSec ?? plain.inactivity_abandon_public_sec ?? 60);
+          if (!isNaN(customInactivityPublic) && customInactivityPublic >= 15 && customInactivityPublic <= 600) {
+            this.inactivityAbandonPublicMs = customInactivityPublic * 1000;
           }
 
           this.adminPublicRaceConfig.targetDistance = this.publicRaceDistanceM;

@@ -14,6 +14,7 @@ export interface AdminPublicRaceSettings {
   overtakeThresholdM?: number;
   inactivityAbandonSec?: number;
   inactivityAbandonSoloSec?: number;
+  inactivityAbandonPublicSec?: number;
   raceCanvasMode?: 'global_fit' | 'follow_camera';
 }
 

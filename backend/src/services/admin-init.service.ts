@@ -85,6 +85,9 @@ export class AdminInitService {
             IF NOT EXISTS (SELECT FROM information_schema.columns WHERE table_name = 'public_race_settings' AND column_name = 'inactivity_abandon_solo_sec') THEN
               ALTER TABLE public_race_settings ADD COLUMN inactivity_abandon_solo_sec INTEGER DEFAULT 120;
             END IF;
+            IF NOT EXISTS (SELECT FROM information_schema.columns WHERE table_name = 'public_race_settings' AND column_name = 'inactivity_abandon_public_sec') THEN
+              ALTER TABLE public_race_settings ADD COLUMN inactivity_abandon_public_sec INTEGER DEFAULT 60;
+            END IF;
             IF NOT EXISTS (SELECT FROM information_schema.columns WHERE table_name = 'public_race_settings' AND column_name = 'race_canvas_mode') THEN
               ALTER TABLE public_race_settings ADD COLUMN race_canvas_mode VARCHAR(20) NOT NULL DEFAULT 'follow_camera';
             END IF;
@@ -125,6 +128,7 @@ export class AdminInitService {
           overtakeThresholdM: 5,
           inactivityAbandonSec: 60,
           inactivityAbandonSoloSec: 120,
+          inactivityAbandonPublicSec: 60,
           raceCanvasMode: "follow_camera",
         },
       });
@@ -139,6 +143,9 @@ export class AdminInitService {
         }
         if (plain.inactivityAbandonSoloSec === undefined && plain.inactivity_abandon_solo_sec === undefined) {
           updates.inactivityAbandonSoloSec = 120;
+        }
+        if (plain.inactivityAbandonPublicSec === undefined && plain.inactivity_abandon_public_sec === undefined) {
+          updates.inactivityAbandonPublicSec = 60;
         }
         if (Object.keys(updates).length > 0) {
           await setting.update(updates);

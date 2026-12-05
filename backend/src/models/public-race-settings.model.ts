@@ -15,6 +15,7 @@ export interface PublicRaceSettingsAttributes {
   overtakeThresholdM: number;
   inactivityAbandonSec: number;
   inactivityAbandonSoloSec: number;
+  inactivityAbandonPublicSec: number;
   raceCanvasMode: RaceCanvasMode;
   createdAt?: Date;
   updatedAt?: Date;
@@ -75,6 +76,11 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Pub
         type: DataTypes.INTEGER,
         field: "inactivity_abandon_solo_sec",
         defaultValue: 120,
+      },
+      inactivityAbandonPublicSec: {
+        type: DataTypes.INTEGER,
+        field: "inactivity_abandon_public_sec",
+        defaultValue: 60,
       },
       raceCanvasMode: {
         type: DataTypes.STRING(20),

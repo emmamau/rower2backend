@@ -60,6 +60,7 @@ export class AdminController {
         overtakeThresholdM: raceManager.overtakeThresholdM,
         inactivityAbandonSec: Math.round(raceManager.inactivityAbandonMs / 1000),
         inactivityAbandonSoloSec: Math.round(raceManager.inactivityAbandonSoloMs / 1000),
+        inactivityAbandonPublicSec: Math.round(raceManager.inactivityAbandonPublicMs / 1000),
         raceCanvasMode: raceManager.raceCanvasMode,
       };
     } else {
@@ -69,6 +70,7 @@ export class AdminController {
         overtakeThresholdM: Number(plain.overtakeThresholdM ?? plain.overtake_threshold_m ?? raceManager.overtakeThresholdM ?? 5),
         inactivityAbandonSec: Number(plain.inactivityAbandonSec ?? plain.inactivity_abandon_sec ?? Math.round((raceManager.inactivityAbandonMs || 60000) / 1000)),
         inactivityAbandonSoloSec: Number(plain.inactivityAbandonSoloSec ?? plain.inactivity_abandon_solo_sec ?? Math.round((raceManager.inactivityAbandonSoloMs || 120000) / 1000)),
+        inactivityAbandonPublicSec: Number(plain.inactivityAbandonPublicSec ?? plain.inactivity_abandon_public_sec ?? Math.round((raceManager.inactivityAbandonPublicMs || 60000) / 1000)),
         raceCanvasMode: String(plain.raceCanvasMode ?? plain.race_canvas_mode ?? raceManager.raceCanvasMode ?? "follow_camera"),
       };
     }
@@ -103,6 +105,8 @@ export class AdminController {
         inactivityAbandonSec,
         inactivity_abandon_solo_sec,
         inactivityAbandonSoloSec,
+        inactivity_abandon_public_sec,
+        inactivityAbandonPublicSec,
         is_enabled,
         isEnabled,
         race_canvas_mode,
@@ -145,6 +149,15 @@ export class AdminController {
         }
         updates.inactivityAbandonSoloSec = val;
         raceManager.inactivityAbandonSoloMs = val * 1000;
+      }
+      if (inactivity_abandon_public_sec !== undefined || inactivityAbandonPublicSec !== undefined) {
+        const val = Number(inactivity_abandon_public_sec ?? inactivityAbandonPublicSec);
+        if (isNaN(val) || val < 15 || val > 600) {
+          res.status(400).json({ success: false, message: "Le délai d'inactivité avant abandon (courses publiques) doit être compris entre 15 et 600 secondes." });
+          return;
+        }
+        updates.inactivityAbandonPublicSec = val;
+        raceManager.inactivityAbandonPublicMs = val * 1000;
       }
       if (race_distance_m !== undefined || raceDistanceM !== undefined) {
         updates.raceDistanceM = Math.max(200, Math.min(50000, Number(race_distance_m ?? raceDistanceM)));
@@ -194,6 +207,7 @@ export class AdminController {
           overtakeThresholdM: raceManager.overtakeThresholdM,
           inactivityAbandonSec: Math.round(raceManager.inactivityAbandonMs / 1000),
           inactivityAbandonSoloSec: Math.round(raceManager.inactivityAbandonSoloMs / 1000),
+          inactivityAbandonPublicSec: Math.round(raceManager.inactivityAbandonPublicMs / 1000),
           raceCanvasMode: raceManager.raceCanvasMode,
         });
       } catch {}
@@ -204,6 +218,7 @@ export class AdminController {
         overtakeThresholdM: Number(plainRow.overtakeThresholdM ?? plainRow.overtake_threshold_m ?? raceManager.overtakeThresholdM ?? 5),
         inactivityAbandonSec: Number(plainRow.inactivityAbandonSec ?? plainRow.inactivity_abandon_sec ?? Math.round((raceManager.inactivityAbandonMs || 60000) / 1000)),
         inactivityAbandonSoloSec: Number(plainRow.inactivityAbandonSoloSec ?? plainRow.inactivity_abandon_solo_sec ?? Math.round((raceManager.inactivityAbandonSoloMs || 120000) / 1000)),
+        inactivityAbandonPublicSec: Number(plainRow.inactivityAbandonPublicSec ?? plainRow.inactivity_abandon_public_sec ?? Math.round((raceManager.inactivityAbandonPublicMs || 60000) / 1000)),
         raceCanvasMode: String(plainRow.raceCanvasMode ?? plainRow.race_canvas_mode ?? raceManager.raceCanvasMode ?? "follow_camera"),
       };
 
