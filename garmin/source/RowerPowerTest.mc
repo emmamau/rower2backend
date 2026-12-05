@@ -1080,12 +1080,13 @@ function wristCycle(
     periodSec as Float,
     driveSec as Float,
     strokeLenM as Float,
-    ux as Float,
-    uy as Float,
-    uz as Float,
+    axis as Array<Float>,
     bounce as Boolean,
     rotAmpDeg as Float
 ) as Dictionary {
+    var ux = axis[0];
+    var uy = axis[1];
+    var uz = axis[2];
     var n = (periodSec * rate.toFloat() + 0.5f).toNumber();
     var dt = 1.0f / rate.toFloat();
     var vPeak = strokeLenM * Math.PI.toFloat() / (2.0f * driveSec);
@@ -1118,7 +1119,8 @@ function wristCycle(
     return { :x => xs, :y => ys, :z => zs, :gx => gxs, :gy => gys, :gz => gzs } as Dictionary;
 }
 
-//! Feeds a short rest period (gravity on Z) then `cycles` rowing cycles
+//! Feeds a short rest period (gravity on Z) then `cycles` rowing cycles.
+//! opts keys: :axis (Array<Float>), :bounce (Boolean), :rot (Float deg), :lead (Boolean)
 function wristFeed(
     est as WristRowerEstimator,
     rate as Number,
@@ -1126,13 +1128,18 @@ function wristFeed(
     periodSec as Float,
     driveSec as Float,
     strokeLenM as Float,
-    ux as Float,
-    uy as Float,
-    uz as Float,
-    bounce as Boolean,
-    rotAmpDeg as Float,
-    withLead as Boolean
+    opts as Dictionary?
 ) as Void {
+    var axis = [1.0f, 0.0f, 0.0f] as Array<Float>;
+    var bounce = false;
+    var rotAmpDeg = 0.0f;
+    var withLead = true;
+    if (opts != null) {
+        if (opts.hasKey(:axis)) { axis = opts.get(:axis) as Array<Float>; }
+        if (opts.hasKey(:bounce)) { bounce = opts.get(:bounce) as Boolean; }
+        if (opts.hasKey(:rot)) { rotAmpDeg = opts.get(:rot) as Float; }
+        if (opts.hasKey(:lead)) { withLead = opts.get(:lead) as Boolean; }
+    }
     if (withLead) {
         var nl = (rate * 0.5f).toNumber();
         var lx = new [nl] as Array<Number>;
@@ -1146,7 +1153,7 @@ function wristFeed(
         est.processAccelSamples(lx, ly, lz);
     }
     for (var c = 0; c < cycles; c++) {
-        var cyc = wristCycle(rate, periodSec, driveSec, strokeLenM, ux, uy, uz, bounce, rotAmpDeg);
+        var cyc = wristCycle(rate, periodSec, driveSec, strokeLenM, axis, bounce, rotAmpDeg);
         if (rotAmpDeg > 0.0f) {
             est.processSensorArrays(
                 cyc.get(:x) as Array<Number>, cyc.get(:y) as Array<Number>, cyc.get(:z) as Array<Number>,
@@ -1178,12 +1185,12 @@ function testWristRowerEstimatorStrokeDetectionAndFairnessCap(logger as Logger) 
     var est = new WristRowerEstimator(model, null);
 
     // 1 cycle (25 SPM): first drive only -> must NOT trigger active rowing yet
-    wristFeed(est, 25, 1, 2.4f, 0.8f, 1.35f, 1.0f, 0.0f, 0.0f, false, 0.0f, true);
+    wristFeed(est, 25, 1, 2.4f, 0.8f, 1.35f, null);
     Test.assertEqual(0, model.strokeCount);
     Test.assertEqual(0, model.instantPower);
 
     // 2nd rhythmic cycle -> first published stroke
-    wristFeed(est, 25, 1, 2.4f, 0.8f, 1.35f, 1.0f, 0.0f, 0.0f, false, 0.0f, false);
+    wristFeed(est, 25, 1, 2.4f, 0.8f, 1.35f, { :lead => false });
     logger.debug("T35 strokes=" + model.strokeCount + " W=" + model.instantPower + " SPM=" + model.strokeRate
         + " len=" + model.handleLengthCm + "cm F=" + model.force + "N");
     Test.assertEqual(1, model.strokeCount);
@@ -1222,7 +1229,7 @@ function testWristRowerEstimatorSustainedHorizontalPulls(logger as Logger) as Bo
     var est = new WristRowerEstimator(model, null);
 
     for (var s = 0; s < 10; s++) {
-        wristFeed(est, 25, 1, 2.4f, 0.8f, 1.35f, 0.6f, 0.8f, 0.0f, false, 0.0f, s == 0);
+        wristFeed(est, 25, 1, 2.4f, 0.8f, 1.35f, { :axis => [0.6f, 0.8f, 0.0f] as Array<Float>, :lead => (s == 0) });
         est.onOneSecondTick();
         est.onOneSecondTick();
     }
@@ -1241,13 +1248,13 @@ function testWristRowerEstimatorSustainedHorizontalPulls(logger as Logger) as Bo
 function testWristRowerEstimatorRealisticCalibrationAndCap(logger as Logger) as Boolean {
     var modelEndurance = newWristModel();
     var estEndurance = new WristRowerEstimator(modelEndurance, null);
-    wristFeed(estEndurance, 25, 8, 2.5f, 0.85f, 1.25f, 1.0f, 0.0f, 0.0f, false, 0.0f, true);
+    wristFeed(estEndurance, 25, 8, 2.5f, 0.85f, 1.25f, null);
 
     var modelSprint = newWristModel();
     modelSprint.elapsedTime = 60;
     modelSprint.heartRate = 180;
     var estSprint = new WristRowerEstimator(modelSprint, null);
-    wristFeed(estSprint, 25, 10, 1.6f, 0.68f, 1.4f, 1.0f, 0.0f, 0.0f, false, 0.0f, true);
+    wristFeed(estSprint, 25, 10, 1.6f, 0.68f, 1.4f, null);
 
     logger.debug("Endurance W=" + modelEndurance.instantPower + " SPM=" + modelEndurance.strokeRate);
     logger.debug("Sprint W=" + modelSprint.instantPower + " SPM=" + modelSprint.strokeRate);
@@ -1271,8 +1278,8 @@ function testWristRowerEstimatorHeartRateModulation(logger as Logger) as Boolean
     modelNoHr.heartRate = 0;
     var estNoHr = new WristRowerEstimator(modelNoHr, null);
 
-    wristFeed(estGrace, 25, 8, 1.8f, 0.7f, 1.4f, 1.0f, 0.0f, 0.0f, false, 0.0f, true);
-    wristFeed(estNoHr, 25, 8, 1.8f, 0.7f, 1.4f, 1.0f, 0.0f, 0.0f, false, 0.0f, true);
+    wristFeed(estGrace, 25, 8, 1.8f, 0.7f, 1.4f, null);
+    wristFeed(estNoHr, 25, 8, 1.8f, 0.7f, 1.4f, null);
     Test.assertEqual(modelNoHr.instantPower, modelGrace.instantPower);
 
     var modelLowHr = newWristModel();
@@ -1285,8 +1292,8 @@ function testWristRowerEstimatorHeartRateModulation(logger as Logger) as Boolean
     modelHighHr.heartRate = 172;
     var estHighHr = new WristRowerEstimator(modelHighHr, null);
 
-    wristFeed(estLowHr, 25, 10, 1.7f, 0.68f, 1.4f, 1.0f, 0.0f, 0.0f, false, 0.0f, true);
-    wristFeed(estHighHr, 25, 10, 1.7f, 0.68f, 1.4f, 1.0f, 0.0f, 0.0f, false, 0.0f, true);
+    wristFeed(estLowHr, 25, 10, 1.7f, 0.68f, 1.4f, null);
+    wristFeed(estHighHr, 25, 10, 1.7f, 0.68f, 1.4f, null);
     logger.debug("HR low=" + modelLowHr.instantPower + " high=" + modelHighHr.instantPower);
     Test.assert(modelLowHr.instantPower < modelHighHr.instantPower - 60);
     Test.assert(modelHighHr.instantPower >= 240 && modelHighHr.instantPower <= WristRowerEstimator.MAX_WATTS);
@@ -1300,7 +1307,7 @@ function testWristRowerEstimatorAntiDoubleCount(logger as Logger) as Boolean {
     var model = newWristModel();
     var est = new WristRowerEstimator(model, null);
 
-    wristFeed(est, 25, 7, 2.4f, 0.8f, 1.35f, 1.0f, 0.0f, 0.0f, true, 0.0f, true);
+    wristFeed(est, 25, 7, 2.4f, 0.8f, 1.35f, { :bounce => true });
 
     logger.debug("AntiDoubleCount: strokes=" + model.strokeCount + " spm=" + model.strokeRate);
     Test.assert(model.strokeCount >= 3 && model.strokeCount <= 6);
@@ -1314,11 +1321,11 @@ function testWristRowerEstimatorForceSensitivityAtSameCadence(logger as Logger) 
     var model = newWristModel();
     var est = new WristRowerEstimator(model, null);
 
-    wristFeed(est, 25, 6, 2.5f, 0.85f, 1.0f, 1.0f, 0.0f, 0.0f, false, 0.0f, true);
+    wristFeed(est, 25, 6, 2.5f, 0.85f, 1.0f, null);
     var lightWatts = model.instantPower;
 
     // One single harder stroke (longer / faster) at the exact same cadence
-    wristFeed(est, 25, 1, 2.5f, 0.85f, 1.6f, 1.0f, 0.0f, 0.0f, false, 0.0f, false);
+    wristFeed(est, 25, 1, 2.5f, 0.85f, 1.6f, { :lead => false });
     var hardWatts1 = model.instantPower;
 
     logger.debug("Same-cadence force test: lightW=" + lightWatts + " hardW(1 stroke)=" + hardWatts1);
@@ -1335,7 +1342,7 @@ function testWristRowerEstimatorCoastingDecayToZero(logger as Logger) as Boolean
     est.start();
     est.setSampleRateHz(25);
 
-    wristFeed(est, 25, 6, 2.4f, 0.8f, 1.4f, 1.0f, 0.0f, 0.0f, false, 0.0f, true);
+    wristFeed(est, 25, 6, 2.4f, 0.8f, 1.4f, null);
     var activeWatts = model.instantPower;
     Test.assert(activeWatts >= 80);
 
@@ -1363,12 +1370,12 @@ function testWristRowerEstimatorGyroAntiCheatAnd50Hz(logger as Logger) as Boolea
     var modelReal = newWristModel();
     var estReal = new WristRowerEstimator(modelReal, null);
     estReal.setSampleRateHz(50);
-    wristFeed(estReal, 50, 8, 2.0f, 0.7f, 1.4f, 1.0f, 0.0f, 0.0f, false, 15.0f, true);
+    wristFeed(estReal, 50, 8, 2.0f, 0.7f, 1.4f, { :rot => 15.0f });
 
     var modelFlick = newWristModel();
     var estFlick = new WristRowerEstimator(modelFlick, null);
     estFlick.setSampleRateHz(50);
-    wristFeed(estFlick, 50, 8, 2.0f, 0.7f, 1.4f, 1.0f, 0.0f, 0.0f, false, 90.0f, true);
+    wristFeed(estFlick, 50, 8, 2.0f, 0.7f, 1.4f, { :rot => 90.0f });
 
     logger.debug("Gyro real=" + modelReal.instantPower + " flick=" + modelFlick.instantPower);
     Test.assert(modelReal.instantPower >= 100);
@@ -1382,11 +1389,11 @@ function testWristRowerEstimatorGyroAntiCheatAnd50Hz(logger as Logger) as Boolea
 function testWristRowerEstimatorOrientationAutoResolved(logger as Logger) as Boolean {
     var modelA = newWristModel();
     var estA = new WristRowerEstimator(modelA, null);
-    wristFeed(estA, 25, 8, 2.3f, 0.8f, 1.35f, 1.0f, 0.0f, 0.0f, false, 0.0f, true);
+    wristFeed(estA, 25, 8, 2.3f, 0.8f, 1.35f, null);
 
     var modelB = newWristModel();
     var estB = new WristRowerEstimator(modelB, null);
-    wristFeed(estB, 25, 8, 2.3f, 0.8f, 1.35f, -1.0f, 0.0f, 0.0f, false, 0.0f, true);
+    wristFeed(estB, 25, 8, 2.3f, 0.8f, 1.35f, { :axis => [-1.0f, 0.0f, 0.0f] as Array<Float> });
 
     logger.debug("Orientation A=" + modelA.instantPower + " B=" + modelB.instantPower);
     Test.assert(modelA.strokeCount >= 5);
@@ -1405,16 +1412,16 @@ function testWristRowerEstimatorAccelerationAndDeceleration(logger as Logger) as
     var model = newWristModel();
     var est = new WristRowerEstimator(model, null);
 
-    wristFeed(est, 25, 6, 2.4f, 0.8f, 1.0f, 1.0f, 0.0f, 0.0f, false, 0.0f, true);
+    wristFeed(est, 25, 6, 2.4f, 0.8f, 1.0f, null);
     var steady = model.instantPower;
 
-    wristFeed(est, 25, 1, 2.4f, 0.8f, 1.5f, 1.0f, 0.0f, 0.0f, false, 0.0f, false);
+    wristFeed(est, 25, 1, 2.4f, 0.8f, 1.5f, { :lead => false });
     var sprint1 = model.instantPower;
     Test.assert(sprint1 > steady);
 
-    wristFeed(est, 25, 1, 2.4f, 0.8f, 1.0f, 1.0f, 0.0f, 0.0f, false, 0.0f, false);
+    wristFeed(est, 25, 1, 2.4f, 0.8f, 1.0f, { :lead => false });
     var relax1 = model.instantPower;
-    wristFeed(est, 25, 3, 2.4f, 0.8f, 1.0f, 1.0f, 0.0f, 0.0f, false, 0.0f, false);
+    wristFeed(est, 25, 3, 2.4f, 0.8f, 1.0f, { :lead => false });
     var relax4 = model.instantPower;
 
     logger.debug("Accel/decel: steady=" + steady + " sprint=" + sprint1 + " relax1=" + relax1 + " relax4=" + relax4);
