@@ -1513,5 +1513,14 @@ export const en: Record<string, string> = {
   'ADMIN_ERR_PURGE_USERS': 'Error purging guest users.',
   'RACE_FINISH_GUEST_SAVE_TITLE': 'Great race! Save your official time',
   'RACE_FINISH_GUEST_SAVE_DESC': 'Create your free account in 15 seconds to keep your race history, join the league leaderboard, and sync your connected watches.',
-  'RACE_FINISH_GUEST_REGISTER_BTN': 'Create Account & Save'
+  'RACE_FINISH_GUEST_REGISTER_BTN': 'Create Account & Save',
+  'ACCOUNT_REG_PROMO_CODE': 'Promo / welcome code (optional)',
+  'ACCOUNT_REG_PROMO_HINT': '1 free month (e.g. WELCOME_CLUB or WELCOME_COMPET), cannot be combined.',
+  'ACCOUNT_TRIAL_BADGE': '1-month free trial',
+  'ACCOUNT_TRIAL_UNTIL': 'Active until',
+  'SUB_TRIAL_BANNER': 'Free trial active until',
+  'ADMIN_PROMO_CODES_TITLE': 'Welcome promo codes (1 free month)',
+  'ADMIN_PROMO_CODES_DESC': 'Enable or disable promo codes usable during account registration.',
+  'ADMIN_PROMO_CLUB': '1 free month Club / Elite plan',
+  'ADMIN_PROMO_COMPET': '1 free month Competitor plan'
 };

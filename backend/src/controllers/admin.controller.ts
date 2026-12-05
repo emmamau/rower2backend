@@ -1956,6 +1956,103 @@ export class AdminController {
     }
   }
 
+  /**
+   * 10. Configuration des codes promo d'inscription (WELCOME_CLUB, WELCOME_COMPET)
+   * GET /api/admin/promo-codes/settings
+   */
+  public static async getPromoCodeSettings(_req: Request, res: Response): Promise<void> {
+    try {
+      let setting: any = null;
+      try {
+        setting = await PlatformSettings.findByPk(1);
+      } catch {}
+
+      if (setting) {
+        const plain = typeof setting.toJSON === "function" ? setting.toJSON() : setting;
+        const welcomeClubEnabled =
+          plain.welcomeClubEnabled !== undefined
+            ? Boolean(plain.welcomeClubEnabled)
+            : (plain.welcome_club_enabled !== undefined ? Boolean(plain.welcome_club_enabled) : true);
+        const welcomeCompetEnabled =
+          plain.welcomeCompetEnabled !== undefined
+            ? Boolean(plain.welcomeCompetEnabled)
+            : (plain.welcome_compet_enabled !== undefined ? Boolean(plain.welcome_compet_enabled) : true);
+        platformSettingsService.setWelcomeClubEnabled(welcomeClubEnabled);
+        platformSettingsService.setWelcomeCompetEnabled(welcomeCompetEnabled);
+        res.status(200).json({
+          success: true,
+          settings: { welcomeClubEnabled, welcomeCompetEnabled },
+        });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        settings: {
+          welcomeClubEnabled: platformSettingsService.isWelcomeClubEnabled(),
+          welcomeCompetEnabled: platformSettingsService.isWelcomeCompetEnabled(),
+        },
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: `Erreur lecture codes promo: ${message}` });
+    }
+  }
+
+  /**
+   * PUT /api/admin/promo-codes/settings
+   */
+  public static async updatePromoCodeSettings(req: Request, res: Response): Promise<void> {
+    try {
+      const body = req.body || {};
+      const nextClub =
+        body.welcomeClubEnabled !== undefined
+          ? Boolean(body.welcomeClubEnabled)
+          : body.welcome_club_enabled !== undefined
+            ? Boolean(body.welcome_club_enabled)
+            : platformSettingsService.isWelcomeClubEnabled();
+      const nextCompet =
+        body.welcomeCompetEnabled !== undefined
+          ? Boolean(body.welcomeCompetEnabled)
+          : body.welcome_compet_enabled !== undefined
+            ? Boolean(body.welcome_compet_enabled)
+            : platformSettingsService.isWelcomeCompetEnabled();
+
+      try {
+        const [setting] = await PlatformSettings.findOrCreate({
+          where: { id: 1 },
+          defaults: {
+            id: 1,
+            emailBccEnabled: false,
+            emailBccAddress: DEFAULT_EMAIL_BCC_ADDRESS,
+            testModeEnabled: platformSettingsService.isTestModeEnabled(),
+            welcomeClubEnabled: nextClub,
+            welcomeCompetEnabled: nextCompet,
+          },
+        });
+        await setting.update({
+          welcomeClubEnabled: nextClub,
+          welcomeCompetEnabled: nextCompet,
+        });
+      } catch {}
+
+      platformSettingsService.setWelcomeClubEnabled(nextClub);
+      platformSettingsService.setWelcomeCompetEnabled(nextCompet);
+
+      res.status(200).json({
+        success: true,
+        message: "Paramètres des codes promo mis à jour.",
+        settings: {
+          welcomeClubEnabled: nextClub,
+          welcomeCompetEnabled: nextCompet,
+        },
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: `Erreur mise à jour codes promo: ${message}` });
+    }
+  }
+
 }
 
 export default AdminController;

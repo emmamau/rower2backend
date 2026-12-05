@@ -7,6 +7,8 @@ export interface PlatformSettingsAttributes {
   emailBccEnabled: boolean;
   emailBccAddress: string;
   testModeEnabled?: boolean;
+  welcomeClubEnabled?: boolean;
+  welcomeCompetEnabled?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -39,6 +41,18 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Pla
         field: "test_mode_enabled",
         allowNull: false,
         defaultValue: false,
+      },
+      welcomeClubEnabled: {
+        type: DataTypes.BOOLEAN,
+        field: "welcome_club_enabled",
+        allowNull: false,
+        defaultValue: true,
+      },
+      welcomeCompetEnabled: {
+        type: DataTypes.BOOLEAN,
+        field: "welcome_compet_enabled",
+        allowNull: false,
+        defaultValue: true,
       },
     },
     {

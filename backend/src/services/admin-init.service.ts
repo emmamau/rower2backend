@@ -165,6 +165,8 @@ export class AdminInitService {
           emailBccEnabled: false,
           emailBccAddress: DEFAULT_EMAIL_BCC_ADDRESS,
           testModeEnabled: false,
+          welcomeClubEnabled: true,
+          welcomeCompetEnabled: true,
         },
       });
       if (created) {
@@ -178,6 +180,16 @@ export class AdminInitService {
         });
         platformSettingsService.setTestModeEnabled(
           Boolean(plain.testModeEnabled ?? plain.test_mode_enabled ?? false)
+        );
+        platformSettingsService.setWelcomeClubEnabled(
+          plain.welcomeClubEnabled !== undefined
+            ? Boolean(plain.welcomeClubEnabled)
+            : (plain.welcome_club_enabled !== undefined ? Boolean(plain.welcome_club_enabled) : true)
+        );
+        platformSettingsService.setWelcomeCompetEnabled(
+          plain.welcomeCompetEnabled !== undefined
+            ? Boolean(plain.welcomeCompetEnabled)
+            : (plain.welcome_compet_enabled !== undefined ? Boolean(plain.welcome_compet_enabled) : true)
         );
       }
     } catch (err: unknown) {

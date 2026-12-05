@@ -20,6 +20,7 @@ import {
   buildCoachingReport,
 } from "../services/statistics-analytics.service";
 import { getUserParticipatedActivities } from "../services/user-history.service";
+import promoTrialService from "../services/promo-trial.service";
 
 const Activities = db.activities;
 
@@ -209,6 +210,11 @@ function sanitizeUser(user: any): Record<string, any> {
   plain.duelPoints = Number(plain.duelPoints || 0);
   plain.referredBy = plain.referredBy ?? null;
   plain.language = plain.language ? String(plain.language).toLowerCase().trim() : "fr";
+  plain.promoCodeUsed = plain.promoCodeUsed ?? plain.promo_code_used ?? null;
+  plain.trialTier = plain.trialTier ?? plain.trial_tier ?? null;
+  plain.trialStartedAt = plain.trialStartedAt ?? plain.trial_started_at ?? null;
+  plain.trialExpiresAt = plain.trialExpiresAt ?? plain.trial_expires_at ?? null;
+  plain.isTrialActive = promoTrialService.isTrialActive(plain);
   return plain;
 }
 
@@ -288,6 +294,10 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
       duelInviteToken,
       inviteToken,
       referredBy,
+      promoCode,
+      promo_code,
+      welcomeCode,
+      codePromo,
       website_url,
       bot_trap,
     } = req.body || {};
@@ -346,6 +356,13 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
     }
     if (!cleanCountry) {
       res.status(400).json({ success: false, message: "Le pays est obligatoire." });
+      return;
+    }
+
+    const rawPromoCode = promoCode ?? promo_code ?? welcomeCode ?? codePromo;
+    const promoResolution = promoTrialService.resolvePromoCodeForRegistration(rawPromoCode);
+    if (promoResolution.error) {
+      res.status(400).json({ success: false, message: promoResolution.error });
       return;
     }
 
@@ -485,8 +502,13 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
       language: userLanguage,
       passwordHash: hash,
       passwordSalt: salt,
-      isSubscriber: isEmmaAdmin,
-      subscriptionTier: isEmmaAdmin ? "premium" : "free",
+      isSubscriber: isEmmaAdmin || Boolean(promoResolution.applied),
+      subscriptionTier: isEmmaAdmin ? "premium" : (promoResolution.applied && promoResolution.tier ? promoResolution.tier : "free"),
+      subscriptionStatus: isEmmaAdmin ? "active" : (promoResolution.applied ? "trial" : "none"),
+      promoCodeUsed: promoResolution.applied ? promoResolution.code : null,
+      trialTier: promoResolution.applied ? promoResolution.tier : null,
+      trialStartedAt: promoResolution.applied ? new Date() : null,
+      trialExpiresAt: promoResolution.applied ? promoResolution.trialExpiresAt : null,
       isConfirmed: true,
       watchUserId: watchUserId ? String(watchUserId).trim() : undefined,
       isAdmin: isEmmaAdmin,
@@ -635,6 +657,8 @@ export const loginUser = async (req: Request, res: Response): Promise<void> => {
     if (isEmma && (!user.isAdmin || !user.isSubscriber)) {
       user = (await userStore.updateUser(user.id, { isAdmin: true, isSubscriber: true })) || user;
     }
+
+    user = (await promoTrialService.ensureTrialFreshness(user)) || user;
 
     if (watchUserId && !user.watchUserId) {
       user = (await userStore.updateUser(user.id, { watchUserId: String(watchUserId).trim() })) || user;
@@ -947,7 +971,8 @@ export const getUserAccount = async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    const sanitized = sanitizeUser(user);
+    const freshUser = (await promoTrialService.ensureTrialFreshness(user)) || user;
+    const sanitized = sanitizeUser(freshUser);
     try {
       const pairingStatus = await pairingService.getPairingStatus({ userId: user.id });
       if (pairingStatus && pairingStatus.paired) {
@@ -1735,7 +1760,9 @@ export const getMe = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const sanitized = sanitizeUser(user);
+    const storedOrPlain = (await userStore.findUser(user.id)) || user;
+    const freshUser = (await promoTrialService.ensureTrialFreshness(storedOrPlain)) || storedOrPlain;
+    const sanitized = sanitizeUser(freshUser);
     res.status(200).json({
       success: true,
       user: sanitized,

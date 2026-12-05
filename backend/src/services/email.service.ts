@@ -1748,6 +1748,132 @@ export class EmailService {
     return res.success;
   }
 
+  /**
+   * Envoie un e-mail de rappel avant la fin du mois d'essai gratuit (code promo).
+   */
+  public async sendTrialReminderEmail(
+    to: string,
+    userName: string,
+    planName: string,
+    expiresAt: Date,
+    lang: string = "fr"
+  ): Promise<boolean> {
+    if (!to) return false;
+    const config = getEmailConfig();
+    const isFr = !lang || lang.toLowerCase().startsWith("fr");
+    const safeName = escapeHtml(userName || (isFr ? "Rameur" : "Rower"));
+    const safePlan = escapeHtml(planName);
+    const formattedDate = expiresAt.toLocaleDateString(isFr ? "fr-FR" : "en-US", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+
+    const subject = isFr
+      ? `Rower Race - Votre mois gratuit ${planName} se termine bientôt`
+      : `Rower Race - Your free ${planName} trial ends soon`;
+
+    const bodyContentHtml = isFr
+      ? `
+        <h2 style="color: #ffffff; font-size: 20px; margin-top: 0;">
+          Bonjour <span style="color: #00f0ff;">${safeName}</span>,
+        </h2>
+        <p style="color: #cbd5e1;">
+          Votre mois d'essai gratuit pour l'offre <strong>${safePlan}</strong> arrive à échéance le <strong>${escapeHtml(formattedDate)}</strong>.
+        </p>
+        <p style="color: #94a3b8;">
+          Pour conserver tous vos avantages sans interruption, souscrivez dès maintenant un abonnement depuis votre espace Mon Compte. À défaut, votre compte repassera automatiquement sur l'offre gratuite <strong>Découverte</strong>.
+        </p>
+      `
+      : `
+        <h2 style="color: #ffffff; font-size: 20px; margin-top: 0;">
+          Hello <span style="color: #00f0ff;">${safeName}</span>,
+        </h2>
+        <p style="color: #cbd5e1;">
+          Your 1-month free trial for the <strong>${safePlan}</strong> plan ends on <strong>${escapeHtml(formattedDate)}</strong>.
+        </p>
+        <p style="color: #94a3b8;">
+          To keep all your benefits without interruption, subscribe now from your Account / Subscription page. Otherwise, your account will automatically return to the free <strong>Discovery</strong> plan.
+        </p>
+      `;
+
+    const html = renderCyberEmailHtml({
+      title: subject,
+      preheader: subject,
+      bodyContentHtml,
+      ctaText: isFr ? "Souscrire un abonnement" : "Choose a subscription",
+      ctaUrl: config.frontendUrl,
+      lang: isFr ? "fr" : "en",
+    });
+
+    const text = isFr
+      ? `Bonjour ${userName},\n\nVotre mois gratuit ${planName} se termine le ${formattedDate}. Souscrivez un abonnement pour conserver vos avantages, sinon votre compte repassera sur l'offre Découverte.`
+      : `Hello ${userName},\n\nYour free ${planName} trial ends on ${formattedDate}. Subscribe to keep your benefits, otherwise your account will return to the Discovery plan.`;
+
+    const res = await this.sendEmail({ to, subject, text, html });
+    return res.success;
+  }
+
+  /**
+   * Envoie un e-mail informant que le mois d'essai gratuit est terminé et que le compte est revenu en Découverte.
+   */
+  public async sendTrialExpiredEmail(
+    to: string,
+    userName: string,
+    planName: string,
+    lang: string = "fr"
+  ): Promise<boolean> {
+    if (!to) return false;
+    const config = getEmailConfig();
+    const isFr = !lang || lang.toLowerCase().startsWith("fr");
+    const safeName = escapeHtml(userName || (isFr ? "Rameur" : "Rower"));
+    const safePlan = escapeHtml(planName);
+
+    const subject = isFr
+      ? `Rower Race - Fin de votre mois gratuit ${planName}`
+      : `Rower Race - Your free ${planName} trial has ended`;
+
+    const bodyContentHtml = isFr
+      ? `
+        <h2 style="color: #ffffff; font-size: 20px; margin-top: 0;">
+          Bonjour <span style="color: #00f0ff;">${safeName}</span>,
+        </h2>
+        <p style="color: #cbd5e1;">
+          Votre mois d'essai gratuit sur l'offre <strong>${safePlan}</strong> est arrivé à expiration.
+        </p>
+        <p style="color: #94a3b8;">
+          Votre compte est désormais revenu sur l'offre gratuite <strong>Découverte</strong>. Vous pouvez à tout moment souscrire un abonnement Compétiteur ou Club / Élite depuis votre espace personnel.
+        </p>
+      `
+      : `
+        <h2 style="color: #ffffff; font-size: 20px; margin-top: 0;">
+          Hello <span style="color: #00f0ff;">${safeName}</span>,
+        </h2>
+        <p style="color: #cbd5e1;">
+          Your 1-month free trial of the <strong>${safePlan}</strong> plan has expired.
+        </p>
+        <p style="color: #94a3b8;">
+          Your account has returned to the free <strong>Discovery</strong> plan. You can subscribe to Competitor or Club / Elite anytime from your account.
+        </p>
+      `;
+
+    const html = renderCyberEmailHtml({
+      title: subject,
+      preheader: subject,
+      bodyContentHtml,
+      ctaText: isFr ? "Voir les abonnements" : "View subscriptions",
+      ctaUrl: config.frontendUrl,
+      lang: isFr ? "fr" : "en",
+    });
+
+    const text = isFr
+      ? `Bonjour ${userName},\n\nVotre mois gratuit ${planName} est terminé. Votre compte est revenu sur l'offre Découverte. Vous pouvez souscrire un abonnement à tout moment sur ${config.frontendUrl}.`
+      : `Hello ${userName},\n\nYour free ${planName} trial has ended. Your account has returned to the Discovery plan. You can subscribe anytime at ${config.frontendUrl}.`;
+
+    const res = await this.sendEmail({ to, subject, text, html });
+    return res.success;
+  }
+
   public getSentEmails(): EmailPayload[] {
     return [...this.sentEmailsLog];
   }

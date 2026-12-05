@@ -13,6 +13,14 @@
       {{ i18n.t('SUB_DESC') }}
     </p>
 
+    <div
+      *ngIf="subscriptionStatus?.isTrialActive && subscriptionStatus?.trialExpiresAt"
+      style="margin-bottom: 16px; padding: 10px 14px; border-radius: 10px; background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.35); color: #fde68a; font-size: 0.9rem;">
+      🎁 <strong>{{ i18n.t('SUB_TRIAL_BANNER') }}</strong>
+      {{ subscriptionStatus.trialExpiresAt | date:'dd/MM/yyyy' }}
+      <span *ngIf="subscriptionStatus.promoCodeUsed">({{ subscriptionStatus.promoCodeUsed }})</span>
+    </div>
+
     <div class="subscription-tiers-grid">
       <!-- 1. Offre Découverte (0 €) -->
       <div class="pricing-card free-tier" [class.current-tier]="isCurrentTier('free')">

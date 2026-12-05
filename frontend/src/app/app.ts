@@ -1101,6 +1101,7 @@ export class AppComponent implements OnInit, OnDestroy {
   regEmail = '';
   regPassword = '';
   regPasswordConfirm = '';
+  regPromoCode = '';
   showRegPassword = false;
   showRegPasswordConfirm = false;
   regWebsiteUrl = '';
@@ -2958,6 +2959,7 @@ export class AppComponent implements OnInit, OnDestroy {
       login: this.regLogin.trim(),
       email: this.regEmail.trim(),
       password: this.regPassword.trim(),
+      promoCode: this.regPromoCode.trim() || undefined,
       watchUserId: this.regWatchUserId.trim() || undefined,
       deviceToken: existingGuestToken || undefined,
       guestPairingToken: existingGuestToken || undefined,
@@ -2985,6 +2987,7 @@ export class AppComponent implements OnInit, OnDestroy {
           this.activeUserId = userLogin;
           this.userIdInput = res.user.watchUserId || userLogin;
           this.currentUser = res.user;
+          this.regPromoCode = '';
           this.userLoginInput = res.user.name || userLogin;
           this.syncRegattaPreferencesFromUser(res.user);
           this.syncDuelPreferencesFromUser(res.user);

@@ -161,6 +161,28 @@ class RowerDataModel {
         updateRunningAverages(false, false);
     }
 
+    //! Updates coasting flywheel power & pace during wrist deceleration without counting a new stroke
+    public function updateWristCoastingWatts(watts as Number) as Void {
+        if (connectionState != STATE_CONNECTED_WRIST) {
+            return;
+        }
+        if (watts <= 0) {
+            onWristIdleTick();
+            return;
+        }
+        liveMovementDetected = false;
+        instantPower = watts;
+        var cr = Math.pow(2.80f / watts.toFloat(), 1.0f / 3.0f).toFloat();
+        var dp = ((500.0f * cr) + 0.5f).toNumber();
+        if (dp >= 60 && dp < 600) {
+            instantPace = dp;
+            speedCmS = (50000 / instantPace).toNumber();
+        } else {
+            instantPace = 0;
+            speedCmS = 0;
+        }
+    }
+
     //! Called by WristRowerEstimator when no rhythmic stroke is detected for IDLE_TIMEOUT_SEC
     public function onWristIdleTick() as Void {
         if (connectionState != STATE_CONNECTED_WRIST) {

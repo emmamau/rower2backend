@@ -358,6 +358,17 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                    if (user != null && user.isTrialActive && user.trialExpiresAt != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '🎁 ${i18n.t('account_trial_until')} ${user.trialExpiresAt!.day.toString().padLeft(2, '0')}/${user.trialExpiresAt!.month.toString().padLeft(2, '0')}/${user.trialExpiresAt!.year}',
+                        style: const TextStyle(
+                          color: Colors.amberAccent,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

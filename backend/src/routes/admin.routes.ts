@@ -65,5 +65,9 @@ export default (app: Application): void => {
   router.get("/test-mode/settings", AdminController.getTestModeSettings);
   router.put("/test-mode/settings", AdminController.updateTestModeSettings);
 
+  // 10. Codes promo de bienvenue (WELCOME_CLUB, WELCOME_COMPET)
+  router.get("/promo-codes/settings", AdminController.getPromoCodeSettings);
+  router.put("/promo-codes/settings", AdminController.updatePromoCodeSettings);
+
   app.use("/api/admin", router);
 };

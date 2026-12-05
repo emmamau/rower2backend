@@ -32,6 +32,12 @@ export interface StoredUser {
   lemonSubscriptionId?: string;
   stripeCustomerId?: string;
   stripeSubscriptionId?: string;
+  promoCodeUsed?: string | null;
+  trialTier?: string | null;
+  trialStartedAt?: Date | null;
+  trialExpiresAt?: Date | null;
+  trialReminderSentAt?: Date | null;
+  trialExpiredNotifiedAt?: Date | null;
   watchModel?: string;
   rowerModel?: string;
   isConfirmed: boolean;
@@ -436,6 +442,12 @@ export class UserStoreService {
       stripeSubscriptionId: data.stripeSubscriptionId,
       lemonCustomerId: data.lemonCustomerId,
       lemonSubscriptionId: data.lemonSubscriptionId,
+      promoCodeUsed: data.promoCodeUsed ?? null,
+      trialTier: data.trialTier ?? null,
+      trialStartedAt: data.trialStartedAt ?? null,
+      trialExpiresAt: data.trialExpiresAt ?? null,
+      trialReminderSentAt: data.trialReminderSentAt ?? null,
+      trialExpiredNotifiedAt: data.trialExpiredNotifiedAt ?? null,
       isConfirmed: isEmma ? true : Boolean(data.isConfirmed),
       watchUserId: data.watchUserId,
       resetPasswordToken: data.resetPasswordToken,

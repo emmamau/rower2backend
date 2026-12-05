@@ -81,6 +81,12 @@ export class AdminDashboardComponent implements OnInit {
   isLoadingTestMode = false;
   isSavingTestMode = false;
 
+  // Onglet 5 : Système - Codes promo de bienvenue
+  welcomeClubEnabled = true;
+  welcomeCompetEnabled = true;
+  isLoadingPromoCodes = false;
+  isSavingPromoCodes = false;
+
   // Onglet 2 : Utilisateurs
   usersList: AdminUserItem[] = [];
   searchQuery = '';
@@ -197,6 +203,7 @@ export class AdminDashboardComponent implements OnInit {
       this.loadSystemMetrics();
       this.loadEmailSettings();
       this.loadTestModeSettings();
+      this.loadPromoCodeSettings();
     } else if (tab === 'stats') {
       this.loadStats();
     } else if (tab === 'anticheat') {
@@ -1091,6 +1098,48 @@ export class AdminDashboardComponent implements OnInit {
       },
       error: (err) => {
         this.isSavingTestMode = false;
+        this.errorMessage = this.formatAdminError(err, 'ADMIN_ERR_GENERIC');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  loadPromoCodeSettings(): void {
+    this.isLoadingPromoCodes = true;
+    this.adminService.getPromoCodeSettings().subscribe({
+      next: (res) => {
+        this.isLoadingPromoCodes = false;
+        if (res.success && res.settings) {
+          this.welcomeClubEnabled = Boolean(res.settings.welcomeClubEnabled);
+          this.welcomeCompetEnabled = Boolean(res.settings.welcomeCompetEnabled);
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.isLoadingPromoCodes = false;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  togglePromoCode(code: 'WELCOME_CLUB' | 'WELCOME_COMPET', nextValue: boolean): void {
+    this.isSavingPromoCodes = true;
+    this.clearMessages();
+    const payload = code === 'WELCOME_CLUB'
+      ? { welcomeClubEnabled: nextValue }
+      : { welcomeCompetEnabled: nextValue };
+    this.adminService.updatePromoCodeSettings(payload).subscribe({
+      next: (res) => {
+        this.isSavingPromoCodes = false;
+        if (res.success && res.settings) {
+          this.welcomeClubEnabled = Boolean(res.settings.welcomeClubEnabled);
+          this.welcomeCompetEnabled = Boolean(res.settings.welcomeCompetEnabled);
+          this.feedbackMessage = res.message || 'Paramètres des codes promo mis à jour.';
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isSavingPromoCodes = false;
         this.errorMessage = this.formatAdminError(err, 'ADMIN_ERR_GENERIC');
         this.cdr.markForCheck();
       }

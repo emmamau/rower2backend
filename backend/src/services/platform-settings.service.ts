@@ -4,6 +4,8 @@
  */
 class PlatformSettingsService {
   private testModeEnabled = false;
+  private welcomeClubEnabled = true;
+  private welcomeCompetEnabled = true;
 
   public isTestModeEnabled(): boolean {
     return this.testModeEnabled;
@@ -11,6 +13,22 @@ class PlatformSettingsService {
 
   public setTestModeEnabled(enabled: boolean): void {
     this.testModeEnabled = Boolean(enabled);
+  }
+
+  public isWelcomeClubEnabled(): boolean {
+    return this.welcomeClubEnabled;
+  }
+
+  public setWelcomeClubEnabled(enabled: boolean): void {
+    this.welcomeClubEnabled = Boolean(enabled);
+  }
+
+  public isWelcomeCompetEnabled(): boolean {
+    return this.welcomeCompetEnabled;
+  }
+
+  public setWelcomeCompetEnabled(enabled: boolean): void {
+    this.welcomeCompetEnabled = Boolean(enabled);
   }
 }
 

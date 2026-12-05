@@ -863,6 +863,56 @@
           </span>
         </div>
       </div>
+
+      <div class="card" style="margin-top: 20px;">
+        <h3 style="margin-top: 0; margin-bottom: 8px; display: flex; align-items: center; gap: 8px;">
+          🎁 {{ i18n.t('ADMIN_PROMO_CODES_TITLE') }}
+        </h3>
+        <p style="font-size: 0.85rem; color: #94a3b8; margin-top: 0; margin-bottom: 16px;">
+          {{ i18n.t('ADMIN_PROMO_CODES_DESC') }}
+        </p>
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+          <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+            <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600;">
+              <input
+                type="checkbox"
+                [ngModel]="welcomeClubEnabled"
+                (ngModelChange)="togglePromoCode('WELCOME_CLUB', $event)"
+                [disabled]="isLoadingPromoCodes || isSavingPromoCodes"
+                style="width: 18px; height: 18px; accent-color: #10b981; cursor: pointer;"
+              />
+              <span><code>WELCOME_CLUB</code> — {{ i18n.t('ADMIN_PROMO_CLUB') }}</span>
+            </label>
+            <span
+              class="table-badge"
+              [style.background]="welcomeClubEnabled ? 'rgba(16, 185, 129, 0.2)' : 'rgba(148, 163, 184, 0.15)'"
+              [style.color]="welcomeClubEnabled ? '#34d399' : '#94a3b8'"
+            >
+              {{ welcomeClubEnabled ? 'ACTIF' : 'INACTIF' }}
+            </span>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+            <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600;">
+              <input
+                type="checkbox"
+                [ngModel]="welcomeCompetEnabled"
+                (ngModelChange)="togglePromoCode('WELCOME_COMPET', $event)"
+                [disabled]="isLoadingPromoCodes || isSavingPromoCodes"
+                style="width: 18px; height: 18px; accent-color: #10b981; cursor: pointer;"
+              />
+              <span><code>WELCOME_COMPET</code> — {{ i18n.t('ADMIN_PROMO_COMPET') }}</span>
+            </label>
+            <span
+              class="table-badge"
+              [style.background]="welcomeCompetEnabled ? 'rgba(16, 185, 129, 0.2)' : 'rgba(148, 163, 184, 0.15)'"
+              [style.color]="welcomeCompetEnabled ? '#34d399' : '#94a3b8'"
+            >
+              {{ welcomeCompetEnabled ? 'ACTIF' : 'INACTIF' }}
+            </span>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- ===================================================================== -->

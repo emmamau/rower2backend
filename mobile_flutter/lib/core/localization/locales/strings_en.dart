@@ -853,4 +853,7 @@ const Map<String, String> stringsEn = {
   'profile_guest_title': 'Guest Mode',
   'profile_guest_sub': 'Log in to save your races, leagues, and stats.',
   'profile_sub_cta': 'View Competitor & Club / Elite plans',
+  'auth_login_field_promo_code': 'Promo / welcome code (optional)',
+  'auth_login_promo_hint': '1 free month (WELCOME_CLUB or WELCOME_COMPET), cannot be combined.',
+  'account_trial_until': 'Free trial until',
 };

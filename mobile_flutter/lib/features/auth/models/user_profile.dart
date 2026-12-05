@@ -63,6 +63,10 @@ class UserProfile {
   final bool isTester;
   final bool testModeEnabled;
   final String subscriptionTier;
+  final String? promoCodeUsed;
+  final String? trialTier;
+  final DateTime? trialExpiresAt;
+  final bool isTrialActive;
   final String? deviceToken;
   final KayakCustomization kayakCustomization;
   final DuelPreferences duelPreferences;
@@ -89,6 +93,10 @@ class UserProfile {
     this.isTester = false,
     this.testModeEnabled = false,
     this.subscriptionTier = 'free',
+    this.promoCodeUsed,
+    this.trialTier,
+    this.trialExpiresAt,
+    this.isTrialActive = false,
     this.deviceToken,
     this.kayakCustomization = const KayakCustomization(),
     this.duelPreferences = const DuelPreferences(),
@@ -132,6 +140,10 @@ class UserProfile {
     bool? isTester,
     bool? testModeEnabled,
     String? subscriptionTier,
+    String? promoCodeUsed,
+    String? trialTier,
+    DateTime? trialExpiresAt,
+    bool? isTrialActive,
     String? deviceToken,
     KayakCustomization? kayakCustomization,
     DuelPreferences? duelPreferences,
@@ -158,6 +170,10 @@ class UserProfile {
       isTester: isTester ?? this.isTester,
       testModeEnabled: testModeEnabled ?? this.testModeEnabled,
       subscriptionTier: subscriptionTier ?? this.subscriptionTier,
+      promoCodeUsed: promoCodeUsed ?? this.promoCodeUsed,
+      trialTier: trialTier ?? this.trialTier,
+      trialExpiresAt: trialExpiresAt ?? this.trialExpiresAt,
+      isTrialActive: isTrialActive ?? this.isTrialActive,
       deviceToken: deviceToken ?? this.deviceToken,
       kayakCustomization: kayakCustomization ?? this.kayakCustomization,
       duelPreferences: duelPreferences ?? this.duelPreferences,
@@ -205,6 +221,12 @@ class UserProfile {
           userMap['testModeEnabled'] == true ||
           userMap['test_mode_enabled'] == true,
       subscriptionTier: resolvedTier,
+      promoCodeUsed: userMap['promoCodeUsed']?.toString(),
+      trialTier: userMap['trialTier']?.toString(),
+      trialExpiresAt: userMap['trialExpiresAt'] != null
+          ? DateTime.tryParse(userMap['trialExpiresAt'].toString())
+          : null,
+      isTrialActive: userMap['isTrialActive'] == true,
       deviceToken: deviceToken ?? userMap['deviceToken']?.toString(),
       kayakCustomization: rawKayak is Map
           ? KayakCustomization.fromMap(Map<String, dynamic>.from(rawKayak))

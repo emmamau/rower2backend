@@ -319,6 +319,23 @@
             }
           </div>
 
+          <div class="form-group">
+            <label for="regPromoCode">{{ i18n.t('ACCOUNT_REG_PROMO_CODE') }}</label>
+            <input
+              id="regPromoCode"
+              type="text"
+              name="regPromoCode"
+              [ngModel]="regPromoCode"
+              (ngModelChange)="regPromoCode = $event; regPromoCodeChange.emit($event)"
+              placeholder="WELCOME_CLUB / WELCOME_COMPET"
+              autocomplete="off"
+              style="text-transform: uppercase;"
+            />
+            <span class="field-hint" style="font-size: 0.78rem; color: #94a3b8;">
+              {{ i18n.t('ACCOUNT_REG_PROMO_HINT') }}
+            </span>
+          </div>
+
           <div class="modal-buttons">
             <button type="submit" class="btn-primary" [disabled]="isAccountSubmitting">
               {{ isAccountSubmitting ? i18n.t('ACCOUNT_CREATING') : i18n.t('BTN_REGISTER_SUBMIT') }}
@@ -378,9 +395,20 @@
               <div class="profile-field">
                 <span class="field-name">{{ i18n.t('ACCOUNT_FIELD_SUB_PLAN') }}</span>
                 <strong class="field-val highlight">
-                  {{ isUserAdmin ? i18n.t('ACCOUNT_PLAN_ADMIN_UNLIMITED') : (currentUser.subscriptionTier === 'premium' || currentUser.subscriptionTier === 'pro' || currentUser.subscriptionTier === 'elite_pro' ? i18n.t('ACCOUNT_PLAN_PRO_PRICE') : (currentUser.subscriptionTier === 'intermediate' || currentUser.subscriptionTier === 'club' || currentUser.subscriptionTier === 'standard' ? i18n.t('ACCOUNT_PLAN_CLUB_PRICE') : i18n.t('ADMIN_USERS_TIER_FREE'))) }}
+                  {{ isUserAdmin ? i18n.t('ACCOUNT_PLAN_ADMIN_UNLIMITED') : (currentUser.subscriptionTier === 'premium' || currentUser.subscriptionTier === 'pro' || currentUser.subscriptionTier === 'elite_pro' || currentUser.subscriptionTier === 'club_elite' ? i18n.t('ACCOUNT_PLAN_PRO_PRICE') : (currentUser.subscriptionTier === 'intermediate' || currentUser.subscriptionTier === 'club' || currentUser.subscriptionTier === 'standard' || currentUser.subscriptionTier === 'competitor' ? i18n.t('ACCOUNT_PLAN_CLUB_PRICE') : i18n.t('ADMIN_USERS_TIER_FREE'))) }}
                 </strong>
               </div>
+              @if (currentUser.isTrialActive && currentUser.trialExpiresAt) {
+                <div class="profile-field">
+                  <span class="field-name">🎁 {{ i18n.t('ACCOUNT_TRIAL_BADGE') }}</span>
+                  <strong class="field-val" style="color: #fbbf24;">
+                    {{ i18n.t('ACCOUNT_TRIAL_UNTIL') }} {{ currentUser.trialExpiresAt | date:'dd/MM/yyyy' }}
+                    @if (currentUser.promoCodeUsed) {
+                      ({{ currentUser.promoCodeUsed }})
+                    }
+                  </strong>
+                </div>
+              }
               <div class="profile-field">
                 <span class="field-name">{{ i18n.t('ACCOUNT_FIELD_CREATE_ROOMS') }}</span>
                 <strong class="field-val" [class.is-granted]="isSubscriber || isUserAdmin" [class.is-denied]="!isSubscriber && !isUserAdmin">

@@ -228,6 +228,11 @@ export interface UserProfile {
   subscriptionTier?: string;
   subscription_tier?: string;
   subscriptionStatus?: string;
+  promoCodeUsed?: string | null;
+  trialTier?: string | null;
+  trialStartedAt?: string | null;
+  trialExpiresAt?: string | null;
+  isTrialActive?: boolean;
   isConfirmed?: boolean; // Confirmé via montre Garmin
   watchUserId?: string; // ID de la montre Garmin
   watchModel?: string;
@@ -383,6 +388,7 @@ export interface RegisterUserDto {
   login: string;
   email: string;
   password: string;
+  promoCode?: string;
   watchUserId?: string;
   deviceToken?: string;
   guestPairingToken?: string;
@@ -397,6 +403,7 @@ export interface RegisterUserDto {
 export interface LoginDto {
   login: string;
   password: string;
+  promoCode?: string;
   watchUserId?: string;
   deviceToken?: string;
   guestPairingToken?: string;

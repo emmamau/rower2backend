@@ -556,10 +556,30 @@ export class AdminService {
       { headers: this.getAuthHeaders() }
     );
   }
+
+  getPromoCodeSettings(): Observable<{ success: boolean; settings: AdminPromoCodeSettings }> {
+    return this.http.get<{ success: boolean; settings: AdminPromoCodeSettings }>(
+      `${this.apiUrl}/api/admin/promo-codes/settings`,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  updatePromoCodeSettings(settings: Partial<AdminPromoCodeSettings>): Observable<{ success: boolean; message: string; settings: AdminPromoCodeSettings }> {
+    return this.http.put<{ success: boolean; message: string; settings: AdminPromoCodeSettings }>(
+      `${this.apiUrl}/api/admin/promo-codes/settings`,
+      settings,
+      { headers: this.getAuthHeaders() }
+    );
+  }
 }
 
 export interface AdminTestModeSettings {
   testModeEnabled: boolean;
+}
+
+export interface AdminPromoCodeSettings {
+  welcomeClubEnabled: boolean;
+  welcomeCompetEnabled: boolean;
 }
 
 export interface AdminEmailSettings {

@@ -1506,5 +1506,14 @@ export const de: Record<string, string> = {
   'ADMIN_ERR_PURGE_USERS': 'Fehler beim Bereinigen der Gastbenutzer.',
   'RACE_FINISH_GUEST_SAVE_TITLE': 'Tolles Rennen! Speichern Sie Ihre offizielle Zeit',
   'RACE_FINISH_GUEST_SAVE_DESC': 'Erstellen Sie Ihr kostenloses Konto in 15 Sekunden, um Ihren Rennverlauf zu speichern, der Liga-Rangliste beizutreten und Uhren zu synchronisieren.',
-  'RACE_FINISH_GUEST_REGISTER_BTN': 'Konto erstellen & speichern'
+  'RACE_FINISH_GUEST_REGISTER_BTN': 'Konto erstellen & speichern',
+  'ACCOUNT_REG_PROMO_CODE': 'Promo- / Willkommenscode (optional)',
+  'ACCOUNT_REG_PROMO_HINT': '1 Gratismonat (z. B. WELCOME_CLUB oder WELCOME_COMPET), nicht kombinierbar.',
+  'ACCOUNT_TRIAL_BADGE': '1 Monat kostenlos testen',
+  'ACCOUNT_TRIAL_UNTIL': 'Aktiv bis',
+  'SUB_TRIAL_BANNER': 'Kostenlose Testphase aktiv bis',
+  'ADMIN_PROMO_CODES_TITLE': 'Willkommens-Promocodes (1 Gratismonat)',
+  'ADMIN_PROMO_CODES_DESC': 'Aktivieren oder deaktivieren Sie Promocodes für die Kontoerstellung.',
+  'ADMIN_PROMO_CLUB': '1 Gratismonat Club / Elite-Tarif',
+  'ADMIN_PROMO_COMPET': '1 Gratismonat Wettkämpfer-Tarif'
 };

@@ -1200,25 +1200,25 @@ function testWristRowerEstimatorRealisticCalibrationAndCap(logger as Logger) as 
     }
     logger.debug("Endurance W=" + modelEndurance.instantPower + " SPM=" + modelEndurance.strokeRate);
     logger.debug("Sprint W=" + modelSprint.instantPower + " SPM=" + modelSprint.strokeRate);
-    Test.assert(modelSprint.instantPower >= 170 && modelSprint.instantPower <= WristRowerEstimator.MAX_WATTS);
+    Test.assert(modelSprint.instantPower >= 250 && modelSprint.instantPower <= WristRowerEstimator.MAX_WATTS);
     return true;
 }
 
-//! Regression test 39: HR modulation respects 30s start grace window and caps low-HR wrist shaking after 45s.
+//! Regression test 39: HR guard does not penalize short sprints (< 45s) and attenuates sustained high power with abnormally low HR after 45s.
 (:test)
 function testWristRowerEstimatorHeartRateModulation(logger as Logger) as Boolean {
-    // 1. Within 30s grace period (elapsed=15s): low HR (95 bpm) must NOT penalize race start
+    // 1. Within 45s window (elapsed=20s): low HR (95 bpm) must NOT penalize sprint start
     var modelGrace = new RowerDataModel();
     modelGrace.setWristModeConnected();
     modelGrace.startWorkout();
-    modelGrace.elapsedTime = 15;
+    modelGrace.elapsedTime = 20;
     modelGrace.heartRate = 95;
     var estGrace = new WristRowerEstimator(modelGrace, null);
 
     var modelNoHr = new RowerDataModel();
     modelNoHr.setWristModeConnected();
     modelNoHr.startWorkout();
-    modelNoHr.elapsedTime = 15;
+    modelNoHr.elapsedTime = 20;
     modelNoHr.heartRate = 0;
     var estNoHr = new WristRowerEstimator(modelNoHr, null);
 
@@ -1236,19 +1236,19 @@ function testWristRowerEstimatorHeartRateModulation(logger as Logger) as Boolean
     }
     Test.assertEqual(modelNoHr.instantPower, modelGrace.instantPower);
 
-    // 2. After 45s (elapsed=60s): low HR (95 bpm) caps vigorous shaking at <= 115W,
-    // whereas high HR (172 bpm) allows realistic high power (> 140W, <= 200W).
+    // 2. After 45s (elapsed=75s): abnormally low HR (95 bpm) attenuates sustained high power,
+    // whereas high HR (172 bpm) allows full sprint power (> 240W, <= 340W).
     var modelLowHr = new RowerDataModel();
     modelLowHr.setWristModeConnected();
     modelLowHr.startWorkout();
-    modelLowHr.elapsedTime = 60;
+    modelLowHr.elapsedTime = 75;
     modelLowHr.heartRate = 95;
     var estLowHr = new WristRowerEstimator(modelLowHr, null);
 
     var modelHighHr = new RowerDataModel();
     modelHighHr.setWristModeConnected();
     modelHighHr.startWorkout();
-    modelHighHr.elapsedTime = 60;
+    modelHighHr.elapsedTime = 75;
     modelHighHr.heartRate = 172;
     var estHighHr = new WristRowerEstimator(modelHighHr, null);
 
@@ -1264,8 +1264,8 @@ function testWristRowerEstimatorHeartRateModulation(logger as Logger) as Boolean
         estLowHr.processAccelSamples(x2, y2, z2);
         estHighHr.processAccelSamples(x2, y2, z2);
     }
-    Test.assert(modelLowHr.instantPower <= 115);
-    Test.assert(modelHighHr.instantPower > 140 && modelHighHr.instantPower <= WristRowerEstimator.MAX_WATTS);
+    Test.assert(modelLowHr.instantPower < modelHighHr.instantPower - 60);
+    Test.assert(modelHighHr.instantPower >= 240 && modelHighHr.instantPower <= WristRowerEstimator.MAX_WATTS);
     return true;
 }
 
@@ -1297,8 +1297,135 @@ function testWristRowerEstimatorAntiDoubleCount(logger as Logger) as Boolean {
     }
 
     // Must NOT double-count to 12 strokes or ~50 SPM; must stay ~6 strokes & ~25 SPM
+    logger.debug("AntiDoubleCount: strokes=" + model.strokeCount + " spm=" + model.strokeRate);
     Test.assert(model.strokeCount <= 6);
     Test.assert(model.strokeRate >= 20.0f && model.strokeRate <= 29.0f);
+    return true;
+}
+
+//! Regression test 41: Pulling harder at the SAME cadence (24 SPM) must immediately raise power
+//! (no longer stuck around ~100W).
+(:test)
+function testWristRowerEstimatorForceSensitivityAtSameCadence(logger as Logger) as Boolean {
+    var model = new RowerDataModel();
+    model.setWristModeConnected();
+    model.startWorkout();
+    var est = new WristRowerEstimator(model, null);
+
+    // 5 light strokes at 24 SPM (62 samples = 2.48s, 450 mG pull)
+    for (var s = 0; s < 5; s++) {
+        var x = new [62] as Array<Number>;
+        var y = new [62] as Array<Number>;
+        var z = new [62] as Array<Number>;
+        for (var i = 0; i < 62; i++) {
+            x[i] = (i >= 10 && i < 22) ? 450 : 0;
+            y[i] = 0;
+            z[i] = 1000;
+        }
+        est.processAccelSamples(x, y, z);
+    }
+    var lightWatts = model.instantPower;
+
+    // 1 single hard stroke at the EXACT same 24 SPM cadence (1500 mG pull) -> immediate jump!
+    var xHard = new [62] as Array<Number>;
+    var yHard = new [62] as Array<Number>;
+    var zHard = new [62] as Array<Number>;
+    for (var i2 = 0; i2 < 62; i2++) {
+        xHard[i2] = (i2 >= 10 && i2 < 24) ? 1500 : 0;
+        yHard[i2] = 0;
+        zHard[i2] = 1000;
+    }
+    est.processAccelSamples(xHard, yHard, zHard);
+    var hardWatts1 = model.instantPower;
+
+    logger.debug("Same-cadence force test: lightW=" + lightWatts + " hardW(1 stroke)=" + hardWatts1);
+    Test.assert(lightWatts >= 60 && lightWatts <= 125);
+    Test.assert(hardWatts1 >= lightWatts + 55);
+    return true;
+}
+
+//! Regression test 42: Stopping rowing triggers flywheel coasting decay within 3s and reaches 0W by 6s.
+(:test)
+function testWristRowerEstimatorCoastingDecayToZero(logger as Logger) as Boolean {
+    var model = new RowerDataModel();
+    model.setWristModeConnected();
+    model.startWorkout();
+    var est = new WristRowerEstimator(model, null);
+    est.start();
+    est.setSampleRateHz(25);
+
+    // Establish ~25 SPM, strong rowing
+    for (var s = 0; s < 5; s++) {
+        var x = new [60] as Array<Number>;
+        var y = new [60] as Array<Number>;
+        var z = new [60] as Array<Number>;
+        for (var i = 0; i < 60; i++) {
+            x[i] = (i >= 8 && i < 20) ? 1300 : 0;
+            y[i] = 0;
+            z[i] = 1000;
+        }
+        est.processAccelSamples(x, y, z);
+    }
+    var activeWatts = model.instantPower;
+    Test.assert(activeWatts >= 130);
+
+    // Simulate 1s ticks with no new strokes
+    est.onOneSecondTick(); // t=1s
+    est.onOneSecondTick(); // t=2s
+    est.onOneSecondTick(); // t=3s
+    est.onOneSecondTick(); // t=4s -> coasting decay must have reduced power noticeably
+    var coastWatts = model.instantPower;
+    Test.assert(coastWatts < activeWatts);
+
+    est.onOneSecondTick(); // t=5s
+    est.onOneSecondTick(); // t=6s -> must reach 0W and halt
+    est.stop();
+
+    Test.assertEqual(0, model.instantPower);
+    Test.assertEqual(true, model.isHalted);
+    return true;
+}
+
+//! Regression test 43: 50 Hz adaptive mode + gyroscope wrist-flick anti-cheat.
+(:test)
+function testWristRowerEstimatorGyroAntiCheatAnd50Hz(logger as Logger) as Boolean {
+    // 1. Real rowing at 50 Hz with moderate wrist rotation (60 deg/s)
+    var modelReal = new RowerDataModel();
+    modelReal.setWristModeConnected();
+    modelReal.startWorkout();
+    var estReal = new WristRowerEstimator(modelReal, null);
+    estReal.setSampleRateHz(50);
+
+    // 2. Rapid wrist-flick cheating at 50 Hz (500 deg/s rotation)
+    var modelFlick = new RowerDataModel();
+    modelFlick.setWristModeConnected();
+    modelFlick.startWorkout();
+    var estFlick = new WristRowerEstimator(modelFlick, null);
+    estFlick.setSampleRateHz(50);
+
+    for (var s = 0; s < 6; s++) {
+        var x = new [100] as Array<Number>; // 2.0s at 50 Hz = 30 SPM
+        var y = new [100] as Array<Number>;
+        var z = new [100] as Array<Number>;
+        var gxReal = new [100] as Array<Float>;
+        var gxFlick = new [100] as Array<Float>;
+        var gy = new [100] as Array<Float>;
+        var gz = new [100] as Array<Float>;
+        for (var i = 0; i < 100; i++) {
+            x[i] = (i >= 10 && i < 34) ? 1400 : 0;
+            y[i] = 0;
+            z[i] = 1000;
+            gxReal[i] = 60.0f;
+            gxFlick[i] = 520.0f;
+            gy[i] = 0.0f;
+            gz[i] = 0.0f;
+        }
+        estReal.processSensorArrays(x, y, z, gxReal, gy, gz);
+        estFlick.processSensorArrays(x, y, z, gxFlick, gy, gz);
+    }
+
+    Test.assert(modelReal.instantPower >= 180);
+    Test.assert(modelFlick.instantPower < modelReal.instantPower - 40);
     return true;
 }
 

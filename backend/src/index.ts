@@ -8,6 +8,7 @@ import raceManager from "./services/race-manager.service";
 import duelService from "./services/duel.service";
 import { initializeLeagueSchema } from "./services/league-db.service";
 import AdminInitService from "./services/admin-init.service";
+import promoTrialService from "./services/promo-trial.service";
 import {
   apiGlobalLimiter,
   authRateLimiter,
@@ -103,6 +104,16 @@ db.sequelize
     // Démarrer la première course publique si activée
     if (raceManager.isPublicRaceEnabled) {
       await raceManager.tickPublicRace();
+    }
+    // Vérification des essais gratuits (rappels J-3 et expirations) au démarrage puis toutes les heures
+    if (process.env.NODE_ENV !== "test") {
+      promoTrialService.processPendingTrialNotificationsAndExpirations().catch(() => {});
+      const trialTimer = setInterval(() => {
+        promoTrialService.processPendingTrialNotificationsAndExpirations().catch(() => {});
+      }, 60 * 60 * 1000);
+      if (typeof trialTimer.unref === "function") {
+        trialTimer.unref();
+      }
     }
   })
   .catch((err: Error) => {

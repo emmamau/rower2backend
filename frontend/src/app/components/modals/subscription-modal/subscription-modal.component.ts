@@ -34,9 +34,21 @@ export class SubscriptionModalComponent {
   }
 
   isCurrentTier(tierId: string): boolean {
+    if (this.subscriptionStatus?.isTrialActive) {
+      return false;
+    }
     const clean = String(tierId || '').toLowerCase().trim();
     const current = this.userTier;
     if (clean === 'free') return current === 'free';
+    if (clean === 'competitor' || clean === 'intermediate') return current === 'competitor';
+    if (clean === 'club_elite' || clean === 'premium') return current === 'club_elite';
+    return false;
+  }
+
+  isTrialTier(tierId: string): boolean {
+    if (!this.subscriptionStatus?.isTrialActive) return false;
+    const clean = String(tierId || '').toLowerCase().trim();
+    const current = this.userTier;
     if (clean === 'competitor' || clean === 'intermediate') return current === 'competitor';
     if (clean === 'club_elite' || clean === 'premium') return current === 'club_elite';
     return false;

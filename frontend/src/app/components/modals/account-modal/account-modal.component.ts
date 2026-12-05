@@ -63,6 +63,7 @@ export class AccountModalComponent implements OnChanges, OnDestroy {
   @Input() regEmail = '';
   @Input() regPassword = '';
   @Input() regPasswordConfirm = '';
+  @Input() regPromoCode = '';
   @Input() regWebsiteUrl = '';
   @Input() forgotEmailOrLogin = '';
   @Input() resetToken = '';
@@ -132,6 +133,7 @@ export class AccountModalComponent implements OnChanges, OnDestroy {
   @Output() regEmailChange = new EventEmitter<string>();
   @Output() regPasswordChange = new EventEmitter<string>();
   @Output() regPasswordConfirmChange = new EventEmitter<string>();
+  @Output() regPromoCodeChange = new EventEmitter<string>();
   @Output() regWebsiteUrlChange = new EventEmitter<string>();
   @Output() forgotEmailOrLoginChange = new EventEmitter<string>();
   @Output() resetTokenChange = new EventEmitter<string>();

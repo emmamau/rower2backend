@@ -49,6 +49,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
   final _regEmailController = TextEditingController();
   final _regPasswordController = TextEditingController();
   final _regPasswordConfirmController = TextEditingController();
+  final _regPromoCodeController = TextEditingController();
   bool _showRegPwd = false;
   bool _showRegPwdConfirm = false;
 
@@ -117,6 +118,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
     _regEmailController.dispose();
     _regPasswordController.dispose();
     _regPasswordConfirmController.dispose();
+    _regPromoCodeController.dispose();
     _forgotInputController.dispose();
     _resetTokenController.dispose();
     _resetNewPwdController.dispose();
@@ -279,6 +281,8 @@ class _LoginModalState extends ConsumerState<LoginModal> {
         'login': login,
         'email': email,
         'password': password,
+        if (_regPromoCodeController.text.trim().isNotEmpty)
+          'promoCode': _regPromoCodeController.text.trim().toUpperCase(),
         'language': ref.read(i18nProvider),
         'duelPreferences': {
           'acceptsDuels': _regAcceptsDuels,
@@ -832,6 +836,20 @@ class _LoginModalState extends ConsumerState<LoginModal> {
               style: const TextStyle(color: AppColors.green, fontSize: 11.5),
             ),
           ),
+
+        const SizedBox(height: 12),
+        TextField(
+          controller: _regPromoCodeController,
+          textCapitalization: TextCapitalization.characters,
+          decoration: _inputDeco(i18n.t('auth_login_field_promo_code')).copyWith(
+            hintText: 'WELCOME_CLUB / WELCOME_COMPET',
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          i18n.t('auth_login_promo_hint'),
+          style: const TextStyle(color: Colors.white54, fontSize: 11),
+        ),
 
         if (_errorMessage != null) ...[
           const SizedBox(height: 12),

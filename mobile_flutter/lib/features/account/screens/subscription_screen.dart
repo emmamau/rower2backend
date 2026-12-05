@@ -135,6 +135,9 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
   bool _isCurrentTier(String tierId) {
     final user = ref.read(authControllerProvider).valueOrNull;
     if (user == null) return false;
+    if (_subscriptionStatus?['isTrialActive'] == true || user.isTrialActive) {
+      return false;
+    }
     return _currentNormalizedTier == _normalizeTier(tierId);
   }
 

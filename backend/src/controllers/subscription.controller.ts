@@ -6,6 +6,7 @@ import { isEmmaAdminUser } from "../services/auth.service";
 import stripeService from "../services/stripe.service";
 import emailService from "../services/email.service";
 import subscriptionPlanService from "../services/subscription-plan.service";
+import promoTrialService from "../services/promo-trial.service";
 
 export interface SubscriptionTierConfig {
   id: "free" | "competitor" | "club_elite" | "intermediate" | "premium";
@@ -229,7 +230,8 @@ export const getSubscriptionTiers = async (_req: Request, res: Response): Promis
 export const getUserSubscriptionStatus = async (req: Request, res: Response): Promise<void> => {
   try {
     const { userId } = req.params;
-    const user = await userStore.findUser(userId);
+    const rawUser = await userStore.findUser(userId);
+    const user = (await promoTrialService.ensureTrialFreshness(rawUser)) || rawUser;
 
     const isEmma = user ? isEmmaAdminUser(user.login || user.id, user.name) : isEmmaAdminUser(userId);
     const normalized = normalizeTier(user?.subscriptionTier || (user?.isSubscriber ? "competitor" : "free"));
@@ -260,6 +262,10 @@ export const getUserSubscriptionStatus = async (req: Request, res: Response): Pr
       lemonSubscriptionId: user?.lemonSubscriptionId || null,
       stripeCustomerId: user?.stripeCustomerId || null,
       stripeSubscriptionId: user?.stripeSubscriptionId || null,
+      promoCodeUsed: user?.promoCodeUsed || null,
+      trialTier: user?.trialTier || null,
+      trialExpiresAt: user?.trialExpiresAt || null,
+      isTrialActive: promoTrialService.isTrialActive(user),
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
@@ -373,6 +379,8 @@ export const simulateCheckout = async (req: Request, res: Response): Promise<voi
       subscriptionStatus: "active",
       isSubscriber: true,
       lemonSubscriptionId: `sub_sim_${Date.now()}`,
+      trialTier: null,
+      trialExpiresAt: null,
     });
 
     if (updated && updated.email && cleanTier !== "free") {
@@ -658,6 +666,8 @@ export const handleStripeWebhook = async (req: Request, res: Response): Promise<
             isSubscriber: true,
             stripeCustomerId: customerId || undefined,
             stripeSubscriptionId: subscriptionId || undefined,
+            trialTier: null,
+            trialExpiresAt: null,
           });
 
           const recipientEmail = updatedUser?.email || session.customer_details?.email || session.customer_email;
@@ -695,6 +705,8 @@ export const handleStripeWebhook = async (req: Request, res: Response): Promise<
               isSubscriber: true,
               stripeCustomerId: customerId || undefined,
               stripeSubscriptionId: sub.id,
+              trialTier: null,
+              trialExpiresAt: null,
             });
           } else if (sub.status === "canceled") {
             await userStore.updateUser(targetUser.id, {

@@ -853,4 +853,7 @@ const Map<String, String> stringsDe = {
   'profile_guest_title': 'Gastmodus',
   'profile_guest_sub': 'Melde dich an, um deine Rennen, Ligen und Statistiken zu speichern.',
   'profile_sub_cta': 'Tarife Wettkämpfer & Club / Elite ansehen',
+  'auth_login_field_promo_code': 'Promo- / Willkommenscode (optional)',
+  'auth_login_promo_hint': '1 Gratismonat (WELCOME_CLUB oder WELCOME_COMPET), nicht kombinierbar.',
+  'account_trial_until': 'Gratismonat bis',
 };

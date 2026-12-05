@@ -1513,5 +1513,14 @@ export const fr: Record<string, string> = {
   'ADMIN_ERR_PURGE_USERS': 'Erreur lors de la purge des utilisateurs invités.',
   'RACE_FINISH_GUEST_SAVE_TITLE': 'Bravo pour votre course ! Enregistrez votre chrono',
   'RACE_FINISH_GUEST_SAVE_DESC': 'Créez votre compte gratuit en 15 secondes pour conserver votre historique, intégrer le classement des ligues et synchroniser vos montres.',
-  'RACE_FINISH_GUEST_REGISTER_BTN': 'Créer mon compte & Enregistrer'
+  'RACE_FINISH_GUEST_REGISTER_BTN': 'Créer mon compte & Enregistrer',
+  'ACCOUNT_REG_PROMO_CODE': 'Code promo / bienvenue (optionnel)',
+  'ACCOUNT_REG_PROMO_HINT': '1 mois gratuit (ex: WELCOME_CLUB ou WELCOME_COMPET), non cumulable.',
+  'ACCOUNT_TRIAL_BADGE': 'Essai gratuit 1 mois',
+  'ACCOUNT_TRIAL_UNTIL': 'Actif jusqu\'au',
+  'SUB_TRIAL_BANNER': 'Essai gratuit actif jusqu\'au',
+  'ADMIN_PROMO_CODES_TITLE': 'Codes promo de bienvenue (1 mois gratuit)',
+  'ADMIN_PROMO_CODES_DESC': 'Activez ou désactivez les codes utilisables lors de la création de compte.',
+  'ADMIN_PROMO_CLUB': '1 mois gratuit offre Club / Élite',
+  'ADMIN_PROMO_COMPET': '1 mois gratuit offre Compétiteur'
 };

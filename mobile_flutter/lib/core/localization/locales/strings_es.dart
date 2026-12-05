@@ -853,4 +853,7 @@ const Map<String, String> stringsEs = {
   'profile_guest_title': 'Modo Invitado',
   'profile_guest_sub': 'Inicia sesión para guardar tus carreras, ligas y estadísticas.',
   'profile_sub_cta': 'Ver planes Competidor y Club / Élite',
+  'auth_login_field_promo_code': 'Código promocional / bienvenida (opcional)',
+  'auth_login_promo_hint': '1 mes gratis (WELCOME_CLUB o WELCOME_COMPET), no acumulable.',
+  'account_trial_until': 'Prueba gratuita hasta el',
 };

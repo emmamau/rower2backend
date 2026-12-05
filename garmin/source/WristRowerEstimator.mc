@@ -2,33 +2,41 @@ import Toybox.Lang;
 import Toybox.Math;
 import Toybox.Sensor;
 
-//! Estimates rowing cadence (SPM) and power (Watts) from 25 Hz wrist accelerometer data
+//! Estimates rowing cadence (SPM) and power (Watts) from adaptive high-frequency
+//! wrist accelerometer (+ gyroscope when supported by Connect IQ SDK / hardware)
 //! for players using a non-connected (non-BLE) ergometer.
 class WristRowerEstimator {
 
-    // 25 Hz sampling: 1.44s..5.00s between strokes => 12.0..41.7 SPM (clamped 14..42 SPM)
-    private static const MIN_STROKE_SAMPLES = 36;
-    private static const MAX_STROKE_SAMPLES = 125;
-    private static const MIN_PULL_SAMPLES   = 4;     // >= 160ms pull rejects sharp wrist taps & catch jolts
-    private static const MAX_PULL_SAMPLES   = 45;    // <= 1.80s pull cap
-    private static const PULL_START_THRESH  = 140.0f; // 3D dynamic acceleration (mG)
-    private static const PULL_END_THRESH    = 65.0f;  // mG hysteresis
-    private static const IDLE_TIMEOUT_SEC   = 8;
+    // Stroke timing bounds in seconds (sample-rate independent: 12..42.3 SPM, clamped 14..42 SPM)
+    private static const MIN_STROKE_SEC      = 1.42f;
+    private static const MAX_STROKE_SEC      = 5.00f;
+    private static const MIN_PULL_SEC        = 0.14f;  // >= 140ms pull rejects sharp wrist taps & catch jolts
+    private static const MAX_PULL_SEC        = 1.80f;  // <= 1.80s pull cap
+    private static const PULL_START_THRESH   = 140.0f; // 3D dynamic acceleration (mG)
+    private static const PULL_END_THRESH     = 90.0f;  // mG hysteresis
+    private static const IDLE_TIMEOUT_SEC    = 6;      // Hard stop timeout after coasting
 
-    // Realistic & fair power bounds (Concept2 equivalent: 35W..200W => ~3:30..2:00/500m)
-    public static const MIN_WATTS           = 35;
-    public static const MAX_WATTS           = 200;
+    // Gravity low-pass time constant (~2.5s so drive impulses are NOT absorbed)
+    private static const GRAVITY_TAU_SEC     = 2.5f;
 
-    // Heart rate physiological modulation (standard zones, no UserProfile permission required)
-    private static const HR_GRACE_SEC       = 30;    // Grace window at race start for HR ramp-up
-    private static const HR_RAMP_SEC        = 30;    // Full HR weight reached at 60s
-    private static const HR_LOW_CAP_SEC     = 45;    // Anti-cheat low-HR cap activation time
-    private static const HR_LOW_CAP_BPM     = 110;   // Low HR threshold (bpm)
-    private static const HR_LOW_CAP_WATTS   = 115;   // Max watts allowed when HR stays below 110 bpm after 45s
+    // Realistic & fair power bounds (Concept2 equivalent: 35W..340W => ~3:30..1:41/500m)
+    public static const MIN_WATTS            = 35;
+    public static const MAX_WATTS            = 340;
+
+    // Gyroscope anti-cheat threshold (deg/s) for rapid wrist-flick detection
+    private static const GYRO_FLICK_THRESH   = 280.0f;
+
+    // Light sustained-effort HR guard (no penalty on short sprints or normal endurance)
+    private static const HR_GUARD_START_SEC  = 45;
+    private static const HR_GUARD_RAMP_SEC   = 25;
+    private static const HR_LOW_THRESH_BPM   = 105;
+    private static const HR_SUSTAINED_CAP_W  = 140.0f;
 
     private var _model as RowerDataModel;
     private var _delegate as BleDelegate?;
     private var _isRunning as Boolean = false;
+    private var _sampleRateHz as Number = 25;
+    private var _gyroEnabled as Boolean = false;
 
     // 3-axis gravity baseline & 3D dynamic acceleration filtering
     private var _gravityInitialized as Boolean = false;
@@ -36,13 +44,20 @@ class WristRowerEstimator {
     private var _gy as Float = 0.0f;
     private var _gz as Float = 1000.0f;
     private var _smoothDyn as Float = 0.0f;
+
+    // Active pull state (impulse + peak + gyro coherence)
     private var _inPull as Boolean = false;
     private var _pullStartSample as Number = 0;
     private var _pullDynSum as Float = 0.0f;
+    private var _pullImpulseMgSec as Float = 0.0f;
+    private var _pullPeakDyn as Float = 0.0f;
+    private var _pullGyroSum as Float = 0.0f;
+    private var _pullGyroSamples as Number = 0;
     private var _pullSamples as Number = 0;
 
     private var _sampleCounter as Number = 0;
     private var _lastStrokeSample as Number = 0;
+    private var _lastStrokePeriodSec as Float = 2.4f;
     private var _consecutiveStrokes as Number = 0;
     private var _smoothedSpm as Float = 0.0f;
     private var _smoothedWatts as Float = 0.0f;
@@ -59,19 +74,111 @@ class WristRowerEstimator {
         }
         resetState();
         _isRunning = true;
+
+        var targetRate = resolveBestSampleRate();
+        _sampleRateHz = targetRate;
+        _gyroEnabled = false;
+
+        if (!(Sensor has :registerSensorDataListener)) {
+            return;
+        }
+
+        // 1. Connect IQ System 8 / SDK 9.2+: synchronized accel + gyro + timestamps up to 50 Hz
+        var optsSync = {
+            :period => 1,
+            :synchronous => true,
+            :accelerometer => {
+                :enabled => true,
+                :sampleRate => targetRate,
+                :includeTimestamps => true
+            } as Dictionary<Symbol, Object>,
+            :gyroscope => {
+                :enabled => true,
+                :sampleRate => targetRate,
+                :includeTimestamps => true
+            } as Dictionary<Symbol, Object>
+        } as Dictionary<Symbol, Object>;
+        if (tryRegisterListener(optsSync)) {
+            _gyroEnabled = true;
+            return;
+        }
+
+        // 2. Fallback API 3.3+: async accel + gyro
+        var optsGyro = {
+            :period => 1,
+            :accelerometer => {
+                :enabled => true,
+                :sampleRate => targetRate
+            } as Dictionary<Symbol, Object>,
+            :gyroscope => {
+                :enabled => true,
+                :sampleRate => targetRate
+            } as Dictionary<Symbol, Object>
+        } as Dictionary<Symbol, Object>;
+        if (tryRegisterListener(optsGyro)) {
+            _gyroEnabled = true;
+            return;
+        }
+
+        // 3. Fallback API 3.2+: accelerometer only at targetRate, then 25 Hz safe baseline
+        var optsAccel = {
+            :period => 1,
+            :accelerometer => {
+                :enabled => true,
+                :sampleRate => targetRate
+            } as Dictionary<Symbol, Object>
+        } as Dictionary<Symbol, Object>;
+        if (tryRegisterListener(optsAccel)) {
+            return;
+        }
+
+        _sampleRateHz = 25;
+        var optsSafe = {
+            :period => 1,
+            :accelerometer => {
+                :enabled => true,
+                :sampleRate => 25
+            } as Dictionary<Symbol, Object>
+        } as Dictionary<Symbol, Object>;
+        tryRegisterListener(optsSafe);
+    }
+
+    private function resolveBestSampleRate() as Number {
+        var maxRate = 25;
         try {
-            if (Sensor has :registerSensorDataListener) {
-                var options = {
-                    :period => 1,
-                    :accelerometer => {
-                        :enabled => true,
-                        :sampleRate => 25
-                    }
-                };
-                Sensor.registerSensorDataListener(method(:onSensorData), options);
+            if (Sensor has :getMaxSampleRateForSensorType) {
+                var accelMax = Sensor.getMaxSampleRateForSensorType(:accelerometer);
+                if (accelMax != null && accelMax > 0) {
+                    maxRate = accelMax;
+                }
+                var gyroMax = Sensor.getMaxSampleRateForSensorType(:gyroscope);
+                if (gyroMax != null && gyroMax > 0 && gyroMax < maxRate) {
+                    maxRate = gyroMax;
+                }
+            } else if (Sensor has :getMaxSampleRate) {
+                var genMax = Sensor.getMaxSampleRate();
+                if (genMax != null && genMax > 0) {
+                    maxRate = genMax;
+                }
             }
         } catch (e) {
-            // Simulator or device without accelerometer listener
+            maxRate = 25;
+        }
+        if (maxRate >= 50) {
+            return 50;
+        }
+        if (maxRate >= 25) {
+            return maxRate;
+        }
+        return 25;
+    }
+
+    private function tryRegisterListener(options as Dictionary<Symbol, Object>) as Boolean {
+        try {
+            Sensor.registerSensorDataListener(method(:onSensorData), options as Dictionary);
+            return true;
+        } catch (e) {
+            return false;
         }
     }
 
@@ -93,6 +200,21 @@ class WristRowerEstimator {
         return _isRunning;
     }
 
+    public function getSampleRateHz() as Number {
+        return _sampleRateHz;
+    }
+
+    public function isGyroEnabled() as Boolean {
+        return _gyroEnabled;
+    }
+
+    //! Allows deterministic unit tests at 25 Hz or 50 Hz
+    public function setSampleRateHz(hz as Number) as Void {
+        if (hz >= 10 && hz <= 100) {
+            _sampleRateHz = hz;
+        }
+    }
+
     public function resetState() as Void {
         _gravityInitialized = false;
         _gx = 0.0f;
@@ -102,9 +224,14 @@ class WristRowerEstimator {
         _inPull = false;
         _pullStartSample = 0;
         _pullDynSum = 0.0f;
+        _pullImpulseMgSec = 0.0f;
+        _pullPeakDyn = 0.0f;
+        _pullGyroSum = 0.0f;
+        _pullGyroSamples = 0;
         _pullSamples = 0;
         _sampleCounter = 0;
         _lastStrokeSample = 0;
+        _lastStrokePeriodSec = 2.4f;
         _consecutiveStrokes = 0;
         _smoothedSpm = 0.0f;
         _smoothedWatts = 0.0f;
@@ -119,14 +246,68 @@ class WristRowerEstimator {
         if (accel == null) {
             return;
         }
-        processAccelSamples(accel.x, accel.y, accel.z);
+
+        var gyroX = null as Array<Float>?;
+        var gyroY = null as Array<Float>?;
+        var gyroZ = null as Array<Float>?;
+        if (sensorData has :gyroscopeData) {
+            var gyro = sensorData.gyroscopeData;
+            if (gyro != null) {
+                gyroX = gyro.x;
+                gyroY = gyro.y;
+                gyroZ = gyro.z;
+            }
+        }
+
+        processSensorArrays(accel.x, accel.y, accel.z, gyroX, gyroY, gyroZ);
     }
 
-    //! Deterministic 25 Hz 3D accelerometer processing (also callable directly by unit tests)
+    //! Deterministic accelerometer processing (callable directly by unit tests)
     public function processAccelSamples(x as Array<Number>, y as Array<Number>, z as Array<Number>) as Void {
+        processSensorArrays(x, y, z, null, null, null);
+    }
+
+    //! Deterministic accelerometer + optional gyroscope processing (25 Hz / 50 Hz)
+    public function processSensorArrays(
+        x as Array<Number>,
+        y as Array<Number>,
+        z as Array<Number>,
+        gx as Array<Float>?,
+        gy as Array<Float>?,
+        gz as Array<Float>?
+    ) as Void {
         var count = x.size();
         if (y.size() < count) { count = y.size(); }
         if (z.size() < count) { count = z.size(); }
+        if (count <= 0) {
+            return;
+        }
+
+        var hasGyro = false;
+        var gyroCount = 0;
+        if (gx != null && gy != null && gz != null) {
+            gyroCount = gx.size();
+            if (gy.size() < gyroCount) { gyroCount = gy.size(); }
+            if (gz.size() < gyroCount) { gyroCount = gz.size(); }
+            if (gyroCount > 0) {
+                hasGyro = true;
+            }
+        }
+
+        var dt = 1.0f / _sampleRateHz.toFloat();
+        // Slow gravity tracking (~2.5s time constant) so drive impulses are preserved
+        var alphaG = dt / GRAVITY_TAU_SEC;
+        if (alphaG > 0.05f) { alphaG = 0.05f; }
+        if (alphaG < 0.004f) { alphaG = 0.004f; }
+        var oneMinusAlphaG = 1.0f - alphaG;
+
+        // Fast dynamic smoothing (~25-35ms effective lag) to capture sharp sprint peaks
+        var smoothDecay = Math.pow(0.35f, 25.0f / _sampleRateHz.toFloat()).toFloat();
+        var smoothGain = 1.0f - smoothDecay;
+
+        var minPullSamples = ((MIN_PULL_SEC * _sampleRateHz.toFloat()) + 0.5f).toNumber();
+        if (minPullSamples < 2) { minPullSamples = 2; }
+        var maxPullSamples = ((MAX_PULL_SEC * _sampleRateHz.toFloat()) + 0.5f).toNumber();
 
         var strokeDetectedThisBatch = false;
 
@@ -141,33 +322,63 @@ class WristRowerEstimator {
                 _gy = fy;
                 _gz = fz;
                 _gravityInitialized = true;
-            } else {
-                _gx = (_gx * 0.94f) + (fx * 0.06f);
-                _gy = (_gy * 0.94f) + (fy * 0.06f);
-                _gz = (_gz * 0.94f) + (fz * 0.06f);
+            } else if (!_inPull) {
+                _gx = (_gx * oneMinusAlphaG) + (fx * alphaG);
+                _gy = (_gy * oneMinusAlphaG) + (fy * alphaG);
+                _gz = (_gz * oneMinusAlphaG) + (fz * alphaG);
             }
 
             var dx = fx - _gx;
             var dy = fy - _gy;
             var dz = fz - _gz;
             var dyn3d = Math.sqrt((dx * dx) + (dy * dy) + (dz * dz)).toFloat();
-            _smoothDyn = (_smoothDyn * 0.50f) + (dyn3d * 0.50f);
+            _smoothDyn = (_smoothDyn * smoothDecay) + (dyn3d * smoothGain);
+
+            var gyroMag = 0.0f;
+            var sampleHasGyro = false;
+            if (hasGyro) {
+                var gi = (i * gyroCount) / count;
+                if (gi >= gyroCount) { gi = gyroCount - 1; }
+                var rgx = (gx as Array<Float>)[gi];
+                var rgy = (gy as Array<Float>)[gi];
+                var rgz = (gz as Array<Float>)[gi];
+                gyroMag = Math.sqrt((rgx * rgx) + (rgy * rgy) + (rgz * rgz)).toFloat();
+                sampleHasGyro = true;
+            }
 
             if (!_inPull) {
                 if (_smoothDyn > PULL_START_THRESH) {
                     _inPull = true;
                     _pullStartSample = _sampleCounter;
                     _pullDynSum = _smoothDyn;
+                    var netDyn0 = dyn3d - PULL_END_THRESH;
+                    _pullImpulseMgSec = (netDyn0 > 0.0f) ? (netDyn0 * dt) : 0.0f;
+                    _pullPeakDyn = dyn3d;
+                    _pullGyroSum = sampleHasGyro ? gyroMag : 0.0f;
+                    _pullGyroSamples = sampleHasGyro ? 1 : 0;
                     _pullSamples = 1;
                 }
             } else {
                 _pullSamples += 1;
                 _pullDynSum += _smoothDyn;
-                if (_smoothDyn < PULL_END_THRESH || _pullSamples >= MAX_PULL_SAMPLES) {
+                var netDyn = dyn3d - PULL_END_THRESH;
+                if (netDyn > 0.0f) {
+                    _pullImpulseMgSec += netDyn * dt;
+                }
+                if (dyn3d > _pullPeakDyn) {
+                    _pullPeakDyn = dyn3d;
+                }
+                if (sampleHasGyro) {
+                    _pullGyroSum += gyroMag;
+                    _pullGyroSamples += 1;
+                }
+
+                if (_smoothDyn < PULL_END_THRESH || _pullSamples >= maxPullSamples) {
                     _inPull = false;
-                    if (_pullSamples >= MIN_PULL_SAMPLES) {
+                    if (_pullSamples >= minPullSamples) {
                         var meanDyn = _pullDynSum / _pullSamples.toFloat();
-                        if (onPullCompleted(_pullStartSample, meanDyn)) {
+                        var meanGyro = (_pullGyroSamples > 0) ? (_pullGyroSum / _pullGyroSamples.toFloat()) : 0.0f;
+                        if (onPullCompleted(_pullStartSample, meanDyn, _pullImpulseMgSec, _pullPeakDyn, meanGyro, _pullGyroSamples > 0)) {
                             strokeDetectedThisBatch = true;
                         }
                     }
@@ -180,42 +391,51 @@ class WristRowerEstimator {
         }
     }
 
-    private function onPullCompleted(pullStartSample as Number, meanDyn as Float) as Boolean {
-        var isActiveRace = (_model.workoutStarted && _model.hasStartedRowing);
+    private function onPullCompleted(
+        pullStartSample as Number,
+        meanDyn as Float,
+        impulseMgSec as Float,
+        peakDyn as Float,
+        meanGyroDegS as Float,
+        hasGyroData as Boolean
+    ) as Boolean {
+        var canResumeSingleStroke = (_model.workoutStarted && _model.hasStartedRowing && _model.strokeCount > 0);
+        var minStrokeSamples = ((MIN_STROKE_SEC * _sampleRateHz.toFloat()) + 0.5f).toNumber();
+        var maxStrokeSamples = ((MAX_STROKE_SEC * _sampleRateHz.toFloat()) + 0.5f).toNumber();
 
         if (_lastStrokeSample == 0) {
             _lastStrokeSample = pullStartSample;
             _consecutiveStrokes = 1;
             _secondsSinceStroke = 0;
-            if (!isActiveRace) {
+            if (!canResumeSingleStroke) {
                 return false;
             }
-            // During active race, resume immediately on 1st detected stroke
+            // During active race after at least 1 stroke, resume immediately on 1st detected stroke
             var resumeSpm = (_smoothedSpm > 0.0f) ? _smoothedSpm : 22.0f;
             _smoothedSpm = resumeSpm;
-            var watts0 = estimateWatts(resumeSpm, meanDyn);
+            var watts0 = estimateWatts(resumeSpm, impulseMgSec, peakDyn, meanGyroDegS, hasGyroData);
             _model.updateFromWristEstimation(watts0, resumeSpm);
             return true;
         }
 
         var dtSamples = pullStartSample - _lastStrokeSample;
-        if (dtSamples < MIN_STROKE_SAMPLES) {
-            // Too fast (< 1.44s): ignore double-bounce/recovery deceleration
+        if (dtSamples < minStrokeSamples) {
+            // Too fast (< 1.42s): ignore double-bounce/recovery deceleration
             return false;
         }
 
-        if (dtSamples > MAX_STROKE_SAMPLES) {
-            // Rhythm broken (> 5.0s): restart 2-stroke confirmation before race start,
-            // or resume immediately if race is already active
+        if (dtSamples > maxStrokeSamples) {
+            // Rhythm broken (> 5.0s): restart 2-stroke confirmation before first stroke,
+            // or resume immediately if rowing is already underway
             _lastStrokeSample = pullStartSample;
             _consecutiveStrokes = 1;
             _secondsSinceStroke = 0;
-            if (!isActiveRace) {
+            if (!canResumeSingleStroke) {
                 return false;
             }
             var resumeSpm2 = (_smoothedSpm > 0.0f) ? _smoothedSpm : 20.0f;
             _smoothedSpm = resumeSpm2;
-            var watts1 = estimateWatts(resumeSpm2, meanDyn);
+            var watts1 = estimateWatts(resumeSpm2, impulseMgSec, peakDyn, meanGyroDegS, hasGyroData);
             _model.updateFromWristEstimation(watts1, resumeSpm2);
             return true;
         }
@@ -224,45 +444,71 @@ class WristRowerEstimator {
         _consecutiveStrokes += 1;
         _secondsSinceStroke = 0;
 
-        var spm = 1500.0f / dtSamples.toFloat();
+        var periodSec = dtSamples.toFloat() / _sampleRateHz.toFloat();
+        _lastStrokePeriodSec = periodSec;
+        var spm = 60.0f / periodSec;
         if (spm < 14.0f) { spm = 14.0f; }
-        if (spm > 42.0f) { spm = 42.0f; }
+        if (spm > 45.0f) { spm = 45.0f; }
 
         if (_smoothedSpm <= 0.0f) {
             _smoothedSpm = spm;
         } else {
-            _smoothedSpm = (_smoothedSpm * 0.55f) + (spm * 0.45f);
+            // Fast cadence tracking so sprint accelerations register right away
+            var spmAlpha = (spm > _smoothedSpm) ? 0.65f : 0.45f;
+            _smoothedSpm = (_smoothedSpm * (1.0f - spmAlpha)) + (spm * spmAlpha);
         }
 
-        // Before race start, require 2 consecutive rhythmic strokes to avoid false starts
-        if (!isActiveRace && _consecutiveStrokes < 2) {
+        // Require 2 consecutive rhythmic strokes to start rowing (anti-false-start)
+        if (!canResumeSingleStroke && _consecutiveStrokes < 2) {
             return false;
         }
 
-        var watts = estimateWatts(_smoothedSpm, meanDyn);
+        var watts = estimateWatts(_smoothedSpm, impulseMgSec, peakDyn, meanGyroDegS, hasGyroData);
         _model.updateFromWristEstimation(watts, _smoothedSpm);
         return true;
     }
 
-    private function estimateWatts(spm as Float, meanDyn as Float) as Number {
-        var intensity = (meanDyn - PULL_START_THRESH) / 1100.0f;
-        if (intensity < 0.0f) { intensity = 0.0f; }
-        if (intensity > 1.0f) { intensity = 1.0f; }
+    //! Physics-based power model:
+    //! Stroke Work (J) is driven by integrated pull impulse + peak acceleration,
+    //! multiplied by cadence (SPM/60) for mechanical Watts.
+    private function estimateWatts(
+        spm as Float,
+        impulseMgSec as Float,
+        peakDyn as Float,
+        meanGyroDegS as Float,
+        hasGyroData as Boolean
+    ) as Number {
+        var impNorm = (impulseMgSec - 60.0f) / 700.0f;
+        if (impNorm < 0.0f) { impNorm = 0.0f; }
+        if (impNorm > 1.35f) { impNorm = 1.35f; }
 
-        var cadenceNorm = (spm - 14.0f) / 26.0f;
-        if (cadenceNorm < 0.0f) { cadenceNorm = 0.0f; }
-        if (cadenceNorm > 1.0f) { cadenceNorm = 1.0f; }
+        var peakNorm = (peakDyn - 150.0f) / 1650.0f;
+        if (peakNorm < 0.0f) { peakNorm = 0.0f; }
+        if (peakNorm > 1.35f) { peakNorm = 1.35f; }
 
-        // Non-linear mechanical curve calibrated for realistic & fair ergometer power:
-        // ~65-90W (18-22 SPM easy), ~100-145W (24-28 SPM endurance/tempo), ~165-200W (32-40 SPM sprint)
-        var baseWatts = 45.0f + (cadenceNorm * 80.0f) + (cadenceNorm * cadenceNorm * 25.0f) + (intensity * (30.0f + (cadenceNorm * 30.0f)));
+        var forceIdx = (0.60f * impNorm) + (0.40f * peakNorm);
 
-        var modulated = applyHeartRateModulation(baseWatts);
+        // Mechanical work per stroke (Joules): ~160J light -> ~240J endurance -> ~390-570J hard drive/sprint
+        var strokeWorkJ = 140.0f + (forceIdx * 340.0f) + (forceIdx * forceIdx * 70.0f);
+        var baseWatts = (strokeWorkJ * spm) / 60.0f;
 
+        // Kinematic coherence anti-cheat when gyroscope is active:
+        // Penalizes rapid wrist flicks (> 280 deg/s) that mimic high acceleration without real rowing
+        if (hasGyroData && meanGyroDegS > GYRO_FLICK_THRESH) {
+            var excessGyro = (meanGyroDegS - GYRO_FLICK_THRESH) / 320.0f;
+            if (excessGyro > 1.0f) { excessGyro = 1.0f; }
+            baseWatts = baseWatts * (1.0f - (0.45f * excessGyro));
+        }
+
+        var modulated = applyHeartRateGuard(baseWatts);
+
+        // Asymmetric EMA: ~80% immediate jump on harder strokes, smoother ~45% descent between strokes
         if (_smoothedWatts <= 0.0f) {
             _smoothedWatts = modulated;
+        } else if (modulated > _smoothedWatts) {
+            _smoothedWatts = (_smoothedWatts * 0.20f) + (modulated * 0.80f);
         } else {
-            _smoothedWatts = (_smoothedWatts * 0.60f) + (modulated * 0.40f);
+            _smoothedWatts = (_smoothedWatts * 0.55f) + (modulated * 0.45f);
         }
 
         var watts = (_smoothedWatts + 0.5f).toNumber();
@@ -271,25 +517,13 @@ class WristRowerEstimator {
         return watts;
     }
 
-    //! Modulates mechanical estimate with watch optical HR after a 30s start grace window.
-    //! Falls back cleanly to accelerometer-only when HR is unavailable (0 bpm).
-    private function applyHeartRateModulation(baseWatts as Float) as Float {
+    //! Light sustained-effort HR guard:
+    //! Never penalizes short sprints (< 45s) or normal endurance (<= 140W).
+    //! Only attenuates sustained high power (> 140W) if HR remains abnormally low (< 105 bpm) after 45s.
+    private function applyHeartRateGuard(baseWatts as Float) as Float {
         var hr = _model.heartRate;
-        if (hr <= 0 || !_model.workoutStarted) {
+        if (hr <= 0 || !_model.workoutStarted || hr >= HR_LOW_THRESH_BPM || baseWatts <= HR_SUSTAINED_CAP_W) {
             return baseWatts;
-        }
-
-        var hrFactor = 1.0f;
-        if (hr <= 105) {
-            hrFactor = 0.70f;
-        } else if (hr <= 135) {
-            hrFactor = 0.70f + (((hr - 105).toFloat() / 30.0f) * 0.25f);
-        } else if (hr <= 160) {
-            hrFactor = 0.95f + (((hr - 135).toFloat() / 25.0f) * 0.13f);
-        } else if (hr < 180) {
-            hrFactor = 1.08f + (((hr - 160).toFloat() / 20.0f) * 0.07f);
-        } else {
-            hrFactor = 1.15f;
         }
 
         var elapsed = _model.elapsedTime;
@@ -298,37 +532,47 @@ class WristRowerEstimator {
             elapsed = sessionSec;
         }
 
-        if (elapsed < HR_GRACE_SEC) {
-            // Do not penalize race start while HR is still ramping up; allow gentle boost if already warmed up
-            if (hrFactor > 1.0f) {
-                return baseWatts * (1.0f + ((hrFactor - 1.0f) * 0.5f));
-            }
+        if (elapsed < HR_GUARD_START_SEC) {
             return baseWatts;
         }
 
-        var hrWeight = (elapsed - HR_GRACE_SEC).toFloat() / HR_RAMP_SEC.toFloat();
-        if (hrWeight < 0.0f) { hrWeight = 0.0f; }
-        if (hrWeight > 1.0f) { hrWeight = 1.0f; }
+        var ramp = (elapsed - HR_GUARD_START_SEC).toFloat() / HR_GUARD_RAMP_SEC.toFloat();
+        if (ramp < 0.0f) { ramp = 0.0f; }
+        if (ramp > 1.0f) { ramp = 1.0f; }
 
-        var effectiveFactor = 1.0f + (hrWeight * (hrFactor - 1.0f));
-        var modulated = baseWatts * effectiveFactor;
-
-        if (elapsed >= HR_LOW_CAP_SEC && hr < HR_LOW_CAP_BPM && modulated > HR_LOW_CAP_WATTS.toFloat()) {
-            modulated = HR_LOW_CAP_WATTS.toFloat();
-        }
-        return modulated;
+        return baseWatts - (ramp * (baseWatts - HR_SUSTAINED_CAP_W) * 0.85f);
     }
 
+    //! 1Hz tick: starts flywheel coasting decay ~2.5-3s after last stroke and reaches 0W in ~4-5s
     public function onOneSecondTick() as Void {
         if (!_isRunning) {
             return;
         }
         _secondsSinceStroke += 1;
+
+        var coastStartSec = ((_lastStrokePeriodSec * 1.25f) + 0.99f).toNumber();
+        if (coastStartSec < 2) { coastStartSec = 2; }
+        if (coastStartSec > 4) { coastStartSec = 4; }
+
         if (_secondsSinceStroke >= IDLE_TIMEOUT_SEC) {
             _consecutiveStrokes = 0;
             _lastStrokeSample = 0;
             _smoothedWatts = 0.0f;
             _model.onWristIdleTick();
+            return;
+        }
+
+        if (_secondsSinceStroke >= coastStartSec && _smoothedWatts > 0.0f) {
+            _smoothedWatts *= 0.50f;
+            if (_smoothedWatts < 15.0f) {
+                _consecutiveStrokes = 0;
+                _lastStrokeSample = 0;
+                _smoothedWatts = 0.0f;
+                _model.onWristIdleTick();
+            } else {
+                var coastWatts = (_smoothedWatts + 0.5f).toNumber();
+                _model.updateWristCoastingWatts(coastWatts);
+            }
         }
     }
 

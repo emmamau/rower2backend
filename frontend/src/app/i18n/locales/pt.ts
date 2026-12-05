@@ -1506,5 +1506,14 @@ export const pt: Record<string, string> = {
   'ADMIN_ERR_PURGE_USERS': 'Erro ao purgar os usuários convidados.',
   'RACE_FINISH_GUEST_SAVE_TITLE': 'Ótima corrida! Salve seu tempo oficial',
   'RACE_FINISH_GUEST_SAVE_DESC': 'Crie sua conta gratuita em 15 segundos para manter seu histórico, entrar na classificação das ligas e sincronizar seus relógios.',
-  'RACE_FINISH_GUEST_REGISTER_BTN': 'Criar conta e salvar'
+  'RACE_FINISH_GUEST_REGISTER_BTN': 'Criar conta e salvar',
+  'ACCOUNT_REG_PROMO_CODE': 'Código promocional / boas-vindas (opcional)',
+  'ACCOUNT_REG_PROMO_HINT': '1 mês grátis (ex: WELCOME_CLUB ou WELCOME_COMPET), não cumulativo.',
+  'ACCOUNT_TRIAL_BADGE': 'Teste gratuito 1 mês',
+  'ACCOUNT_TRIAL_UNTIL': 'Ativo até',
+  'SUB_TRIAL_BANNER': 'Teste gratuito ativo até',
+  'ADMIN_PROMO_CODES_TITLE': 'Códigos promocionais de boas-vindas (1 mês grátis)',
+  'ADMIN_PROMO_CODES_DESC': 'Ative ou desative os códigos utilizáveis ao criar uma conta.',
+  'ADMIN_PROMO_CLUB': '1 mês grátis plano Club / Élite',
+  'ADMIN_PROMO_COMPET': '1 mês grátis plano Competidor'
 };

@@ -86,6 +86,12 @@ export interface UserAttributes {
   lemonSubscriptionId?: string;
   stripeCustomerId?: string;
   stripeSubscriptionId?: string;
+  promoCodeUsed?: string | null;
+  trialTier?: string | null;
+  trialStartedAt?: Date | null;
+  trialExpiresAt?: Date | null;
+  trialReminderSentAt?: Date | null;
+  trialExpiredNotifiedAt?: Date | null;
   isConfirmed?: boolean;    // Confirmation de l'inscription via montre Garmin
   watchUserId?: string;     // Identifiant renvoyé par la montre Garmin
   watchModel?: string;      // Modèle de montre Garmin (ex: Fenix 7, Forerunner 965...)
@@ -225,6 +231,36 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Use
       },
       stripeSubscriptionId: {
         type: DataTypes.STRING(64),
+        allowNull: true,
+      },
+      promoCodeUsed: {
+        type: DataTypes.STRING(32),
+        field: "promo_code_used",
+        allowNull: true,
+      },
+      trialTier: {
+        type: DataTypes.STRING(32),
+        field: "trial_tier",
+        allowNull: true,
+      },
+      trialStartedAt: {
+        type: DataTypes.DATE,
+        field: "trial_started_at",
+        allowNull: true,
+      },
+      trialExpiresAt: {
+        type: DataTypes.DATE,
+        field: "trial_expires_at",
+        allowNull: true,
+      },
+      trialReminderSentAt: {
+        type: DataTypes.DATE,
+        field: "trial_reminder_sent_at",
+        allowNull: true,
+      },
+      trialExpiredNotifiedAt: {
+        type: DataTypes.DATE,
+        field: "trial_expired_notified_at",
         allowNull: true,
       },
       watchModel: {
