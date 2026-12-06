@@ -110,6 +110,17 @@ interface BoatRenderState {
         🎯 Recentrer sur mon kayak
       </button>
 
+      <!-- Bouton discret de recentrage vertical lorsque le bateau suivi sort du cadre scrollable -->
+      <button
+        type="button"
+        class="recenter-vertical-btn"
+        *ngIf="isFollowedOffscreenVertically() && !showRecenterButton"
+        (click)="scrollToFollowedBoat()"
+        title="Recentrer sur le bateau suivi"
+        aria-label="Recentrer sur le bateau suivi">
+        🎯
+      </button>
+
       <div #topLeftControlsEl class="canvas-top-left-controls" [style.top.px]="(isFollowMode && !isVerticalPortrait) ? minimapHeight + 8 : null">
         <button
           type="button"
@@ -169,6 +180,25 @@ interface BoatRenderState {
       font: 700 14px sans-serif;
       white-space: nowrap;
       box-shadow: 0 0 16px rgba(0, 240, 255, 0.45);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .recenter-vertical-btn {
+      position: absolute;
+      inset-inline-end: 14px;
+      bottom: 10px;
+      z-index: 9;
+      inline-size: 36px;
+      block-size: 36px;
+      border-radius: 50%;
+      border: 1.5px solid #00f0ff;
+      background: rgba(6, 13, 29, 0.9);
+      color: #00f0ff;
+      font-size: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.4);
       cursor: pointer;
       touch-action: manipulation;
     }
@@ -354,14 +384,30 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
   /** Kayak explicitement suivi par la caméra ('' = cible par défaut : mon kayak, sinon le leader) */
   public readonly followedBoatId = signal('');
   public readonly isParticipant = signal(false);
+  public readonly isFollowedOffscreenVertically = signal(false);
   private cameraInit = false;
   private lastMode: RaceCanvasMode | null = null;
   private frameDeltaT = 0.016;
   private frameFollowedId = '';
   private offscreenHits: { x: number; y: number; w: number; h: number; userId: string }[] = [];
+  private verticalFocusInitialized = false;
+  private lastVerticalTargetId = '';
+  private pendingVerticalCenter = false;
+  private scrollVelocityY = 0;
+  private lastPointerMoveY = 0;
+  private lastPointerMoveTimeMs = 0;
+
+  static readonly MOBILE_LANDSCAPE_MIN_LANE_H = 48;
+  static readonly MOBILE_LANDSCAPE_MAX_LANE_H = 110;
 
   get isFollowMode(): boolean {
     return (this.canvasModeService?.mode() ?? DEFAULT_RACE_CANVAS_MODE) === 'follow_camera';
+  }
+
+  /** Détection stricte smartphone en mode paysage (isolée du Desktop >= 600px et du Portrait) */
+  get isMobileLandscape(): boolean {
+    if (typeof window === 'undefined') return false;
+    return window.innerHeight <= 500 && window.innerWidth > window.innerHeight;
   }
 
   /** Mode portrait vertical (bas → haut) automatique sur mobile/tablette (< 1024px) */
@@ -371,8 +417,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
   }
 
   get minimapHeight(): number {
-    const small = (typeof window !== 'undefined' && window.innerHeight <= 500) || this.cssHeight <= 320;
-    return small ? 32 : 44;
+    return this.isMobileLandscape ? 36 : 44;
   }
 
   get minimapWidth(): number {
@@ -664,13 +709,79 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
   public onFollowSelect(userId: string): void {
     if (!userId) return;
     this.followedBoatId.set(userId);
+    this.pendingVerticalCenter = true;
+    this.scrollVelocityY = 0;
     this.racerSelected.emit(userId);
   }
 
   public recenterOnMyBoat(): void {
     if (!this.activeUserId) return;
     this.followedBoatId.set(this.activeUserId);
+    this.pendingVerticalCenter = true;
+    this.scrollVelocityY = 0;
     this.racerSelected.emit(this.activeUserId);
+  }
+
+  public scrollToFollowedBoat(): void {
+    this.pendingVerticalCenter = true;
+    this.scrollVelocityY = 0;
+    this.lastUserScrollTime = 0;
+  }
+
+  /**
+   * Calcule la géométrie verticale des couloirs horizontaux (partagée entre rendu et hit-testing).
+   * En smartphone paysage (max-height: 500px), applique un dimensionnement dynamique borné
+   * [48px..110px] qui remplit 100 % du bassin pour peu de rameurs et reste scrollable à 30+ rameurs.
+   */
+  public computeHorizontalLaneLayout(
+    h: number,
+    boatCount: number,
+    isCompact: boolean,
+    followMode: boolean,
+    zoom: number
+  ): {
+    isMobileLandscape: boolean;
+    topOffset: number;
+    bottomPad: number;
+    availableLaneH: number;
+    laneH: number;
+    lanesOriginY: number;
+    totalTrackH: number;
+  } {
+    const isMobileLandscape = this.isMobileLandscape;
+    const baseTopOffset = isMobileLandscape ? 22 : (isCompact ? 38 : 46);
+    const topOffset = baseTopOffset + (followMode ? this.minimapHeight : 0);
+    const bottomPad = isMobileLandscape ? 4 : (isCompact ? 12 : 20);
+    const availableLaneH = Math.max(20, h - topOffset - bottomPad);
+    const safeCount = Math.max(1, boatCount);
+
+    if (isMobileLandscape) {
+      const idealLaneH = availableLaneH / safeCount;
+      const baseLaneH = Math.max(
+        RegattaCanvasComponent.MOBILE_LANDSCAPE_MIN_LANE_H,
+        Math.min(RegattaCanvasComponent.MOBILE_LANDSCAPE_MAX_LANE_H, idealLaneH)
+      );
+      const laneH = zoom > 1
+        ? Math.max(baseLaneH * zoom * 0.95, baseLaneH + (zoom - 1) * 16)
+        : baseLaneH;
+      const lanesContentH = safeCount * laneH;
+      const laneStartOffsetY = lanesContentH < availableLaneH
+        ? Math.floor((availableLaneH - lanesContentH) / 2)
+        : 0;
+      const lanesOriginY = topOffset + laneStartOffsetY;
+      const totalTrackH = lanesOriginY + lanesContentH + bottomPad;
+      return { isMobileLandscape, topOffset, bottomPad, availableLaneH, laneH, lanesOriginY, totalTrackH };
+    }
+
+    const minLaneH = 34;
+    const baseMaxLaneH = 48;
+    const baseLaneH = Math.max(minLaneH, Math.min(baseMaxLaneH, availableLaneH / safeCount));
+    const laneH = zoom > 1
+      ? Math.max(baseLaneH * zoom * 0.95, baseLaneH + (zoom - 1) * 22)
+      : baseLaneH;
+    const lanesOriginY = topOffset;
+    const totalTrackH = topOffset + safeCount * laneH + bottomPad;
+    return { isMobileLandscape, topOffset, bottomPad, availableLaneH, laneH, lanesOriginY, totalTrackH };
   }
 
   ngAfterViewInit(): void {
@@ -713,6 +824,8 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     }
     if (changes['focusedUserId']) {
       this.followedBoatId.set(this.focusedUserId || '');
+      this.pendingVerticalCenter = true;
+      this.scrollVelocityY = 0;
     }
     if (changes['racers'] || changes['activeUserId']) {
       this.refreshParticipation();
@@ -742,6 +855,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     this.pointerStartX = event.clientX;
     this.startScrollY = this.scrollY;
     this.startScrollX = this.scrollX;
+    this.scrollVelocityY = 0;
+    this.lastPointerMoveY = event.clientY;
+    this.lastPointerMoveTimeMs = performance.now();
     this.isPointerDragging = true;
     this.hasScrolledWhileDragging = false;
     try {
@@ -766,6 +882,14 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     if (Math.abs(dy) > 4) {
       this.hasScrolledWhileDragging = true;
       this.lastUserScrollTime = Date.now();
+      const nowMs = performance.now();
+      const dtMs = Math.max(1, nowMs - this.lastPointerMoveTimeMs);
+      const stepDy = event.clientY - this.lastPointerMoveY;
+      // Vélocité lissée (px/s) pour inertie tactile fluide au relâchement
+      const instVel = (-stepDy / dtMs) * 1000;
+      this.scrollVelocityY = this.scrollVelocityY * 0.45 + instVel * 0.55;
+      this.lastPointerMoveY = event.clientY;
+      this.lastPointerMoveTimeMs = nowMs;
       if (this.maxScrollY > 0) {
         this.scrollY = Math.max(0, Math.min(this.maxScrollY, this.startScrollY - dy));
       }
@@ -1072,7 +1196,8 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
 
     const zoom = this.effectiveZoomLevel;
     const { visibleBoats } = this.getVisibleBoatsWindow();
-    const boatCount = Math.max(1, visibleBoats.length);
+    const maxAssigned = visibleBoats.reduce((max, b) => Math.max(max, b.assignedLane || b.lane || 1), visibleBoats.length);
+    const boatCount = Math.max(1, Math.max(visibleBoats.length, maxAssigned));
 
     const isCompact = this.cssWidth < 520;
     const baseMarginX = isCompact ? 76 : 112;
@@ -1080,26 +1205,28 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     const rightPad = isCompact ? 34 : 52;
     const trackW = followMode ? Math.max(1, this.targetDistance || 2000) * PIXELS_PER_METER : Math.max(120, this.cssWidth - marginX - rightPad);
 
-    const isSmallLandscape = (typeof window !== 'undefined' && window.innerHeight <= 500) || this.cssHeight <= 320;
-    const topOffset = (isSmallLandscape ? 24 : (isCompact ? 38 : 46)) + (followMode ? this.minimapHeight : 0);
-    const bottomPad = isSmallLandscape ? 8 : (isCompact ? 12 : 20);
-    const availableLaneH = Math.max(20, this.cssHeight - topOffset - bottomPad);
-    const minLaneH = isSmallLandscape ? 26 : 34;
-    const baseMaxLaneH = isSmallLandscape ? 38 : 48;
-    const baseLaneH = Math.max(minLaneH, Math.min(baseMaxLaneH, availableLaneH / boatCount));
-    const laneH = zoom > 1
-      ? Math.max(baseLaneH * zoom * 0.95, baseLaneH + (zoom - 1) * (isSmallLandscape ? 16 : 22))
-      : baseLaneH;
+    const layout = this.computeHorizontalLaneLayout(this.cssHeight, boatCount, isCompact, followMode, zoom);
+    const { isMobileLandscape, laneH, lanesOriginY } = layout;
 
-    const boatScale = zoom > 1 ? Math.min(2.1, 1 + (zoom - 1) * 0.42) : 1;
-    const kScale = followMode ? (isCompact ? 1.32 : 1.55) : boatScale;
+    const landscapeLaneFactor = isMobileLandscape
+      ? Math.min(1.28, Math.max(1, 1 + ((Math.min(laneH, 84) - 48) / 36) * 0.28))
+      : 1;
+    const boatScale = zoom > 1 ? Math.min(2.1, 1 + (zoom - 1) * 0.42) : (isMobileLandscape ? landscapeLaneFactor : 1);
+    const kScale = followMode
+      ? (isCompact ? 1.32 : 1.55) * (isMobileLandscape ? Math.min(1.18, landscapeLaneFactor) : 1)
+      : boatScale;
     const hullRx = (isCompact ? 17 : 21) * kScale;
 
     let foundBoat: BoatRenderState | null = null;
 
     for (let idx = 0; idx < visibleBoats.length; idx++) {
       const boat = visibleBoats[idx];
-      const y = topOffset + (idx + 0.5) * laneH - this.scrollY;
+      const effectiveLaneIdx = zoom > 1
+        ? idx
+        : (this.dynamicLaneMode
+            ? (boat.currentLaneIndex !== undefined ? Math.min(boatCount - 1, Math.max(0, boat.currentLaneIndex)) : idx)
+            : Math.max(0, (boat.assignedLane || boat.lane || 1) - 1));
+      const y = lanesOriginY + (effectiveLaneIdx + 0.5) * laneH - this.scrollY;
       const progress = Math.min(1.0, Math.max(0, boat.currentDisplayDist / (this.targetDistance || 2000)));
       const rawX = marginX + trackW * progress - hullRx;
       const x = rawX - this.cameraX;
@@ -2012,26 +2139,28 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     const maxAssigned = visibleBoats.reduce((max, b) => Math.max(max, b.assignedLane || b.lane || 1), visibleBoats.length);
     const boatCount = Math.max(1, Math.max(visibleBoats.length, maxAssigned));
 
-    const isSmallLandscape = (typeof window !== 'undefined' && window.innerHeight <= 500) || h <= 320;
+    const layout = this.computeHorizontalLaneLayout(h, boatCount, isCompact, followMode, zoom);
+    const { isMobileLandscape, topOffset, bottomPad, laneH, lanesOriginY, totalTrackH } = layout;
+    const isSmallLandscape = isMobileLandscape;
     const baseMarginX = isCompact ? 76 : 112;
     const marginX = followMode ? 0 : Math.round(baseMarginX + (zoom - 1) * (isCompact ? 12 : 18));
     const rightPad = isCompact ? 34 : 52;
     const trackW = followMode ? Math.max(1, this.targetDistance || 2000) * PIXELS_PER_METER : Math.max(120, w - marginX - rightPad);
 
-    const baseTopOffset = isSmallLandscape ? 24 : (isCompact ? 38 : 46);
-    const topOffset = (isSmallLandscape ? 24 : (isCompact ? 38 : 46)) + (followMode ? this.minimapHeight : 0);
-    const bottomPad = isSmallLandscape ? 8 : (isCompact ? 12 : 20);
-    const availableLaneH = Math.max(20, h - topOffset - bottomPad);
-
-    const minLaneH = isSmallLandscape ? 26 : 34;
-    const baseMaxLaneH = isSmallLandscape ? 38 : 48;
-    const baseLaneH = Math.max(minLaneH, Math.min(baseMaxLaneH, availableLaneH / boatCount));
-    const laneH = zoom > 1
-      ? Math.max(baseLaneH * zoom * 0.95, baseLaneH + (zoom - 1) * (isSmallLandscape ? 16 : 22))
-      : baseLaneH;
-
-    const totalTrackH = topOffset + boatCount * laneH + bottomPad;
     this.maxScrollY = Math.max(0, Math.round(totalTrackH - h));
+
+    // Inertie tactile douce (momentum) au relâchement du doigt
+    if (!this.isPointerDragging && this.maxScrollY > 0 && Math.abs(this.scrollVelocityY) > 8) {
+      this.scrollY += this.scrollVelocityY * this.frameDeltaT;
+      this.scrollVelocityY *= Math.exp(-7.5 * this.frameDeltaT);
+      if (this.scrollY <= 0 || this.scrollY >= this.maxScrollY) {
+        this.scrollVelocityY = 0;
+      }
+      this.lastUserScrollTime = Date.now();
+    } else if (!this.isPointerDragging) {
+      this.scrollVelocityY = 0;
+    }
+
     if (this.scrollY > this.maxScrollY) {
       this.scrollY = this.maxScrollY;
     }
@@ -2039,28 +2168,61 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       this.scrollY = 0;
     }
 
-    // Centrage automatique intelligent sur le joueur lorsqu'il ne fait pas défiler manuellement
-    if (this.maxScrollY > 0 && Date.now() - this.lastUserScrollTime > 3500) {
-      const targetUserId = this.effectiveFocusedUserId;
-      const targetIdx = targetUserId ? visibleBoats.findIndex((b) => b.userId === targetUserId) : -1;
-      if (targetIdx >= 0) {
-        const targetCenterY = topOffset + (targetIdx + 0.5) * laneH;
-        const desiredScrollY = Math.max(0, Math.min(this.maxScrollY, targetCenterY - h / 2));
-        this.scrollY += (desiredScrollY - this.scrollY) * 0.06;
-      }
+    // Centrage vertical automatique : immédiat au chargement / changement de cible, puis doux après ~4s d'inactivité
+    const targetUserIdForScroll = this.effectiveFocusedUserId;
+    if (targetUserIdForScroll && targetUserIdForScroll !== this.lastVerticalTargetId) {
+      this.lastVerticalTargetId = targetUserIdForScroll;
+      this.pendingVerticalCenter = true;
     }
 
-    // Facteur d'échelle typographique maximisant la taille de la police selon le zoom et la hauteur de couloir
-    const laneRatio = Math.max(1, laneH / (isSmallLandscape ? 26 : 36));
+    let followedOffscreenV = false;
+    if (this.maxScrollY > 0 && targetUserIdForScroll) {
+      const targetIdx = visibleBoats.findIndex((b) => b.userId === targetUserIdForScroll);
+      if (targetIdx >= 0) {
+        const targetBoatForScroll = visibleBoats[targetIdx];
+        const targetLaneIdx = zoom > 1
+          ? targetIdx
+          : (this.dynamicLaneMode
+              ? (targetBoatForScroll.currentLaneIndex !== undefined ? Math.min(boatCount - 1, Math.max(0, targetBoatForScroll.currentLaneIndex)) : targetIdx)
+              : Math.max(0, (targetBoatForScroll.assignedLane || targetBoatForScroll.lane || 1) - 1));
+        const targetCenterY = lanesOriginY + (targetLaneIdx + 0.5) * laneH;
+        const viewportCenterY = topOffset + (h - topOffset - bottomPad) / 2;
+        const desiredScrollY = Math.max(0, Math.min(this.maxScrollY, targetCenterY - viewportCenterY));
+
+        if (!this.verticalFocusInitialized || this.pendingVerticalCenter) {
+          this.scrollY = desiredScrollY;
+          this.verticalFocusInitialized = true;
+          this.pendingVerticalCenter = false;
+        } else if (!this.isPointerDragging && Math.abs(this.scrollVelocityY) <= 8 && Date.now() - this.lastUserScrollTime > 4000) {
+          this.scrollY += (desiredScrollY - this.scrollY) * 0.08;
+        }
+
+        const renderedY = targetCenterY - this.scrollY;
+        followedOffscreenV = renderedY < topOffset + laneH * 0.3 || renderedY > h - bottomPad - laneH * 0.3;
+      }
+    } else if (this.maxScrollY === 0) {
+      this.pendingVerticalCenter = false;
+    }
+    if (this.isFollowedOffscreenVertically() !== followedOffscreenV) {
+      this.isFollowedOffscreenVertically.set(followedOffscreenV);
+    }
+
+    // Facteur d'échelle typographique et bateau : proportionnel et borné entre 48px et 84px en paysage mobile
+    const landscapeLaneFactor = isMobileLandscape
+      ? Math.min(1.28, Math.max(1, 1 + ((Math.min(laneH, 84) - 48) / 36) * 0.28))
+      : 1;
+    const laneRatio = Math.max(1, laneH / (isSmallLandscape ? 48 : 36));
     const fontScale = zoom > 1
       ? Math.min(zoom * 1.05, Math.max(1 + (zoom - 1) * 0.65, Math.min(2.8, laneRatio * 0.92)))
-      : 1;
+      : (isMobileLandscape ? landscapeLaneFactor : 1);
     const boatScale = zoom > 1
       ? Math.min(2.1, 1 + (zoom - 1) * 0.42)
-      : 1;
-    const kScale = followMode ? (isCompact ? 1.32 : 1.55) : boatScale;
+      : (isMobileLandscape ? landscapeLaneFactor : 1);
+    const kScale = followMode
+      ? (isCompact ? 1.32 : 1.55) * (isMobileLandscape ? Math.min(1.18, landscapeLaneFactor) : 1)
+      : boatScale;
     const hullRx = (isCompact ? 17 : 21) * kScale;
-    const hullRy = Math.min(laneH * 0.28, Math.max(4.5, hullRx * 0.26));
+    const hullRy = Math.min(laneH * (isMobileLandscape ? 0.22 : 0.28), Math.max(4.5, hullRx * 0.26));
 
     // Calcul de la caméra pour centrage sur le joueur actif ou le bateau suivi
     const targetUserId = this.effectiveFocusedUserId;
@@ -2080,8 +2242,8 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     const camOffset = this.cameraX;
     const startLineScreenX = marginX - camOffset;
     const finishX = marginX + trackW - camOffset;
-    const yTrackTop = topOffset - this.scrollY;
-    const yTrackBot = topOffset + boatCount * laneH - this.scrollY;
+    const yTrackTop = lanesOriginY - this.scrollY;
+    const yTrackBot = lanesOriginY + boatCount * laneH - this.scrollY;
 
     // 2. Zone scrollable du plan d'eau (lignes, bouées, couloirs et kayaks)
     ctx.save();
@@ -2091,7 +2253,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
 
     // 2.1. Fond des couloirs avec alternance subtile et dégradé d'eau réaliste
     for (let l = 0; l < boatCount; l++) {
-      const laneTopY = topOffset + l * laneH - this.scrollY;
+      const laneTopY = lanesOriginY + l * laneH - this.scrollY;
       if (laneTopY + laneH < topOffset - 10 || laneTopY > h + 10) continue;
       const boatInLane = this.dynamicLaneMode ? visibleBoats[l] : visibleBoats.find(b => (b.assignedLane || b.lane || 1) === (l + 1));
       const hlLevel = this.getLaneHighlightLevel(boatInLane);
@@ -2170,7 +2332,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       const cableRight = Math.min(w, finishX);
       const numSubBuoys = isCompact ? 16 : 28;
       for (let l = 0; l <= boatCount; l++) {
-        const buoyY = topOffset + l * laneH - this.scrollY;
+        const buoyY = lanesOriginY + l * laneH - this.scrollY;
         if (buoyY < topOffset - 20 || buoyY > h + 20) continue;
 
         // Câble flottant tendu le long du couloir
@@ -2208,7 +2370,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     }
 
     if (followMode) {
-      this.drawFollowTrackDecor(ctx, { w, h, topOffset, laneH, boatCount, camOffset, finishX, isSmallLandscape });
+      this.drawFollowTrackDecor(ctx, { w, h, topOffset: lanesOriginY, laneH, boatCount, camOffset, finishX, isSmallLandscape });
     }
 
     // Drapeau à damier flottant après la ligne d'arrivée (visible dans tous les modes)
@@ -2230,7 +2392,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     // 3. Couloirs visibles du plan d'eau : badges L1/L2 encadrés à gauche
     const laneFontPx = Math.min(Math.floor(laneH * 0.42), Math.round((isCompact ? 9.5 : 11) * fontScale));
     for (let l = 0; l < boatCount; l++) {
-      const laneY = topOffset + (l + 0.5) * laneH - this.scrollY;
+      const laneY = lanesOriginY + (l + 0.5) * laneH - this.scrollY;
       if (laneY < topOffset - laneH || laneY > h + laneH) continue;
       const boatInLane = this.dynamicLaneMode ? visibleBoats[l] : visibleBoats.find(b => (b.assignedLane || b.lane || 1) === (l + 1));
       const hlLevel = this.getLaneHighlightLevel(boatInLane);
@@ -2288,7 +2450,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
             : (this.dynamicLaneMode
                 ? (activeBoat.currentLaneIndex !== undefined ? Math.min(boatCount - 1, Math.max(0, activeBoat.currentLaneIndex)) : activeIdx)
                 : Math.max(0, (activeBoat.assignedLane || activeBoat.lane || 1) - 1));
-          const watermarkY = topOffset + (effectiveLaneIdx + 0.5) * laneH - this.scrollY;
+          const watermarkY = lanesOriginY + (effectiveLaneIdx + 0.5) * laneH - this.scrollY;
           if (watermarkY >= topOffset - laneH * 0.5 && watermarkY <= h + laneH * 0.5) {
             const val = this.formatMetricValue(watermarkKey, activeBoat);
             if (val) {
@@ -2470,7 +2632,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         : (this.dynamicLaneMode
             ? (boat.currentLaneIndex !== undefined ? Math.min(boatCount - 1, Math.max(0, boat.currentLaneIndex)) : visibleIdx)
             : Math.max(0, (boat.assignedLane || boat.lane || 1) - 1));
-      const y = topOffset + (effectiveLaneIdx + 0.5) * laneH - this.scrollY;
+      const y = lanesOriginY + (effectiveLaneIdx + 0.5) * laneH - this.scrollY;
       if (y < topOffset - laneH * 1.5 || y > h + laneH * 1.5) return;
       const progress = Math.min(1.0, Math.max(0, boat.currentDisplayDist / (this.targetDistance || 2000)));
       const rawX = marginX + trackW * progress - hullRx;
@@ -2504,9 +2666,11 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         ? Math.sin(nowSec * strokeFreq * Math.PI * 2 + laneOffset) * 0.54
         : 0;
 
-      // Envergure des rames proportionnée à la coque et bornée au couloir
+      // Envergure des rames proportionnée à la coque et bornée au couloir (marge de sécurité sous les bouées en paysage mobile)
       const oarPivotX = x - hullRx * 0.04;
-      const oarLen = Math.min(laneH * 0.45, Math.max(hullRy * 1.95, (isCompact ? 9.5 : 11.5) * kScale));
+      const maxOarRatio = isMobileLandscape ? 0.38 : 0.45;
+      const rawOarLen = Math.max(hullRy * (isMobileLandscape ? 1.85 : 1.95), (isCompact ? 9.5 : 11.5) * kScale);
+      const oarLen = Math.min(laneH * maxOarRatio, isMobileLandscape ? Math.min(28, rawOarLen) : rawOarLen);
       const dxOar = Math.sin(strokeAngle) * oarLen * 0.85;
       const dyOar = Math.cos(strokeAngle) * oarLen;
       const x1 = oarPivotX - dxOar;

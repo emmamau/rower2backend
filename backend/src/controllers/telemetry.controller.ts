@@ -191,6 +191,8 @@ async function buildPrivateRacePayload(race: RaceState) {
     title: race.title,
     targetDistance: race.targetDistance,
     startTime: (race.startedAt || race.lobbyEndsAt).toISOString(),
+    startAtServerMs: timing.startAtServerMs,
+    serverNowMs: timing.serverNowMs,
     intervalMinutes: 0,
     maxDurationMinutes: race.maxDurationMinutes || 55,
     maxParticipants: race.maxParticipants,
@@ -256,6 +258,8 @@ async function buildPrivateRacePayload(race: RaceState) {
     inviteUrl: race.code ? `/r/${race.code}` : undefined,
     secondsRemaining,
     countdownSeconds: secondsRemaining,
+    startAtServerMs: timing.startAtServerMs,
+    serverNowMs: timing.serverNowMs,
     remainingSeconds,
     elapsedSeconds,
     maxDurationSeconds,
@@ -466,12 +470,15 @@ export class TelemetryController {
       const nowMs = Date.now();
 
       // 1. Gestion du déclenchement du départ au premier coup de rame en mode Solo et Duel Bot (en LOBBY ou COUNTDOWN),
-      // ainsi que tolérance de fin de compte à rebours (<= 1.5s) pour éviter un faux départ dû au décalage réseau montre/serveur.
-      const isCountdownAlmostOver = Boolean(
+      // et transition exacte à startAtServerMs (jamais avant, pour empêcher tout vol de départ).
+      const authoritativeStartMs =
+        matchedRace?.startAtServerMs ||
+        (matchedRace?.lobbyEndsAt ? matchedRace.lobbyEndsAt.getTime() : 0);
+      const hasReachedAuthoritativeStart = Boolean(
         matchedRace &&
         matchedRace.status === "COUNTDOWN" &&
-        matchedRace.lobbyEndsAt &&
-        matchedRace.lobbyEndsAt.getTime() <= nowMs + 1500
+        authoritativeStartMs > 0 &&
+        nowMs >= authoritativeStartMs
       );
       if (
         matchedRace &&
@@ -479,7 +486,7 @@ export class TelemetryController {
           (matchedRace.type === "PRIVATE_INVITE" &&
             (matchedRace.isSolo || (matchedRace.isBotDuel && matchedRace.botStartMode === "first_stroke")) &&
             (matchedRace.status === "LOBBY" || matchedRace.status === "COUNTDOWN")) ||
-          isCountdownAlmostOver
+          hasReachedAuthoritativeStart
         )
       ) {
         const hasStrokeSignal =
@@ -488,23 +495,38 @@ export class TelemetryController {
           actualSpm > 0 ||
           Number(body.strokeCount) > 0 ||
           ((matchedRace.isSolo || matchedRace.isBotDuel) && body.status === "in_progress");
-        if (hasStrokeSignal) {
-          const startNow = new Date(nowMs);
+        if (hasStrokeSignal || hasReachedAuthoritativeStart) {
+          const exactStartMs = hasReachedAuthoritativeStart ? authoritativeStartMs : nowMs;
+          const startNow = new Date(exactStartMs);
+          raceManager.clearExactStartTimer(matchedRace.id);
           matchedRace.status = "RUNNING";
           matchedRace.startedAt = startNow;
+          matchedRace.startAtServerMs = exactStartMs;
           matchedRace.autoStart = true;
           userStore.updateActivitiesWhere(matchedRace.id, "waiting", { status: "in_progress", updatedAt: startNow });
           try {
             await Races.update({ status: "in_progress", startTime: startNow }, { where: { id: matchedRace.id } });
             await Activities.update({ status: "in_progress" }, { where: { activityId: matchedRace.id, status: "waiting" } });
           } catch {}
-          socketGateway.broadcastRaceStatus(matchedRace.id, "RUNNING", { startedAt: startNow });
+          socketGateway.broadcastRaceStatus(matchedRace.id, "RUNNING", {
+            startedAt: startNow,
+            startAtServerMs: exactStartMs,
+            serverNowMs: Date.now()
+          });
         }
       }
 
-      // 2. Procédure de départ arrêté : alerte sonore/vibratoire et distance à 0 m en cas de faux départ pendant le compte à rebours ou l'attente
+      // 2. Procédure de départ arrêté : alerte sonore/vibratoire et distance à 0 m en cas de faux départ avant startAtServerMs
       let falseStartDetected = false;
-      const isPreStartWaiting = Boolean(matchedRace && (matchedRace.status === "COUNTDOWN" || matchedRace.status === "LOBBY"));
+      const isBeforeStartTimestamp = Boolean(
+        matchedRace &&
+        matchedRace.startAtServerMs &&
+        nowMs < matchedRace.startAtServerMs
+      );
+      const isPreStartWaiting = Boolean(
+        matchedRace &&
+        (matchedRace.status === "COUNTDOWN" || matchedRace.status === "LOBBY" || isBeforeStartTimestamp)
+      );
       if (isPreStartWaiting) {
         currentElapsed = 0;
         if (actualDistance > 0 || actualPower > 0 || actualSpm > 0) {
@@ -522,6 +544,62 @@ export class TelemetryController {
         memActivity ? Number(memActivity.get("netDistance") || 0) : 0
       );
       const participantEntry = matchedRace?.participants?.get(userId);
+      const rawSource = String(body.source || body.telemetrySource || "").trim().toLowerCase();
+      const isGarminPath = String(req.originalUrl || req.path || "").includes("/boost");
+      const incomingSource: "garmin" | "ftms" | "web_ble" | "simulator" =
+        rawSource === "garmin"
+          ? "garmin"
+          : (rawSource === "ftms" || rawSource === "flutter_ftms")
+            ? "ftms"
+            : rawSource === "web_ble"
+              ? "web_ble"
+              : (isSimulated || rawSource === "simulator")
+                ? "simulator"
+                : (isGarminPath || isTelemetryPaired)
+                  ? "garmin"
+                  : "ftms";
+      const incomingClientId = String(body.clientId || body.socketId || rawDeviceId || incomingSource).trim();
+      const TELEMETRY_PRIORITY_TIMEOUT_MS = 10000;
+
+      if (participantEntry) {
+        const isGarminActive = Boolean(
+          participantEntry.lastGarminAtMs && nowMs - participantEntry.lastGarminAtMs < TELEMETRY_PRIORITY_TIMEOUT_MS
+        );
+        const isNonZeroPacket = actualDistance > 0 || actualPower > 0 || actualSpm > 0;
+
+        let rejectAsReadOnly = false;
+        if (incomingSource !== "garmin" && isGarminActive) {
+          // Priorité 1 (Absolue) : la montre Garmin pilote la course, les autres terminaux restent en visualisation seule
+          rejectAsReadOnly = true;
+        } else if (incomingSource !== "garmin") {
+          const lockedClientId = participantEntry.activeTelemetryClientId;
+          const isFtmsLockActive = Boolean(
+            lockedClientId &&
+            participantEntry.activeTelemetrySource !== "garmin" &&
+            participantEntry.lastFtmsAtMs &&
+            nowMs - participantEntry.lastFtmsAtMs < TELEMETRY_PRIORITY_TIMEOUT_MS
+          );
+          if (isFtmsLockActive && lockedClientId !== incomingClientId) {
+            // Priorité 2 : une seule source FTMS/BLE active à la fois
+            rejectAsReadOnly = true;
+          } else if (!isNonZeroPacket && (participantEntry.hasProgressed || prevNetDist > 0) && lockedClientId && lockedClientId !== incomingClientId) {
+            // Un paquet vide d'un terminal secondaire ne doit jamais écraser ou réinitialiser la progression
+            rejectAsReadOnly = true;
+          }
+        }
+
+        if (rejectAsReadOnly) {
+          res.status(200).json({
+            accepted: false,
+            isReadOnlyViewer: true,
+            activeTelemetrySource: participantEntry.activeTelemetrySource || (isGarminActive ? "garmin" : "ftms"),
+            activeTelemetryClientId: participantEntry.activeTelemetryClientId,
+            normDistM: prevNetDist,
+            status: (matchedRace?.status === "RUNNING" ? "RUNNING" : matchedRace?.status) || "RUNNING",
+          });
+          return;
+        }
+      }
       const storedExactDist = Math.max(
         Number(participantEntry?.exactDistance || 0),
         Number(memActivity ? memActivity.get("exactDistance") || 0 : 0)
@@ -677,6 +755,20 @@ export class TelemetryController {
           }
           existingP.exactDistance = exactDistance;
           existingP.lastTelemetryAtMs = nowMs;
+          if (exactDistance > 0 || effectiveDistance > 0) {
+            existingP.hasProgressed = true;
+          }
+          if (incomingSource === "garmin") {
+            existingP.lastGarminAtMs = nowMs;
+            existingP.activeTelemetrySource = "garmin";
+            existingP.activeTelemetryClientId = incomingClientId;
+          } else if (actualPower > 0 || actualSpm > 0 || actualDistance > 0 || !existingP.activeTelemetryClientId || existingP.activeTelemetrySource === "garmin") {
+            existingP.lastFtmsAtMs = nowMs;
+            existingP.activeTelemetrySource = incomingSource;
+            existingP.activeTelemetryClientId = incomingClientId;
+          } else if (existingP.activeTelemetryClientId === incomingClientId) {
+            existingP.lastFtmsAtMs = nowMs;
+          }
           if (isActivelyRowing) {
             existingP.lastRowedAtMs = nowMs;
           }
@@ -1074,6 +1166,10 @@ export class TelemetryController {
         falseStart: falseStartDetected,
         soundAlert: falseStartDetected ? "false_start" : undefined,
         status: (matchedRace?.status === "RUNNING" ? "RUNNING" : matchedRace?.status) || "RUNNING",
+        accepted: true,
+        isReadOnlyViewer: false,
+        activeTelemetrySource: incomingSource,
+        activeTelemetryClientId: incomingClientId,
         pointsEarned,
         pointsBreakdown: pointsBreakdownDesc,
         race_points: pointsEarned,
@@ -2430,13 +2526,9 @@ export class TelemetryController {
           Array.from(race.participants.values()).every((p) => p.ready !== false);
         if (allParticipantsReady) {
           const startNow = new Date();
-          race.status = "COUNTDOWN";
           race.autoStart = true;
-          race.lobbyEndsAt = new Date(startNow.getTime() + 15 * 1000);
-          socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
-            lobbyEndsAt: race.lobbyEndsAt,
-            secondsUntilStart: 15,
-            countdownSeconds: 15
+          raceManager.enterCountdownState(race, startNow.getTime() + 15 * 1000, {
+            isPublic: false
           });
         }
       }

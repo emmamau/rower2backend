@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../config/app_config.dart';
 import '../storage/secure_storage_service.dart';
+import 'clock_sync_utils.dart';
 import '../../features/race/models/live_racer_metric.dart';
 import '../../features/private_rooms/models/coach_models.dart';
 
@@ -22,6 +23,12 @@ class RealtimeSocketService with WidgetsBindingObserver {
   String? _currentUserId;
   String? _connectedServerUrl;
 
+  int _clockOffsetMs = 0;
+  bool _hasSyncedClock = false;
+  bool _clockSyncInProgress = false;
+  final List<int> _clockSyncSamples = <int>[];
+  final List<Timer> _clockSyncTimers = <Timer>[];
+
   final _connectionStateController = StreamController<bool>.broadcast();
   final _leaderboardController = StreamController<LeaderboardPayload>.broadcast();
   final _statusChangeController = StreamController<Map<String, dynamic>>.broadcast();
@@ -35,6 +42,44 @@ class RealtimeSocketService with WidgetsBindingObserver {
   Stream<Map<String, dynamic>> get publicParticipantJoinedStream => _publicParticipantJoinedController.stream;
 
   bool get isConnected => _socket?.connected ?? false;
+  String? get socketId => _socket?.id;
+  int get clockOffsetMs => _clockOffsetMs;
+  bool get hasSyncedClock => _hasSyncedClock;
+
+  /// Retourne l'instant serveur synchronisé courant (ms) : Date.now() + clockOffsetMs.
+  int getSyncedServerNowMs() => computeSyncedServerNowMs(_clockOffsetMs);
+
+  /// Fallback léger si une réponse HTTP contient serverNowMs avant la fin du premier ping WS.
+  void seedClockOffsetFromServerNow(int? serverNowMs) {
+    if (_hasSyncedClock || serverNowMs == null || serverNowMs <= 0) return;
+    _clockOffsetMs = serverNowMs - DateTime.now().millisecondsSinceEpoch;
+  }
+
+  /// Effectue une salve de 3 pings rapides (clock:ping -> clock:pong) et calcule la médiane de clockOffsetMs.
+  void syncClock({int pingCount = 3}) {
+    if (_socket == null || !_socket!.connected || _clockSyncInProgress) return;
+    _clockSyncInProgress = true;
+    _clockSyncSamples.clear();
+    for (final t in _clockSyncTimers) {
+      t.cancel();
+    }
+    _clockSyncTimers.clear();
+
+    final count = pingCount.clamp(1, 5);
+    for (var i = 0; i < count; i++) {
+      final timer = Timer(Duration(milliseconds: i * 80), () {
+        if (_socket != null && _socket!.connected) {
+          _socket!.emit('clock:ping', {
+            'clientSentAt': DateTime.now().millisecondsSinceEpoch,
+          });
+        }
+        if (i == count - 1) {
+          _clockSyncInProgress = false;
+        }
+      });
+      _clockSyncTimers.add(timer);
+    }
+  }
 
   RealtimeSocketService(this._storage) {
     WidgetsBinding.instance.addObserver(this);
@@ -80,11 +125,33 @@ class RealtimeSocketService with WidgetsBindingObserver {
 
     _socket!.onConnect((_) {
       _connectionStateController.add(true);
+      syncClock(pingCount: 3);
       if (_currentUserId != null && _currentUserId!.isNotEmpty) {
         _socket!.emit('identify', _currentUserId);
       }
       if (_currentRaceId != null && _currentRaceId!.isNotEmpty) {
         _socket!.emit('join_race', _currentRaceId);
+      }
+    });
+
+    _socket!.on('clock:pong', (data) {
+      if (data is Map) {
+        final rawSent = data['clientSentAt'];
+        final rawServer = data['serverTimeMs'];
+        if (rawSent is num && rawServer is num) {
+          final clientReceivedAt = DateTime.now().millisecondsSinceEpoch;
+          final sample = computeClockOffsetSample(
+            clientSentAt: rawSent.toInt(),
+            serverTimeMs: rawServer.toInt(),
+            clientReceivedAt: clientReceivedAt,
+          );
+          _clockSyncSamples.add(sample.offsetMs);
+          if (_clockSyncSamples.length > 5) {
+            _clockSyncSamples.removeAt(0);
+          }
+          _clockOffsetMs = computeMedianClockOffsetMs(_clockSyncSamples);
+          _hasSyncedClock = true;
+        }
       }
     });
 
@@ -128,7 +195,12 @@ class RealtimeSocketService with WidgetsBindingObserver {
   void joinRace(String raceId) {
     _currentRaceId = raceId;
     if (_socket != null && _socket!.connected) {
-      _socket!.emit('join_race', raceId);
+      syncClock(pingCount: 3);
+      if (_currentUserId != null && _currentUserId!.isNotEmpty) {
+        _socket!.emit('join_race', {'raceId': raceId, 'userId': _currentUserId});
+      } else {
+        _socket!.emit('join_race', raceId);
+      }
     }
   }
 
@@ -149,12 +221,17 @@ class RealtimeSocketService with WidgetsBindingObserver {
       if (_socket != null && !_socket!.connected) {
         _socket!.connect();
       } else if (_socket != null && _socket!.connected && _currentRaceId != null) {
+        syncClock(pingCount: 3);
         _socket!.emit('join_race', _currentRaceId);
       }
     }
   }
 
   void dispose() {
+    for (final t in _clockSyncTimers) {
+      t.cancel();
+    }
+    _clockSyncTimers.clear();
     WidgetsBinding.instance.removeObserver(this);
     _socket?.dispose();
     _connectionStateController.close();

@@ -137,21 +137,32 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         backgroundColor: const Color(0xFF1E2638),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
-          'ABANDONNER LA COURSE ?',
+          'QUITTER CETTE COURSE ?',
           style: TextStyle(
-            color: Colors.redAccent,
+            color: Colors.amberAccent,
             fontWeight: FontWeight.w900,
             letterSpacing: 1.0,
           ),
         ),
         content: const Text(
-          'Si vous quittez maintenant, la course sera enregistrée en DNF. Êtes-vous sûr de vouloir abandonner ?',
+          'Vous pouvez fermer uniquement cette vue (votre kayak reste actif sur vos autres appareils ou votre montre Garmin) ou abandonner définitivement la course.',
           style: TextStyle(color: Colors.white70, fontSize: 14),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('CONTINUER À RAMER', style: TextStyle(color: Colors.white70)),
+            child: const Text('CONTINUER', style: TextStyle(color: Colors.white70)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0E7490),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              ref.read(raceControllerProvider.notifier).detachFromRaceView();
+              Navigator.of(context).pop(true);
+            },
+            child: const Text('FERMER CETTE VUE'),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -162,7 +173,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               ref.read(raceControllerProvider.notifier).abandonRace();
               Navigator.of(context).pop(true);
             },
-            child: const Text('CONFIRMER ABANDON'),
+            child: const Text('ABANDONNER PARTOUT'),
           ),
         ],
       ),
@@ -498,6 +509,35 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                   // 4. Bannière Spectateur pré-inscrit (course publique déjà en cours)
                   if (!_isCockpitView && sessionState.isSpectatorOnly)
                     _buildSpectatorBanner(sessionState),
+
+                  // 4b. Badge discret mode visualisation multi-terminaux / priorité Garmin
+                  if (sessionState.isReadOnlyViewer)
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0E7490).withValues(alpha: 0.28),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.cyanAccent.withValues(alpha: 0.45)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.visibility_rounded, size: 14, color: Colors.cyanAccent),
+                          const SizedBox(width: 6),
+                          Text(
+                            sessionState.activeTelemetrySource == 'garmin'
+                                ? 'Piloté par montre Garmin (Mode visualisation)'
+                                : 'Mode visualisation — autre appareil actif',
+                            style: const TextStyle(
+                              color: Colors.cyanAccent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
 
                   // 5. Zone centrale : Plan d'eau 2D ou Cockpit
                   Expanded(

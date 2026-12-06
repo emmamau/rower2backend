@@ -29,12 +29,18 @@ export interface PrivateParticipantInfo {
   pinValidated?: boolean;
   connectionState?: "CONNECTED" | "READY" | "PENDING_PIN";
   socketId?: string;
+  socketIds?: Set<string>;
   deviceToken?: string;
   deviceId?: string;
   exactDistance?: number;
   lastTelemetryAtMs?: number;
   lastRowedAtMs?: number;
   lastElapsedSec?: number;
+  lastGarminAtMs?: number;
+  lastFtmsAtMs?: number;
+  activeTelemetrySource?: "garmin" | "ftms" | "web_ble" | "simulator";
+  activeTelemetryClientId?: string;
+  hasProgressed?: boolean;
   isPaired?: boolean;
   isSimulated?: boolean;
   kayak?: KayakCustomization;
@@ -77,6 +83,8 @@ export interface RaceState {
   maxParticipants: number;
   maxDurationMinutes: number;
   lobbyEndsAt: Date;
+  /** Authoritative absolute server timestamp (ms) when the race starts (COUNTDOWN -> RUNNING). */
+  startAtServerMs?: number;
   startedAt?: Date;
   endedAt?: Date;
   pauseEndsAt?: Date;
@@ -330,6 +338,10 @@ export interface RaceTiming {
   /** Seconds left before the automatic end of the game (max duration - elapsed). */
   remainingSeconds: number;
   maxDurationSeconds: number;
+  /** Authoritative absolute server timestamp (ms) for race start (when known). */
+  startAtServerMs?: number;
+  /** Current server wall-clock timestamp (ms) when this timing snapshot was computed. */
+  serverNowMs: number;
 }
 
 export interface RaceRankingEntry {
@@ -679,6 +691,66 @@ export class RaceManager {
   }
 
   private lastBotDbPersistAt = new Map<string, number>();
+  private exactStartTimers = new Map<string, NodeJS.Timeout>();
+
+  public clearExactStartTimer(raceId: string): void {
+    const existing = this.exactStartTimers.get(raceId);
+    if (existing) {
+      clearTimeout(existing);
+      this.exactStartTimers.delete(raceId);
+    }
+  }
+
+  public scheduleExactStart(race: RaceState, isPublic: boolean): void {
+    this.clearExactStartTimer(race.id);
+    if (race.status !== "COUNTDOWN" || !race.startAtServerMs) return;
+    const targetMs = race.startAtServerMs;
+    const delayMs = Math.max(0, targetMs - Date.now()) + 5;
+    const timer = setTimeout(() => {
+      this.exactStartTimers.delete(race.id);
+      if (race.status !== "COUNTDOWN") return;
+      if (isPublic) {
+        if (this.currentPublicRace?.id === race.id) {
+          this.tickPublicRace().catch((err) => {
+            console.error("[RaceManager] Exact start public tick failed:", err);
+          });
+        }
+      } else {
+        this.tickPrivateRaces().catch((err) => {
+          console.error("[RaceManager] Exact start private tick failed:", err);
+        });
+      }
+    }, delayMs);
+    if (typeof timer.unref === "function") {
+      timer.unref();
+    }
+    this.exactStartTimers.set(race.id, timer);
+  }
+
+  public enterCountdownState(
+    race: RaceState,
+    startAtServerMs: number,
+    options?: { isPublic?: boolean; reason?: string; extraDetails?: Record<string, any> }
+  ): void {
+    const serverNowMs = Date.now();
+    const targetStartMs = Math.max(serverNowMs, Math.round(startAtServerMs));
+    const countdownSec = Math.max(1, Math.ceil((targetStartMs - serverNowMs) / 1000));
+    race.status = "COUNTDOWN";
+    race.lobbyEndsAt = new Date(targetStartMs);
+    race.startAtServerMs = targetStartMs;
+    race.startedAt = undefined;
+    const isPublic = options?.isPublic ?? race.type === "PUBLIC_HOURLY";
+    this.scheduleExactStart(race, isPublic);
+    socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
+      lobbyEndsAt: race.lobbyEndsAt,
+      startAtServerMs: targetStartMs,
+      serverNowMs,
+      secondsUntilStart: countdownSec,
+      countdownSeconds: countdownSec,
+      ...(options?.reason ? { reason: options.reason } : {}),
+      ...(options?.extraDetails || {}),
+    });
+  }
 
   /**
    * Main state machine ticker running every 1 second.
@@ -724,29 +796,37 @@ export class RaceManager {
    * and the remaining duration of the game once it is running (max 55 minutes).
    */
   public getRaceTiming(race: RaceState, now: Date = new Date()): RaceTiming {
+    const nowMs = now.getTime();
     const maxDurationSeconds = Math.round((race.maxDurationMinutes || 55) * 60);
     let secondsUntilStart = 0;
     let elapsedSeconds = 0;
     let remainingSeconds = maxDurationSeconds;
+    let startAtServerMs: number | undefined;
 
     if (race.status === "LOBBY" || race.status === "COUNTDOWN") {
-      secondsUntilStart = Math.max(0, Math.ceil((race.lobbyEndsAt.getTime() - now.getTime()) / 1000));
+      const targetMs = race.startAtServerMs || race.lobbyEndsAt.getTime();
+      if (race.status === "COUNTDOWN" || race.autoStart || race.type === "PUBLIC_HOURLY") {
+        startAtServerMs = targetMs;
+      }
+      secondsUntilStart = Math.max(0, Math.ceil((targetMs - nowMs) / 1000));
     } else if (race.status === "RUNNING") {
-      const startMs = (race.startedAt || now).getTime();
-      elapsedSeconds = Math.max(0, Math.floor((now.getTime() - startMs) / 1000));
+      const startMs = race.startedAt ? race.startedAt.getTime() : (race.startAtServerMs || nowMs);
+      startAtServerMs = startMs;
+      elapsedSeconds = Math.max(0, Math.floor((nowMs - startMs) / 1000));
       remainingSeconds = Math.max(0, maxDurationSeconds - elapsedSeconds);
     } else {
-      if (race.pauseEndsAt && race.pauseEndsAt.getTime() > now.getTime()) {
-        secondsUntilStart = Math.max(0, Math.ceil((race.pauseEndsAt.getTime() - now.getTime()) / 1000));
+      if (race.pauseEndsAt && race.pauseEndsAt.getTime() > nowMs) {
+        secondsUntilStart = Math.max(0, Math.ceil((race.pauseEndsAt.getTime() - nowMs) / 1000));
       }
       if (race.startedAt) {
+        startAtServerMs = race.startedAt.getTime();
         const endMs = (race.endedAt || now).getTime();
         elapsedSeconds = Math.max(0, Math.floor((endMs - race.startedAt.getTime()) / 1000));
       }
       remainingSeconds = 0;
     }
 
-    return { secondsUntilStart, elapsedSeconds, remainingSeconds, maxDurationSeconds };
+    return { secondsUntilStart, elapsedSeconds, remainingSeconds, maxDurationSeconds, startAtServerMs, serverNowMs: nowMs };
   }
 
   /**
@@ -994,6 +1074,8 @@ export class RaceManager {
         isPaired,
         kayak,
         inactivityRemainingSec,
+        telemetrySource: participantInfo?.activeTelemetrySource,
+        activeTelemetryClientId: participantInfo?.activeTelemetryClientId,
       };
     });
   }
@@ -1692,26 +1774,20 @@ export class RaceManager {
       if (participantHumans >= maxPart && race.status === "LOBBY") {
         console.log(`[RaceManager] Capacité maxi atteinte (${participantHumans}/${maxPart}). Lancement anticipé du départ de la course ${race.id} !`);
         const countdownSec = 15;
-        race.status = "COUNTDOWN";
-        race.lobbyEndsAt = new Date(now.getTime() + countdownSec * 1000);
-        socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
-          lobbyEndsAt: race.lobbyEndsAt,
-          secondsUntilStart: countdownSec,
-          countdownSeconds: countdownSec,
+        this.enterCountdownState(race, now.getTime() + countdownSec * 1000, {
+          isPublic: true,
           reason: "max_participants_reached"
         });
       }
       // Condition 2 : Entrée dans les 15 dernières secondes du timer d'attente prévu (15mn par défaut)
       else if (remainingSec <= 15 && remainingSec > 0 && race.status === "LOBBY") {
-        race.status = "COUNTDOWN";
-        socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
-          lobbyEndsAt: race.lobbyEndsAt,
-          secondsUntilStart: remainingSec,
-          countdownSeconds: remainingSec
+        this.enterCountdownState(race, race.lobbyEndsAt.getTime(), {
+          isPublic: true
         });
       }
 
       if (now.getTime() >= race.lobbyEndsAt.getTime()) {
+        this.clearExactStartTimer(race.id);
         let humans = 0;
         try {
           const rows = await this.loadRaceActivities(race.id);
@@ -1726,8 +1802,13 @@ export class RaceManager {
 
         const participantHumans = race.participants ? Array.from(race.participants.values()).length : 0;
         if (humans > 0 || participantHumans > 0) {
+          const exactStartMs =
+            race.startAtServerMs && Math.abs(now.getTime() - race.startAtServerMs) <= 2000
+              ? race.startAtServerMs
+              : now.getTime();
           race.status = "RUNNING";
-          race.startedAt = new Date();
+          race.startedAt = new Date(exactStartMs);
+          race.startAtServerMs = exactStartMs;
           console.log(`[RaceManager] Public Race ${race.id} started with ${Math.max(humans, participantHumans)} racer(s)!`);
           try {
             await Races.update({ status: "in_progress", startTime: race.startedAt }, { where: { id: race.id } });
@@ -1738,7 +1819,11 @@ export class RaceManager {
           } catch (err) {
             console.error("[RaceManager] Unable to persist race start:", err);
           }
-          socketGateway.broadcastRaceStatus(race.id, "RUNNING", { startedAt: race.startedAt });
+          socketGateway.broadcastRaceStatus(race.id, "RUNNING", {
+            startedAt: race.startedAt,
+            startAtServerMs: exactStartMs,
+            serverNowMs: Date.now()
+          });
         } else {
           console.log(`[RaceManager] 0 human participants in Lobby at expiration. Silent reset.`);
           try {
@@ -1892,25 +1977,20 @@ export class RaceManager {
         }
 
         if (race.status === "COUNTDOWN" && !allParticipantsReady) {
+          this.clearExactStartTimer(race.id);
           race.status = "LOBBY";
           race.autoStart = false;
+          race.startAtServerMs = undefined;
         } else if (race.status === "LOBBY" && msUntilStart <= 15000 && msUntilStart > 0 && allParticipantsReady) {
-          race.status = "COUNTDOWN";
           race.autoStart = true;
-          race.lobbyEndsAt = race.scheduledStartTime;
-          socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
-            lobbyEndsAt: race.lobbyEndsAt,
-            countdownSeconds: Math.max(1, Math.ceil(msUntilStart / 1000))
+          this.enterCountdownState(race, race.scheduledStartTime.getTime(), {
+            isPublic: false
           });
         } else if (race.isDuel1v1 && race.status === "LOBBY" && msUntilStart <= 0 && allParticipantsReady) {
           // Horaire programmé dépassé et les 2 joueurs sont désormais engagés et prêts -> décompte de 15s (pas de départ brutal à 0s)
-          race.status = "COUNTDOWN";
           race.autoStart = true;
-          race.lobbyEndsAt = new Date(now.getTime() + 15 * 1000);
-          socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
-            lobbyEndsAt: race.lobbyEndsAt,
-            secondsUntilStart: 15,
-            countdownSeconds: 15,
+          this.enterCountdownState(race, now.getTime() + 15 * 1000, {
+            isPublic: false,
             reason: "scheduled_duel_overdue_both_players_ready"
           });
         }
@@ -1959,23 +2039,30 @@ export class RaceManager {
           }
         }
 
+        this.clearExactStartTimer(race.id);
+        const exactStartMs =
+          race.startAtServerMs && Math.abs(now.getTime() - race.startAtServerMs) <= 2000
+            ? race.startAtServerMs
+            : now.getTime();
+        const startDate = new Date(exactStartMs);
         race.status = "RUNNING";
-        race.startedAt = now;
+        race.startedAt = startDate;
+        race.startAtServerMs = exactStartMs;
         if (race.participants) {
           for (const p of race.participants.values()) {
             p.ready = true;
             p.connectionState = "READY";
           }
         }
-        userStore.updateActivitiesWhere(race.id, "waiting", { status: "in_progress", updatedAt: now });
+        userStore.updateActivitiesWhere(race.id, "waiting", { status: "in_progress", updatedAt: startDate });
         try {
-          await Races.update({ status: "in_progress", startTime: now }, { where: { id: race.id } });
+          await Races.update({ status: "in_progress", startTime: startDate }, { where: { id: race.id } });
           await Activities.update(
             { status: "in_progress" },
             { where: { activityId: race.id, status: "waiting" } }
           );
           const startRows = await this.loadRaceActivities(race.id);
-          await this.advanceBots(race, startRows, now);
+          await this.advanceBots(race, startRows, startDate);
           const liveStart = RaceManager.sortRanking(startRows);
           if (liveStart.length > 0) {
             socketGateway.broadcastLeaderboard(race.id, RaceManager.toLiveMetrics(liveStart, race));
@@ -1983,7 +2070,11 @@ export class RaceManager {
         } catch (err) {
           console.error("[RaceManager] Unable to persist private race start:", err);
         }
-        socketGateway.broadcastRaceStatus(race.id, "RUNNING", { startedAt: now });
+        socketGateway.broadcastRaceStatus(race.id, "RUNNING", {
+          startedAt: startDate,
+          startAtServerMs: exactStartMs,
+          serverNowMs: Date.now()
+        });
       } else if (race.status === "RUNNING") {
         const startTime = race.startedAt || now;
         const elapsedMinutes = (now.getTime() - startTime.getTime()) / (60 * 1000);
@@ -2451,14 +2542,10 @@ export class RaceManager {
         console.log(`[RaceManager] Capacité maxi atteinte (${count}/${maxParticipants}) pour la course ${this.currentPublicRace.id}. Déclenchement du départ !`);
         const now = new Date();
         const countdownSec = 15; // 15 secondes pour se placer sur le rameur
-        this.currentPublicRace.status = "COUNTDOWN";
-        this.currentPublicRace.lobbyEndsAt = new Date(now.getTime() + countdownSec * 1000);
-        socketGateway.broadcastRaceStatus(this.currentPublicRace.id, "COUNTDOWN", {
-          lobbyEndsAt: this.currentPublicRace.lobbyEndsAt,
-          secondsUntilStart: countdownSec,
-          countdownSeconds: countdownSec,
-          lastJoinedUserId: userId,
-          reason: "max_participants_reached"
+        this.enterCountdownState(this.currentPublicRace, now.getTime() + countdownSec * 1000, {
+          isPublic: true,
+          reason: "max_participants_reached",
+          extraDetails: { lastJoinedUserId: userId }
         });
       } else {
         // Le nombre maxi n'est pas encore atteint : on conserve le timer d'attente prévu (15mn par défaut)
@@ -4161,7 +4248,12 @@ export class RaceManager {
       if (existing) {
         if (options?.viaPin) existing.pinValidated = true;
         if (options?.deviceToken) existing.deviceToken = options.deviceToken;
-        if (options?.socketId) existing.socketId = options.socketId;
+        if (options?.socketId) {
+          existing.socketId = options.socketId;
+          if (!existing.socketIds) existing.socketIds = new Set();
+          existing.socketIds.add(options.socketId);
+          socketGateway.bindSocketToRoomUser(race.id, cleanUserId, options.socketId);
+        }
       }
     } else {
       const usedLanes = new Set<number>();
@@ -4260,6 +4352,12 @@ export class RaceManager {
     }
 
     const existingBeforeSet = race.participants.get(cleanUserId);
+    const nextSocketIds = new Set<string>(existingBeforeSet?.socketIds ? Array.from(existingBeforeSet.socketIds) : []);
+    if (existingBeforeSet?.socketId) nextSocketIds.add(existingBeforeSet.socketId);
+    if (options?.socketId) {
+      nextSocketIds.add(options.socketId);
+      socketGateway.bindSocketToRoomUser(race.id, cleanUserId, options.socketId);
+    }
     race.participants.set(cleanUserId, {
       ...(existingBeforeSet || {}),
       userId: cleanUserId,
@@ -4272,6 +4370,7 @@ export class RaceManager {
       pinValidated: isPinValidated,
       connectionState,
       socketId: options?.socketId || existingBeforeSet?.socketId,
+      socketIds: nextSocketIds.size > 0 ? nextSocketIds : existingBeforeSet?.socketIds,
       deviceToken: options?.deviceToken || existingBeforeSet?.deviceToken,
       deviceId: options?.deviceId || existingBeforeSet?.deviceId
     });
@@ -4302,40 +4401,28 @@ export class RaceManager {
       const startNow = new Date();
       const isScheduledDuel = race.startMode === "scheduled" && Boolean(race.scheduledStartTime);
       if (!isScheduledDuel) {
-        race.status = "COUNTDOWN";
         race.autoStart = true;
-        race.lobbyEndsAt = new Date(startNow.getTime() + 15 * 1000);
-        socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
-          lobbyEndsAt: race.lobbyEndsAt,
-          secondsUntilStart: 15,
-          countdownSeconds: 15
+        this.enterCountdownState(race, startNow.getTime() + 15 * 1000, {
+          isPublic: false
         });
       } else {
         const msUntilScheduled = race.scheduledStartTime!.getTime() - startNow.getTime();
         if (msUntilScheduled <= 15000) {
-          const countdownSec = msUntilScheduled > 0 ? Math.max(1, Math.ceil(msUntilScheduled / 1000)) : 15;
-          race.status = "COUNTDOWN";
           race.autoStart = true;
-          race.lobbyEndsAt = msUntilScheduled > 0
-            ? race.scheduledStartTime!
-            : new Date(startNow.getTime() + 15 * 1000);
-          socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
-            lobbyEndsAt: race.lobbyEndsAt,
-            secondsUntilStart: countdownSec,
-            countdownSeconds: countdownSec,
+          const targetMs = msUntilScheduled > 0
+            ? race.scheduledStartTime!.getTime()
+            : startNow.getTime() + 15 * 1000;
+          this.enterCountdownState(race, targetMs, {
+            isPublic: false,
             reason: "scheduled_duel_both_players_ready"
           });
         }
       }
     } else if (race.isBotDuel && race.botStartMode !== "first_stroke" && (options?.viaPin || options?.isDeviceAuthenticated) && race.status === "LOBBY") {
       const startNow = new Date();
-      race.status = "COUNTDOWN";
       race.autoStart = true;
-      race.lobbyEndsAt = new Date(startNow.getTime() + 15 * 1000);
-      socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
-        lobbyEndsAt: race.lobbyEndsAt,
-        secondsUntilStart: 15,
-        countdownSeconds: 15
+      this.enterCountdownState(race, startNow.getTime() + 15 * 1000, {
+        isPublic: false
       });
     }
 
@@ -4521,8 +4608,10 @@ export class RaceManager {
       const isScheduled = race.startMode === "scheduled" && Boolean(race.scheduledStartTime);
       // Mode 0 : Duel contre un Bot ou Solo en départ au 1er coup de rame -> la notification READY de la montre signale le 1er coup de rame physique
       if ((race.isBotDuel || race.isSolo) && race.botStartMode === "first_stroke") {
+        this.clearExactStartTimer(race.id);
         race.status = "RUNNING";
         race.startedAt = now;
+        race.startAtServerMs = now.getTime();
         race.autoStart = true;
         targetParticipant.lastRowedAtMs = now.getTime();
         userStore.updateActivitiesWhere(race.id, "waiting", { status: "in_progress", updatedAt: now });
@@ -4533,20 +4622,18 @@ export class RaceManager {
         ).catch(() => {});
         socketGateway.broadcastRaceStatus(race.id, "RUNNING", {
           startedAt: now,
+          startAtServerMs: race.startAtServerMs,
+          serverNowMs: Date.now(),
           reason: "first_stroke_ble_ready"
         });
       }
       // Mode 1 : Duel 1v1 manuel (sans horaire programmé) -> dès que les DEUX joueurs humains sont à l'état READY, décompte 15s automatique
       else if (race.isDuel1v1 && !isScheduled && engagedHumansList.length === 2 && allEngagedReady) {
-        race.status = "COUNTDOWN";
         race.autoStart = true;
-        race.lobbyEndsAt = new Date(now.getTime() + 15 * 1000);
         countdownTriggered = true;
         triggeredCountdownSeconds = 15;
-        socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
-          lobbyEndsAt: race.lobbyEndsAt,
-          secondsUntilStart: 15,
-          countdownSeconds: 15,
+        this.enterCountdownState(race, now.getTime() + 15 * 1000, {
+          isPublic: false,
           reason: "both_players_ble_ready"
         });
       }
@@ -4555,17 +4642,14 @@ export class RaceManager {
         const msUntilScheduled = race.scheduledStartTime!.getTime() - now.getTime();
         if (msUntilScheduled <= 15000) {
           const countdownSec = msUntilScheduled > 0 ? Math.max(1, Math.ceil(msUntilScheduled / 1000)) : 15;
-          race.status = "COUNTDOWN";
           race.autoStart = true;
-          race.lobbyEndsAt = msUntilScheduled > 0
-            ? race.scheduledStartTime!
-            : new Date(now.getTime() + 15 * 1000);
+          const targetMs = msUntilScheduled > 0
+            ? race.scheduledStartTime!.getTime()
+            : now.getTime() + 15 * 1000;
           countdownTriggered = true;
           triggeredCountdownSeconds = countdownSec;
-          socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
-            lobbyEndsAt: race.lobbyEndsAt,
-            secondsUntilStart: countdownSec,
-            countdownSeconds: countdownSec,
+          this.enterCountdownState(race, targetMs, {
+            isPublic: false,
             reason: "scheduled_duel_both_players_ble_ready"
           });
         }
@@ -4575,15 +4659,11 @@ export class RaceManager {
         const msUntilScheduled = race.scheduledStartTime!.getTime() - now.getTime();
         if (msUntilScheduled <= 15000) {
           const countdownSec = msUntilScheduled > 0 ? Math.max(1, Math.ceil(msUntilScheduled / 1000)) : 15;
-          race.status = "COUNTDOWN";
           race.autoStart = true;
-          race.lobbyEndsAt = new Date(now.getTime() + countdownSec * 1000);
           countdownTriggered = true;
           triggeredCountdownSeconds = countdownSec;
-          socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
-            lobbyEndsAt: race.lobbyEndsAt,
-            secondsUntilStart: countdownSec,
-            countdownSeconds: countdownSec,
+          this.enterCountdownState(race, now.getTime() + countdownSec * 1000, {
+            isPublic: false,
             reason: "scheduled_all_players_ble_ready"
           });
         }
@@ -4603,6 +4683,8 @@ export class RaceManager {
       countdownTriggered,
       status: race.status,
       lobbyEndsAt: race.lobbyEndsAt ? race.lobbyEndsAt.toISOString() : undefined,
+      startAtServerMs: race.startAtServerMs,
+      serverNowMs: Date.now(),
       countdownSeconds: countdownTriggered ? triggeredCountdownSeconds : undefined,
       waitingStatusMessage
     });
@@ -4948,24 +5030,26 @@ export class RaceManager {
     }
 
     if (countdownSec <= 0) {
+      this.clearExactStartTimer(race.id);
       race.status = "RUNNING";
       race.autoStart = true;
       race.manualStartTriggered = true;
       race.startedAt = now;
+      race.startAtServerMs = now.getTime();
       race.endedAt = undefined;
       race.lobbyEndsAt = now;
       userStore.updateActivitiesWhere(race.id, "waiting", { status: "in_progress", updatedAt: now });
-      socketGateway.broadcastRaceStatus(race.id, "RUNNING", { startedAt: now });
+      socketGateway.broadcastRaceStatus(race.id, "RUNNING", {
+        startedAt: now,
+        startAtServerMs: race.startAtServerMs,
+        serverNowMs: Date.now()
+      });
     } else {
-      race.status = "COUNTDOWN";
       race.autoStart = true;
       race.manualStartTriggered = true;
-      race.startedAt = undefined;
       race.endedAt = undefined;
-      race.lobbyEndsAt = new Date(now.getTime() + countdownSec * 1000);
-      socketGateway.broadcastRaceStatus(race.id, "COUNTDOWN", {
-        lobbyEndsAt: race.lobbyEndsAt,
-        countdownSeconds: countdownSec
+      this.enterCountdownState(race, now.getTime() + countdownSec * 1000, {
+        isPublic: false
       });
     }
 
@@ -5030,8 +5114,9 @@ export class RaceManager {
 
   public leavePrivateRace(
     identifier: string,
-    userId: string
-  ): { success: boolean; roomClosed: boolean; remainingParticipants: number } | { error: string; statusCode: number } {
+    userId: string,
+    options?: { socketId?: string; forceAbandon?: boolean; detachOnly?: boolean }
+  ): { success: boolean; roomClosed: boolean; remainingParticipants: number; detachedOnly?: boolean } | { error: string; statusCode: number } {
     let race = this.findPrivateRace(identifier);
     let isPublic = false;
     if (!race && this.currentPublicRace && (this.currentPublicRace.id === identifier || this.currentPublicRace.pinCode === identifier || this.currentPublicRace.code === identifier)) {
@@ -5059,6 +5144,50 @@ export class RaceManager {
         }
       }
     }
+
+    const nowMs = Date.now();
+    const detachSocketId = options?.socketId ? String(options.socketId).trim() : "";
+    if (detachSocketId) {
+      if (p?.socketIds) {
+        p.socketIds.delete(detachSocketId);
+      }
+      if (p && p.socketId === detachSocketId) {
+        const nextSock = p.socketIds && p.socketIds.size > 0 ? Array.from(p.socketIds)[0] : undefined;
+        p.socketId = nextSock;
+      }
+      socketGateway.detachSocketFromRoom(race.id, resolvedKey, detachSocketId);
+    }
+
+    const activeRoomSocketCount = Math.max(
+      socketGateway.getUserSocketCountInRoom(race.id, resolvedKey),
+      p?.socketIds?.size || 0
+    );
+    const hasRecentTelemetry = Boolean(
+      p &&
+      ((p.lastGarminAtMs && nowMs - p.lastGarminAtMs < 10000) ||
+        (p.lastFtmsAtMs && nowMs - p.lastFtmsAtMs < 10000) ||
+        (p.lastTelemetryAtMs && nowMs - p.lastTelemetryAtMs < 10000))
+    );
+
+    // Détachement d'un terminal uniquement (sans abandonner la course ni retirer le kayak)
+    if (
+      options?.detachOnly === true ||
+      (detachSocketId &&
+        options?.forceAbandon !== true &&
+        (race.status === "RUNNING" || race.status === "COUNTDOWN") &&
+        (activeRoomSocketCount > 0 || hasRecentTelemetry))
+    ) {
+      const remainingParticipants = race.participants
+        ? Array.from(race.participants.values()).filter((part) => !part.hasLeft && !RaceManager.isBotParticipant(part.userId, part)).length
+        : 0;
+      return {
+        success: true,
+        roomClosed: false,
+        remainingParticipants,
+        detachedOnly: true,
+      };
+    }
+
     const leavingDeviceToken = p?.deviceToken;
     const leavingUserName = p?.userName || p?.guestName;
     if (p) {

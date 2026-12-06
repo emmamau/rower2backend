@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/clock_sync_utils.dart';
 import '../../../core/network/realtime_socket_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../auth/controllers/auth_controller.dart';
@@ -92,6 +93,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
   StreamSubscription? _socketPublicJoinedSub;
 
   Timer? _oneSecondTimer;
+  Timer? _highFreqTimer;
+  int _raceMaxDurationSeconds = 3300;
   int _lastSentDistance = -1;
   int _lastSentStrokeCount = -1;
   bool _isSendingBoost = false;
@@ -133,8 +136,118 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _socketPublicJoinedSub =
         _socketService.publicParticipantJoinedStream.listen(_onPublicParticipantJoined);
 
-    // 6. Cadenceur régulier 1 Hz
+    // 6. Cadenceur régulier 1 Hz (mode solo hors-ligne, hydratation lobby, fallback HTTP)
     _oneSecondTimer = Timer.periodic(const Duration(seconds: 1), (_) => _onOneSecondTick());
+
+    // 7. Cadenceur haute fréquence 50 ms pour le compte à rebours déterministe et le chrono sans dérive
+    _highFreqTimer = Timer.periodic(const Duration(milliseconds: 50), (_) => _onHighFreqTick());
+  }
+
+  /// Extrait le timestamp absolu autoritaire startAtServerMs (ms) d'un payload HTTP ou WebSocket
+  /// et initialise l'offset d'horloge en fallback si serverNowMs est présent.
+  int? _extractStartAtServerMs(Map<String, dynamic> data, {int? fallbackCountdownSec}) {
+    final details = data['details'] is Map ? Map<String, dynamic>.from(data['details'] as Map) : null;
+    final raceObj = data['race'] is Map ? Map<String, dynamic>.from(data['race'] as Map) : null;
+
+    final rawServerNow = data['serverNowMs'] ?? details?['serverNowMs'] ?? raceObj?['serverNowMs'];
+    if (rawServerNow is num && rawServerNow > 0) {
+      _socketService.seedClockOffsetFromServerNow(rawServerNow.toInt());
+    }
+
+    final rawStart = data['startAtServerMs'] ?? details?['startAtServerMs'] ?? raceObj?['startAtServerMs'];
+    if (rawStart is num && rawStart > 0) {
+      return rawStart.toInt();
+    }
+
+    final isoCandidates = <dynamic>[
+      details?['lobbyEndsAt'],
+      details?['startedAt'],
+      data['lobbyEndsAt'],
+    ];
+    for (final rawIso in isoCandidates) {
+      if (rawIso != null) {
+        final parsed = DateTime.tryParse(rawIso.toString());
+        if (parsed != null) {
+          return parsed.millisecondsSinceEpoch;
+        }
+      }
+    }
+
+    if (fallbackCountdownSec != null && fallbackCountdownSec > 0) {
+      return _socketService.getSyncedServerNowMs() + fallbackCountdownSec * 1000;
+    }
+    return null;
+  }
+
+  void _triggerSynchronizedRaceStart() {
+    final m = _bleService.currentMetrics;
+    final isStillMoving = m.instantPower > 0 || m.strokeRate > 0.0 || m.isMoving;
+
+    if (isStillMoving && !state.isSpectatorOnly) {
+      state = state.copyWith(
+        phase: RacePhase.racing,
+        countdownSeconds: 0,
+        localElapsedSeconds: 0,
+        isFalseStartPenaltyLocked: true,
+        isFalseStartWarningActive: false,
+      );
+      _bleService.reTareToZero();
+      HapticFeedback.heavyImpact();
+    } else {
+      state = state.copyWith(
+        phase: RacePhase.racing,
+        countdownSeconds: 0,
+        localElapsedSeconds: 0,
+        isFalseStartPenaltyLocked: false,
+        isFalseStartWarningActive: false,
+      );
+      if (!state.isSpectatorOnly) {
+        _bleService.reTareToZero();
+      }
+      HapticFeedback.heavyImpact();
+      HapticFeedback.vibrate();
+    }
+    _sessionChronometerSec = 0;
+  }
+
+  /// Tick haute fréquence (50 ms) : compte à rebours déterministe et chrono de course sans dérive
+  void _onHighFreqTick() {
+    if (!mounted) return;
+    final startAtMs = state.startAtServerMs;
+    if (startAtMs == null) return;
+
+    final syncedNowMs = _socketService.getSyncedServerNowMs();
+
+    if (state.phase == RacePhase.lobbyWaiting || state.phase == RacePhase.countdown15s) {
+      final remainingMs = startAtMs - syncedNowMs;
+      if (remainingMs <= 0) {
+        _triggerSynchronizedRaceStart();
+        return;
+      }
+      final newCd = computeDeterministicCountdownSeconds(startAtMs, syncedNowMs);
+      if (newCd <= 15 && state.phase != RacePhase.countdown15s) {
+        HapticFeedback.lightImpact();
+        state = state.copyWith(
+          phase: RacePhase.countdown15s,
+          countdownSeconds: newCd,
+        );
+      } else if (newCd != state.countdownSeconds) {
+        if (state.phase == RacePhase.countdown15s && newCd >= 1 && newCd <= 3) {
+          HapticFeedback.lightImpact();
+        }
+        state = state.copyWith(countdownSeconds: newCd);
+      }
+    } else if (state.phase == RacePhase.racing) {
+      final elapsedSec = computeDeterministicElapsedSeconds(startAtMs, syncedNowMs);
+      final nextRemaining = (_raceMaxDurationSeconds - elapsedSec).clamp(0, _raceMaxDurationSeconds);
+      if (elapsedSec != state.localElapsedSeconds || nextRemaining != state.gameRemainingSeconds) {
+        _sessionChronometerSec = elapsedSec;
+        state = state.copyWith(
+          localElapsedSeconds: elapsedSec,
+          gameRemainingSeconds: nextRemaining,
+        );
+      }
+    }
   }
 
   // ==========================================
@@ -250,7 +363,16 @@ class RaceController extends StateNotifier<RaceSessionState> {
       final lane = data['lane'] is num ? (data['lane'] as num).toInt() : 1;
       final cd = data['secondsRemaining'] is num ? (data['secondsRemaining'] as num).toInt() : 0;
       final remSec = data['remainingSeconds'] is num ? (data['remainingSeconds'] as num).toInt() : 3300;
+      final maxDurSec = data['maxDurationSeconds'] is num ? (data['maxDurationSeconds'] as num).toInt() : 3300;
+      _raceMaxDurationSeconds = maxDurSec > 0 ? maxDurSec : 3300;
       final elapsedSec = data['elapsedSeconds'] is num ? (data['elapsedSeconds'] as num).toInt() : 0;
+      final startAtMs = _extractStartAtServerMs(
+        data,
+        fallbackCountdownSec: (! (data['isRaceInProgress'] == true || raceObj?['status'] == 'in_progress') && cd > 0) ? cd : null,
+      );
+      final syncedCd = startAtMs != null && !(data['isRaceInProgress'] == true || raceObj?['status'] == 'in_progress')
+          ? computeDeterministicCountdownSeconds(startAtMs, _socketService.getSyncedServerNowMs())
+          : cd;
       final rawTarget = data['targetDistance'] ?? raceObj?['targetDistance'];
       final target = rawTarget is num ? rawTarget.toInt() : 2000;
       final overtakeM = raceObj?['overtakeThresholdM'] is num
@@ -287,11 +409,13 @@ class RaceController extends StateNotifier<RaceSessionState> {
       state = state.copyWith(
         phase: isInProgress
             ? RacePhase.racing
-            : (cd > 0 && cd <= 15 ? RacePhase.countdown15s : RacePhase.lobbyWaiting),
+            : (syncedCd > 0 && syncedCd <= 15 ? RacePhase.countdown15s : RacePhase.lobbyWaiting),
         raceId: raceId,
         myUserId: canonicalUserId,
         myAssignedLane: lane,
-        countdownSeconds: cd,
+        countdownSeconds: syncedCd,
+        startAtServerMs: startAtMs,
+        clearStartAtServerMs: startAtMs == null,
         gameRemainingSeconds: remSec,
         localElapsedSeconds: elapsedSec,
         targetDistance: target,
@@ -419,15 +543,26 @@ class RaceController extends StateNotifier<RaceSessionState> {
         ? (raceObj!['overtakeThresholdM'] as num).toInt()
         : 5;
     final initialRacers = _parseParticipantsList(raceObj?['participants'] ?? data['participants']);
+    final maxDurSec = data['maxDurationSeconds'] is num ? (data['maxDurationSeconds'] as num).toInt() : 3300;
+    _raceMaxDurationSeconds = maxDurSec > 0 ? maxDurSec : 3300;
+    final startAtMs = _extractStartAtServerMs(
+      data,
+      fallbackCountdownSec: (!isInProgress && cd > 0 && cd <= 15) ? cd : null,
+    );
+    final syncedCd = (!isInProgress && startAtMs != null)
+        ? computeDeterministicCountdownSeconds(startAtMs, _socketService.getSyncedServerNowMs())
+        : cd;
 
     state = state.copyWith(
       phase: isInProgress
           ? RacePhase.racing
-          : (cd > 0 && cd <= 15 ? RacePhase.countdown15s : RacePhase.lobbyWaiting),
+          : (syncedCd > 0 && syncedCd <= 15 ? RacePhase.countdown15s : RacePhase.lobbyWaiting),
       raceId: raceId,
       myUserId: canonicalUserId,
       myAssignedLane: lane,
-      countdownSeconds: cd,
+      countdownSeconds: syncedCd,
+      startAtServerMs: startAtMs,
+      clearStartAtServerMs: startAtMs == null,
       targetDistance: target,
       isPrivateSalon: true,
       isSpectatorOnly: false,
@@ -498,9 +633,18 @@ class RaceController extends StateNotifier<RaceSessionState> {
           nextPhase = RacePhase.racing;
         }
 
+        final startAtMs = _extractStartAtServerMs(
+          d,
+          fallbackCountdownSec: (nextPhase == RacePhase.countdown15s && cd > 0 && cd <= 15) ? cd : null,
+        );
+        final syncedCd = (nextPhase == RacePhase.countdown15s && startAtMs != null)
+            ? computeDeterministicCountdownSeconds(startAtMs, _socketService.getSyncedServerNowMs())
+            : ((nextPhase == RacePhase.countdown15s && cd > 0 && cd <= 15) ? cd : state.countdownSeconds);
+
         state = state.copyWith(
           phase: nextPhase,
-          countdownSeconds: (nextPhase == RacePhase.countdown15s && cd > 0 && cd <= 15) ? cd : state.countdownSeconds,
+          countdownSeconds: syncedCd,
+          startAtServerMs: startAtMs ?? state.startAtServerMs,
           isOrganizer: isOrg,
           maxParticipants: maxP,
           startMode: startMode,
@@ -801,10 +945,20 @@ class RaceController extends StateNotifier<RaceSessionState> {
     } catch (_) {}
   }
 
-  /// Tick 1 Hz pour la gestion des comptes à rebours et l'anti-triche T=0
+  /// Tick 1 Hz pour le mode solo hors-ligne, l'hydratation lobby et le fallback si startAtServerMs est absent
   void _onOneSecondTick() {
     if (!mounted) return;
     if (state.phase == RacePhase.lobbyWaiting || state.phase == RacePhase.countdown15s) {
+      if (state.startAtServerMs != null) {
+        // Le compte à rebours déterministe est piloté par _onHighFreqTick() (50 ms)
+        if (state.phase == RacePhase.lobbyWaiting && state.raceId.isNotEmpty) {
+          _lobbyHydrateTick++;
+          if (_lobbyHydrateTick % 5 == 0) {
+            _hydrateRacersFromLeaderboard(state.raceId);
+          }
+        }
+        return;
+      }
       if (state.countdownSeconds > 0) {
         final newCd = state.countdownSeconds - 1;
         if (newCd <= 15 && state.phase != RacePhase.countdown15s) {
@@ -883,14 +1037,16 @@ class RaceController extends StateNotifier<RaceSessionState> {
         state = state.copyWith(localElapsedSeconds: _sessionChronometerSec);
       }
     } else if (state.phase == RacePhase.racing) {
-      _sessionChronometerSec++;
-      final nextRemaining = state.gameRemainingSeconds > 0
-          ? state.gameRemainingSeconds - 1
-          : state.gameRemainingSeconds;
-      state = state.copyWith(
-        localElapsedSeconds: _sessionChronometerSec,
-        gameRemainingSeconds: nextRemaining,
-      );
+      if (state.startAtServerMs == null) {
+        _sessionChronometerSec++;
+        final nextRemaining = state.gameRemainingSeconds > 0
+            ? state.gameRemainingSeconds - 1
+            : state.gameRemainingSeconds;
+        state = state.copyWith(
+          localElapsedSeconds: _sessionChronometerSec,
+          gameRemainingSeconds: nextRemaining,
+        );
+      }
 
       // Fallback HTTP automatique si la socket n'a pas envoyé de leaderboard depuis > 2.5s
       final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -913,6 +1069,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       return;
     }
 
+    if (state.isReadOnlyViewer) return;
     final hasProgressed = dist != _lastSentDistance || strokes != _lastSentStrokeCount;
     if (!hasProgressed || _isSendingBoost) return;
 
@@ -942,6 +1099,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'spm': m.strokeRate,
         'deviceToken': devToken,
         'deviceId': deviceId,
+        'source': _bleService.isVirtualRower ? 'simulator' : 'ftms',
+        'clientId': _socketService.socketId ?? deviceId,
         'deviceName': _bleService.deviceName ?? 'Rameur BLE',
         'rowerModel': _bleService.isVirtualRower
             ? 'Virtual Rower (TEST)'
@@ -971,6 +1130,13 @@ class RaceController extends StateNotifier<RaceSessionState> {
   }
 
   void _updateLiveRankFromBoost(Map<String, dynamic> data) {
+    if (data['isReadOnlyViewer'] == true) {
+      state = state.copyWith(
+        isReadOnlyViewer: true,
+        activeTelemetrySource: data['activeTelemetrySource']?.toString() ?? 'garmin',
+      );
+      return;
+    }
     final normDist = data['normDistM'] is num ? (data['normDistM'] as num).toInt() : 0;
     if (normDist > 0) {
       _bleService.alignDistance(normDist);
@@ -1100,9 +1266,38 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
       await _apiClient.sendBoostTelemetry(payload);
       if (state.isPrivateSalon) {
-        await _apiClient.leaveRoom(roomId: state.raceId, userId: userId, deviceToken: devToken);
+        await _apiClient.leaveRoom(
+          roomId: state.raceId,
+          userId: userId,
+          deviceToken: devToken,
+          socketId: _socketService.socketId,
+          forceAbandon: true,
+        );
       }
     } catch (_) {}
+  }
+
+  /// Ferme uniquement cette vue mobile sans abandonner la course (multi-terminaux / Garmin actif)
+  Future<void> detachFromRaceView() async {
+    final currentRaceId = state.raceId;
+    try {
+      final userId = (await _storage.getUserId()) ?? _userDisplayName;
+      final devToken = await _storage.getDeviceToken();
+      if (currentRaceId.isNotEmpty) {
+        await _apiClient.leaveRoom(
+          roomId: currentRaceId,
+          userId: userId,
+          deviceToken: devToken,
+          socketId: _socketService.socketId,
+          detachOnly: true,
+        );
+        _socketService.leaveRace(currentRaceId);
+      }
+    } catch (_) {}
+    state = state.copyWith(
+      phase: RacePhase.idle,
+      isReadOnlyViewer: false,
+    );
   }
 
   // ==========================================
@@ -1268,6 +1463,28 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final merged = _mergeWithExistingRacers(payload.leaderboard);
     final rankData = computeLiveRankAndGaps(merged, state.myUserId);
 
+    bool nextReadOnly = state.isReadOnlyViewer;
+    String? nextSource = state.activeTelemetrySource;
+    final myClientId = _socketService.socketId ?? '';
+    for (final r in merged) {
+      if (_isSameUserId(r.userId, state.myUserId)) {
+        if (r.telemetrySource == 'garmin') {
+          nextReadOnly = true;
+          nextSource = 'garmin';
+        } else if (r.telemetrySource != null &&
+            r.activeTelemetryClientId != null &&
+            myClientId.isNotEmpty &&
+            r.activeTelemetryClientId != myClientId) {
+          nextReadOnly = true;
+          nextSource = r.telemetrySource;
+        } else if (r.telemetrySource != null) {
+          nextReadOnly = false;
+          nextSource = r.telemetrySource;
+        }
+        break;
+      }
+    }
+
     state = state.copyWith(
       racers: merged,
       myRank: rankData.myRank,
@@ -1276,6 +1493,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
       distToPrev: rankData.distToPrev,
       distToNext: rankData.distToNext,
       coachState: payload.coachState,
+      isReadOnlyViewer: nextReadOnly,
+      activeTelemetrySource: nextSource,
     );
   }
 
@@ -1341,26 +1560,37 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final newStatus = data['status']?.toString();
     if (newStatus == 'COUNTDOWN' || newStatus == 'countdown') {
       if (state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
-        final rawCd = data['countdownSeconds'] ?? data['secondsUntilStart'] ?? data['secondsRemaining'];
-        final cd = rawCd is num ? rawCd.toInt().clamp(1, 15) : 15;
+        final details = data['details'] is Map ? Map<String, dynamic>.from(data['details'] as Map) : null;
+        final rawCd = data['countdownSeconds'] ??
+            details?['countdownSeconds'] ??
+            data['secondsUntilStart'] ??
+            details?['secondsUntilStart'] ??
+            data['secondsRemaining'];
+        final fallbackCd = rawCd is num ? rawCd.toInt().clamp(1, 15) : 15;
+        final startAtMs = _extractStartAtServerMs(data, fallbackCountdownSec: fallbackCd);
+        final computedCd = startAtMs != null
+            ? computeDeterministicCountdownSeconds(startAtMs, _socketService.getSyncedServerNowMs())
+            : fallbackCd;
         if (state.phase != RacePhase.countdown15s) {
           HapticFeedback.lightImpact();
         }
-        final currentCd = state.countdownSeconds;
-        final monotonicCd = (state.phase == RacePhase.countdown15s && currentCd > 0 && currentCd <= 15)
-            ? (cd < currentCd && (currentCd - cd > 2) ? cd : currentCd)
-            : cd;
         state = state.copyWith(
           phase: RacePhase.countdown15s,
-          countdownSeconds: monotonicCd,
+          countdownSeconds: computedCd > 0 ? computedCd : 1,
+          startAtServerMs: startAtMs,
         );
       }
     } else if (newStatus == 'in_progress' || newStatus == 'RUNNING') {
+      final startAtMs = _extractStartAtServerMs(data) ?? state.startAtServerMs ?? _socketService.getSyncedServerNowMs();
       if (state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
         HapticFeedback.heavyImpact();
+        final elapsedSec = computeDeterministicElapsedSeconds(startAtMs, _socketService.getSyncedServerNowMs());
+        _sessionChronometerSec = elapsedSec;
         state = state.copyWith(
           phase: RacePhase.racing,
           countdownSeconds: 0,
+          startAtServerMs: startAtMs,
+          localElapsedSeconds: elapsedSec,
         );
         if (!state.isSpectatorOnly) {
           _bleService.reTareToZero();
@@ -1368,6 +1598,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
         if (state.raceId.isNotEmpty) {
           _hydrateRacersFromLeaderboard(state.raceId);
         }
+      } else if (state.phase == RacePhase.racing && state.startAtServerMs == null) {
+        state = state.copyWith(startAtServerMs: startAtMs);
       }
     } else if (newStatus == 'finished' || newStatus == 'completed' || newStatus == 'stopped') {
       state = state.copyWith(
@@ -1390,13 +1622,18 @@ class RaceController extends StateNotifier<RaceSessionState> {
         final d = Map<String, dynamic>.from(res.data as Map);
         final rawCd = d['countdownSeconds'] ?? d['secondsRemaining'];
         final cd = rawCd is num ? rawCd.toInt() : 0;
+        final startAtMs = _extractStartAtServerMs(d, fallbackCountdownSec: (cd > 0 && cd <= 15) ? cd : null);
         if (cd > 0 && cd <= 15 && state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
+          final syncedCd = startAtMs != null
+              ? computeDeterministicCountdownSeconds(startAtMs, _socketService.getSyncedServerNowMs())
+              : cd;
           if (state.phase != RacePhase.countdown15s) {
             HapticFeedback.lightImpact();
           }
           state = state.copyWith(
             phase: RacePhase.countdown15s,
-            countdownSeconds: cd,
+            countdownSeconds: syncedCd > 0 ? syncedCd : 1,
+            startAtServerMs: startAtMs,
           );
         }
       }
@@ -1451,19 +1688,22 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   void _onPrivateUpdateReceived(Map<String, dynamic> data) {
     if (!mounted) return;
-    if (data['secondsRemaining'] is num) {
-      final cd = (data['secondsRemaining'] as num).toInt();
-      if (cd > 0 && cd <= 15 && state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
+    final rawCd = data['countdownSeconds'] ?? data['secondsRemaining'];
+    final hasStartTs = data['startAtServerMs'] is num;
+    if (rawCd is num || hasStartTs) {
+      final cd = rawCd is num ? rawCd.toInt() : 15;
+      final startAtMs = _extractStartAtServerMs(data, fallbackCountdownSec: (cd > 0 && cd <= 15) ? cd : null);
+      final syncedCd = startAtMs != null
+          ? computeDeterministicCountdownSeconds(startAtMs, _socketService.getSyncedServerNowMs())
+          : cd;
+      if (syncedCd > 0 && syncedCd <= 15 && state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
         if (state.phase != RacePhase.countdown15s) {
           HapticFeedback.lightImpact();
         }
-        final currentCd = state.countdownSeconds;
-        final monotonicCd = (state.phase == RacePhase.countdown15s && currentCd > 0 && currentCd <= 15)
-            ? (cd < currentCd && (currentCd - cd > 2) ? cd : currentCd)
-            : cd;
         state = state.copyWith(
           phase: RacePhase.countdown15s,
-          countdownSeconds: monotonicCd,
+          countdownSeconds: syncedCd,
+          startAtServerMs: startAtMs,
         );
       }
     }
@@ -1479,5 +1719,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _socketPrivateSub?.cancel();
     _socketPublicJoinedSub?.cancel();
     _oneSecondTimer?.cancel();
+    _highFreqTimer?.cancel();
   }
 }

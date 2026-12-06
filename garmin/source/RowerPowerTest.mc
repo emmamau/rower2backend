@@ -1324,7 +1324,8 @@ function testWristRowerEstimatorAntiDoubleCount(logger as Logger) as Boolean {
     return true;
 }
 
-//! Regression test 41: pulling harder at the SAME cadence (24 SPM) immediately raises power.
+//! Regression test 41: pulling harder at the SAME cadence (24 SPM) is rejected on a single isolated
+//! outlier stroke (Median-3) and smoothly raises power over sustained harder strokes (+30% cap).
 (:test)
 function testWristRowerEstimatorForceSensitivityAtSameCadence(logger as Logger) as Boolean {
     var model = newWristModel();
@@ -1333,13 +1334,41 @@ function testWristRowerEstimatorForceSensitivityAtSameCadence(logger as Logger) 
     wristFeed(est, 25, 6, 2.5f, 0.85f, 1.0f, null);
     var lightWatts = model.instantPower;
 
-    // One single harder stroke (longer / faster) at the exact same cadence
+    // One single isolated harder stroke: Median-3 must prevent a sudden jump
     wristFeed(est, 25, 1, 2.5f, 0.85f, 1.6f, { :lead => false });
-    var hardWatts1 = model.instantPower;
+    var afterOneHard = model.instantPower;
+    Test.assert((afterOneHard - lightWatts) <= 15);
 
-    logger.debug("Same-cadence force test: lightW=" + lightWatts + " hardW(1 stroke)=" + hardWatts1);
-    Test.assert(lightWatts >= 35 && lightWatts <= 125);
-    Test.assert(hardWatts1 >= lightWatts + 40);
+    // 4 sustained harder strokes at the exact same cadence -> smooth upward climb
+    wristFeed(est, 25, 4, 2.5f, 0.85f, 1.6f, { :lead => false });
+    var hardWattsSustained = model.instantPower;
+
+    logger.debug("Same-cadence force test: lightW=" + lightWatts + " after1=" + afterOneHard + " sustained=" + hardWattsSustained);
+    Test.assert(lightWatts >= 70 && lightWatts <= 150);
+    Test.assert(hardWattsSustained >= lightWatts + 20);
+    return true;
+}
+
+//! Regression test 41b: double anti-variation filter (Median-3 + EMA 0.25 + Slew Rate Limiter +/-15 W/stroke).
+(:test)
+function testWristRowerEstimatorMedianAndSlewLimiter(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+
+    // Reach steady state at 24 SPM (after > 3 startup strokes)
+    wristFeed(est, 25, 6, 2.5f, 0.85f, 1.25f, null);
+    var prevW = model.instantPower;
+
+    // Step up sharply to 34 SPM sprint for 6 strokes: each stroke delta must be <= 15 W
+    for (var s = 0; s < 6; s++) {
+        wristFeed(est, 25, 1, 1.76f, 0.68f, 1.40f, { :lead => false });
+        var curW = model.instantPower;
+        var diff = curW - prevW;
+        if (diff < 0) { diff = -diff; }
+        Test.assert(diff <= 16); // 15 W limit + integer rounding tolerance
+        prevW = curW;
+    }
+    Test.assert(model.instantPower <= WristRowerEstimator.MAX_WATTS);
     return true;
 }
 

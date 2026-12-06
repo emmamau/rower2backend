@@ -32,6 +32,7 @@ class RaceSessionState {
   final int targetDistance;
   final int myAssignedLane;
   final int countdownSeconds;
+  final int? startAtServerMs;
   final int gameRemainingSeconds;
   final int localElapsedSeconds;
   final String waitingStatusMessage;
@@ -67,6 +68,8 @@ class RaceSessionState {
   final int offlineCountdown;
   final DateTime? offlineStartedAt;
   final CoachLiveState? coachState;
+  final bool isReadOnlyViewer;
+  final String? activeTelemetrySource;
 
   const RaceSessionState({
     this.phase = RacePhase.idle,
@@ -75,6 +78,7 @@ class RaceSessionState {
     this.targetDistance = 2000,
     this.myAssignedLane = 1,
     this.countdownSeconds = 0,
+    this.startAtServerMs,
     this.gameRemainingSeconds = 3300,
     this.localElapsedSeconds = 0,
     this.waitingStatusMessage = 'En attente des rameurs...',
@@ -110,6 +114,8 @@ class RaceSessionState {
     this.offlineCountdown = 3,
     this.offlineStartedAt,
     this.coachState,
+    this.isReadOnlyViewer = false,
+    this.activeTelemetrySource,
   });
 
   // Getters de compatibilité
@@ -144,6 +150,8 @@ class RaceSessionState {
     int? targetDistance,
     int? myAssignedLane,
     int? countdownSeconds,
+    int? startAtServerMs,
+    bool clearStartAtServerMs = false,
     int? gameRemainingSeconds,
     int? localElapsedSeconds,
     String? waitingStatusMessage,
@@ -180,6 +188,8 @@ class RaceSessionState {
     DateTime? offlineStartedAt,
     CoachLiveState? coachState,
     bool clearCoachState = false,
+    bool? isReadOnlyViewer,
+    String? activeTelemetrySource,
   }) {
     return RaceSessionState(
       phase: phase ?? this.phase,
@@ -188,6 +198,7 @@ class RaceSessionState {
       targetDistance: targetDistance ?? this.targetDistance,
       myAssignedLane: myAssignedLane ?? this.myAssignedLane,
       countdownSeconds: countdownSeconds ?? this.countdownSeconds,
+      startAtServerMs: clearStartAtServerMs ? null : (startAtServerMs ?? this.startAtServerMs),
       gameRemainingSeconds: gameRemainingSeconds ?? this.gameRemainingSeconds,
       localElapsedSeconds: localElapsedSeconds ?? this.localElapsedSeconds,
       waitingStatusMessage: waitingStatusMessage ?? this.waitingStatusMessage,
@@ -223,6 +234,8 @@ class RaceSessionState {
       offlineCountdown: offlineCountdown ?? this.offlineCountdown,
       offlineStartedAt: offlineStartedAt ?? this.offlineStartedAt,
       coachState: clearCoachState ? null : (coachState ?? this.coachState),
+      isReadOnlyViewer: isReadOnlyViewer ?? this.isReadOnlyViewer,
+      activeTelemetrySource: activeTelemetrySource ?? this.activeTelemetrySource,
     );
   }
 }

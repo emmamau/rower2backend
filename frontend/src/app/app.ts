@@ -41,6 +41,7 @@ import {
 
 export { sanitizeKayakCustomization };
 import { getLeagueByPoints, getLeagueByTier, LeagueInfo, WEEKLY_LEAGUES } from './utils/league.util';
+import { computeDeterministicCountdown, computeDeterministicElapsed } from './utils/clock-sync.util';
 import { interval, Subscription, of, Observable, Subject, forkJoin } from 'rxjs';
 import { switchMap, startWith, catchError, debounceTime, filter } from 'rxjs/operators';
 import { AdminDashboardComponent } from './components/admin-dashboard/admin-dashboard.component';
@@ -205,6 +206,12 @@ export class AppComponent implements OnInit, OnDestroy {
   selectedRaceInfo: any = null;
   isLoadingRaceLeaderboard = false;
   raceLeaderboardError = '';
+
+  // Gestion multi-terminaux & priorité de télémétrie
+  isReadOnlyViewer = false;
+  activeTelemetrySource: 'garmin' | 'ftms' | 'web_ble' | 'simulator' | null = null;
+  isLeaveChoiceModalOpen = false;
+  private pendingLeaveHasLane = false;
 
   // Système de Ligues Hebdomadaires & Mode Repos
   selectedLeagueTier: LeagueTier = 'BRONZE';
@@ -487,10 +494,57 @@ export class AppComponent implements OnInit, OnDestroy {
     };
   }
 
-  // Horloge locale monotone haute précision (interdiction absolue de recul temporel)
+  // Horloge locale monotone haute précision + timestamp serveur autoritaire (Clock Sync)
   private raceMonotonicStartTimestamp: number | null = null;
   private raceMonotonicMaxElapsed = 0;
+  private raceStartAtServerMs: number | null = null;
+  private goRefreshTriggeredForStartMs: number | null = null;
+  private lastRenderedElapsedSec = -1;
   private lastFetchedLeaderboardRaceId: string | null = null;
+
+  private extractStartAtServerMs(source: any): number | null {
+    if (!source || typeof source !== 'object') return null;
+    const candidates = [
+      source.startAtServerMs,
+      source.details?.startAtServerMs,
+      source.race?.startAtServerMs,
+    ];
+    for (const c of candidates) {
+      if (typeof c === 'number' && Number.isFinite(c) && c > 0) {
+        return c;
+      }
+    }
+    const isoCandidates = [source.details?.lobbyEndsAt, source.details?.startedAt, source.lobbyEndsAt];
+    for (const iso of isoCandidates) {
+      if (iso) {
+        const parsed = new Date(iso).getTime();
+        if (Number.isFinite(parsed) && parsed > 0) {
+          return parsed;
+        }
+      }
+    }
+    return null;
+  }
+
+  private applyAuthoritativeStartTimestamp(source: any, fallbackCountdownSec?: number | null): void {
+    const serverNowMs =
+      (typeof source?.serverNowMs === 'number' ? source.serverNowMs : null) ??
+      (typeof source?.details?.serverNowMs === 'number' ? source.details.serverNowMs : null) ??
+      (typeof source?.race?.serverNowMs === 'number' ? source.race.serverNowMs : null);
+    if (serverNowMs) {
+      this.socketService.seedClockOffsetFromServerNow(serverNowMs);
+    }
+
+    const extracted = this.extractStartAtServerMs(source);
+    if (extracted !== null) {
+      this.raceStartAtServerMs = extracted;
+      return;
+    }
+
+    if (typeof fallbackCountdownSec === 'number' && Number.isFinite(fallbackCountdownSec) && fallbackCountdownSec > 0) {
+      this.raceStartAtServerMs = Math.round(this.socketService.getSyncedServerNowMs() + fallbackCountdownSec * 1000);
+    }
+  }
 
   get currentRaceElapsedSeconds(): number {
     const isRunning = this.isRaceActive;
@@ -514,6 +568,14 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     if (isMyActivityForCurrentRace && this.myActivity?.status === 'finished' && this.myActivity?.elapsedTime && this.myActivity.elapsedTime > 0) {
       return this.myActivity.elapsedTime;
+    }
+    if (this.raceStartAtServerMs !== null) {
+      const { elapsedSeconds } = computeDeterministicElapsed(
+        this.raceStartAtServerMs,
+        this.socketService.getSyncedServerNowMs()
+      );
+      this.raceMonotonicMaxElapsed = Math.max(this.raceMonotonicMaxElapsed, elapsedSeconds);
+      return elapsedSeconds;
     }
     const now = Date.now();
     if (!this.raceMonotonicStartTimestamp) {
@@ -1834,25 +1896,44 @@ export class AppComponent implements OnInit, OnDestroy {
           const isRoomWaiting = this.isPrivateRoomInWaitingLobby(raceData);
 
           if (isRunning) {
+            this.applyAuthoritativeStartTimestamp(raceData);
             this.countdownSeconds = 0;
             this.isPreStartCountdown = false;
             if (Date.now() >= this.goHoldUntilMs) {
               this.is3sCountdown = false;
             }
-            this.gameRemainingSeconds = raceData.remainingSeconds !== undefined ? raceData.remainingSeconds : 3300;
+            if (this.raceStartAtServerMs !== null) {
+              const { elapsedSeconds } = computeDeterministicElapsed(
+                this.raceStartAtServerMs,
+                this.socketService.getSyncedServerNowMs()
+              );
+              this.gameRemainingSeconds = Math.max(0, this.gameMaxDurationSeconds - elapsedSeconds);
+            } else {
+              this.gameRemainingSeconds = raceData.remainingSeconds !== undefined ? raceData.remainingSeconds : 3300;
+            }
             if (!this.isAnyModalOpen && this.siteView === 'home' && !this.userExplicitlyNavigatedHome) {
               this.siteView = this.activeViewMode === 'cockpit' ? 'cockpit' : 'regatta';
             }
           } else if (isRoomWaiting) {
+            this.raceStartAtServerMs = null;
             this.countdownSeconds = 0;
             this.is3sCountdown = false;
             this.isPreStartCountdown = false;
             this.gameRemainingSeconds = this.gameMaxDurationSeconds;
           } else {
             this.gameRemainingSeconds = this.gameMaxDurationSeconds;
-            const serverRemaining = raceData.secondsRemaining;
-            if (serverRemaining !== undefined && serverRemaining !== null) {
-              this.applyMonotonicServerCountdown(serverRemaining);
+            this.applyAuthoritativeStartTimestamp(raceData, raceData.secondsRemaining);
+            if (this.raceStartAtServerMs !== null) {
+              const det = computeDeterministicCountdown(
+                this.raceStartAtServerMs,
+                this.socketService.getSyncedServerNowMs()
+              );
+              this.countdownSeconds = det.countdownSeconds;
+            } else {
+              const serverRemaining = raceData.secondsRemaining;
+              if (serverRemaining !== undefined && serverRemaining !== null) {
+                this.applyMonotonicServerCountdown(serverRemaining);
+              }
             }
             this.syncCountdownUI();
           }
@@ -3527,6 +3608,9 @@ export class AppComponent implements OnInit, OnDestroy {
     this.showFinishCelebration = false;
     this.raceMonotonicStartTimestamp = null;
     this.raceMonotonicMaxElapsed = 0;
+    this.raceStartAtServerMs = null;
+    this.goRefreshTriggeredForStartMs = null;
+    this.lastRenderedElapsedSec = -1;
     this.lastFetchedLeaderboardRaceId = null;
     this.selectedRaceLeaderboard = [];
     this.myActivity = null;
@@ -3775,28 +3859,58 @@ export class AppComponent implements OnInit, OnDestroy {
       (this.activePrivateRoom?.status === 'in_progress') ||
       (this.activePrivateRoom?.race?.status === 'RUNNING');
 
-    // Si le joueur est sur une ligne d'eau et que la course a démarré -> Demander confirmation
+    // Si le joueur est sur une ligne d'eau et que la course a démarré -> Demander s'il veut juste fermer cette vue ou abandonner sur tous ses appareils
     if (hasLane && isStarted) {
-      const confirmed = typeof window !== 'undefined' ? window.confirm('Êtes-vous sûr de vouloir abandonner la course et libérer votre couloir ?') : true;
-      if (!confirmed) {
-        return;
-      }
+      this.pendingLeaveHasLane = hasLane;
+      this.isLeaveChoiceModalOpen = true;
+      this.cdr.markForCheck();
+      return;
     }
+
+    this.executeLeaveRace(hasLane, isStarted, false, false);
+  }
+
+  cancelLeaveChoiceModal(): void {
+    this.isLeaveChoiceModalOpen = false;
+    this.cdr.markForCheck();
+  }
+
+  confirmCloseViewOnly(): void {
+    this.isLeaveChoiceModalOpen = false;
+    this.executeLeaveRace(this.pendingLeaveHasLane, true, true, false);
+  }
+
+  confirmAbandonAllDevices(): void {
+    this.isLeaveChoiceModalOpen = false;
+    this.executeLeaveRace(this.pendingLeaveHasLane, true, false, true);
+  }
+
+  private executeLeaveRace(
+    hasLane: boolean,
+    isStarted: boolean,
+    detachOnly: boolean,
+    forceAbandon: boolean
+  ): void {
+    const socketId = this.socketService.getSocketId();
 
     // Sortie d'un salon privé / duel
     if (this.activePrivateRoom) {
-      this.exitPrivateRoomToPublic(true);
+      this.exitPrivateRoomToPublic(true, undefined, false, detachOnly, forceAbandon);
       this.initGameLoop();
     } else if (hasLane) {
       // Sortie de la ligne d'eau en course publique
       const currentRaceId = this.nextRaceInfo?.race?.id;
       if (currentRaceId && this.activeUserId) {
-        this.rowerService.leaveRoom(currentRaceId, this.activeUserId).subscribe({
+        this.rowerService.leaveRoom(currentRaceId, this.activeUserId, {
+          socketId,
+          detachOnly,
+          forceAbandon,
+        }).subscribe({
           next: () => {},
           error: (err) => console.warn('Could not notify leave public race to backend:', err)
         });
       }
-      if (this.myActivity) {
+      if (!detachOnly && this.myActivity) {
         if (isStarted) {
           this.myActivity.status = 'abandoned';
         } else {
@@ -5946,6 +6060,9 @@ export class AppComponent implements OnInit, OnDestroy {
     this.isPrivateModalOpen = false;
     if (event && !event.isFirstStroke && event.countdownSeconds && event.countdownSeconds > 0) {
       this.countdownSeconds = event.countdownSeconds;
+      if (this.raceStartAtServerMs === null || this.raceStartAtServerMs <= this.socketService.getSyncedServerNowMs()) {
+        this.raceStartAtServerMs = Math.round(this.socketService.getSyncedServerNowMs() + event.countdownSeconds * 1000);
+      }
       if (this.activePrivateRoom) {
         this.activePrivateRoom.status = 'COUNTDOWN';
         (this.activePrivateRoom as any).internalStatus = 'COUNTDOWN';
@@ -6002,10 +6119,19 @@ export class AppComponent implements OnInit, OnDestroy {
     ).toString().toUpperCase();
 
     if ((updatedStatus === 'COUNTDOWN' || (!updated?.waitingForHost && updated?.secondsRemaining && updated.secondsRemaining > 0 && updated.secondsRemaining <= 15)) && updated?.secondsRemaining && updated.secondsRemaining > 0) {
-      this.applyMonotonicServerCountdown(updated.secondsRemaining);
+      this.applyAuthoritativeStartTimestamp(updated, updated.secondsRemaining);
+      if (this.raceStartAtServerMs !== null) {
+        const det = computeDeterministicCountdown(this.raceStartAtServerMs, this.socketService.getSyncedServerNowMs());
+        this.countdownSeconds = det.countdownSeconds;
+      } else {
+        this.applyMonotonicServerCountdown(updated.secondsRemaining);
+      }
       this.syncCountdownUI();
+    } else if (updatedStatus === 'RUNNING' || updatedStatus === 'IN_PROGRESS') {
+      this.applyAuthoritativeStartTimestamp(updated);
     } else if (updatedStatus !== 'RUNNING' && updatedStatus !== 'IN_PROGRESS' && updatedStatus !== 'COUNTDOWN') {
       if (Date.now() >= this.goTransitionLockUntilMs) {
+        this.raceStartAtServerMs = null;
         this.countdownSeconds = 0;
         this.isPreStartCountdown = false;
         this.is3sCountdown = false;
@@ -6245,6 +6371,17 @@ export class AppComponent implements OnInit, OnDestroy {
               this.myAssignedLane = m.lane;
             } else if (this.myAssignedLane) {
               updated.lane = this.myAssignedLane;
+            }
+            const myClientId = this.socketService.getSocketId() || this.deviceToken || 'web_client';
+            if (m.telemetrySource === 'garmin') {
+              this.activeTelemetrySource = 'garmin';
+              this.isReadOnlyViewer = true;
+            } else if (m.telemetrySource && m.activeTelemetryClientId && m.activeTelemetryClientId !== myClientId) {
+              this.activeTelemetrySource = m.telemetrySource;
+              this.isReadOnlyViewer = true;
+            } else if (m.telemetrySource) {
+              this.activeTelemetrySource = m.telemetrySource;
+              this.isReadOnlyViewer = false;
             }
           }
           let resolvedLane = Number(updated.lane) || 0;
@@ -6519,7 +6656,16 @@ export class AppComponent implements OnInit, OnDestroy {
 
       if (update.status === 'COUNTDOWN') {
         const sec = update.details?.countdownSeconds ?? update.details?.secondsUntilStart ?? 10;
-        this.countdownSeconds = sec;
+        this.applyAuthoritativeStartTimestamp(update, sec);
+        if (this.raceStartAtServerMs !== null) {
+          const det = computeDeterministicCountdown(
+            this.raceStartAtServerMs,
+            this.socketService.getSyncedServerNowMs()
+          );
+          this.countdownSeconds = det.countdownSeconds;
+        } else {
+          this.countdownSeconds = sec;
+        }
         if (isPrivateTarget && this.activePrivateRoom) {
           this.activePrivateRoom.status = 'COUNTDOWN';
           (this.activePrivateRoom as any).internalStatus = 'COUNTDOWN';
@@ -6549,6 +6695,10 @@ export class AppComponent implements OnInit, OnDestroy {
         }
         this.syncCountdownUI();
       } else if (update.status === 'RUNNING') {
+        this.applyAuthoritativeStartTimestamp(update);
+        if (this.raceStartAtServerMs === null) {
+          this.raceStartAtServerMs = this.socketService.getSyncedServerNowMs();
+        }
         const wasInPreStartOr3s = this.is3sCountdown || this.isPreStartCountdown || this.countdownSeconds > 0;
         this.countdownSeconds = 0;
         this.isPreStartCountdown = false;
@@ -6953,10 +7103,19 @@ export class AppComponent implements OnInit, OnDestroy {
             }
             const isCountdown = data.race?.status === 'COUNTDOWN' || (data as any)?.internalStatus === 'COUNTDOWN' || data.status === 'countdown';
             if (isCountdown && typeof data.secondsRemaining === 'number' && data.secondsRemaining > 0 && !data.waitingForHost) {
-              this.applyMonotonicServerCountdown(data.secondsRemaining);
+              this.applyAuthoritativeStartTimestamp(data, data.secondsRemaining);
+              if (this.raceStartAtServerMs !== null) {
+                const det = computeDeterministicCountdown(this.raceStartAtServerMs, this.socketService.getSyncedServerNowMs());
+                this.countdownSeconds = det.countdownSeconds;
+              } else {
+                this.applyMonotonicServerCountdown(data.secondsRemaining);
+              }
               this.syncCountdownUI();
+            } else if (this.isRaceActive) {
+              this.applyAuthoritativeStartTimestamp(data);
             } else if (!isCountdown && !this.isRaceActive) {
               if (Date.now() >= this.goTransitionLockUntilMs) {
+                this.raceStartAtServerMs = null;
                 this.countdownSeconds = 0;
                 this.isPreStartCountdown = false;
                 this.is3sCountdown = false;
@@ -7334,19 +7493,91 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.countdownTickerSub) {
       this.countdownTickerSub.unsubscribe();
     }
-    this.countdownTickerSub = interval(1000).subscribe(() => {
+    let lastFallbackTickMs = Date.now();
+    this.countdownTickerSub = interval(50).subscribe(() => {
       if (
         this.isPrivateRoomCompleted ||
         this.activePrivateRoom?.status === 'COMPLETED' ||
         this.activePrivateRoom?.race?.status === 'COMPLETED'
       ) {
-        this.countdownSeconds = 0;
-        this.is3sCountdown = false;
-        this.isPreStartCountdown = false;
+        if (this.countdownSeconds !== 0 || this.is3sCountdown || this.isPreStartCountdown) {
+          this.countdownSeconds = 0;
+          this.is3sCountdown = false;
+          this.isPreStartCountdown = false;
+          this.cdr.markForCheck();
+        }
         return;
       }
+
+      const nowLocalMs = Date.now();
+      const syncedNowMs = this.socketService.getSyncedServerNowMs();
       const isRunning = this.isRaceActive;
       const isRoomWaiting = this.isPrivateRoomInWaitingLobby();
+
+      // 1. Compte à rebours déterministe basé sur startAtServerMs (précision <= 50ms)
+      if (!isRunning && !isRoomWaiting && this.nextRaceInfo?.status !== 'post_race_pause' && this.raceStartAtServerMs !== null) {
+        const det = computeDeterministicCountdown(this.raceStartAtServerMs, syncedNowMs);
+        if (!det.isStarted) {
+          if (det.countdownSeconds !== this.countdownSeconds) {
+            this.countdownSeconds = det.countdownSeconds;
+            if (this.nextRaceInfo) {
+              this.nextRaceInfo.secondsRemaining = this.countdownSeconds;
+              this.nextRaceInfo.formattedCountdown = this.formattedPreRaceCountdown;
+            }
+            this.syncCountdownUI();
+            this.cdr.markForCheck();
+          }
+        } else {
+          // remainingMs <= 0 : déclenchement immédiat et synchronisé du GO!
+          const startMarker = this.raceStartAtServerMs;
+          if (this.goRefreshTriggeredForStartMs !== startMarker) {
+            this.goRefreshTriggeredForStartMs = startMarker;
+            this.countdownSeconds = 0;
+            if (this.nextRaceInfo) {
+              this.nextRaceInfo.secondsRemaining = 0;
+              this.nextRaceInfo.formattedCountdown = this.formattedPreRaceCountdown;
+            }
+            this.triggerGoOverlayHold();
+            this.loadNextRaceInfo();
+            if (this.siteView === 'regatta' || this.siteView === 'cockpit') {
+              this.startImmersionAutoFade();
+            }
+            this.cdr.markForCheck();
+          }
+        }
+        return;
+      }
+
+      // 2. Chrono de course déterministe dérivé de getSyncedServerNowMs() - startAtServerMs (sans dérive)
+      if (isRunning && this.raceStartAtServerMs !== null) {
+        let changed = false;
+        if (this.is3sCountdown && nowLocalMs >= this.goHoldUntilMs) {
+          this.is3sCountdown = false;
+          changed = true;
+        }
+        const { elapsedSeconds } = computeDeterministicElapsed(this.raceStartAtServerMs, syncedNowMs);
+        const maxDur = this.gameMaxDurationSeconds || 3300;
+        const nextRemaining = Math.max(0, maxDur - elapsedSeconds);
+        if (elapsedSeconds !== this.lastRenderedElapsedSec || nextRemaining !== this.gameRemainingSeconds) {
+          this.lastRenderedElapsedSec = elapsedSeconds;
+          this.gameRemainingSeconds = nextRemaining;
+          this.formattedGameRemaining = this.i18n.formatDetailedCountdown(this.gameRemainingSeconds);
+          if (this.myActivity && this.nextRaceInfo?.status === 'in_progress') {
+            this.myActivity.elapsedTime = elapsedSeconds;
+          }
+          changed = true;
+        }
+        if (changed) {
+          this.cdr.markForCheck();
+        }
+        return;
+      }
+
+      // 3. Fallback 1Hz (pause post-course ou état sans startAtServerMs)
+      if (nowLocalMs - lastFallbackTickMs < 1000) {
+        return;
+      }
+      lastFallbackTickMs = nowLocalMs;
 
       if (!isRunning && !isRoomWaiting && this.countdownSeconds > 0) {
         this.countdownSeconds--;
@@ -7360,7 +7591,6 @@ export class AppComponent implements OnInit, OnDestroy {
             this.isPreStartCountdown = false;
             this.loadNextRaceInfo();
           } else {
-            // Afficher « GO ! » pendant 1s au passage à 0s en attendant/accompagnant le statut RUNNING du backend
             this.triggerGoOverlayHold();
             this.loadNextRaceInfo();
             if (this.siteView === 'regatta' || this.siteView === 'cockpit') {
@@ -7379,7 +7609,7 @@ export class AppComponent implements OnInit, OnDestroy {
         this.formattedGameRemaining = this.i18n.formatDetailedCountdown(this.gameRemainingSeconds);
         this.cdr.markForCheck();
       } else if (isRunning && this.gameRemainingSeconds > 0) {
-        if (this.is3sCountdown && Date.now() >= this.goHoldUntilMs) {
+        if (this.is3sCountdown && nowLocalMs >= this.goHoldUntilMs) {
           this.is3sCountdown = false;
         }
         this.gameRemainingSeconds--;
@@ -7389,12 +7619,12 @@ export class AppComponent implements OnInit, OnDestroy {
         }
         this.cdr.markForCheck();
       } else if (isRunning) {
-        if (this.is3sCountdown && Date.now() >= this.goHoldUntilMs) {
+        if (this.is3sCountdown && nowLocalMs >= this.goHoldUntilMs) {
           this.is3sCountdown = false;
         }
         this.cdr.markForCheck();
       } else if (!isRunning) {
-        if (this.is3sCountdown && Date.now() >= this.goHoldUntilMs) {
+        if (this.is3sCountdown && nowLocalMs >= this.goHoldUntilMs) {
           this.is3sCountdown = false;
         }
         this.gameRemainingSeconds = this.gameMaxDurationSeconds || 3300;
@@ -7462,6 +7692,9 @@ export class AppComponent implements OnInit, OnDestroy {
     this.distToNext = 0;
     this.raceMonotonicStartTimestamp = null;
     this.raceMonotonicMaxElapsed = 0;
+    this.raceStartAtServerMs = null;
+    this.goRefreshTriggeredForStartMs = null;
+    this.lastRenderedElapsedSec = -1;
     this.lastSocketUpdateAtMs = 0;
     this.lastHttpSyncAtMs = 0;
     if (nextRaceId) {
@@ -7481,6 +7714,9 @@ export class AppComponent implements OnInit, OnDestroy {
         if (isNewPublicRace) {
           this.goHoldUntilMs = 0;
           this.goTransitionLockUntilMs = 0;
+          this.raceStartAtServerMs = null;
+          this.goRefreshTriggeredForStartMs = null;
+          this.lastRenderedElapsedSec = -1;
         }
         const inGoTransition = Date.now() < this.goTransitionLockUntilMs && !isNewPublicRace && (data.secondsRemaining ?? 0) <= 5;
         this.nextRaceInfo = data;
@@ -7504,9 +7740,17 @@ export class AppComponent implements OnInit, OnDestroy {
           this.syncSocketRoom(data.race.id);
         }
         if (isNewPublicRace) {
-          this.countdownSeconds = data.secondsRemaining;
+          this.applyAuthoritativeStartTimestamp(data, data.secondsRemaining);
+          this.countdownSeconds = this.raceStartAtServerMs !== null
+            ? computeDeterministicCountdown(this.raceStartAtServerMs, this.socketService.getSyncedServerNowMs()).countdownSeconds
+            : data.secondsRemaining;
         } else {
-          this.applyMonotonicServerCountdown(data.secondsRemaining);
+          this.applyAuthoritativeStartTimestamp(data, data.secondsRemaining);
+          if (this.raceStartAtServerMs !== null && !this.isRaceActive) {
+            this.countdownSeconds = computeDeterministicCountdown(this.raceStartAtServerMs, this.socketService.getSyncedServerNowMs()).countdownSeconds;
+          } else {
+            this.applyMonotonicServerCountdown(data.secondsRemaining);
+          }
         }
         this.syncCountdownUI();
         if (isNewPublicRace || (!this.activePrivateRoom && this.liveMetricsList.length === 0 && data.race?.id)) {
@@ -7564,7 +7808,7 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     if (this.joinedSocketRaceId !== raceId) {
       this.joinedSocketRaceId = raceId;
-      this.socketService.joinRaceRoom(raceId);
+      this.socketService.joinRaceRoom(raceId, this.activeUserId || undefined);
     }
   }
 
@@ -7973,13 +8217,25 @@ export class AppComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  exitPrivateRoomToPublic(resetUrl: boolean, notFoundMessage?: string, skipServerLeave: boolean = false): void {
+  exitPrivateRoomToPublic(
+    resetUrl: boolean,
+    notFoundMessage?: string,
+    skipServerLeave: boolean = false,
+    detachOnly: boolean = false,
+    forceAbandon: boolean = false
+  ): void {
     this.isPrivateRoomPreview = false;
     this.isPublicRacePreview = false;
+    this.isReadOnlyViewer = false;
+    this.activeTelemetrySource = null;
     if (this.activePrivateRoom && !skipServerLeave) {
       const roomIdent = this.activePrivateRoom.race?.id || this.activePrivateRoom.code;
       if (roomIdent && this.activeUserId) {
-        this.rowerService.leaveRoom(roomIdent, this.activeUserId).subscribe({
+        this.rowerService.leaveRoom(roomIdent, this.activeUserId, {
+          socketId: this.socketService.getSocketId(),
+          detachOnly,
+          forceAbandon,
+        }).subscribe({
           next: () => {},
           error: (err) => console.warn('Could not notify leaveRoom to backend in exitPrivateRoomToPublic:', err)
         });
@@ -8246,11 +8502,14 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private sendVirtualRowerTelemetry(status: 'active' | 'completed' | 'abandoned', overrideDistance?: number): void {
     if (this.virtualRowerSending && status === 'active') return;
+    if (this.isReadOnlyViewer && status === 'active') return;
     const raceId = this.resolveActiveVirtualRaceId();
     if (!raceId) return;
 
     const { userId, userName, deviceId } = this.getVirtualRowerIdentity();
     if (!userId) return;
+
+    const myClientId = this.socketService.getSocketId() || deviceId || 'web_simulator';
 
     const m = this.virtualRowerService.metrics();
     const targetDistance = this.resolveActiveVirtualTargetDistance();
@@ -8280,6 +8539,8 @@ export class AppComponent implements OnInit, OnDestroy {
       rowerModel: 'Virtual Rower (TEST)',
       watchModel: 'RowerRace Web (Mode Test)',
       isSimulated: true,
+      source: 'simulator',
+      clientId: myClientId,
       metrics: {
         distanceM: dist,
         splitSec: m.instantPace,
@@ -8292,8 +8553,13 @@ export class AppComponent implements OnInit, OnDestroy {
 
     this.virtualRowerSending = true;
     this.rowerService.sendTelemetry(payload).subscribe({
-      next: () => {
+      next: (res) => {
         this.virtualRowerSending = false;
+        if (res?.isReadOnlyViewer === true) {
+          this.isReadOnlyViewer = true;
+          this.activeTelemetrySource = res.activeTelemetrySource || 'garmin';
+          this.cdr.markForCheck();
+        }
       },
       error: (err) => {
         this.virtualRowerSending = false;

@@ -9,20 +9,21 @@ import Toybox.System;
 //!
 //! Pipeline (zero-allocation inside the 25 Hz callback):
 //!   1. 3D gravity removal via slow low-pass filter -> orientation-independent dynamic accel norm (m/s^2)
-//!   2. Moving-average smoothing (4 samples) to reject micro-vibrations
-//!   3. Drive vs Recovery segmentation using hysteresis thresholds + mid-drive dip bridging
-//!   4. Anti-cheat validation (12..48 SPM, Drive >= 200 ms, Drive/Recovery asymmetry, 380 W cap, HR guard)
-//!   5. Non-linear power law combining drive impulse, peak acceleration, and cadence (SPM)
-//!   6. Realistic boat-inertia coasting decay between strokes and reset to 0 W after > 4 s idle
+//!   2. Low-pass EMA filter (alpha = 0.30) to reject high-frequency wrist shocks at catch/finish
+//!   3. Drive vs Recovery segmentation using hysteresis thresholds
+//!   4. Anti-cheat validation (12..48 SPM, Drive >= 200 ms, Drive/Recovery asymmetry, 360 W cap, HR guard)
+//!   5. Hybrid power model: P_base(SPM) * bounded M_drive(filtered mean drive accel)
+//!   6. Double anti-variation filter: Median-3 + EMA (0.25) + Slew Rate Limiter (+/-15 W/stroke)
+//!   7. Realistic boat-inertia coasting decay between strokes and reset to 0 W after > 4 s idle
 class WristRowerEstimator {
 
     // =========================================================================
-    // Calibration & Anti-cheat Constants (exposed at top for field tuning)
+    // Calibration & Anti-cheat Constants (grouped at top for field tuning)
     // =========================================================================
 
-    // Sensor & smoothing
+    // Sensor & 25 Hz low-pass filtering
     private static const TARGET_SAMPLE_RATE_HZ   = 25;
-    private static const SMOOTH_WINDOW           = 4;        // Moving average window (3..5 samples)
+    private static const ACCEL_EMA_ALPHA         = 0.30f;    // Low-pass EMA on dynamic accel norm (rejects wrist shocks)
     private static const GRAVITY_TAU_SEC         = 1.2f;     // Low-pass time constant for gravity vector (s)
     private static const MG_TO_MS2               = 0.00980665f;
 
@@ -44,17 +45,24 @@ class WristRowerEstimator {
     private static const MAX_DRIVE_RATIO         = 0.62f;    // Max T_drive / T_cycle
     private static const MIN_ASYMMETRY_RATIO     = 1.20f;    // Drive mean accel must exceed recovery mean accel
 
-    // Non-linear power model: P = POWER_GAIN * effort^POWER_EXPONENT
-    private static const POWER_GAIN              = 34.00f;   // Overall calibration multiplier
-    private static const POWER_EXPONENT          = 1.65f;    // Non-linear exponent (rowing physics)
-    private static const WEIGHT_IMPULSE          = 0.65f;    // Weight of drive impulse (m/s)
-    private static const WEIGHT_PEAK             = 0.35f;    // Weight of normalized peak accel (a_peak / 3.0)
-    private static const SPM_EXPONENT            = 0.55f;    // Cadence scaling exponent (SPM / 24)^alpha
-    private static const POWER_SMOOTH_ALPHA      = 0.60f;    // Inter-stroke anti-spike smoothing (0..1)
+    // Hybrid power model: P_coup = clamp(K_SPM * SPM^SPM_EXPONENT * M_drive, MIN_POWER_W, MAX_POWER_W)
+    private static const K_SPM                   = 0.085f;   // Reference cadence multiplier (~85W@20, 140W@25, 210W@30, 295W@35)
+    private static const SPM_EXPONENT            = 2.30f;    // Rowing physics cadence exponent
+    private static const REF_DRIVE_ACCEL         = 5.00f;    // Nominal filtered mean drive accel (m/s^2) for M_drive = 1.0
+    private static const MIN_MOD                 = 0.75f;    // Lower bound of drive intensity modulator
+    private static const MAX_MOD                 = 1.30f;    // Upper bound of drive intensity modulator (+30% max at equal SPM)
+    private static const MIN_POWER_W             = 30.0f;    // Minimum raw stroke power (W)
+    private static const MAX_POWER_W             = 360.0f;   // Hard physical ceiling per stroke (W)
+
+    // Double anti-variation filter (Median-3 + EMA + Slew Rate Limiter)
+    private static const MEDIAN_WINDOW           = 3;        // 3-stroke median filter to reject isolated outliers
+    private static const EMA_ALPHA               = 0.25f;    // Inter-stroke exponential smoothing factor (0..1)
+    private static const MAX_DELTA_W_PER_STROKE  = 15.0f;    // Max power jump per stroke after startup (W)
+    private static const STARTUP_UNLIMITED_STROKES = 3;      // Bypass slew-rate limit on first 3 strokes
 
     // Fair-play power bounds & drag factor
-    public static const MIN_WATTS                = 35;
-    public static const MAX_WATTS                = 380;
+    public static const MIN_WATTS                = 30;
+    public static const MAX_WATTS                = 360;
     public static const DEFAULT_DRAG_FACTOR      = 120;
     public static const MIN_DRAG_FACTOR          = 60;
     public static const MAX_DRAG_FACTOR          = 250;
@@ -89,11 +97,14 @@ class WristRowerEstimator {
     private var _gy as Float = 0.0f;
     private var _gz as Float = 1000.0f;
 
-    // Pre-allocated moving-average ring buffer (zero allocation in callback)
-    private var _smoothBuf as Array<Float>;
-    private var _smoothIdx as Number = 0;
-    private var _smoothCount as Number = 0;
-    private var _smoothSum as Float = 0.0f;
+    // Low-pass EMA filter state for dynamic acceleration norm (m/s^2)
+    private var _accelFiltered as Float = 0.0f;
+    private var _accelFilterInitialized as Boolean = false;
+
+    // Pre-allocated 3-stroke median circular buffer (zero allocation per stroke)
+    private var _medianBuf as Array<Float>;
+    private var _medianIdx as Number = 0;
+    private var _medianCount as Number = 0;
 
     // Segmentation state (Drive vs Recovery)
     private var _inDrive as Boolean = false;
@@ -125,9 +136,9 @@ class WristRowerEstimator {
     public function initialize(model as RowerDataModel, delegate as BleDelegate?) {
         _model = model;
         _delegate = delegate;
-        _smoothBuf = new [SMOOTH_WINDOW] as Array<Float>;
-        for (var i = 0; i < SMOOTH_WINDOW; i++) {
-            _smoothBuf[i] = 0.0f;
+        _medianBuf = new [MEDIAN_WINDOW] as Array<Float>;
+        for (var i = 0; i < MEDIAN_WINDOW; i++) {
+            _medianBuf[i] = 0.0f;
         }
     }
 
@@ -267,12 +278,14 @@ class WristRowerEstimator {
         _gy = 0.0f;
         _gz = 1000.0f;
 
-        for (var i = 0; i < SMOOTH_WINDOW; i++) {
-            _smoothBuf[i] = 0.0f;
+        _accelFiltered = 0.0f;
+        _accelFilterInitialized = false;
+
+        for (var i = 0; i < MEDIAN_WINDOW; i++) {
+            _medianBuf[i] = 0.0f;
         }
-        _smoothIdx = 0;
-        _smoothCount = 0;
-        _smoothSum = 0.0f;
+        _medianIdx = 0;
+        _medianCount = 0;
 
         _inDrive = false;
         _driveSamples = 0;
@@ -353,15 +366,14 @@ class WristRowerEstimator {
             var dz = (fz - _gz) * MG_TO_MS2;
             var dynNorm = Math.sqrt((dx * dx) + (dy * dy) + (dz * dz)).toFloat();
 
-            // 2. Moving-average smoothing (pre-allocated ring buffer)
-            _smoothSum -= _smoothBuf[_smoothIdx];
-            _smoothBuf[_smoothIdx] = dynNorm;
-            _smoothSum += dynNorm;
-            _smoothIdx = (_smoothIdx + 1) % SMOOTH_WINDOW;
-            if (_smoothCount < SMOOTH_WINDOW) {
-                _smoothCount += 1;
+            // 2. Low-pass EMA filter (alpha = 0.30) to suppress wrist catch/finish shocks
+            if (!_accelFilterInitialized) {
+                _accelFiltered = dynNorm;
+                _accelFilterInitialized = true;
+            } else {
+                _accelFiltered = (ACCEL_EMA_ALPHA * dynNorm) + ((1.0f - ACCEL_EMA_ALPHA) * _accelFiltered);
             }
-            var aSmooth = _smoothSum / _smoothCount.toFloat();
+            var aSmooth = _accelFiltered;
 
             // 3. Drive vs Recovery segmentation
             if (!_inDrive) {
@@ -516,18 +528,46 @@ class WristRowerEstimator {
             }
         }
 
-        // Non-linear biomechanical power model
-        var intensity = (WEIGHT_IMPULSE * _driveImpulse) + (WEIGHT_PEAK * (_drivePeakMs2 / 3.0f));
-        var spmFactor = Math.pow(_smoothedSpm / 24.0f, SPM_EXPONENT).toFloat();
-        var effort = intensity * spmFactor;
-        var dragScale = getEffectiveDragFactor().toFloat() / DEFAULT_DRAG_FACTOR.toFloat();
-        var rawWatts = POWER_GAIN * Math.pow(effort, POWER_EXPONENT).toFloat() * dragScale;
+        // Hybrid power model: P_base(SPM) * bounded M_drive(filtered mean drive accel)
+        var pBase = K_SPM * Math.pow(_smoothedSpm, SPM_EXPONENT).toFloat();
+        var mDrive = driveMeanAccel / REF_DRIVE_ACCEL;
+        if (mDrive < MIN_MOD) { mDrive = MIN_MOD; }
+        if (mDrive > MAX_MOD) { mDrive = MAX_MOD; }
 
-        // Inter-stroke anti-spike smoothing
-        if (_smoothedWatts <= 0.0f) {
-            _smoothedWatts = rawWatts;
+        var dragScale = getEffectiveDragFactor().toFloat() / DEFAULT_DRAG_FACTOR.toFloat();
+        var pStroke = pBase * mDrive * dragScale;
+        if (pStroke < MIN_POWER_W) { pStroke = MIN_POWER_W; }
+        if (pStroke > MAX_POWER_W) { pStroke = MAX_POWER_W; }
+
+        // Double anti-variation filter:
+        // 1. 3-stroke median filter (eliminates isolated outlier strokes)
+        _medianBuf[_medianIdx] = pStroke;
+        _medianIdx = (_medianIdx + 1) % MEDIAN_WINDOW;
+        if (_medianCount < MEDIAN_WINDOW) {
+            _medianCount += 1;
+        }
+        var pMed = pStroke;
+        if (_medianCount == 2) {
+            pMed = (_medianBuf[0] + _medianBuf[1]) * 0.5f;
+        } else if (_medianCount >= 3) {
+            pMed = median3(_medianBuf[0], _medianBuf[1], _medianBuf[2]);
+        }
+
+        // 2. Exponential smoothing (EMA) + Slew Rate Limiter (+/-15 W/stroke after startup)
+        if (_consecutiveStrokes <= 1 || _smoothedWatts <= 0.0f) {
+            _smoothedWatts = pStroke;
         } else {
-            _smoothedWatts = (_smoothedWatts * (1.0f - POWER_SMOOTH_ALPHA)) + (rawWatts * POWER_SMOOTH_ALPHA);
+            var pPrev = _smoothedWatts;
+            var pEma = (EMA_ALPHA * pMed) + ((1.0f - EMA_ALPHA) * pPrev);
+            if (_consecutiveStrokes > STARTUP_UNLIMITED_STROKES) {
+                var delta = pEma - pPrev;
+                if (delta > MAX_DELTA_W_PER_STROKE) {
+                    pEma = pPrev + MAX_DELTA_W_PER_STROKE;
+                } else if (delta < -MAX_DELTA_W_PER_STROKE) {
+                    pEma = pPrev - MAX_DELTA_W_PER_STROKE;
+                }
+            }
+            _smoothedWatts = pEma;
         }
 
         var guardedWatts = applyHeartRateGuard(_smoothedWatts);
@@ -580,6 +620,15 @@ class WristRowerEstimator {
         return baseWatts - (ramp * (baseWatts - HR_SUSTAINED_CAP_W) * 0.85f);
     }
 
+    private function median3(a as Float, b as Float, c as Float) as Float {
+        if (a > b) {
+            if (b > c) { return b; }
+            return (a > c) ? c : a;
+        }
+        if (a > c) { return a; }
+        return (b > c) ? c : b;
+    }
+
     //! Realistic boat-inertia coasting between strokes and return to 0 W after > 4 s without stroke.
     public function onOneSecondTick() as Void {
         if (!_isRunning) {
@@ -592,6 +641,8 @@ class WristRowerEstimator {
             _lastDriveStartSample = 0;
             _hasCompletedFirstDrive = false;
             _smoothedWatts = 0.0f;
+            _medianIdx = 0;
+            _medianCount = 0;
             if (_publishEnabled) {
                 _model.onWristIdleTick();
             }
@@ -611,6 +662,8 @@ class WristRowerEstimator {
                 _lastDriveStartSample = 0;
                 _hasCompletedFirstDrive = false;
                 _smoothedWatts = 0.0f;
+                _medianIdx = 0;
+                _medianCount = 0;
                 _model.onWristIdleTick();
             } else {
                 _model.updateWristCoastingWatts((coastW + 0.5f).toNumber());

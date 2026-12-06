@@ -19,6 +19,8 @@ class LiveRacerMetric {
   final bool isPaired;
   final double? inactivityRemainingSec;
   final Map<String, dynamic>? kayak;
+  final String? telemetrySource;
+  final String? activeTelemetryClientId;
 
   const LiveRacerMetric({
     required this.lane,
@@ -41,6 +43,8 @@ class LiveRacerMetric {
     this.isPaired = false,
     this.inactivityRemainingSec,
     this.kayak,
+    this.telemetrySource,
+    this.activeTelemetryClientId,
   }) : exactDist = exactDist ?? dist * 1.0;
 
   // Getters de compatibilité
@@ -146,6 +150,8 @@ class LiveRacerMetric {
       isPaired: pairedFlag,
       inactivityRemainingSec: parsedInactivity,
       kayak: rawKayak is Map ? Map<String, dynamic>.from(rawKayak) : null,
+      telemetrySource: map['telemetrySource']?.toString(),
+      activeTelemetryClientId: map['activeTelemetryClientId']?.toString(),
     );
   }
 }

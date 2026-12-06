@@ -137,7 +137,9 @@ export class RaceMinimapComponent {
     }
 
     const pad = RaceMinimapComponent.PAD;
-    const trackY = Math.round(h * 0.55);
+    const isCompactBar = h <= 38;
+    const trackY = isCompactBar ? Math.round(h * 0.68) : Math.round(h * 0.55);
+    const barHalfH = isCompactBar ? 8 : 12;
     const toX = (d: number) => RaceMinimapComponent.distToX(d, frame.targetDistance, w, pad);
 
     // Fond de la barre
@@ -165,17 +167,17 @@ export class RaceMinimapComponent {
     ctx.fillStyle = 'rgba(0, 240, 255, 0.14)';
     ctx.strokeStyle = 'rgba(0, 240, 255, 0.75)';
     ctx.lineWidth = 1.2;
-    ctx.fillRect(vx0, trackY - 12, Math.max(4, vx1 - vx0), 24);
-    ctx.strokeRect(vx0 + 0.5, trackY - 12 + 0.5, Math.max(4, vx1 - vx0) - 1, 23);
+    ctx.fillRect(vx0, trackY - barHalfH, Math.max(4, vx1 - vx0), barHalfH * 2);
+    ctx.strokeRect(vx0 + 0.5, trackY - barHalfH + 0.5, Math.max(4, vx1 - vx0) - 1, barHalfH * 2 - 1);
 
     // Arrivée (damier simplifié)
     const fx = toX(frame.targetDistance);
     ctx.fillStyle = '#ffe600';
-    ctx.fillRect(fx - 1.5, trackY - 12, 3, 24);
+    ctx.fillRect(fx - 1.5, trackY - barHalfH, 3, barHalfH * 2);
 
     // Départ
     ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(toX(0) - 1.5, trackY - 12, 3, 24);
+    ctx.fillRect(toX(0) - 1.5, trackY - barHalfH, 3, barHalfH * 2);
 
     // Graduations 500 m
     ctx.font = '600 9px monospace';
@@ -183,8 +185,8 @@ export class RaceMinimapComponent {
     ctx.textAlign = 'center';
     for (let m = 500; m < frame.targetDistance; m += 500) {
       const gx = toX(m);
-      ctx.fillRect(gx - 0.5, trackY - 5, 1, 10);
-      if (frame.targetDistance >= 1000 && w > 300) {
+      ctx.fillRect(gx - 0.5, trackY - (isCompactBar ? 4 : 5), 1, isCompactBar ? 8 : 10);
+      if (frame.targetDistance >= 1000 && w > 300 && !isCompactBar) {
         ctx.fillText(`${m}`, gx, h - 3);
       }
     }
@@ -196,15 +198,17 @@ export class RaceMinimapComponent {
     for (const r of ordered) {
       const x = toX(r.dist);
       const followed = r.userId === frame.followedId;
-      const radius = followed ? 7 : r.isSelf ? 6 : 5;
+      const radius = isCompactBar
+        ? (followed ? 5.5 : r.isSelf ? 4.8 : 4)
+        : (followed ? 7 : r.isSelf ? 6 : 5);
       if (followed) {
         ctx.save();
         ctx.shadowColor = '#00f0ff';
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = isCompactBar ? 7 : 10;
         ctx.strokeStyle = '#00f0ff';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = isCompactBar ? 1.6 : 2;
         ctx.beginPath();
-        ctx.arc(x, trackY, radius + 3, 0, Math.PI * 2);
+        ctx.arc(x, trackY, radius + (isCompactBar ? 2.2 : 3), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -217,15 +221,24 @@ export class RaceMinimapComponent {
       ctx.stroke();
     }
 
-    // Nom du kayak suivi
+    // Nom du kayak suivi (placé nettement au-dessus du marqueur, sans chevauchement)
     const fb = frame.racers.find((r) => r.userId === frame.followedId);
     if (fb) {
       const x = toX(fb.dist);
       const label = fb.name.length > 14 ? fb.name.slice(0, 13) + '…' : fb.name;
-      ctx.font = '700 10px sans-serif';
+      ctx.font = isCompactBar ? '700 9.5px sans-serif' : '700 10px sans-serif';
       ctx.fillStyle = '#00f0ff';
-      ctx.textAlign = x > w * 0.8 ? 'right' : x < w * 0.2 ? 'left' : 'center';
-      ctx.fillText(label, x, 11);
+      const labelY = isCompactBar ? 10 : 11;
+      if (x < w * 0.2) {
+        ctx.textAlign = 'left';
+        ctx.fillText(label, Math.max(6, x - 4), labelY);
+      } else if (x > w * 0.8) {
+        ctx.textAlign = 'right';
+        ctx.fillText(label, Math.min(w - 6, x + 4), labelY);
+      } else {
+        ctx.textAlign = 'center';
+        ctx.fillText(label, x, labelY);
+      }
     }
   }
 

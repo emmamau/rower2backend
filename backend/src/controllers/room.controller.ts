@@ -783,7 +783,15 @@ export class RoomController {
         return;
       }
 
-      const outcome = raceManager.leavePrivateRace(code, String(userId));
+      const forceAbandon = body.forceAbandon === true || query.forceAbandon === "true";
+      const detachOnly = body.detachOnly === true || query.detachOnly === "true";
+      const socketId = body.socketId ? String(body.socketId).trim() : (query.socketId ? String(query.socketId).trim() : undefined);
+
+      const outcome = raceManager.leavePrivateRace(code, String(userId), {
+        socketId,
+        forceAbandon,
+        detachOnly,
+      });
       if ("error" in outcome) {
         res.status(outcome.statusCode).json({
           success: false,
@@ -796,7 +804,8 @@ export class RoomController {
       res.status(200).json({
         success: true,
         roomClosed: outcome.roomClosed,
-        remainingParticipants: outcome.remainingParticipants
+        remainingParticipants: outcome.remainingParticipants,
+        detachedOnly: outcome.detachedOnly ?? false,
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

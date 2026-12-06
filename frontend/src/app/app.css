@@ -12661,3 +12661,66 @@ body:has(.legal-standalone-overlay) {
   border: 1px solid rgba(52, 211, 153, 0.45);
   margin-right: 4px;
 }
+
+/* ==========================================================================
+   VUE LIGNES D'EAU SMARTPHONE PAYSAGE (max-height: 500px, orientation: landscape)
+   Verrouillage strict 100dvh : barre d'actions fixe + bassin 100% extensible + HUD bas fixe
+   Isolation stricte : n'affecte ni le Desktop (>= 600px) ni le Mode Portrait
+   ========================================================================== */
+@media (max-height: 500px) and (orientation: landscape) {
+  .game-container:has(app-regatta-view):not(:has(.finish-celebration-banner)),
+  .game-container.rigid-viewport:has(app-regatta-view):not(:has(.finish-celebration-banner)),
+  .game-container.mobile-fullscreen-view:has(app-regatta-view):not(:has(.finish-celebration-banner)),
+  .game-container.pure-screen-active:has(app-regatta-view):not(:has(.finish-celebration-banner)) {
+    height: 100dvh !important;
+    min-height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: max(2px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) max(2px, env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px)) !important;
+    box-sizing: border-box !important;
+  }
+
+  .game-container:has(app-regatta-view):not(:has(.finish-celebration-banner)) .race-arena,
+  .game-container:has(app-regatta-view):not(:has(.finish-celebration-banner)) app-regatta-view {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    gap: 2px !important;
+  }
+
+  .game-container:has(app-regatta-view):not(:has(.finish-celebration-banner)) .regatta-quick-nav-bar {
+    order: 1 !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    padding-block: 1px !important;
+  }
+
+  .game-container:has(app-regatta-view):not(:has(.finish-celebration-banner)) .regatta-canvas-section,
+  .game-container:has(app-regatta-view):not(:has(.finish-celebration-banner)) .canvas-display-card,
+  .game-container:has(app-regatta-view):not(:has(.finish-celebration-banner)) app-regatta-canvas {
+    order: 2 !important;
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+  }
+
+  .game-container:has(app-regatta-view):not(:has(.finish-celebration-banner)) .regatta-unified-hud {
+    order: 3 !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    padding-block: 1px !important;
+  }
+}

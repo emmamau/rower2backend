@@ -513,6 +513,9 @@ class ApiClient {
     required String roomId,
     required String userId,
     String? deviceToken,
+    String? socketId,
+    bool? detachOnly,
+    bool? forceAbandon,
   }) async {
     return _dio.post(
       '/api/rooms/leave',
@@ -521,6 +524,9 @@ class ApiClient {
         'code': roomId.trim(),
         'userId': userId,
         'deviceToken': deviceToken,
+        if (socketId != null && socketId.isNotEmpty) 'socketId': socketId,
+        if (detachOnly != null) 'detachOnly': detachOnly,
+        if (forceAbandon != null) 'forceAbandon': forceAbandon,
       },
     );
   }

@@ -144,10 +144,20 @@ export class RowerService {
     });
   }
 
-  leaveRoom(codeOrId: string, userId: string): Observable<{ success: boolean; roomClosed?: boolean; remainingParticipants?: number }> {
-    return this.http.post<{ success: boolean; roomClosed?: boolean; remainingParticipants?: number }>(
+  leaveRoom(
+    codeOrId: string,
+    userId: string,
+    options?: { socketId?: string; forceAbandon?: boolean; detachOnly?: boolean }
+  ): Observable<{ success: boolean; roomClosed?: boolean; remainingParticipants?: number; detachedOnly?: boolean }> {
+    return this.http.post<{ success: boolean; roomClosed?: boolean; remainingParticipants?: number; detachedOnly?: boolean }>(
       `${this.apiUrl}/api/rooms/leave`,
-      { code: codeOrId, userId }
+      {
+        code: codeOrId,
+        userId,
+        ...(options?.socketId ? { socketId: options.socketId } : {}),
+        ...(options?.forceAbandon !== undefined ? { forceAbandon: options.forceAbandon } : {}),
+        ...(options?.detachOnly !== undefined ? { detachOnly: options.detachOnly } : {}),
+      }
     );
   }
 

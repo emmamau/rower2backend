@@ -23,6 +23,8 @@ export interface LiveRacerMetric {
   isPaired?: boolean;
   kayak?: KayakCustomization;
   inactivityRemainingSec?: number;
+  telemetrySource?: "garmin" | "ftms" | "web_ble" | "simulator";
+  activeTelemetryClientId?: string;
 }
 
 export interface LeaderboardUpdatePayload {
@@ -37,6 +39,8 @@ export class SocketGateway {
   private io: Server | null = null;
   private userSockets: Map<string, Set<string>> = new Map(); // userId.toLowerCase() -> Set<socketId>
   private socketToUser: Map<string, string> = new Map(); // socketId -> userId.toLowerCase()
+  private roomUserSockets: Map<string, Map<string, Set<string>>> = new Map(); // raceId -> Map<userId.toLowerCase(), Set<socketId>>
+  private socketRooms: Map<string, Set<string>> = new Map(); // socketId -> Set<raceId>
 
   private constructor() {}
 
@@ -67,23 +71,70 @@ export class SocketGateway {
       socket.on("identify", (userId: string) => {
         if (userId && typeof userId === "string") {
           this.bindUserSocket(userId, socket.id);
+          const clean = userId.trim().toLowerCase();
+          const rooms = this.socketRooms.get(socket.id);
+          if (rooms) {
+            for (const rid of rooms) {
+              this.bindSocketToRoomUser(rid, clean, socket.id);
+            }
+          }
         }
       });
 
+      // Synchronisation d'horloge légère (Clock Sync) : répond immédiatement avec serverTimeMs
+      socket.on(
+        "clock:ping",
+        (
+          payload?: { clientSentAt?: number },
+          ack?: (res: { clientSentAt: number; serverTimeMs: number }) => void
+        ) => {
+          const clientSentAt =
+            payload && typeof payload.clientSentAt === "number" && Number.isFinite(payload.clientSentAt)
+              ? payload.clientSentAt
+              : Date.now();
+          const response = {
+            clientSentAt,
+            serverTimeMs: Date.now(),
+          };
+          socket.emit("clock:pong", response);
+          if (typeof ack === "function") {
+            ack(response);
+          }
+        }
+      );
+
       // Client joins a specific race room
-      socket.on("join_race", (raceId: string) => {
+      socket.on("join_race", (payload: string | { raceId?: string; userId?: string }) => {
+        const raceId = typeof payload === "string" ? payload : String(payload?.raceId || "").trim();
+        if (!raceId) return;
+        const explicitUserId = typeof payload === "object" && payload?.userId ? String(payload.userId).trim() : "";
+        if (explicitUserId) {
+          this.bindUserSocket(explicitUserId, socket.id);
+        }
         socket.join(`race:${raceId}`);
+        if (!this.socketRooms.has(socket.id)) {
+          this.socketRooms.set(socket.id, new Set());
+        }
+        this.socketRooms.get(socket.id)!.add(raceId);
+        const boundUser = this.socketToUser.get(socket.id);
+        if (boundUser) {
+          this.bindSocketToRoomUser(raceId, boundUser, socket.id);
+        }
         console.log(`[Socket] ${socket.id} joined room race:${raceId}`);
       });
 
-      // Client leaves a specific race room
-      socket.on("leave_race", (raceId: string) => {
+      // Client leaves a specific race room (detaches only this socket; never abandons the race)
+      socket.on("leave_race", (payload: string | { raceId?: string }) => {
+        const raceId = typeof payload === "string" ? payload : String(payload?.raceId || "").trim();
+        if (!raceId) return;
         socket.leave(`race:${raceId}`);
+        this.unbindSocketFromRoom(raceId, socket.id);
         console.log(`[Socket] ${socket.id} left room race:${raceId}`);
       });
 
       socket.on("disconnect", () => {
         console.log(`[Socket] Client disconnected: ${socket.id}`);
+        this.unbindSocketFromAllRooms(socket.id);
         this.unbindUserSocket(socket.id);
       });
     });
@@ -110,6 +161,69 @@ export class SocketGateway {
       }
     }
     this.socketToUser.delete(socketId);
+  }
+
+  public bindSocketToRoomUser(raceId: string, userId: string, socketId: string): void {
+    if (!raceId || !userId || !socketId) return;
+    const cleanUser = userId.trim().toLowerCase();
+    if (!this.roomUserSockets.has(raceId)) {
+      this.roomUserSockets.set(raceId, new Map());
+    }
+    const userMap = this.roomUserSockets.get(raceId)!;
+    if (!userMap.has(cleanUser)) {
+      userMap.set(cleanUser, new Set());
+    }
+    userMap.get(cleanUser)!.add(socketId);
+  }
+
+  private unbindSocketFromRoom(raceId: string, socketId: string): void {
+    const rooms = this.socketRooms.get(socketId);
+    if (rooms) {
+      rooms.delete(raceId);
+      if (rooms.size === 0) this.socketRooms.delete(socketId);
+    }
+    const cleanUser = this.socketToUser.get(socketId);
+    const userMap = this.roomUserSockets.get(raceId);
+    if (userMap && cleanUser) {
+      const set = userMap.get(cleanUser);
+      if (set) {
+        set.delete(socketId);
+        if (set.size === 0) userMap.delete(cleanUser);
+      }
+      if (userMap.size === 0) this.roomUserSockets.delete(raceId);
+    }
+  }
+
+  private unbindSocketFromAllRooms(socketId: string): void {
+    const rooms = this.socketRooms.get(socketId);
+    if (!rooms) return;
+    for (const rid of Array.from(rooms)) {
+      this.unbindSocketFromRoom(rid, socketId);
+    }
+    this.socketRooms.delete(socketId);
+  }
+
+  public detachSocketFromRoom(raceId: string, userId: string, socketId: string): number {
+    if (!raceId || !socketId) return 0;
+    const sock = this.io?.sockets?.sockets?.get(socketId);
+    if (sock) {
+      sock.leave(`race:${raceId}`);
+    }
+    this.unbindSocketFromRoom(raceId, socketId);
+    return this.getUserSocketCountInRoom(raceId, userId);
+  }
+
+  public getUserSocketsInRoom(raceId: string, userId: string): string[] {
+    if (!raceId || !userId) return [];
+    const cleanUser = userId.trim().toLowerCase();
+    const set = this.roomUserSockets.get(raceId)?.get(cleanUser);
+    return set ? Array.from(set) : [];
+  }
+
+  public getUserSocketCountInRoom(raceId: string, userId: string): number {
+    if (!raceId || !userId) return 0;
+    const cleanUser = userId.trim().toLowerCase();
+    return this.roomUserSockets.get(raceId)?.get(cleanUser)?.size || 0;
   }
 
   /**
@@ -161,13 +275,34 @@ export class SocketGateway {
 
   public broadcastRaceStatus(raceId: string, status: string, details?: any): void {
     if (!this.io) return;
-    this.io.to(`race:${raceId}`).emit("race:status_change", {
+    const serverNowMs = Date.now();
+    let startAtServerMs: number | undefined;
+    if (details && typeof details.startAtServerMs === "number" && Number.isFinite(details.startAtServerMs)) {
+      startAtServerMs = details.startAtServerMs;
+    } else if (details?.lobbyEndsAt) {
+      const parsed = new Date(details.lobbyEndsAt).getTime();
+      if (Number.isFinite(parsed)) startAtServerMs = parsed;
+    } else if (details?.startedAt) {
+      const parsed = new Date(details.startedAt).getTime();
+      if (Number.isFinite(parsed)) startAtServerMs = parsed;
+    }
+    const enrichedDetails = details
+      ? {
+          ...details,
+          serverNowMs,
+          ...(startAtServerMs !== undefined ? { startAtServerMs } : {}),
+        }
+      : { serverNowMs };
+    const payload = {
       raceId,
       status,
-      timestamp: Date.now(),
-      details
-    });
-    this.io.emit("race:status_change", { raceId, status, details });
+      timestamp: serverNowMs,
+      serverNowMs,
+      ...(startAtServerMs !== undefined ? { startAtServerMs } : {}),
+      details: enrichedDetails,
+    };
+    this.io.to(`race:${raceId}`).emit("race:status_change", payload);
+    this.io.emit("race:status_change", payload);
   }
 
   public broadcastPrivateRoomUpdate(raceId: string, data: any): void {

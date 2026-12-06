@@ -4,6 +4,11 @@ import { io, Socket } from 'socket.io-client';
 import { environment } from '../../environments/environment';
 import { KayakCustomization } from '../models/user.model';
 import { CoachLiveState } from '../models/rower-data.model';
+import {
+  computeClockOffsetSample,
+  computeMedianClockOffsetMs,
+  getSyncedServerNowMs as computeSyncedNowMs
+} from '../utils/clock-sync.util';
 
 export interface LiveRacerMetric {
   lane: number;
@@ -26,6 +31,8 @@ export interface LiveRacerMetric {
   isPaired?: boolean;
   kayak?: KayakCustomization;
   inactivityRemainingSec?: number;
+  telemetrySource?: 'garmin' | 'ftms' | 'web_ble' | 'simulator';
+  activeTelemetryClientId?: string;
 }
 
 export interface LeaderboardUpdatePayload {
@@ -84,11 +91,16 @@ export interface PublicParticipantJoinedPayload {
 export class SocketService {
   private socket: Socket | null = null;
   private leaderboardSubject = new Subject<LeaderboardUpdatePayload>();
-  private statusSubject = new Subject<{ raceId: string; status: string; details?: any }>();
+  private statusSubject = new Subject<{ raceId: string; status: string; startAtServerMs?: number; serverNowMs?: number; details?: any }>();
   private privateRoomUpdateSubject = new Subject<PrivateRoomUpdatePayload>();
   private publicParticipantJoinedSubject = new Subject<PublicParticipantJoinedPayload>();
   private duelEventSubject = new Subject<DuelSocketEventPayload>();
   private settingsUpdatedSubject = new Subject<{ overtakeThresholdM?: number; inactivityAbandonSec?: number; inactivityAbandonSoloSec?: number; inactivityAbandonPublicSec?: number; raceCanvasMode?: string }>();
+  private clockOffsetMs = 0;
+  private hasSyncedClock = false;
+  private clockSyncSamples: number[] = [];
+  private clockSyncPending = false;
+  private clockSyncTimers: any[] = [];
   private garminPairedSubject = new Subject<{
     userId: string;
     deviceId?: string;
@@ -121,9 +133,24 @@ export class SocketService {
 
     this.socket.on('connect', () => {
       console.log('[SocketService] Connected to real-time server:', this.socket?.id);
+      this.syncClock(3);
       if (this.currentRoomId) {
         this.socket?.emit('join_race', this.currentRoomId);
       }
+    });
+
+    this.socket.on('clock:pong', (data: { clientSentAt?: number; serverTimeMs?: number }) => {
+      if (!data || typeof data.clientSentAt !== 'number' || typeof data.serverTimeMs !== 'number') {
+        return;
+      }
+      const clientReceivedAt = Date.now();
+      const sample = computeClockOffsetSample(data.clientSentAt, data.serverTimeMs, clientReceivedAt);
+      this.clockSyncSamples.push(sample.offsetMs);
+      if (this.clockSyncSamples.length > 5) {
+        this.clockSyncSamples.shift();
+      }
+      this.clockOffsetMs = computeMedianClockOffsetMs(this.clockSyncSamples);
+      this.hasSyncedClock = true;
     });
 
     this.socket.on('race:leaderboard_update', (data: LeaderboardUpdatePayload) => {
@@ -190,11 +217,64 @@ export class SocketService {
     });
   }
 
-  public joinRaceRoom(raceId: string): void {
+  public joinRaceRoom(raceId: string, userId?: string): void {
     this.currentRoomId = raceId;
     if (this.socket && this.socket.connected) {
-      this.socket.emit('join_race', raceId);
+      this.syncClock(3);
+      if (userId) {
+        this.socket.emit('identify', userId);
+        this.socket.emit('join_race', { raceId, userId });
+      } else {
+        this.socket.emit('join_race', raceId);
+      }
     }
+  }
+
+  /**
+   * Lance une salve de 3 pings rapides clock:ping -> clock:pong pour calculer
+   * la médiane du décalage d'horloge (clockOffsetMs) avec le serveur.
+   */
+  public syncClock(pingCount = 3): void {
+    if (!this.socket || !this.socket.connected || this.clockSyncPending) {
+      return;
+    }
+    this.clockSyncPending = true;
+    this.clockSyncSamples = [];
+    for (const t of this.clockSyncTimers) {
+      clearTimeout(t);
+    }
+    this.clockSyncTimers = [];
+
+    const count = Math.max(1, Math.min(5, pingCount));
+    for (let i = 0; i < count; i++) {
+      const timer = setTimeout(() => {
+        if (this.socket && this.socket.connected) {
+          this.socket.emit('clock:ping', { clientSentAt: Date.now() });
+        }
+        if (i === count - 1) {
+          this.clockSyncPending = false;
+        }
+      }, i * 80);
+      this.clockSyncTimers.push(timer);
+    }
+  }
+
+  /**
+   * Fallback léger si une réponse HTTP contient serverNowMs avant la fin du premier ping WS.
+   */
+  public seedClockOffsetFromServerNow(serverNowMs?: number | null): void {
+    if (this.hasSyncedClock || typeof serverNowMs !== 'number' || !Number.isFinite(serverNowMs) || serverNowMs <= 0) {
+      return;
+    }
+    this.clockOffsetMs = Math.round(serverNowMs - Date.now());
+  }
+
+  public getClockOffsetMs(): number {
+    return this.clockOffsetMs;
+  }
+
+  public getSyncedServerNowMs(): number {
+    return computeSyncedNowMs(this.clockOffsetMs);
   }
 
   public leaveRaceRoom(raceId: string): void {
@@ -210,7 +290,7 @@ export class SocketService {
     return this.leaderboardSubject.asObservable();
   }
 
-  public onRaceStatusChange(): Observable<{ raceId: string; status: string; details?: any }> {
+  public onRaceStatusChange(): Observable<{ raceId: string; status: string; startAtServerMs?: number; serverNowMs?: number; details?: any }> {
     return this.statusSubject.asObservable();
   }
 

@@ -653,5 +653,35 @@
         (openHistoryModalRequest)="closeAllOverlayModals(); isHistoryOpen = true; loadPastRaces()">
       </app-seo-footer>
     }
+    <!-- Badge discret mode visualisation multi-terminaux / priorité Garmin -->
+    @if (isReadOnlyViewer) {
+      <div class="fixed bottom-20 right-4 z-40 px-3 py-1.5 rounded-full bg-slate-900/90 border border-cyan-500/40 text-xs font-medium text-cyan-200 shadow-lg backdrop-blur flex items-center gap-2 pointer-events-none">
+        <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+        <span>{{ activeTelemetrySource === 'garmin' ? 'Piloté par montre Garmin (Mode visualisation)' : 'Visualisation — autre appareil actif' }}</span>
+      </div>
+    }
+
+    <!-- Modale de confirmation de sortie multi-terminaux -->
+    @if (isLeaveChoiceModalOpen) {
+      <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 shadow-2xl text-slate-100">
+          <h3 class="text-lg font-bold mb-2">Quitter cette course ?</h3>
+          <p class="text-sm text-slate-300 mb-5">
+            Vous pouvez fermer uniquement cet écran (votre kayak reste actif sur vos autres appareils ou votre montre Garmin) ou abandonner définitivement la course sur tous vos appareils.
+          </p>
+          <div class="flex flex-col gap-2.5">
+            <button type="button" (click)="confirmCloseViewOnly()" class="w-full py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold transition">
+              Fermer uniquement cette vue
+            </button>
+            <button type="button" (click)="confirmAbandonAllDevices()" class="w-full py-2.5 px-4 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white font-semibold transition">
+              Abandonner la course sur tous mes appareils
+            </button>
+            <button type="button" (click)="cancelLeaveChoiceModal()" class="w-full py-2 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition">
+              Annuler
+            </button>
+          </div>
+        </div>
+      </div>
+    }
   </main>
 </div>
