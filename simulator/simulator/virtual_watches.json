@@ -13,11 +13,11 @@
       "is_enabled": true,
       "target_split": 103.0,
       "target_power": 320,
-      "race_pin": "6Y0D9",
-      "race_id": "PRIV_fobvhqamb",
-      "race_title": "Régate 10000m",
-      "race_mode": "PRIVATE",
-      "target_distance": 10000
+      "race_pin": "PUBLIC",
+      "race_id": "RACE_20261206082756",
+      "race_title": "Régate Publique 08h27",
+      "race_mode": "PUBLIC",
+      "target_distance": 2000
     },
     "2": {
       "user_id": "lucas_02",
@@ -27,11 +27,11 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": "6Y0D9",
-      "race_id": "PRIV_fobvhqamb",
-      "race_title": "Régate 10000m",
-      "race_mode": "PRIVATE",
-      "target_distance": 10000
+      "race_pin": "DCA3V",
+      "race_id": "RACE_20261206082756",
+      "race_title": "Régate Publique 08h27",
+      "race_mode": "PUBLIC",
+      "target_distance": 2000
     },
     "3": {
       "user_id": "emma_03",
@@ -41,11 +41,11 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": "6Y0D9",
-      "race_id": "PRIV_fobvhqamb",
-      "race_title": "Régate 10000m",
-      "race_mode": "PRIVATE",
-      "target_distance": 10000
+      "race_pin": "DCA3V",
+      "race_id": "RACE_20261206082756",
+      "race_title": "Régate Publique 08h27",
+      "race_mode": "PUBLIC",
+      "target_distance": 2000
     },
     "4": {
       "user_id": "hugo_04",
@@ -55,11 +55,11 @@
       "is_enabled": true,
       "target_split": 102.6,
       "target_power": 324,
-      "race_pin": "6Y0D9",
-      "race_id": "PRIV_fobvhqamb",
-      "race_title": "Régate 10000m",
-      "race_mode": "PRIVATE",
-      "target_distance": 10000
+      "race_pin": "DCA3V",
+      "race_id": "RACE_20261206082756",
+      "race_title": "Régate Publique 08h27",
+      "race_mode": "PUBLIC",
+      "target_distance": 2000
     },
     "5": {
       "user_id": "chloe_05",
@@ -69,11 +69,11 @@
       "is_enabled": true,
       "target_split": 130.1,
       "target_power": 159,
-      "race_pin": "6Y0D9",
-      "race_id": "PRIV_fobvhqamb",
-      "race_title": "Régate 10000m",
-      "race_mode": "PRIVATE",
-      "target_distance": 10000
+      "race_pin": "DCA3V",
+      "race_id": "RACE_20261206082756",
+      "race_title": "Régate Publique 08h27",
+      "race_mode": "PUBLIC",
+      "target_distance": 2000
     },
     "6": {
       "user_id": "louis_06",
@@ -83,11 +83,11 @@
       "is_enabled": true,
       "target_split": 110.0,
       "target_power": 263,
-      "race_pin": null,
-      "race_id": null,
-      "race_title": null,
-      "race_mode": null,
-      "target_distance": 500
+      "race_pin": "DCA3V",
+      "race_id": "RACE_20261206082756",
+      "race_title": "Régate Publique 08h27",
+      "race_mode": "PUBLIC",
+      "target_distance": 2000
     },
     "7": {
       "user_id": "manon_07",
@@ -97,11 +97,11 @@
       "is_enabled": true,
       "target_split": 107.1,
       "target_power": 285,
-      "race_pin": null,
-      "race_id": null,
-      "race_title": null,
-      "race_mode": null,
-      "target_distance": 500
+      "race_pin": "DCA3V",
+      "race_id": "RACE_20261206082756",
+      "race_title": "Régate Publique 08h27",
+      "race_mode": "PUBLIC",
+      "target_distance": 2000
     },
     "8": {
       "user_id": "gabriel_08",
@@ -111,11 +111,11 @@
       "is_enabled": true,
       "target_split": 108.6,
       "target_power": 273,
-      "race_pin": null,
-      "race_id": null,
-      "race_title": null,
-      "race_mode": null,
-      "target_distance": 500
+      "race_pin": "DCA3V",
+      "race_id": "RACE_20261206082756",
+      "race_title": "Régate Publique 08h27",
+      "race_mode": "PUBLIC",
+      "target_distance": 2000
     },
     "9": {
       "user_id": "camille_09",
@@ -125,11 +125,11 @@
       "is_enabled": true,
       "target_split": 110.1,
       "target_power": 262,
-      "race_pin": null,
-      "race_id": null,
-      "race_title": null,
-      "race_mode": null,
-      "target_distance": 500
+      "race_pin": "DCA3V",
+      "race_id": "RACE_20261206082756",
+      "race_title": "Régate Publique 08h27",
+      "race_mode": "PUBLIC",
+      "target_distance": 2000
     },
     "10": {
       "user_id": "arthur_10",
@@ -139,11 +139,11 @@
       "is_enabled": true,
       "target_split": 111.7,
       "target_power": 251,
-      "race_pin": null,
-      "race_id": null,
-      "race_title": null,
-      "race_mode": null,
-      "target_distance": 500
+      "race_pin": "DCA3V",
+      "race_id": "RACE_20261206082756",
+      "race_title": "Régate Publique 08h27",
+      "race_mode": "PUBLIC",
+      "target_distance": 2000
     },
     "11": {
       "user_id": "ines_11",

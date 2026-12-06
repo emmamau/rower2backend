@@ -99,7 +99,6 @@ class BleFtmsService {
   RowingMetrics _currentMetrics = const RowingMetrics();
   RowingMetrics get currentMetrics => _currentMetrics;
 
-  final BleHeartRateService? _hrService;
   StreamSubscription<int>? _hrBpmSub;
   int _dedicatedHeartRateBpm = 0;
   int _lastFtmsHeartRateBpm = 0;
@@ -116,11 +115,11 @@ class BleFtmsService {
   int _srV3LockTicks = 0;
   int _secondsWithoutData = 0;
 
-  BleFtmsService(this._storage, {BleHeartRateService? hrService}) : _hrService = hrService {
+  BleFtmsService(this._storage, {BleHeartRateService? hrService}) {
     _statusController.add(BleConnectionStatus.disconnected);
-    if (_hrService != null) {
-      _dedicatedHeartRateBpm = _hrService.currentBpm;
-      _hrBpmSub = _hrService.bpmStream.listen((bpm) {
+    if (hrService != null) {
+      _dedicatedHeartRateBpm = hrService.currentBpm;
+      _hrBpmSub = hrService.bpmStream.listen((bpm) {
         _dedicatedHeartRateBpm = bpm;
         final nextHr = bpm > 0 ? bpm : _lastFtmsHeartRateBpm;
         if (_currentMetrics.heartRate != nextHr) {
