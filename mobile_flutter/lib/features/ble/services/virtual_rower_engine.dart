@@ -108,6 +108,13 @@ class VirtualRowerEngine {
     final avgSpeed = _elapsedSec > 1.0 ? (_distanceM / _elapsedSec) : _speedMs;
     final avgPace = avgSpeed > 0.25 ? (500.0 / avgSpeed).round().clamp(60, 999) : paceSec;
 
+    final double instantForce = watts > 0
+        ? (watts * 2.4).clamp(0.0, 1200.0)
+        : 0.0;
+    final double strokeWork = (watts > 0 && _strokeRateSpm > 0.0)
+        ? (watts * 60.0) / _strokeRateSpm
+        : 0.0;
+
     return RowingMetrics(
       instantPower: watts,
       avgPower: avgPower,
@@ -120,6 +127,8 @@ class VirtualRowerEngine {
       elapsedTime: _elapsedSec.round(),
       calories: (_totalWorkJoules / 1000.0).round(),
       isMoving: _speedMs > 0.25,
+      instantForce: instantForce,
+      strokeWork: strokeWork,
     );
   }
 

@@ -4,8 +4,8 @@ import 'package:rower_race_mobile/features/ble/services/rowing_metrics_stabilize
 
 void main() {
   group('RowingMetricsStabilizer Tests', () {
-    test('Maintient les métriques entre deux coups de rame (anti-scintillement 3,8s)', () {
-      final stabilizer = RowingMetricsStabilizer(holdDurationMs: 3800);
+    test('Maintient les métriques entre deux coups de rame (anti-scintillement 4,5s)', () {
+      final stabilizer = RowingMetricsStabilizer(holdDurationMs: 4500);
 
       // Coup actif à t = 1000ms
       final active = stabilizer.stabilize(
@@ -25,7 +25,7 @@ void main() {
       expect(active.strokeRate, equals(26.0));
       expect(active.instantForce, equals(620.0));
 
-      // Phase de récupération à t = 2200ms : la poulie envoie 0W / 0 force / 0 SPM
+      // Phase de récupération à t = 3500ms : la poulie envoie 0W / 0 force / 0 SPM
       final recovery = stabilizer.stabilize(
         const RowingMetrics(
           instantPower: 0,
@@ -37,7 +37,7 @@ void main() {
           strokeWork: 410.0,
           isMoving: false,
         ),
-        nowMs: 2200,
+        nowMs: 3500,
       );
       expect(recovery.instantPower, equals(220));
       expect(recovery.instantPace, equals(115));
@@ -45,68 +45,101 @@ void main() {
       expect(recovery.instantForce, equals(0.0)); // La force retombe pour la vague
       expect(recovery.isMoving, isTrue);
 
-      // Après 4s d'arrêt complet (t = 5000ms) -> retour à 0
-      final idle = stabilizer.checkIdleTimeout(recovery, nowMs: 5000);
+      // Après 4,5s d'arrêt complet (t = 5600ms) -> retour à 0
+      final idle = stabilizer.checkIdleTimeout(recovery, nowMs: 5600);
       expect(idle, isNotNull);
       expect(idle!.instantPower, equals(0));
       expect(idle.strokeRate, equals(0.0));
       expect(idle.isMoving, isFalse);
     });
 
-    test('Corrige une cadence SmartRow doublée en croisant avec l\'intervalle réel entre coups', () {
-      final stabilizer = RowingMetricsStabilizer();
+    test('Fait confiance au SPM natif et applique une moyenne glissante sur 3 coups', () {
+      final stabilizer = RowingMetricsStabilizer(spmSmoothingWindow: 3);
 
-      // Coup 1 à t = 1000ms
-      stabilizer.stabilize(
+      // Même avec des timestamps BLE bruités (delta 600ms puis 3100ms), on utilise les SPM natifs
+      final s1 = stabilizer.stabilize(
         const RowingMetrics(
           instantPower: 180,
-          strokeRate: 50.0, // Doublée (réel ~25 SPM)
+          strokeRate: 24.0,
           strokeCount: 1,
           totalDistance: 10,
         ),
         nowMs: 1000,
       );
+      expect(s1.strokeRate, equals(24.0));
 
-      // Coup 2 à t = 3400ms (delta 2400ms -> 25.0 SPM réel)
+      // Paquet intermédiaire avec même strokeCount -> ne pollue pas le tampon
+      final mid = stabilizer.stabilize(
+        const RowingMetrics(
+          instantPower: 180,
+          strokeRate: 0.0,
+          strokeCount: 1,
+          totalDistance: 12,
+        ),
+        nowMs: 1400,
+      );
+      expect(mid.strokeRate, equals(24.0));
+
       final s2 = stabilizer.stabilize(
         const RowingMetrics(
-          instantPower: 185,
-          strokeRate: 50.0,
+          instantPower: 200,
+          strokeRate: 26.0,
           strokeCount: 2,
           totalDistance: 20,
         ),
-        nowMs: 3400,
+        nowMs: 1600, // delta BLE bruité de 600ms
       );
+      expect(s2.strokeRate, equals(25.0)); // (24 + 26) / 2
 
-      expect(s2.strokeRate, closeTo(25.0, 0.5));
+      final s3 = stabilizer.stabilize(
+        const RowingMetrics(
+          instantPower: 230,
+          strokeRate: 28.0,
+          strokeCount: 3,
+          totalDistance: 30,
+        ),
+        nowMs: 4700, // delta BLE bruité de 3100ms
+      );
+      expect(s3.strokeRate, equals(26.0)); // (24 + 26 + 28) / 3
+
+      // Accélération sur le 4e coup : la fenêtre glisse sur [26, 28, 32] -> 28.7
+      final s4 = stabilizer.stabilize(
+        const RowingMetrics(
+          instantPower: 280,
+          strokeRate: 32.0,
+          strokeCount: 4,
+          totalDistance: 41,
+        ),
+        nowMs: 6500,
+      );
+      expect(s4.strokeRate, equals(28.7));
     });
 
-    test('Corrige une cadence trop élevée dès le premier coup et écarte les pics > 25%', () {
-      final stabilizer = RowingMetricsStabilizer();
+    test('Préserve les sprints natifs (42-45 SPM) et ignore uniquement les trames corrompues (>60 SPM)', () {
+      final stabilizer = RowingMetricsStabilizer(spmSmoothingWindow: 1);
 
-      // Coup 1 à t = 1000ms avec cadence doublée à 46.0 SPM (sans historique -> 23.0)
-      final s1 = stabilizer.stabilize(
+      final sprint = stabilizer.stabilize(
         const RowingMetrics(
-          instantPower: 170,
-          strokeRate: 46.0,
+          instantPower: 380,
+          strokeRate: 44.0,
           strokeCount: 1,
-          totalDistance: 8,
+          totalDistance: 12,
         ),
         nowMs: 1000,
       );
-      expect(s1.strokeRate, equals(23.0));
+      expect(sprint.strokeRate, equals(44.0));
 
-      // Coup 2 à t = 3500ms (delta 2500ms -> 24.0 SPM réel), trame indique 38.0 SPM
-      final s2 = stabilizer.stabilize(
+      // Trame BLE corrompue à 95 SPM -> ignorée, on garde 44.0
+      final corrupted = stabilizer.stabilize(
         const RowingMetrics(
-          instantPower: 180,
-          strokeRate: 38.0,
+          instantPower: 380,
+          strokeRate: 95.0,
           strokeCount: 2,
-          totalDistance: 17,
+          totalDistance: 24,
         ),
-        nowMs: 3500,
+        nowMs: 2200,
       );
-      expect(s2.strokeRate, closeTo(24.0, 0.5));
+      expect(corrupted.strokeRate, equals(44.0));
     });
   });
 }

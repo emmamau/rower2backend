@@ -94,7 +94,7 @@ extension CockpitMetricTypeX on CockpitMetricType {
 const int maxCockpitMetrics = 6;
 const int minCockpitMetrics = 1;
 
-const int defaultCockpitSpmWindow = 1;
+const int defaultCockpitSpmWindow = 3;
 const List<int> cockpitSpmWindowOptions = [1, 2, 3, 5, 10];
 
 final cockpitSpmWindowProvider =

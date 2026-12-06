@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/storage/secure_storage_service.dart';
+import '../../race/models/cockpit_config.dart';
 import '../models/rowing_metrics.dart';
 import 'ble_ftms_decoder.dart';
 import 'ble_heart_rate_service.dart';
@@ -17,6 +18,10 @@ final bleFtmsServiceProvider = Provider<BleFtmsService>((ref) {
   final storage = ref.watch(secureStorageServiceProvider);
   final hrService = ref.watch(bleHeartRateServiceProvider);
   final service = BleFtmsService(storage, hrService: hrService);
+  service.setSpmSmoothingWindow(ref.read(cockpitSpmWindowProvider));
+  ref.listen<int>(cockpitSpmWindowProvider, (_, next) {
+    service.setSpmSmoothingWindow(next);
+  });
   ref.onDispose(() => service.dispose());
   return service;
 });
@@ -98,6 +103,11 @@ class BleFtmsService {
 
   RowingMetrics _currentMetrics = const RowingMetrics();
   RowingMetrics get currentMetrics => _currentMetrics;
+
+  /// Configure la fenêtre de moyenne glissante SPM (nombre de coups valides).
+  void setSpmSmoothingWindow(int strokes) {
+    _stabilizer.spmSmoothingWindow = strokes;
+  }
 
   StreamSubscription<int>? _hrBpmSub;
   int _dedicatedHeartRateBpm = 0;
@@ -423,6 +433,7 @@ class BleFtmsService {
       _decoder.deviceName = _deviceName;
       _decoder.reset();
       _decoder.isFirstPacket = true;
+      _stabilizer.reset();
 
       // Laisser la pile GATT Android se stabiliser après connect() (qui négocie déjà le MTU)
       // avant discoverServices() : évite les états GATT_BUSY sur les poulies BLE 4.x (SmartRow).
@@ -779,7 +790,7 @@ class BleFtmsService {
         }());
       }
 
-      // Remise à zéro des métriques instantanées après 4s de silence radio (arrêt du rameur)
+      // Remise à zéro des métriques instantanées après expiration du délai de maintien (4,5 s)
       if (_secondsWithoutData >= 4) {
         final resetMetrics = _stabilizer.checkIdleTimeout(_currentMetrics);
         if (resetMetrics != null) {
@@ -913,6 +924,7 @@ class BleFtmsService {
   Future<void> connectVirtualRower() async {
     await disconnect();
     _virtualEngine.reset();
+    _stabilizer.reset();
     _isVirtualRower = true;
     _deviceName = 'Rameur virtuel (TEST)';
     _lastFtmsHeartRateBpm = 0;

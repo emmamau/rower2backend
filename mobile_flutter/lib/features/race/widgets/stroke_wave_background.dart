@@ -2,21 +2,291 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
-/// Graphique de fond fluide représentant la force instantanée (hauteur)
-/// et le travail du coup de rame (largeur).
-/// La jauge revient progressivement à 0 entre chaque coup et la vague
-/// précédente est écrasée de manière fluide par le nouveau coup de rame.
+/// Moteur de calcul pur pour le graphique de force/puissance en arrière-plan du Cockpit.
+/// - Déclenche une impulsion non bloquante à chaque nouveau coup de rame (même à 32-40+ SPM
+///   ou en cas de saut de strokeCount > 1).
+/// - Normalise dynamiquement la hauteur sur `max(250, maxSessionWatts)` afin qu'un effort
+///   modéré (120 W) se distingue nettement d'un effort soutenu (250 W+).
+/// - Gère à la fois les sources avec courbe de force temps réel (SmartRow) et les sources
+///   uniquement puissance/coups (FTMS, rameur virtuel).
+class StrokeWaveEngine extends ChangeNotifier {
+  static const double minScaleWatts = 250.0;
+  static const double maxScaleWattsCap = 1200.0;
+  static const double minScaleForce = 600.0;
+  static const double maxScaleForceCap = 1400.0;
+
+  double _currentHeight = 0.0; // 0..1
+  double _currentWidth = 0.36; // 0.24..0.96
+  double _prevHeight = 0.0;
+  double _prevWidth = 0.36;
+  double _prevOpacity = 0.0;
+  double _phase = 0.0;
+
+  // État d'impulsion par coup de rame
+  bool _pulseActive = false;
+  double _pulseElapsed = 0.0;
+  double _pulseDuration = 2.0;
+  double _pulsePeakHeight = 0.0;
+  double _timeSinceLastTrigger = 99.0;
+  bool _lastTriggerWasForceCatch = false;
+
+  // Échelle dynamique de session
+  double _sessionMaxWatts = minScaleWatts;
+  double _sessionMaxForce = minScaleForce;
+
+  // Suivi des entrées télémétriques
+  int _lastStrokeCount = 0;
+  double _lastForce = 0.0;
+  double _instantForce = 0.0;
+  int _instantPower = 0;
+  double _strokeWork = 0.0;
+  double _strokeRate = 0.0;
+  bool _isActive = false;
+  bool _hasEverSeenStrokeIncrement = false;
+  bool _hasDynamicForceCurve = false;
+
+  double get heightRatio => _currentHeight;
+  double get widthRatio => _currentWidth;
+  double get prevHeightRatio => _prevHeight;
+  double get prevWidthRatio => _prevWidth;
+  double get prevOpacity => _prevOpacity;
+  double get phase => _phase;
+  double get sessionMaxWatts => _sessionMaxWatts;
+  bool get isPulseActive => _pulseActive;
+
+  void resetSessionScale() {
+    _sessionMaxWatts = minScaleWatts;
+    _sessionMaxForce = minScaleForce;
+    _hasEverSeenStrokeIncrement = false;
+    _hasDynamicForceCurve = false;
+  }
+
+  /// Met à jour les métriques courantes et déclenche une nouvelle impulsion
+  /// dès qu'un coup de rame est détecté (sans jamais bloquer sur le cycle précédent).
+  void updateTelemetry({
+    required double instantForce,
+    required int instantPower,
+    required double strokeWork,
+    required int strokeCount,
+    required double strokeRate,
+    required bool isActive,
+  }) {
+    final bool wasInactive = !_isActive;
+    _instantForce = instantForce;
+    _instantPower = instantPower;
+    _strokeWork = strokeWork;
+    _strokeRate = strokeRate;
+    _isActive = isActive;
+
+    // Réinitialisation propre si nouvelle session / re-tare
+    if (strokeCount < _lastStrokeCount || (wasInactive && isActive && strokeCount == 0)) {
+      _lastStrokeCount = strokeCount;
+      if (strokeCount == 0 && instantPower <= 0 && instantForce <= 0) {
+        resetSessionScale();
+      }
+    }
+
+    // Mise à jour de l'échelle dynamique de session
+    if (isActive && instantPower > 0) {
+      final double clampedW = instantPower.toDouble().clamp(0.0, maxScaleWattsCap);
+      if (clampedW > _sessionMaxWatts) {
+        _sessionMaxWatts = clampedW;
+      }
+    }
+    if (isActive && instantForce > 0) {
+      final double clampedF = instantForce.clamp(0.0, maxScaleForceCap);
+      if (clampedF > _sessionMaxForce) {
+        _sessionMaxForce = clampedF;
+      }
+    }
+
+    // Détection d'une vraie courbe de force temps réel (ex: SmartRow qui retombe < 40 entre deux coups)
+    if (isActive && instantPower > 20 && instantForce <= 25.0) {
+      _hasDynamicForceCurve = true;
+    }
+
+    final int dStrokes = strokeCount > _lastStrokeCount ? strokeCount - _lastStrokeCount : 0;
+    final bool strokeIncremented = dStrokes > 0;
+    final bool forceCatchDetected =
+        isActive && instantForce > 55.0 && _lastForce <= 25.0;
+
+    if (strokeIncremented) {
+      _hasEverSeenStrokeIncrement = true;
+    }
+
+    if (isActive) {
+      final double effortRatio = _computeEffortRatio();
+      if (strokeIncremented) {
+        // Si une attaque de force SmartRow vient tout juste de lancer l'impulsion (< 0.45s),
+        // on ajuste simplement le pic au lieu de doubler visuellement le même coup.
+        if (_pulseActive &&
+            _lastTriggerWasForceCatch &&
+            _timeSinceLastTrigger < 0.45 &&
+            dStrokes == 1) {
+          _pulsePeakHeight = math.max(_pulsePeakHeight, math.max(effortRatio, 0.22));
+          _lastTriggerWasForceCatch = false;
+        } else {
+          _triggerStrokePulse(effortRatio, fromForceCatch: false);
+        }
+      } else if (forceCatchDetected && _timeSinceLastTrigger >= 0.45) {
+        _triggerStrokePulse(effortRatio, fromForceCatch: true);
+      } else if (_pulseActive && _pulseElapsed < _pulseDuration * 0.35) {
+        // Pendant la montée du coup, suivre un éventuel pic de puissance/force plus élevé
+        _pulsePeakHeight = math.max(_pulsePeakHeight, effortRatio);
+      }
+    }
+
+    _lastStrokeCount = strokeCount;
+    _lastForce = instantForce;
+  }
+
+  double _computeEffortRatio() {
+    final double powerRatio = _instantPower > 0
+        ? (_instantPower / _sessionMaxWatts).clamp(0.0, 1.0)
+        : 0.0;
+    final double forceRatio = _instantForce > 0.0
+        ? (_instantForce / _sessionMaxForce).clamp(0.0, 1.0)
+        : 0.0;
+
+    if (_hasDynamicForceCurve && forceRatio > 0.0) {
+      return math.max(powerRatio, forceRatio);
+    }
+    if (powerRatio > 0.0) {
+      return powerRatio;
+    }
+    return forceRatio;
+  }
+
+  void _triggerStrokePulse(double effortRatio, {required bool fromForceCatch}) {
+    // Capture l'onde courante pour l'écraser en douceur derrière la nouvelle
+    if (_currentHeight > 0.04) {
+      _prevHeight = _currentHeight;
+      _prevWidth = _currentWidth;
+      _prevOpacity = 0.85;
+    }
+
+    // Durée du cycle adaptée à la cadence (gère sans blocage de 14 à 45+ SPM)
+    final double cycleSec = _strokeRate > 10.0
+        ? (60.0 / _strokeRate).clamp(1.15, 3.2)
+        : 2.0;
+
+    _pulseActive = true;
+    _pulseElapsed = 0.0;
+    _pulseDuration = cycleSec;
+    _pulsePeakHeight = effortRatio.clamp(0.18, 1.0);
+    _timeSinceLastTrigger = 0.0;
+    _lastTriggerWasForceCatch = fromForceCatch;
+  }
+
+  /// Avance la simulation d'animation de [dt] secondes (appelé à 60 fps par le Ticker).
+  void step(double dt) {
+    final double safeDt = dt.clamp(0.001, 0.05);
+
+    _phase += safeDt * 2.2;
+    if (_phase > math.pi * 200) {
+      _phase -= math.pi * 200;
+    }
+    _timeSinceLastTrigger = math.min(_timeSinceLastTrigger + safeDt, 99.0);
+
+    double targetH = 0.0;
+
+    if (_isActive) {
+      final double effortRatio = _computeEffortRatio();
+
+      if (_pulseActive) {
+        _pulseElapsed += safeDt;
+        final double progress = (_pulseElapsed / _pulseDuration).clamp(0.0, 1.0);
+        const double attackFrac = 0.24;
+
+        double envelope;
+        if (progress < attackFrac) {
+          // Montée franche et organique sur la phase de tirage (drive)
+          final double u = progress / attackFrac;
+          envelope = math.sin(u * math.pi * 0.5);
+        } else {
+          // Retour fluide vers la glisse sur la phase de récupération (recovery)
+          final double u = (progress - attackFrac) / (1.0 - attackFrac);
+          envelope = math.pow(1.0 - u, 1.85).toDouble();
+        }
+
+        // Si la source fournit une vraie force temps réel (SmartRow) pendant le tirage,
+        // l'enveloppe ne bride jamais la hauteur réelle.
+        final double liveForceRatio = _hasDynamicForceCurve
+            ? (_instantForce / _sessionMaxForce).clamp(0.0, 1.0)
+            : 0.0;
+
+        targetH = math.max(_pulsePeakHeight * envelope, liveForceRatio);
+
+        if (progress >= 1.0) {
+          _pulseActive = false;
+        }
+      } else if (effortRatio > 0.0) {
+        if (!_hasEverSeenStrokeIncrement && _timeSinceLastTrigger > 1.2) {
+          // Mode continu fluide pour sources sans strokeCount (pulsation douce au rythme de la cadence)
+          final double freqHz = _strokeRate > 10.0 ? (_strokeRate / 60.0) : 0.45;
+          final double wave = 0.55 + 0.45 * math.sin(_phase * freqHz * 2.0);
+          targetH = (effortRatio * wave).clamp(0.0, 1.0);
+        } else if (_hasDynamicForceCurve && _instantForce > 15.0) {
+          targetH = (_instantForce / _sessionMaxForce).clamp(0.0, 1.0);
+        } else {
+          // Entre deux coups : glisse résiduelle très légère avant le coup suivant
+          targetH = effortRatio * 0.08;
+        }
+      }
+    } else {
+      _pulseActive = false;
+      targetH = 0.0;
+    }
+
+    final double effectiveWork = _strokeWork > 0.0
+        ? _strokeWork
+        : (_instantPower > 0 && _strokeRate > 8.0
+            ? (_instantPower * 60.0) / _strokeRate
+            : _instantPower * 2.2);
+
+    final double targetW = effectiveWork > 0.0
+        ? (0.26 + (effectiveWork / 650.0) * 0.68).clamp(0.26, 0.94)
+        : 0.34;
+
+    // Suivi réactif en montée, retour fluide en descente
+    final double hRate = targetH > _currentHeight ? 14.0 : 4.2;
+    _currentHeight += (targetH - _currentHeight) * (1.0 - math.exp(-hRate * safeDt));
+    if (_currentHeight < 0.002 && targetH == 0.0) {
+      _currentHeight = 0.0;
+    }
+
+    _currentWidth += (targetW - _currentWidth) * (1.0 - math.exp(-5.5 * safeDt));
+
+    // Écrasement progressif de la vague précédente par la nouvelle vague
+    if (_prevOpacity > 0.0) {
+      _prevHeight *= math.exp(-3.6 * safeDt);
+      _prevOpacity = (_prevOpacity - safeDt * 2.1).clamp(0.0, 1.0);
+    }
+
+    notifyListeners();
+  }
+}
+
+/// Graphique de fond fluide représentant l'effort de chaque coup de rame
+/// (hauteur proportionnelle à la puissance/force normalisée dynamiquement,
+/// largeur proportionnelle au travail du coup).
+/// Isolé dans un [RepaintBoundary] avec [CustomPainter] écoutant [StrokeWaveEngine]
+/// afin d'éviter tout `setState` sur la page Cockpit à 60 fps.
 class StrokeWaveBackground extends StatefulWidget {
   final double instantForce;
+  final int instantPower;
   final double strokeWork;
   final int strokeCount;
+  final double strokeRate;
   final bool isActive;
 
   const StrokeWaveBackground({
     super.key,
     required this.instantForce,
+    this.instantPower = 0,
     required this.strokeWork,
     required this.strokeCount,
+    this.strokeRate = 0.0,
     required this.isActive,
   });
 
@@ -26,132 +296,81 @@ class StrokeWaveBackground extends StatefulWidget {
 
 class _StrokeWaveBackgroundState extends State<StrokeWaveBackground>
     with SingleTickerProviderStateMixin {
+  late final StrokeWaveEngine _engine;
   late final Ticker _ticker;
   Duration _lastTick = Duration.zero;
-
-  double _currentHeight = 0.0; // 0..1 (force)
-  double _currentWidth = 0.35; // 0.22..0.96 (travail)
-  double _prevHeight = 0.0; // Vague précédente en train d'être écrasée
-  double _prevWidth = 0.35;
-  double _prevOpacity = 0.0;
-
-  double _phase = 0.0;
-  int _lastStrokeCount = 0;
-  double _lastForce = 0.0;
 
   @override
   void initState() {
     super.initState();
-    _lastStrokeCount = widget.strokeCount;
-    _lastForce = widget.instantForce;
+    _engine = StrokeWaveEngine();
+    _syncEngine();
     _ticker = createTicker(_onTick)..start();
   }
 
   @override
   void didUpdateWidget(covariant StrokeWaveBackground oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _syncEngine();
+  }
 
-    final bool newStrokeDetected = widget.strokeCount > _lastStrokeCount ||
-        (widget.instantForce > 60 && _lastForce <= 30);
-
-    if (newStrokeDetected && widget.isActive) {
-      // L'ancienne vague est capturée puis écrasée par la nouvelle
-      if (_currentHeight > 0.04) {
-        _prevHeight = _currentHeight;
-        _prevWidth = _currentWidth;
-        _prevOpacity = 0.85;
-      }
-    }
-
-    _lastStrokeCount = widget.strokeCount;
-    _lastForce = widget.instantForce;
+  void _syncEngine() {
+    _engine.updateTelemetry(
+      instantForce: widget.instantForce,
+      instantPower: widget.instantPower,
+      strokeWork: widget.strokeWork,
+      strokeCount: widget.strokeCount,
+      strokeRate: widget.strokeRate,
+      isActive: widget.isActive,
+    );
   }
 
   void _onTick(Duration elapsed) {
-    final dt = _lastTick == Duration.zero
+    final double dt = _lastTick == Duration.zero
         ? 0.016
         : ((elapsed - _lastTick).inMicroseconds / 1000000.0).clamp(0.001, 0.05);
     _lastTick = elapsed;
-
-    _phase += dt * 2.2;
-    if (_phase > math.pi * 200) {
-      _phase -= math.pi * 200;
-    }
-
-    final double targetH = widget.isActive
-        ? (widget.instantForce / 750.0).clamp(0.0, 1.0)
-        : 0.0;
-    final double targetW = widget.strokeWork > 0
-        ? (0.24 + (widget.strokeWork / 650.0) * 0.72).clamp(0.24, 0.96)
-        : 0.32;
-
-    // Montée rapide sur le tirage, retour progressif vers 0 entre chaque coup
-    final double hRate = targetH > _currentHeight ? 11.0 : 1.55;
-    _currentHeight += (targetH - _currentHeight) * (1.0 - math.exp(-hRate * dt));
-    if (_currentHeight < 0.002 && targetH == 0.0) {
-      _currentHeight = 0.0;
-    }
-
-    _currentWidth += (targetW - _currentWidth) * (1.0 - math.exp(-5.0 * dt));
-
-    // Écrasement progressif de la vague précédente par la nouvelle vague
-    if (_prevOpacity > 0.0) {
-      _prevHeight *= math.exp(-3.4 * dt);
-      _prevOpacity = (_prevOpacity - dt * 1.9).clamp(0.0, 1.0);
-    }
-
-    if (mounted) {
-      setState(() {});
-    }
+    _engine.step(dt);
   }
 
   @override
   void dispose() {
     _ticker.dispose();
+    _engine.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: CustomPaint(
-        painter: _StrokeWavePainter(
-          heightRatio: _currentHeight,
-          widthRatio: _currentWidth,
-          prevHeightRatio: _prevHeight,
-          prevWidthRatio: _prevWidth,
-          prevOpacity: _prevOpacity,
-          phase: _phase,
+    return RepaintBoundary(
+      child: IgnorePointer(
+        child: CustomPaint(
+          painter: _StrokeWavePainter(engine: _engine),
+          size: Size.infinite,
         ),
-        size: Size.infinite,
       ),
     );
   }
 }
 
 class _StrokeWavePainter extends CustomPainter {
-  final double heightRatio;
-  final double widthRatio;
-  final double prevHeightRatio;
-  final double prevWidthRatio;
-  final double prevOpacity;
-  final double phase;
+  final StrokeWaveEngine engine;
 
-  _StrokeWavePainter({
-    required this.heightRatio,
-    required this.widthRatio,
-    required this.prevHeightRatio,
-    required this.prevWidthRatio,
-    required this.prevOpacity,
-    required this.phase,
-  });
+  _StrokeWavePainter({required this.engine}) : super(repaint: engine);
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
 
+    final double phase = engine.phase;
+    final double heightRatio = engine.heightRatio;
+    final double widthRatio = engine.widthRatio;
+    final double prevHeightRatio = engine.prevHeightRatio;
+    final double prevWidthRatio = engine.prevWidthRatio;
+    final double prevOpacity = engine.prevOpacity;
+
     // 1. Onde ambiante très légère au bas de l'écran (effet d'incrustation)
-    _drawAmbientBaseWave(canvas, size);
+    _drawAmbientBaseWave(canvas, size, phase);
 
     // 2. Vague précédente en cours d'écrasement
     if (prevOpacity > 0.02 && prevHeightRatio > 0.01) {
@@ -166,21 +385,21 @@ class _StrokeWavePainter extends CustomPainter {
       );
     }
 
-    // 3. Vague instantanée active (Force = hauteur, Travail = largeur)
+    // 3. Vague instantanée active (Effort = hauteur, Travail = largeur)
     if (heightRatio > 0.005) {
       _drawBellWave(
         canvas,
         size,
         hRatio: heightRatio,
         wRatio: widthRatio,
-        fillOpacity: 0.18,
-        strokeOpacity: 0.32,
+        fillOpacity: 0.17,
+        strokeOpacity: 0.30,
         phaseShift: phase,
       );
     }
   }
 
-  void _drawAmbientBaseWave(Canvas canvas, Size size) {
+  void _drawAmbientBaseWave(Canvas canvas, Size size, double phase) {
     final path = Path();
     final baseY = size.height * 0.94;
     path.moveTo(0, size.height);
@@ -277,10 +496,6 @@ class _StrokeWavePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _StrokeWavePainter oldDelegate) {
-    return oldDelegate.heightRatio != heightRatio ||
-        oldDelegate.widthRatio != widthRatio ||
-        oldDelegate.prevHeightRatio != prevHeightRatio ||
-        oldDelegate.prevOpacity != prevOpacity ||
-        oldDelegate.phase != phase;
+    return oldDelegate.engine != engine;
   }
 }

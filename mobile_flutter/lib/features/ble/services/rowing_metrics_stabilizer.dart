@@ -1,80 +1,118 @@
 import '../models/rowing_metrics.dart';
 
-/// Stabilise les métriques BLE entre les coups de rame (anti-scintillement 3,8s)
-/// et corrige les cadences (SPM) aberrantes ou doublées en croisant avec l'intervalle réel des coups.
+/// Stabilise les métriques BLE entre les coups de rame (anti-scintillement 4,5 s)
+/// et lisse la cadence (SPM) native de la source sur les N derniers coups valides
+/// (tampon circulaire, 3 coups par défaut) sans recalculer le SPM à partir des
+/// intervalles de réception BLE bruités.
 class RowingMetricsStabilizer {
+  /// Plafond physique au-delà duquel une trame SPM est considérée corrompue.
+  static const double maxValidSpm = 60.0;
+
   final int holdDurationMs;
+  int _spmSmoothingWindow;
 
   int? _lastActiveMs;
-  int? _lastStrokeTimestampMs;
   int _lastObservedStrokeCount = 0;
   int _lastObservedDistance = 0;
+  double _lastRawSpm = 0.0;
+  int? _lastFallbackSampleMs;
 
   int _heldPower = 0;
   int _heldPace = 0;
   double _heldSpm = 0.0;
-  double? _smoothedMeasuredSpm;
 
-  RowingMetricsStabilizer({this.holdDurationMs = 3800});
+  final List<double> _spmWindowBuffer = <double>[];
+
+  RowingMetricsStabilizer({
+    this.holdDurationMs = 4500,
+    int spmSmoothingWindow = 3,
+  }) : _spmSmoothingWindow = spmSmoothingWindow.clamp(1, 10);
+
+  int get spmSmoothingWindow => _spmSmoothingWindow;
+
+  set spmSmoothingWindow(int value) {
+    final int next = value.clamp(1, 10);
+    _spmSmoothingWindow = next;
+    while (_spmWindowBuffer.length > _spmSmoothingWindow) {
+      _spmWindowBuffer.removeAt(0);
+    }
+    if (_spmWindowBuffer.isNotEmpty) {
+      _heldSpm = _computeSmoothedSpm();
+    }
+  }
 
   void reset() {
     _lastActiveMs = null;
-    _lastStrokeTimestampMs = null;
     _lastObservedStrokeCount = 0;
     _lastObservedDistance = 0;
+    _lastRawSpm = 0.0;
+    _lastFallbackSampleMs = null;
     _heldPower = 0;
     _heldPace = 0;
     _heldSpm = 0.0;
-    _smoothedMeasuredSpm = null;
+    _spmWindowBuffer.clear();
+  }
+
+  double _computeSmoothedSpm() {
+    if (_spmWindowBuffer.isEmpty) return 0.0;
+    double sum = 0.0;
+    for (final double v in _spmWindowBuffer) {
+      sum += v;
+    }
+    final double avg = sum / _spmWindowBuffer.length;
+    return double.parse(avg.toStringAsFixed(1));
+  }
+
+  void _pushSpmSample(double spm) {
+    _spmWindowBuffer.add(spm);
+    while (_spmWindowBuffer.length > _spmSmoothingWindow) {
+      _spmWindowBuffer.removeAt(0);
+    }
   }
 
   /// Stabilise une nouvelle trame décodée à l'instant [nowMs] (epoch ms).
   RowingMetrics stabilize(RowingMetrics raw, {int? nowMs}) {
     final int ts = nowMs ?? DateTime.now().millisecondsSinceEpoch;
 
-    // 1. Mesure de cadence réelle par intervalle entre coups de rame
+    // 1. Suivi de progression des coups et de la distance
+    if (raw.strokeCount < _lastObservedStrokeCount) {
+      // Réinitialisation matérielle / re-tare détectée
+      _spmWindowBuffer.clear();
+      _lastObservedStrokeCount = raw.strokeCount;
+      _lastFallbackSampleMs = null;
+    }
+
     final int dStrokes = raw.strokeCount > _lastObservedStrokeCount
         ? raw.strokeCount - _lastObservedStrokeCount
         : 0;
     final bool strokeProgressed = dStrokes > 0;
     final bool distanceProgressed = raw.totalDistance > _lastObservedDistance;
 
-    if (strokeProgressed) {
-      if (_lastStrokeTimestampMs != null && dStrokes <= 3) {
-        final int dtMs = ts - _lastStrokeTimestampMs!;
-        if (dtMs >= 1100 && dtMs <= 6000) {
-          final double measured = (dStrokes * 60000.0) / dtMs;
-          if (measured >= 8.0 && measured <= 46.0) {
-            _smoothedMeasuredSpm = _smoothedMeasuredSpm == null
-                ? measured
-                : (_smoothedMeasuredSpm! * 0.55) + (measured * 0.45);
-          }
-        }
-      }
-      _lastStrokeTimestampMs = ts;
-    }
-
     _lastObservedStrokeCount = raw.strokeCount;
     _lastObservedDistance = raw.totalDistance;
 
-    // 2. Correction de cadence si valeur SmartRow/FTMS aberrante ou ~2x trop élevée
-    double correctedSpm = raw.strokeRate;
-    if (correctedSpm > 0.0) {
-      if (_smoothedMeasuredSpm != null) {
-        final double ref = _smoothedMeasuredSpm!;
-        final bool isMuchHigher =
-            correctedSpm > ref * 1.25 && (correctedSpm - ref) > 4.0;
-        if (correctedSpm > 45.0 || isMuchHigher) {
-          correctedSpm = double.parse(ref.clamp(8.0, 46.0).toStringAsFixed(1));
-        }
-      } else if (correctedSpm > 42.0) {
-        // Sans historique d'intervalle encore disponible : divise par 2 si plausible (ex: 48 -> 24 SPM)
-        final double halved = correctedSpm / 2.0;
-        correctedSpm = halved >= 12.0 && halved <= 42.0
-            ? double.parse(halved.toStringAsFixed(1))
-            : 42.0;
+    // 2. Priorité stricte à la cadence native de la source (rejet uniquement si <= 0 ou > 60 SPM)
+    final bool isValidNativeSpm =
+        raw.strokeRate > 0.0 && raw.strokeRate <= maxValidSpm;
+
+    if (isValidNativeSpm) {
+      if (strokeProgressed) {
+        _pushSpmSample(raw.strokeRate);
+        _lastFallbackSampleMs = ts;
+      } else if (_spmWindowBuffer.isEmpty) {
+        _pushSpmSample(raw.strokeRate);
+        _lastFallbackSampleMs = ts;
+      } else if (raw.strokeCount == 0 &&
+          raw.strokeRate != _lastRawSpm &&
+          (_lastFallbackSampleMs == null || (ts - _lastFallbackSampleMs!) >= 900)) {
+        // Fallback pour les sources FTMS qui n'incrémentent pas strokeCount
+        _pushSpmSample(raw.strokeRate);
+        _lastFallbackSampleMs = ts;
       }
+      _lastRawSpm = raw.strokeRate;
     }
+
+    final double smoothedSpm = _computeSmoothedSpm();
 
     // 3. Détection d'activité réelle sur ce paquet
     final bool hasActivePower = raw.instantPower > 0;
@@ -90,9 +128,14 @@ class RowingMetricsStabilizer {
       if (raw.instantPace > 0 && raw.instantPace < 600) {
         _heldPace = raw.instantPace;
       }
-      if (correctedSpm > 0.0) {
-        _heldSpm = correctedSpm;
+      if (smoothedSpm > 0.0) {
+        _heldSpm = smoothedSpm;
       }
+    } else if (isValidNativeSpm &&
+        _lastActiveMs != null &&
+        (ts - _lastActiveMs!) < holdDurationMs &&
+        smoothedSpm > 0.0) {
+      _heldSpm = smoothedSpm;
     }
 
     // 4. Maintien anti-scintillement entre les coups (phase de récupération)
@@ -101,7 +144,7 @@ class RowingMetricsStabilizer {
 
     int finalPower = raw.instantPower;
     int finalPace = raw.instantPace;
-    double finalSpm = correctedSpm;
+    double finalSpm = smoothedSpm;
     bool finalMoving = raw.isMoving;
 
     if (withinHold) {
@@ -121,13 +164,15 @@ class RowingMetricsStabilizer {
       _heldPower = 0;
       _heldPace = 0;
       _heldSpm = 0.0;
+      _spmWindowBuffer.clear();
+      _lastFallbackSampleMs = null;
       finalPower = 0;
       finalPace = 0;
       finalSpm = 0.0;
       finalMoving = false;
     }
 
-    // Dérivation de travail si absent en mode FTMS avec cadence corrigée
+    // Dérivation de travail si absent en mode FTMS avec cadence lissée
     double finalWork = raw.strokeWork;
     if (finalWork <= 0.0 && finalPower > 0 && finalSpm > 0.0) {
       finalWork = (finalPower * 60.0) / finalSpm;
@@ -158,6 +203,8 @@ class RowingMetricsStabilizer {
     _heldPower = 0;
     _heldPace = 0;
     _heldSpm = 0.0;
+    _spmWindowBuffer.clear();
+    _lastFallbackSampleMs = null;
     return current.copyWith(
       instantPower: 0,
       instantPace: 0,

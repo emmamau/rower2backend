@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
@@ -36,10 +35,6 @@ class FullscreenCockpitView extends ConsumerStatefulWidget {
 }
 
 class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
-  static const int _maxStoredStrokeRates = 10;
-  final List<double> _offlineStrokeRates = [];
-  int _lastTrackedStrokeCount = 0;
-
   RowingMetrics get metrics => widget.metrics;
   RaceSessionState get raceState => widget.raceState;
   VoidCallback get onToggleRegatta => widget.onToggleRegatta;
@@ -50,61 +45,13 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
   VoidCallback? get onOpenHistory => widget.onOpenHistory;
 
   @override
-  void initState() {
-    super.initState();
-    _updateOfflineStrokeRates();
-  }
-
-  @override
-  void didUpdateWidget(covariant FullscreenCockpitView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _updateOfflineStrokeRates();
-  }
-
-  void _updateOfflineStrokeRates() {
-    final isOffline = widget.raceState.phase == RacePhase.solo;
-    final isRunning = widget.raceState.offlineStatus == OfflineSessionStatus.running;
-    if (!isOffline || !isRunning || widget.metrics.strokeRate <= 0.0) {
-      _offlineStrokeRates.clear();
-      _lastTrackedStrokeCount = widget.metrics.strokeCount;
-      return;
-    }
-
-    final currentCount = widget.metrics.strokeCount;
-    if (currentCount < _lastTrackedStrokeCount) {
-      _offlineStrokeRates.clear();
-    }
-
-    if (currentCount > _lastTrackedStrokeCount || _offlineStrokeRates.isEmpty) {
-      _offlineStrokeRates.add(widget.metrics.strokeRate);
-      if (_offlineStrokeRates.length > _maxStoredStrokeRates) {
-        _offlineStrokeRates.removeAt(0);
-      }
-      _lastTrackedStrokeCount = currentCount;
-    }
-  }
-
-  double _resolveDisplayedSpm(bool isOffline, int spmWindow) {
-    if (!isOffline || spmWindow <= 1 || _offlineStrokeRates.isEmpty) {
-      return widget.metrics.strokeRate;
-    }
-    final count = math.min(spmWindow, _offlineStrokeRates.length);
-    final start = _offlineStrokeRates.length - count;
-    double sum = 0.0;
-    for (int i = start; i < _offlineStrokeRates.length; i++) {
-      sum += _offlineStrokeRates[i];
-    }
-    return sum / count;
-  }
-
-  @override
   Widget build(BuildContext context) {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
     final isOffline = raceState.phase == RacePhase.solo;
     final configuredMetrics = ref.watch(cockpitConfigProvider);
     final spmWindow = ref.watch(cockpitSpmWindowProvider);
-    final displayedSpm = _resolveDisplayedSpm(isOffline, spmWindow);
+    final displayedSpm = widget.metrics.strokeRate;
     final visibleMetrics = resolveVisibleCockpitMetrics(
       configuredMetrics,
       isOffline: isOffline,
@@ -122,12 +69,14 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
       color: AppColors.background,
       child: Stack(
         children: [
-          // Graphique de fond léger : force instantanée (hauteur) & travail (largeur)
+          // Graphique de fond léger : impulsion de force/puissance à chaque coup de rame
           Positioned.fill(
             child: StrokeWaveBackground(
               instantForce: metrics.instantForce,
+              instantPower: metrics.instantPower,
               strokeWork: metrics.strokeWork,
               strokeCount: metrics.strokeCount,
+              strokeRate: displayedSpm,
               isActive: isWaveActive,
             ),
           ),
@@ -347,7 +296,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
         );
 
       case CockpitMetricType.strokeRate:
-        final bool isAveraged = isOffline && spmWindow > 1;
+        final bool isAveraged = spmWindow > 1;
         return _buildBigMeter(
           label: isAveraged
               ? i18n.t('race_cockpit_tile_rate_avg', {'window': spmWindow})
