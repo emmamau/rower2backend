@@ -63,7 +63,9 @@ jobs:
       - name: Build Android Release AAB
         run: |
           cd mobile_flutter
-          flutter build appbundle --release --build-number=${{ github.run_number }} --dart-define=API_URL=https://rower-api-service.onrender.com
+          BUILD_NUMBER=$((1000 + ${{ github.run_number }}))
+          echo "Using Android versionCode / build-number: $BUILD_NUMBER"
+          flutter build appbundle --release --build-number="$BUILD_NUMBER" --dart-define=API_URL=https://rower-api-service.onrender.com
 
       - name: Clean up signing files
         if: always()
