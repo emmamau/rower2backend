@@ -105,6 +105,7 @@ enum RegattaMetricKey {
   avgSpeed,
   avgPower,
   avgPace,
+  heartRate,
   none;
 
   static RegattaMetricKey fromString(String? value) {
@@ -241,6 +242,7 @@ const List<RegattaMetricOption> regattaMetricsCatalog = [
   RegattaMetricOption(key: RegattaMetricKey.avgSpeed, labelFr: 'Vitesse moy.', labelEn: 'Avg speed', shortLabelFr: 'VITESSE MOY.', shortLabelEn: 'AVG SPEED', unit: 'km/h', icon: '📈'),
   RegattaMetricOption(key: RegattaMetricKey.avgPower, labelFr: 'Puissance moy.', labelEn: 'Avg power', shortLabelFr: 'PUISSANCE MOY.', shortLabelEn: 'AVG POWER', unit: 'W', icon: '🔥'),
   RegattaMetricOption(key: RegattaMetricKey.avgPace, labelFr: 'Allure moy.', labelEn: 'Avg pace', shortLabelFr: 'ALLURE MOY.', shortLabelEn: 'AVG PACE', unit: '/500m', icon: '⏳'),
+  RegattaMetricOption(key: RegattaMetricKey.heartRate, labelFr: 'Cardio', labelEn: 'Heart Rate', shortLabelFr: 'CARDIO', shortLabelEn: 'HR', unit: 'bpm', icon: '❤️'),
 ];
 
 const List<RegattaMetricKey> defaultRegattaMetrics = [

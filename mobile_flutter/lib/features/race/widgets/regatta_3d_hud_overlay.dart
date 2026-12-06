@@ -122,6 +122,18 @@ class Regatta3DHudOverlay extends ConsumerWidget {
                           child: _buildCompactMetric(selectedMetrics[i], rankInfo, i18n),
                         ),
                       ],
+                      if (metrics.heartRate > 0 &&
+                          !selectedMetrics.contains(RegattaMetricKey.heartRate)) ...[
+                        Container(
+                          width: 1,
+                          height: 24,
+                          color: Colors.white12,
+                          margin: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        Expanded(
+                          child: _buildCompactMetric(RegattaMetricKey.heartRate, rankInfo, i18n),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -321,6 +333,11 @@ class Regatta3DHudOverlay extends ConsumerWidget {
             ? i18n.t('race_3d_metric_lead')
             : (key == RegattaMetricKey.distToPrev ? i18n.t('race_3d_metric_ahead') : i18n.t('race_3d_metric_behind'));
         value = _computeGap(key);
+        break;
+      case RegattaMetricKey.heartRate:
+        label = '❤️ BPM';
+        value = metrics.heartRate > 0 ? '${metrics.heartRate}' : '--';
+        color = Colors.pinkAccent;
         break;
       default:
         label = key.name.toUpperCase();

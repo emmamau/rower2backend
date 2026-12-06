@@ -74,6 +74,10 @@ class TelemetryHudBar extends ConsumerWidget {
             ],
           ),
         ),
+        if (metrics.heartRate > 0 && !selected.contains(RegattaMetricKey.heartRate)) ...[
+          _buildDivider(),
+          _buildAutoHeartRateBadge(),
+        ],
         if (onOpenSettings != null)
           IconButton(
             icon: const Icon(Icons.tune, color: Colors.white70, size: 22),
@@ -109,7 +113,7 @@ class TelemetryHudBar extends ConsumerWidget {
           _buildPortraitMetricRow(row2, i18n),
         ],
         const SizedBox(height: 6),
-        _buildPortraitBottomTimerBar(i18n),
+        _buildPortraitBottomTimerBar(i18n, selected),
       ],
     );
   }
@@ -129,8 +133,9 @@ class TelemetryHudBar extends ConsumerWidget {
     );
   }
 
-  Widget _buildPortraitBottomTimerBar(I18nNotifier i18n) {
+  Widget _buildPortraitBottomTimerBar(I18nNotifier i18n, List<RegattaMetricKey> selected) {
     final timer = _resolvePortraitTimer(i18n);
+    final showAutoHr = metrics.heartRate > 0 && !selected.contains(RegattaMetricKey.heartRate);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -165,6 +170,10 @@ class TelemetryHudBar extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (showAutoHr) ...[
+            _buildAutoHeartRateBadge(),
+            const SizedBox(width: 8),
+          ],
           Text(
             timer.value,
             style: TextStyle(
@@ -176,7 +185,11 @@ class TelemetryHudBar extends ConsumerWidget {
             ),
           ),
           const SizedBox(width: 6),
-          if (onOpenSettings != null)
+          if (metrics.heartRate > 0 && !selected.contains(RegattaMetricKey.heartRate)) ...[
+          _buildDivider(),
+          _buildAutoHeartRateBadge(),
+        ],
+        if (onOpenSettings != null)
             IconButton(
               icon: const Icon(Icons.tune, color: Colors.white70, size: 19),
               tooltip: i18n.t('race_hud_settings'),
@@ -397,6 +410,14 @@ class TelemetryHudBar extends ConsumerWidget {
           sub: i18n.t('race_hud_next_boat'),
           color: AppColors.green,
         );
+      case RegattaMetricKey.heartRate:
+        return (
+          label: '❤️ ${i18n.t('race_cockpit_metric_heart_rate').toUpperCase()}',
+          value: metrics.heartRate > 0 ? '${metrics.heartRate}' : '--',
+          unit: 'bpm',
+          sub: 'HR',
+          color: Colors.pinkAccent,
+        );
       case RegattaMetricKey.force:
       case RegattaMetricKey.work:
       case RegattaMetricKey.none:
@@ -408,6 +429,42 @@ class TelemetryHudBar extends ConsumerWidget {
           color: Colors.white,
         );
     }
+  }
+
+  Widget _buildAutoHeartRateBadge() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.pinkAccent.withOpacity(0.16),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.pinkAccent.withOpacity(0.5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.favorite, color: Colors.pinkAccent, size: 12),
+          const SizedBox(width: 4),
+          Text(
+            '${metrics.heartRate}',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w900,
+              fontFamily: 'monospace',
+            ),
+          ),
+          const SizedBox(width: 2),
+          const Text(
+            'bpm',
+            style: TextStyle(
+              color: Colors.pinkAccent,
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildMetricItem({

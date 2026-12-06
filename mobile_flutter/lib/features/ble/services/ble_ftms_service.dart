@@ -5,15 +5,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../models/rowing_metrics.dart';
 import 'ble_ftms_decoder.dart';
+import 'ble_heart_rate_service.dart';
 import 'rowing_metrics_stabilizer.dart';
 import 'virtual_rower_engine.dart';
 
 export 'ble_ftms_decoder.dart';
+export 'ble_heart_rate_service.dart';
 export 'virtual_rower_engine.dart';
 
 final bleFtmsServiceProvider = Provider<BleFtmsService>((ref) {
   final storage = ref.watch(secureStorageServiceProvider);
-  final service = BleFtmsService(storage);
+  final hrService = ref.watch(bleHeartRateServiceProvider);
+  final service = BleFtmsService(storage, hrService: hrService);
   ref.onDispose(() => service.dispose());
   return service;
 });
@@ -96,6 +99,11 @@ class BleFtmsService {
   RowingMetrics _currentMetrics = const RowingMetrics();
   RowingMetrics get currentMetrics => _currentMetrics;
 
+  final BleHeartRateService? _hrService;
+  StreamSubscription<int>? _hrBpmSub;
+  int _dedicatedHeartRateBpm = 0;
+  int _lastFtmsHeartRateBpm = 0;
+
   // État du handshake V2/V3 et file d'écriture SmartRow Direct
   final List<List<int>> _srWriteQueue = <List<int>>[];
   bool _srWriteBusy = false;
@@ -108,8 +116,33 @@ class BleFtmsService {
   int _srV3LockTicks = 0;
   int _secondsWithoutData = 0;
 
-  BleFtmsService(this._storage) {
+  BleFtmsService(this._storage, {BleHeartRateService? hrService}) : _hrService = hrService {
     _statusController.add(BleConnectionStatus.disconnected);
+    if (_hrService != null) {
+      _dedicatedHeartRateBpm = _hrService.currentBpm;
+      _hrBpmSub = _hrService.bpmStream.listen((bpm) {
+        _dedicatedHeartRateBpm = bpm;
+        final nextHr = bpm > 0 ? bpm : _lastFtmsHeartRateBpm;
+        if (_currentMetrics.heartRate != nextHr) {
+          _currentMetrics = _currentMetrics.copyWith(heartRate: nextHr);
+          if (!_metricsController.isClosed) {
+            _metricsController.add(_currentMetrics);
+          }
+        }
+      });
+    }
+  }
+
+  /// Publie les métriques en appliquant la priorité du capteur cardio dédié (0x180D) sur le FTMS (0x2AD1).
+  void _publishMetrics(RowingMetrics raw, {bool trackFtmsHr = true}) {
+    if (trackFtmsHr) {
+      _lastFtmsHeartRateBpm = raw.heartRate;
+    }
+    final effectiveHr = _dedicatedHeartRateBpm > 0 ? _dedicatedHeartRateBpm : _lastFtmsHeartRateBpm;
+    _currentMetrics = raw.heartRate == effectiveHr ? raw : raw.copyWith(heartRate: effectiveHr);
+    if (!_metricsController.isClosed) {
+      _metricsController.add(_currentMetrics);
+    }
   }
 
   /// Extrait le meilleur nom lisible d'un résultat de scan BLE (`platformName` ou `advName`)
@@ -620,8 +653,7 @@ class BleFtmsService {
     _secondsWithoutData = 0;
     _bleLog('FTMS rx: ${_hex(value)}');
     final decoded = _decoder.decode(value, _currentMetrics);
-    _currentMetrics = _stabilizer.stabilize(decoded);
-    _metricsController.add(_currentMetrics);
+    _publishMetrics(_stabilizer.stabilize(decoded));
   }
 
   void _onSmartRowDataReceived(List<int> value) {
@@ -718,8 +750,7 @@ class BleFtmsService {
 
     // 5. Décodage temps réel de la télémétrie SmartRow + stabilisation anti-scintillement
     final decoded = _decoder.decodeSmartRowBytes(value, _currentMetrics);
-    _currentMetrics = _stabilizer.stabilize(decoded);
-    _metricsController.add(_currentMetrics);
+    _publishMetrics(_stabilizer.stabilize(decoded));
   }
 
   /// Cadenceur 1 Hz de surveillance de liaison BLE, keep-alive SmartRow ('$') et retour au repos (4s)
@@ -753,8 +784,7 @@ class BleFtmsService {
       if (_secondsWithoutData >= 4) {
         final resetMetrics = _stabilizer.checkIdleTimeout(_currentMetrics);
         if (resetMetrics != null) {
-          _currentMetrics = resetMetrics;
-          _metricsController.add(_currentMetrics);
+          _publishMetrics(resetMetrics, trackFtmsHr: false);
         }
       }
 
@@ -859,17 +889,17 @@ class BleFtmsService {
       strokeCount: 0,
       elapsedTime: 0,
     );
-    if (!_metricsController.isClosed) {
-      _metricsController.add(_currentMetrics);
-    }
+    _publishMetrics(_currentMetrics, trackFtmsHr: false);
   }
 
   /// Aligne la distance avec une valeur officielle renvoyée par le serveur
   void alignDistance(int authoritativeDistance) {
     _decoder.alignDistance(authoritativeDistance, _currentMetrics.totalDistance);
     if (authoritativeDistance > _currentMetrics.totalDistance) {
-      _currentMetrics = _currentMetrics.copyWith(totalDistance: authoritativeDistance);
-      _metricsController.add(_currentMetrics);
+      _publishMetrics(
+        _currentMetrics.copyWith(totalDistance: authoritativeDistance),
+        trackFtmsHr: false,
+      );
     }
   }
 
@@ -886,15 +916,14 @@ class BleFtmsService {
     _virtualEngine.reset();
     _isVirtualRower = true;
     _deviceName = 'Rameur virtuel (TEST)';
-    _currentMetrics = const RowingMetrics();
+    _lastFtmsHeartRateBpm = 0;
+    _publishMetrics(const RowingMetrics());
     _currentStatus = BleConnectionStatus.connected;
     _statusController.add(_currentStatus);
-    _metricsController.add(_currentMetrics);
 
     _virtualTickTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!_isVirtualRower || _metricsController.isClosed) return;
-      _currentMetrics = _virtualEngine.tick(0.25);
-      _metricsController.add(_currentMetrics);
+      _publishMetrics(_virtualEngine.tick(0.25));
     });
   }
 
@@ -902,10 +931,7 @@ class BleFtmsService {
   void triggerVirtualStroke({int targetWatts = 220}) {
     if (!_isVirtualRower) return;
     _virtualEngine.triggerStroke(targetWatts: targetWatts);
-    _currentMetrics = _virtualEngine.currentMetrics();
-    if (!_metricsController.isClosed) {
-      _metricsController.add(_currentMetrics);
-    }
+    _publishMetrics(_virtualEngine.currentMetrics());
   }
 
   /// Active ou désactive l'auto-rame à une cadence prédéfinie (Lent / Moyen / Rapide).
@@ -927,6 +953,7 @@ class BleFtmsService {
   }
 
   void dispose() {
+    _hrBpmSub?.cancel();
     _stopVirtualRowerTimers();
     _autoRowPaceController.close();
     _stopWatchdogTimer();

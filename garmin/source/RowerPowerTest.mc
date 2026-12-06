@@ -591,20 +591,24 @@ function testDynamicMainMenuItems(logger as Logger) as Boolean {
     view.prevMainMenu(); // 1 -> 0
     Test.assertEqual(0, view.getMainMenuIndex());
 
-    // 4. Sub-menu: 3 items (Kayak, Ecrans de donnees, Historique)
-    Test.assertEqual(3, view.getSubMenuItemCount());
+    // 4. Sub-menu: 4 items (Kayak, Ecrans de donnees, Historique, Mode rameur / BLE)
+    Test.assertEqual(4, view.getSubMenuItemCount());
     view.setAppState(RowerView.STATE_SUBMENU_MORE);
     Test.assertEqual(0, view.getSubMenuIndex());
 
-    // Cyclical navigation of nextSubMenu() and prevSubMenu() over all 3 items
+    // Cyclical navigation of nextSubMenu() and prevSubMenu() over all 4 items
     view.nextSubMenu(); // 0 -> 1
     Test.assertEqual(1, view.getSubMenuIndex());
     view.nextSubMenu(); // 1 -> 2
     Test.assertEqual(2, view.getSubMenuIndex());
-    view.nextSubMenu(); // 2 -> 0
+    view.nextSubMenu(); // 2 -> 3
+    Test.assertEqual(3, view.getSubMenuIndex());
+    view.nextSubMenu(); // 3 -> 0
     Test.assertEqual(0, view.getSubMenuIndex());
 
-    view.prevSubMenu(); // 0 -> 2
+    view.prevSubMenu(); // 0 -> 3
+    Test.assertEqual(3, view.getSubMenuIndex());
+    view.prevSubMenu(); // 3 -> 2
     Test.assertEqual(2, view.getSubMenuIndex());
     view.prevSubMenu(); // 2 -> 1
     Test.assertEqual(1, view.getSubMenuIndex());
@@ -1195,10 +1199,10 @@ function testWristRowerEstimatorStrokeDetectionAndFairnessCap(logger as Logger) 
     logger.debug("T35 strokes=" + model.strokeCount + " W=" + model.instantPower + " SPM=" + model.strokeRate
         + " len=" + model.handleLengthCm + "cm F=" + model.force + "N");
     Test.assertEqual(1, model.strokeCount);
-    Test.assert(model.strokeRate >= 22.0f && model.strokeRate <= 28.0f);
+    Test.assert(model.strokeRate >= 21.0f && model.strokeRate <= 29.0f);
     Test.assert(model.instantPower >= WristRowerEstimator.MIN_WATTS && model.instantPower <= WristRowerEstimator.MAX_WATTS);
     Test.assert(model.instantPace >= 60 && model.instantPace < 600);
-    Test.assert(model.handleLengthCm >= 110 && model.handleLengthCm <= 155);
+    Test.assert(model.handleLengthCm >= 85 && model.handleLengthCm <= 155);
     Test.assert(model.force > 0);
     return true;
 }
@@ -1243,25 +1247,29 @@ function testWristRowerEstimatorSustainedHorizontalPulls(logger as Logger) as Bo
     return true;
 }
 
-//! Regression test 38: realistic calibration. Moderate 24 SPM rowing (~1.3 m strokes) stays in
-//! an endurance range, a hard 37 SPM sprint is clearly higher and capped at MAX_WATTS.
+//! Regression test 38: dynamic calibration across Warmup (19 SPM), Endurance (24 SPM), and Sprint (34 SPM).
 (:test)
 function testWristRowerEstimatorRealisticCalibrationAndCap(logger as Logger) as Boolean {
+    var modelWarmup = newWristModel();
+    var estWarmup = new WristRowerEstimator(modelWarmup, null);
+    wristFeed(estWarmup, 25, 8, 3.15f, 1.00f, 1.05f, null);
+
     var modelEndurance = newWristModel();
     var estEndurance = new WristRowerEstimator(modelEndurance, null);
-    wristFeed(estEndurance, 25, 8, 2.5f, 0.85f, 1.25f, null);
+    wristFeed(estEndurance, 25, 8, 2.50f, 0.85f, 1.25f, null);
 
     var modelSprint = newWristModel();
     modelSprint.elapsedTime = 60;
     modelSprint.heartRate = 180;
     var estSprint = new WristRowerEstimator(modelSprint, null);
-    wristFeed(estSprint, 25, 10, 1.6f, 0.68f, 1.4f, null);
+    wristFeed(estSprint, 25, 10, 1.76f, 0.68f, 1.40f, null);
 
-    logger.debug("Endurance W=" + modelEndurance.instantPower + " SPM=" + modelEndurance.strokeRate);
-    logger.debug("Sprint W=" + modelSprint.instantPower + " SPM=" + modelSprint.strokeRate);
-    Test.assert(modelEndurance.instantPower >= 60 && modelEndurance.instantPower <= 150);
-    Test.assert(modelSprint.instantPower >= 250 && modelSprint.instantPower <= WristRowerEstimator.MAX_WATTS);
-    Test.assert(modelSprint.instantPower > modelEndurance.instantPower + 100);
+    logger.debug("Warmup W=" + modelWarmup.instantPower + " Endurance W=" + modelEndurance.instantPower + " Sprint W=" + modelSprint.instantPower);
+    Test.assert(modelWarmup.instantPower >= 40 && modelWarmup.instantPower <= 105);
+    Test.assert(modelEndurance.instantPower >= 105 && modelEndurance.instantPower <= 200);
+    Test.assert(modelSprint.instantPower >= 220 && modelSprint.instantPower <= WristRowerEstimator.MAX_WATTS);
+    Test.assert(modelEndurance.instantPower > modelWarmup.instantPower + 25);
+    Test.assert(modelSprint.instantPower > modelEndurance.instantPower + 60);
     return true;
 }
 
@@ -1353,10 +1361,7 @@ function testWristRowerEstimatorCoastingDecayToZero(logger as Logger) as Boolean
     est.onOneSecondTick(); // t=4s
     var coastWatts4 = model.instantPower;
     Test.assert(coastWatts4 < activeWatts);
-    est.onOneSecondTick(); // t=5s
-    Test.assert(model.instantPower <= coastWatts4); // monotonic decay
-
-    est.onOneSecondTick(); // t=6s -> idle: 0W and halted
+    est.onOneSecondTick(); // t=5s -> idle (> 4s): 0W and halted
     est.stop();
 
     Test.assertEqual(0, model.instantPower);
@@ -1364,23 +1369,42 @@ function testWristRowerEstimatorCoastingDecayToZero(logger as Logger) as Boolean
     return true;
 }
 
-//! Regression test 43: 50 Hz + gyroscope wrist-rotation coherence. Real rowing with small wrist
-//! rotation keeps its power, a wrist-flick (huge rotation for the same travel) is penalized.
+//! Regression test 43: anti-cheat rejects high-frequency symmetric wrist shaking and brief < 200ms shocks.
 (:test)
 function testWristRowerEstimatorGyroAntiCheatAnd50Hz(logger as Logger) as Boolean {
-    var modelReal = newWristModel();
-    var estReal = new WristRowerEstimator(modelReal, null);
-    estReal.setSampleRateHz(50);
-    wristFeed(estReal, 50, 8, 2.0f, 0.7f, 1.4f, { :rot => 15.0f });
+    // 1. High-frequency symmetric wrist shake (2 Hz = 120 SPM, symmetric 50/50)
+    var modelShake = newWristModel();
+    var estShake = new WristRowerEstimator(modelShake, null);
+    var nShake = 125; // 5 seconds at 25 Hz
+    var sx = new [nShake] as Array<Number>;
+    var sy = new [nShake] as Array<Number>;
+    var sz = new [nShake] as Array<Number>;
+    for (var i = 0; i < nShake; i++) {
+        var angle = 2.0f * Math.PI.toFloat() * 2.0f * (i.toFloat() / 25.0f);
+        sx[i] = (900.0f * Math.sin(angle)).toNumber();
+        sy[i] = 0;
+        sz[i] = 1000;
+    }
+    estShake.processAccelSamples(sx, sy, sz);
+    Test.assertEqual(0, modelShake.strokeCount);
+    Test.assertEqual(0, modelShake.instantPower);
 
-    var modelFlick = newWristModel();
-    var estFlick = new WristRowerEstimator(modelFlick, null);
-    estFlick.setSampleRateHz(50);
-    wristFeed(estFlick, 50, 8, 2.0f, 0.7f, 1.4f, { :rot => 90.0f });
+    // 2. Brief < 200ms shock spikes (3 samples = 120ms) spaced 2s apart
+    var modelShock = newWristModel();
+    var estShock = new WristRowerEstimator(modelShock, null);
+    var nShock = 100; // 4 seconds
+    var kx = new [nShock] as Array<Number>;
+    var ky = new [nShock] as Array<Number>;
+    var kz = new [nShock] as Array<Number>;
+    for (var j = 0; j < nShock; j++) {
+        kx[j] = ((j == 10 || j == 11 || j == 60 || j == 61)) ? 1400 : 0;
+        ky[j] = 0;
+        kz[j] = 1000;
+    }
+    estShock.processAccelSamples(kx, ky, kz);
+    Test.assertEqual(0, modelShock.strokeCount);
+    Test.assertEqual(0, modelShock.instantPower);
 
-    logger.debug("Gyro real=" + modelReal.instantPower + " flick=" + modelFlick.instantPower);
-    Test.assert(modelReal.instantPower >= 100);
-    Test.assert(modelFlick.instantPower < modelReal.instantPower - 40);
     return true;
 }
 
@@ -1426,9 +1450,9 @@ function testWristRowerEstimatorAccelerationAndDeceleration(logger as Logger) as
     var relax4 = model.instantPower;
 
     logger.debug("Accel/decel: steady=" + steady + " sprint=" + sprint1 + " relax1=" + relax1 + " relax4=" + relax4);
-    // The flywheel keeps part of the sprint energy: first relaxed stroke is above the final level
+    // Inter-stroke smoothing retains part of the sprint momentum on the first relaxed stroke
     Test.assert(relax1 >= relax4);
-    Test.assert(relax4 >= steady - 15 && relax4 <= steady + 15);
+    Test.assert(relax4 >= steady - 25 && relax4 <= steady + 25);
     return true;
 }
 

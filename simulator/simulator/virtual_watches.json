@@ -13,11 +13,11 @@
       "is_enabled": true,
       "target_split": 103.0,
       "target_power": 320,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
+      "race_pin": "6Y0D9",
+      "race_id": "PRIV_fobvhqamb",
+      "race_title": "Régate 10000m",
       "race_mode": "PRIVATE",
-      "target_distance": 500
+      "target_distance": 10000
     },
     "2": {
       "user_id": "lucas_02",
@@ -27,11 +27,11 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
+      "race_pin": "6Y0D9",
+      "race_id": "PRIV_fobvhqamb",
+      "race_title": "Régate 10000m",
       "race_mode": "PRIVATE",
-      "target_distance": 500
+      "target_distance": 10000
     },
     "3": {
       "user_id": "emma_03",
@@ -41,11 +41,11 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
+      "race_pin": "6Y0D9",
+      "race_id": "PRIV_fobvhqamb",
+      "race_title": "Régate 10000m",
       "race_mode": "PRIVATE",
-      "target_distance": 500
+      "target_distance": 10000
     },
     "4": {
       "user_id": "hugo_04",
@@ -55,11 +55,11 @@
       "is_enabled": true,
       "target_split": 102.6,
       "target_power": 324,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
+      "race_pin": "6Y0D9",
+      "race_id": "PRIV_fobvhqamb",
+      "race_title": "Régate 10000m",
       "race_mode": "PRIVATE",
-      "target_distance": 500
+      "target_distance": 10000
     },
     "5": {
       "user_id": "chloe_05",
@@ -69,11 +69,11 @@
       "is_enabled": true,
       "target_split": 130.1,
       "target_power": 159,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
+      "race_pin": "6Y0D9",
+      "race_id": "PRIV_fobvhqamb",
+      "race_title": "Régate 10000m",
       "race_mode": "PRIVATE",
-      "target_distance": 500
+      "target_distance": 10000
     },
     "6": {
       "user_id": "louis_06",
@@ -83,10 +83,10 @@
       "is_enabled": true,
       "target_split": 110.0,
       "target_power": 263,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "7": {
@@ -97,10 +97,10 @@
       "is_enabled": true,
       "target_split": 107.1,
       "target_power": 285,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "8": {
@@ -111,10 +111,10 @@
       "is_enabled": true,
       "target_split": 108.6,
       "target_power": 273,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "9": {
@@ -125,10 +125,10 @@
       "is_enabled": true,
       "target_split": 110.1,
       "target_power": 262,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "10": {
@@ -139,10 +139,10 @@
       "is_enabled": true,
       "target_split": 111.7,
       "target_power": 251,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "11": {
@@ -153,10 +153,10 @@
       "is_enabled": true,
       "target_split": 113.2,
       "target_power": 241,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "12": {
@@ -167,10 +167,10 @@
       "is_enabled": true,
       "target_split": 114.7,
       "target_power": 232,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "13": {
@@ -181,10 +181,10 @@
       "is_enabled": true,
       "target_split": 116.2,
       "target_power": 223,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "14": {
@@ -195,10 +195,10 @@
       "is_enabled": true,
       "target_split": 94.0,
       "target_power": 421,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "15": {
@@ -209,10 +209,10 @@
       "is_enabled": true,
       "target_split": 119.1,
       "target_power": 207,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "16": {
@@ -223,10 +223,10 @@
       "is_enabled": true,
       "target_split": 120.7,
       "target_power": 199,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "17": {
@@ -237,10 +237,10 @@
       "is_enabled": true,
       "target_split": 122.4,
       "target_power": 191,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "18": {
@@ -251,10 +251,10 @@
       "is_enabled": true,
       "target_split": 123.9,
       "target_power": 184,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "19": {
@@ -265,10 +265,10 @@
       "is_enabled": true,
       "target_split": 125.3,
       "target_power": 178,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "20": {
@@ -279,10 +279,10 @@
       "is_enabled": true,
       "target_split": 126.7,
       "target_power": 172,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "21": {
@@ -293,10 +293,10 @@
       "is_enabled": true,
       "target_split": 128.2,
       "target_power": 166,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "22": {
@@ -307,10 +307,10 @@
       "is_enabled": true,
       "target_split": 129.8,
       "target_power": 160,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "23": {
@@ -321,10 +321,10 @@
       "is_enabled": true,
       "target_split": 131.5,
       "target_power": 154,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "24": {
@@ -335,10 +335,10 @@
       "is_enabled": true,
       "target_split": 132.9,
       "target_power": 149,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "25": {
@@ -349,10 +349,10 @@
       "is_enabled": true,
       "target_split": 88.0,
       "target_power": 514,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "26": {
@@ -363,10 +363,10 @@
       "is_enabled": true,
       "target_split": 136.0,
       "target_power": 139,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "27": {
@@ -377,10 +377,10 @@
       "is_enabled": true,
       "target_split": 137.4,
       "target_power": 135,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "28": {
@@ -391,10 +391,10 @@
       "is_enabled": true,
       "target_split": 139.1,
       "target_power": 130,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "29": {
@@ -405,10 +405,10 @@
       "is_enabled": true,
       "target_split": 140.6,
       "target_power": 126,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "30": {
@@ -419,10 +419,10 @@
       "is_enabled": true,
       "target_split": 142.1,
       "target_power": 122,
-      "race_pin": "VQ8WL",
-      "race_id": "PRIV_ktnxpiqog",
-      "race_title": "test",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     }
   }

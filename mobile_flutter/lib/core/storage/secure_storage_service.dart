@@ -19,6 +19,8 @@ class SecureStorageService {
   static const String _keyDisplayPseudo = 'display_pseudo';
   static const String _keyLastBleRemoteId = 'last_ble_remote_id';
   static const String _keyLastBleDeviceName = 'last_ble_device_name';
+  static const String _keyLastHrBleRemoteId = 'last_hr_ble_remote_id';
+  static const String _keyLastHrBleDeviceName = 'last_hr_ble_device_name';
   static const String _keyCustomApiUrl = 'custom_api_url';
   static const String _keyLanguage = 'user_language';
   static const String _keyCockpitMetrics = 'cockpit_metrics';
@@ -57,6 +59,17 @@ class SecureStorageService {
   Future<void> clearLastBleDevice() async {
     await _storage.delete(key: _keyLastBleRemoteId);
     await _storage.delete(key: _keyLastBleDeviceName);
+  }
+
+  Future<String?> getLastHrBleRemoteId() => _storage.read(key: _keyLastHrBleRemoteId);
+  Future<String?> getLastHrBleDeviceName() => _storage.read(key: _keyLastHrBleDeviceName);
+  Future<void> saveLastHrBleDevice(String remoteId, String deviceName) async {
+    await _storage.write(key: _keyLastHrBleRemoteId, value: remoteId);
+    await _storage.write(key: _keyLastHrBleDeviceName, value: deviceName);
+  }
+  Future<void> clearLastHrBleDevice() async {
+    await _storage.delete(key: _keyLastHrBleRemoteId);
+    await _storage.delete(key: _keyLastHrBleDeviceName);
   }
 
   Future<String?> getCustomApiUrl() => _storage.read(key: _keyCustomApiUrl);
