@@ -20,6 +20,7 @@ import '../widgets/fullscreen_cockpit.dart';
 import '../widgets/offline_history_sheet.dart';
 import '../widgets/podium_finish_modal.dart';
 import '../widgets/private_room_waiting_overlay.dart';
+import '../widgets/race_radar_widget.dart';
 import '../widgets/regatta_floating_leaderboard.dart';
 import '../widgets/regatta_settings_sheet.dart';
 import '../widgets/regatta_3d_hud_overlay.dart';
@@ -444,6 +445,22 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         if (allow && mounted) Navigator.of(context).pop();
                       },
                     ),
+                    if (regattaPrefs.showRadar3D)
+                      Positioned(
+                        top: MediaQuery.of(context).padding.top + 50,
+                        right: MediaQuery.of(context).padding.right + 12,
+                        child: RaceRadarWidget(
+                          racers: sessionState.racers,
+                          myUserId: myUserId,
+                          followedUserId: _followedUserId,
+                          rangeMeters: regattaPrefs.radarRangeMeters,
+                          onCycleRange: () {
+                            ref
+                                .read(regattaPreferencesProvider.notifier)
+                                .cycleRadarRange3D();
+                          },
+                        ),
+                      ),
                     if (sessionState.phase == RacePhase.lobbyWaiting &&
                         sessionState.isFirstStrokeMode &&
                         !sessionState.isSpectatorOnly)

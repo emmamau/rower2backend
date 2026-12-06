@@ -779,6 +779,8 @@ const Map<String, String> stringsEn = {
   'race_settings_3d_camera': '3D Camera:',
   'race_settings_3d_lighting': 'Lighting:',
   'race_settings_3d_quality': 'Graphics quality:',
+  'race_settings_3d_radar': '3D Tactical Radar',
+  'race_settings_3d_radar_desc': 'Shows nearby competitors around you in 3D view',
   'race_settings_3d_view_desc': '3D stadium, animated kayakers, wildlife & scenery',
   'race_settings_3d_view_title': '3D Immersive View (Landscape)',
   'race_settings_all_lanes': '📋 All lanes',

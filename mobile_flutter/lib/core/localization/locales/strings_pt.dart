@@ -779,6 +779,8 @@ const Map<String, String> stringsPt = {
   'race_settings_3d_camera': 'Câmara 3D:',
   'race_settings_3d_lighting': 'Iluminação:',
   'race_settings_3d_quality': 'Qualidade gráfica:',
+  'race_settings_3d_radar': 'Radar tático 3D',
+  'race_settings_3d_radar_desc': 'Mostra os competidores próximos na vista 3D',
   'race_settings_3d_view_desc': 'Estádio 3D, caiaquistas animados, fauna e cenários',
   'race_settings_3d_view_title': 'Vista 3D Imersiva (Horizontal)',
   'race_settings_all_lanes': '📋 Todas as pistas',

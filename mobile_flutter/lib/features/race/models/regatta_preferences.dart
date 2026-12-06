@@ -254,6 +254,8 @@ const List<RegattaMetricKey> defaultRegattaMetrics = [
   RegattaMetricKey.distToPrev,
 ];
 
+const List<int> radar3DRangeOptions = [50, 150, 300];
+
 class RegattaPreferences {
   final double zoomLevel;
   final List<RegattaMetricKey> selectedMetrics;
@@ -265,6 +267,8 @@ class RegattaPreferences {
   final Regatta3DQuality quality3D;
   final Regatta3DLighting lighting3D;
   final Regatta3DScenery scenery3D;
+  final bool showRadar3D;
+  final int radarRangeMeters;
 
   const RegattaPreferences({
     this.zoomLevel = 1.0,
@@ -277,7 +281,17 @@ class RegattaPreferences {
     this.quality3D = Regatta3DQuality.balanced,
     this.lighting3D = Regatta3DLighting.day,
     this.scenery3D = Regatta3DScenery.nature,
+    this.showRadar3D = true,
+    this.radarRangeMeters = 150,
   });
+
+  static int normalizeRadarRange(dynamic raw) {
+    final v = raw is num ? raw.toInt() : int.tryParse(raw?.toString() ?? '');
+    if (v != null && radar3DRangeOptions.contains(v)) {
+      return v;
+    }
+    return 150;
+  }
 
   RegattaPreferences copyWith({
     double? zoomLevel,
@@ -290,6 +304,8 @@ class RegattaPreferences {
     Regatta3DQuality? quality3D,
     Regatta3DLighting? lighting3D,
     Regatta3DScenery? scenery3D,
+    bool? showRadar3D,
+    int? radarRangeMeters,
   }) {
     return RegattaPreferences(
       zoomLevel: zoomLevel ?? this.zoomLevel,
@@ -302,6 +318,8 @@ class RegattaPreferences {
       quality3D: quality3D ?? this.quality3D,
       lighting3D: lighting3D ?? this.lighting3D,
       scenery3D: scenery3D ?? this.scenery3D,
+      showRadar3D: showRadar3D ?? this.showRadar3D,
+      radarRangeMeters: radarRangeMeters ?? this.radarRangeMeters,
     );
   }
 
@@ -328,6 +346,8 @@ class RegattaPreferences {
       quality3D: Regatta3DQuality.fromString(map['quality3D']?.toString()),
       lighting3D: Regatta3DLighting.fromString(map['lighting3D']?.toString()),
       scenery3D: Regatta3DScenery.fromString(map['scenery3D']?.toString()),
+      showRadar3D: map['showRadar3D'] != false,
+      radarRangeMeters: normalizeRadarRange(map['radarRangeMeters']),
     );
   }
 
@@ -342,6 +362,8 @@ class RegattaPreferences {
         'quality3D': quality3D.name,
         'lighting3D': lighting3D.name,
         'scenery3D': scenery3D.name,
+        'showRadar3D': showRadar3D,
+        'radarRangeMeters': radarRangeMeters,
       };
 }
 
@@ -384,6 +406,8 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       quality3D: state.quality3D,
       lighting3D: state.lighting3D,
       scenery3D: state.scenery3D,
+      showRadar3D: state.showRadar3D,
+      radarRangeMeters: state.radarRangeMeters,
     );
     try {
       await _storage.writeString(_storageKey, jsonEncode(state.toMap()));
@@ -499,6 +523,24 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
     final values = Regatta3DScenery.values;
     final next = values[(state.scenery3D.index + 1) % values.length];
     setScenery3D(next);
+  }
+
+  void setShowRadar3D(bool enabled) {
+    state = state.copyWith(showRadar3D: enabled);
+    _save(syncBackend: false);
+  }
+
+  void setRadarRangeMeters(int meters) {
+    state = state.copyWith(
+      radarRangeMeters: RegattaPreferences.normalizeRadarRange(meters),
+    );
+    _save(syncBackend: false);
+  }
+
+  void cycleRadarRange3D() {
+    final idx = radar3DRangeOptions.indexOf(state.radarRangeMeters);
+    final next = radar3DRangeOptions[(idx + 1) % radar3DRangeOptions.length];
+    setRadarRangeMeters(next);
   }
 
   void resetDefaults() {
