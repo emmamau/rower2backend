@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import '../models/live_racer_metric.dart';
 import '../models/regatta_preferences.dart';
 import 'boat_progression_physics.dart';
+import 'regatta_3d_boat_renderer.dart';
 import 'regatta_3d_scenery_renderer.dart';
 
 /// Vue 3D immersive du plan d'eau rendue nativement en Flutter (CustomPainter 60 FPS)
@@ -484,6 +485,14 @@ class _Regatta3DPainter extends CustomPainter {
   late final double _focal;
   late final Size _size;
 
+  // Pinceaux réutilisés par frame (anti-aliasing explicite, zéro allocation lourde)
+  final Paint _fillPaint = Paint()
+    ..isAntiAlias = true
+    ..style = PaintingStyle.fill;
+  final Paint _strokePaint = Paint()
+    ..isAntiAlias = true
+    ..style = PaintingStyle.stroke;
+
   _Regatta3DPainter({
     required this.boats,
     required this.maxLanes,
@@ -535,59 +544,126 @@ class _Regatta3DPainter extends CustomPainter {
     final horizonY = (horizonProj?.pt.dy ?? size.height * 0.42)
         .clamp(size.height * 0.12, size.height * 0.68);
 
-    // 1. Ciel, Étoiles (nuit) & Soleil / Lune
-    final skyRect = Rect.fromLTWH(0, 0, size.width, horizonY + 2);
-    canvas.drawRect(
-      skyRect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [theme.skyTop, theme.skyHorizon],
-        ).createShader(skyRect),
-    );
-    sceneryRenderer.drawNightSkyExtras(canvas, size, horizonY);
+    // 1. Ciel riche multi-stops, Nuages légers, Étoiles (nuit) & Soleil / Lune
+    final skyRect = Rect.fromLTWH(0, 0, size.width, horizonY + 3);
+    final skyLower = Color.lerp(theme.skyMid, theme.skyHorizon, 0.58)!;
+    _fillPaint.shader = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: const [0.0, 0.42, 0.78, 1.0],
+      colors: [theme.skyTop, theme.skyMid, skyLower, theme.skyHorizon],
+    ).createShader(skyRect);
+    canvas.drawRect(skyRect, _fillPaint);
+    _fillPaint.shader = null;
 
-    final sunProj = _project(camPos + theme.sunDir * 800);
-    if (sunProj != null && sunProj.pt.dy < horizonY + 40) {
-      final sunPaint = Paint()
-        ..color = theme.sunColor.withOpacity(theme.isNight ? 0.22 : 0.28)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 26);
-      canvas.drawCircle(sunProj.pt, theme.isNight ? 34 : 46, sunPaint);
-      canvas.drawCircle(
-        sunProj.pt,
-        theme.isNight ? 14 : 18,
-        Paint()..color = theme.sunColor.withOpacity(0.92),
-      );
+    sceneryRenderer.drawNightSkyExtras(canvas, size, horizonY);
+    if (!theme.isNight) {
+      _drawSkyClouds(canvas, size, horizonY, theme);
     }
 
-    // 2. Horizon & Skyline (Montagnes, Paris, New York, Venise, Le Caire)
+    final sunProj = _project(camPos + theme.sunDir * 800);
+    if (sunProj != null && sunProj.pt.dy < horizonY + 48) {
+      // Halo atmosphérique large
+      final outerHalo = Paint()
+        ..isAntiAlias = true
+        ..color = theme.sunColor.withOpacity(theme.isNight ? 0.10 : 0.16)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 44);
+      canvas.drawCircle(sunProj.pt, theme.isNight ? 54 : 76, outerHalo);
+
+      final sunPaint = Paint()
+        ..isAntiAlias = true
+        ..color = theme.sunColor.withOpacity(theme.isNight ? 0.24 : 0.34)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22);
+      canvas.drawCircle(sunProj.pt, theme.isNight ? 30 : 42, sunPaint);
+
+      _fillPaint.color = theme.sunColor.withOpacity(0.94);
+      canvas.drawCircle(sunProj.pt, theme.isNight ? 13 : 17, _fillPaint);
+    }
+
+    // 2. Horizon & Skyline (Montagnes, Paris, New York, Venise, Le Caire, Londres, Istanbul)
     sceneryRenderer.drawHorizonBackdrop(canvas, size, horizonY);
 
-    // 3. Plan d'eau
-    final waterRect = Rect.fromLTWH(0, horizonY, size.width, size.height - horizonY);
-    canvas.drawRect(
-      waterRect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [theme.waterShallow, theme.waterDeep],
-        ).createShader(waterRect),
-    );
+    // 2b. Brume atmosphérique douce à l'horizon (fond les silhouettes lointaines)
+    final hazeH = (size.height * 0.11).clamp(24.0, 68.0);
+    final hazeRect = Rect.fromLTWH(0, horizonY - hazeH * 0.72, size.width, hazeH);
+    _fillPaint.shader = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: const [0.0, 0.62, 1.0],
+      colors: [
+        theme.fogColor.withOpacity(0.0),
+        theme.fogColor.withOpacity(theme.isNight ? 0.34 : 0.52),
+        theme.fogColor.withOpacity(0.0),
+      ],
+    ).createShader(hazeRect);
+    canvas.drawRect(hazeRect, _fillPaint);
+    _fillPaint.shader = null;
 
-    // 4. Lignes de couloirs & reflets d'eau
-    _drawWaterDetails(canvas, size, horizonY, theme);
+    // 3. Plan d'eau riche (dégradé multi-stops reflétant le ciel à l'horizon)
+    final waterRect = Rect.fromLTWH(0, horizonY, size.width, size.height - horizonY);
+    final waterHorizonTint = Color.lerp(theme.waterShallow, theme.skyHorizon, theme.isNight ? 0.28 : 0.42)!;
+    final waterMid = Color.lerp(theme.waterShallow, theme.waterDeep, 0.52)!;
+    _fillPaint.shader = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: const [0.0, 0.14, 0.48, 1.0],
+      colors: [waterHorizonTint, theme.waterShallow, waterMid, theme.waterDeep],
+    ).createShader(waterRect);
+    canvas.drawRect(waterRect, _fillPaint);
+    _fillPaint.shader = null;
+
+    // 4. Reflets des berges/soleil, lignes de couloirs & ondulations/courants animés
+    _drawWaterDetails(canvas, size, horizonY, theme, sunProj);
 
     // 5. Éléments 3D triés par profondeur (Painter's Algorithm)
+    final boatRenderer = Regatta3DBoatRenderer(
+      project: _project,
+      theme: theme,
+      quality: prefs.quality3D,
+      elapsed: elapsed,
+    );
     final items = <_RenderItem>[];
     _collectCourseItems(items, theme);
     sceneryRenderer.collectSceneryItems(items);
-    _collectBoatItems(items);
+    _collectBoatItems(items, boatRenderer);
 
     items.sort((a, b) => b.depth.compareTo(a.depth));
     for (final item in items) {
       item.draw(canvas);
+    }
+  }
+
+  void _drawSkyClouds(
+    Canvas canvas,
+    Size size,
+    double horizonY,
+    _LightingTheme theme,
+  ) {
+    final cloudCount = prefs.quality3D == Regatta3DQuality.eco
+        ? 3
+        : (prefs.quality3D == Regatta3DQuality.ultra ? 8 : 5);
+    final baseCloud = theme.isSunset
+        ? Color.lerp(const Color(0xFFFFB088), theme.skyHorizon, 0.35)!
+        : Colors.white;
+    final drift = elapsed * 2.4 + camPos.x * 0.08;
+
+    for (int i = 0; i < cloudCount; i++) {
+      final spanW = size.width + 240.0;
+      final cx = (((i * 211.0 + drift * (0.4 + (i % 3) * 0.2)) % spanW) - 120.0);
+      final cy = horizonY * (0.16 + ((i * 29) % 48) / 100.0);
+      final w = 78.0 + (i % 4) * 36.0;
+      final h = 11.0 + (i % 3) * 5.0;
+      final alpha = (theme.isSunset ? 0.16 : 0.13) + (i % 2) * 0.05;
+      _fillPaint.color = baseCloud.withOpacity(alpha);
+      canvas.drawOval(Rect.fromCenter(center: Offset(cx, cy), width: w, height: h), _fillPaint);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(cx + w * 0.24, cy - h * 0.18), width: w * 0.65, height: h * 0.85),
+        _fillPaint,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(cx - w * 0.22, cy + h * 0.12), width: w * 0.55, height: h * 0.7),
+        _fillPaint,
+      );
     }
   }
 
@@ -596,55 +672,142 @@ class _Regatta3DPainter extends CustomPainter {
     Size size,
     double horizonY,
     _LightingTheme theme,
+    _Proj? sunProj,
   ) {
     final startX = (camPos.x - 30).floorToDouble();
     final endX = camPos.x + 260;
+    final waterH = math.max(1.0, size.height - horizonY);
+    final shoreZ = maxLanes * 6.5 * 0.5 + 5.5;
 
-    // Lignes de couloirs
+    // 1. Subtils reflets des berges & monuments le long des deux rives
+    if (prefs.quality3D != Regatta3DQuality.eco) {
+      final reflSteps = prefs.quality3D == Regatta3DQuality.ultra ? 16 : 10;
+      final baseReflX = (camPos.x / 18.0).floor() * 18.0;
+      final bankTone = theme.isNight
+          ? (prefs.scenery3D == Regatta3DScenery.london
+              ? const Color(0xFFFFD180)
+              : const Color(0xFF80D8FF))
+          : Color.lerp(theme.waterDeep, theme.mountainColor, 0.55)!;
+
+      for (final side in const [-1.0, 1.0]) {
+        for (int i = 0; i < reflSteps; i++) {
+          final rx = baseReflX + i * 18.0;
+          final rz = side * (shoreZ - 1.8);
+          final shimmer = math.sin(elapsed * 2.6 + i * 1.3 + side) * 0.35;
+          final pRefl = _project(_Vec3(rx, 0.0, rz + shimmer));
+          if (pRefl == null || pRefl.pt.dy <= horizonY + 2) continue;
+          final fogFade = (1.0 - (pRefl.depth / 220.0)).clamp(0.0, 1.0);
+          final rw = (pRefl.scale * 4.8).clamp(8.0, 62.0);
+          final rh = (pRefl.scale * 0.65).clamp(2.0, 11.0);
+          _fillPaint.color = bankTone.withOpacity((theme.isNight ? 0.14 : 0.18) * fogFade);
+          canvas.drawOval(
+            Rect.fromCenter(center: pRefl.pt, width: rw, height: rh),
+            _fillPaint,
+          );
+        }
+      }
+    }
+
+    // 2. Chemin spéculaire scintillant du soleil / de la lune sur l'eau
+    if (sunProj != null) {
+      final glintRows = prefs.quality3D == Regatta3DQuality.eco
+          ? 8
+          : (prefs.quality3D == Regatta3DQuality.ultra ? 22 : 14);
+      final sunX = sunProj.pt.dx.clamp(size.width * 0.05, size.width * 0.95);
+      for (int i = 0; i < glintRows; i++) {
+        final t = (i + 0.5) / glintRows;
+        final perspectiveT = t * t; // Plus dense vers l'horizon
+        final gy = horizonY + 4.0 + perspectiveT * (waterH * 0.72);
+        final jitter = math.sin(elapsed * 3.1 + i * 2.17) * (6.0 + perspectiveT * 26.0);
+        final gw = (10.0 + perspectiveT * 58.0) * (0.7 + 0.3 * math.sin(elapsed * 4.2 + i));
+        final gh = (1.2 + perspectiveT * 2.6).clamp(1.2, 4.0);
+        final alpha = ((theme.isNight ? 0.14 : 0.24) * (1.0 - perspectiveT * 0.55)).clamp(0.04, 0.28);
+        _fillPaint.color = theme.sunColor.withOpacity(alpha);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(sunX + jitter, gy), width: gw, height: gh),
+          _fillPaint,
+        );
+      }
+    }
+
+    // 3. Lignes de couloirs avec fondu progressif à l'horizon
     const laneWidth = 6.5;
-    final lanePaint = Paint()
-      ..color = Colors.white.withOpacity(0.14)
-      ..strokeWidth = 1.1;
+    _strokePaint
+      ..strokeWidth = 1.15
+      ..strokeCap = StrokeCap.butt;
 
     for (int i = 0; i <= maxLanes; i++) {
       final z = (i - maxLanes * 0.5) * laneWidth;
       final p1 = _project(_Vec3(math.max(-20.0, startX), 0, z));
       final p2 = _project(_Vec3(endX, 0, z));
       if (p1 != null && p2 != null) {
-        canvas.drawLine(p1.pt, p2.pt, lanePaint);
+        final isBorder = i == 0 || i == maxLanes;
+        _strokePaint.shader = LinearGradient(
+          begin: Alignment.bottomCenter,
+          end: Alignment.topCenter,
+          colors: [
+            Colors.white.withOpacity(isBorder ? 0.22 : 0.14),
+            Colors.white.withOpacity(0.02),
+          ],
+        ).createShader(Rect.fromPoints(p1.pt, p2.pt));
+        canvas.drawLine(p1.pt, p2.pt, _strokePaint);
+      }
+    }
+    _strokePaint.shader = null;
+
+    // 4. Lignes de courant / vitesse longitudinales animées (renforcent l'impression de glisse)
+    final streakCount = prefs.quality3D == Regatta3DQuality.eco
+        ? 10
+        : (prefs.quality3D == Regatta3DQuality.ultra ? 28 : 18);
+    final baseStreakX = (camPos.x / 12.0).floor() * 12.0;
+    _strokePaint.strokeCap = StrokeCap.round;
+
+    for (int i = 0; i < streakCount; i++) {
+      final sx = baseStreakX + i * 11.5 - ((elapsed * 2.2 + i * 3.1) % 11.5);
+      final sz = (((i * 23 + 7) % 48) - 24).toDouble();
+      final pA = _project(_Vec3(sx, 0.01, sz));
+      final pB = _project(_Vec3(sx + 5.2, 0.01, sz));
+      if (pA != null && pB != null && pA.pt.dy > horizonY + 2 && pB.pt.dy > horizonY + 2) {
+        final fade = (1.0 - (pA.depth / 170.0)).clamp(0.0, 1.0);
+        if (fade <= 0.05) continue;
+        _strokePaint
+          ..color = Colors.white.withOpacity(0.09 * fade)
+          ..strokeWidth = (pA.scale * 0.045).clamp(0.7, 1.8);
+        canvas.drawLine(pA.pt, pB.pt, _strokePaint);
       }
     }
 
-    // Vagues & reflets spéculaires animés
+    // 5. Ondulations transversales & reflets spéculaires animés
     final waveCount = prefs.quality3D == Regatta3DQuality.eco
-        ? 14
-        : (prefs.quality3D == Regatta3DQuality.ultra ? 36 : 24);
-    final wavePaint = Paint()
-      ..color = Colors.white.withOpacity(0.12)
-      ..strokeCap = StrokeCap.round;
-    final glintPaint = Paint()..color = theme.sunColor.withOpacity(0.22);
+        ? 16
+        : (prefs.quality3D == Regatta3DQuality.ultra ? 40 : 28);
 
-    final baseStep = (camPos.x / 10.0).floor() * 10.0;
+    final baseStep = (camPos.x / 9.0).floor() * 9.0;
     for (int i = 0; i < waveCount; i++) {
-      final wx = baseStep + i * 9.0 + math.sin(elapsed * 1.4 + i) * 1.5;
+      final wx = baseStep + i * 8.5 + math.sin(elapsed * 1.5 + i) * 1.4;
       final wz = ((i * 19 % 52) - 26).toDouble();
-      final wy = math.sin(wx * 0.3 + elapsed * 2.0) * 0.04;
-      final left = _project(_Vec3(wx, wy, wz - 2.2));
-      final right = _project(_Vec3(wx, wy, wz + 2.2));
+      final wy = math.sin(wx * 0.32 + elapsed * 2.1) * 0.035;
+      final left = _project(_Vec3(wx, wy, wz - 2.3));
+      final right = _project(_Vec3(wx, wy, wz + 2.3));
       if (left != null &&
           right != null &&
-          left.pt.dy > horizonY &&
-          right.pt.dy > horizonY) {
-        wavePaint.strokeWidth = (left.scale * 0.08).clamp(0.8, 2.5);
-        canvas.drawLine(left.pt, right.pt, wavePaint);
+          left.pt.dy > horizonY + 1 &&
+          right.pt.dy > horizonY + 1) {
+        final fade = (1.0 - (left.depth / 210.0)).clamp(0.0, 1.0);
+        if (fade <= 0.04) continue;
+        _strokePaint
+          ..color = Colors.white.withOpacity(0.13 * fade)
+          ..strokeWidth = (left.scale * 0.075).clamp(0.8, 2.4);
+        canvas.drawLine(left.pt, right.pt, _strokePaint);
         if (i % 3 == 0) {
+          _fillPaint.color = theme.sunColor.withOpacity(0.22 * fade);
           canvas.drawOval(
             Rect.fromCenter(
               center: Offset((left.pt.dx + right.pt.dx) * 0.5, left.pt.dy),
-              width: (left.scale * 0.6).clamp(3.0, 22.0),
-              height: (left.scale * 0.14).clamp(1.2, 4.0),
+              width: (left.scale * 0.62).clamp(3.0, 22.0),
+              height: (left.scale * 0.13).clamp(1.2, 3.8),
             ),
-            glintPaint,
+            _fillPaint,
           );
         }
       }
@@ -671,11 +834,26 @@ class _Regatta3DPainter extends CustomPainter {
                 ? const Color(0xFFFF5252)
                 : const Color(0xFF00E5FF));
         items.add(_RenderItem(proj.depth, (canvas) {
-          canvas.drawCircle(proj.pt, r, Paint()..color = buoyColor);
+          final fogBuoy = theme.applyFog(buoyColor, proj.depth);
+          // Subtil reflet de la bouée dans l'eau
+          if (proj.depth < 120) {
+            _fillPaint.color = fogBuoy.withOpacity(0.24);
+            canvas.drawOval(
+              Rect.fromCenter(
+                center: proj.pt.translate(0, r * 1.15),
+                width: r * 1.8,
+                height: r * 0.65,
+              ),
+              _fillPaint,
+            );
+          }
+          _fillPaint.color = fogBuoy;
+          canvas.drawCircle(proj.pt, r, _fillPaint);
+          _fillPaint.color = Colors.white.withOpacity(0.55);
           canvas.drawCircle(
             proj.pt.translate(-r * 0.25, -r * 0.25),
             r * 0.35,
-            Paint()..color = Colors.white.withOpacity(0.55),
+            _fillPaint,
           );
         }));
       }
@@ -695,23 +873,27 @@ class _Regatta3DPainter extends CustomPainter {
         final archColor =
             isFinish ? const Color(0xFFFFD600) : const Color(0xFF00E5FF);
         items.add(_RenderItem(avgDepth, (canvas) {
-          final pillarPaint = Paint()
-            ..color = Colors.white.withOpacity(0.9)
+          _strokePaint
+            ..color = theme.applyFog(Colors.white, avgDepth).withOpacity(0.92)
             ..strokeWidth = (pBL.scale * 0.35).clamp(2.0, 9.0)
             ..strokeCap = StrokeCap.round;
-          canvas.drawLine(pBL.pt, pTL.pt, pillarPaint);
-          canvas.drawLine(pBR.pt, pTR.pt, pillarPaint);
+          canvas.drawLine(pBL.pt, pTL.pt, _strokePaint);
+          canvas.drawLine(pBR.pt, pTR.pt, _strokePaint);
 
-          final bannerPaint = Paint()
-            ..color = archColor.withOpacity(0.88)
-            ..strokeWidth = (pBL.scale * 0.9).clamp(4.0, 18.0);
-          canvas.drawLine(pTL.pt, pTR.pt, bannerPaint);
+          _strokePaint
+            ..color = theme.applyFog(archColor, avgDepth).withOpacity(0.90)
+            ..strokeWidth = (pBL.scale * 0.9).clamp(4.0, 18.0)
+            ..strokeCap = StrokeCap.butt;
+          canvas.drawLine(pTL.pt, pTR.pt, _strokePaint);
         }));
       }
     }
   }
 
-  void _collectBoatItems(List<_RenderItem> items) {
+  void _collectBoatItems(
+    List<_RenderItem> items,
+    Regatta3DBoatRenderer boatRenderer,
+  ) {
     _BoatAnimState? myBoat;
     for (final b in boats) {
       if (b.userId == myUserId) {
@@ -720,6 +902,7 @@ class _Regatta3DPainter extends CustomPainter {
       }
     }
     final myDist = myBoat?.displayDist ?? 0.0;
+    final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
 
     for (final b in boats) {
       final bz = _RegattaWater3DViewState._laneToZ(b.lane, maxLanes);
@@ -729,17 +912,20 @@ class _Regatta3DPainter extends CustomPainter {
       if (center == null) continue;
 
       items.add(_RenderItem(center.depth, (canvas) {
-        _drawBoat3D(canvas, b, bz, bob, myDist);
+        _drawBoat3D(canvas, boatRenderer, b, bz, bob, myDist, center.depth, nowSec);
       }));
     }
   }
 
   void _drawBoat3D(
     Canvas canvas,
+    Regatta3DBoatRenderer boatRenderer,
     _BoatAnimState b,
     double bz,
     double bob,
     double myDist,
+    double depth,
+    double nowSec,
   ) {
     final isAbandoned = b.status == 'abandoned';
     var isBlinking = false;
@@ -748,7 +934,6 @@ class _Regatta3DPainter extends CustomPainter {
         b.status != 'finished' &&
         b.status != 'completed' &&
         b.inactivityRemainingSec != null) {
-      final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
       final elapsedSync = b.inactivityUpdatedAtSec != null
           ? math.max(0.0, nowSec - b.inactivityUpdatedAtSec!)
           : 0.0;
@@ -762,116 +947,23 @@ class _Regatta3DPainter extends CustomPainter {
       }
     }
 
-    // Sillage V sur l'eau (masqué si abandonné)
-    final speedRatio = isAbandoned ? 0.0 : (b.speedMs / 5.5).clamp(0.0, 1.0);
-    final stern = _project(_Vec3(b.displayDist - 2.3, 0.03, bz));
-    final wakeL = _project(_Vec3(b.displayDist - 6.5 - speedRatio * 5.0, 0.02, bz - 1.2 - speedRatio * 0.9));
-    final wakeR = _project(_Vec3(b.displayDist - 6.5 - speedRatio * 5.0, 0.02, bz + 1.2 + speedRatio * 0.9));
-    if (!isAbandoned && stern != null && wakeL != null && wakeR != null) {
-      final wakePaint = Paint()
-        ..color = Colors.white.withOpacity(0.10 + speedRatio * 0.35)
-        ..strokeWidth = (stern.scale * 0.14).clamp(1.2, 4.0)
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(stern.pt, wakeL.pt, wakePaint);
-      canvas.drawLine(stern.pt, wakeR.pt, wakePaint);
-    }
-
-    // Coque du kayak projetée en 3D (proue, flancs, poupe)
-    final pBow = _project(_Vec3(b.displayDist + 2.6, 0.22 + bob, bz));
-    final pStern = _project(_Vec3(b.displayDist - 2.5, 0.20 + bob, bz));
-    final pLeft = _project(_Vec3(b.displayDist + 0.1, 0.24 + bob, bz - 0.36));
-    final pRight = _project(_Vec3(b.displayDist + 0.1, 0.24 + bob, bz + 0.36));
-    final pDeck = _project(_Vec3(b.displayDist + 0.1, 0.36 + bob, bz));
-
-    if (pBow == null || pStern == null || pLeft == null || pRight == null) {
-      return;
-    }
-
     final boatOpacity = isAbandoned ? 0.55 : blinkAlpha;
-    final hullPath = Path()
-      ..moveTo(pBow.pt.dx, pBow.pt.dy)
-      ..lineTo(pLeft.pt.dx, pLeft.pt.dy)
-      ..lineTo(pStern.pt.dx, pStern.pt.dy)
-      ..lineTo(pRight.pt.dx, pRight.pt.dy)
-      ..close();
-
-    final hullColor = isAbandoned ? const Color(0xFFEF4444) : b.kayak.hullColor;
-    canvas.drawPath(hullPath, Paint()..color = hullColor.withOpacity(boatOpacity));
-
-    if (!isAbandoned &&
-        (b.kayak.pattern == KayakPattern.racingStripe ||
-            b.kayak.pattern == KayakPattern.dualTone)) {
-      canvas.drawLine(
-        pBow.pt,
-        pStern.pt,
-        Paint()
-          ..color = b.kayak.glowColor.withOpacity(0.85 * boatOpacity)
-          ..strokeWidth = (pBow.scale * 0.09).clamp(1.2, 4.0),
-      );
-    }
-
-    canvas.drawPath(
-      hullPath,
-      Paint()
-        ..color = isAbandoned
-            ? const Color(0xFFFCA5A5)
-            : (isBlinking
-                ? const Color(0xFFEF4444)
-                : (b.isMe
-                    ? const Color(0xFF00E5FF)
-                    : Colors.white.withOpacity(0.45)))
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = (b.isMe || isAbandoned || isBlinking) ? 1.8 : 1.0,
+    final head = boatRenderer.drawKayak3D(
+      canvas,
+      x: b.displayDist,
+      z: bz,
+      bob: bob,
+      speedMs: b.speedMs,
+      watts: b.watts,
+      strokePhase: b.strokePhase,
+      isMe: b.isMe,
+      isAbandoned: isAbandoned,
+      isBlinking: isBlinking,
+      opacity: boatOpacity,
+      kayak: b.kayak,
+      depth: depth,
     );
-
-    // Kayakiste (buste + tête)
-    final seat = pDeck ??
-        _project(_Vec3(b.displayDist, 0.35 + bob, bz)) ??
-        pBow;
-    final torsoH = (seat.scale * 0.72).clamp(6.0, 42.0);
-    final leanX = isAbandoned ? 0.0 : math.sin(b.strokePhase) * torsoH * 0.16;
-    final shoulder = Offset(seat.pt.dx + leanX, seat.pt.dy - torsoH * 0.65);
-    final head = Offset(shoulder.dx + leanX * 0.3, shoulder.dy - torsoH * 0.28);
-
-    canvas.drawLine(
-      seat.pt,
-      shoulder,
-      Paint()
-        ..color = (isAbandoned
-                ? const Color(0xFFFCA5A5)
-                : (b.isMe ? const Color(0xFF00E5FF) : const Color(0xFFE2E8F0)))
-            .withOpacity(boatOpacity)
-        ..strokeWidth = (torsoH * 0.34).clamp(3.0, 14.0)
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawCircle(
-      head,
-      (torsoH * 0.20).clamp(2.2, 9.0),
-      Paint()..color = (isAbandoned ? const Color(0xFFEF4444) : b.kayak.bladeColor).withOpacity(boatOpacity),
-    );
-
-    // Pagaie animée selon la cadence SPM (figée si abandonné)
-    final paddleAngle = isAbandoned ? 0.0 : math.sin(b.strokePhase) * 0.75;
-    final paddleLen = (torsoH * 1.15).clamp(8.0, 56.0);
-    final pEnd1 = Offset(
-      shoulder.dx + math.cos(paddleAngle) * paddleLen,
-      shoulder.dy + math.sin(paddleAngle) * paddleLen * 0.55,
-    );
-    final pEnd2 = Offset(
-      shoulder.dx - math.cos(paddleAngle) * paddleLen,
-      shoulder.dy - math.sin(paddleAngle) * paddleLen * 0.55,
-    );
-    canvas.drawLine(
-      pEnd1,
-      pEnd2,
-      Paint()
-        ..color = Colors.white70.withOpacity(boatOpacity)
-        ..strokeWidth = (torsoH * 0.08).clamp(1.0, 3.0),
-    );
-    final bladeR = (torsoH * 0.14).clamp(1.8, 6.0);
-    final bladePaint = Paint()..color = (isAbandoned ? const Color(0xFFEF4444) : b.kayak.bladeColor).withOpacity(boatOpacity);
-    canvas.drawCircle(pEnd1, bladeR, bladePaint);
-    canvas.drawCircle(pEnd2, bladeR, bladePaint);
+    if (head == null) return;
 
     // Badge flottant au-dessus du kayak (toujours visible si abandonné)
     final hideBadge = !isAbandoned &&
