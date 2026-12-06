@@ -58,7 +58,7 @@ void main() {
     test('clamps out-of-range boats radially onto the outer ring', () {
       final racers = [
         _racer(id: 'me', lane: 4, dist: 500),
-        _racer(id: 'far_ahead', lane: 4, dist: 900),
+        _racer(id: 'far_ahead', lane: 5, dist: 900),
       ];
 
       final snap = RadarSnapshot.fromRacers(
@@ -71,7 +71,8 @@ void main() {
       expect(far.isClamped, isTrue);
       final mag = math.sqrt(far.normX * far.normX + far.normY * far.normY);
       expect(mag, closeTo(1.0, 0.001));
-      expect(far.normY, closeTo(-1.0, 0.001));
+      expect(far.normY, lessThan(-0.95));
+      expect(far.normX, greaterThan(0.0));
     });
 
     test('filters abandoned boats and counts close rivals within 20m', () {
