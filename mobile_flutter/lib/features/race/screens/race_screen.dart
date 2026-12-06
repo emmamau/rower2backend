@@ -173,7 +173,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               ref.read(raceControllerProvider.notifier).abandonRace();
               Navigator.of(context).pop(true);
             },
-            child: const Text('ABANDONNER PARTOUT'),
+            child: const Text('ABANDONNER'),
           ),
         ],
       ),
