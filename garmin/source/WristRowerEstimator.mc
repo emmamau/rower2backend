@@ -7,75 +7,104 @@ import Toybox.System;
 //! Estimates rowing cadence (SPM) and power (Watts) from the 3-axis wrist accelerometer
 //! at 25 Hz for players using a non-connected ergometer ("Rameur non connecte").
 //!
-//! Pipeline (zero-allocation inside the 25 Hz callback):
-//!   1. 3D gravity removal via slow low-pass filter -> orientation-independent dynamic accel norm (m/s^2)
-//!   2. Low-pass EMA filter (alpha = 0.30) to reject high-frequency wrist shocks at catch/finish
-//!   3. Drive vs Recovery segmentation using hysteresis thresholds
-//!   4. Anti-cheat validation (12..48 SPM, Drive >= 200 ms, Drive/Recovery asymmetry, 360 W cap, HR guard)
-//!   5. Hybrid power model: P_base(SPM) * bounded M_drive(filtered mean drive accel)
-//!   6. Double anti-variation filter: Median-3 + EMA (0.25) + Slew Rate Limiter (+/-15 W/stroke)
-//!   7. Realistic boat-inertia coasting decay between strokes and reset to 0 W after > 4 s idle
+//! Stabilized pipeline (zero heap allocation inside the 25 Hz callback):
+//!   1. Adaptive 3D gravity tracking -> orientation-independent dynamic accel norm (m/s^2),
+//!      with reduced drift during pulls and fast recovery on large wrist orientation changes.
+//!   2. 4-sample FIR moving-average filter (160 ms, zero exponential tail) to reject wrist shocks
+//!      without bridging across mid-recovery zero crossings at high SPM.
+//!   3. Squared-acceleration energy-centroid stroke timing + 3-stroke period median + missed-stroke (2x T)
+//!      harmonic recovery to eliminate 25 Hz sample quantization jitter and mid-piece dropouts.
+//!   4. SPM-driven softened curve (~84W@20, ~120W@24, ~164W@28, ~188W@30, ~239W@34, 310W cap),
+//!      tightly bounded pull-intensity trim (+/-10% with neutral deadzone), anti-moulinage short-stroke
+//!      attenuation at high SPM, and smooth bilinear HR anti-cheat guard applied upstream of smoothing.
+//!   5. 3-stroke flywheel spin-up ramp + Adaptive Steady-State Lock (+/-2 W and +/-0.65 SPM hysteresis
+//!      deadbands when regular; automatic fast unlock on >= 2 consecutive breakout strokes).
+//!   6. Strict inter-stroke power hold during active rowing; flywheel coasting only on real stop.
 class WristRowerEstimator {
 
     // =========================================================================
     // Calibration & Anti-cheat Constants (grouped at top for field tuning)
     // =========================================================================
 
-    // Sensor & 25 Hz low-pass filtering
-    private static const TARGET_SAMPLE_RATE_HZ   = 25;
-    private static const ACCEL_EMA_ALPHA         = 0.30f;    // Low-pass EMA on dynamic accel norm (rejects wrist shocks)
-    private static const GRAVITY_TAU_SEC         = 1.2f;     // Low-pass time constant for gravity vector (s)
-    private static const MG_TO_MS2               = 0.00980665f;
+    // Sensor & 25 Hz 4-sample FIR moving-average filtering (zero IIR tail ringing)
+    private static const TARGET_SAMPLE_RATE_HZ     = 25;
+    private static const SMOOTH_WINDOW             = 4;        // 4-sample FIR moving average (160 ms @ 25 Hz)
+    private static const GRAVITY_TAU_SEC           = 1.20f;    // Gravity tracking time constant (s)
+    private static const MG_TO_MS2                 = 0.00980665f;
 
     // Drive / Recovery segmentation thresholds (m/s^2)
-    private static const DRIVE_START_THRESH_MS2  = 2.00f;    // Dynamic accel to enter Drive phase
-    private static const DRIVE_END_THRESH_MS2    = 1.20f;    // Minimum floor to exit Drive phase
-    private static const DRIVE_END_PEAK_FRAC     = 0.28f;    // Adaptive exit: 28% of drive peak accel
-    private static const DRIVE_END_HOLD_SAMPLES  = 2;        // 80 ms @ 25 Hz below exit threshold
-    private static const MIN_DRIVE_PEAK_MS2      = 2.60f;    // Minimum peak dynamic accel for a real pull
+    private static const DRIVE_START_THRESH_MS2    = 2.00f;    // Dynamic accel to enter Drive phase
+    private static const DRIVE_END_THRESH_MS2      = 1.20f;    // Minimum floor to exit Drive phase
+    private static const DRIVE_END_PEAK_FRAC       = 0.28f;    // Adaptive exit: 28% of drive peak accel
+    private static const DRIVE_END_HOLD_SAMPLES    = 2;        // 80 ms @ 25 Hz below exit threshold
+    private static const MIN_DRIVE_PEAK_MS2        = 2.60f;    // Minimum peak dynamic accel for a real pull
+    private static const ACTIVE_MOTION_THRESH_MS2  = 0.95f;    // Motion floor distinguishing slow rowing from immobile wrist
 
     // Anti-cheat & biomechanical bounds
-    public static const MIN_SPM                  = 12.0f;    // Max cycle period = 5.00 s
-    public static const MAX_SPM                  = 48.0f;    // Min cycle period = 1.25 s
-    private static const MIN_CYCLE_SEC           = 1.25f;    // 60 / 48 SPM
-    private static const MAX_CYCLE_SEC           = 5.00f;    // 60 / 12 SPM
-    private static const MIN_DRIVE_SEC           = 0.20f;    // Reject brief shocks / flicks (< 200 ms)
-    private static const MAX_DRIVE_SEC           = 1.80f;    // Reject continuous shaking / non-rowing
-    private static const MIN_RECOVERY_SEC        = 0.35f;    // Minimum recovery duration between drives
-    private static const MAX_DRIVE_RATIO         = 0.62f;    // Max T_drive / T_cycle
-    private static const MIN_ASYMMETRY_RATIO     = 1.20f;    // Drive mean accel must exceed recovery mean accel
+    public static const MIN_SPM                    = 12.0f;    // Max single-stroke cycle period = 5.00 s
+    public static const MAX_SPM                    = 48.0f;    // Min cycle period = 1.25 s
+    private static const MIN_CYCLE_SEC             = 1.25f;    // 60 / 48 SPM
+    private static const MAX_CYCLE_SEC             = 5.00f;    // 60 / 12 SPM
+    private static const MIN_DRIVE_SEC             = 0.21f;    // Reject brief shocks / flicks (<= 200 ms)
+    private static const MAX_DRIVE_SEC             = 1.80f;    // Reject continuous shaking / non-rowing
+    private static const MIN_RECOVERY_SEC          = 0.20f;    // Minimum recovery gap between drives (supports up to 48 SPM)
+    private static const MAX_DRIVE_RATIO           = 0.74f;    // Max T_lobe / T_cycle (accounts for approach+catch merge at high SPM)
+    private static const MIN_ASYMMETRY_RATIO       = 1.20f;    // Drive mean accel must exceed recovery mean accel
 
-    // Hybrid power model: P_coup = clamp(K_SPM * SPM^SPM_EXPONENT * M_drive, MIN_POWER_W, MAX_POWER_W)
-    private static const K_SPM                   = 0.085f;   // Reference cadence multiplier (~85W@20, 140W@25, 210W@30, 295W@35)
-    private static const SPM_EXPONENT            = 2.30f;    // Rowing physics cadence exponent
-    private static const REF_DRIVE_ACCEL         = 5.00f;    // Nominal filtered mean drive accel (m/s^2) for M_drive = 1.0
-    private static const MIN_MOD                 = 0.75f;    // Lower bound of drive intensity modulator
-    private static const MAX_MOD                 = 1.30f;    // Upper bound of drive intensity modulator (+30% max at equal SPM)
-    private static const MIN_POWER_W             = 30.0f;    // Minimum raw stroke power (W)
-    private static const MAX_POWER_W             = 360.0f;   // Hard physical ceiling per stroke (W)
+    // Missed-stroke harmonic recovery window (1 missed stroke -> cycleSec ~ 2 * steadyPeriod)
+    private static const HARMONIC_MIN_MULT         = 1.68f;
+    private static const HARMONIC_MAX_MULT         = 2.38f;
 
-    // Double anti-variation filter (Median-3 + EMA + Slew Rate Limiter)
-    private static const MEDIAN_WINDOW           = 3;        // 3-stroke median filter to reject isolated outliers
-    private static const EMA_ALPHA               = 0.25f;    // Inter-stroke exponential smoothing factor (0..1)
-    private static const MAX_DELTA_W_PER_STROKE  = 15.0f;    // Max power jump per stroke after startup (W)
-    private static const STARTUP_UNLIMITED_STROKES = 3;      // Bypass slew-rate limit on first 3 strokes
+    // SPM-driven softened power model:
+    // ~84W@20, ~120W@24, ~164W@28, ~188W@30, ~239W@34, capped at 310W
+    private static const K_SPM                     = 0.218f;
+    private static const SPM_EXPONENT              = 1.985f;
+    private static const REF_DRIVE_PEAK_MS2        = 8.20f;    // Nominal FIR-4 peak catch accel (m/s^2) at ~24-25 SPM
+    private static const MOD_DEADBAND_HALF         = 0.060f;   // Neutral zone around nominal pull -> exact 1.00x
+    private static const MIN_MOD                   = 0.90f;    // -10% lower bound of pull force trim
+    private static const MAX_MOD                   = 1.10f;    // +10% upper bound of pull force trim
+    private static const MIN_POWER_W               = 30.0f;    // Minimum stroke power (W)
+    private static const MAX_POWER_W               = 310.0f;   // Fair-play high-cadence ceiling (W)
+
+    // High-cadence anti-moulinage guard (> 26 SPM with abnormally weak/low-amplitude pulls)
+    private static const ANTI_SPIN_START_SPM       = 26.0f;
+    private static const ANTI_SPIN_MIN_IMPULSE     = 3.80f;    // Minimum FIR-4 drive impulse (m/s) for full stroke length
+    private static const ANTI_SPIN_MIN_PEAK_MS2    = 9.50f;    // Minimum FIR-4 peak catch accel (m/s^2) at high cadence
+    private static const ANTI_SPIN_FLOOR_FACTOR    = 0.55f;    // Maximum attenuation on short rapid spinning
+
+    // Period & Power stabilization (Median-3 + Adaptive Steady-State Lock + Slew Rate Limiter)
+    private static const MEDIAN_WINDOW             = 3;
+    private static const PERIOD_EMA_STEADY         = 0.26f;    // Symmetric period EMA in steady rhythm
+    private static const PERIOD_EMA_FAST           = 0.58f;    // Fast symmetric period EMA during pace transitions
+    private static const WATTS_EMA_STEADY          = 0.12f;    // Ultra-calm power EMA when rhythm is regular
+    private static const WATTS_EMA_TRANSITION      = 0.46f;    // Responsive power EMA on confirmed sprint / slowdown
+    private static const MAX_DELTA_W_STEADY        = 3.5f;     // Max internal drift per stroke while locked (W)
+    private static const MAX_DELTA_W_PER_STROKE    = 15.0f;    // Max power jump per stroke during transitions (W)
+    private static const STEADY_SPM_TOL            = 1.45f;    // +/- SPM tunnel for steady-state detection
+    private static const STEADY_WATTS_REL_TOL      = 0.075f;   // +/- 7.5% power tunnel for steady-state detection
+    private static const STEADY_WATTS_MIN_TOL      = 8.0f;     // Minimum +/- W tunnel at low power
+    private static const LOCK_HYSTERESIS_WATTS     = 2;        // +/- 2 W display deadband when steady-locked
+    private static const LOCK_HYSTERESIS_SPM       = 0.65f;    // +/- 0.65 SPM display deadband against %.0f flicker
 
     // Fair-play power bounds & drag factor
-    public static const MIN_WATTS                = 30;
-    public static const MAX_WATTS                = 360;
-    public static const DEFAULT_DRAG_FACTOR      = 120;
-    public static const MIN_DRAG_FACTOR          = 60;
-    public static const MAX_DRAG_FACTOR          = 250;
+    public static const MIN_WATTS                  = 30;
+    public static const MAX_WATTS                  = 310;
+    public static const DEFAULT_DRAG_FACTOR        = 120;
+    public static const MIN_DRAG_FACTOR            = 60;
+    public static const MAX_DRAG_FACTOR            = 250;
 
-    // Inertia coasting & idle timeout
-    private static const IDLE_TIMEOUT_SEC        = 5;        // > 4 seconds without stroke -> 0 W
-    private static const COAST_DRAG_COEFF        = 0.32f;    // Boat drag decay rate between strokes
+    // Inertia coasting & idle timeout (immobile wrist vs active low-cadence rowing)
+    private static const IMMOBILE_COAST_START_SEC  = 3;        // Start flywheel coasting at 3s if wrist stopped moving
+    private static const IMMOBILE_IDLE_TIMEOUT_SEC = 5;        // Halt to 0 W at 5s when wrist is immobile
+    private static const ACTIVE_IDLE_TIMEOUT_SEC   = 7;        // Extended grace when wrist is still moving slowly
+    private static const COAST_DRAG_COEFF          = 0.32f;    // Boat drag decay rate during true stop
 
-    // Light sustained-effort HR guard (no penalty on short sprints or normal endurance)
-    private static const HR_GUARD_START_SEC      = 45;
-    private static const HR_GUARD_RAMP_SEC       = 25;
-    private static const HR_LOW_THRESH_BPM       = 105;
-    private static const HR_SUSTAINED_CAP_W      = 140.0f;
+    // Smooth bilinear sustained-effort HR guard (no cliff at 105 bpm, applied before smoothing)
+    private static const HR_GUARD_START_SEC        = 45;
+    private static const HR_GUARD_RAMP_SEC         = 25;
+    private static const HR_FULL_PENALTY_BPM       = 95;       // Full sustained guard at or below 95 bpm
+    private static const HR_NO_PENALTY_BPM         = 110;      // Zero guard at or above 110 bpm (smooth 15 bpm ramp)
+    private static const HR_SUSTAINED_CAP_W        = 140.0f;
 
     // =========================================================================
     // Instance State (pre-allocated primitives & fixed buffers)
@@ -97,35 +126,51 @@ class WristRowerEstimator {
     private var _gy as Float = 0.0f;
     private var _gz as Float = 1000.0f;
 
-    // Low-pass EMA filter state for dynamic acceleration norm (m/s^2)
-    private var _accelFiltered as Float = 0.0f;
-    private var _accelFilterInitialized as Boolean = false;
+    // Pre-allocated 4-sample FIR moving-average ring buffer for dynamic acceleration norm (m/s^2)
+    private var _smoothBuf as Array<Float>;
+    private var _smoothIdx as Number = 0;
+    private var _smoothCount as Number = 0;
+    private var _smoothSum as Float = 0.0f;
 
-    // Pre-allocated 3-stroke median circular buffer (zero allocation per stroke)
+    // Pre-allocated 3-stroke median circular buffers (zero allocation per stroke)
     private var _medianBuf as Array<Float>;
     private var _medianIdx as Number = 0;
     private var _medianCount as Number = 0;
 
-    // Segmentation state (Drive vs Recovery)
+    private var _periodBuf as Array<Float>;
+    private var _periodIdx as Number = 0;
+    private var _periodCount as Number = 0;
+
+    // Segmentation state (Drive vs Recovery + sub-sample energy centroid)
     private var _inDrive as Boolean = false;
     private var _driveSamples as Number = 0;
+    private var _rawActiveDriveSamples as Number = 0;
     private var _driveStartSample as Number = 0;
     private var _driveImpulse as Float = 0.0f;
     private var _drivePeakMs2 as Float = 0.0f;
+    private var _driveWeightedSampleSum as Float = 0.0f;
+    private var _driveWeightSum as Float = 0.0f;
     private var _belowEndCount as Number = 0;
+    private var _belowEndImpulse as Float = 0.0f;
 
     private var _recoverySamples as Number = 0;
     private var _recoveryAccelSum as Float = 0.0f;
     private var _hasCompletedFirstDrive as Boolean = false;
 
-    // Stroke timing & smoothing
+    // Stroke timing, steady-state lock & smoothing
     private var _sampleCounter as Number = 0;
-    private var _lastDriveStartSample as Number = 0;
+    private var _lastDriveCenterSample as Float = 0.0f;
     private var _lastStrokePeriodSec as Float = 2.4f;
     private var _consecutiveStrokes as Number = 0;
+    private var _steadyStrokeCount as Number = 0;
+    private var _breakoutCount as Number = 0;
     private var _smoothedSpm as Float = 0.0f;
+    private var _smoothedMod as Float = 1.0f;
     private var _smoothedWatts as Float = 0.0f;
+    private var _publishedWatts as Number = 0;
+    private var _publishedSpm as Float = 0.0f;
     private var _secondsSinceStroke as Number = 0;
+    private var _activeMotionBudgetSec as Number = 0;
     private var _strokeDetectedThisBatch as Boolean = false;
 
     // Shadow mode statistics (BLE rower connected): 3 power bands (<100, 100-200, >200 W)
@@ -136,9 +181,15 @@ class WristRowerEstimator {
     public function initialize(model as RowerDataModel, delegate as BleDelegate?) {
         _model = model;
         _delegate = delegate;
+        _smoothBuf = new [SMOOTH_WINDOW] as Array<Float>;
+        for (var s = 0; s < SMOOTH_WINDOW; s++) {
+            _smoothBuf[s] = 0.0f;
+        }
         _medianBuf = new [MEDIAN_WINDOW] as Array<Float>;
+        _periodBuf = new [MEDIAN_WINDOW] as Array<Float>;
         for (var i = 0; i < MEDIAN_WINDOW; i++) {
             _medianBuf[i] = 0.0f;
+            _periodBuf[i] = 0.0f;
         }
     }
 
@@ -278,34 +329,67 @@ class WristRowerEstimator {
         _gy = 0.0f;
         _gz = 1000.0f;
 
-        _accelFiltered = 0.0f;
-        _accelFilterInitialized = false;
+        for (var s = 0; s < SMOOTH_WINDOW; s++) {
+            _smoothBuf[s] = 0.0f;
+        }
+        _smoothIdx = 0;
+        _smoothCount = 0;
+        _smoothSum = 0.0f;
 
         for (var i = 0; i < MEDIAN_WINDOW; i++) {
             _medianBuf[i] = 0.0f;
+            _periodBuf[i] = 0.0f;
         }
         _medianIdx = 0;
         _medianCount = 0;
+        _periodIdx = 0;
+        _periodCount = 0;
 
         _inDrive = false;
         _driveSamples = 0;
+        _rawActiveDriveSamples = 0;
         _driveStartSample = 0;
         _driveImpulse = 0.0f;
         _drivePeakMs2 = 0.0f;
+        _driveWeightedSampleSum = 0.0f;
+        _driveWeightSum = 0.0f;
         _belowEndCount = 0;
+        _belowEndImpulse = 0.0f;
 
         _recoverySamples = 0;
         _recoveryAccelSum = 0.0f;
         _hasCompletedFirstDrive = false;
 
         _sampleCounter = 0;
-        _lastDriveStartSample = 0;
+        _lastDriveCenterSample = 0.0f;
         _lastStrokePeriodSec = 2.4f;
         _consecutiveStrokes = 0;
+        _steadyStrokeCount = 0;
+        _breakoutCount = 0;
         _smoothedSpm = 0.0f;
+        _smoothedMod = 1.0f;
         _smoothedWatts = 0.0f;
+        _publishedWatts = 0;
+        _publishedSpm = 0.0f;
         _secondsSinceStroke = 0;
+        _activeMotionBudgetSec = 0;
         _strokeDetectedThisBatch = false;
+    }
+
+    private function clearRhythmState() as Void {
+        _consecutiveStrokes = 0;
+        _steadyStrokeCount = 0;
+        _breakoutCount = 0;
+        _lastDriveCenterSample = 0.0f;
+        _hasCompletedFirstDrive = false;
+        _smoothedMod = 1.0f;
+        _smoothedWatts = 0.0f;
+        _publishedWatts = 0;
+        _publishedSpm = 0.0f;
+        _medianIdx = 0;
+        _medianCount = 0;
+        _periodIdx = 0;
+        _periodCount = 0;
     }
 
     // =========================================================================
@@ -336,11 +420,13 @@ class WristRowerEstimator {
         var dt = 1.0f / rate;
         var alphaG = dt / GRAVITY_TAU_SEC;
         if (alphaG > 0.25f) { alphaG = 0.25f; }
+
         var maxDriveSamples = ((MAX_DRIVE_SEC * rate) + 0.5f).toNumber();
         var endHoldSamples = ((DRIVE_END_HOLD_SAMPLES * _sampleRateHz) / TARGET_SAMPLE_RATE_HZ);
         if (endHoldSamples < 2) { endHoldSamples = 2; }
 
         _strokeDetectedThisBatch = false;
+        var motionSamplesInBatch = 0;
 
         for (var i = 0; i < count; i++) {
             _sampleCounter += 1;
@@ -348,7 +434,7 @@ class WristRowerEstimator {
             var fy = y[i].toFloat();
             var fz = z[i].toFloat();
 
-            // 1. Gravity vector tracking (low-pass filter in mG)
+            // 1. 3D gravity vector tracking (low-pass filter in mG)
             if (!_gravityInitialized) {
                 _gx = fx;
                 _gy = fy;
@@ -366,25 +452,33 @@ class WristRowerEstimator {
             var dz = (fz - _gz) * MG_TO_MS2;
             var dynNorm = Math.sqrt((dx * dx) + (dy * dy) + (dz * dz)).toFloat();
 
-            // 2. Low-pass EMA filter (alpha = 0.30) to suppress wrist catch/finish shocks
-            if (!_accelFilterInitialized) {
-                _accelFiltered = dynNorm;
-                _accelFilterInitialized = true;
-            } else {
-                _accelFiltered = (ACCEL_EMA_ALPHA * dynNorm) + ((1.0f - ACCEL_EMA_ALPHA) * _accelFiltered);
+            // 2. 4-sample FIR moving-average filter (zero exponential tail ringing)
+            _smoothSum -= _smoothBuf[_smoothIdx];
+            _smoothBuf[_smoothIdx] = dynNorm;
+            _smoothSum += dynNorm;
+            _smoothIdx = (_smoothIdx + 1) % SMOOTH_WINDOW;
+            if (_smoothCount < SMOOTH_WINDOW) {
+                _smoothCount += 1;
             }
-            var aSmooth = _accelFiltered;
+            var aSmooth = _smoothSum / _smoothCount.toFloat();
+            if (aSmooth >= ACTIVE_MOTION_THRESH_MS2) {
+                motionSamplesInBatch += 1;
+            }
 
-            // 3. Drive vs Recovery segmentation
+            // 3. Drive vs Recovery segmentation (with squared-accel catch centroid)
             if (!_inDrive) {
                 if (aSmooth >= DRIVE_START_THRESH_MS2) {
-                    // Enter Drive phase
                     _inDrive = true;
                     _driveStartSample = _sampleCounter;
                     _driveSamples = 1;
+                    _rawActiveDriveSamples = (dynNorm >= 1.80f) ? 1 : 0;
                     _driveImpulse = aSmooth * dt;
                     _drivePeakMs2 = aSmooth;
+                    var w0 = aSmooth * aSmooth;
+                    _driveWeightedSampleSum = _sampleCounter.toFloat() * w0;
+                    _driveWeightSum = w0;
                     _belowEndCount = 0;
+                    _belowEndImpulse = 0.0f;
                 } else {
                     if (_hasCompletedFirstDrive) {
                         _recoverySamples += 1;
@@ -393,6 +487,9 @@ class WristRowerEstimator {
                 }
             } else {
                 _driveSamples += 1;
+                if (dynNorm >= 1.80f) {
+                    _rawActiveDriveSamples += 1;
+                }
                 _driveImpulse += aSmooth * dt;
                 if (aSmooth > _drivePeakMs2) {
                     _drivePeakMs2 = aSmooth;
@@ -404,27 +501,64 @@ class WristRowerEstimator {
                 }
                 if (aSmooth < endThresh) {
                     _belowEndCount += 1;
+                    _belowEndImpulse += aSmooth * dt;
                     if (_belowEndCount >= endHoldSamples) {
-                        // Exclude the trailing low-accel hold samples from drive duration
+                        // Exclude trailing low-accel hold samples from effective drive duration & impulse
                         var effDriveSamples = _driveSamples - _belowEndCount;
                         if (effDriveSamples < 1) { effDriveSamples = 1; }
-                        finalizeDrive(effDriveSamples, _driveStartSample, dt, rate);
+                        var effImpulse = _driveImpulse - _belowEndImpulse;
+                        if (effImpulse < 0.05f) { effImpulse = _driveImpulse; }
+                        var centerSample = (_driveWeightSum > 0.0f)
+                            ? (_driveWeightedSampleSum / _driveWeightSum)
+                            : (_driveStartSample.toFloat() + (effDriveSamples.toFloat() * 0.5f));
+                        var accepted = finalizeDrive(effDriveSamples, _rawActiveDriveSamples, centerSample, effImpulse, dt, rate);
                         _inDrive = false;
-                        _recoverySamples = _belowEndCount;
-                        _recoveryAccelSum = aSmooth * _belowEndCount.toFloat();
+                        if (accepted) {
+                            _recoverySamples = _belowEndCount;
+                            _recoveryAccelSum = _belowEndImpulse / dt;
+                        } else if (_hasCompletedFirstDrive) {
+                            // Rejected intra-cycle finish/recoil lobe belongs to the ongoing recovery interval!
+                            _recoverySamples += _driveSamples;
+                            _recoveryAccelSum += (_belowEndImpulse / dt);
+                        }
                     }
                 } else {
                     _belowEndCount = 0;
+                    _belowEndImpulse = 0.0f;
+                    var w = aSmooth * aSmooth;
+                    _driveWeightedSampleSum += _sampleCounter.toFloat() * w;
+                    _driveWeightSum += w;
                     if (_driveSamples > maxDriveSamples) {
-                        // Continuous shaking / non-rowing motion -> abort without scoring
+                        // Continuous shaking / static reorientation -> abort without scoring
                         _inDrive = false;
                         _driveSamples = 0;
+                        _rawActiveDriveSamples = 0;
                         _driveImpulse = 0.0f;
                         _drivePeakMs2 = 0.0f;
+                        _driveWeightedSampleSum = 0.0f;
+                        _driveWeightSum = 0.0f;
                         _recoverySamples = 0;
                         _recoveryAccelSum = 0.0f;
                     }
                 }
+            }
+        }
+
+        // Update motion budget ONLY when non-stroke movement occurred (or extend by sample duration):
+        // note that finalizeDrive resets _secondsSinceStroke = 0, so after the last stroke ends,
+        // trailing recovery motion gives at most 2s of motion budget before wristImmobile triggers at t=3s.
+        if (motionSamplesInBatch >= 4) {
+            var motionSec = (motionSamplesInBatch / _sampleRateHz) + 1;
+            if (_strokeDetectedThisBatch) {
+                // Normal stroke batch: allow 2s post-stroke motion budget so complete stop coasts at t=3s
+                if (motionSec > 2) { motionSec = 2; }
+            } else {
+                // Pure gentle motion without drive trigger: protect slow/missed stroke for batch duration + 2s
+                motionSec += 1;
+                if (motionSec > 4) { motionSec = 4; }
+            }
+            if (motionSec > _activeMotionBudgetSec) {
+                _activeMotionBudgetSec = motionSec;
             }
         }
 
@@ -446,160 +580,318 @@ class WristRowerEstimator {
     }
 
     // =========================================================================
-    // Drive Validation, Anti-Cheat & Non-Linear Power Model
+    // Drive Validation, Sub-Sample Timing, Anti-Cheat & Stabilized Power Model
     // =========================================================================
 
-    private function finalizeDrive(driveSamples as Number, startSample as Number, dt as Float, rate as Float) as Void {
+    private function finalizeDrive(
+        driveSamples as Number,
+        rawActiveSamples as Number,
+        centerSample as Float,
+        effImpulse as Float,
+        dt as Float,
+        rate as Float
+    ) as Boolean {
         var driveSec = driveSamples.toFloat() * dt;
-        if (driveSec < MIN_DRIVE_SEC || driveSec > MAX_DRIVE_SEC) {
-            return;
+        var rawActiveSec = rawActiveSamples.toFloat() * dt;
+        if (driveSec < MIN_DRIVE_SEC || driveSec > MAX_DRIVE_SEC || rawActiveSec < 0.16f) {
+            return false;
         }
         if (_drivePeakMs2 < MIN_DRIVE_PEAK_MS2) {
-            return;
+            return false;
         }
 
-        var driveMeanAccel = _driveImpulse / driveSec;
+        var driveMeanAccel = effImpulse / driveSec;
         var isFirstOrBroken = false;
+        var isMissedStrokeHarmonic = false;
         var periodSec = _lastStrokePeriodSec;
 
-        if (_lastDriveStartSample == 0) {
+        if (_lastDriveCenterSample <= 0.0f) {
             isFirstOrBroken = true;
         } else {
-            var cycleSec = (startSample - _lastDriveStartSample).toFloat() / rate;
+            var cycleSec = (centerSample - _lastDriveCenterSample) / rate;
             if (cycleSec < MIN_CYCLE_SEC) {
-                // Too fast (> 48 SPM) -> bounce or high-frequency wrist shake: ignore
-                return;
+                // Too fast (> 48 SPM) -> recovery bounce or intra-stroke finish lobe: ignore
+                return false;
             }
-            if (cycleSec > MAX_CYCLE_SEC) {
-                isFirstOrBroken = true;
-            } else {
-                periodSec = cycleSec;
 
-                // Anti-cheat: Drive / Recovery asymmetry & ratio checks
-                var recSec = _recoverySamples.toFloat() * dt;
-                if (recSec < MIN_RECOVERY_SEC) {
-                    return;
+            // Missed-stroke harmonic check: if 1 isolated stroke was missed (~2x established period),
+            // recover the true period (cycleSec / 2) instead of crashing SPM in half or resetting rhythm!
+            if (_consecutiveStrokes >= 2 && _lastStrokePeriodSec > 0.0f &&
+                cycleSec >= (_lastStrokePeriodSec * HARMONIC_MIN_MULT) &&
+                cycleSec <= (_lastStrokePeriodSec * HARMONIC_MAX_MULT)) {
+                var halfCycle = cycleSec * 0.5f;
+                if (halfCycle >= MIN_CYCLE_SEC && halfCycle <= MAX_CYCLE_SEC) {
+                    periodSec = halfCycle;
+                    isMissedStrokeHarmonic = true;
                 }
-                if ((driveSec / periodSec) > MAX_DRIVE_RATIO) {
-                    return;
-                }
-                if (_recoverySamples > 0) {
-                    var recMeanAccel = _recoveryAccelSum / _recoverySamples.toFloat();
-                    if (recMeanAccel > 0.1f && driveMeanAccel < (recMeanAccel * MIN_ASYMMETRY_RATIO)) {
-                        // Symmetric shaking (recovery nearly as intense as drive) -> reject
-                        return;
+            }
+
+            if (!isMissedStrokeHarmonic) {
+                if (cycleSec > MAX_CYCLE_SEC) {
+                    isFirstOrBroken = true;
+                } else {
+                    periodSec = cycleSec;
+
+                    // Anti-cheat: Drive / Recovery asymmetry & ratio checks
+                    var recSec = _recoverySamples.toFloat() * dt;
+                    if (recSec < MIN_RECOVERY_SEC) {
+                        return false;
+                    }
+                    if ((driveSec / periodSec) > MAX_DRIVE_RATIO) {
+                        return false;
+                    }
+                    if (_recoverySamples > 0) {
+                        var recMeanAccel = _recoveryAccelSum / _recoverySamples.toFloat();
+                        if (recMeanAccel > 0.1f && driveMeanAccel < (recMeanAccel * MIN_ASYMMETRY_RATIO)) {
+                            // Symmetric shaking (recovery nearly as intense as drive) -> reject
+                            return false;
+                        }
                     }
                 }
             }
         }
 
         _hasCompletedFirstDrive = true;
-        _lastDriveStartSample = startSample;
+        _lastDriveCenterSample = centerSample;
         _secondsSinceStroke = 0;
 
         var canResumeSingleStroke = (_model.workoutStarted && _model.hasStartedRowing && _model.strokeCount > 0);
         var allowFirstStroke = (!_raceLocked) || canResumeSingleStroke;
 
-        var spm = 22.0f;
+        var spmCandidate = 20.5f;
         if (isFirstOrBroken) {
             _consecutiveStrokes = 1;
+            _steadyStrokeCount = 0;
+            _breakoutCount = 0;
+            _periodIdx = 0;
+            _periodCount = 0;
             if (_smoothedSpm > 0.0f) {
-                spm = _smoothedSpm;
+                spmCandidate = _smoothedSpm;
             } else {
-                _smoothedSpm = spm;
+                _smoothedSpm = spmCandidate;
             }
             if (!allowFirstStroke) {
-                return;
+                return true;
             }
         } else {
             _consecutiveStrokes += 1;
             _lastStrokePeriodSec = periodSec;
-            spm = 60.0f / periodSec;
-            if (spm < MIN_SPM) { spm = MIN_SPM; }
-            if (spm > MAX_SPM) { spm = MAX_SPM; }
-            if (_smoothedSpm <= 0.0f) {
-                _smoothedSpm = spm;
-            } else {
-                var spmAlpha = (spm > _smoothedSpm) ? 0.65f : 0.45f;
-                _smoothedSpm = (_smoothedSpm * (1.0f - spmAlpha)) + (spm * spmAlpha);
+
+            // 3-stroke median filter on sub-sample period to suppress residual catch/finish timing jitter
+            _periodBuf[_periodIdx] = periodSec;
+            _periodIdx = (_periodIdx + 1) % MEDIAN_WINDOW;
+            if (_periodCount < MEDIAN_WINDOW) {
+                _periodCount += 1;
             }
+            var periodMed = periodSec;
+            if (_periodCount == 2) {
+                periodMed = (_periodBuf[0] + _periodBuf[1]) * 0.5f;
+            } else if (_periodCount >= 3) {
+                periodMed = median3(_periodBuf[0], _periodBuf[1], _periodBuf[2]);
+            }
+
+            spmCandidate = 60.0f / periodMed;
+            if (spmCandidate < MIN_SPM) { spmCandidate = MIN_SPM; }
+            if (spmCandidate > MAX_SPM) { spmCandidate = MAX_SPM; }
+
+            if (_consecutiveStrokes == 2 || _smoothedSpm <= 0.0f) {
+                // First real measured period: initialize symmetrically without upward bias
+                var rawSpm = 60.0f / periodSec;
+                if (rawSpm < MIN_SPM) { rawSpm = MIN_SPM; }
+                if (rawSpm > MAX_SPM) { rawSpm = MAX_SPM; }
+                _smoothedSpm = rawSpm;
+                spmCandidate = rawSpm;
+            } else {
+                // Symmetric period/SPM tracking (no upward jitter bias)
+                var spmGap = absFloat(spmCandidate - _smoothedSpm);
+                var spmAlpha = (spmGap > STEADY_SPM_TOL) ? PERIOD_EMA_FAST : PERIOD_EMA_STEADY;
+                _smoothedSpm = (_smoothedSpm * (1.0f - spmAlpha)) + (spmCandidate * spmAlpha);
+            }
+
             if (!allowFirstStroke && _consecutiveStrokes < 2) {
-                return;
+                return true;
             }
         }
 
-        // Hybrid power model: P_base(SPM) * bounded M_drive(filtered mean drive accel)
+        // 1. Base power from softened SPM curve (~84W@20, ~164W@28, ~188W@30, ~239W@34)
         var pBase = K_SPM * Math.pow(_smoothedSpm, SPM_EXPONENT).toFloat();
-        var mDrive = driveMeanAccel / REF_DRIVE_ACCEL;
-        if (mDrive < MIN_MOD) { mDrive = MIN_MOD; }
-        if (mDrive > MAX_MOD) { mDrive = MAX_MOD; }
+
+        // 2. Tightly bounded pull-intensity trim (+/-10% max) with neutral deadzone around nominal catch peak
+        // (using _drivePeakMs2 avoids width-dilution when strong pulls merge approach braking)
+        var rawRatio = _drivePeakMs2 / REF_DRIVE_PEAK_MS2;
+        var mTarget = 1.0f;
+        var diffRatio = rawRatio - 1.0f;
+        if (diffRatio > MOD_DEADBAND_HALF) {
+            mTarget = 1.0f + ((diffRatio - MOD_DEADBAND_HALF) * 0.45f);
+        } else if (diffRatio < -MOD_DEADBAND_HALF) {
+            mTarget = 1.0f + ((diffRatio + MOD_DEADBAND_HALF) * 0.45f);
+        }
+        if (mTarget < MIN_MOD) { mTarget = MIN_MOD; }
+        if (mTarget > MAX_MOD) { mTarget = MAX_MOD; }
+        _smoothedMod = (_consecutiveStrokes <= 2) ? mTarget : ((0.60f * mTarget) + (0.40f * _smoothedMod));
+
+        // 3. Anti-moulinage penalty: attenuate high-SPM strokes that lack real pull amplitude/impulse
+        var spinFactor = computeAntiSpinFactor(_smoothedSpm, _drivePeakMs2, effImpulse);
 
         var dragScale = getEffectiveDragFactor().toFloat() / DEFAULT_DRAG_FACTOR.toFloat();
-        var pStroke = pBase * mDrive * dragScale;
+        var pStroke = pBase * _smoothedMod * spinFactor * dragScale;
         if (pStroke < MIN_POWER_W) { pStroke = MIN_POWER_W; }
         if (pStroke > MAX_POWER_W) { pStroke = MAX_POWER_W; }
 
-        // Double anti-variation filter:
-        // 1. 3-stroke median filter (eliminates isolated outlier strokes)
-        _medianBuf[_medianIdx] = pStroke;
-        _medianIdx = (_medianIdx + 1) % MEDIAN_WINDOW;
-        if (_medianCount < MEDIAN_WINDOW) {
-            _medianCount += 1;
-        }
-        var pMed = pStroke;
-        if (_medianCount == 2) {
-            pMed = (_medianBuf[0] + _medianBuf[1]) * 0.5f;
-        } else if (_medianCount >= 3) {
-            pMed = median3(_medianBuf[0], _medianBuf[1], _medianBuf[2]);
+        // 4. Smooth bilinear HR anti-cheat guard applied BEFORE steady-state smoothing
+        var pGuarded = applyHeartRateGuard(pStroke);
+
+        // Single-stage outlier rejection via period Median-3 + 2-stroke breakout confirmation
+        // (avoids double-median cascade lag so real 2-3 stroke sprints respond crisp and fast)
+        var pMed = pGuarded;
+        if (_consecutiveStrokes >= 2) {
+            _medianBuf[_medianIdx] = pGuarded;
+            _medianIdx = (_medianIdx + 1) % MEDIAN_WINDOW;
+            if (_medianCount < MEDIAN_WINDOW) {
+                _medianCount += 1;
+            }
+            // Only use power median when SPM itself did not break out (rejects pure grip-force spike at constant SPM)
+            if (_medianCount >= 3 && absFloat(spmCandidate - _smoothedSpm) <= STEADY_SPM_TOL) {
+                pMed = median3(_medianBuf[0], _medianBuf[1], _medianBuf[2]);
+            }
         }
 
-        // 2. Exponential smoothing (EMA) + Slew Rate Limiter (+/-15 W/stroke after startup)
-        if (_consecutiveStrokes <= 1 || _smoothedWatts <= 0.0f) {
-            _smoothedWatts = pStroke;
+        // 6. Flywheel Startup Spin-Up Ramp (first 3 strokes) + Adaptive Steady-State Lock
+        var isLocked = false;
+        if (_consecutiveStrokes == 1) {
+            // Stroke 1 (Solo immediate start): conservative flywheel spin-up without overshoot
+            _smoothedWatts = pGuarded * 0.85f;
+        } else if (_consecutiveStrokes == 2) {
+            // Stroke 2 (first real cadence measurement): progressive 80% flywheel spin-up
+            var spinTarget = pGuarded * 0.80f;
+            if (_smoothedWatts > 0.0f) {
+                _smoothedWatts = (0.65f * spinTarget) + (0.35f * _smoothedWatts);
+            } else {
+                _smoothedWatts = spinTarget;
+            }
+        } else if (_consecutiveStrokes == 3) {
+            // Stroke 3: 92% flywheel convergence before entering steady/slew regime
+            var ramp3 = pMed * 0.92f;
+            _smoothedWatts = (0.65f * ramp3) + (0.35f * _smoothedWatts);
+            _steadyStrokeCount = 1;
         } else {
             var pPrev = _smoothedWatts;
-            var pEma = (EMA_ALPHA * pMed) + ((1.0f - EMA_ALPHA) * pPrev);
-            if (_consecutiveStrokes > STARTUP_UNLIMITED_STROKES) {
-                var delta = pEma - pPrev;
-                if (delta > MAX_DELTA_W_PER_STROKE) {
-                    pEma = pPrev + MAX_DELTA_W_PER_STROKE;
-                } else if (delta < -MAX_DELTA_W_PER_STROKE) {
-                    pEma = pPrev - MAX_DELTA_W_PER_STROKE;
+            var wattsTol = pPrev * STEADY_WATTS_REL_TOL;
+            if (wattsTol < STEADY_WATTS_MIN_TOL) { wattsTol = STEADY_WATTS_MIN_TOL; }
+
+            var rawDiff = absFloat(pGuarded - pPrev);
+            var spmDiff = absFloat(spmCandidate - _smoothedSpm);
+            var withinTunnel = (spmDiff <= STEADY_SPM_TOL) && (rawDiff <= wattsTol);
+
+            if (withinTunnel) {
+                _breakoutCount = 0;
+                if (_steadyStrokeCount < 20) {
+                    _steadyStrokeCount += 1;
                 }
+            } else {
+                _breakoutCount += 1;
+                if (_breakoutCount >= 2) {
+                    // 2 consecutive breakout strokes confirm a real pace/effort change -> unlock!
+                    _steadyStrokeCount = 0;
+                }
+            }
+
+            // Lock only once _smoothedWatts has converged close to pMed (prevents locking mid-spinup!)
+            var convergedToPlateau = (absFloat(pMed - pPrev) <= wattsTol);
+            isLocked = (_steadyStrokeCount >= 2 && _breakoutCount < 2 && convergedToPlateau);
+            var alphaW = isLocked ? WATTS_EMA_STEADY : WATTS_EMA_TRANSITION;
+            var maxDelta = isLocked ? MAX_DELTA_W_STEADY : MAX_DELTA_W_PER_STROKE;
+
+            var pEma = (alphaW * pMed) + ((1.0f - alphaW) * pPrev);
+            var delta = pEma - pPrev;
+            if (delta > maxDelta) {
+                pEma = pPrev + maxDelta;
+            } else if (delta < -maxDelta) {
+                pEma = pPrev - maxDelta;
             }
             _smoothedWatts = pEma;
         }
 
-        var guardedWatts = applyHeartRateGuard(_smoothedWatts);
-        var wattsN = (guardedWatts + 0.5f).toNumber();
+        var wattsN = (_smoothedWatts + 0.5f).toNumber();
         if (wattsN < MIN_WATTS) { wattsN = MIN_WATTS; }
         if (wattsN > MAX_WATTS) { wattsN = MAX_WATTS; }
 
+        // Output hysteresis deadbands in steady-locked regime (+/-2 W and +/-0.65 SPM)
+        if (isLocked && _publishedWatts > 0) {
+            var wGap = wattsN - _publishedWatts;
+            if (wGap > LOCK_HYSTERESIS_WATTS) {
+                _publishedWatts += 1;
+            } else if (wGap < -LOCK_HYSTERESIS_WATTS) {
+                _publishedWatts -= 1;
+            }
+        } else {
+            _publishedWatts = wattsN;
+        }
+        if (_publishedWatts < MIN_WATTS) { _publishedWatts = MIN_WATTS; }
+        if (_publishedWatts > MAX_WATTS) { _publishedWatts = MAX_WATTS; }
+
+        if (isLocked && _publishedSpm > 0.0f) {
+            if (absFloat(_smoothedSpm - _publishedSpm) >= LOCK_HYSTERESIS_SPM) {
+                _publishedSpm = (_smoothedSpm + 0.5f).toNumber().toFloat();
+            }
+        } else {
+            _publishedSpm = (_smoothedSpm + 0.5f).toNumber().toFloat();
+        }
+        if (_publishedSpm < MIN_SPM) { _publishedSpm = MIN_SPM; }
+        if (_publishedSpm > MAX_SPM) { _publishedSpm = MAX_SPM; }
+
         if (!_publishEnabled) {
-            recordShadow(_smoothedWatts);
-            return;
+            recordShadow(_publishedWatts.toFloat());
+            return true;
         }
 
-        var strokeWorkJ = (wattsN.toFloat() * 60.0f) / _smoothedSpm;
-        var estLenM = 1.36f - (0.012f * _smoothedSpm);
+        var outWatts = _publishedWatts;
+        var outSpm = _publishedSpm;
+        var strokeWorkJ = (outWatts.toFloat() * 60.0f) / outSpm;
+        var estLenM = 1.36f - (0.012f * outSpm);
         if (estLenM < 0.85f) { estLenM = 0.85f; }
         if (estLenM > 1.45f) { estLenM = 1.45f; }
         var estForceN = (estLenM > 0.0f) ? (strokeWorkJ / estLenM) : 0.0f;
 
-        _model.updateFromWristEstimation(wattsN, _smoothedSpm, estForceN, estLenM, strokeWorkJ);
+        _model.updateFromWristEstimation(outWatts, outSpm, estForceN, estLenM, strokeWorkJ);
         _strokeDetectedThisBatch = true;
+        return true;
     }
 
     // =========================================================================
     // Guards & 1 Hz Boat-Inertia Coasting
     // =========================================================================
 
-    //! Light sustained-effort HR guard:
-    //! Never penalizes short sprints (< 45s) or normal endurance (<= 140W).
-    //! Only attenuates sustained high power (> 140W) if HR remains abnormally low (< 105 bpm) after 45s.
+    //! Penalizes short, low-amplitude rapid "spinning" ("moulinage") above 26 SPM
+    //! while keeping full power (1.0x) on genuine full-length sprint strokes.
+    private function computeAntiSpinFactor(spm as Float, drivePeakMs2 as Float, effImpulse as Float) as Float {
+        if (spm <= ANTI_SPIN_START_SPM) {
+            return 1.0f;
+        }
+        var spmWeight = (spm - ANTI_SPIN_START_SPM) / 7.0f;
+        if (spmWeight > 1.0f) { spmWeight = 1.0f; }
+
+        var impRatio = effImpulse / ANTI_SPIN_MIN_IMPULSE;
+        if (impRatio > 1.0f) { impRatio = 1.0f; }
+
+        var peakRatio = drivePeakMs2 / ANTI_SPIN_MIN_PEAK_MS2;
+        if (peakRatio > 1.0f) { peakRatio = 1.0f; }
+
+        var quality = (impRatio < peakRatio) ? impRatio : peakRatio;
+        if (quality >= 1.0f) {
+            return 1.0f;
+        }
+        var rawPenalty = ANTI_SPIN_FLOOR_FACTOR + ((1.0f - ANTI_SPIN_FLOOR_FACTOR) * quality);
+        return 1.0f - (spmWeight * (1.0f - rawPenalty));
+    }
+
+    //! Smooth bilinear sustained-effort HR guard:
+    //! - Never penalizes short efforts (< 45s) or normal endurance (<= 140W) or missing HR (<= 0).
+    //! - Transitions smoothly across BOTH time (45..70s) AND heart rate (95..110 bpm),
+    //!   eliminating sudden power cliffs when optical wrist HR crosses 105 bpm under grip tension.
     private function applyHeartRateGuard(baseWatts as Float) as Float {
         var hr = _model.heartRate;
-        if (hr <= 0 || !_model.workoutStarted || hr >= HR_LOW_THRESH_BPM || baseWatts <= HR_SUSTAINED_CAP_W) {
+        if (hr <= 0 || !_model.workoutStarted || hr >= HR_NO_PENALTY_BPM || baseWatts <= HR_SUSTAINED_CAP_W) {
             return baseWatts;
         }
 
@@ -613,11 +905,20 @@ class WristRowerEstimator {
             return baseWatts;
         }
 
-        var ramp = (elapsed - HR_GUARD_START_SEC).toFloat() / HR_GUARD_RAMP_SEC.toFloat();
-        if (ramp < 0.0f) { ramp = 0.0f; }
-        if (ramp > 1.0f) { ramp = 1.0f; }
+        var timeRamp = (elapsed - HR_GUARD_START_SEC).toFloat() / HR_GUARD_RAMP_SEC.toFloat();
+        if (timeRamp < 0.0f) { timeRamp = 0.0f; }
+        if (timeRamp > 1.0f) { timeRamp = 1.0f; }
 
-        return baseWatts - (ramp * (baseWatts - HR_SUSTAINED_CAP_W) * 0.85f);
+        var hrSpan = (HR_NO_PENALTY_BPM - HR_FULL_PENALTY_BPM).toFloat();
+        var hrRamp = (HR_NO_PENALTY_BPM - hr).toFloat() / hrSpan;
+        if (hrRamp < 0.0f) { hrRamp = 0.0f; }
+        if (hrRamp > 1.0f) { hrRamp = 1.0f; }
+
+        return baseWatts - (timeRamp * hrRamp * (baseWatts - HR_SUSTAINED_CAP_W) * 0.85f);
+    }
+
+    private function absFloat(v as Float) as Float {
+        return (v < 0.0f) ? -v : v;
     }
 
     private function median3(a as Float, b as Float, c as Float) as Float {
@@ -629,41 +930,44 @@ class WristRowerEstimator {
         return (b > c) ? c : b;
     }
 
-    //! Realistic boat-inertia coasting between strokes and return to 0 W after > 4 s without stroke.
+    //! Strict power hold between normal strokes; realistic boat-inertia coasting only when
+    //! the rower genuinely stops (fast halt at 5s when wrist is immobile, 7s grace when moving).
     public function onOneSecondTick() as Void {
         if (!_isRunning) {
             return;
         }
         _secondsSinceStroke += 1;
+        if (_activeMotionBudgetSec > 0) {
+            _activeMotionBudgetSec -= 1;
+        }
 
-        if (_secondsSinceStroke >= IDLE_TIMEOUT_SEC) {
-            _consecutiveStrokes = 0;
-            _lastDriveStartSample = 0;
-            _hasCompletedFirstDrive = false;
-            _smoothedWatts = 0.0f;
-            _medianIdx = 0;
-            _medianCount = 0;
+        var wristImmobile = (_activeMotionBudgetSec <= 0);
+        var idleTimeoutSec = wristImmobile ? IMMOBILE_IDLE_TIMEOUT_SEC : ACTIVE_IDLE_TIMEOUT_SEC;
+
+        if (_secondsSinceStroke >= idleTimeoutSec) {
+            clearRhythmState();
             if (_publishEnabled) {
                 _model.onWristIdleTick();
             }
             return;
         }
 
-        var coastStartSec = ((_lastStrokePeriodSec * 1.25f) + 0.99f).toNumber();
-        if (coastStartSec < 2) { coastStartSec = 2; }
-        if (coastStartSec > 4) { coastStartSec = 4; }
+        var coastStartSec = IMMOBILE_COAST_START_SEC;
+        if (!wristImmobile) {
+            // While wrist is still moving (e.g. slow 16-20 SPM recovery or 1 missed stroke),
+            // strictly hold published power across the full expected cycle + margin!
+            coastStartSec = ((_lastStrokePeriodSec * 1.80f) + 0.99f).toNumber();
+            if (coastStartSec < 4) { coastStartSec = 4; }
+            if (coastStartSec > 6) { coastStartSec = 6; }
+        }
 
-        if (_secondsSinceStroke >= coastStartSec && _smoothedWatts > 0.0f && _publishEnabled) {
+        var refWatts = (_publishedWatts > 0) ? _publishedWatts.toFloat() : _smoothedWatts;
+        if (_secondsSinceStroke >= coastStartSec && refWatts > 0.0f && _publishEnabled) {
             var dtCoast = (_secondsSinceStroke - coastStartSec + 1).toFloat();
             var decay = 1.0f + (COAST_DRAG_COEFF * dtCoast);
-            var coastW = _smoothedWatts / (decay * decay);
+            var coastW = refWatts / (decay * decay);
             if (coastW < 15.0f) {
-                _consecutiveStrokes = 0;
-                _lastDriveStartSample = 0;
-                _hasCompletedFirstDrive = false;
-                _smoothedWatts = 0.0f;
-                _medianIdx = 0;
-                _medianCount = 0;
+                clearRhythmState();
                 _model.onWristIdleTick();
             } else {
                 _model.updateWristCoastingWatts((coastW + 0.5f).toNumber());

@@ -145,24 +145,13 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
           ),
         ),
         content: const Text(
-          'Vous pouvez fermer uniquement cette vue (votre kayak reste actif sur vos autres appareils ou votre montre Garmin) ou abandonner définitivement la course.',
+          'Voulez-vous vraiment abandonner la course en cours ?',
           style: TextStyle(color: Colors.white70, fontSize: 14),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('CONTINUER', style: TextStyle(color: Colors.white70)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0E7490),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () {
-              ref.read(raceControllerProvider.notifier).detachFromRaceView();
-              Navigator.of(context).pop(true);
-            },
-            child: const Text('FERMER CETTE VUE'),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(

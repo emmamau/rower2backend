@@ -1277,29 +1277,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
     } catch (_) {}
   }
 
-  /// Ferme uniquement cette vue mobile sans abandonner la course (multi-terminaux / Garmin actif)
-  Future<void> detachFromRaceView() async {
-    final currentRaceId = state.raceId;
-    try {
-      final userId = (await _storage.getUserId()) ?? _userDisplayName;
-      final devToken = await _storage.getDeviceToken();
-      if (currentRaceId.isNotEmpty) {
-        await _apiClient.leaveRoom(
-          roomId: currentRaceId,
-          userId: userId,
-          deviceToken: devToken,
-          socketId: _socketService.socketId,
-          detachOnly: true,
-        );
-        _socketService.leaveRace(currentRaceId);
-      }
-    } catch (_) {}
-    state = state.copyWith(
-      phase: RacePhase.idle,
-      isReadOnlyViewer: false,
-    );
-  }
-
   // ==========================================
   // ÉCOUTE WEBSOCKET TEMPS RÉEL
   // ==========================================

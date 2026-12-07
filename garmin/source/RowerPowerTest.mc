@@ -1325,27 +1325,29 @@ function testWristRowerEstimatorAntiDoubleCount(logger as Logger) as Boolean {
 }
 
 //! Regression test 41: pulling harder at the SAME cadence (24 SPM) is rejected on a single isolated
-//! outlier stroke (Median-3) and smoothly raises power over sustained harder strokes (+30% cap).
+//! outlier stroke (Median-3 + steady lock) and smoothly raises power within the +/-10% force trim band
+//! over sustained harder strokes.
 (:test)
 function testWristRowerEstimatorForceSensitivityAtSameCadence(logger as Logger) as Boolean {
     var model = newWristModel();
     var est = new WristRowerEstimator(model, null);
 
-    wristFeed(est, 25, 6, 2.5f, 0.85f, 1.0f, null);
+    wristFeed(est, 25, 7, 2.5f, 0.85f, 0.95f, null);
     var lightWatts = model.instantPower;
 
-    // One single isolated harder stroke: Median-3 must prevent a sudden jump
-    wristFeed(est, 25, 1, 2.5f, 0.85f, 1.6f, { :lead => false });
+    // One single isolated harder stroke: Median-3 + Steady Lock must prevent a sudden jump
+    wristFeed(est, 25, 1, 2.5f, 0.85f, 1.65f, { :lead => false });
     var afterOneHard = model.instantPower;
-    Test.assert((afterOneHard - lightWatts) <= 15);
+    Test.assert((afterOneHard - lightWatts) <= 4);
 
-    // 4 sustained harder strokes at the exact same cadence -> smooth upward climb
-    wristFeed(est, 25, 4, 2.5f, 0.85f, 1.6f, { :lead => false });
+    // Sustained harder strokes at the exact same cadence -> smooth bounded upward trim (+/-10% band)
+    wristFeed(est, 25, 8, 2.5f, 0.85f, 1.65f, { :lead => false });
     var hardWattsSustained = model.instantPower;
 
     logger.debug("Same-cadence force test: lightW=" + lightWatts + " after1=" + afterOneHard + " sustained=" + hardWattsSustained);
-    Test.assert(lightWatts >= 70 && lightWatts <= 150);
-    Test.assert(hardWattsSustained >= lightWatts + 20);
+    Test.assert(lightWatts >= 70 && lightWatts <= 145);
+    Test.assert(hardWattsSustained >= lightWatts + 12);
+    Test.assert(hardWattsSustained <= lightWatts + 32);
     return true;
 }
 
@@ -1458,30 +1460,30 @@ function testWristRowerEstimatorOrientationAutoResolved(logger as Logger) as Boo
     return true;
 }
 
-//! Regression test 45: acceleration and deceleration. Power follows a gradual ramp-up in stroke
-//! length (flywheel spin-up), and when the effort drops it decays progressively over several
-//! strokes instead of collapsing instantly.
+//! Regression test 45: acceleration and deceleration. Power unlocks and ramps up smoothly on a
+//! sustained cadence/effort acceleration (3 strokes), and decays progressively when relaxing.
 (:test)
 function testWristRowerEstimatorAccelerationAndDeceleration(logger as Logger) as Boolean {
     var model = newWristModel();
     var est = new WristRowerEstimator(model, null);
 
-    wristFeed(est, 25, 6, 2.4f, 0.8f, 1.0f, null);
+    wristFeed(est, 25, 6, 2.5f, 0.85f, 1.15f, null);
     var steady = model.instantPower;
 
-    wristFeed(est, 25, 1, 2.4f, 0.8f, 1.5f, { :lead => false });
-    var sprint1 = model.instantPower;
-    Test.assert(sprint1 > steady);
+    // Sustained 3-stroke sprint relance (24 -> 30 SPM) unlocks steady lock smoothly
+    wristFeed(est, 25, 3, 2.0f, 0.72f, 1.35f, { :lead => false });
+    var sprint3 = model.instantPower;
+    Test.assert(sprint3 > steady + 15);
 
-    wristFeed(est, 25, 1, 2.4f, 0.8f, 1.0f, { :lead => false });
+    wristFeed(est, 25, 1, 2.5f, 0.85f, 1.15f, { :lead => false });
     var relax1 = model.instantPower;
-    wristFeed(est, 25, 3, 2.4f, 0.8f, 1.0f, { :lead => false });
-    var relax4 = model.instantPower;
+    wristFeed(est, 25, 5, 2.5f, 0.85f, 1.15f, { :lead => false });
+    var relax6 = model.instantPower;
 
-    logger.debug("Accel/decel: steady=" + steady + " sprint=" + sprint1 + " relax1=" + relax1 + " relax4=" + relax4);
+    logger.debug("Accel/decel: steady=" + steady + " sprint3=" + sprint3 + " relax1=" + relax1 + " relax6=" + relax6);
     // Inter-stroke smoothing retains part of the sprint momentum on the first relaxed stroke
-    Test.assert(relax1 >= relax4);
-    Test.assert(relax4 >= steady - 25 && relax4 <= steady + 25);
+    Test.assert(relax1 >= relax6);
+    Test.assert(relax6 >= steady - 20 && relax6 <= steady + 20);
     return true;
 }
 
@@ -1608,5 +1610,153 @@ function testWristRowerEstimatorMidSessionWristTiltDoesNotDropToZero(logger as L
     logger.debug("T49 30deg tilt: before=" + strokesBefore + " after=" + model.strokeCount + " W=" + model.instantPower);
     Test.assert(model.strokeCount >= strokesBefore + 3);
     Test.assert(model.instantPower >= WristRowerEstimator.MIN_WATTS && model.instantPower <= WristRowerEstimator.MAX_WATTS);
+    return true;
+}
+
+//! Regression test 50: Steady-State Lock keeps displayed Watts within +/-2 W and SPM flicker-free
+//! during regular rowing even with realistic catch timing jitter (+/-80ms) and grip force noise (+/-15%).
+(:test)
+function testWristSteadyStateLockUnderJitterAndGripNoise(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.start();
+    est.setSampleRateHz(25);
+
+    // Warm into regular 25 SPM plateau (9 strokes)
+    wristFeed(est, 25, 9, 2.40f, 0.82f, 1.30f, null);
+
+    // Feed 12 regular strokes with realistic human micro-variations (+/-80ms period, +/-14% pull length)
+    var periods = [2.34f, 2.46f, 2.38f, 2.44f, 2.36f, 2.44f, 2.40f, 2.35f, 2.45f, 2.38f, 2.42f, 2.40f] as Array<Float>;
+    var lengths = [1.42f, 1.18f, 1.34f, 1.24f, 1.40f, 1.20f, 1.30f, 1.44f, 1.16f, 1.32f, 1.26f, 1.30f] as Array<Float>;
+
+    var minW = 999;
+    var maxW = 0;
+    var minSpm = 99.0f;
+    var maxSpm = 0.0f;
+
+    for (var i = 0; i < 12; i++) {
+        wristFeed(est, 25, 1, periods[i], 0.82f, lengths[i], { :lead => false });
+        est.onOneSecondTick();
+        est.onOneSecondTick();
+        if (i >= 2) {
+            var w = model.instantPower;
+            var s = model.strokeRate;
+            if (w < minW) { minW = w; }
+            if (w > maxW) { maxW = w; }
+            if (s < minSpm) { minSpm = s; }
+            if (s > maxSpm) { maxSpm = s; }
+        }
+    }
+    est.stop();
+
+    logger.debug("T50 Steady Lock: minW=" + minW + " maxW=" + maxW + " minSPM=" + minSpm + " maxSPM=" + maxSpm);
+    Test.assert((maxW - minW) <= 3);
+    Test.assert((maxSpm - minSpm) <= 1.0f);
+    return true;
+}
+
+//! Regression test 51: Missed-stroke harmonic recovery (2x period) and strict inter-stroke hold
+//! prevent mid-piece power drops when 1 isolated stroke is missed or when rowing at low cadence (19 SPM).
+(:test)
+function testWristMissedStrokeHarmonicAndLowCadenceHold(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.start();
+    est.setSampleRateHz(25);
+
+    // 1. Steady 25 SPM (2.4s period) for 7 strokes -> ~130 W
+    wristFeed(est, 25, 7, 2.40f, 0.80f, 1.30f, null);
+    var beforeMissW = model.instantPower;
+    var beforeMissSpm = model.strokeRate;
+
+    // Simulate 1 missed stroke: 2.4s of gentle wrist motion below drive threshold (recovery/grip adjust),
+    // followed by the next normal stroke 4.8s after the previous catch!
+    var gapSamples = 60; // 2.40s @ 25 Hz
+    var gx = new [gapSamples] as Array<Number>;
+    var gy = new [gapSamples] as Array<Number>;
+    var gz = new [gapSamples] as Array<Number>;
+    for (var k = 0; k < gapSamples; k++) {
+        gx[k] = (k % 10 < 5) ? 140 : -140; // ~1.35 m/s^2 gentle motion (not immobile, below 1.95 drive threshold)
+        gy[k] = 0;
+        gz[k] = 1000;
+    }
+    est.processAccelSamples(gx, gy, gz);
+    est.onOneSecondTick();
+    est.onOneSecondTick();
+    est.onOneSecondTick();
+    // Power must remain strictly held across the missed stroke (no coasting crash!)
+    Test.assertEqual(beforeMissW, model.instantPower);
+
+    // Next normal stroke arrives at t = +4.8s (2x harmonic): SPM and Watts must NOT drop in half!
+    wristFeed(est, 25, 1, 2.40f, 0.80f, 1.30f, { :lead => false });
+    var afterMissW = model.instantPower;
+    var afterMissSpm = model.strokeRate;
+    est.stop();
+
+    logger.debug("T51 Missed stroke: beforeW=" + beforeMissW + " afterW=" + afterMissW
+        + " beforeSPM=" + beforeMissSpm + " afterSPM=" + afterMissSpm);
+    var wDiff = afterMissW - beforeMissW;
+    if (wDiff < 0) { wDiff = -wDiff; }
+    Test.assert(wDiff <= 5);
+    Test.assert(afterMissSpm >= 23.0f && afterMissSpm <= 27.0f);
+    return true;
+}
+
+//! Regression test 52: Anti-moulinage penalizes short, low-amplitude wrist spinning above 28 SPM
+//! and enforces the fair-play 310 W ceiling.
+(:test)
+function testWristAntiMoulinageAnd310WCeiling(logger as Logger) as Boolean {
+    Test.assertEqual(310, WristRowerEstimator.MAX_WATTS);
+
+    // Genuine full-length 34 SPM sprint (0.68s drive, 1.40m stroke)
+    var modelFull = newWristModel();
+    modelFull.elapsedTime = 30;
+    modelFull.heartRate = 175;
+    var estFull = new WristRowerEstimator(modelFull, null);
+    wristFeed(estFull, 25, 10, 1.76f, 0.68f, 1.40f, null);
+
+    // Short low-amplitude "moulinage" at the exact same 34 SPM (0.62s drive, 0.45m short pull without slide)
+    var modelSpin = newWristModel();
+    modelSpin.elapsedTime = 30;
+    modelSpin.heartRate = 175;
+    var estSpin = new WristRowerEstimator(modelSpin, null);
+    wristFeed(estSpin, 25, 10, 1.76f, 0.62f, 0.45f, null);
+
+    // Extreme 40 SPM sprint (~355W raw) must hit and never exceed the 310 W ceiling
+    var modelMax = newWristModel();
+    modelMax.elapsedTime = 30;
+    modelMax.heartRate = 185;
+    var estMax = new WristRowerEstimator(modelMax, null);
+    wristFeed(estMax, 25, 18, 1.50f, 0.58f, 1.25f, null);
+
+    logger.debug("T52 AntiSpin: full34=" + modelFull.instantPower + "W spin34=" + modelSpin.instantPower
+        + "W max40=" + modelMax.instantPower + "W");
+    Test.assert(modelFull.instantPower >= 215 && modelFull.instantPower <= 275);
+    Test.assert(modelSpin.instantPower < modelFull.instantPower - 40);
+    Test.assert(modelMax.instantPower >= 290 && modelMax.instantPower <= 310);
+    return true;
+}
+
+//! Regression test 53: Smooth bilinear HR guard avoids sudden power cliffs around 105 bpm
+//! when wrist grip tension causes optical HR to fluctuate by a few bpm after 75s.
+(:test)
+function testWristSmoothHeartRateGuardNoCliffAround105Bpm(logger as Logger) as Boolean {
+    var model = newWristModel();
+    model.elapsedTime = 80;
+    model.heartRate = 107;
+    var est = new WristRowerEstimator(model, null);
+
+    wristFeed(est, 25, 8, 1.90f, 0.70f, 1.35f, null);
+    var wattsAt107 = model.instantPower;
+
+    // Optical HR dips slightly from 107 -> 103 bpm on next stroke: must NOT drop by > 5 W!
+    model.heartRate = 103;
+    wristFeed(est, 25, 1, 1.90f, 0.70f, 1.35f, { :lead => false });
+    var wattsAt103 = model.instantPower;
+
+    logger.debug("T53 Smooth HR guard: W@107bpm=" + wattsAt107 + " W@103bpm=" + wattsAt103);
+    var jump = wattsAt107 - wattsAt103;
+    if (jump < 0) { jump = -jump; }
+    Test.assert(jump <= 5);
     return true;
 }
