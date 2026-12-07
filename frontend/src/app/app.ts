@@ -2227,15 +2227,26 @@ export class AppComponent implements OnInit, OnDestroy {
         if (isPairedOnAccount) {
           this.isPaired = true;
           this.isWatchConfirmed = true;
-          if (resolvedToken) {
-            this.deviceToken = resolvedToken;
-          }
+          this.deviceToken = resolvedToken || '';
           try {
             localStorage.setItem('rower_is_paired', 'true');
             localStorage.setItem('rower_watch_confirmed', 'true');
             if (resolvedToken) {
               localStorage.setItem('rower_device_token', resolvedToken);
+            } else {
+              localStorage.removeItem('rower_device_token');
             }
+          } catch {}
+        } else if (this.isRegisteredUser || this.isIdentified) {
+          // Compte enregistré sans montre liée côté serveur : purger tout ancien jeton Garmin résiduel d'un autre compte
+          this.isPaired = false;
+          this.isWatchConfirmed = false;
+          this.watchPairingRecovered = false;
+          this.deviceToken = '';
+          try {
+            localStorage.removeItem('rower_is_paired');
+            localStorage.removeItem('rower_watch_confirmed');
+            localStorage.removeItem('rower_device_token');
           } catch {}
         }
 
@@ -2248,21 +2259,48 @@ export class AppComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       }
 
-      // Vérifier également le statut d'appairage Garmin par userId ou deviceToken
+      // Vérifier également le statut d'appairage Garmin par userId (et deviceToken uniquement en mode invité ou s'il appartient au compte)
+      const isConnectedAccount = this.isRegisteredUser || this.isIdentified;
       this.rowerService.getGarminPairingStatus({
         userId: this.currentUser?.login || this.activeUserId,
-        deviceToken: this.deviceToken || undefined
+        deviceToken: (!isConnectedAccount && this.deviceToken) ? this.deviceToken : undefined
       }).pipe(
         catchError(() => of(null))
       ).subscribe((status) => {
         if (status && status.paired) {
+          const myAccountIds = new Set(
+            [this.activeUserId, this.currentUser?.id, this.currentUser?.login]
+              .filter(Boolean)
+              .map((v) => String(v).trim().toLowerCase())
+          );
+          const statusUidLower = status.userId ? String(status.userId).trim().toLowerCase() : '';
+          const isForeignAccountPairing = Boolean(
+            isConnectedAccount &&
+            statusUidLower &&
+            myAccountIds.size > 0 &&
+            !myAccountIds.has(statusUidLower)
+          );
+          if (isForeignAccountPairing) {
+            this.isPaired = false;
+            this.isWatchConfirmed = false;
+            this.watchPairingRecovered = false;
+            this.deviceToken = '';
+            try {
+              localStorage.removeItem('rower_is_paired');
+              localStorage.removeItem('rower_watch_confirmed');
+              localStorage.removeItem('rower_device_token');
+            } catch {}
+            this.cdr.markForCheck();
+            return;
+          }
+
           this.isPaired = true;
           this.isWatchConfirmed = true;
           if (status.deviceToken) {
             this.deviceToken = status.deviceToken;
           }
           const storedLogin = typeof localStorage !== 'undefined' ? localStorage.getItem('rower_user_login') : null;
-          if (status.userId && storedLogin && (status.userId === storedLogin || status.userId === this.currentUser?.login)) {
+          if (!isConnectedAccount && status.userId && storedLogin && (status.userId === storedLogin || status.userId === this.currentUser?.login)) {
             this.activeUserId = status.userId;
             this.currentUser.id = status.userId;
           }
@@ -2842,7 +2880,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   openAccountModal(tab: 'login' | 'register' | 'profile' | 'forgot' | 'kayak-customizer' | 'regatta-settings' = 'login'): void {
-    if (!this.isPaired && typeof localStorage !== 'undefined') {
+    if (!this.isIdentified && !this.isPaired && typeof localStorage !== 'undefined') {
       const storedToken = localStorage.getItem('rower_device_token');
       const storedPaired = localStorage.getItem('rower_is_paired') === 'true';
       if (storedToken || storedPaired) {
@@ -2854,7 +2892,7 @@ export class AppComponent implements OnInit, OnDestroy {
         this.watchPairingRecovered = true;
       }
     }
-    if (tab === 'login' && this.isIdentified) {
+    if ((tab === 'login' || tab === 'register' || (tab === 'forgot' && !this.resetToken && !this.showResetFields)) && this.isIdentified) {
       this.accountModalTab = 'profile';
     } else {
       this.accountModalTab = tab;
@@ -2897,26 +2935,53 @@ export class AppComponent implements OnInit, OnDestroy {
     this.accountAuthError = '';
     this.accountAuthSuccess = '';
 
-    const existingGuestToken = (this.isPaired || this.isWatchConfirmed || this.deviceToken)
-      ? (this.deviceToken || (typeof localStorage !== 'undefined' ? localStorage.getItem('rower_device_token') || '' : ''))
-      : undefined;
+    const wasGuestSession = !this.isIdentified && !this.isRegisteredUser;
+    const existingGuestToken =
+      wasGuestSession && (this.isPaired || this.isWatchConfirmed || this.deviceToken)
+        ? (this.deviceToken || (typeof localStorage !== 'undefined' ? localStorage.getItem('rower_device_token') || '' : ''))
+        : undefined;
+    const guestUserIdToMigrate = wasGuestSession ? (this.activeUserId || undefined) : undefined;
 
     this.rowerService.loginUser({
       login: this.loginAccountInput.trim(),
       password: this.passwordAccountInput.trim(),
       deviceToken: existingGuestToken || undefined,
       guestPairingToken: existingGuestToken || undefined,
-      guestUserId: this.activeUserId || undefined,
+      guestUserId: guestUserIdToMigrate,
     }).subscribe({
       next: (res) => {
         this.isAccountSubmitting = false;
         if (res.success && res.user) {
           const userLogin = res.user.login || res.user.id;
+          const userLoginLower = String(userLogin || '').trim().toLowerCase();
           const isAdminUser = Boolean(res.isAdmin || res.role === 'ADMIN' || res.user.isAdmin || res.user.role === 'ADMIN');
           const resolvedRole = res.role || res.user.role || (isAdminUser ? 'ADMIN' : 'USER');
           const resolvedTier = String(res.subscriptionTier || res.user.subscriptionTier || (isAdminUser ? 'premium' : 'free')).toLowerCase();
           const isSub = Boolean(isAdminUser || (resolvedTier !== 'free' && (res.isSubscriber || res.user.isSubscriber)));
 
+          // Si un salon privé actif appartenait à un autre utilisateur (hors lien d'invitation /r/ ouvert explicitement), le détacher proprement
+          const isOnRoomInviteRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/r/');
+          if (this.activePrivateRoom && !isOnRoomInviteRoute) {
+            const roomHostLower = String(this.activePrivateRoom.race?.hostUserId || '').trim().toLowerCase();
+            const isMemberOfRoom =
+              roomHostLower === userLoginLower ||
+              Boolean(this.activePrivateRoom.race?.participants?.some((p: any) => String(p?.userId || '').trim().toLowerCase() === userLoginLower));
+            if (!isMemberOfRoom) {
+              this.activePrivateRoom = null;
+              this.isPrivateRoomPreview = false;
+              this.isPublicRacePreview = false;
+              try {
+                if (typeof localStorage !== 'undefined') {
+                  localStorage.removeItem('rower_active_private_room_id');
+                  localStorage.removeItem('rower_active_private_room_code');
+                }
+              } catch {}
+            }
+          }
+
+          this.myActivity = null;
+          this.selectedSpectatorUserId = '';
+          this.selectedCockpitPlayerId = '';
           this.activeUserId = userLogin;
           this.userIdInput = res.user.watchUserId || userLogin;
           // Règle stricte d'identité joueur : utilisateur connecté => login/username exclusif
@@ -2946,21 +3011,32 @@ export class AppComponent implements OnInit, OnDestroy {
             }
           } catch {}
 
-          // Prise en charge multi-terminal transparente : réactivation automatique de la montre si appairée au compte
+          // Prise en charge multi-terminal transparente : réactivation de la montre UNIQUEMENT si appairée à CE compte, sinon purge stricte
           const isPairedOnAccount = Boolean(res.isGarminPaired || res.user.isGarminPaired);
           const resolvedToken = res.pairedDevice?.deviceToken || res.user.pairedDevice?.deviceToken;
           if (isPairedOnAccount) {
             this.isPaired = true;
             this.isWatchConfirmed = true;
-            if (resolvedToken) {
-              this.deviceToken = resolvedToken;
-            }
+            this.deviceToken = resolvedToken || '';
             try {
               localStorage.setItem('rower_is_paired', 'true');
               localStorage.setItem('rower_watch_confirmed', 'true');
               if (resolvedToken) {
                 localStorage.setItem('rower_device_token', resolvedToken);
+              } else {
+                localStorage.removeItem('rower_device_token');
               }
+            } catch {}
+          } else {
+            this.isPaired = false;
+            this.isWatchConfirmed = false;
+            this.watchPairingRecovered = false;
+            this.deviceToken = '';
+            try {
+              localStorage.removeItem('rower_is_paired');
+              localStorage.removeItem('rower_watch_confirmed');
+              localStorage.removeItem('rower_device_token');
+              localStorage.removeItem('rower_claimed_kayak_id');
             } catch {}
           }
 
@@ -3282,6 +3358,8 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   logoutUser(): void {
+    this.stopVirtualRowerTelemetryLoop();
+    this.virtualRowerService.deactivate();
     try {
       localStorage.removeItem('rower_user_id');
       localStorage.removeItem('rower_user_login');
@@ -3297,13 +3375,23 @@ export class AppComponent implements OnInit, OnDestroy {
       localStorage.removeItem('rower_device_token');
       localStorage.removeItem('rower_saved_private_salons');
       localStorage.removeItem('rower_saved_private_salons_guest');
+      localStorage.removeItem('rower_active_private_room_id');
+      localStorage.removeItem('rower_active_private_room_code');
+      localStorage.removeItem('rower_web_virtual_device_id');
+      const freshGuestSessionId = 'guest_' + Math.random().toString(36).substring(2, 9);
+      localStorage.setItem('guest_session_id', freshGuestSessionId);
+      this.guestSessionId = freshGuestSessionId;
     } catch {}
 
     this.isAdminDashboardOpen = false;
     this.isAccountModalOpen = false;
     this.isLoginModalOpen = false;
     this.isWatchGuidanceModalOpen = false;
+    const hadActivePrivateRoom = Boolean(this.activePrivateRoom);
     this.activePrivateRoom = null;
+    this.isPrivateRoomPreview = false;
+    this.isPublicRacePreview = false;
+    this.watchPairingRecovered = false;
     this.myActivity = null;
     this.selectedSpectatorUserId = '';
     this.claimedRacerUserId = '';
@@ -3363,6 +3451,15 @@ export class AppComponent implements OnInit, OnDestroy {
     this.pendingPrivateSalonsCount = 0;
     this.pendingDuelsCount = 0;
     this.refreshPendingPrivateAndDuels();
+
+    if (typeof window !== 'undefined' && (window.location.pathname.startsWith('/r/') || window.location.pathname === '/admin')) {
+      try {
+        window.history.replaceState({}, '', '/');
+      } catch {}
+    }
+    if (hadActivePrivateRoom) {
+      this.initGameLoop();
+    }
 
     this.setSiteView('home');
     this.userExplicitlyNavigatedHome = true;
@@ -4817,23 +4914,25 @@ export class AppComponent implements OnInit, OnDestroy {
     pushCandidate(this.currentUser?.id);
     pushCandidate(this.currentUser?.login);
     pushCandidate(this.currentUser?.watchUserId);
-    pushCandidate(this.currentUser?.name);
+    if (!isConnectedToAccount) {
+      pushCandidate(this.currentUser?.name);
+    }
 
     const kayaks = this.getAllHumanRaceKayaks();
     let matched = candidateIds.size > 0
       ? kayaks.find(
           (k) =>
             candidateIds.has(k.userId.toLowerCase()) ||
-            (k.name && candidateIds.has(k.name.toLowerCase()))
+            (!isConnectedToAccount && k.name && candidateIds.has(k.name.toLowerCase()))
         )
       : undefined;
 
-    if (!matched && isSoloOrBotRoom && kayaks.length === 1) {
+    if (!isConnectedToAccount && !matched && isSoloOrBotRoom && kayaks.length === 1) {
       matched = kayaks[0];
     }
 
     if (matched) {
-      if (this.activeUserId !== matched.userId) {
+      if (!isConnectedToAccount && this.activeUserId !== matched.userId) {
         this.activeUserId = matched.userId;
         this.userIdInput = matched.userId;
         try {
@@ -5434,6 +5533,18 @@ export class AppComponent implements OnInit, OnDestroy {
       this.pairingStatusPollSub.unsubscribe();
       this.pairingStatusPollSub = undefined;
     }
+    const isConnectedAccount = this.isRegisteredUser || this.isIdentified;
+    const myAccountIds = new Set(
+      [this.activeUserId, this.currentUser?.id, this.currentUser?.login]
+        .filter(Boolean)
+        .map((v) => String(v).trim().toLowerCase())
+    );
+    const incomingUidLower = userId ? String(userId).trim().toLowerCase() : '';
+    if (isConnectedAccount && incomingUidLower && myAccountIds.size > 0 && !myAccountIds.has(incomingUidLower)) {
+      // Ne jamais laisser un événement d'appairage tiers écraser le compte enregistré actuellement connecté
+      return;
+    }
+
     this.pairingCode = '';
     this.isPaired = true;
     this.isWatchConfirmed = true;
@@ -5442,7 +5553,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.pairingSuccessMessage = '✓ Montre Garmin connectée avec succès !';
     this.pairingErrorMessage = '';
 
-    if (userId) {
+    if (userId && !isConnectedAccount) {
       this.activeUserId = userId;
       this.currentUser.id = userId;
       this.claimedRacerUserId = userId;
@@ -5452,7 +5563,7 @@ export class AppComponent implements OnInit, OnDestroy {
       localStorage.setItem('rower_is_paired', 'true');
       localStorage.setItem('rower_watch_confirmed', 'true');
       localStorage.setItem('rower_device_token', deviceToken);
-      if (userId) {
+      if (userId && !isConnectedAccount) {
         localStorage.setItem('rower_user_id', userId);
         localStorage.setItem('rower_claimed_kayak_id', userId);
       }
@@ -5521,14 +5632,20 @@ export class AppComponent implements OnInit, OnDestroy {
     const assigned = Number(laneNumber) || this.myAssignedLane || 1;
     this.myAssignedLane = assigned;
 
-    const targetUserId = userId || this.activeUserId || this.currentUser?.id || this.guestSessionId;
-    if (targetUserId) {
+    const isConnectedAccount = this.isRegisteredUser || this.isIdentified;
+    const connectedId = this.currentUser?.login || this.activeUserId || this.currentUser?.id;
+    const targetUserId = isConnectedAccount
+      ? (connectedId || userId || this.guestSessionId)
+      : (userId || this.activeUserId || this.currentUser?.id || this.guestSessionId);
+    if (targetUserId && !isConnectedAccount) {
       this.activeUserId = targetUserId;
       this.claimedRacerUserId = targetUserId;
     }
 
-    const displayName = playerName || this.currentUser?.name || targetUserId || `Kayakiste L${assigned}`;
-    if (displayName) {
+    const displayName = isConnectedAccount
+      ? (this.currentUser?.login || this.currentUser?.name || targetUserId || `Kayakiste L${assigned}`)
+      : (playerName || this.currentUser?.name || targetUserId || `Kayakiste L${assigned}`);
+    if (displayName && !isConnectedAccount) {
       this.currentUser.name = displayName;
       this.userLoginInput = displayName;
     }
@@ -5883,13 +6000,18 @@ export class AppComponent implements OnInit, OnDestroy {
     this.loginAccountInput = data.emailOrLogin;
     this.passwordAccountInput = data.password;
 
-    const existingGuestToken = (this.deviceToken || this.pairingCode) ? String(this.deviceToken || this.pairingCode) : undefined;
+    const wasGuestSession = !this.isIdentified && !this.isRegisteredUser;
+    const existingGuestToken =
+      wasGuestSession && (this.deviceToken || this.pairingCode)
+        ? String(this.deviceToken || this.pairingCode)
+        : undefined;
+    const guestUserIdToMigrate = wasGuestSession ? (this.activeUserId || undefined) : undefined;
     this.rowerService.loginUser({
       login: data.emailOrLogin.trim(),
       password: data.password.trim(),
       deviceToken: existingGuestToken || undefined,
       guestPairingToken: existingGuestToken || undefined,
-      guestUserId: this.activeUserId || undefined,
+      guestUserId: guestUserIdToMigrate,
     }).subscribe({
       next: (res) => {
         this.isInvitationSubmitting = false;
@@ -5928,9 +6050,32 @@ export class AppComponent implements OnInit, OnDestroy {
             }
           } catch {}
 
-          if (res.isGarminPaired || res.user.isGarminPaired) {
+          const isPairedOnAccount = Boolean(res.isGarminPaired || res.user.isGarminPaired);
+          const resolvedToken = res.pairedDevice?.deviceToken || res.user.pairedDevice?.deviceToken;
+          if (isPairedOnAccount) {
             this.isPaired = true;
             this.isWatchConfirmed = true;
+            this.deviceToken = resolvedToken || '';
+            try {
+              localStorage.setItem('rower_is_paired', 'true');
+              localStorage.setItem('rower_watch_confirmed', 'true');
+              if (resolvedToken) {
+                localStorage.setItem('rower_device_token', resolvedToken);
+              } else {
+                localStorage.removeItem('rower_device_token');
+              }
+            } catch {}
+          } else {
+            this.isPaired = false;
+            this.isWatchConfirmed = false;
+            this.watchPairingRecovered = false;
+            this.deviceToken = '';
+            try {
+              localStorage.removeItem('rower_is_paired');
+              localStorage.removeItem('rower_watch_confirmed');
+              localStorage.removeItem('rower_device_token');
+              localStorage.removeItem('rower_claimed_kayak_id');
+            } catch {}
           }
 
           this.pendingPrivateSalonsCount = 0;
@@ -6840,16 +6985,25 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     this.privateUpdateSub = this.socketService.onPrivateRoomUpdate().subscribe((update) => {
       // Si la montre liée ou l'utilisateur actif vient de rejoindre ou quitter le salon via PIN ou sur un autre terminal
+      const isConnectedAccount = this.isRegisteredUser || this.isIdentified;
       const currentActiveId = this.activeUserId || this.currentUser?.id || this.guestSessionId;
       const myIds = new Set(
-        [
-          this.activeUserId,
-          this.currentUser?.id,
-          this.currentUser?.login,
-          this.currentUser?.watchUserId,
-          this.currentUser?.name,
-          this.guestSessionId,
-        ]
+        (isConnectedAccount
+          ? [
+              this.activeUserId,
+              this.currentUser?.id,
+              this.currentUser?.login,
+              this.currentUser?.watchUserId,
+            ]
+          : [
+              this.activeUserId,
+              this.currentUser?.id,
+              this.currentUser?.login,
+              this.currentUser?.watchUserId,
+              this.currentUser?.name,
+              this.guestSessionId,
+            ]
+        )
           .filter(Boolean)
           .map((x) => String(x).trim().toLowerCase())
       );
@@ -6873,7 +7027,7 @@ export class AppComponent implements OnInit, OnDestroy {
       const isUserMatch = Boolean(
         (updateUserId && myIds.has(updateUserId.toLowerCase())) ||
         (updateRawUserId && myIds.has(updateRawUserId.toLowerCase())) ||
-        (updateUserName && myIds.has(updateUserName.toLowerCase())) ||
+        (!isConnectedAccount && updateUserName && myIds.has(updateUserName.toLowerCase())) ||
         isSoloOrBotCreatorClaim
       );
 
@@ -7008,7 +7162,7 @@ export class AppComponent implements OnInit, OnDestroy {
         if (update?.['deviceToken']) {
           this.onWatchPairedSuccess(String(update['deviceToken']), update.userId);
         }
-        if (update?.['guestName'] || update.userName) {
+        if ((update?.['guestName'] || update.userName) && !isConnectedAccount) {
           const gName = String(update['guestName'] || update.userName);
           this.currentUser.name = gName;
           this.userLoginInput = gName;
@@ -7134,15 +7288,24 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     this.garminPairedSub = this.socketService.onGarminPaired().subscribe((data) => {
       if (data && data.deviceToken) {
+        const isConnectedAccount = this.isRegisteredUser || this.isIdentified;
         const myIds = new Set(
-          [
-            this.activeUserId,
-            this.currentUser?.id,
-            this.currentUser?.login,
-            this.currentUser?.watchUserId,
-            this.currentUser?.name,
-            this.guestSessionId,
-          ]
+          (isConnectedAccount
+            ? [
+                this.activeUserId,
+                this.currentUser?.id,
+                this.currentUser?.login,
+                this.currentUser?.watchUserId,
+              ]
+            : [
+                this.activeUserId,
+                this.currentUser?.id,
+                this.currentUser?.login,
+                this.currentUser?.watchUserId,
+                this.currentUser?.name,
+                this.guestSessionId,
+              ]
+          )
             .filter(Boolean)
             .map((x) => String(x).trim().toLowerCase())
         );
@@ -7156,7 +7319,7 @@ export class AppComponent implements OnInit, OnDestroy {
         const isDeviceMatch = Boolean(data.deviceToken && this.deviceToken && data.deviceToken === this.deviceToken);
         const isUserMatch = Boolean(
           (data.userId && myIds.has(String(data.userId).trim().toLowerCase())) ||
-          (data.guestName && myIds.has(String(data.guestName).trim().toLowerCase()))
+          (!isConnectedAccount && data.guestName && myIds.has(String(data.guestName).trim().toLowerCase()))
         );
         const isMyTicket = Boolean(
           (data.ticketClaimed || (data as any).ticketPin || data.roomCode) &&
@@ -7180,7 +7343,7 @@ export class AppComponent implements OnInit, OnDestroy {
               }
             } catch {}
             if (this.activePrivateRoom && (this.activePrivateRoom.race?.id === claimedRoomId || this.activePrivateRoom.code === data.roomCode)) {
-              if (data.guestName) {
+              if (data.guestName && !isConnectedAccount) {
                 this.currentUser.name = data.guestName;
                 this.userLoginInput = data.guestName;
               }
@@ -7203,7 +7366,7 @@ export class AppComponent implements OnInit, OnDestroy {
                     (room as any).lane = data.lane;
                     this.myAssignedLane = data.lane;
                   }
-                  if (data.guestName) {
+                  if (data.guestName && !isConnectedAccount) {
                     this.currentUser.name = data.guestName;
                     this.userLoginInput = data.guestName;
                   }
@@ -7219,7 +7382,7 @@ export class AppComponent implements OnInit, OnDestroy {
               });
             }
           } else if (isMyTicket) {
-            if (data.guestName) {
+            if (data.guestName && !isConnectedAccount) {
               this.currentUser.name = data.guestName;
               this.userLoginInput = data.guestName;
             }
@@ -7237,22 +7400,31 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     this.publicJoinSub = this.socketService.onPublicParticipantJoined().subscribe((data) => {
       if (!data || !data.userId) return;
+      const isConnectedAccount = this.isRegisteredUser || this.isIdentified;
       const myIds = new Set(
-        [
-          this.activeUserId,
-          this.currentUser?.id,
-          this.currentUser?.login,
-          this.currentUser?.watchUserId,
-          this.currentUser?.name,
-          this.guestSessionId,
-        ]
+        (isConnectedAccount
+          ? [
+              this.activeUserId,
+              this.currentUser?.id,
+              this.currentUser?.login,
+              this.currentUser?.watchUserId,
+            ]
+          : [
+              this.activeUserId,
+              this.currentUser?.id,
+              this.currentUser?.login,
+              this.currentUser?.watchUserId,
+              this.currentUser?.name,
+              this.guestSessionId,
+            ]
+        )
           .filter(Boolean)
           .map((x) => String(x).trim().toLowerCase())
       );
       const isDeviceMatch = Boolean(data.deviceToken && this.deviceToken && data.deviceToken === this.deviceToken);
       const isUserMatch = Boolean(
         myIds.has(String(data.userId).trim().toLowerCase()) ||
-        (data.userName && myIds.has(String(data.userName).trim().toLowerCase()))
+        (!isConnectedAccount && data.userName && myIds.has(String(data.userName).trim().toLowerCase()))
       );
 
       if (isDeviceMatch || isUserMatch) {

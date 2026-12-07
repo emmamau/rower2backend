@@ -22,6 +22,7 @@ export class AdminInitService {
       await this.ensurePlatformSettings();
       await this.ensureSubscriptionPlans();
       await this.ensureDefaultAdmin();
+      await userStore.sanitizeCollidingWatchUserIds();
       console.log("[AdminInit] Initialisation administrative terminée avec succès.");
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

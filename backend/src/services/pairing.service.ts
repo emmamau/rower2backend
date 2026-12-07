@@ -784,9 +784,36 @@ export class PairingService {
     const cleanTo = String(newUserId || "").trim();
     if (!cleanFrom || !cleanTo) return false;
 
-    const matchedUser = await userStore.findUser(cleanTo);
+    const matchedUser = await userStore.findUserByLoginOrId(cleanTo) || await userStore.findUser(cleanTo);
     const canonicalTo = matchedUser ? (matchedUser.login || matchedUser.id) : cleanTo;
     const canonicalName = matchedUser ? (matchedUser.login || matchedUser.name) : canonicalTo;
+
+    const isOwnedByAnotherRegisteredUser = async (candidateId?: string | null): Promise<boolean> => {
+      const cid = String(candidateId || "").trim();
+      if (!cid) return false;
+      const cidLower = cid.toLowerCase();
+      if (
+        cidLower === canonicalTo.toLowerCase() ||
+        (matchedUser?.id && cidLower === matchedUser.id.toLowerCase()) ||
+        (matchedUser?.login && cidLower === matchedUser.login.toLowerCase())
+      ) {
+        return false;
+      }
+      const owner = await userStore.findUserByLoginOrId(cid);
+      if (!owner) return false;
+      if (
+        matchedUser &&
+        (owner.id === matchedUser.id ||
+          (owner.login && matchedUser.login && owner.login.toLowerCase() === matchedUser.login.toLowerCase()))
+      ) {
+        return false;
+      }
+      return userStore.isRegisteredAccount(owner);
+    };
+
+    if (await isOwnedByAnotherRegisteredUser(cleanFrom)) {
+      return false;
+    }
 
     let targetRecord: StoredPairing | null = null;
 
@@ -824,6 +851,9 @@ export class PairingService {
     }
 
     if (targetRecord && targetRecord.status === "paired") {
+      if (await isOwnedByAnotherRegisteredUser(targetRecord.userId)) {
+        return false;
+      }
       const previousUserId = targetRecord.userId;
       targetRecord.userId = canonicalTo;
       targetRecord.updatedAt = new Date();
@@ -973,6 +1003,7 @@ export class PairingService {
       }
 
       // Lier automatiquement watchUserId sur le compte si la montre envoyait un ID local différent
+      // UNIQUEMENT si cet ID local n'appartient pas déjà au login ou à l'id d'un autre compte utilisateur
       if (
         rawUserId &&
         rawUserId !== "anonymous" &&
@@ -981,7 +1012,15 @@ export class PairingService {
         rawUserId !== user.id &&
         user.watchUserId !== rawUserId
       ) {
-        userStore.updateUser(user.id, { watchUserId: rawUserId }).catch(() => {});
+        const ownerOfRawId = await userStore.findUserByLoginOrId(rawUserId);
+        const collidesWithOtherAccount = Boolean(
+          ownerOfRawId &&
+          ownerOfRawId.id !== user.id &&
+          (ownerOfRawId.login || "").toLowerCase() !== (user.login || "").toLowerCase()
+        );
+        if (!collidesWithOtherAccount) {
+          userStore.updateUser(user.id, { watchUserId: rawUserId }).catch(() => {});
+        }
       }
     } else if (pairedUserId) {
       canonicalUserId = pairedUserId;

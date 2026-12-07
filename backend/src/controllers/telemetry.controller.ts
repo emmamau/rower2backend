@@ -940,10 +940,13 @@ export class TelemetryController {
       // Sync equipment to user profile if user exists (skip for simulated virtual rower)
       if (!isSimulated && userId && userId !== "anonymous") {
         try {
-          await Users.update(
-            { watchModel, rowerModel },
-            { where: { [Op.or]: [{ id: userId }, { login: userId }, { watchUserId: userId }] } }
-          );
+          const targetAccount = user || (await userStore.findUser(userId));
+          if (targetAccount?.id) {
+            await Users.update(
+              { watchModel, rowerModel },
+              { where: { id: targetAccount.id } }
+            );
+          }
         } catch {}
       }
 

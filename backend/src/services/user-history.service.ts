@@ -90,7 +90,21 @@ export const getUserParticipatedActivities = async (rawUserId: string): Promise<
   const idSet = new Set<string>([cleanId]);
   if (user?.id) idSet.add(String(user.id).trim());
   if (user?.login) idSet.add(String(user.login).trim());
-  if (user?.watchUserId) idSet.add(String(user.watchUserId).trim());
+  if (user?.watchUserId) {
+    const cleanWatchId = String(user.watchUserId).trim();
+    if (cleanWatchId) {
+      const watchOwner = await userStore.findUserByLoginOrId(cleanWatchId);
+      const belongsToOther = Boolean(
+        watchOwner &&
+        user &&
+        watchOwner.id !== user.id &&
+        (watchOwner.login || "").toLowerCase() !== (user.login || "").toLowerCase()
+      );
+      if (!belongsToOther) {
+        idSet.add(cleanWatchId);
+      }
+    }
+  }
   const userIds = Array.from(idSet).filter(Boolean);
 
   let dbActivities: any[] = [];

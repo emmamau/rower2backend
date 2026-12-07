@@ -33,20 +33,22 @@
 
       <!-- Account Modal Tabs -->
       <div class="modal-tabs-bar">
-        <button
-          type="button"
-          class="modal-tab-btn"
-          [class.active]="accountModalTab === 'login'"
-          (click)="switchTab('login')">
-          🔑 {{ i18n.t('ACCOUNT_TAB_LOGIN') }}
-        </button>
-        <button
-          type="button"
-          class="modal-tab-btn"
-          [class.active]="accountModalTab === 'register'"
-          (click)="switchTab('register')">
-          ⭐ {{ i18n.t('ACCOUNT_TAB_REGISTER') }}
-        </button>
+        @if (!isSubscriber && !isUserAdmin && !isRegisteredUser && !isIdentified) {
+          <button
+            type="button"
+            class="modal-tab-btn"
+            [class.active]="accountModalTab === 'login'"
+            (click)="switchTab('login')">
+            🔑 {{ i18n.t('ACCOUNT_TAB_LOGIN') }}
+          </button>
+          <button
+            type="button"
+            class="modal-tab-btn"
+            [class.active]="accountModalTab === 'register'"
+            (click)="switchTab('register')">
+            ⭐ {{ i18n.t('ACCOUNT_TAB_REGISTER') }}
+          </button>
+        }
         @if (isSubscriber || isUserAdmin || isRegisteredUser || isIdentified) {
           <button
             type="button"

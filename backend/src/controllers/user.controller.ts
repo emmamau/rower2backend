@@ -366,8 +366,8 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    // Vérifier l'unicité stricte du login
-    const existingLogin = await userStore.findUser(cleanLogin);
+    // Vérifier l'unicité stricte du login (sur login et id uniquement, jamais sur un watchUserId hérité d'un autre compte)
+    const existingLogin = await userStore.findUserByLoginOrId(cleanLogin);
     if (existingLogin) {
       if (isEmmaAdminUser(cleanLogin)) {
         // EmmaRacer est l'admin en dur : permet de configurer ou réclamer ses identifiants
@@ -484,6 +484,13 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
       }
     }
 
+    const cleanWatchUserId = watchUserId ? String(watchUserId).trim() : "";
+    const watchIdOwner = cleanWatchUserId ? await userStore.findUserByLoginOrId(cleanWatchUserId) : null;
+    const safeInitialWatchUserId =
+      cleanWatchUserId && (!watchIdOwner || watchIdOwner.login?.toLowerCase() === cleanLogin.toLowerCase())
+        ? cleanWatchUserId
+        : undefined;
+
     const newUser = await userStore.createUser({
       id: cleanLogin,
       name: `${cleanFirstName} ${cleanLastName}`.trim() || cleanLogin,
@@ -510,7 +517,7 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
       trialStartedAt: promoResolution.applied ? new Date() : null,
       trialExpiresAt: promoResolution.applied ? promoResolution.trialExpiresAt : null,
       isConfirmed: true,
-      watchUserId: watchUserId ? String(watchUserId).trim() : undefined,
+      watchUserId: safeInitialWatchUserId,
       isAdmin: isEmmaAdmin,
       totalRaces: 0,
       totalWins: 0,
@@ -532,8 +539,20 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
       await duelService.linkGuestToRegisteredUser(newUser, rawDuelInviteToken || undefined);
     }
 
-    // Migration automatique de l'appairage invité vers le nouveau compte abonné
-    const tokenToMigrate = guestPairingToken || guestToken || req.body?.deviceToken || req.body?.guestUserId;
+    // Nettoyer toute collision watchUserId éventuelle sur d'autres comptes portant ce nouveau login
+    userStore.sanitizeCollidingWatchUserIds().catch(() => {});
+
+    // Migration automatique de l'appairage invité vers le nouveau compte abonné (uniquement depuis une session réellement invitée)
+    const rawGuestId = req.body?.guestUserId ? String(req.body.guestUserId).trim() : "";
+    const existingGuestAccount = rawGuestId ? await userStore.findUserByLoginOrId(rawGuestId) : null;
+    const isGuestIdActuallyRegisteredAccount = Boolean(
+      existingGuestAccount &&
+      existingGuestAccount.id !== newUser.id &&
+      userStore.isRegisteredAccount(existingGuestAccount)
+    );
+    const safeGuestUserId = !isGuestIdActuallyRegisteredAccount ? rawGuestId : "";
+
+    const tokenToMigrate = guestPairingToken || guestToken || req.body?.deviceToken || safeGuestUserId;
     let migratedPairing = false;
     if (tokenToMigrate) {
       try {
@@ -542,19 +561,27 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
         console.warn("[Register] Erreur migration appairage invité vers utilisateur:", migErr);
       }
     }
-    if (req.body?.guestUserId && req.body?.guestUserId !== tokenToMigrate) {
+    if (safeGuestUserId && safeGuestUserId !== tokenToMigrate) {
       try {
-        await pairingService.transferPairingTokenToUser(String(req.body.guestUserId), newUser.login || newUser.id);
+        await pairingService.transferPairingTokenToUser(String(safeGuestUserId), newUser.login || newUser.id);
       } catch {}
     }
 
     // Migration automatique des activités et courses réalisées en tant qu'invité
-    const candidateGuestId = req.body?.guestUserId || tokenToMigrate;
+    const candidateGuestId = safeGuestUserId || (!isGuestIdActuallyRegisteredAccount ? String(tokenToMigrate || "") : "");
     if (candidateGuestId && candidateGuestId !== newUser.id) {
-      try {
-        await migrateGuestActivities(String(candidateGuestId), newUser.id);
-      } catch (actErr) {
-        console.warn("[Register] Erreur migration activités invité:", actErr);
+      const candidateOwner = await userStore.findUserByLoginOrId(candidateGuestId);
+      const isOtherRegistered = Boolean(
+        candidateOwner &&
+        candidateOwner.id !== newUser.id &&
+        userStore.isRegisteredAccount(candidateOwner)
+      );
+      if (!isOtherRegistered) {
+        try {
+          await migrateGuestActivities(String(candidateGuestId), newUser.id);
+        } catch (actErr) {
+          console.warn("[Register] Erreur migration activités invité:", actErr);
+        }
       }
     }
 
@@ -610,8 +637,8 @@ export const loginUser = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // Recherche par login ou email
-    let user = await userStore.findUser(cleanLogin);
+    // Recherche stricte par login/id (jamais par watchUserId) ou par email
+    let user = await userStore.findUserByLoginOrId(cleanLogin);
     if (!user && cleanLogin.includes("@")) {
       user = await userStore.findUserByEmail(cleanLogin);
     }
@@ -661,23 +688,49 @@ export const loginUser = async (req: Request, res: Response): Promise<void> => {
     user = (await promoTrialService.ensureTrialFreshness(user)) || user;
 
     if (watchUserId && !user.watchUserId) {
-      user = (await userStore.updateUser(user.id, { watchUserId: String(watchUserId).trim() })) || user;
-    }
-
-    // Si une montre était déjà appairée dans le navigateur (invité / session en cours), la rattacher automatiquement au compte
-    const canonicalAccountUserId = user.login || user.id;
-    for (const candidateTokenOrId of [deviceToken, guestPairingToken, guestUserId, watchUserId]) {
-      if (candidateTokenOrId && String(candidateTokenOrId).trim() && String(candidateTokenOrId).trim() !== canonicalAccountUserId) {
-        try {
-          await pairingService.transferPairingTokenToUser(String(candidateTokenOrId).trim(), canonicalAccountUserId);
-        } catch {}
+      const cleanWatchId = String(watchUserId).trim();
+      const watchIdOwner = cleanWatchId ? await userStore.findUserByLoginOrId(cleanWatchId) : null;
+      const collidesWithOther = Boolean(
+        watchIdOwner &&
+        watchIdOwner.id !== user.id &&
+        (watchIdOwner.login || "").toLowerCase() !== (user.login || "").toLowerCase()
+      );
+      if (cleanWatchId && !collidesWithOther) {
+        user = (await userStore.updateUser(user.id, { watchUserId: cleanWatchId })) || user;
       }
     }
 
-    if (guestUserId && String(guestUserId).trim() && String(guestUserId).trim() !== canonicalAccountUserId) {
-      try {
-        await migrateGuestActivities(String(guestUserId).trim(), canonicalAccountUserId);
-      } catch {}
+    // Si une montre était déjà appairée dans le navigateur en session INVITÉ uniquement, la rattacher au compte
+    // (Ne jamais transférer la montre ni l'historique d'un autre compte utilisateur enregistré !)
+    const canonicalAccountUserId = user.login || user.id;
+    const rawGuestUserId = guestUserId ? String(guestUserId).trim() : "";
+    const guestOwner = rawGuestUserId ? await userStore.findUserByLoginOrId(rawGuestUserId) : null;
+    const isSwitchingFromRegisteredAccount = Boolean(
+      guestOwner &&
+      guestOwner.id !== user.id &&
+      (guestOwner.login || "").toLowerCase() !== canonicalAccountUserId.toLowerCase() &&
+      userStore.isRegisteredAccount(guestOwner)
+    );
+    const safeGuestUserId = !isSwitchingFromRegisteredAccount ? rawGuestUserId : "";
+
+    if (!isSwitchingFromRegisteredAccount) {
+      for (const candidateTokenOrId of [deviceToken, guestPairingToken, safeGuestUserId, watchUserId]) {
+        if (
+          candidateTokenOrId &&
+          String(candidateTokenOrId).trim() &&
+          String(candidateTokenOrId).trim() !== canonicalAccountUserId
+        ) {
+          try {
+            await pairingService.transferPairingTokenToUser(String(candidateTokenOrId).trim(), canonicalAccountUserId);
+          } catch {}
+        }
+      }
+
+      if (safeGuestUserId && safeGuestUserId !== canonicalAccountUserId) {
+        try {
+          await migrateGuestActivities(safeGuestUserId, canonicalAccountUserId);
+        } catch {}
+      }
     }
 
     // Résolution du statut d'appairage Garmin associé de façon centrale au compte utilisateur
@@ -754,7 +807,7 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    let user = await userStore.findUser(cleanInput);
+    let user = await userStore.findUserByLoginOrId(cleanInput);
     if (!user && cleanInput.includes("@")) {
       user = await userStore.findUserByEmail(cleanInput);
     }

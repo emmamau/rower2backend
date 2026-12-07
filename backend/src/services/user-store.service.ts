@@ -266,19 +266,63 @@ export class UserStoreService {
     this.inMemoryUsers.set("emmaracer", emma);
   }
 
-  public findUserSync(identifier: string): StoredUser | null {
+  public isRegisteredAccount(user?: StoredUser | null): boolean {
+    if (!user) return false;
+    return Boolean(
+      user.passwordHash ||
+      (user.email && String(user.email).trim().length > 0) ||
+      user.isAdmin ||
+      String(user.role || "").toUpperCase() === "ADMIN"
+    );
+  }
+
+  private hydrateDbUser(dbUser: any): StoredUser {
+    const plain = (typeof dbUser.toJSON === "function" ? dbUser.toJSON() : { ...dbUser }) as StoredUser;
+    const tier = String(plain.subscriptionTier || (plain as any).subscription_tier || "").toLowerCase().trim();
+    if ((tier && tier !== "free" && tier !== "none") || (plain.subscriptionStatus === "active" && tier !== "free")) {
+      plain.isSubscriber = true;
+    }
+    this.cacheUser(plain);
+    return plain;
+  }
+
+  public findUserByLoginOrIdSync(identifier: string): StoredUser | null {
     if (!identifier) return null;
-    const clean = identifier.trim().toLowerCase();
+    const raw = String(identifier).trim();
+    const clean = raw.toLowerCase();
+    if (!clean) return null;
 
-    const inMem = this.inMemoryUsers.get(clean);
-    if (inMem) return inMem;
-
+    // 1. Priorité absolue au login (exact puis insensible à la casse)
     for (const u of this.inMemoryUsers.values()) {
-      if (
-        (u.id && u.id.toLowerCase() === clean) ||
-        (u.login && u.login.toLowerCase() === clean) ||
-        (u.watchUserId && u.watchUserId.toLowerCase() === clean)
-      ) {
+      if (u.login && u.login === raw) return u;
+    }
+    for (const u of this.inMemoryUsers.values()) {
+      if (u.login && u.login.toLowerCase() === clean) return u;
+    }
+
+    // 2. Ensuite l'identifiant technique id (exact puis insensible à la casse)
+    for (const u of this.inMemoryUsers.values()) {
+      if (u.id && u.id === raw) return u;
+    }
+    for (const u of this.inMemoryUsers.values()) {
+      if (u.id && u.id.toLowerCase() === clean) return u;
+    }
+
+    return null;
+  }
+
+  public findUserSync(identifier: string, options?: { allowWatchUserId?: boolean }): StoredUser | null {
+    if (!identifier) return null;
+    const byLoginOrId = this.findUserByLoginOrIdSync(identifier);
+    if (byLoginOrId) return byLoginOrId;
+
+    if (options?.allowWatchUserId === false) {
+      return null;
+    }
+
+    const clean = String(identifier).trim().toLowerCase();
+    for (const u of this.inMemoryUsers.values()) {
+      if (u.watchUserId && u.watchUserId.toLowerCase() === clean) {
         return u;
       }
     }
@@ -293,49 +337,139 @@ export class UserStoreService {
     return this.findUser(id);
   }
 
-  public async findUser(identifier: string): Promise<StoredUser | null> {
+  public async findUserByLoginOrId(identifier: string): Promise<StoredUser | null> {
     if (!identifier) return null;
-    const clean = identifier.trim().toLowerCase();
+    const raw = String(identifier).trim();
+    const clean = raw.toLowerCase();
+    if (!clean) return null;
 
-    // 1. Consultation base de données Sequelize si disponible (reflète immédiatement les modifications faites par l'admin)
+    // 1. Consultation base de données Sequelize strictement sur login ou id (JAMAIS watchUserId)
     try {
-      const dbUser = await Users.findOne({
-        where: {
-          [Op.or]: [
-            { id: identifier },
-            { login: identifier },
-            { watchUserId: identifier }
-          ]
-        }
-      });
-      if (dbUser) {
-        const plain = dbUser.toJSON() as StoredUser;
-        const tier = String(plain.subscriptionTier || (plain as any).subscription_tier || "").toLowerCase().trim();
-        if ((tier && tier !== "free" && tier !== "none") || (plain.subscriptionStatus === "active" && tier !== "free")) {
-          plain.isSubscriber = true;
-        }
-        this.cacheUser(plain);
-        return plain;
+      const seq = (db as any).sequelize;
+      const hasSeqFn = Boolean(
+        seq &&
+        typeof seq.where === "function" &&
+        typeof seq.fn === "function" &&
+        typeof seq.col === "function"
+      );
+      const whereLoginOrId = hasSeqFn
+        ? {
+            [Op.or]: [
+              seq.where(seq.fn("LOWER", seq.col("login")), clean),
+              seq.where(seq.fn("LOWER", seq.col("id")), clean),
+            ],
+          }
+        : {
+            [Op.or]: [{ login: raw }, { id: raw }],
+          };
+
+      let candidates: StoredUser[] = [];
+      if (typeof Users.findAll === "function") {
+        const rows = await Users.findAll({ where: whereLoginOrId as any, limit: 10 });
+        candidates = (rows || []).map((r: any) => this.hydrateDbUser(r));
+      } else if (typeof Users.findOne === "function") {
+        const single = await Users.findOne({ where: whereLoginOrId as any });
+        if (single) candidates = [this.hydrateDbUser(single)];
+      }
+
+      if (candidates.length > 0) {
+        const exactLogin = candidates.find((u) => u.login && u.login === raw);
+        if (exactLogin) return exactLogin;
+        const ciLogin = candidates.find((u) => u.login && u.login.toLowerCase() === clean);
+        if (ciLogin) return ciLogin;
+        const exactId = candidates.find((u) => u.id && u.id === raw);
+        if (exactId) return exactId;
+        const ciId = candidates.find((u) => u.id && u.id.toLowerCase() === clean);
+        if (ciId) return ciId;
+        return candidates[0];
       }
     } catch {
       // Tolérance hors-ligne
     }
 
-    // 2. Consultation en mémoire si non trouvé en base ou DB hors-ligne
-    const inMem = this.inMemoryUsers.get(clean);
-    if (inMem) return inMem;
+    // 2. Consultation en mémoire sur login ou id uniquement
+    return this.findUserByLoginOrIdSync(raw);
+  }
 
-    for (const u of this.inMemoryUsers.values()) {
-      if (
-        (u.id && u.id.toLowerCase() === clean) ||
-        (u.login && u.login.toLowerCase() === clean) ||
-        (u.watchUserId && u.watchUserId.toLowerCase() === clean)
-      ) {
-        return u;
+  public async findUser(identifier: string, options?: { allowWatchUserId?: boolean }): Promise<StoredUser | null> {
+    if (!identifier) return null;
+    const raw = String(identifier).trim();
+    const clean = raw.toLowerCase();
+    if (!clean) return null;
+
+    // 1. Priorité stricte à login et id (DB puis mémoire) : un watchUserId ne peut JAMAIS masquer le login/id d'un compte
+    const byLoginOrId = await this.findUserByLoginOrId(raw);
+    if (byLoginOrId) {
+      return byLoginOrId;
+    }
+
+    if (options?.allowWatchUserId === false) {
+      return null;
+    }
+
+    // 2. Fallback sur watchUserId uniquement si aucun compte ne possède ce login ou cet id
+    try {
+      const seq = (db as any).sequelize;
+      const hasSeqFn = Boolean(
+        seq &&
+        typeof seq.where === "function" &&
+        typeof seq.fn === "function" &&
+        typeof seq.col === "function"
+      );
+      const whereWatch = hasSeqFn
+        ? seq.where(seq.fn("LOWER", seq.col("watchUserId")), clean)
+        : { watchUserId: raw };
+      const dbUser = await Users.findOne({ where: whereWatch as any });
+      if (dbUser) {
+        return this.hydrateDbUser(dbUser);
+      }
+    } catch {
+      // Tolérance hors-ligne
+    }
+
+    return this.findUserSync(raw, { allowWatchUserId: true });
+  }
+
+  public async sanitizeCollidingWatchUserIds(): Promise<number> {
+    const all = await this.getAllUsers();
+    let cleanedCount = 0;
+
+    for (const u of all) {
+      const rawWatchId = u.watchUserId ? String(u.watchUserId).trim() : "";
+      if (!rawWatchId) continue;
+      const wLower = rawWatchId.toLowerCase();
+      const uIdLower = String(u.id || "").trim().toLowerCase();
+      const uLoginLower = String(u.login || "").trim().toLowerCase();
+
+      const collidesWithOtherAccount = all.some((other) => {
+        const oIdLower = String(other.id || "").trim().toLowerCase();
+        const oLoginLower = String(other.login || "").trim().toLowerCase();
+        const isSameUser =
+          (uIdLower && oIdLower === uIdLower) ||
+          (uLoginLower && oLoginLower === uLoginLower);
+        if (isSameUser) return false;
+        return oLoginLower === wLower || oIdLower === wLower;
+      });
+
+      if (collidesWithOtherAccount) {
+        delete u.watchUserId;
+        this.cacheUser(u);
+        try {
+          await Users.update(
+            { watchUserId: null } as any,
+            { where: { [Op.or]: [{ id: u.id }, ...(u.login ? [{ login: u.login }] : [])] } }
+          );
+        } catch {
+          // Best-effort hors-ligne
+        }
+        cleanedCount++;
+        console.log(
+          `[UserStore] Collision watchUserId nettoyée sur le compte '${u.login || u.id}' (watchUserId='${rawWatchId}' appartenait à un autre compte).`
+        );
       }
     }
 
-    return null;
+    return cleanedCount;
   }
 
   public async findUserByEmail(email: string): Promise<StoredUser | null> {
@@ -343,17 +477,21 @@ export class UserStoreService {
     const clean = email.trim().toLowerCase();
 
     try {
+      const seq = (db as any).sequelize;
+      const hasSeqFn = Boolean(
+        seq &&
+        typeof seq.where === "function" &&
+        typeof seq.fn === "function" &&
+        typeof seq.col === "function"
+      );
+      const whereEmail = hasSeqFn
+        ? seq.where(seq.fn("LOWER", seq.col("email")), clean)
+        : { email: clean };
       const dbUser = await Users.findOne({
-        where: { email: clean }
+        where: whereEmail as any,
       });
       if (dbUser) {
-        const plain = dbUser.toJSON() as StoredUser;
-        const tier = String(plain.subscriptionTier || (plain as any).subscription_tier || "").toLowerCase().trim();
-        if ((tier && tier !== "free" && tier !== "none") || (plain.subscriptionStatus === "active" && tier !== "free")) {
-          plain.isSubscriber = true;
-        }
-        this.cacheUser(plain);
-        return plain;
+        return this.hydrateDbUser(dbUser);
       }
     } catch {
       // Tolérance hors-ligne
