@@ -619,6 +619,7 @@ test('Duel 1v1 Bot via POST /api/rooms/join: Garmin watch PIN join accepts creat
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mode: 'duel_bot',
+        botStartMode: 'countdown',
         targetDistance: 2000,
         hostUserId: 'usr_web_session_777',
         hostUserName: 'Rameur Solo'
@@ -689,6 +690,7 @@ test('Duel 1v1 Bot via POST /api/rooms/join: Garmin watch PIN join accepts creat
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mode: '1v1_bot',
+        botStartMode: 'countdown',
         targetDistance: 1000,
         hostUserId: 'EmmaRacer',
         hostUserName: 'EmmaRacer'
@@ -721,6 +723,7 @@ test('Duel 1v1 Bot via POST /api/rooms/join: Garmin watch PIN join accepts creat
 
     const duelC = raceManager.createPrivateRace({
       isBotDuel: true,
+      botStartMode: 'countdown',
       targetDistance: 500,
       hostUserId: 'registered_login_after_pair',
       hostUserName: 'Athlete Pro'

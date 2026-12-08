@@ -114,9 +114,9 @@ export const syncActivity = async (req: Request, res: Response): Promise<void> =
     // Détection d'abandon : si le statut envoyé est "abandoned" ou "paused" ou si abandonné
     const isAbandoned = status === "abandoned" || status === "discarded";
 
-    // Mode "Duel contre un Bot" : Départ réactif instantané ("Go" automatique) au premier coup de rame
+    // Mode "Solo" ou "Duel contre un Bot" en départ au 1er coup de rame : Départ réactif instantané ("Go" automatique) uniquement en LOBBY
     const matchedPrivate = raceManager.findPrivateRace(actualActivityId);
-    if (matchedPrivate && matchedPrivate.isBotDuel && (matchedPrivate.status === "LOBBY" || matchedPrivate.status === "COUNTDOWN")) {
+    if (matchedPrivate && (matchedPrivate.isBotDuel || matchedPrivate.isSolo) && matchedPrivate.botStartMode === "first_stroke" && matchedPrivate.status === "LOBBY") {
       const isRowing = Number(lastPower) > 0 || Number(lastStrokeRate) > 0 || (Number(lastPace) > 0 && Number(lastPace) < 360);
       if (isRowing) {
         const startNow = new Date();

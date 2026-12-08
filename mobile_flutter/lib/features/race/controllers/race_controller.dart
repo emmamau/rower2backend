@@ -553,6 +553,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
         ? computeDeterministicCountdownSeconds(startAtMs, _socketService.getSyncedServerNowMs())
         : cd;
 
+    if (!isInProgress) {
+      _bleService.reTareToZero();
+    }
+
     state = state.copyWith(
       phase: isInProgress
           ? RacePhase.racing
@@ -587,9 +591,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
       distToNext: computeLiveRankAndGaps(initialRacers, canonicalUserId).distToNext,
     );
 
-    if (!isInProgress) {
-      _bleService.reTareToZero();
-    }
     _socketService.connect(userId: canonicalUserId);
     _socketService.joinRace(raceId);
     _hydrateRacersFromLeaderboard(raceId);
@@ -1538,6 +1539,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     if (newStatus == 'COUNTDOWN' || newStatus == 'countdown') {
       if (state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
         final details = data['details'] is Map ? Map<String, dynamic>.from(data['details'] as Map) : null;
+        final incomingBotStartMode = (data['botStartMode'] ?? details?['botStartMode'])?.toString();
         final rawCd = data['countdownSeconds'] ??
             details?['countdownSeconds'] ??
             data['secondsUntilStart'] ??
@@ -1555,6 +1557,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
           phase: RacePhase.countdown15s,
           countdownSeconds: computedCd > 0 ? computedCd : 1,
           startAtServerMs: startAtMs,
+          botStartMode: (incomingBotStartMode == 'countdown' || incomingBotStartMode == 'first_stroke')
+              ? incomingBotStartMode
+              : ((state.gameMode == 'solo' || state.gameMode == 'bot_duel') ? 'countdown' : state.botStartMode),
         );
       }
     } else if (newStatus == 'in_progress' || newStatus == 'RUNNING') {
@@ -1593,7 +1598,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
     state = state.copyWith(isStartingPrivateRace: true);
     try {
       final uid = state.myUserId.isNotEmpty ? state.myUserId : await _storage.getUserId();
-      final res = await _apiClient.startPrivateRace(state.raceId, userId: uid);
+      final res = await _apiClient.startPrivateRace(
+        state.raceId,
+        userId: uid,
+        countdownSeconds: 15,
+        botStartMode: (state.gameMode == 'solo' || state.gameMode == 'bot_duel') ? 'countdown' : null,
+      );
       if (!mounted) return null;
       if (res.data is Map) {
         final d = Map<String, dynamic>.from(res.data as Map);
@@ -1611,6 +1621,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
             phase: RacePhase.countdown15s,
             countdownSeconds: syncedCd > 0 ? syncedCd : 1,
             startAtServerMs: startAtMs,
+            botStartMode: (state.gameMode == 'solo' || state.gameMode == 'bot_duel') ? 'countdown' : state.botStartMode,
           );
         }
       }
@@ -1665,6 +1676,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   void _onPrivateUpdateReceived(Map<String, dynamic> data) {
     if (!mounted) return;
+    final incomingBotStartMode = data['botStartMode']?.toString();
+    if (incomingBotStartMode == 'countdown' || incomingBotStartMode == 'first_stroke') {
+      state = state.copyWith(botStartMode: incomingBotStartMode);
+    }
     final rawCd = data['countdownSeconds'] ?? data['secondsRemaining'];
     final hasStartTs = data['startAtServerMs'] is num;
     if (rawCd is num || hasStartTs) {

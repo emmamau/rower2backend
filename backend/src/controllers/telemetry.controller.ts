@@ -204,7 +204,7 @@ async function buildPrivateRacePayload(race: RaceState) {
     timezone: race.timezone || "Europe/Paris",
     botCount: race.botCount || 0,
     botMaxPace: race.botMaxPace || 120,
-    botStartMode: race.botStartMode || "countdown",
+    botStartMode: race.botStartMode || ((race.isSolo || race.isBotDuel) ? "first_stroke" : "countdown"),
     autoStart: Boolean(race.autoStart),
     hasBots: Boolean(race.hasBots),
     isBotDuel: Boolean(race.isBotDuel),
@@ -484,8 +484,9 @@ export class TelemetryController {
         matchedRace &&
         (
           (matchedRace.type === "PRIVATE_INVITE" &&
-            (matchedRace.isSolo || (matchedRace.isBotDuel && matchedRace.botStartMode === "first_stroke")) &&
-            (matchedRace.status === "LOBBY" || matchedRace.status === "COUNTDOWN")) ||
+            (matchedRace.isSolo || matchedRace.isBotDuel) &&
+            matchedRace.botStartMode === "first_stroke" &&
+            matchedRace.status === "LOBBY") ||
           hasReachedAuthoritativeStart
         )
       ) {
@@ -493,8 +494,7 @@ export class TelemetryController {
           actualDistance > 0 ||
           actualPower > 0 ||
           actualSpm > 0 ||
-          Number(body.strokeCount) > 0 ||
-          ((matchedRace.isSolo || matchedRace.isBotDuel) && body.status === "in_progress");
+          Number(body.strokeCount) > 0;
         if (hasStrokeSignal || hasReachedAuthoritativeStart) {
           const exactStartMs = hasReachedAuthoritativeStart ? authoritativeStartMs : nowMs;
           const startNow = new Date(exactStartMs);
@@ -1505,9 +1505,9 @@ export class TelemetryController {
         botCount: finalBots,
         botMinPace: finalMinPace,
         botMaxPace: finalMaxPace,
-        botStartMode: req.body?.botStartMode === "first_stroke"
-          ? "first_stroke"
-          : (isSolo && !req.body?.botStartMode ? "first_stroke" : (req.body?.botStartMode === "countdown" ? "countdown" : (isBotDuel ? "countdown" : "first_stroke"))),
+        botStartMode: (isSolo || isBotDuel)
+          ? (req.body?.botStartMode === "countdown" ? "countdown" : "first_stroke")
+          : (req.body?.botStartMode === "first_stroke" ? "first_stroke" : "countdown"),
         isBotDuel,
         isDuel1v1: Boolean(isDuel1v1),
         isSolo: Boolean(isSolo),

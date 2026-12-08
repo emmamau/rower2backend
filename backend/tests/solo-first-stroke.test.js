@@ -5,12 +5,14 @@ const express = require('express');
 
 const initTelemetryRoutes = require('../dist/routes/telemetry.routes').default;
 const initRaceRoutes = require('../dist/routes/race.routes').default;
+const initRoomRoutes = require('../dist/routes/room.routes').default;
 
 function createTestServer() {
   const app = express();
   app.use(express.json());
   initTelemetryRoutes(app);
   initRaceRoutes(app);
+  initRoomRoutes(app);
   const server = http.createServer(app);
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
@@ -139,6 +141,103 @@ test('3. Solo race can switch between "first_stroke" and "countdown" mode via /s
     assert.equal(startRes2.status, 200);
     const data2 = await startRes2.json();
     assert.equal(data2.race.internalStatus, 'COUNTDOWN');
+  } finally {
+    await close();
+  }
+});
+
+test('4. Bot duel defaults to "first_stroke", stays in LOBBY after PIN join & idle telemetry, and starts countdown on Démarrer button', async () => {
+  const { baseUrl, close } = await createTestServer();
+  try {
+    const hostId = `duel_bot_user_${Date.now()}`;
+    const createRes = await fetch(`${baseUrl}/api/v1/races/private`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        isBotDuel: true,
+        targetDistance: 2000,
+        hostUserId: hostId,
+        hostUserName: 'DuelTester',
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    assert.equal(created.race.isBotDuel, true);
+    assert.equal(created.race.botStartMode, 'first_stroke');
+    assert.equal(created.race.internalStatus, 'LOBBY');
+
+    const pinCode = created.race.pinCode;
+    const raceId = created.race.id;
+
+    // 1. Join via PIN without rowing
+    const joinRes = await fetch(`${baseUrl}/api/rooms/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: pinCode,
+        pin: pinCode,
+        userId: hostId,
+        userName: 'DuelTester',
+        ready: false,
+      }),
+    });
+    const joinData = await joinRes.json();
+    assert.equal(joinRes.status, 200, `joinRoom failed: ${JSON.stringify(joinData)}`);
+    assert.equal(joinData.botStartMode, 'first_stroke');
+    assert.equal(joinData.internalStatus, 'LOBBY');
+
+    // 2. Send idle telemetry with status=in_progress and 0 metrics -> must NOT start race
+    const idleTelemRes = await fetch(`${baseUrl}/api/v1/telemetry`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: hostId,
+        raceId,
+        userName: 'DuelTester',
+        status: 'in_progress',
+        netDistance: 0,
+        power: 0,
+        strokeRate: 0,
+        strokeCount: 0,
+      }),
+    });
+    const idleTelemBody = await idleTelemRes.text();
+    assert.equal(idleTelemRes.status, 200, `idleTelem failed: ${idleTelemBody}`);
+
+    const checkLobbyRes = await fetch(`${baseUrl}/api/v1/races/private/${raceId}`);
+    const checkLobby = await checkLobbyRes.json();
+    assert.equal(checkLobby.race.internalStatus, 'LOBBY', 'Race must remain in LOBBY when no stroke was rowed');
+
+    // 3. Click "Démarrer" button -> must trigger 15s COUNTDOWN and switch botStartMode to countdown
+    const startBtnRes = await fetch(`${baseUrl}/api/rooms/${raceId}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        hostUserId: hostId,
+        countdownSeconds: 15,
+      }),
+    });
+    assert.equal(startBtnRes.status, 200);
+    const startBtnData = await startBtnRes.json();
+    assert.equal(startBtnData.race.internalStatus, 'COUNTDOWN');
+    assert.equal(startBtnData.race.botStartMode, 'countdown');
+
+    // 4. Telemetry during COUNTDOWN must NOT bypass countdown
+    await fetch(`${baseUrl}/api/v1/telemetry`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: hostId,
+        raceId,
+        userName: 'DuelTester',
+        netDistance: 5,
+        power: 150,
+        strokeRate: 24,
+      }),
+    });
+    const checkCountdownRes = await fetch(`${baseUrl}/api/v1/races/private/${raceId}`);
+    const checkCountdown = await checkCountdownRes.json();
+    assert.equal(checkCountdown.race.internalStatus, 'COUNTDOWN', 'Race must stay in COUNTDOWN until countdown finishes');
   } finally {
     await close();
   }

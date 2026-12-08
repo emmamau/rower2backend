@@ -2994,9 +2994,9 @@ export class RaceManager {
       botCount,
       botMinPace,
       botMaxPace,
-      botStartMode: (isBotDuel || isSolo) && options.botStartMode === "first_stroke"
-        ? "first_stroke"
-        : (isSolo && options.botStartMode === undefined ? "first_stroke" : (options.botStartMode || "countdown")),
+      botStartMode: (isBotDuel || isSolo)
+        ? (options.botStartMode === "countdown" ? "countdown" : "first_stroke")
+        : (options.botStartMode || "countdown"),
       autoStart,
       hasBots: botCount > 0,
       isBotDuel,
@@ -4988,7 +4988,7 @@ export class RaceManager {
       socketGateway.broadcastRaceStatus(race.id, "LOBBY", { botStartMode: "first_stroke" });
       return { race };
     }
-    if ((race.isBotDuel || race.isSolo) && options.botStartMode === "countdown") {
+    if ((race.isBotDuel || race.isSolo) && (options.botStartMode === "countdown" || countdownSec > 0)) {
       race.botStartMode = "countdown";
     }
 
@@ -5049,7 +5049,8 @@ export class RaceManager {
       race.manualStartTriggered = true;
       race.endedAt = undefined;
       this.enterCountdownState(race, now.getTime() + countdownSec * 1000, {
-        isPublic: false
+        isPublic: false,
+        extraDetails: (race.isBotDuel || race.isSolo) ? { botStartMode: race.botStartMode } : undefined
       });
     }
 

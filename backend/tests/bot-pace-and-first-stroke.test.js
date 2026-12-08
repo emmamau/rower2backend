@@ -49,11 +49,13 @@ test('bot duel pace is clamped to 1:45 (105s) - 2:45 (165s)', async () => {
   }
 });
 
-test('bot duel "first_stroke" start mode: no countdown, waits in LOBBY', async () => {
+test('bot duel "first_stroke" start mode: default is first_stroke, no countdown, waits in LOBBY', async () => {
   const { baseUrl, close } = await createTestServer();
   try {
     const created = await createBotDuel(baseUrl, 130);
-    assert.equal(created.race.botStartMode, 'countdown');
+    assert.equal(created.race.botStartMode, 'first_stroke');
+    assert.notEqual(String(created.race.internalStatus || '').toUpperCase(), 'COUNTDOWN');
+    assert.notEqual(String(created.race.internalStatus || '').toUpperCase(), 'RUNNING');
     const res = await fetch(`${baseUrl}/api/v1/races/private/${created.race.id}/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

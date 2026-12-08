@@ -546,12 +546,19 @@ class ApiClient {
   }
 
   /// Démarre un salon privé (organisateur) (POST /api/rooms/:identifier/start)
-  Future<Response> startPrivateRace(String identifier, {String? userId}) async {
+  Future<Response> startPrivateRace(
+    String identifier, {
+    String? userId,
+    int countdownSeconds = 15,
+    String? botStartMode,
+  }) async {
     return _dio.post(
       '/api/rooms/${Uri.encodeComponent(identifier.trim())}/start',
       data: {
         if (userId != null && userId.isNotEmpty) 'hostUserId': userId,
         if (userId != null && userId.isNotEmpty) 'userId': userId,
+        'countdownSeconds': countdownSeconds,
+        if (botStartMode != null && botStartMode.isNotEmpty) 'botStartMode': botStartMode,
       },
     );
   }

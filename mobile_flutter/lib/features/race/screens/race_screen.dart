@@ -875,7 +875,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                               accentColor: AppColors.red,
                               onTap: () => ref.read(raceControllerProvider.notifier).stopActiveRace(),
                             ),
-                          ] else if (!state.isFirstStrokeMode) ...[
+                          ] else if (state.phase == RacePhase.lobbyWaiting) ...[
                             const SizedBox(width: 5),
                             _QuickActionChip(
                               icon: '🚀',

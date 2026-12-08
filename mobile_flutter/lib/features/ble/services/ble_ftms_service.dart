@@ -892,12 +892,20 @@ class BleFtmsService {
     _stabilizer.reset();
     final alreadyZero = _currentMetrics.totalDistance == 0 &&
         _currentMetrics.strokeCount == 0 &&
-        _currentMetrics.elapsedTime == 0;
+        _currentMetrics.elapsedTime == 0 &&
+        _currentMetrics.instantPower == 0 &&
+        _currentMetrics.strokeRate == 0.0 &&
+        _currentMetrics.instantPace == 0 &&
+        !_currentMetrics.isMoving;
     if (alreadyZero) return;
     _currentMetrics = _currentMetrics.copyWith(
       totalDistance: 0,
       strokeCount: 0,
       elapsedTime: 0,
+      instantPower: 0,
+      strokeRate: 0.0,
+      instantPace: 0,
+      isMoving: false,
     );
     _publishMetrics(_currentMetrics, trackFtmsHr: false);
   }

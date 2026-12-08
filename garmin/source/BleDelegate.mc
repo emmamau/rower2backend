@@ -81,6 +81,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _activityId as String = "";
     private var _raceMode as String = "race"; // "race" or "solo"
     private var _isBotDuel as Boolean = false;
+    private var _botStartMode as String = "first_stroke";
     private var _activityStatus as String = "waiting"; // "waiting", "in_progress", "paused", "completed", "abandoned"
     private var _targetDistance as Number = 10000;
     private var _progressPercent as Float = 0.0f;
@@ -1518,14 +1519,14 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         // 2. Pre-start: tare distance to zero and do not accumulate race distance before green light
         if (state == RowerView.STATE_WAITING_START || state == RowerView.STATE_COUNTDOWN_5S || state == RowerView.STATE_LOBBY) {
             var cd = view.getCountdown();
-            var isMoving = (_model.strokeRate > 0 || _model.instantPower > 0 || _model.instantPace > 0 || _model.liveMovementDetected);
+            var isMoving = (_model.strokeRate > 0 || _model.instantPower > 0 || _model.liveMovementDetected);
             if (!_isBleRowerReady && isMoving && _isRaceEngaged && _activityId.length() > 0) {
                 _isBleRowerReady = true;
                 _syncManager.notifyRoomReady(_activityId, true, _userId);
                 view.setWaitingStatusMessage(I18n.getText("BLE_READY_WAIT_START"));
             }
             // En mode Solo ou Duel contre un Bot (départ au 1er coup de rame), lancer immédiatement la session dès la détection du 1er coup
-            var isFirstStrokeAutoStart = (_raceMode.equals("solo") || view.getPrivateGameMode().equals("solo") || (_isBotDuel && _isWaitingForReadyOrHost));
+            var isFirstStrokeAutoStart = !_botStartMode.equals("countdown") && (_raceMode.equals("solo") || view.getPrivateGameMode().equals("solo") || (_isBotDuel && _isWaitingForReadyOrHost));
             if (isFirstStrokeAutoStart && isMoving && _activityStatus.equals("waiting") && state != RowerView.STATE_COUNTDOWN_5S) {
                 handleRaceStartTrigger(view, false);
                 return;
@@ -1713,6 +1714,15 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 }
             }
 
+            if (data.hasKey("botStartMode") && data.get("botStartMode") != null) {
+                _botStartMode = data.get("botStartMode").toString();
+            } else if (data.hasKey("race") && data.get("race") instanceof Dictionary) {
+                var rDictBsm = data.get("race") as Dictionary;
+                if (rDictBsm.hasKey("botStartMode") && rDictBsm.get("botStartMode") != null) {
+                    _botStartMode = rDictBsm.get("botStartMode").toString();
+                }
+            }
+
             if (isPriv && gameMode.length() > 0) {
                 view.setPrivateSalonMode(true, gameMode);
                 view.setStartMode(startMode);
@@ -1877,6 +1887,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         _isRaceEngaged = false;
         _activityId = "";
         _isBotDuel = false;
+        _botStartMode = "first_stroke";
         if (_view != null) {
             var view = _view as RowerView;
             view.resetLobbyState();
@@ -2212,6 +2223,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         _activityId = "";
         _isWaitingForReadyOrHost = false;
         _isBotDuel = false;
+        _botStartMode = "first_stroke";
         _raceMode = "race";
 
         if (_view != null) {
@@ -2471,6 +2483,11 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             _isBotDuel = data.get("isBotDuel") as Boolean;
         } else {
             _isBotDuel = false;
+        }
+        if (data.hasKey("botStartMode") && data.get("botStartMode") != null) {
+            _botStartMode = data.get("botStartMode").toString();
+        } else {
+            _botStartMode = "first_stroke";
         }
 
         var assignedLane = 1;

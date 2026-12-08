@@ -431,6 +431,7 @@ export class GarminController {
         isDuel1v1: Boolean(race.isDuel1v1),
         isSolo: Boolean(race.isSolo),
         gameMode: race.gameMode || (race.isSolo ? "solo" : race.isBotDuel ? "bot_duel" : race.isDuel1v1 ? "duel_1v1" : "multi"),
+        botStartMode: race.botStartMode || ((race.isSolo || race.isBotDuel) ? "first_stroke" : "countdown"),
         startMode: race.startMode || "manual",
         status: race.status,
         waitingStatusMessage
@@ -479,6 +480,7 @@ export class GarminController {
         isDuel1v1: Boolean(race.isDuel1v1),
         isSolo: Boolean(race.isSolo),
         gameMode: race.gameMode || (race.isSolo ? "solo" : race.isBotDuel ? "bot_duel" : race.isDuel1v1 ? "duel_1v1" : "multi"),
+        botStartMode: race.botStartMode || ((race.isSolo || race.isBotDuel) ? "first_stroke" : "countdown"),
         hasBots: Boolean(race.hasBots || race.isBotDuel),
         totalParticipants: race.totalParticipants || (race.participants ? race.participants.size : 1),
         startMode: race.startMode || "manual",
