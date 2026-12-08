@@ -523,15 +523,28 @@
             }
           </div>
 
-          <!-- Ligne 4 : Raccourcis secondaires en pilules sur une seule ligne -->
+          <!-- Ligne 4 : Raccourcis secondaires en pilules sur une seule ligne (3 colonnes) -->
           <div class="muuc-row-actions">
+            <button
+              type="button"
+              class="muuc-pill-btn muuc-btn-private"
+              [class.active-private]="!!activePrivateRoom"
+              (click)="openPrivateModal()"
+              [title]="privateRoomsAndDuelsTooltip"
+              [attr.aria-label]="i18n.t('BTN_PRIVATE_ROOMS')">
+              <span aria-hidden="true">🔒</span>
+              <span class="muuc-pill-label">{{ i18n.t('MOB_NAV_ROOMS') }}</span>
+              @if (totalPendingPrivateAndDuelsCount > 0) {
+                <span class="muuc-badge-pending">{{ totalPendingPrivateAndDuelsCount }}</span>
+              }
+            </button>
             <button
               type="button"
               class="muuc-pill-btn muuc-btn-stats"
               (click)="openStatisticsModal()"
               [title]="i18n.t('HEADER_STATS_TIP')">
               <span aria-hidden="true">📊</span>
-              <span>{{ i18n.t('HEADER_STATS_BTN') }}</span>
+              <span class="muuc-pill-label">{{ i18n.t('HEADER_STATS_BTN') }}</span>
             </button>
             <button
               type="button"
@@ -539,7 +552,7 @@
               (click)="openSubscriptionModal()"
               [title]="i18n.t('HEADER_SUBS_TIP')">
               <span aria-hidden="true">★</span>
-              <span>{{ isSubscriber ? i18n.t('HEADER_MY_SUB_BTN') : i18n.t('HEADER_SUBS_BTN') }}</span>
+              <span class="muuc-pill-label">{{ i18n.t('HEADER_SUBS_BTN') }}</span>
             </button>
           </div>
         </div>
