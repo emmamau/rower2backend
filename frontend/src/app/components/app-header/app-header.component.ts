@@ -52,6 +52,8 @@ export class AppHeaderComponent {
   @Input() formattedPairingCountdown = '05:00';
   @Input() pairingErrorMessage = '';
   @Input() generalUserRank = 1;
+  @Input() generalLeaderboardCount = 0;
+  @Input() raceHistoryCount = 0;
   @Input() pendingApprovalPlayers: any[] = [];
   @Input() totalPendingPrivateAndDuelsCount = 0;
   @Input() pendingPrivateSalonsCount = 0;
@@ -77,6 +79,8 @@ export class AppHeaderComponent {
   @Output() headerLogoClick = new EventEmitter<void>();
   @Output() openStatisticsModalRequest = new EventEmitter<void>();
   @Output() openSubscriptionModalRequest = new EventEmitter<void>();
+  @Output() openStandingsModalRequest = new EventEmitter<void>();
+  @Output() openHistoryModalRequest = new EventEmitter<void>();
   @Output() openBotDuelModalRequest = new EventEmitter<void>();
   @Output() togglePublicRacePreviewRequest = new EventEmitter<void>();
   @Output() toggleVirtualRowerRequest = new EventEmitter<void>();
@@ -114,7 +118,11 @@ export class AppHeaderComponent {
   }
 
   onScheduleBannerClick(): void {
-    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 768px) and (orientation: portrait)').matches) {
+    if (
+      typeof window !== 'undefined' &&
+      (window.matchMedia('(max-width: 768px) and (orientation: portrait)').matches ||
+        window.matchMedia('(max-height: 500px) and (orientation: landscape)').matches)
+    ) {
       this.setSiteView('regatta');
     }
   }

@@ -117,6 +117,8 @@
     [formattedPairingCountdown]="formattedPairingCountdown"
     [pairingErrorMessage]="pairingErrorMessage"
     [generalUserRank]="generalUserRank"
+    [generalLeaderboardCount]="generalLeaderboard.length"
+    [raceHistoryCount]="raceHistory.length"
     [pendingApprovalPlayers]="pendingApprovalPlayers"
     [totalPendingPrivateAndDuelsCount]="totalPendingPrivateAndDuelsCount"
     [pendingPrivateSalonsCount]="pendingPrivateSalonsCount"
@@ -142,6 +144,8 @@
     (openPrivateModalRequest)="openPrivateModal($event)"
     (openStatisticsModalRequest)="openStatisticsModal()"
     (openSubscriptionModalRequest)="openSubscriptionModal()"
+    (openStandingsModalRequest)="openStandingsModal()"
+    (openHistoryModalRequest)="openHistoryModal()"
     (openBotDuelModalRequest)="openBotDuelModal()"
     (headerLogoClick)="onHeaderLogoClick()">
   </app-header>

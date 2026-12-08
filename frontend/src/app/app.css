@@ -12734,7 +12734,10 @@ body:has(.legal-standalone-overlay) {
 }
 
 .mobile-portrait-header-actions,
-.mobile-unified-user-card {
+.mobile-unified-user-card,
+.mobile-header-login-label,
+.landscape-unified-guest-card,
+.landscape-right-col {
   display: none;
 }
 
@@ -13169,5 +13172,584 @@ body:has(.legal-standalone-overlay) {
     min-block-size: 32px;
     padding: 0.2rem 0.4rem;
     font-size: 0.76rem;
+  }
+}
+
+/* ==========================================================================
+   SMARTPHONE LANDSCAPE COMPACT 2-COLUMN HUB (max-height: 500px, orientation: landscape)
+   Desktop (min-height: 501px) et Mobile Portrait strictement préservés.
+   ========================================================================== */
+@media (max-height: 500px) and (orientation: landscape) {
+  .game-container {
+    padding-block-end: calc(52px + var(--safe-bottom));
+  }
+
+  /* 1. Header compact (<= 44px) */
+  .hud-header {
+    padding: 4px max(10px, var(--safe-right)) 6px max(10px, var(--safe-left));
+    gap: 6px;
+  }
+
+  .header-hero-row {
+    min-height: 36px;
+    max-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+
+  .hero-left-cluster {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .hero-top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    height: 36px;
+  }
+
+  .hero-logo {
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .hero-logo .kayak-svg-logo.hero-svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .hero-logo .hero-game-title {
+    font-size: 0.92rem;
+    line-height: 1.1;
+  }
+
+  .hero-logo .pro-racing-tag {
+    font-size: 0.52rem;
+    padding: 0.08rem 0.32rem;
+  }
+
+  .home-nav-modes,
+  .hero-schedule-cluster,
+  .desktop-only-auth,
+  .desktop-only-lang,
+  .smartphone-header-user-bar {
+    display: none !important;
+  }
+
+  .mobile-portrait-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+  }
+
+  .btn-mobile-header-admin {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.24rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid rgba(168, 85, 247, 0.72);
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.32), rgba(139, 92, 246, 0.45));
+    color: #f3e8ff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .mobile-header-lang {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.2rem 0.4rem;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 240, 255, 0.28);
+    background: rgba(15, 23, 42, 0.85);
+    margin: 0;
+  }
+
+  .mobile-header-lang .lang-select-input {
+    font-size: 0.7rem;
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: #e2e8f0;
+  }
+
+  .btn-mobile-header-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(0, 240, 255, 0.65);
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .btn-mobile-header-avatar.is-guest {
+    width: auto;
+    height: 28px;
+    padding: 0 0.6rem;
+    border-radius: 999px;
+    gap: 0.28rem;
+    background: rgba(0, 240, 255, 0.14);
+    border-color: rgba(0, 240, 255, 0.45);
+    color: #e0f2fe;
+  }
+
+  .mobile-header-login-label {
+    display: inline;
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+
+  /* Barre de navigation inférieure amincie (44px max, icône + texte en ligne) */
+  .mobile-bottom-nav {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 90;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    height: 44px;
+    min-height: 44px;
+    max-height: 44px;
+    background: rgba(8, 13, 26, 0.96);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid rgba(0, 240, 255, 0.35);
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.65);
+    padding: 0 max(6px, var(--safe-right)) var(--safe-bottom) max(6px, var(--safe-left));
+    box-sizing: border-box;
+  }
+
+  .mob-nav-btn {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-block-size: 38px;
+    height: 100%;
+    padding: 0 6px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #94a3b8;
+    cursor: pointer;
+  }
+
+  .mob-nav-btn.active {
+    color: #00f0ff;
+    background: rgba(0, 240, 255, 0.1);
+  }
+
+  .mob-nav-icon {
+    font-size: 0.9rem;
+    line-height: 1;
+  }
+
+  .mob-nav-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  /* 2. Grille principale en 2 colonnes (1.1fr / 0.9fr) */
+  .header-user-row:has(.landscape-right-col) {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 10px;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .header-user-row:has(.landscape-right-col) .user-nav-cluster {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .user-nav-cluster:has(.mobile-unified-user-card) .player-card,
+  .user-nav-cluster:has(.mobile-unified-user-card) .btn-admin-backoffice,
+  .user-nav-cluster:has(.mobile-unified-user-card) .btn-private,
+  .user-nav-cluster:has(.mobile-unified-user-card) .btn-stats,
+  .user-nav-cluster:has(.mobile-unified-user-card) .btn-pricing,
+  .user-nav-cluster:has(.landscape-unified-guest-card) .guest-hero-pill,
+  .user-nav-cluster:has(.landscape-unified-guest-card) .btn-private,
+  .user-nav-cluster:has(.landscape-unified-guest-card) .btn-pricing {
+    display: none !important;
+  }
+
+  /* Carte Connecté (réutilisée en colonne gauche) */
+  .mobile-unified-user-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.35rem;
+    width: 100%;
+    height: 100%;
+    padding: 0.5rem 0.65rem;
+    border-radius: 12px;
+    background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(8, 14, 30, 0.96));
+    border: 1px solid rgba(0, 240, 255, 0.26);
+    box-sizing: border-box;
+  }
+
+  .muuc-row-identity {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
+  .muuc-avatar-btn {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(0, 240, 255, 0.6);
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .muuc-name-badges {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.28rem;
+    min-width: 0;
+    cursor: pointer;
+  }
+
+  .muuc-username {
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: #f8fafc;
+  }
+
+  .muuc-league-pill {
+    padding: 0.1rem 0.38rem;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.14);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    color: #cbd5e1;
+    font-size: 0.64rem;
+    font-weight: 700;
+  }
+
+  .muuc-row-stats {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.72rem;
+    color: #94a3b8;
+  }
+
+  .muuc-row-stats strong { color: #e2e8f0; }
+  .muuc-row-stats .highlight { color: #00f0ff; }
+  .muuc-stat-dot { opacity: 0.45; }
+
+  .muuc-row-context {
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+  }
+
+  .muuc-first-race-cta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0.26rem 0.5rem;
+    border-radius: 8px;
+    border: 1px solid rgba(0, 240, 255, 0.38);
+    background: rgba(0, 240, 255, 0.1);
+    color: #e0f2fe;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .muuc-first-race-cta em { font-style: normal; color: #00f0ff; font-weight: 700; }
+  .muuc-cta-arrow { color: #00f0ff; font-weight: 800; }
+
+  .muuc-watch-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    width: 100%;
+    padding: 0.2rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    box-sizing: border-box;
+  }
+
+  .muuc-watch-pill.is-linked {
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    color: #6ee7b7;
+  }
+
+  .muuc-watch-pill.is-unlinked {
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.38);
+    color: #fcd34d;
+    cursor: pointer;
+  }
+
+  .muuc-row-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .muuc-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0.3rem 0.35rem;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .muuc-pill-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .muuc-btn-private {
+    background: rgba(236, 72, 153, 0.14);
+    border: 1px solid rgba(236, 72, 153, 0.55);
+    color: #fbcfe8;
+  }
+
+  .muuc-btn-stats {
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.38);
+    color: #bae6fd;
+  }
+
+  .muuc-btn-sub {
+    background: rgba(250, 204, 21, 0.14);
+    border: 1px solid rgba(250, 204, 21, 0.42);
+    color: #fef08a;
+  }
+
+  .muuc-badge-pending {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #ec4899;
+    color: #ffffff;
+    font-size: 9px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+
+  /* Carte Invité unifiée Mode Paysage (colonne gauche) */
+  .landscape-unified-guest-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.45rem;
+    width: 100%;
+    height: 100%;
+    padding: 0.55rem 0.7rem;
+    border-radius: 12px;
+    background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(8, 14, 30, 0.96));
+    border: 1px solid rgba(0, 240, 255, 0.24);
+    box-sizing: border-box;
+  }
+
+  .lugc-row-top {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .lugc-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(30, 41, 59, 0.95);
+    border: 1px solid rgba(148, 163, 184, 0.45);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+  }
+
+  .lugc-pseudo-box {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+    cursor: pointer;
+  }
+
+  .lugc-pseudo {
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .lugc-sub {
+    font-size: 0.68rem;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .lugc-login-cta {
+    padding: 0.36rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 240, 255, 0.7);
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.24), rgba(59, 130, 246, 0.35));
+    color: #ffffff;
+    font-size: 0.7rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.25);
+  }
+
+  .lugc-row-bottom {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .lugc-watch-pill {
+    padding: 0.3rem 0.45rem;
+    font-size: 11px;
+  }
+
+  /* Colonne droite Mode Paysage */
+  .landscape-right-col {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .landscape-schedule-card {
+    padding: 0.4rem 0.65rem;
+    border-radius: 10px;
+    cursor: pointer;
+    margin: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .lsc-top-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    flex-wrap: nowrap;
+  }
+
+  .lsc-top-line .badge-title {
+    font-size: 0.68rem;
+    white-space: nowrap;
+  }
+
+  .lsc-top-line .timer-digits {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: #00f0ff;
+  }
+
+  .lsc-top-line .racers-count {
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+
+  .landscape-link-card {
+    padding: 0.38rem 0.65rem;
+    margin: 0;
+    min-height: 38px;
+    border-radius: 10px;
+  }
+
+  .landscape-link-card .link-icon {
+    font-size: 1rem;
+  }
+
+  .landscape-link-card .link-text strong {
+    font-size: 0.78rem;
+  }
+
+  .landscape-link-card .link-text span {
+    font-size: 0.68rem;
+  }
+
+  /* Masquer les sections redondantes en mode paysage */
+  .home-welcome-banner,
+  .garmin-pairing-section,
+  .lobby-regatta-preview-section,
+  .concept2-fairness-banner,
+  .smartphone-table-links,
+  .dual-standings-history-container {
+    display: none !important;
+  }
+
+  /* 3. Footer paysage compact sur 2 lignes max */
+  .app-footer {
+    padding: 0.45rem 0.75rem calc(56px + var(--safe-bottom)) 0.75rem;
+    gap: 0.28rem;
+  }
+
+  .app-footer .footer-mobile-redundant {
+    display: none !important;
+  }
+
+  .app-footer .footer-link-btn {
+    text-decoration: none !important;
+    min-block-size: 26px;
+    padding: 0.12rem 0.35rem;
+    font-size: 0.74rem;
   }
 }

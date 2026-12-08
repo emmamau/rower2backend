@@ -234,6 +234,7 @@
             <span>{{ currentUser.name.slice(0, 2).toUpperCase() }}</span>
           } @else {
             <span aria-hidden="true">👤</span>
+            <span class="mobile-header-login-label">{{ i18n.t('ACCOUNT_TAB_LOGIN') }}</span>
           }
         </button>
       </div>
@@ -586,6 +587,61 @@
           </div>
         </div>
       } @else {
+        <!-- Carte Invité unifiée Mode Paysage (max-height: 500px, orientation: landscape) -->
+        <div class="landscape-unified-guest-card" *ngIf="!hasActivePrivateRoom">
+          <div class="lugc-row-top">
+            <span class="lugc-avatar" aria-hidden="true">👤</span>
+            <div class="lugc-pseudo-box is-clickable" (click)="editGuestPseudoRequest.emit()" [title]="i18n.t('HEADER_GUEST_EDIT_TIP')">
+              <span class="lugc-pseudo">{{ currentUser.name }} <span aria-hidden="true">✏️</span></span>
+              <span class="lugc-sub">{{ i18n.t('HEADER_GUEST_SUB_HINT') }}</span>
+            </div>
+            <button
+              type="button"
+              class="lugc-login-cta"
+              (click)="openAccountModal('login')"
+              [title]="i18n.t('HEADER_GUEST_AUTH_TIP')">
+              {{ i18n.t('HEADER_LOGIN_REGISTER_TIP') }}
+            </button>
+          </div>
+          <div class="lugc-row-bottom">
+            @if (isPaired || isWatchConfirmed) {
+              <div class="muuc-watch-pill is-linked lugc-watch-pill">
+                <span class="hw-status-dot dot-green"></span>
+                <span>{{ i18n.t('HOME_WATCH_LINKED') }}</span>
+              </div>
+            } @else {
+              <button
+                type="button"
+                class="muuc-watch-pill is-unlinked lugc-watch-pill"
+                (click)="generateGarminPairingCode()"
+                [title]="i18n.t('HOME_WATCH_UNLINKED_TIP')">
+                <span aria-hidden="true">⌚</span>
+                <span>{{ i18n.t('HEADER_PAIR_WATCH_BTN') }}</span>
+              </button>
+            }
+            <button
+              type="button"
+              class="muuc-pill-btn muuc-btn-private"
+              [class.active-private]="!!activePrivateRoom"
+              (click)="openPrivateModal()"
+              [title]="privateRoomsAndDuelsTooltip">
+              <span aria-hidden="true">🔒</span>
+              <span class="muuc-pill-label">{{ i18n.t('MOB_NAV_ROOMS') }}</span>
+              @if (totalPendingPrivateAndDuelsCount > 0) {
+                <span class="muuc-badge-pending">{{ totalPendingPrivateAndDuelsCount }}</span>
+              }
+            </button>
+            <button
+              type="button"
+              class="muuc-pill-btn muuc-btn-sub"
+              (click)="openSubscriptionModal()"
+              [title]="i18n.t('HEADER_SUBS_TIP')">
+              <span aria-hidden="true">★</span>
+              <span class="muuc-pill-label">{{ i18n.t('HEADER_SUBS_BTN') }}</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Zone profil invité épurée : pseudo invité modifiable au clic tant que non connecté -->
         <div class="guest-hero-pill">
           <span class="guest-avatar-icon">👤</span>
@@ -670,6 +726,62 @@
           </button>
         }
       }
+    </div>
+
+    <!-- Colonne droite Mode Paysage Smartphone (Prochaine Course + Classement + Historique) -->
+    <div class="landscape-right-col" *ngIf="!hasActivePrivateRoom">
+      <div
+        class="race-schedule-badge landscape-schedule-card"
+        [class.is-completed]="isPrivateRoomCompleted"
+        (click)="onScheduleBannerClick()"
+        *ngIf="nextRaceInfo">
+        <div class="lsc-top-line">
+          <span class="badge-title">
+            {{ nextRaceInfo.status === 'in_progress' ? i18n.t('RACE_IN_PROGRESS') : i18n.t('NEXT_RACE') }} ({{ nextRaceInfo.race.targetDistance }}M)
+          </span>
+          <span class="timer-digits">
+            {{ nextRaceInfo.status === 'in_progress' ? formattedGameRemaining : formattedPreRaceCountdown }}
+          </span>
+          <span class="racers-count" [class.has-players]="activeRacersCount > 0" *ngIf="!isPrivateRoomCompleted">
+            <span class="pulse-dot" *ngIf="activeRacersCount > 0"></span>
+            👥 {{ activeRacersCount }}
+          </span>
+        </div>
+        @if (!isPaired && !isWatchConfirmed && nextRaceInfo.status !== 'in_progress' && !isPrivateRoomCompleted && pairingCode) {
+          <div class="timer-pairing-bar" (click)="$event.stopPropagation()">
+            <div
+              class="timer-pairing-code-pill"
+              (click)="openWatchGuidanceAndPair()"
+              [title]="i18n.t('HEADER_PIN_TAP_TIP')">
+              <span class="pair-code-tag">{{ i18n.t('HEADER_PIN_PREFIX') }}</span>
+              <strong class="pair-code-num">{{ pairingCode }}</strong>
+              <span class="pair-code-timer">⏱️ {{ formattedPairingCountdown }}</span>
+            </div>
+          </div>
+        }
+      </div>
+
+      <button type="button" class="btn-mobile-table-link link-standings landscape-link-card" (click)="openStandingsModalRequest.emit()">
+        <div class="mobile-link-left">
+          <span class="link-icon">🏅</span>
+          <div class="link-text">
+            <strong>{{ i18n.t('HOME_MOBILE_STANDINGS_TITLE') }}</strong>
+            <span>{{ i18n.t('HOME_MOBILE_STANDINGS_SUB', { count: generalLeaderboardCount }) }}</span>
+          </div>
+        </div>
+        <span class="link-arrow">→</span>
+      </button>
+
+      <button type="button" class="btn-mobile-table-link link-history landscape-link-card" (click)="openHistoryModalRequest.emit()">
+        <div class="mobile-link-left">
+          <span class="link-icon">🏆</span>
+          <div class="link-text">
+            <strong>{{ i18n.t('HOME_MOBILE_HISTORY_TITLE') }}</strong>
+            <span>{{ i18n.t('HOME_MOBILE_HISTORY_SUB', { count: raceHistoryCount }) }}</span>
+          </div>
+        </div>
+        <span class="link-arrow">→</span>
+      </button>
     </div>
   </div>
 </header>
