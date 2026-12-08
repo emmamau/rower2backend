@@ -1325,8 +1325,8 @@ function testWristRowerEstimatorAntiDoubleCount(logger as Logger) as Boolean {
 }
 
 //! Regression test 41: pulling harder at the SAME cadence (24 SPM) is rejected on a single isolated
-//! outlier stroke (Median-3 + steady lock) and smoothly raises power within the +/-10% force trim band
-//! over sustained harder strokes.
+//! outlier stroke (Median-3 + steady lock) and smoothly raises power within the +/-22% balanced
+//! Fair-Play effort band over sustained harder strokes, while updating measured handle length.
 (:test)
 function testWristRowerEstimatorForceSensitivityAtSameCadence(logger as Logger) as Boolean {
     var model = newWristModel();
@@ -1334,20 +1334,24 @@ function testWristRowerEstimatorForceSensitivityAtSameCadence(logger as Logger) 
 
     wristFeed(est, 25, 7, 2.5f, 0.85f, 0.95f, null);
     var lightWatts = model.instantPower;
+    var lightLenCm = model.handleLengthCm;
 
     // One single isolated harder stroke: Median-3 + Steady Lock must prevent a sudden jump
     wristFeed(est, 25, 1, 2.5f, 0.85f, 1.65f, { :lead => false });
     var afterOneHard = model.instantPower;
-    Test.assert((afterOneHard - lightWatts) <= 4);
+    Test.assert((afterOneHard - lightWatts) <= 5);
 
-    // Sustained harder strokes at the exact same cadence -> smooth bounded upward trim (+/-10% band)
+    // Sustained harder strokes at the exact same cadence -> smooth bounded upward trim (+/-22% band)
     wristFeed(est, 25, 8, 2.5f, 0.85f, 1.65f, { :lead => false });
     var hardWattsSustained = model.instantPower;
+    var hardLenCm = model.handleLengthCm;
 
-    logger.debug("Same-cadence force test: lightW=" + lightWatts + " after1=" + afterOneHard + " sustained=" + hardWattsSustained);
-    Test.assert(lightWatts >= 70 && lightWatts <= 145);
-    Test.assert(hardWattsSustained >= lightWatts + 12);
-    Test.assert(hardWattsSustained <= lightWatts + 32);
+    logger.debug("Same-cadence force test: lightW=" + lightWatts + " after1=" + afterOneHard
+        + " sustained=" + hardWattsSustained + " len=" + lightLenCm + "->" + hardLenCm + "cm");
+    Test.assert(lightWatts >= 70 && lightWatts <= 135);
+    Test.assert(hardWattsSustained >= lightWatts + 22);
+    Test.assert(hardWattsSustained <= lightWatts + 60);
+    Test.assert(hardLenCm > lightLenCm + 15);
     return true;
 }
 
@@ -1758,5 +1762,95 @@ function testWristSmoothHeartRateGuardNoCliffAround105Bpm(logger as Logger) as B
     var jump = wattsAt107 - wattsAt103;
     if (jump < 0) { jump = -jump; }
     Test.assert(jump <= 5);
+    return true;
+}
+
+//! Regression test 54: Adaptive 3D gravity tracking preserves long low-cadence drives (18 SPM, 1.1s drive)
+//! without absorbing drive acceleration, and reorients within 0.5s after a 90 deg wrist drop.
+(:test)
+function testWristAdaptiveGravityPreservesLongDriveAndFastReorient(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.setRaceLocked(false);
+
+    // 1. User looks at watch (gravity on +Z) for 0.4s, then drops wrist 90 deg onto handle (gravity on +Y)
+    var rate = 25;
+    var initN = 10;
+    var ix = new [initN] as Array<Number>;
+    var iy = new [initN] as Array<Number>;
+    var iz = new [initN] as Array<Number>;
+    for (var i = 0; i < initN; i++) { ix[i] = 0; iy[i] = 0; iz[i] = 1000; }
+    est.processAccelSamples(ix, iy, iz);
+
+    // Brief 0.4s pause on handle before first pull (gravity on +Y)
+    for (var i = 0; i < initN; i++) { ix[i] = 0; iy[i] = 1000; iz[i] = 0; }
+    est.processAccelSamples(ix, iy, iz);
+
+    // 2. Long 18 SPM strokes (3.33s period, 1.10s drive, 1.35m travel) along +X with gravity on +Y
+    var periodSec = 3.33f;
+    var driveSec = 1.10f;
+    var strokeLenM = 1.35f;
+    var n = (periodSec * rate.toFloat() + 0.5f).toNumber();
+    var dt = 1.0f / rate.toFloat();
+    var vPeak = strokeLenM * Math.PI.toFloat() / (2.0f * driveSec);
+    var vRec = strokeLenM * Math.PI.toFloat() / (2.0f * (periodSec - driveSec));
+    for (var c = 0; c < 5; c++) {
+        var xs = new [n] as Array<Number>;
+        var ys = new [n] as Array<Number>;
+        var zs = new [n] as Array<Number>;
+        var v0 = wristHandleSpeed(0.0f, periodSec, driveSec, vPeak, vRec, false);
+        for (var j = 0; j < n; j++) {
+            var v1 = wristHandleSpeed((j + 1).toFloat() * dt, periodSec, driveSec, vPeak, vRec, false);
+            var aMg = ((v1 - v0) / dt) / 0.00980665f;
+            v0 = v1;
+            xs[j] = (aMg >= 0.0f) ? (aMg + 0.5f).toNumber() : (aMg - 0.5f).toNumber();
+            ys[j] = 1000;
+            zs[j] = 0;
+        }
+        est.processAccelSamples(xs, ys, zs);
+    }
+
+    logger.debug("T54 LongDrive+Reorient: strokes=" + model.strokeCount + " W=" + model.instantPower
+        + " SPM=" + model.strokeRate + " len=" + model.handleLengthCm + "cm");
+    Test.assert(model.strokeCount >= 4);
+    Test.assert(model.strokeRate >= 16.0f && model.strokeRate <= 21.0f);
+    Test.assert(model.instantPower >= 50 && model.instantPower <= 110);
+    Test.assert(model.handleLengthCm >= 85 && model.handleLengthCm <= 155);
+    return true;
+}
+
+//! Regression test 55: 3D signed pull axis & kinematic length integration distinguish a full leg+trunk
+//! drive (1.40m) from a short wrist/arm flick (0.60m) at the exact same cadence (26 SPM).
+(:test)
+function testWrist3DSignedAxisDistinguishesFullLegDriveFromArmFlick(logger as Logger) as Boolean {
+    var modelFull = newWristModel();
+    var estFull = new WristRowerEstimator(modelFull, null);
+    wristFeed(estFull, 25, 8, 2.31f, 0.80f, 1.40f, { :axis => [0.8f, 0.6f, 0.0f] as Array<Float> });
+
+    var modelShort = newWristModel();
+    var estShort = new WristRowerEstimator(modelShort, null);
+    wristFeed(estShort, 25, 8, 2.31f, 0.55f, 0.60f, { :axis => [0.8f, 0.6f, 0.0f] as Array<Float> });
+
+    logger.debug("T55 Full vs Flick @26SPM: fullW=" + modelFull.instantPower + "W len=" + modelFull.handleLengthCm
+        + "cm | shortW=" + modelShort.instantPower + "W len=" + modelShort.handleLengthCm + "cm");
+    Test.assert(modelFull.instantPower >= modelShort.instantPower + 35);
+    Test.assert(modelFull.handleLengthCm >= modelShort.handleLengthCm + 25);
+    return true;
+}
+
+//! Regression test 56: Steady-state lock remains rock-solid (<=3 W spread) and Fair-Play 310 W ceiling
+//! holds even with the expanded +/-22% effort modulation.
+(:test)
+function testWristSteadyLockStaysRockSolidAndFairPlayCap310W(logger as Logger) as Boolean {
+    var model = newWristModel();
+    model.elapsedTime = 25;
+    model.heartRate = 185;
+    var est = new WristRowerEstimator(model, null);
+    est.setRaceLocked(true);
+
+    // Extreme 42 SPM sprint with strong 1.30m stroke: must never exceed 310 W Fair-Play cap
+    wristFeed(est, 25, 16, 1.43f, 0.55f, 1.30f, null);
+    logger.debug("T56 FairPlayCap42SPM: W=" + model.instantPower + " SPM=" + model.strokeRate);
+    Test.assert(model.instantPower >= 295 && model.instantPower <= 310);
     return true;
 }

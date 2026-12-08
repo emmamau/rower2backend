@@ -148,6 +148,153 @@
 
 <!-- HUD Header (Page d'accueil) -->
 <header class="hud-header" *ngIf="!isMobileFullscreenOnly">
+  <!-- EN-TÊTE DESKTOP UNIFIÉ SUR UNE LIGNE (min-width: 769px et min-height: 501px) -->
+  <div class="desktop-unified-header">
+    <!-- Gauche : Logo + Titre + Badge eSport -->
+    <div
+      class="duh-left is-clickable"
+      role="button"
+      tabindex="0"
+      (click)="onLogoClick()"
+      (keydown.enter)="onLogoClick()"
+      (keydown.space)="onLogoClick()"
+      [title]="i18n.t('HEADER_LOGO_EXIT_TIP')"
+      [attr.aria-label]="i18n.t('HEADER_LOGO_EXIT_TIP')">
+      <div class="duh-logo-emblem">
+        <svg class="kayak-svg-logo duh-svg" viewBox="0 0 100 100" width="36" height="36">
+          <defs>
+            <linearGradient id="duhLogoWater" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#00f0ff"/>
+              <stop offset="100%" stop-color="#ff0055"/>
+            </linearGradient>
+            <linearGradient id="duhLogoHull" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#ff0055"/>
+              <stop offset="50%" stop-color="#ff6600"/>
+              <stop offset="100%" stop-color="#ffe600"/>
+            </linearGradient>
+          </defs>
+          <circle cx="50" cy="50" r="46" fill="#080e1e" stroke="url(#duhLogoWater)" stroke-width="4"/>
+          <path d="M 16 64 C 34 58 66 58 84 64" fill="none" stroke="#00f0ff" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+          <path d="M 12 50 C 24 43 76 43 88 50 C 76 57 24 57 12 50 Z" fill="url(#duhLogoHull)"/>
+          <ellipse cx="50" cy="50" rx="9" ry="3.5" fill="#060913" stroke="#ffe600" stroke-width="1.5"/>
+          <circle cx="50" cy="33" r="5" fill="#00f0ff" stroke="#ffffff" stroke-width="1.5"/>
+          <line x1="28" y1="26" x2="72" y2="74" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+          <ellipse cx="26" cy="24" rx="6" ry="3" transform="rotate(-35 26 24)" fill="#ff0055"/>
+          <ellipse cx="74" cy="76" rx="6" ry="3" transform="rotate(-35 74 76)" fill="#ff0055"/>
+          <polygon points="50,14 52,19 57,20 53,23 54,28 50,25 46,28 47,23 43,20 48,19" fill="#ffe600"/>
+        </svg>
+      </div>
+      <span class="duh-title">{{ i18n.t('APP_TITLE') }}</span>
+      <span class="duh-esport-badge">{{ i18n.t('ESPORT_BADGE') }}</span>
+    </div>
+
+    <!-- Centre : Navigation principale en onglets/pilules -->
+    <nav class="duh-nav" role="navigation" [attr.aria-label]="i18n.t('HEADER_SITE_MODES_ARIA')">
+      <button
+        type="button"
+        class="duh-nav-pill"
+        [class.active]="isViewActive('regatta')"
+        (click)="setSiteView('regatta')"
+        [title]="i18n.t('MODE_REGATTA')">
+        <span aria-hidden="true">🛶</span>
+        <span>{{ i18n.t('MODE_REGATTA') }}</span>
+      </button>
+      <button
+        type="button"
+        class="duh-nav-pill"
+        [class.active]="isViewActive('cockpit')"
+        (click)="setSiteView('cockpit')"
+        [title]="i18n.t('MODE_COCKPIT')">
+        <span aria-hidden="true">📱</span>
+        <span>{{ i18n.t('MODE_COCKPIT') }}</span>
+      </button>
+      <button
+        type="button"
+        class="duh-nav-pill duh-nav-private"
+        [class.active-private]="!!activePrivateRoom"
+        (click)="openPrivateModal()"
+        [title]="privateRoomsAndDuelsTooltip">
+        <span aria-hidden="true">🔒</span>
+        <span>{{ i18n.t('BTN_PRIVATE_ROOMS') }}</span>
+        @if (totalPendingPrivateAndDuelsCount > 0) {
+          <span class="duh-badge-pending">{{ totalPendingPrivateAndDuelsCount }}</span>
+        }
+      </button>
+      <button
+        type="button"
+        class="duh-nav-pill duh-nav-stats"
+        (click)="isIdentified ? openStatisticsModal() : openAccountModal('login')"
+        [title]="i18n.t('HEADER_STATS_TIP')">
+        <span aria-hidden="true">📊</span>
+        <span>{{ i18n.t('HEADER_STATS_BTN') }}</span>
+      </button>
+    </nav>
+
+    <!-- Droite : Actions rapides & Compte -->
+    <div class="duh-right">
+      <button
+        *ngIf="isUserAdmin"
+        type="button"
+        class="duh-pill-admin"
+        [class.active]="isAdminDashboardOpen"
+        (click)="openAdminDashboardRequest.emit()"
+        [title]="i18n.t('HEADER_ADMIN_OPEN_TIP')">
+        <span aria-hidden="true">🛡️</span>
+        <span>{{ i18n.t('HEADER_ADMIN_SHORT') }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="duh-pill-sub"
+        [class.is-subscriber]="isSubscriber"
+        (click)="openSubscriptionModal()"
+        [title]="i18n.t('HEADER_SUBS_TIP')">
+        <span aria-hidden="true">★</span>
+        <span>{{ isSubscriber ? i18n.t('HEADER_MY_SUB_BTN') : i18n.t('HEADER_SUBS_BTN') }}</span>
+      </button>
+
+      <div class="duh-lang-wrap">
+        <label for="desktop-unified-lang-select" class="duh-lang-icon" [title]="i18n.t('HEADER_CHANGE_LANG_TIP')">🌐</label>
+        <select
+          id="desktop-unified-lang-select"
+          class="duh-lang-select"
+          [value]="i18n.getCurrentLang()"
+          (change)="languageChange.emit($event)"
+          [attr.aria-label]="i18n.t('SELECT_LANGUAGE')">
+          @for (item of i18n.languages; track item.code) {
+            <option [value]="item.code">
+              {{ item.code.toUpperCase() }}
+            </option>
+          }
+        </select>
+      </div>
+
+      @if (isIdentified) {
+        <button
+          type="button"
+          class="duh-account-btn"
+          (click)="openAccountModal('profile')"
+          [title]="i18n.t('HEADER_MANAGE_ACCOUNT_TIP')">
+          <span class="duh-avatar">{{ currentUser.name.slice(0, 2).toUpperCase() }}</span>
+          <span class="duh-username">{{ currentUser.name }}</span>
+          @if (isUserAdmin) {
+            <span class="duh-role-badge is-admin">👑 {{ i18n.t('HEADER_ADMIN_SHORT') }}</span>
+          } @else if (isSubscriber) {
+            <span class="duh-role-badge is-sub">★ {{ i18n.t('HEADER_SUBSCRIBER_TAG') }}</span>
+          }
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="duh-login-cta"
+          (click)="openAccountModal('login')"
+          [title]="i18n.t('HEADER_GUEST_AUTH_TIP')">
+          {{ i18n.t('HEADER_LOGIN_REGISTER_TIP') }}
+        </button>
+      }
+    </div>
+  </div>
+
   <!-- LIGNE 1 : LOGO EN GROS, MODES RÉGATE/COCKPIT, PROCHAINE COURSE, PLEIN ÉCRAN TRÈS ACCESSIBLE, LISTE DÉROULANTE DES LANGUES DISCRÈTE -->
   <div class="header-hero-row">
     <div class="hero-left-cluster">

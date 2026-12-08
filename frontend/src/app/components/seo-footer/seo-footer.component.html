@@ -390,18 +390,18 @@
 <!-- FOOTER PERMANENT : Conditions d'utilisation, CGU, RGPD et Mentions légales -->
 <footer class="app-footer" *ngIf="siteView === 'home' && !isMobileFullscreenOnly">
   <div class="footer-links">
-    <button type="button" class="footer-link-btn footer-mobile-redundant" (click)="openPrivateModalRequest.emit(undefined)">
+    <button type="button" class="footer-link-btn footer-mobile-redundant footer-desktop-redundant" (click)="openPrivateModalRequest.emit(undefined)">
       🔒 {{ i18n.t('BTN_PRIVATE_ROOMS') }}
     </button>
-    <span class="footer-sep footer-mobile-redundant">•</span>
+    <span class="footer-sep footer-mobile-redundant footer-desktop-redundant">•</span>
     <button type="button" class="footer-link-btn footer-mobile-redundant" (click)="openSubscriptionModalRequest.emit()">
       ⭐ {{ i18n.t('FOOTER_SUBSCRIPTIONS') }}
     </button>
     <span class="footer-sep footer-mobile-redundant">•</span>
-    <button type="button" class="footer-link-btn footer-mobile-redundant" (click)="openStatisticsModalRequest.emit()">
+    <button type="button" class="footer-link-btn footer-mobile-redundant footer-desktop-redundant" (click)="openStatisticsModalRequest.emit()">
       📊 {{ i18n.t('FOOTER_STATISTICS') }}
     </button>
-    <span class="footer-sep footer-mobile-redundant">•</span>
+    <span class="footer-sep footer-mobile-redundant footer-desktop-redundant">•</span>
     <button type="button" class="footer-link-btn" (click)="openLegalTermsRequest.emit()">
       📜 {{ i18n.t('MODAL_LEGAL_TITLE') }}
     </button>

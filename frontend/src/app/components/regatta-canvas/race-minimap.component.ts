@@ -138,8 +138,8 @@ export class RaceMinimapComponent {
 
     const pad = RaceMinimapComponent.PAD;
     const isCompactBar = h <= 38;
-    const trackY = isCompactBar ? Math.round(h * 0.68) : Math.round(h * 0.55);
-    const barHalfH = isCompactBar ? 8 : 12;
+    const trackY = isCompactBar ? Math.round(h * 0.70) : Math.round(h * 0.62);
+    const barHalfH = isCompactBar ? 8 : 11;
     const toX = (d: number) => RaceMinimapComponent.distToX(d, frame.targetDistance, w, pad);
 
     // Fond de la barre
@@ -231,10 +231,10 @@ export class RaceMinimapComponent {
       const labelY = isCompactBar ? 10 : 11;
       if (x < w * 0.2) {
         ctx.textAlign = 'left';
-        ctx.fillText(label, Math.max(6, x - 4), labelY);
+        ctx.fillText(label, Math.max(12, x + 11), labelY);
       } else if (x > w * 0.8) {
         ctx.textAlign = 'right';
-        ctx.fillText(label, Math.min(w - 6, x + 4), labelY);
+        ctx.fillText(label, Math.min(w - 12, x - 11), labelY);
       } else {
         ctx.textAlign = 'center';
         ctx.fillText(label, x, labelY);

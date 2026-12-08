@@ -7,19 +7,21 @@ import Toybox.System;
 //! Estimates rowing cadence (SPM) and power (Watts) from the 3-axis wrist accelerometer
 //! at 25 Hz for players using a non-connected ergometer ("Rameur non connecte").
 //!
-//! Stabilized pipeline (zero heap allocation inside the 25 Hz callback):
-//!   1. Adaptive 3D gravity tracking -> orientation-independent dynamic accel norm (m/s^2),
-//!      with reduced drift during pulls and fast recovery on large wrist orientation changes.
-//!   2. 4-sample FIR moving-average filter (160 ms, zero exponential tail) to reject wrist shocks
-//!      without bridging across mid-recovery zero crossings at high SPM.
-//!   3. Squared-acceleration energy-centroid stroke timing + 3-stroke period median + missed-stroke (2x T)
+//! Stabilized 3D biomechanical pipeline (zero heap allocation inside the 25 Hz callback):
+//!   1. Adaptive 3D gravity tracking -> slows during pulls to avoid absorbing linear drive accel,
+//!      accelerates during quasi-static wrist reorientation (90 deg drop onto handle).
+//!   2. Online 3D signed pull-axis tracking (ux, uy, uz) separating propulsive catch/leg-drive
+//!      impulse from finish deceleration and recovery bounce, invariant to watch orientation.
+//!   3. 4-sample FIR moving-average filter (160 ms, zero exponential tail) + kinematic drive
+//!      integration (propulsive handle velocity & measured stroke length).
+//!   4. Squared-acceleration energy-centroid stroke timing + 3-stroke period median + missed-stroke (2x T)
 //!      harmonic recovery to eliminate 25 Hz sample quantization jitter and mid-piece dropouts.
-//!   4. SPM-driven softened curve (~84W@20, ~120W@24, ~164W@28, ~188W@30, ~239W@34, 310W cap),
-//!      tightly bounded pull-intensity trim (+/-10% with neutral deadzone), anti-moulinage short-stroke
-//!      attenuation at high SPM, and smooth bilinear HR anti-cheat guard applied upstream of smoothing.
-//!   5. 3-stroke flywheel spin-up ramp + Adaptive Steady-State Lock (+/-2 W and +/-0.65 SPM hysteresis
-//!      deadbands when regular; automatic fast unlock on >= 2 consecutive breakout strokes).
-//!   6. Strict inter-stroke power hold during active rowing; flywheel coasting only on real stop.
+//!   5. SPM-driven softened curve (~84W@20, ~120W@24, ~164W@28, ~188W@30, ~239W@34, 310W cap),
+//!      balanced multi-criteria effort modulation (+/-22% from impulse + peak + stroke length),
+//!      anti-moulinage short-stroke attenuation, and smooth bilinear HR anti-cheat guard.
+//!   6. 3-stroke flywheel spin-up ramp + Adaptive Steady-State Lock (+/-2 W and +/-0.65 SPM hysteresis
+//!      deadbands when regular; automatic fast unlock on >= 2 consecutive cadence or force breakout strokes).
+//!   7. Strict inter-stroke power hold during active rowing; flywheel coasting only on real stop.
 class WristRowerEstimator {
 
     // =========================================================================
@@ -29,13 +31,16 @@ class WristRowerEstimator {
     // Sensor & 25 Hz 4-sample FIR moving-average filtering (zero IIR tail ringing)
     private static const TARGET_SAMPLE_RATE_HZ     = 25;
     private static const SMOOTH_WINDOW             = 4;        // 4-sample FIR moving average (160 ms @ 25 Hz)
-    private static const GRAVITY_TAU_SEC           = 1.20f;    // Gravity tracking time constant (s)
+    private static const GRAVITY_TAU_SEC           = 1.20f;    // Nominal gravity tracking time constant (s)
+    private static const GRAVITY_TAU_DRIVE_SEC     = 3.20f;    // Slow gravity tracking during pulls (prevents accel absorption)
+    private static const GRAVITY_TAU_REORIENT_SEC  = 0.35f;    // Fast gravity tracking on quasi-static >25 deg wrist turn
+    private static const GRAVITY_REORIENT_COS      = 0.90f;    // cos(~25.8 deg) threshold for fast gravity reorientation
     private static const MG_TO_MS2                 = 0.00980665f;
 
     // Drive / Recovery segmentation thresholds (m/s^2)
     private static const DRIVE_START_THRESH_MS2    = 2.00f;    // Dynamic accel to enter Drive phase
-    private static const DRIVE_END_THRESH_MS2      = 1.20f;    // Minimum floor to exit Drive phase
-    private static const DRIVE_END_PEAK_FRAC       = 0.28f;    // Adaptive exit: 28% of drive peak accel
+    private static const DRIVE_END_THRESH_MS2      = 0.95f;    // Minimum floor to exit Drive phase
+    private static const DRIVE_END_PEAK_FRAC       = 0.20f;    // Adaptive exit: 20% of drive peak accel (never clips mid-drive zero-crossing)
     private static const DRIVE_END_HOLD_SAMPLES    = 2;        // 80 ms @ 25 Hz below exit threshold
     private static const MIN_DRIVE_PEAK_MS2        = 2.60f;    // Minimum peak dynamic accel for a real pull
     private static const ACTIVE_MOTION_THRESH_MS2  = 0.95f;    // Motion floor distinguishing slow rowing from immobile wrist
@@ -59,10 +64,13 @@ class WristRowerEstimator {
     // ~84W@20, ~120W@24, ~164W@28, ~188W@30, ~239W@34, capped at 310W
     private static const K_SPM                     = 0.218f;
     private static const SPM_EXPONENT              = 1.985f;
-    private static const REF_DRIVE_PEAK_MS2        = 8.20f;    // Nominal FIR-4 peak catch accel (m/s^2) at ~24-25 SPM
-    private static const MOD_DEADBAND_HALF         = 0.060f;   // Neutral zone around nominal pull -> exact 1.00x
-    private static const MIN_MOD                   = 0.90f;    // -10% lower bound of pull force trim
-    private static const MAX_MOD                   = 1.10f;    // +10% upper bound of pull force trim
+    private static const MOD_DEADBAND_HALF         = 0.045f;   // Neutral zone around nominal pull -> exact 1.00x
+    private static const MOD_GAIN                  = 0.95f;    // Effort sensitivity slope outside neutral zone
+    private static const MIN_MOD                   = 0.78f;    // -22% lower bound of pull force trim (Fair-Play balanced)
+    private static const MAX_MOD                   = 1.22f;    // +22% upper bound of pull force trim (Fair-Play balanced)
+    private static const MIN_STROKE_LEN_M          = 0.85f;    // Minimum published biomechanical stroke length (m)
+    private static const MAX_STROKE_LEN_M          = 1.55f;    // Maximum published biomechanical stroke length (m)
+    private static const REF_STROKE_LEN_M          = 1.25f;    // Nominal handle travel (m)
     private static const MIN_POWER_W               = 30.0f;    // Minimum stroke power (W)
     private static const MAX_POWER_W               = 310.0f;   // Fair-play high-cadence ceiling (W)
 
@@ -81,8 +89,8 @@ class WristRowerEstimator {
     private static const MAX_DELTA_W_STEADY        = 3.5f;     // Max internal drift per stroke while locked (W)
     private static const MAX_DELTA_W_PER_STROKE    = 15.0f;    // Max power jump per stroke during transitions (W)
     private static const STEADY_SPM_TOL            = 1.45f;    // +/- SPM tunnel for steady-state detection
-    private static const STEADY_WATTS_REL_TOL      = 0.075f;   // +/- 7.5% power tunnel for steady-state detection
-    private static const STEADY_WATTS_MIN_TOL      = 8.0f;     // Minimum +/- W tunnel at low power
+    private static const STEADY_WATTS_REL_TOL      = 0.115f;   // +/- 11.5% power tunnel for steady-state detection
+    private static const STEADY_WATTS_MIN_TOL      = 10.0f;    // Minimum +/- W tunnel at low power
     private static const LOCK_HYSTERESIS_WATTS     = 2;        // +/- 2 W display deadband when steady-locked
     private static const LOCK_HYSTERESIS_SPM       = 0.65f;    // +/- 0.65 SPM display deadband against %.0f flicker
 
@@ -126,6 +134,13 @@ class WristRowerEstimator {
     private var _gy as Float = 0.0f;
     private var _gz as Float = 1000.0f;
 
+    // Online 3D signed pull-axis unit vector & confidence (zero-allocation)
+    private var _axisInitialized as Boolean = false;
+    private var _ux as Float = 1.0f;
+    private var _uy as Float = 0.0f;
+    private var _uz as Float = 0.0f;
+    private var _axisConfidence as Float = 0.0f;
+
     // Pre-allocated 4-sample FIR moving-average ring buffer for dynamic acceleration norm (m/s^2)
     private var _smoothBuf as Array<Float>;
     private var _smoothIdx as Number = 0;
@@ -141,17 +156,24 @@ class WristRowerEstimator {
     private var _periodIdx as Number = 0;
     private var _periodCount as Number = 0;
 
-    // Segmentation state (Drive vs Recovery + sub-sample energy centroid)
+    // Segmentation state (Drive vs Recovery + sub-sample energy centroid + 3D catch kinematics)
     private var _inDrive as Boolean = false;
     private var _driveSamples as Number = 0;
     private var _rawActiveDriveSamples as Number = 0;
     private var _driveStartSample as Number = 0;
     private var _driveImpulse as Float = 0.0f;
+    private var _drivePosImpulse as Float = 0.0f;
+    private var _driveNegImpulse as Float = 0.0f;
+    private var _catchVecX as Float = 0.0f;
+    private var _catchVecY as Float = 0.0f;
+    private var _catchVecZ as Float = 0.0f;
     private var _drivePeakMs2 as Float = 0.0f;
     private var _driveWeightedSampleSum as Float = 0.0f;
     private var _driveWeightSum as Float = 0.0f;
     private var _belowEndCount as Number = 0;
     private var _belowEndImpulse as Float = 0.0f;
+    private var _smoothedLenM as Float = 1.25f;
+    private var _smoothedEffortRatio as Float = 1.0f;
 
     private var _recoverySamples as Number = 0;
     private var _recoveryAccelSum as Float = 0.0f;
@@ -329,6 +351,12 @@ class WristRowerEstimator {
         _gy = 0.0f;
         _gz = 1000.0f;
 
+        _axisInitialized = false;
+        _ux = 1.0f;
+        _uy = 0.0f;
+        _uz = 0.0f;
+        _axisConfidence = 0.0f;
+
         for (var s = 0; s < SMOOTH_WINDOW; s++) {
             _smoothBuf[s] = 0.0f;
         }
@@ -350,11 +378,18 @@ class WristRowerEstimator {
         _rawActiveDriveSamples = 0;
         _driveStartSample = 0;
         _driveImpulse = 0.0f;
+        _drivePosImpulse = 0.0f;
+        _driveNegImpulse = 0.0f;
+        _catchVecX = 0.0f;
+        _catchVecY = 0.0f;
+        _catchVecZ = 0.0f;
         _drivePeakMs2 = 0.0f;
         _driveWeightedSampleSum = 0.0f;
         _driveWeightSum = 0.0f;
         _belowEndCount = 0;
         _belowEndImpulse = 0.0f;
+        _smoothedLenM = REF_STROKE_LEN_M;
+        _smoothedEffortRatio = 1.0f;
 
         _recoverySamples = 0;
         _recoveryAccelSum = 0.0f;
@@ -369,6 +404,10 @@ class WristRowerEstimator {
         _smoothedSpm = 0.0f;
         _smoothedMod = 1.0f;
         _smoothedWatts = 0.0f;
+        _smoothedLenM = REF_STROKE_LEN_M;
+        _smoothedEffortRatio = 1.0f;
+        _axisInitialized = false;
+        _axisConfidence = 0.0f;
         _publishedWatts = 0;
         _publishedSpm = 0.0f;
         _secondsSinceStroke = 0;
@@ -384,6 +423,10 @@ class WristRowerEstimator {
         _hasCompletedFirstDrive = false;
         _smoothedMod = 1.0f;
         _smoothedWatts = 0.0f;
+        _smoothedLenM = REF_STROKE_LEN_M;
+        _smoothedEffortRatio = 1.0f;
+        _axisInitialized = false;
+        _axisConfidence = 0.0f;
         _publishedWatts = 0;
         _publishedSpm = 0.0f;
         _medianIdx = 0;
@@ -418,8 +461,6 @@ class WristRowerEstimator {
 
         var rate = _sampleRateHz.toFloat();
         var dt = 1.0f / rate;
-        var alphaG = dt / GRAVITY_TAU_SEC;
-        if (alphaG > 0.25f) { alphaG = 0.25f; }
 
         var maxDriveSamples = ((MAX_DRIVE_SEC * rate) + 0.5f).toNumber();
         var endHoldSamples = ((DRIVE_END_HOLD_SAMPLES * _sampleRateHz) / TARGET_SAMPLE_RATE_HZ);
@@ -434,19 +475,37 @@ class WristRowerEstimator {
             var fy = y[i].toFloat();
             var fz = z[i].toFloat();
 
-            // 1. 3D gravity vector tracking (low-pass filter in mG)
+            // 1. Adaptive 3D gravity vector tracking (mG):
+            //    - Slow down during pulls / linear accel so drive force is not absorbed into gravity
+            //    - Speed up during quasi-static >25 deg wrist reorientation (e.g. gripping handle)
             if (!_gravityInitialized) {
                 _gx = fx;
                 _gy = fy;
                 _gz = fz;
                 _gravityInitialized = true;
             } else {
+                var rawMagMg = Math.sqrt((fx * fx) + (fy * fy) + (fz * fz)).toFloat();
+                var magErrMg = absFloat(rawMagMg - 1000.0f);
+                var tauG = GRAVITY_TAU_SEC;
+                if (_inDrive || magErrMg > 180.0f) {
+                    tauG = GRAVITY_TAU_DRIVE_SEC;
+                } else if (magErrMg <= 140.0f && rawMagMg > 200.0f) {
+                    var gNorm = Math.sqrt((_gx * _gx) + (_gy * _gy) + (_gz * _gz)).toFloat();
+                    if (gNorm > 200.0f) {
+                        var cosAngle = ((fx * _gx) + (fy * _gy) + (fz * _gz)) / (rawMagMg * gNorm);
+                        if (cosAngle < GRAVITY_REORIENT_COS) {
+                            tauG = GRAVITY_TAU_REORIENT_SEC;
+                        }
+                    }
+                }
+                var alphaG = dt / tauG;
+                if (alphaG > 0.45f) { alphaG = 0.45f; }
                 _gx += (fx - _gx) * alphaG;
                 _gy += (fy - _gy) * alphaG;
                 _gz += (fz - _gz) * alphaG;
             }
 
-            // Dynamic 3D acceleration norm (m/s^2) - orientation-independent
+            // Dynamic 3D acceleration vector & norm (m/s^2) - orientation-independent
             var dx = (fx - _gx) * MG_TO_MS2;
             var dy = (fy - _gy) * MG_TO_MS2;
             var dz = (fz - _gz) * MG_TO_MS2;
@@ -465,7 +524,10 @@ class WristRowerEstimator {
                 motionSamplesInBatch += 1;
             }
 
-            // 3. Drive vs Recovery segmentation (with squared-accel catch centroid)
+            // Signed projection along the learned 3D pull axis (used for propulsive impulse)
+            var aProj = _axisInitialized ? ((dx * _ux) + (dy * _uy) + (dz * _uz)) : dynNorm;
+
+            // 3. Drive vs Recovery segmentation (with squared-accel catch centroid & 3D catch vector)
             if (!_inDrive) {
                 if (aSmooth >= DRIVE_START_THRESH_MS2) {
                     _inDrive = true;
@@ -473,6 +535,11 @@ class WristRowerEstimator {
                     _driveSamples = 1;
                     _rawActiveDriveSamples = (dynNorm >= 1.80f) ? 1 : 0;
                     _driveImpulse = aSmooth * dt;
+                    _drivePosImpulse = (aProj > 0.0f) ? (aProj * dt) : 0.0f;
+                    _driveNegImpulse = (aProj < 0.0f) ? ((-aProj) * dt) : 0.0f;
+                    _catchVecX = dx * dynNorm;
+                    _catchVecY = dy * dynNorm;
+                    _catchVecZ = dz * dynNorm;
                     _drivePeakMs2 = aSmooth;
                     var w0 = aSmooth * aSmooth;
                     _driveWeightedSampleSum = _sampleCounter.toFloat() * w0;
@@ -491,6 +558,17 @@ class WristRowerEstimator {
                     _rawActiveDriveSamples += 1;
                 }
                 _driveImpulse += aSmooth * dt;
+                if (aProj > 0.0f) {
+                    _drivePosImpulse += aProj * dt;
+                } else {
+                    _driveNegImpulse += (-aProj) * dt;
+                }
+                // Accumulate 3D catch direction vector while aligned with initial catch lobe
+                if (((_catchVecX * dx) + (_catchVecY * dy) + (_catchVecZ * dz)) >= 0.0f) {
+                    _catchVecX += dx * dynNorm;
+                    _catchVecY += dy * dynNorm;
+                    _catchVecZ += dz * dynNorm;
+                }
                 if (aSmooth > _drivePeakMs2) {
                     _drivePeakMs2 = aSmooth;
                 }
@@ -499,7 +577,8 @@ class WristRowerEstimator {
                 if (endThresh < DRIVE_END_THRESH_MS2) {
                     endThresh = DRIVE_END_THRESH_MS2;
                 }
-                if (aSmooth < endThresh) {
+                var sprintExit = (_drivePeakMs2 > 14.0f && _driveSamples >= 10 && dynNorm < (endThresh * 0.85f));
+                if (aSmooth < endThresh || sprintExit) {
                     _belowEndCount += 1;
                     _belowEndImpulse += aSmooth * dt;
                     if (_belowEndCount >= endHoldSamples) {
@@ -713,18 +792,70 @@ class WristRowerEstimator {
             }
         }
 
+        // Update online 3D pull axis (ux, uy, uz) from validated drive catch vector
+        var catchNorm = Math.sqrt((_catchVecX * _catchVecX) + (_catchVecY * _catchVecY) + (_catchVecZ * _catchVecZ)).toFloat();
+        if (catchNorm > 0.10f) {
+            var nx = _catchVecX / catchNorm;
+            var ny = _catchVecY / catchNorm;
+            var nz = _catchVecZ / catchNorm;
+            if (!_axisInitialized) {
+                _ux = nx;
+                _uy = ny;
+                _uz = nz;
+                _axisInitialized = true;
+                _axisConfidence = 0.45f;
+            } else {
+                var axisDot = (_ux * nx) + (_uy * ny) + (_uz * nz);
+                if (axisDot < 0.0f) {
+                    nx = -nx;
+                    ny = -ny;
+                    nz = -nz;
+                }
+                _ux = (0.65f * _ux) + (0.35f * nx);
+                _uy = (0.65f * _uy) + (0.35f * ny);
+                _uz = (0.65f * _uz) + (0.35f * nz);
+                var uLen = Math.sqrt((_ux * _ux) + (_uy * _uy) + (_uz * _uz)).toFloat();
+                if (uLen > 0.001f) {
+                    _ux /= uLen;
+                    _uy /= uLen;
+                    _uz /= uLen;
+                }
+                _axisConfidence += (1.0f - _axisConfidence) * 0.35f;
+            }
+        }
+
+        // Kinematic drive velocity & measured stroke length from 3D signed propulsion
+        // (1.08x compensates the ~80 ms FIR-4 entry lag at the catch)
+        var vSigned = ((_drivePosImpulse > _driveNegImpulse) ? _drivePosImpulse : _driveNegImpulse) * 1.08f;
+        var vFallback = effImpulse * 0.50f;
+        var vKin = (vSigned > vFallback) ? vSigned : vFallback;
+        var rawLenM = 0.72f * vKin * driveSec;
+        var clampedLenM = rawLenM;
+        if (clampedLenM < MIN_STROKE_LEN_M) { clampedLenM = MIN_STROKE_LEN_M; }
+        if (clampedLenM > MAX_STROKE_LEN_M) { clampedLenM = MAX_STROKE_LEN_M; }
+        _smoothedLenM = (_consecutiveStrokes <= 2) ? clampedLenM : ((0.45f * clampedLenM) + (0.55f * _smoothedLenM));
+
         // 1. Base power from softened SPM curve (~84W@20, ~164W@28, ~188W@30, ~239W@34)
         var pBase = K_SPM * Math.pow(_smoothedSpm, SPM_EXPONENT).toFloat();
 
-        // 2. Tightly bounded pull-intensity trim (+/-10% max) with neutral deadzone around nominal catch peak
-        // (using _drivePeakMs2 avoids width-dilution when strong pulls merge approach braking)
-        var rawRatio = _drivePeakMs2 / REF_DRIVE_PEAK_MS2;
+        // 2. Balanced multi-criteria effort modulator (+/-22% max) at current cadence:
+        //    50% propulsive velocity impulse + 30% catch peak accel + 20% measured stroke length
+        var refV = 0.15f + (0.095f * _smoothedSpm);
+        if (refV < 1.50f) { refV = 1.50f; }
+        var refA = -3.60f + (0.540f * _smoothedSpm);
+        if (refA < 4.80f) { refA = 4.80f; }
+        var lenForEffort = rawLenM;
+        if (lenForEffort < 0.60f) { lenForEffort = 0.60f; }
+        if (lenForEffort > MAX_STROKE_LEN_M) { lenForEffort = MAX_STROKE_LEN_M; }
+        var effortRatio = (0.50f * (vKin / refV)) + (0.30f * (_drivePeakMs2 / refA)) + (0.20f * (lenForEffort / REF_STROKE_LEN_M));
+        _smoothedEffortRatio = (_consecutiveStrokes <= 2) ? effortRatio : ((0.55f * effortRatio) + (0.45f * _smoothedEffortRatio));
+
         var mTarget = 1.0f;
-        var diffRatio = rawRatio - 1.0f;
+        var diffRatio = effortRatio - 1.0f;
         if (diffRatio > MOD_DEADBAND_HALF) {
-            mTarget = 1.0f + ((diffRatio - MOD_DEADBAND_HALF) * 0.45f);
+            mTarget = 1.0f + ((diffRatio - MOD_DEADBAND_HALF) * MOD_GAIN);
         } else if (diffRatio < -MOD_DEADBAND_HALF) {
-            mTarget = 1.0f + ((diffRatio + MOD_DEADBAND_HALF) * 0.45f);
+            mTarget = 1.0f + ((diffRatio + MOD_DEADBAND_HALF) * MOD_GAIN);
         }
         if (mTarget < MIN_MOD) { mTarget = MIN_MOD; }
         if (mTarget > MAX_MOD) { mTarget = MAX_MOD; }
@@ -742,7 +873,7 @@ class WristRowerEstimator {
         var pGuarded = applyHeartRateGuard(pStroke);
 
         // Single-stage outlier rejection via period Median-3 + 2-stroke breakout confirmation
-        // (avoids double-median cascade lag so real 2-3 stroke sprints respond crisp and fast)
+        // (avoids double-median cascade lag so real 2-3 stroke sprints or Power-10s respond crisp and fast)
         var pMed = pGuarded;
         if (_consecutiveStrokes >= 2) {
             _medianBuf[_medianIdx] = pGuarded;
@@ -750,8 +881,8 @@ class WristRowerEstimator {
             if (_medianCount < MEDIAN_WINDOW) {
                 _medianCount += 1;
             }
-            // Only use power median when SPM itself did not break out (rejects pure grip-force spike at constant SPM)
-            if (_medianCount >= 3 && absFloat(spmCandidate - _smoothedSpm) <= STEADY_SPM_TOL) {
+            // Reject single-stroke spikes with Median-3; once 2 consecutive breakout strokes or SPM shift occur, pass through
+            if (_medianCount >= 3 && absFloat(spmCandidate - _smoothedSpm) <= STEADY_SPM_TOL && _breakoutCount < 1) {
                 pMed = median3(_medianBuf[0], _medianBuf[1], _medianBuf[2]);
             }
         }
@@ -779,7 +910,7 @@ class WristRowerEstimator {
             var wattsTol = pPrev * STEADY_WATTS_REL_TOL;
             if (wattsTol < STEADY_WATTS_MIN_TOL) { wattsTol = STEADY_WATTS_MIN_TOL; }
 
-            var rawDiff = absFloat(pGuarded - pPrev);
+            var rawDiff = absFloat(pMed - pPrev);
             var spmDiff = absFloat(spmCandidate - _smoothedSpm);
             var withinTunnel = (spmDiff <= STEADY_SPM_TOL) && (rawDiff <= wattsTol);
 
@@ -825,6 +956,12 @@ class WristRowerEstimator {
                 _publishedWatts -= 1;
             }
         } else {
+            if (_consecutiveStrokes > 3 && _publishedWatts > 0) {
+                var pubDiff = wattsN - _publishedWatts;
+                var maxStep = MAX_DELTA_W_PER_STROKE.toNumber();
+                if (pubDiff > maxStep) { wattsN = _publishedWatts + maxStep; }
+                else if (pubDiff < -maxStep) { wattsN = _publishedWatts - maxStep; }
+            }
             _publishedWatts = wattsN;
         }
         if (_publishedWatts < MIN_WATTS) { _publishedWatts = MIN_WATTS; }
@@ -848,9 +985,9 @@ class WristRowerEstimator {
         var outWatts = _publishedWatts;
         var outSpm = _publishedSpm;
         var strokeWorkJ = (outWatts.toFloat() * 60.0f) / outSpm;
-        var estLenM = 1.36f - (0.012f * outSpm);
-        if (estLenM < 0.85f) { estLenM = 0.85f; }
-        if (estLenM > 1.45f) { estLenM = 1.45f; }
+        var estLenM = _smoothedLenM;
+        if (estLenM < MIN_STROKE_LEN_M) { estLenM = MIN_STROKE_LEN_M; }
+        if (estLenM > MAX_STROKE_LEN_M) { estLenM = MAX_STROKE_LEN_M; }
         var estForceN = (estLenM > 0.0f) ? (strokeWorkJ / estLenM) : 0.0f;
 
         _model.updateFromWristEstimation(outWatts, outSpm, estForceN, estLenM, strokeWorkJ);

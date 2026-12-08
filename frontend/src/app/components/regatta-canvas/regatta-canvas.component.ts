@@ -399,9 +399,18 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
 
   static readonly MOBILE_LANDSCAPE_MIN_LANE_H = 48;
   static readonly MOBILE_LANDSCAPE_MAX_LANE_H = 110;
+  static readonly DESKTOP_MIN_LANE_H = 56;
+  static readonly DESKTOP_MAX_LANE_H = 96;
+  private lastDesktopSizedBoatCount = -1;
 
   get isFollowMode(): boolean {
     return (this.canvasModeService?.mode() ?? DEFAULT_RACE_CANVAS_MODE) === 'follow_camera';
+  }
+
+  /** Détection stricte Desktop (min-width: 769px et min-height: 501px) */
+  get isDesktopViewport(): boolean {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth >= 769 && window.innerHeight >= 501;
   }
 
   /** Détection stricte smartphone en mode paysage (isolée du Desktop >= 600px et du Portrait) */
@@ -773,14 +782,19 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       return { isMobileLandscape, topOffset, bottomPad, availableLaneH, laneH, lanesOriginY, totalTrackH };
     }
 
-    const minLaneH = 34;
-    const baseMaxLaneH = 48;
+    const isDesktop = this.isDesktopViewport && !isMobileLandscape;
+    const minLaneH = isDesktop ? RegattaCanvasComponent.DESKTOP_MIN_LANE_H : 34;
+    const baseMaxLaneH = isDesktop ? RegattaCanvasComponent.DESKTOP_MAX_LANE_H : 48;
     const baseLaneH = Math.max(minLaneH, Math.min(baseMaxLaneH, availableLaneH / safeCount));
     const laneH = zoom > 1
       ? Math.max(baseLaneH * zoom * 0.95, baseLaneH + (zoom - 1) * 22)
       : baseLaneH;
-    const lanesOriginY = topOffset;
-    const totalTrackH = topOffset + safeCount * laneH + bottomPad;
+    const lanesContentH = safeCount * laneH;
+    const laneStartOffsetY = isDesktop && lanesContentH < availableLaneH
+      ? Math.floor((availableLaneH - lanesContentH) / 2)
+      : 0;
+    const lanesOriginY = topOffset + laneStartOffsetY;
+    const totalTrackH = lanesOriginY + lanesContentH + bottomPad;
     return { isMobileLandscape, topOffset, bottomPad, availableLaneH, laneH, lanesOriginY, totalTrackH };
   }
 
@@ -812,6 +826,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     if (changes['racers'] && this.racers) {
       this.syncRacersData();
       this.updateLeaderboard();
+      if (this.isDesktopViewport && this.boatsMap.size !== this.lastDesktopSizedBoatCount) {
+        this.resizeCanvas();
+      }
     }
     if (changes['myKayakCustomization'] && this.activeUserId) {
       const myBoat = this.boatsMap.get(this.activeUserId);
@@ -1290,9 +1307,22 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     if (wrapper) {
       if (isSmallLandscape) {
         wrapper.style.minHeight = '0px';
+        wrapper.style.height = '';
+      } else if (this.isDesktopViewport) {
+        // Hauteur dynamique bornée sur Desktop : 2-5 rameurs sans grand vide, 6+ plafonné à ~460px avec scroll
+        const idealLaneH = Math.max(
+          RegattaCanvasComponent.DESKTOP_MIN_LANE_H,
+          Math.min(RegattaCanvasComponent.DESKTOP_MAX_LANE_H, Math.floor(340 / boatCount))
+        );
+        const chromeH = 46 + (this.isFollowMode ? this.minimapHeight : 0) + 20;
+        const dynamicDesktopH = Math.max(196, Math.min(460, chromeH + boatCount * idealLaneH));
+        wrapper.style.minHeight = `${dynamicDesktopH}px`;
+        wrapper.style.height = `${dynamicDesktopH}px`;
+        this.lastDesktopSizedBoatCount = boatCount;
       } else {
         const dynamicMinHeight = Math.max(160, Math.min(600, 40 + boatCount * 32));
         wrapper.style.minHeight = `${dynamicMinHeight}px`;
+        wrapper.style.height = '';
       }
     }
 

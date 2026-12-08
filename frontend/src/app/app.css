@@ -13753,3 +13753,692 @@ body:has(.legal-standalone-overlay) {
     font-size: 0.74rem;
   }
 }
+
+/* ==========================================================================
+   DESKTOP UNIFIED COMPACT HUB (min-width: 769px and min-height: 501px)
+   Mobile Portrait (<= 768px) et Mobile Paysage (max-height: 500px) préservés.
+   ========================================================================== */
+.desktop-unified-header,
+.desktop-status-bar,
+.desktop-guest-compat-line {
+  display: none;
+}
+
+@media (min-width: 769px) and (min-height: 501px) {
+  /* 1. En-tête Desktop unifié sur UNE seule ligne (height: 60px) */
+  .hud-header {
+    padding: 0 20px !important;
+    min-height: 60px;
+    max-height: 60px;
+    display: flex;
+    align-items: center;
+    background: rgba(8, 13, 26, 0.94);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(0, 240, 255, 0.22);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+  }
+
+  .hud-header .header-hero-row,
+  .hud-header .header-user-row,
+  .btn-floating-fullscreen {
+    display: none !important;
+  }
+
+  .desktop-unified-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    width: 100%;
+    height: 60px;
+    max-width: 1600px;
+    margin: 0 auto;
+  }
+
+  .duh-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .duh-logo-emblem {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .duh-title {
+    font-family: 'Orbitron', 'Rajdhani', sans-serif;
+    font-size: 1.08rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #f8fafc;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .duh-esport-badge {
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(0, 240, 255, 0.14);
+    border: 1px solid rgba(0, 240, 255, 0.45);
+    color: #00f0ff;
+    white-space: nowrap;
+  }
+
+  .duh-nav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .duh-nav-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(15, 23, 42, 0.72);
+    color: #cbd5e1;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.18s ease;
+  }
+
+  .duh-nav-pill:hover {
+    border-color: rgba(0, 240, 255, 0.6);
+    color: #ffffff;
+    background: rgba(14, 165, 233, 0.16);
+  }
+
+  .duh-nav-pill.active {
+    border-color: #00f0ff;
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.24), rgba(14, 165, 233, 0.28));
+    color: #ffffff;
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.25);
+  }
+
+  .duh-nav-pill.duh-nav-private {
+    border-color: rgba(236, 72, 153, 0.48);
+    color: #fbcfe8;
+  }
+
+  .duh-nav-pill.duh-nav-private:hover,
+  .duh-nav-pill.duh-nav-private.active-private {
+    border-color: #f472b6;
+    background: rgba(236, 72, 153, 0.2);
+    color: #ffffff;
+  }
+
+  .duh-badge-pending {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #ec4899;
+    color: #ffffff;
+    font-size: 0.7rem;
+    font-weight: 800;
+  }
+
+  .duh-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .duh-pill-admin {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(168, 85, 247, 0.75);
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.28), rgba(139, 92, 246, 0.4));
+    color: #f3e8ff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.18s ease;
+  }
+
+  .duh-pill-admin:hover {
+    box-shadow: 0 0 12px rgba(168, 85, 247, 0.45);
+    transform: translateY(-1px);
+  }
+
+  .duh-pill-sub {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(250, 204, 21, 0.38);
+    background: rgba(250, 204, 21, 0.1);
+    color: #fde047;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.18s ease;
+  }
+
+  .duh-pill-sub.is-subscriber {
+    border-color: rgba(250, 204, 21, 0.65);
+    background: rgba(250, 204, 21, 0.18);
+  }
+
+  .duh-pill-sub:hover {
+    background: rgba(250, 204, 21, 0.22);
+  }
+
+  .duh-lang-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 34px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: rgba(15, 23, 42, 0.85);
+  }
+
+  .duh-lang-icon {
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+
+  .duh-lang-select {
+    background: transparent;
+    border: none;
+    color: #e2e8f0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    outline: none;
+    padding-right: 2px;
+  }
+
+  .duh-lang-select option {
+    background: #0f172a;
+    color: #f8fafc;
+  }
+
+  .duh-account-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 11px 0 4px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 240, 255, 0.45);
+    background: rgba(15, 23, 42, 0.85);
+    color: #f8fafc;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.18s ease;
+  }
+
+  .duh-account-btn:hover {
+    border-color: #00f0ff;
+    box-shadow: 0 0 10px rgba(0, 240, 255, 0.25);
+  }
+
+  .duh-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    color: #ffffff;
+    font-size: 0.74rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .duh-username {
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .duh-role-badge {
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 999px;
+  }
+
+  .duh-role-badge.is-admin {
+    background: rgba(250, 204, 21, 0.16);
+    border: 1px solid rgba(250, 204, 21, 0.45);
+    color: #fde047;
+  }
+
+  .duh-role-badge.is-sub {
+    background: rgba(16, 185, 129, 0.18);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    color: #6ee7b7;
+  }
+
+  .duh-login-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    padding: 0 15px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 240, 255, 0.7);
+    background: linear-gradient(135deg, #0284c7, #06b6d4);
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 0 14px rgba(6, 182, 212, 0.35);
+    transition: all 0.18s ease;
+  }
+
+  .duh-login-cta:hover {
+    filter: brightness(1.1);
+    transform: translateY(-1px);
+  }
+
+  /* 2. Bandeau de statut compact unique au-dessus du bassin */
+  .home-welcome-banner,
+  .home-active-race-callout {
+    display: none !important;
+  }
+
+  #garmin-pairing-section:not(.has-pin-drawer-content) {
+    display: none !important;
+  }
+
+  #garmin-pairing-section.has-pin-drawer-content {
+    margin: 0 auto 10px auto;
+    max-width: 1560px;
+    padding: 0 20px;
+  }
+
+  #garmin-pairing-section.has-pin-drawer-content .cyber-header-row {
+    display: none;
+  }
+
+  #garmin-pairing-section.has-pin-drawer-content .pairing-cyber-card {
+    padding: 12px 16px;
+  }
+
+  .desktop-status-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    max-width: 1560px;
+    margin: 10px auto 8px auto;
+    padding: 8px 16px;
+    border-radius: 12px;
+    background: linear-gradient(90deg, rgba(11, 20, 42, 0.94), rgba(15, 23, 42, 0.94));
+    border: 1px solid rgba(0, 240, 255, 0.25);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+    min-height: 46px;
+    flex-wrap: wrap;
+  }
+
+  .dsb-left,
+  .dsb-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .dsb-race-label {
+    font-size: 0.8rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: #94a3b8;
+    text-transform: uppercase;
+  }
+
+  .dsb-dot {
+    color: #475569;
+  }
+
+  .dsb-timer {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: #00f0ff;
+  }
+
+  .dsb-timer.is-running {
+    color: #34d399;
+  }
+
+  .dsb-racers {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #cbd5e1;
+  }
+
+  .dsb-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px #10b981;
+  }
+
+  .dsb-btn-fullscreen,
+  .dsb-btn-test,
+  .dsb-btn-race-ctrl {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.32);
+    background: rgba(30, 41, 59, 0.85);
+    color: #e2e8f0;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+
+  .dsb-btn-fullscreen:hover,
+  .dsb-btn-test:hover {
+    border-color: #00f0ff;
+    color: #ffffff;
+  }
+
+  .dsb-btn-test.is-active {
+    border-color: #34d399;
+    background: rgba(16, 185, 129, 0.22);
+    color: #6ee7b7;
+  }
+
+  .dsb-btn-race-ctrl.is-start {
+    border-color: rgba(16, 185, 129, 0.6);
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
+  }
+
+  .dsb-btn-race-ctrl.is-stop {
+    border-color: rgba(244, 63, 94, 0.6);
+    background: rgba(244, 63, 94, 0.2);
+    color: #fda4af;
+  }
+
+  .dsb-league-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(251, 146, 60, 0.14);
+    border: 1px solid rgba(251, 146, 60, 0.4);
+    color: #fdba74;
+    font-size: 0.74rem;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  .dsb-stats-summary,
+  .dsb-last-race {
+    font-size: 0.8rem;
+    color: #cbd5e1;
+    white-space: nowrap;
+  }
+
+  .dsb-first-race-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 240, 255, 0.55);
+    background: rgba(0, 240, 255, 0.14);
+    color: #67e8f9;
+    font-size: 0.76rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .dsb-guest-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(30, 41, 59, 0.78);
+    color: #f1f5f9;
+    font-size: 0.78rem;
+    cursor: pointer;
+  }
+
+  .dsb-guest-name {
+    font-weight: 700;
+  }
+
+  .dsb-guest-tag {
+    font-size: 0.7rem;
+    color: #94a3b8;
+  }
+
+  .dsb-watch-unlinked-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dsb-watch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .dsb-watch-pill.is-linked {
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    color: #6ee7b7;
+  }
+
+  .dsb-watch-pill.is-unlinked {
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.42);
+    color: #fcd34d;
+  }
+
+  .dsb-btn-pair-garmin {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 240, 255, 0.6);
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.28), rgba(6, 182, 212, 0.35));
+    color: #e0f2fe;
+    font-size: 0.78rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.18s ease;
+  }
+
+  .dsb-btn-pair-garmin:hover {
+    border-color: #00f0ff;
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.32);
+  }
+
+  .dsb-btn-pair-garmin.is-pin-active {
+    border-color: #ffe600;
+    background: rgba(255, 230, 0, 0.16);
+    color: #fef08a;
+  }
+
+  .desktop-guest-compat-line {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    max-width: 1560px;
+    max-height: 36px;
+    margin: 0 auto 8px auto;
+    padding: 4px 16px;
+    font-size: 0.76rem;
+    color: #94a3b8;
+  }
+
+  .desktop-guest-compat-line .garmin-app-install-link {
+    color: #38bdf8;
+    text-decoration: none;
+    font-weight: 600;
+  }
+
+  .desktop-guest-compat-line .garmin-app-install-link:hover {
+    text-decoration: underline;
+  }
+
+  /* 3. Bassin Starting Grid - Active Lanes compact au-dessus de la ligne de flottaison */
+  .lobby-regatta-preview-section {
+    max-width: 1560px;
+    margin: 0 auto 14px auto !important;
+    padding: 0 20px !important;
+  }
+
+  .lobby-preview-card {
+    padding: 12px 16px !important;
+  }
+
+  .lobby-preview-card .panel-header {
+    margin-bottom: 4px;
+  }
+
+  .lobby-preview-card .panel-subdesc {
+    margin-bottom: 8px;
+    font-size: 0.82rem;
+  }
+
+  .lobby-preview-card .canvas-display-card {
+    min-height: 0 !important;
+    height: auto !important;
+  }
+
+  .lobby-preview-card .regatta-wrapper {
+    min-height: 196px;
+  }
+
+  /* 4. Correction des blocs Season Overall Standings & Past Races History */
+  .dual-standings-history-container {
+    max-width: 1560px;
+    margin: 0 auto 18px auto;
+    padding: 0 20px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .dual-standings-history-container .dual-panel-card {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .dual-standings-history-container .standings-table {
+    table-layout: fixed;
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .dual-standings-history-container .standings-table th,
+  .dual-standings-history-container .standings-table td {
+    padding: 0.42rem 0.25rem;
+    font-size: 0.76rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dual-standings-history-container .standings-table th:nth-child(1),
+  .dual-standings-history-container .standings-table td:nth-child(1) { width: 7%; }
+  .dual-standings-history-container .standings-table th:nth-child(2),
+  .dual-standings-history-container .standings-table td:nth-child(2) { width: 22%; }
+  .dual-standings-history-container .standings-table th:nth-child(3),
+  .dual-standings-history-container .standings-table td:nth-child(3) { width: 8%; text-align: center; }
+  .dual-standings-history-container .standings-table th:nth-child(4),
+  .dual-standings-history-container .standings-table td:nth-child(4) { width: 8%; text-align: center; }
+  .dual-standings-history-container .standings-table th:nth-child(5),
+  .dual-standings-history-container .standings-table td:nth-child(5) { width: 11%; }
+  .dual-standings-history-container .standings-table th:nth-child(6),
+  .dual-standings-history-container .standings-table td:nth-child(6) { width: 8%; text-align: center; }
+  .dual-standings-history-container .standings-table th:nth-child(7),
+  .dual-standings-history-container .standings-table td:nth-child(7) { width: 8%; text-align: center; }
+  .dual-standings-history-container .standings-table th:nth-child(8),
+  .dual-standings-history-container .standings-table td:nth-child(8) { width: 8%; text-align: center; }
+  .dual-standings-history-container .standings-table th:nth-child(9),
+  .dual-standings-history-container .standings-table td:nth-child(9) { width: 8%; text-align: center; }
+  .dual-standings-history-container .standings-table th:nth-child(10),
+  .dual-standings-history-container .standings-table td:nth-child(10) { width: 12%; text-align: right; }
+
+  .dual-standings-history-container .standings-table .col-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dual-standings-history-container .standings-table .btn-challenge-player {
+    padding: 0.22rem 0.42rem;
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+
+  /* 5. Harmonisation du Footer Desktop */
+  .app-footer .footer-desktop-redundant {
+    display: none !important;
+  }
+
+  .app-footer .footer-link-btn,
+  .app-footer .footer-email {
+    text-decoration: none !important;
+  }
+}

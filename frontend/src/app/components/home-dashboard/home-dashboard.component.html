@@ -1,3 +1,130 @@
+<!-- 2.0 BANDEAU DE STATUT DESKTOP COMPACT UNIQUE (min-width: 769px et min-height: 501px) -->
+<section class="desktop-status-bar" *ngIf="!isMobileFullscreenOnly && !hasActivePrivateRoom" [attr.aria-label]="i18n.t('HOME_WELCOME_ARIA')">
+  <!-- Partie gauche : Compétition -->
+  <div class="dsb-left">
+    @if (nextRaceInfo) {
+      <span class="dsb-race-label">
+        {{ nextRaceInfo.status === 'in_progress' ? i18n.t('RACE_IN_PROGRESS') : i18n.t('NEXT_RACE') }} ({{ nextRaceInfo.race.targetDistance }}M)
+      </span>
+      <span class="dsb-dot" aria-hidden="true">•</span>
+      <span class="dsb-timer" [class.is-running]="nextRaceInfo.status === 'in_progress'">
+        {{ nextRaceInfo.status === 'in_progress' ? formattedGameRemaining : formattedPreRaceCountdown }}
+      </span>
+      <span class="dsb-dot" aria-hidden="true">•</span>
+      <span class="dsb-racers" [class.has-players]="activeRacersCount > 0">
+        <span class="dsb-live-dot" *ngIf="activeRacersCount > 0"></span>
+        {{ activeRacersCount }} {{ i18n.t('ACTIVE_RACERS') }}
+      </span>
+    }
+
+    <button
+      type="button"
+      class="dsb-btn-fullscreen"
+      [class.active]="isFullscreen"
+      (click)="toggleFullscreenRequest.emit()"
+      [title]="isFullscreen ? i18n.t('FULLSCREEN_EXIT') : i18n.t('FULLSCREEN_ENTER')">
+      <span aria-hidden="true">{{ isFullscreen ? '✕' : '⛶' }}</span>
+      <span>{{ isFullscreen ? i18n.t('FULLSCREEN_EXIT_LABEL') : i18n.t('TOGGLE_FULLSCREEN') }}</span>
+    </button>
+
+    @if (canStartOrStopRace) {
+      @if (isRaceActive) {
+        <button type="button" class="dsb-btn-race-ctrl is-stop" (click)="stopActiveRaceRequest.emit()" [title]="i18n.t('RACE_STOP_TIP')">
+          {{ i18n.t('BTN_STOP_MANUAL') }}
+        </button>
+      } @else if (canStartRace) {
+        <button type="button" class="dsb-btn-race-ctrl is-start" (click)="startActivePrivateRaceRequest.emit()" [title]="i18n.t('RACE_START_TIP')">
+          {{ i18n.t('BTN_START_MANUAL') }}
+        </button>
+      }
+    }
+
+    <button
+      *ngIf="canUseVirtualRower"
+      type="button"
+      class="dsb-btn-test"
+      [class.is-active]="isVirtualRowerActive"
+      (click)="toggleVirtualRowerRequest.emit()"
+      title="Activer ou désactiver le Rameur Virtuel (Mode Test)">
+      <span aria-hidden="true">🧪</span>
+      <span>{{ isVirtualRowerActive ? 'Test ON' : 'Mode Test' }}</span>
+    </button>
+  </div>
+
+  <!-- Partie droite : Statut joueur & Matériel -->
+  <div class="dsb-right">
+    @if (isRegisteredUser || isSubscriber || isUserAdmin || isIdentified) {
+      <span class="dsb-league-badge" [title]="currentUserLeague.name">
+        {{ currentUserLeague.badge }} {{ i18n.t('LEAGUE_PREFIX') }} {{ currentUserLeague.name }}
+      </span>
+      <span class="dsb-stats-summary">
+        <strong>#{{ generalUserRank }}</strong> · {{ currentUser.points || 0 }} {{ i18n.t('POINTS') }} · {{ currentUser.totalRaces || 0 }} {{ i18n.t('RACES_COUNT') }}
+      </span>
+      @if (!lastRaceSummary.hasRaced) {
+        <button type="button" class="dsb-first-race-cta" (click)="setSiteView('regatta')" [title]="i18n.t('HOME_NO_RACE_TIP')">
+          🚣 {{ i18n.t('HOME_NO_RACE_CTA') }} →
+        </button>
+      } @else if (lastRaceSummary) {
+        <span class="dsb-last-race" [title]="i18n.t('HOME_LAST_RACE_LABEL')">
+          🏁 {{ lastRaceSummary.rankDisplay }}@if (lastRaceSummary.timeFormatted) { ({{ lastRaceSummary.timeFormatted }})}
+        </span>
+      }
+    } @else {
+      <button
+        type="button"
+        class="dsb-guest-pill"
+        (click)="editGuestPseudoRequest.emit()"
+        [title]="i18n.t('HEADER_GUEST_EDIT_TIP')">
+        <span class="dsb-guest-name">{{ currentUser.name }} ✏️</span>
+        <span class="dsb-guest-tag">{{ i18n.t('HEADER_GUEST_SUB_HINT') }}</span>
+      </button>
+    }
+
+    <!-- Statut & Action Matériel Garmin unifiés -->
+    @if (isPaired || isWatchConfirmed) {
+      <span class="dsb-watch-pill is-linked">
+        <span class="hw-status-dot dot-green"></span>
+        <span>{{ i18n.t('HOME_WATCH_LINKED') }}</span>
+      </span>
+    } @else {
+      <div class="dsb-watch-unlinked-group">
+        <span class="dsb-watch-pill is-unlinked">
+          <span class="hw-status-dot dot-amber"></span>
+          <span>{{ i18n.t('HOME_WATCH_UNLINKED') }}</span>
+        </span>
+        @if (!pairingCode) {
+          <button
+            type="button"
+            class="dsb-btn-pair-garmin"
+            [disabled]="isGeneratingPairingCode"
+            (click)="generateGarminPairingCode()"
+            [title]="i18n.t('HEADER_PAIR_WATCH_TIP')">
+            <span aria-hidden="true">⌚</span>
+            <span>{{ isGeneratingPairingCode ? i18n.t('GENERATING') : i18n.t('HEADER_PAIR_WATCH_BTN') }}</span>
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="dsb-btn-pair-garmin is-pin-active"
+            (click)="openWatchGuidanceRequest.emit()"
+            [title]="i18n.t('HEADER_PIN_TAP_TIP')">
+            <span>⌚ {{ i18n.t('HEADER_PIN_PREFIX') }}</span>
+            <strong>{{ pairingCode }}</strong>
+            <span class="dsb-pin-timer">⏱️ {{ formattedPairingCountdown }}</span>
+          </button>
+        }
+      </div>
+    }
+  </div>
+</section>
+
+<!-- Ligne discrète de compatibilité matériel (Desktop Invité uniquement, <= 36px) -->
+<div class="desktop-guest-compat-line" *ngIf="!isMobileFullscreenOnly && !hasActivePrivateRoom && !(isRegisteredUser || isSubscriber || isUserAdmin || isIdentified)">
+  <span>⌚ Garmin Connect IQ · Concept2 PM5 · WaterRower SmartRow · FTMS</span>
+  <span class="dgc-sep" aria-hidden="true">·</span>
+  <a class="garmin-app-install-link" [href]="i18n.t('GARMIN_APP_URL')" target="_blank" rel="noopener noreferrer">{{ i18n.t('GARMIN_APP_INSTALL_LINK_TEXT') }}</a>
+</div>
+
 <!-- 2.1 BANNIÈRE D'ACCUEIL & STATUT MATÉRIEL EN UN COUP D'ŒIL (MASQUÉE SUR UN SALON PRIVÉ / DUEL POUR ALLÉGER L'ÉCRAN) -->
 <section class="home-welcome-banner" [class.is-connected-banner]="isRegisteredUser || isSubscriber || isUserAdmin" *ngIf="!isMobileFullscreenOnly && !hasActivePrivateRoom" [attr.aria-label]="i18n.t('HOME_WELCOME_ARIA')">
   @if (isRegisteredUser || isSubscriber || isUserAdmin) {
@@ -110,7 +237,7 @@
 </div>
 
 <!-- ZONE D'APPAIRAGE GARMIN MODERNE (CODE WEB -> MONTRE, VISIBLE SI NON APPAIRÉE) -->
-<section id="garmin-pairing-section" class="garmin-pairing-section" *ngIf="!isMobileFullscreenOnly && !isPaired" [attr.aria-label]="i18n.t('HOME_GARMIN_PAIR_ARIA')">
+<section id="garmin-pairing-section" class="garmin-pairing-section" [class.has-pin-drawer-content]="!!pairingCode || !!pairingErrorMessage || !!pairingSuccessMessage || (canManualSelectPublicKayak && selectablePublicKayaks.length > 0)" *ngIf="!isMobileFullscreenOnly && !isPaired" [attr.aria-label]="i18n.t('HOME_GARMIN_PAIR_ARIA')">
   <div class="pairing-cyber-card">
     <div class="cyber-header-row">
       <div class="cyber-info-cluster">
@@ -430,8 +557,7 @@
             <div class="race-item-header">
               <span class="race-tag">🏁 {{ i18n.t('RACE_AT') }} {{ item.race.startTime ? (item.race.startTime | date:'short') : '' }}</span>
               <span class="race-details">
-                {{ i18n.t('DISTANCE_LABEL') }}: <strong>{{ item.race.targetDistance }}m</strong> |
-                {{ i18n.t('STATUS') }}: {{ item.race.status }}
+                {{ i18n.t('DISTANCE_LABEL') }}: <strong>{{ item.race.targetDistance }}m</strong>
               </span>
               <span class="race-status-tag" [class.tag-cancelled]="item.race.status === 'cancelled'">
                 {{ item.race.status === 'cancelled' ? i18n.t('HOME_HIST_STOPPED_CANCELLED') : i18n.t('HIST_STATUS_FINISHED') }}
