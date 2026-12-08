@@ -151,6 +151,7 @@
   <!-- LIGNE 1 : LOGO EN GROS, MODES RÉGATE/COCKPIT, PROCHAINE COURSE, PLEIN ÉCRAN TRÈS ACCESSIBLE, LISTE DÉROULANTE DES LANGUES DISCRÈTE -->
   <div class="header-hero-row">
     <div class="hero-left-cluster">
+      <div class="hero-top-bar">
       <!-- Logo cliquable pour sortir d'une course privée / duel ou libérer la ligne d'eau -->
       <div
         class="game-logo hero-logo is-clickable"
@@ -193,6 +194,50 @@
           <span class="game-subtitle">{{ i18n.t('APP_SUBTITLE') }}</span>
         </div>
       </div>
+
+      <!-- Actions compactes à droite du Header (Mobile Portrait <= 768px uniquement) -->
+      <div class="mobile-portrait-header-actions">
+        @if (isUserAdmin) {
+          <button
+            type="button"
+            class="btn-mobile-header-admin"
+            [class.active]="isAdminDashboardOpen"
+            (click)="openAdminDashboard()"
+            [title]="i18n.t('HEADER_ADMIN_OPEN_TIP')">
+            <span aria-hidden="true">🛡️</span>
+            <span>{{ i18n.t('HEADER_ADMIN_SHORT') }}</span>
+          </button>
+        }
+        <div class="lang-dropdown-wrapper mobile-header-lang">
+          <label for="mobile-portrait-lang-select" class="lang-icon" [title]="i18n.t('HEADER_CHANGE_LANG_TIP')">🌐</label>
+          <select
+            id="mobile-portrait-lang-select"
+            class="lang-select-input"
+            [value]="i18n.getCurrentLang()"
+            (change)="languageChange.emit($event)"
+            [attr.aria-label]="i18n.t('SELECT_LANGUAGE')">
+            @for (item of i18n.languages; track item.code) {
+              <option [value]="item.code">
+                {{ item.flag }} {{ item.code.toUpperCase() }}
+              </option>
+            }
+          </select>
+        </div>
+        <button
+          type="button"
+          class="btn-mobile-header-avatar"
+          [class.is-guest]="!isIdentified"
+          (click)="openAccountModal(isIdentified ? 'profile' : 'login')"
+          [title]="isIdentified ? i18n.t('HEADER_MANAGE_ACCOUNT_TIP') : i18n.t('HEADER_LOGIN_REGISTER_TIP')"
+          [attr.aria-label]="isIdentified ? i18n.t('HEADER_MY_ACCOUNT_BTN') : i18n.t('ACCOUNT_TAB_LOGIN')">
+          @if (isIdentified) {
+            <span>{{ currentUser.name.slice(0, 2).toUpperCase() }}</span>
+          } @else {
+            <span aria-hidden="true">👤</span>
+          }
+        </button>
+      </div>
+      </div><!-- /.hero-top-bar -->
 
       <!-- Navigation modes d'affichage épurés -->
       <nav class="home-nav-modes" role="navigation" [attr.aria-label]="i18n.t('HEADER_SITE_MODES_ARIA')">
@@ -286,7 +331,12 @@
       <!-- Groupe Prochaine Course (Bloc Timer) avec Plein Écran et Appairage Garmin intégrés -->
       <div class="hero-schedule-cluster">
         <!-- Prochaine Course (Masqué lorsqu'un salon privé est actif pour éviter tout doublon avec la bannière du salon privé) -->
-        <div class="race-schedule-badge hero-schedule" [class.private-mode]="!!activePrivateRoom" [class.is-completed]="isPrivateRoomCompleted" *ngIf="nextRaceInfo && !activePrivateRoom">
+        <div
+          class="race-schedule-badge hero-schedule"
+          [class.private-mode]="!!activePrivateRoom"
+          [class.is-completed]="isPrivateRoomCompleted"
+          (click)="onScheduleBannerClick()"
+          *ngIf="nextRaceInfo && !activePrivateRoom">
           <div class="badge-title">
             {{ nextRaceInfo.status === 'in_progress' ? i18n.t('RACE_IN_PROGRESS') : i18n.t('NEXT_RACE') }} ({{ nextRaceInfo.race.targetDistance }}M)
           </div>
@@ -313,7 +363,7 @@
               type="button"
               class="btn-fullscreen hero-fullscreen"
               [class.active]="isFullscreen"
-              (click)="toggleFullscreen()"
+              (click)="$event.stopPropagation(); toggleFullscreen()"
               [title]="isFullscreen ? i18n.t('FULLSCREEN_EXIT') : i18n.t('FULLSCREEN_ENTER')"
               [attr.aria-label]="isFullscreen ? i18n.t('FULLSCREEN_EXIT') : i18n.t('FULLSCREEN_ENTER')"
               [attr.aria-pressed]="isFullscreen">
@@ -324,7 +374,7 @@
 
           <!-- Action / Lien d'appairage Montre Garmin intégré au Bloc Timer avant le départ si non appairée -->
           @if (!isPaired && !isWatchConfirmed && nextRaceInfo.status !== 'in_progress' && !isPrivateRoomCompleted) {
-            <div class="timer-pairing-bar">
+            <div class="timer-pairing-bar" (click)="$event.stopPropagation()">
               @if (!pairingCode) {
                 <button
                   type="button"
@@ -407,6 +457,93 @@
     <div class="user-nav-cluster">
       <!-- GAUCHE 2EME LIGNE : Appareillage Montre Garmin OU Joueur identifié -->
       @if (isIdentified) {
+        <!-- Carte utilisateur unifiée Mobile Portrait (<= 768px portrait) -->
+        <div class="mobile-unified-user-card" *ngIf="!hasActivePrivateRoom">
+          <!-- Ligne 1 : Avatar + Pseudo + Badges alignés -->
+          <div class="muuc-row-identity">
+            <button
+              type="button"
+              class="muuc-avatar-btn"
+              (click)="openAccountModal('profile')"
+              [title]="i18n.t('HEADER_MANAGE_ACCOUNT_TIP')">
+              <span class="muuc-avatar-initial">{{ currentUser.name.slice(0, 2).toUpperCase() }}</span>
+              <span class="player-status-dot"></span>
+            </button>
+            <div class="muuc-name-badges" (click)="openAccountModal('profile')">
+              <span class="muuc-username">{{ currentUser.name }}</span>
+              @if (isUserAdmin) {
+                <span class="badge-role-tag is-admin" [title]="i18n.t('HEADER_ADMIN_ROLE_TITLE')">👑 {{ i18n.t('HEADER_ADMIN_SHORT') }}</span>
+              } @else if (isSubscriber) {
+                <span class="badge-role-tag is-sub" [title]="i18n.t('HEADER_SUBSCRIBER_TAG')">★ {{ i18n.t('HEADER_SUBSCRIBER_TAG') }}</span>
+              }
+              <span class="muuc-league-pill" [title]="currentUserLeague.name">{{ currentUserLeague.badge }} {{ currentUserLeague.name }}</span>
+            </div>
+          </div>
+
+          <!-- Ligne 2 : Stats sur une ligne -->
+          <div class="muuc-row-stats">
+            <span class="muuc-stat-item"><strong class="highlight">#{{ generalUserRank }}</strong> {{ i18n.t('GENERAL_RANK') }}</span>
+            <span class="muuc-stat-dot" aria-hidden="true">•</span>
+            <span class="muuc-stat-item"><strong>{{ currentUser.points || 0 }}</strong> {{ i18n.t('POINTS') }}</span>
+            <span class="muuc-stat-dot" aria-hidden="true">•</span>
+            @if (lastRaceSummary?.hasRaced) {
+              <span class="muuc-stat-item muuc-last-race">
+                🏁 {{ lastRaceSummary!.rankDisplay }}@if (lastRaceSummary!.timeFormatted) { · {{ lastRaceSummary!.timeFormatted }}}
+              </span>
+            } @else {
+              <span class="muuc-stat-item">{{ currentUser.totalRaces || 0 }} {{ i18n.t('RACES_COUNT') }}</span>
+            }
+          </div>
+
+          <!-- Ligne 3 : Bannière contextuelle 1er départ + Statut montre Garmin -->
+          <div class="muuc-row-context">
+            @if (!lastRaceSummary?.hasRaced) {
+              <button
+                type="button"
+                class="muuc-first-race-cta"
+                (click)="setSiteView('regatta')">
+                <span>🚣 {{ i18n.t('HOME_NO_RACE_PREFIX') }} <em>{{ i18n.t('HOME_NO_RACE_CTA') }}</em></span>
+                <span class="muuc-cta-arrow">{{ i18n.t('HOME_PARTICIPATE_ACTION') }} →</span>
+              </button>
+            }
+            @if (isPaired || isWatchConfirmed) {
+              <div class="muuc-watch-pill is-linked">
+                <span class="hw-status-dot dot-green"></span>
+                <span>{{ i18n.t('HOME_WATCH_LINKED') }}</span>
+              </div>
+            } @else {
+              <button
+                type="button"
+                class="muuc-watch-pill is-unlinked"
+                (click)="generateGarminPairingCode()"
+                [title]="i18n.t('HOME_WATCH_UNLINKED_TIP')">
+                <span class="hw-status-dot dot-amber"></span>
+                <span>{{ i18n.t('HOME_WATCH_UNLINKED') }}</span>
+              </button>
+            }
+          </div>
+
+          <!-- Ligne 4 : Raccourcis secondaires en pilules sur une seule ligne -->
+          <div class="muuc-row-actions">
+            <button
+              type="button"
+              class="muuc-pill-btn muuc-btn-stats"
+              (click)="openStatisticsModal()"
+              [title]="i18n.t('HEADER_STATS_TIP')">
+              <span aria-hidden="true">📊</span>
+              <span>{{ i18n.t('HEADER_STATS_BTN') }}</span>
+            </button>
+            <button
+              type="button"
+              class="muuc-pill-btn muuc-btn-sub"
+              (click)="openSubscriptionModal()"
+              [title]="i18n.t('HEADER_SUBS_TIP')">
+              <span aria-hidden="true">★</span>
+              <span>{{ isSubscriber ? i18n.t('HEADER_MY_SUB_BTN') : i18n.t('HEADER_SUBS_BTN') }}</span>
+            </button>
+          </div>
+        </div>
+
         <div class="player-card" (click)="openAccountModalRequest.emit(isIdentified ? 'profile' : 'login')">
           <div class="player-avatar-box">
             <div class="player-avatar-initial">{{ currentUser.name.slice(0, 2).toUpperCase() }}</div>

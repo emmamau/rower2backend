@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { I18nService } from '../../services/i18n.service';
 import { NextRaceInfo, PrivateRacePayload } from '../../models/rower-data.model';
-import { UserProfile } from '../../models/user.model';
+import { UserProfile, UserLastRaceSummary } from '../../models/user.model';
 import { LeagueInfo } from '../../utils/league.util';
 import { PrivateModalTab } from '../private-room-manager/private-room-manager.component';
 
@@ -26,6 +26,7 @@ export class AppHeaderComponent {
   @Input() activeUserId = '';
   @Input() currentUser!: UserProfile;
   @Input() currentUserLeague!: LeagueInfo;
+  @Input() lastRaceSummary?: UserLastRaceSummary;
   @Input() myAssignedLane = 1;
   @Input() canManualSelectPublicKayak = false;
   @Input() selectablePublicKayaks: { userId: string; name: string; userName: string; lane: number; dist: number; netDistance: number; lastPower: number }[] = [];
@@ -110,6 +111,12 @@ export class AppHeaderComponent {
 
   onLogoClick(): void {
     this.headerLogoClick.emit();
+  }
+
+  onScheduleBannerClick(): void {
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 768px) and (orientation: portrait)').matches) {
+      this.setSiteView('regatta');
+    }
   }
 
   openAccountModal(tab: 'login' | 'register' | 'profile' | 'forgot' | 'kayak-customizer' | 'regatta-settings' = 'login'): void {

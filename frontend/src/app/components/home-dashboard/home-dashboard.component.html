@@ -1,5 +1,5 @@
 <!-- 2.1 BANNIÈRE D'ACCUEIL & STATUT MATÉRIEL EN UN COUP D'ŒIL (MASQUÉE SUR UN SALON PRIVÉ / DUEL POUR ALLÉGER L'ÉCRAN) -->
-<section class="home-welcome-banner" *ngIf="!isMobileFullscreenOnly && !hasActivePrivateRoom" [attr.aria-label]="i18n.t('HOME_WELCOME_ARIA')">
+<section class="home-welcome-banner" [class.is-connected-banner]="isRegisteredUser || isSubscriber || isUserAdmin" *ngIf="!isMobileFullscreenOnly && !hasActivePrivateRoom" [attr.aria-label]="i18n.t('HOME_WELCOME_ARIA')">
   @if (isRegisteredUser || isSubscriber || isUserAdmin) {
     <div class="welcome-banner-card is-connected">
       <!-- Médaille & Salutation -->

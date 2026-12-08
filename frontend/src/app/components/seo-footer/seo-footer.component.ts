@@ -42,4 +42,8 @@ export class SeoFooterComponent {
   setSeoLang(lang: 'fr' | 'en' | 'de' | 'es' | 'it' | 'pt'): void {
     this.seoLangChange.emit(lang);
   }
+
+  stripLeadingGlobe(text: string): string {
+    return (text || '').replace(/^🌐\s*/, '');
+  }
 }

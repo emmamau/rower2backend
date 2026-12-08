@@ -12,8 +12,8 @@
         <div class="seo-mobile-link-left">
           <span class="seo-link-icon">🌐</span>
           <div class="seo-link-text">
-            <span class="seo-link-tag">{{ i18n.t('SEO_TAG') }}</span>
-            <strong class="seo-link-title">{{ i18n.t('SEO_GUIDE_LINK') }}</strong>
+            <span class="seo-link-tag">{{ stripLeadingGlobe(i18n.t('SEO_TAG')) }}</span>
+            <strong class="seo-link-title">{{ stripLeadingGlobe(i18n.t('SEO_GUIDE_LINK')) }}</strong>
             <span class="seo-link-desc">{{ i18n.t('SEO_GUIDE_DESC') }}</span>
           </div>
         </div>
@@ -390,18 +390,18 @@
 <!-- FOOTER PERMANENT : Conditions d'utilisation, CGU, RGPD et Mentions légales -->
 <footer class="app-footer" *ngIf="siteView === 'home' && !isMobileFullscreenOnly">
   <div class="footer-links">
-    <button type="button" class="footer-link-btn" (click)="openPrivateModalRequest.emit(undefined)">
+    <button type="button" class="footer-link-btn footer-mobile-redundant" (click)="openPrivateModalRequest.emit(undefined)">
       🔒 {{ i18n.t('BTN_PRIVATE_ROOMS') }}
     </button>
-    <span class="footer-sep">•</span>
-    <button type="button" class="footer-link-btn" (click)="openSubscriptionModalRequest.emit()">
+    <span class="footer-sep footer-mobile-redundant">•</span>
+    <button type="button" class="footer-link-btn footer-mobile-redundant" (click)="openSubscriptionModalRequest.emit()">
       ⭐ {{ i18n.t('FOOTER_SUBSCRIPTIONS') }}
     </button>
-    <span class="footer-sep">•</span>
-    <button type="button" class="footer-link-btn" (click)="openStatisticsModalRequest.emit()">
+    <span class="footer-sep footer-mobile-redundant">•</span>
+    <button type="button" class="footer-link-btn footer-mobile-redundant" (click)="openStatisticsModalRequest.emit()">
       📊 {{ i18n.t('FOOTER_STATISTICS') }}
     </button>
-    <span class="footer-sep">•</span>
+    <span class="footer-sep footer-mobile-redundant">•</span>
     <button type="button" class="footer-link-btn" (click)="openLegalTermsRequest.emit()">
       📜 {{ i18n.t('MODAL_LEGAL_TITLE') }}
     </button>
