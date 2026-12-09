@@ -93,7 +93,7 @@ double smoothExp(double current, double target, double dt, double rate) {
   }
 
   // Projection cinématique bornée (dead-reckoning court) depuis l'état serveur
-  final maxProjectionSec = isBot ? 2.0 : 1.2;
+  final maxProjectionSec = isBot ? 2.0 : 0.85;
   final projectedElapsedSec = math.min(maxProjectionSec, math.max(0.0, timeSincePacketSec));
   final projectedTargetDist = targetRaceDistance > 0
       ? math.min(targetRaceDistance, targetPacketDist + desiredSpeedMs * projectedElapsedSec)
