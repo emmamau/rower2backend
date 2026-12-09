@@ -810,14 +810,14 @@ class _Regatta3DPainter extends CustomPainter {
     }
 
     // 2b. Vagues légères & filets de vitesse sur l'eau
-    final waveCount = prefs.quality3D == Regatta3DQuality.eco
+    final rippleCount = prefs.quality3D == Regatta3DQuality.eco
         ? 8
         : (prefs.quality3D == Regatta3DQuality.ultra ? 24 : 15);
     final baseWaveX = (camPos.x / 12.0).floor() * 12.0;
     _strokePaint
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 1.1;
-    for (int i = 0; i < waveCount; i++) {
+    for (int i = 0; i < rippleCount; i++) {
       final wx = baseWaveX + i * 12.0 + ((i % 3) * 3.5);
       final wz = -shoreZ * 0.78 + (((i * 29) % 100) / 100.0) * (shoreZ * 1.56);
       final pW = _project(_Vec3(wx, 0.0, wz));
