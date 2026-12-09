@@ -57,10 +57,36 @@ jobs:
             "${{ github.workspace }}/mobile_flutter/android/upload-keystore.jks" \
             > "${{ github.workspace }}/mobile_flutter/android/key.properties"
 
+      - name: Set up Gradle cache & Maven Central mirror
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Gradle Maven Central mirror for all builds
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          allprojects {
+            buildscript {
+              repositories {
+                maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+              }
+            }
+            repositories {
+              maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+            }
+          }
+          gradle.settingsEvaluated { settings ->
+            settings.pluginManagement.repositories {
+              maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+            }
+          }
+          EOF
+
       - name: Ensure Gradle wrapper executable
         run: chmod +x mobile_flutter/android/gradlew
 
       - name: Build Android Release AAB
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.workers.max=2 -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000"
         run: |
           cd mobile_flutter
           BUILD_NUMBER=$((1000 + ${{ github.run_number }}))
