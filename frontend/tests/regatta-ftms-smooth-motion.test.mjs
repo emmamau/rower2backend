@@ -72,11 +72,11 @@ test('RegattaCanvas: Continuous FTMS kinematic dead-reckoning eliminates stepped
     'updateBoatsPhysics must integrate position continuously using currentSpeedMs * deltaT'
   );
 
-  // 4. Verify hydrodynamic decay after packet silence (> 2.2s)
+  // 4. Verify hydrodynamic decay after packet silence (> 2.5s)
   assert.match(
     canvasTs,
-    /timeSincePacketSec\s*>\s*2\.2/,
-    'updateBoatsPhysics must apply hydrodynamic deceleration if no packet arrives after 2.2s'
+    /timeSincePacketSec\s*>\s*2\.5/,
+    'updateBoatsPhysics must apply hydrodynamic deceleration if no packet arrives after 2.5s'
   );
 
   // 5. Verify lane metric badges use currentDisplayDist for smooth meter progression
@@ -184,4 +184,56 @@ test('FTMS Kinematic Simulation: Kayak advances smoothly on every 60 FPS frame w
     Math.abs(boat.currentDisplayDist - 6 * c2Speed) < 1.0,
     `After 6s at 200W, display distance (${boat.currentDisplayDist.toFixed(2)}m) must closely track physical FTMS distance (${(6 * c2Speed).toFixed(2)}m)`
   );
+});
+
+test('Multi-client sync: app.ts filters stale seq/timestamp and two clients converge to bounded gap', () => {
+  const appTsPath = path.resolve(rootDir, 'src/app/app.ts');
+  const appTsCode = fs.readFileSync(appTsPath, 'utf8');
+
+  assert.match(
+    appTsCode,
+    /incomingSeq\s*<\s*lastSeq/,
+    'app.ts must ignore out-of-order leaderboard packets with stale seq'
+  );
+  assert.doesNotMatch(
+    appTsCode,
+    /let\s+safeDist\s*=\s*\(prevDist\s*>\s*0\s*&&\s*rawDist\s*>\s*0\)\s*\?\s*Math\.max\(prevDist,\s*rawDist\)/,
+    'app.ts must not lock distance with Math.max(prevDist, rawDist) against canonical server updates'
+  );
+
+  // Simulate 2 clients (Client A: 50ms latency, Client B: 450ms latency + dropped packet)
+  const dt = 1 / 60;
+  const serverSpeed = 4.0;
+  let distA = 0;
+  let distB = 0;
+  let speedA = 0;
+  let speedB = 0;
+
+  for (let sec = 1; sec <= 20; sec++) {
+    const serverDist = sec * serverSpeed;
+    const packetDistB = (sec === 5 || sec === 12) ? (sec - 1) * serverSpeed : serverDist;
+    const ageA = 0.05;
+    const ageB = (sec === 5 || sec === 12) ? 1.45 : 0.45;
+
+    for (let f = 0; f < 60; f++) {
+      const stepClient = (currDist, targetDist, currSpeed, age) => {
+        const projSec = Math.min(1.2, age + f * dt);
+        const proj = targetDist + serverSpeed * projSec;
+        const err = proj - currDist;
+        let eff = serverSpeed;
+        if (err > 0) eff += Math.min(serverSpeed * 0.85 + 2.5, err * 1.6);
+        else if (err < 0) eff *= Math.max(0.1, 1 - (-err / Math.max(0.8, serverSpeed * 0.35)) * 0.9);
+        const nextSpeed = Math.max(0, currSpeed + (eff - currSpeed) * (1 - Math.exp(-6.0 * dt)));
+        let nextDist = currDist + nextSpeed * dt;
+        if (err < -0.25) {
+          const over = -err;
+          nextDist = Math.max(proj, nextDist - Math.min(over, over * (1 - Math.exp(-2.2 * dt))));
+        }
+        return { nextDist, nextSpeed };
+      };
+      ({ nextDist: distA, nextSpeed: speedA } = stepClient(distA, serverDist, speedA, ageA));
+      ({ nextDist: distB, nextSpeed: speedB } = stepClient(distB, packetDistB, speedB, ageB));
+    }
+    assert.ok(Math.abs(distA - distB) < 5.0, `Divergence too high at sec ${sec}: ${Math.abs(distA - distB)}`);
+  }
 });

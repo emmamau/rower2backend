@@ -255,8 +255,8 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
           existing.targetSpeedMs = 0.0;
         } else {
           existing.targetDist = raceDist > 0
-              ? math.min(raceDist, math.max(existing.targetDist, effectiveDist))
-              : math.max(existing.targetDist, effectiveDist);
+              ? math.min(raceDist, effectiveDist)
+              : effectiveDist;
         }
 
         final packetDeltaM = math.max(0.0, existing.targetDist - prevTargetDist);

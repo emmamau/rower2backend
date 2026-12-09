@@ -6463,6 +6463,24 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     this.socketSub = this.socketService.onLeaderboardUpdate().subscribe((update) => {
       if (this.nextRaceInfo && update.raceId === this.nextRaceInfo.race.id) {
+        if ((this as any)._lastLeaderboardRaceId !== update.raceId) {
+          (this as any)._lastLeaderboardRaceId = update.raceId;
+          (this as any)._lastLeaderboardSeq = 0;
+          (this as any)._lastLeaderboardServerTsMs = 0;
+        }
+        const incomingSeq = typeof update.seq === 'number' ? update.seq : 0;
+        const incomingTs = typeof update.timestamp === 'number' ? update.timestamp : 0;
+        const lastSeq = Number((this as any)._lastLeaderboardSeq || 0);
+        const lastTs = Number((this as any)._lastLeaderboardServerTsMs || 0);
+        if (incomingSeq > 0 && lastSeq > 0 && incomingSeq < lastSeq) {
+          return;
+        }
+        if (incomingSeq === 0 && incomingTs > 0 && lastTs > 0 && incomingTs < lastTs) {
+          return;
+        }
+        if (incomingSeq > 0) (this as any)._lastLeaderboardSeq = incomingSeq;
+        if (incomingTs > 0) (this as any)._lastLeaderboardServerTsMs = Math.max(lastTs, incomingTs);
+
         this.lastSocketUpdateAtMs = Date.now();
         if (update.coachState) {
           this.activeCoachState = update.coachState;
@@ -6474,13 +6492,8 @@ export class AppComponent implements OnInit, OnDestroy {
           const existing = this.liveMetricsList.find(x => x.userId === m.userId);
           const existingRacer = this.racers.find(x => x.userId === m.userId && x.activityId === update.raceId);
           const rawDist = Number(m.exactDist ?? m.dist ?? 0);
-          const prevDist = (existing && existing.dist)
-            ? Math.max(Number(existing.exactDist ?? existing.dist), Number(existingRacer?.netDistance || 0))
-            : Number(existingRacer?.netDistance || 0);
           const wasAlreadyFin = existing?.status === 'finished' || existingRacer?.status === 'finished';
-          let safeDist = (prevDist > 0 && rawDist > 0)
-            ? Math.max(prevDist, rawDist)
-            : rawDist;
+          let safeDist = targetDist > 0 && !isCoachPlanMode ? Math.min(targetDist, rawDist) : rawDist;
           if (!isCoachPlanMode && targetDist > 0 && (safeDist >= targetDist || m.status === 'finished' || (m.status as string) === 'completed' || wasAlreadyFin)) {
             safeDist = targetDist;
           }

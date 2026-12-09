@@ -37,6 +37,7 @@ export interface LiveRacerMetric {
 
 export interface LeaderboardUpdatePayload {
   raceId: string;
+  seq?: number;
   timestamp: number;
   leaderboard: LiveRacerMetric[];
   coachState?: CoachLiveState;

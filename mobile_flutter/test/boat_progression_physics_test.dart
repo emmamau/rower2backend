@@ -99,23 +99,88 @@ void main() {
       expect(deltas.last, greaterThan(0.05));
     });
 
-    test('never moves backward even if displayDist is ahead of packetDist', () {
-      final step = stepBoatProgression(
-        currentDisplayDist: 105.0,
-        targetPacketDist: 100.0,
-        currentSpeedMs: 4.0,
-        targetSpeedMs: 0.0,
-        watts: 0,
-        splitSec: 120,
-        spm: 0,
-        status: 'in_progress',
-        isBot: false,
-        isRaceActive: true,
-        targetRaceDistance: 2000.0,
-        timeSincePacketSec: 1.0,
-        dt: 0.016,
-      );
-      expect(step.displayDist, greaterThanOrEqualTo(105.0));
+    test('reconciles smoothly toward server distance if displayDist overshot packetDist', () {
+      var dist = 105.0;
+      var speed = 4.0;
+      for (int i = 0; i < 120; i++) {
+        final step = stepBoatProgression(
+          currentDisplayDist: dist,
+          targetPacketDist: 100.0,
+          currentSpeedMs: speed,
+          targetSpeedMs: 0.0,
+          watts: 0,
+          splitSec: 120,
+          spm: 0,
+          status: 'in_progress',
+          isBot: false,
+          isRaceActive: true,
+          targetRaceDistance: 2000.0,
+          timeSincePacketSec: 1.0,
+          dt: 0.016,
+        );
+        dist = step.displayDist;
+        speed = step.currentSpeedMs;
+      }
+      expect(dist, lessThan(105.0));
+      expect(dist, closeTo(100.0, 0.5));
+    });
+
+    test('two clients with different network latencies converge to bounded gap', () {
+      // Client A: 50ms latency, Client B: 450ms latency + dropped packet
+      var distA = 0.0;
+      var speedA = 0.0;
+      var distB = 0.0;
+      var speedB = 0.0;
+      const serverSpeed = 4.0;
+
+      for (int sec = 1; sec <= 20; sec++) {
+        final serverDist = sec * serverSpeed;
+        // Client A receives every tick; Client B drops tick 5 and 12
+        final packetDistB = (sec == 5 || sec == 12) ? (sec - 1) * serverSpeed : serverDist;
+        final ageA = 0.05;
+        final ageB = (sec == 5 || sec == 12) ? 1.45 : 0.45;
+
+        for (int f = 0; f < 60; f++) {
+          final stepA = stepBoatProgression(
+            currentDisplayDist: distA,
+            targetPacketDist: serverDist,
+            currentSpeedMs: speedA,
+            targetSpeedMs: serverSpeed,
+            watts: 180,
+            splitSec: 125,
+            spm: 26,
+            status: 'in_progress',
+            isBot: false,
+            isRaceActive: true,
+            targetRaceDistance: 2000.0,
+            timeSincePacketSec: ageA + f * (1.0 / 60.0),
+            dt: 1.0 / 60.0,
+          );
+          distA = stepA.displayDist;
+          speedA = stepA.currentSpeedMs;
+
+          final stepB = stepBoatProgression(
+            currentDisplayDist: distB,
+            targetPacketDist: packetDistB,
+            currentSpeedMs: speedB,
+            targetSpeedMs: serverSpeed,
+            watts: 180,
+            splitSec: 125,
+            spm: 26,
+            status: 'in_progress',
+            isBot: false,
+            isRaceActive: true,
+            targetRaceDistance: 2000.0,
+            timeSincePacketSec: ageB + f * (1.0 / 60.0),
+            dt: 1.0 / 60.0,
+          );
+          distB = stepB.displayDist;
+          speedB = stepB.currentSpeedMs;
+        }
+        expect((distA - distB).abs(), lessThan(5.0));
+      }
+      expect((distA - 80.0).abs(), lessThan(5.0));
+      expect((distB - 80.0).abs(), lessThan(5.0));
     });
 
     test('decelerates smoothly after 4s of packet silence', () {

@@ -1482,8 +1482,8 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
           boat.targetSpeedMs = 0;
         } else {
           boat.targetPacketDist = this.targetDistance > 0
-            ? Math.min(this.targetDistance, Math.max(boat.targetPacketDist, effectiveDist))
-            : Math.max(boat.targetPacketDist, effectiveDist);
+            ? Math.min(this.targetDistance, effectiveDist)
+            : effectiveDist;
         }
 
         const packetDeltaM = Math.max(0, boat.targetPacketDist - prevTargetDist);
@@ -1682,35 +1682,29 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         return;
       }
 
-      // 2. Décélération hydrodynamique douce si aucun nouveau paquet FTMS n'arrive après ~4.0s
-      // (tolère les micro-latences réseau/serveur sans freiner brutalement le kayak entre deux paquets)
-      if (!boat.isBot && timeSincePacketSec > 4.0) {
-        const silenceOverSec = timeSincePacketSec - 4.0;
-        const decayFactor = Math.exp(-silenceOverSec * 0.75);
+      // 2. Décélération hydrodynamique douce si aucun nouveau paquet FTMS n'arrive après ~2.5s
+      if (!boat.isBot && timeSincePacketSec > 2.5) {
+        const silenceOverSec = timeSincePacketSec - 2.5;
+        const decayFactor = Math.exp(-silenceOverSec * 0.9);
         desiredSpeedMs *= decayFactor;
       }
 
-      // 3. Projection cinématique de référence depuis le dernier paquet FTMS (dead-reckoning) :
-      // Entre deux paquets, la position attendue avance continûment à la vitesse FTMS (fenêtre plus longue pour les bots à allure constante).
-      const maxProjectionSec = boat.isBot ? 10.0 : 4.5;
+      // 3. Projection cinématique bornée depuis le dernier paquet serveur (dead-reckoning court)
+      const maxProjectionSec = boat.isBot ? 2.0 : 1.2;
       const projectedElapsedSec = Math.min(maxProjectionSec, timeSincePacketSec);
       const projectedTargetDist = this.targetDistance > 0
         ? Math.min(this.targetDistance, boat.targetPacketDist + desiredSpeedMs * projectedElapsedSec)
         : boat.targetPacketDist + desiredSpeedMs * projectedElapsedSec;
       const trackingErrorM = projectedTargetDist - boat.currentDisplayDist;
 
-      // Modulation continue de la vitesse pour suivre la trajectoire projetée FTMS sans à-coup :
-      // - Si le kayak est en retard sur la trajectoire projetée (trackingErrorM > 0) : correction proportionnelle souple
-      // - Si le kayak a légèrement dépassé la trajectoire projetée (trackingErrorM < 0) : ralentissement progressif (sans jamais reculer)
-      const maxLeadOverProjectedM = Math.max(2.0, desiredSpeedMs * 0.8);
+      const maxLeadOverProjectedM = Math.max(0.8, desiredSpeedMs * 0.35);
       let effectiveTargetSpeedMs = desiredSpeedMs;
 
       if (trackingErrorM > 0) {
         if (effectiveTargetSpeedMs > 0) {
-          const catchupBoost = Math.min(effectiveTargetSpeedMs * 0.85 + 2.5, trackingErrorM * 1.35);
+          const catchupBoost = Math.min(effectiveTargetSpeedMs * 0.85 + 2.5, trackingErrorM * 1.6);
           effectiveTargetSpeedMs += catchupBoost;
         } else if (diff > 0) {
-          // Même si Watts=0 sur le dernier paquet, glisser souplement jusqu'à targetPacketDist
           effectiveTargetSpeedMs = Math.max(0.35, Math.min(8.0, diff * 2.2));
         }
       } else if (trackingErrorM < 0) {
@@ -1719,33 +1713,36 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
           effectiveTargetSpeedMs = 0;
         } else {
           const leadRatio = leadM / maxLeadOverProjectedM;
-          effectiveTargetSpeedMs *= Math.max(0.15, 1 - leadRatio * 0.85);
+          effectiveTargetSpeedMs *= Math.max(0.10, 1 - leadRatio * 0.90);
         }
       }
 
       // 4. Inertie hydrodynamique sur la vitesse du kayak (filtre passe-bas continu indépendant du framerate)
       const currentSpeed = Number.isFinite(boat.currentSpeedMs) ? boat.currentSpeedMs : effectiveTargetSpeedMs;
-      const speedResponseRate = effectiveTargetSpeedMs >= currentSpeed ? 6.5 : 4.5;
+      const speedResponseRate = effectiveTargetSpeedMs >= currentSpeed ? 6.5 : 5.5;
       const alphaSpeed = 1 - Math.exp(-speedResponseRate * deltaT);
       boat.currentSpeedMs = Math.max(0, currentSpeed + (effectiveTargetSpeedMs - currentSpeed) * alphaSpeed);
 
-      // 5. Intégration continue de la position à 60 FPS
+      // 5. Intégration continue de la position à 60 FPS + réconciliation bidirectionnelle douce
       let nextDist = boat.currentDisplayDist + boat.currentSpeedMs * deltaT;
+      if (trackingErrorM < -0.25) {
+        const overshootM = -trackingErrorM;
+        const correctionRate = overshootM > 4.0 ? 4.5 : 2.2;
+        const pullBack = Math.min(overshootM, overshootM * (1 - Math.exp(-correctionRate * deltaT)));
+        nextDist = Math.max(projectedTargetDist, nextDist - pullBack);
+      }
 
-      // Si la vitesse résiduelle est quasi nulle et qu'on est très proche de la cible serveur, converger proprement
-      if (diff > 0 && diff <= 0.02 && desiredSpeedMs <= 0.05) {
+      if (Math.abs(diff) <= 0.02 && desiredSpeedMs <= 0.05) {
         nextDist = boat.targetPacketDist;
         boat.currentSpeedMs = 0;
       }
 
-      // Plafond avant la ligne d'arrivée tant que le statut 'finished' n'est pas confirmé
       if (this.targetDistance > 0 && boat.targetPacketDist < this.targetDistance) {
         const preFinishCap = Math.max(boat.targetPacketDist, this.targetDistance - 0.2);
         nextDist = Math.min(nextDist, preFinishCap);
       }
 
-      // Règle d'or : le kayak ne recule jamais sur l'eau (monotonie absolue)
-      boat.currentDisplayDist = Math.max(prevDisplay, nextDist);
+      boat.currentDisplayDist = Math.max(0, nextDist);
 
       if (this.targetDistance > 0 && boat.currentDisplayDist > this.targetDistance) {
         boat.currentDisplayDist = this.targetDistance;

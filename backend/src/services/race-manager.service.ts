@@ -34,6 +34,8 @@ export interface PrivateParticipantInfo {
   deviceId?: string;
   exactDistance?: number;
   lastTelemetryAtMs?: number;
+  lastTelemetrySeq?: number;
+  lastTelemetryClientTimestampMs?: number;
   lastRowedAtMs?: number;
   lastElapsedSec?: number;
   lastGarminAtMs?: number;
@@ -427,6 +429,23 @@ export class RaceManager {
 
   private constructor() {
     this.loadPublicRaceSettingsFromDb().catch(() => {});
+    socketGateway.registerRaceSnapshotProvider(async (raceId) => {
+      const race = this.getRaceById(raceId) || this.findPrivateRace(raceId);
+      if (!race) return null;
+      const rows = await this.getMergedRaceActivities(race.id);
+      const sorted = RaceManager.sortRanking(rows);
+      return {
+        status: race.status,
+        statusDetails: {
+          targetDistance: race.targetDistance,
+          startAtServerMs: race.startAtServerMs,
+          startedAt: race.startedAt,
+          lobbyEndsAt: race.lobbyEndsAt,
+        },
+        leaderboard: RaceManager.toLiveMetrics(sorted, race),
+        coachState: race.coachLiveState,
+      };
+    });
     this.startOrchestratorLoop();
   }
 

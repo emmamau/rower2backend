@@ -86,14 +86,14 @@ double smoothExp(double current, double target, double dt, double rate) {
           isBot: isBot,
         );
 
-  // Décélération hydrodynamique douce après 4.0s sans nouveau paquet
-  if (!isBot && timeSincePacketSec > 4.0) {
-    final silenceOverSec = timeSincePacketSec - 4.0;
-    desiredSpeedMs *= math.exp(-silenceOverSec * 0.75);
+  // Décélération hydrodynamique douce après 2.5s sans nouveau paquet
+  if (!isBot && timeSincePacketSec > 2.5) {
+    final silenceOverSec = timeSincePacketSec - 2.5;
+    desiredSpeedMs *= math.exp(-silenceOverSec * 0.9);
   }
 
-  // Projection cinématique (dead-reckoning) entre paquets
-  final maxProjectionSec = isBot ? 10.0 : 4.5;
+  // Projection cinématique bornée (dead-reckoning court) depuis l'état serveur
+  final maxProjectionSec = isBot ? 2.0 : 1.2;
   final projectedElapsedSec = math.min(maxProjectionSec, math.max(0.0, timeSincePacketSec));
   final projectedTargetDist = targetRaceDistance > 0
       ? math.min(targetRaceDistance, targetPacketDist + desiredSpeedMs * projectedElapsedSec)
@@ -101,13 +101,13 @@ double smoothExp(double current, double target, double dt, double rate) {
 
   final diff = targetPacketDist - currentDisplayDist;
   final trackingErrorM = projectedTargetDist - currentDisplayDist;
-  final maxLeadOverProjectedM = math.max(2.0, desiredSpeedMs * 0.8);
+  final maxLeadOverProjectedM = math.max(0.8, desiredSpeedMs * 0.35);
   double effectiveTargetSpeedMs = desiredSpeedMs;
 
   if (trackingErrorM > 0) {
     if (effectiveTargetSpeedMs > 0) {
       final catchupBoost =
-          math.min(effectiveTargetSpeedMs * 0.85 + 2.5, trackingErrorM * 1.35);
+          math.min(effectiveTargetSpeedMs * 0.85 + 2.5, trackingErrorM * 1.6);
       effectiveTargetSpeedMs += catchupBoost;
     } else if (diff > 0) {
       effectiveTargetSpeedMs = math.max(0.35, math.min(8.0, diff * 2.2));
@@ -118,23 +118,29 @@ double smoothExp(double current, double target, double dt, double rate) {
       effectiveTargetSpeedMs = 0.0;
     } else {
       final leadRatio = leadM / maxLeadOverProjectedM;
-      effectiveTargetSpeedMs *= math.max(0.15, 1.0 - leadRatio * 0.85);
+      effectiveTargetSpeedMs *= math.max(0.10, 1.0 - leadRatio * 0.90);
     }
   }
 
   // Inertie hydrodynamique sur la vitesse (filtre passe-bas continu)
   final safeSpeed = currentSpeedMs.isFinite ? currentSpeedMs : effectiveTargetSpeedMs;
-  final speedResponseRate = effectiveTargetSpeedMs >= safeSpeed ? 6.5 : 4.5;
+  final speedResponseRate = effectiveTargetSpeedMs >= safeSpeed ? 6.5 : 5.5;
   final nextSpeed = math.max(0.0, smoothExp(safeSpeed, effectiveTargetSpeedMs, dt, speedResponseRate));
 
   double nextDist = currentDisplayDist + nextSpeed * dt;
 
-  if (diff > 0 && diff <= 0.02 && desiredSpeedMs <= 0.05) {
-    nextDist = targetPacketDist;
+  // Réconciliation bidirectionnelle douce : si l'affichage a dépassé la cible projetée
+  // (ex: dérive ou paquet serveur corrigé), converger progressivement sans téléportation.
+  if (trackingErrorM < -0.25) {
+    final overshootM = -trackingErrorM;
+    final correctionRate = overshootM > 4.0 ? 4.5 : 2.2;
+    final pullBack = math.min(overshootM, overshootM * (1.0 - math.exp(-correctionRate * dt)));
+    nextDist = math.max(projectedTargetDist, nextDist - pullBack);
   }
 
-  // Le kayak ne recule jamais sur l'eau
-  nextDist = math.max(currentDisplayDist, nextDist);
+  if (diff.abs() <= 0.02 && desiredSpeedMs <= 0.05) {
+    nextDist = targetPacketDist;
+  }
 
   if (targetRaceDistance > 0 && targetPacketDist < targetRaceDistance) {
     final preFinishCap = math.max(targetPacketDist, targetRaceDistance - 0.2);

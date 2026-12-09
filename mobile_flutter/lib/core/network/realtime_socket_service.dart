@@ -222,7 +222,11 @@ class RealtimeSocketService with WidgetsBindingObserver {
         _socket!.connect();
       } else if (_socket != null && _socket!.connected && _currentRaceId != null) {
         syncClock(pingCount: 3);
-        _socket!.emit('join_race', _currentRaceId);
+        if (_currentUserId != null && _currentUserId!.isNotEmpty) {
+          _socket!.emit('join_race', {'raceId': _currentRaceId, 'userId': _currentUserId});
+        } else {
+          _socket!.emit('join_race', _currentRaceId);
+        }
       }
     }
   }
@@ -244,12 +248,14 @@ class RealtimeSocketService with WidgetsBindingObserver {
 
 class LeaderboardPayload {
   final String raceId;
+  final int seq;
   final int timestamp;
   final List<LiveRacerMetric> leaderboard;
   final CoachLiveState? coachState;
 
   LeaderboardPayload({
     required this.raceId,
+    this.seq = 0,
     required this.timestamp,
     required this.leaderboard,
     this.coachState,
@@ -264,6 +270,7 @@ class LeaderboardPayload {
     final rawCoach = map['coachState'];
     return LeaderboardPayload(
       raceId: map['raceId']?.toString() ?? '',
+      seq: map['seq'] is num ? (map['seq'] as num).toInt() : 0,
       timestamp: map['timestamp'] is num ? (map['timestamp'] as num).toInt() : 0,
       leaderboard: list,
       coachState: rawCoach is Map

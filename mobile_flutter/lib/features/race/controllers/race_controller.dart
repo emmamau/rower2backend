@@ -100,6 +100,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
   bool _isSendingBoost = false;
   bool _isHydratingLeaderboard = false;
   int _lastLeaderboardUpdateMs = 0;
+  int _lastLeaderboardSeq = 0;
+  int _lastLeaderboardServerTsMs = 0;
   int _sessionChronometerSec = 0;
   int _lobbyHydrateTick = 0;
   int _offlinePausedDistanceOffset = 0;
@@ -323,6 +325,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
         _sessionChronometerSec = 0;
         _lastSentDistance = -1;
         _lastSentStrokeCount = -1;
+        _lastLeaderboardSeq = 0;
+        _lastLeaderboardServerTsMs = 0;
 
         state = state.copyWith(
           phase: isRunning ? RacePhase.racing : RacePhase.lobbyWaiting,
@@ -405,6 +409,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
       _sessionChronometerSec = elapsedSec;
       _lastSentDistance = -1;
       _lastSentStrokeCount = -1;
+      _lastLeaderboardSeq = 0;
+      _lastLeaderboardServerTsMs = 0;
 
       state = state.copyWith(
         phase: isInProgress
@@ -863,7 +869,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
         isFalseStartPenaltyLocked: false,
       );
       _notifyServerRowerReady(true);
-      _updateMyLocalRacerMetrics(metrics);
       _checkDistanceProgressAndSync(metrics);
       return;
     }
@@ -927,7 +932,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
     // 4. Session de course active en ligne : émission de télémétrie coup par coup vers /boost
     // En mode hors-ligne (RacePhase.solo), zéro appel réseau.
     if (state.phase == RacePhase.racing) {
-      _updateMyLocalRacerMetrics(metrics);
       _checkDistanceProgressAndSync(metrics);
     }
   }
@@ -1303,9 +1307,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
       final prevDist = existing?.exactDist ?? 0.0;
       final wasAlreadyFin = existing != null && existing.isFinished;
 
-      double safeDist = (prevDist > 0 && rawDist > 0)
-          ? math.max(prevDist, rawDist)
-          : rawDist;
+      // État canonique basé sur la valeur serveur absolue (sans verrou math.max
+      // qui figerait une dérive client).
+      double safeDist = targetDist > 0 ? math.min(targetDist, rawDist) : rawDist;
       if (targetDist > 0 &&
           (safeDist >= targetDist ||
               m.status == 'finished' ||
@@ -1435,6 +1439,23 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final currentRaceId = state.raceId.trim().toLowerCase();
     if (incomingRaceId.isNotEmpty && currentRaceId.isNotEmpty && incomingRaceId != currentRaceId) {
       return;
+    }
+
+    // Rejet des paquets obsolètes ou arrivés hors séquence
+    if (payload.seq > 0 && _lastLeaderboardSeq > 0 && payload.seq < _lastLeaderboardSeq) {
+      return;
+    }
+    if (payload.seq == 0 &&
+        payload.timestamp > 0 &&
+        _lastLeaderboardServerTsMs > 0 &&
+        payload.timestamp < _lastLeaderboardServerTsMs) {
+      return;
+    }
+    if (payload.seq > 0) {
+      _lastLeaderboardSeq = payload.seq;
+    }
+    if (payload.timestamp > 0) {
+      _lastLeaderboardServerTsMs = math.max(_lastLeaderboardServerTsMs, payload.timestamp);
     }
 
     _lastLeaderboardUpdateMs = DateTime.now().millisecondsSinceEpoch;

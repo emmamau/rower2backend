@@ -593,12 +593,7 @@ body.app-pseudo-fullscreen .game-container {
   font-family: var(--font-race);
   font-size: clamp(1.2rem, 1rem + 1.4vw, 1.8rem);
   letter-spacing: 2px;
-  background: linear-gradient(90deg, #00f0ff 0%, #ffe600 50%, #ff0055 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
   text-transform: uppercase;
-  filter: drop-shadow(0 0 12px rgba(0, 240, 255, 0.55));
 }
 
 .pro-racing-tag {
@@ -6558,9 +6553,7 @@ app-cockpit-view {
   font-size: 0.88rem;
   font-weight: 800;
   letter-spacing: 0.5px;
-  background: linear-gradient(135deg, #00f0ff 0%, #ff0055 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -13816,7 +13809,6 @@ body:has(.legal-standalone-overlay) {
     font-size: 1.08rem;
     font-weight: 800;
     letter-spacing: 0.06em;
-    color: #f8fafc;
     text-transform: uppercase;
     white-space: nowrap;
   }

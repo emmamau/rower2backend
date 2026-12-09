@@ -29,10 +29,20 @@ export interface LiveRacerMetric {
 
 export interface LeaderboardUpdatePayload {
   raceId: string;
+  seq?: number;
   timestamp: number;
   leaderboard: LiveRacerMetric[];
   coachState?: any;
 }
+
+export interface RaceSnapshotData {
+  status?: string;
+  statusDetails?: any;
+  leaderboard?: LiveRacerMetric[];
+  coachState?: any;
+}
+
+export type RaceSnapshotProvider = (raceId: string) => Promise<RaceSnapshotData | null>;
 
 export class SocketGateway {
   private static instance: SocketGateway;
@@ -41,6 +51,8 @@ export class SocketGateway {
   private socketToUser: Map<string, string> = new Map(); // socketId -> userId.toLowerCase()
   private roomUserSockets: Map<string, Map<string, Set<string>>> = new Map(); // raceId -> Map<userId.toLowerCase(), Set<socketId>>
   private socketRooms: Map<string, Set<string>> = new Map(); // socketId -> Set<raceId>
+  private raceSeqMap: Map<string, number> = new Map();
+  private snapshotProvider: RaceSnapshotProvider | null = null;
 
   private constructor() {}
 
@@ -121,6 +133,7 @@ export class SocketGateway {
           this.bindSocketToRoomUser(raceId, boundUser, socket.id);
         }
         console.log(`[Socket] ${socket.id} joined room race:${raceId}`);
+        void this.emitJoinSnapshot(socket, raceId);
       });
 
       // Client leaves a specific race room (detaches only this socket; never abandons the race)
@@ -260,10 +273,59 @@ export class SocketGateway {
     return this.userSockets.size;
   }
 
+  public registerRaceSnapshotProvider(provider: RaceSnapshotProvider): void {
+    this.snapshotProvider = provider;
+  }
+
+  public clearRaceSequence(raceId: string): void {
+    this.raceSeqMap.delete(raceId);
+  }
+
+  public getCurrentRaceSequence(raceId: string): number {
+    return this.raceSeqMap.get(raceId) ?? 0;
+  }
+
+  private async emitJoinSnapshot(socket: Socket, raceId: string): Promise<void> {
+    if (!this.snapshotProvider) return;
+    try {
+      const snap = await this.snapshotProvider(raceId);
+      if (!snap || !socket.connected) return;
+      const serverNowMs = Date.now();
+      if (snap.status) {
+        const details = snap.statusDetails || {};
+        socket.emit("race:status_change", {
+          raceId,
+          status: snap.status,
+          timestamp: serverNowMs,
+          serverNowMs,
+          ...(typeof details.startAtServerMs === "number"
+            ? { startAtServerMs: details.startAtServerMs }
+            : {}),
+          details,
+        });
+      }
+      if (snap.leaderboard && snap.leaderboard.length > 0) {
+        const seq = this.raceSeqMap.get(raceId) ?? 0;
+        socket.emit("race:leaderboard_update", {
+          raceId,
+          seq,
+          timestamp: serverNowMs,
+          leaderboard: snap.leaderboard,
+          ...(snap.coachState ? { coachState: snap.coachState } : {}),
+        });
+      }
+    } catch {
+      // Best-effort snapshot on join/reconnect
+    }
+  }
+
   public broadcastLeaderboard(raceId: string, leaderboard: LiveRacerMetric[], coachState?: any): void {
     if (!this.io) return;
+    const nextSeq = (this.raceSeqMap.get(raceId) ?? 0) + 1;
+    this.raceSeqMap.set(raceId, nextSeq);
     const payload: LeaderboardUpdatePayload = {
       raceId,
+      seq: nextSeq,
       timestamp: Date.now(),
       leaderboard,
       ...(coachState ? { coachState } : {}),

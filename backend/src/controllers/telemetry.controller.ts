@@ -559,9 +559,26 @@ export class TelemetryController {
                   ? "garmin"
                   : "ftms";
       const incomingClientId = String(body.clientId || body.socketId || rawDeviceId || incomingSource).trim();
+      const incomingSeqRaw = Number(body.seq);
+      const incomingSeq = Number.isFinite(incomingSeqRaw) && incomingSeqRaw > 0 ? Math.floor(incomingSeqRaw) : undefined;
       const TELEMETRY_PRIORITY_TIMEOUT_MS = 10000;
 
       if (participantEntry) {
+        if (
+          incomingSeq !== undefined &&
+          participantEntry.activeTelemetryClientId === incomingClientId &&
+          participantEntry.lastTelemetrySeq !== undefined &&
+          incomingSeq < participantEntry.lastTelemetrySeq
+        ) {
+          res.status(200).json({
+            accepted: false,
+            stalePacket: true,
+            normDistM: prevNetDist,
+            exactDistM: Number(participantEntry.exactDistance ?? prevNetDist),
+            status: (matchedRace?.status === "RUNNING" ? "RUNNING" : matchedRace?.status) || "RUNNING",
+          });
+          return;
+        }
         const isGarminActive = Boolean(
           participantEntry.lastGarminAtMs && nowMs - participantEntry.lastGarminAtMs < TELEMETRY_PRIORITY_TIMEOUT_MS
         );
@@ -755,6 +772,11 @@ export class TelemetryController {
           }
           existingP.exactDistance = exactDistance;
           existingP.lastTelemetryAtMs = nowMs;
+          if (incomingSeq !== undefined && existingP.activeTelemetryClientId === incomingClientId) {
+            existingP.lastTelemetrySeq = Math.max(existingP.lastTelemetrySeq ?? 0, incomingSeq);
+          } else if (incomingSeq !== undefined) {
+            existingP.lastTelemetrySeq = incomingSeq;
+          }
           if (exactDistance > 0 || effectiveDistance > 0) {
             existingP.hasProgressed = true;
           }

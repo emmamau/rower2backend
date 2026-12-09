@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/live_racer_metric.dart';
 import '../models/regatta_preferences.dart';
+import 'boat_progression_physics.dart';
 import 'race_camera.dart';
 import 'race_minimap.dart';
 
@@ -310,8 +311,8 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
           b.targetSpeedMs = 0.0;
         } else {
           b.targetPacketDist = targetDist > 0
-              ? math.min(targetDist, math.max(b.targetPacketDist, effectiveDist))
-              : math.max(b.targetPacketDist, effectiveDist);
+              ? math.min(targetDist, effectiveDist)
+              : effectiveDist;
         }
 
         final packetDeltaM = math.max(0.0, b.targetPacketDist - prevTargetDist);
@@ -522,102 +523,23 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
         b.currentLaneIndex += diffY * math.min(1.0, deltaT * 3.5);
       }
 
-      final isFinished = b.status == 'finished' ||
-          b.status == 'completed' ||
-          (targetDist > 0 && b.targetPacketDist >= targetDist);
-      if (isFinished) {
-        if (targetDist > 0) {
-          b.targetPacketDist = targetDist;
-          b.currentDisplayDist = targetDist;
-          b.currentSpeedMs = 0.0;
-          b.targetSpeedMs = 0.0;
-        }
-        continue;
-      }
-
-      if (deltaT <= 0) continue;
-
-      final prevDisplay = b.currentDisplayDist;
-      final diff = b.targetPacketDist - b.currentDisplayDist;
-      final timeSincePacketSec = math.max(0.0, nowSec - b.lastPacketTimeSec);
-
-      double desiredSpeedMs = b.targetSpeedMs > 0
-          ? b.targetSpeedMs
-          : _computeFtmsTargetSpeedMs(
-              watts: b.watts,
-              split: b.splitSec,
-              spm: b.spm,
-              status: b.status,
-              isBot: b.isBot,
-            );
-
-      // Si la course n'a pas encore démarré et la distance cible est 0, rester immobile sur la ligne
-      if (!widget.isRaceActive && b.targetPacketDist <= 0) {
-        b.currentSpeedMs = 0.0;
-        b.currentDisplayDist = 0.0;
-        continue;
-      }
-
-      // Décélération hydrodynamique douce après 4.0s de silence paquet
-      if (!b.isBot && timeSincePacketSec > 4.0) {
-        final silenceOverSec = timeSincePacketSec - 4.0;
-        desiredSpeedMs *= math.exp(-silenceOverSec * 0.75);
-      }
-
-      // Projection cinématique FTMS entre paquets (dead-reckoning)
-      final maxProjectionSec = b.isBot ? 10.0 : 4.5;
-      final projectedElapsedSec = math.min(maxProjectionSec, timeSincePacketSec);
-      final projectedTargetDist = targetDist > 0
-          ? math.min(targetDist, b.targetPacketDist + desiredSpeedMs * projectedElapsedSec)
-          : b.targetPacketDist + desiredSpeedMs * projectedElapsedSec;
-      final trackingErrorM = projectedTargetDist - b.currentDisplayDist;
-
-      final maxLeadOverProjectedM = math.max(2.0, desiredSpeedMs * 0.8);
-      double effectiveTargetSpeedMs = desiredSpeedMs;
-
-      if (trackingErrorM > 0) {
-        if (effectiveTargetSpeedMs > 0) {
-          final catchupBoost =
-              math.min(effectiveTargetSpeedMs * 0.85 + 2.5, trackingErrorM * 1.35);
-          effectiveTargetSpeedMs += catchupBoost;
-        } else if (diff > 0) {
-          effectiveTargetSpeedMs = math.max(0.35, math.min(8.0, diff * 2.2));
-        }
-      } else if (trackingErrorM < 0) {
-        final leadM = -trackingErrorM;
-        if (leadM >= maxLeadOverProjectedM) {
-          effectiveTargetSpeedMs = 0.0;
-        } else {
-          final leadRatio = leadM / maxLeadOverProjectedM;
-          effectiveTargetSpeedMs *= math.max(0.15, 1.0 - leadRatio * 0.85);
-        }
-      }
-
-      // Inertie hydrodynamique sur la vitesse (filtre passe-bas continu)
-      final currentSpeed = b.currentSpeedMs.isFinite ? b.currentSpeedMs : effectiveTargetSpeedMs;
-      final speedResponseRate = effectiveTargetSpeedMs >= currentSpeed ? 6.5 : 4.5;
-      final alphaSpeed = 1.0 - math.exp(-speedResponseRate * deltaT);
-      b.currentSpeedMs =
-          math.max(0.0, currentSpeed + (effectiveTargetSpeedMs - currentSpeed) * alphaSpeed);
-
-      double nextDist = b.currentDisplayDist + b.currentSpeedMs * deltaT;
-
-      if (diff > 0 && diff <= 0.02 && desiredSpeedMs <= 0.05) {
-        nextDist = b.targetPacketDist;
-        b.currentSpeedMs = 0.0;
-      }
-
-      if (targetDist > 0 && b.targetPacketDist < targetDist) {
-        final preFinishCap = math.max(b.targetPacketDist, targetDist - 0.2);
-        nextDist = math.min(nextDist, preFinishCap);
-      }
-
-      // Règle d'or : le kayak ne recule jamais sur l'eau
-      b.currentDisplayDist = math.max(prevDisplay, nextDist);
-
-      if (targetDist > 0 && b.currentDisplayDist > targetDist) {
-        b.currentDisplayDist = targetDist;
-      }
+      final step = stepBoatProgression(
+        currentDisplayDist: b.currentDisplayDist,
+        targetPacketDist: b.targetPacketDist,
+        currentSpeedMs: b.currentSpeedMs,
+        targetSpeedMs: b.targetSpeedMs,
+        watts: b.watts,
+        splitSec: b.splitSec,
+        spm: b.spm,
+        status: b.status,
+        isBot: b.isBot,
+        isRaceActive: widget.isRaceActive,
+        targetRaceDistance: targetDist,
+        timeSincePacketSec: math.max(0.0, nowSec - b.lastPacketTimeSec),
+        dt: deltaT,
+      );
+      b.currentDisplayDist = step.displayDist;
+      b.currentSpeedMs = step.currentSpeedMs;
     }
 
     // Mise à jour fluide de la caméra suiveuse

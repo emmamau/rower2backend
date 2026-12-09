@@ -32,11 +32,21 @@ class RowerRaceLogo extends StatelessWidget {
         emblem,
         const SizedBox(width: 10),
         ShaderMask(
+          blendMode: BlendMode.srcIn,
           shaderCallback: (bounds) => const LinearGradient(
-            colors: [Color(0xFFFFFFFF), Color(0xFF00F0FF)],
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [
+              Color(0xFF00E5FF),
+              Color(0xFF6EE7B7),
+              Color(0xFFFACC15),
+              Color(0xFFFB923C),
+              Color(0xFFF43F5E),
+            ],
+            stops: [0.0, 0.25, 0.5, 0.75, 1.0],
           ).createShader(bounds),
           child: Text(
-            'Rower Race',
+            'ROWER RACE',
             style: TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.w900,
