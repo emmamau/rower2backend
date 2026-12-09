@@ -473,11 +473,17 @@ class RegattaSettingsSheet extends ConsumerWidget {
         return i18n.t('race_settings_scenery_london');
       case Regatta3DScenery.istanbul:
         return i18n.t('race_settings_scenery_istanbul');
+      case Regatta3DScenery.budapest:
+        return i18n.t('race_settings_scenery_budapest');
+      case Regatta3DScenery.phnomPenh:
+        return i18n.t('race_settings_scenery_phnom_penh');
     }
   }
 
   String _lightingLabel(Regatta3DLighting light, I18nNotifier i18n) {
     switch (light) {
+      case Regatta3DLighting.auto:
+        return i18n.t('race_settings_light_auto');
       case Regatta3DLighting.morning:
         return i18n.t('race_settings_light_morning');
       case Regatta3DLighting.day:

@@ -408,6 +408,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       isRaceActive: sessionState.isRacing,
                       myKayakCustomization: myKayak,
                       regattaPreferences: regattaPrefs,
+                      finishLabel: i18n.t('race_3d_finish_banner'),
                       zoomLevel: regattaPrefs.zoomLevel,
                       onZoomChanged: (z) {
                         ref.read(regattaPreferencesProvider.notifier).setZoomLevel(z);

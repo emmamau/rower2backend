@@ -57,6 +57,7 @@ class LightingTheme3D {
   final bool isNight;
   final bool isSunset;
   final double lightFactor; // 1.0 day, 0.85 morning, 0.64 sunset, 0.34 night
+  final double fogMax;
 
   const LightingTheme3D({
     required this.skyTop,
@@ -73,6 +74,7 @@ class LightingTheme3D {
     required this.isNight,
     required this.isSunset,
     required this.lightFactor,
+    this.fogMax = 0.72,
   });
 
   bool get lightsOn => isNight || isSunset;
@@ -110,16 +112,88 @@ class LightingTheme3D {
   }
 
   /// Brume atmosphérique progressive selon la profondeur caméra (mètres).
-  Color applyFog(Color c, double depth, {double start = 68.0, double end = 245.0, double maxFog = 0.62}) {
+  Color applyFog(Color c, double depth, {double start = 62.0, double end = 248.0, double? maxFog}) {
     if (depth <= start) return c;
     final t = ((depth - start) / (end - start)).clamp(0.0, 1.0);
     final smooth = t * t * (3.0 - 2.0 * t);
-    final factor = smooth * maxFog;
+    final factor = smooth * (maxFog ?? fogMax);
     if (factor <= 0.005) return c;
     return Color.lerp(c, fogColor, factor) ?? c;
   }
 
+  static LightingTheme3D lerp(LightingTheme3D a, LightingTheme3D b, double t) {
+    final k = t.clamp(0.0, 1.0);
+    final dir = Vec3(
+      a.sunDir.x + (b.sunDir.x - a.sunDir.x) * k,
+      a.sunDir.y + (b.sunDir.y - a.sunDir.y) * k,
+      a.sunDir.z + (b.sunDir.z - a.sunDir.z) * k,
+    ).normalized();
+    final lf = a.lightFactor + (b.lightFactor - a.lightFactor) * k;
+    return LightingTheme3D(
+      skyTop: Color.lerp(a.skyTop, b.skyTop, k)!,
+      skyMid: Color.lerp(a.skyMid, b.skyMid, k)!,
+      skyHorizon: Color.lerp(a.skyHorizon, b.skyHorizon, k)!,
+      fogColor: Color.lerp(a.fogColor, b.fogColor, k)!,
+      sunColor: Color.lerp(a.sunColor, b.sunColor, k)!,
+      sunDir: dir,
+      waterDeep: Color.lerp(a.waterDeep, b.waterDeep, k)!,
+      waterShallow: Color.lerp(a.waterShallow, b.waterShallow, k)!,
+      mountainColor: Color.lerp(a.mountainColor, b.mountainColor, k)!,
+      treeDark: Color.lerp(a.treeDark, b.treeDark, k)!,
+      treeLight: Color.lerp(a.treeLight, b.treeLight, k)!,
+      isNight: k < 0.5 ? a.isNight : b.isNight,
+      isSunset: k < 0.5 ? a.isSunset : b.isSunset,
+      lightFactor: lf,
+      fogMax: a.fogMax + (b.fogMax - a.fogMax) * k,
+    );
+  }
+
   factory LightingTheme3D.from(
+    Regatta3DLighting lighting,
+    Regatta3DScenery scenery, {
+    DateTime? now,
+  }) {
+    if (lighting == Regatta3DLighting.auto) {
+      final dt = now ?? DateTime.now();
+      final hour = dt.hour + dt.minute / 60.0 + dt.second / 3600.0;
+      if (hour < 5.5 || hour >= 21.5) {
+        return LightingTheme3D._preset(Regatta3DLighting.night, scenery);
+      } else if (hour < 8.0) {
+        final t = (hour - 5.5) / 2.5;
+        return LightingTheme3D.lerp(
+          LightingTheme3D._preset(Regatta3DLighting.night, scenery),
+          LightingTheme3D._preset(Regatta3DLighting.morning, scenery),
+          t,
+        );
+      } else if (hour < 11.0) {
+        final t = (hour - 8.0) / 3.0;
+        return LightingTheme3D.lerp(
+          LightingTheme3D._preset(Regatta3DLighting.morning, scenery),
+          LightingTheme3D._preset(Regatta3DLighting.day, scenery),
+          t,
+        );
+      } else if (hour < 17.0) {
+        return LightingTheme3D._preset(Regatta3DLighting.day, scenery);
+      } else if (hour < 20.0) {
+        final t = (hour - 17.0) / 3.0;
+        return LightingTheme3D.lerp(
+          LightingTheme3D._preset(Regatta3DLighting.day, scenery),
+          LightingTheme3D._preset(Regatta3DLighting.sunset, scenery),
+          t,
+        );
+      } else {
+        final t = (hour - 20.0) / 1.5;
+        return LightingTheme3D.lerp(
+          LightingTheme3D._preset(Regatta3DLighting.sunset, scenery),
+          LightingTheme3D._preset(Regatta3DLighting.night, scenery),
+          t,
+        );
+      }
+    }
+    return LightingTheme3D._preset(lighting, scenery);
+  }
+
+  factory LightingTheme3D._preset(
     Regatta3DLighting lighting,
     Regatta3DScenery scenery,
   ) {
@@ -176,6 +250,7 @@ class LightingTheme3D {
         isNight = true;
         lightFactor = 0.34;
         break;
+      case Regatta3DLighting.auto:
       case Regatta3DLighting.day:
         skyTop = const Color(0xFF0F5EA8);
         skyHorizon = const Color(0xFF9BD4F5);
@@ -255,10 +330,56 @@ class LightingTheme3D {
           skyHorizon = const Color(0xFF1D2040);
         }
         break;
+      case Regatta3DScenery.budapest:
+        // Ambiance dorée / fin d'après-midi sur le Danube
+        if (lighting == Regatta3DLighting.day) {
+          skyTop = const Color(0xFF26538A);
+          skyHorizon = const Color(0xFFFFCF8B);
+          sunColor = const Color(0xFFFFD17A);
+          sunDir = const Vec3(0.72, 0.24, -0.58).normalized();
+          waterDeep = const Color(0xFF0C2E45);
+          waterShallow = const Color(0xFF296678);
+        } else if (lighting == Regatta3DLighting.morning) {
+          skyHorizon = const Color(0xFFFFD8A6);
+          sunColor = const Color(0xFFFFD28A);
+        } else if (lighting == Regatta3DLighting.sunset) {
+          skyTop = const Color(0xFF2B1840);
+          skyHorizon = const Color(0xFFFF934F);
+          sunColor = const Color(0xFFFFAE52);
+          waterDeep = const Color(0xFF14213A);
+          waterShallow = const Color(0xFF3E526B);
+        } else if (lighting == Regatta3DLighting.night) {
+          skyHorizon = const Color(0xFF212442);
+        }
+        break;
+      case Regatta3DScenery.phnomPenh:
+        // Ambiance tropicale chaude et légèrement brumeuse sur le Mékong
+        if (lighting == Regatta3DLighting.day) {
+          skyTop = const Color(0xFF2E6F9E);
+          skyHorizon = const Color(0xFFF3DCB4);
+          sunColor = const Color(0xFFFFE1A8);
+          waterDeep = const Color(0xFF1E433B);
+          waterShallow = const Color(0xFF3A6E5C);
+          treeDark = const Color(0xFF144224);
+          treeLight = const Color(0xFF2E7A3E);
+        } else if (lighting == Regatta3DLighting.morning) {
+          skyHorizon = const Color(0xFFFCE0B6);
+          waterDeep = const Color(0xFF1A3C38);
+          waterShallow = const Color(0xFF356456);
+        } else if (lighting == Regatta3DLighting.sunset) {
+          skyTop = const Color(0xFF351D3D);
+          skyHorizon = const Color(0xFFFF8F5A);
+          waterDeep = const Color(0xFF1E2D36);
+          waterShallow = const Color(0xFF475752);
+        } else if (lighting == Regatta3DLighting.night) {
+          skyHorizon = const Color(0xFF1C2B36);
+        }
+        break;
     }
 
     final skyMid = Color.lerp(skyTop, skyHorizon, isSunset ? 0.42 : 0.48)!;
     final fogColor = Color.lerp(skyHorizon, skyMid, isNight ? 0.35 : 0.18)!;
+    final fogMax = scenery == Regatta3DScenery.phnomPenh ? 0.84 : 0.72;
 
     return LightingTheme3D(
       skyTop: skyTop,
@@ -275,6 +396,7 @@ class LightingTheme3D {
       isNight: isNight,
       isSunset: isSunset,
       lightFactor: lightFactor,
+      fogMax: fogMax,
     );
   }
 }
@@ -291,6 +413,7 @@ class Regatta3DSceneryRenderer {
   final Vec3 camPos;
   final int maxLanes;
   final double elapsed;
+  final double targetDistance;
 
   final Paint _fillPaint = Paint()
     ..isAntiAlias = true
@@ -308,6 +431,7 @@ class Regatta3DSceneryRenderer {
     required this.camPos,
     required this.maxLanes,
     required this.elapsed,
+    this.targetDistance = 2000.0,
   });
 
   double get _shoreZ => maxLanes * 6.5 * 0.5 + 5.5;
@@ -334,7 +458,9 @@ class Regatta3DSceneryRenderer {
     if (scenery != Regatta3DScenery.nature) {
       final glowRect = Rect.fromLTWH(0, horizonY - 46, size.width, 48);
       final glowColor = scenery == Regatta3DScenery.cairo ||
-              scenery == Regatta3DScenery.istanbul
+              scenery == Regatta3DScenery.istanbul ||
+              scenery == Regatta3DScenery.budapest ||
+              scenery == Regatta3DScenery.phnomPenh
           ? const Color(0xFFFFB74D)
           : const Color(0xFF4FC3F7);
       canvas.drawRect(
@@ -376,6 +502,12 @@ class Regatta3DSceneryRenderer {
       case Regatta3DScenery.istanbul:
         _drawIstanbulHorizon(canvas, size, horizonY);
         break;
+      case Regatta3DScenery.budapest:
+        _drawBudapestHorizon(canvas, size, horizonY);
+        break;
+      case Regatta3DScenery.phnomPenh:
+        _drawPhnomPenhHorizon(canvas, size, horizonY);
+        break;
     }
   }
 
@@ -403,7 +535,14 @@ class Regatta3DSceneryRenderer {
       case Regatta3DScenery.istanbul:
         _collectIstanbulScenery(items);
         break;
+      case Regatta3DScenery.budapest:
+        _collectBudapestScenery(items);
+        break;
+      case Regatta3DScenery.phnomPenh:
+        _collectPhnomPenhScenery(items);
+        break;
     }
+    _collectSpectatorsAndFinishZone(items);
   }
 
   // ===========================================================================
@@ -4090,6 +4229,670 @@ class Regatta3DSceneryRenderer {
           }
         }
       }
+    }));
+  }
+
+  // ===========================================================================
+  // 8. BUDAPEST — LE DANUBE (Parlement hongrois, Pest, collines de Buda, Pont des Chaînes)
+  // ===========================================================================
+
+  void _drawBudapestHorizon(Canvas canvas, Size size, double horizonY) {
+    // Collines de Buda en arrière-plan
+    final hills = Path()..moveTo(0, horizonY + 1);
+    for (int i = 0; i <= 14; i++) {
+      final px = (i / 14.0) * size.width;
+      final h = 14.0 + 18.0 * math.sin(i * 0.7 + 0.5).abs() + (i % 3) * 5.0;
+      hills.lineTo(px, horizonY - h);
+    }
+    hills.lineTo(size.width, horizonY + 1);
+    hills.close();
+    _fillPaint.color = theme.mountainColor.withOpacity(0.55);
+    canvas.drawPath(hills, _fillPaint);
+
+    // Silhouette du Parlement hongrois à l'horizon
+    final cx = size.width * 0.52;
+    final sil = Path()
+      ..moveTo(cx - 86, horizonY + 1)
+      ..lineTo(cx - 86, horizonY - 18)
+      ..lineTo(cx - 60, horizonY - 18)
+      ..lineTo(cx - 56, horizonY - 30)
+      ..lineTo(cx - 52, horizonY - 18)
+      ..lineTo(cx - 18, horizonY - 18)
+      ..lineTo(cx - 14, horizonY - 34)
+      ..quadraticBezierTo(cx, horizonY - 52, cx + 14, horizonY - 34)
+      ..lineTo(cx + 18, horizonY - 18)
+      ..lineTo(cx + 52, horizonY - 18)
+      ..lineTo(cx + 56, horizonY - 30)
+      ..lineTo(cx + 60, horizonY - 18)
+      ..lineTo(cx + 86, horizonY - 18)
+      ..lineTo(cx + 86, horizonY + 1)
+      ..close();
+    _fillPaint.color =
+        Color.lerp(theme.mountainColor, const Color(0xFF4A3528), 0.35)!
+            .withOpacity(0.85);
+    canvas.drawPath(sil, _fillPaint);
+  }
+
+  void _collectBudapestScenery(List<RenderItem3D> items) {
+    final step = quality == Regatta3DQuality.eco ? 32.0 : 22.0;
+    final startX = ((camPos.x - 25) / step).floor() * step;
+    final endX = camPos.x + 235;
+
+    for (double x = startX; x <= endX; x += step) {
+      final idx = (x / step).round();
+      for (final side in [-1.0, 1.0]) {
+        _addQuaySegment(
+          items,
+          x: x,
+          lengthX: step + 0.5,
+          side: side,
+          stoneColor: const Color(0xFFBDA98C),
+          capColor: const Color(0xFFD9C9B0),
+          withLamp: idx % 2 == 0,
+          lampColor: const Color(0xFFFFCE6B),
+        );
+
+        final zBld = side * (_shoreZ + 5.0);
+        final h = 14.0 + ((idx.abs() * 11 + (side > 0 ? 5 : 2)) % 8);
+        final facadePalette = [
+          const Color(0xFFEBD9B9),
+          const Color(0xFFE3C499),
+          const Color(0xFFD8B89C),
+          const Color(0xFFF0E4CE),
+        ];
+        final roofPalette = [
+          const Color(0xFF8C3B2B),
+          const Color(0xFF3E5C54),
+          const Color(0xFF6B4232),
+        ];
+        _addBuilding3D(
+          items,
+          x: x + 0.8,
+          zFront: zBld,
+          side: side,
+          lengthX: step - 1.6,
+          depthZ: 10.5,
+          heightY: h,
+          frontColor: facadePalette[(idx.abs() + (side > 0 ? 1 : 0)) % 4],
+          sideColor: const Color(0xFFB59A7B),
+          roofColor: roofPalette[idx.abs() % 3],
+          seed: idx * 37 + (side > 0 ? 7 : 3),
+          mansardRoof: true,
+          archedWindows: true,
+          hasBalconies: idx % 2 == 0,
+        );
+
+        if (idx % 3 == 0 && quality != Regatta3DQuality.eco) {
+          _addRoundTree(items, x + step * 0.5, side * (_shoreZ + 2.2), 6.0);
+        }
+
+        if ((idx + (side > 0 ? 2 : 0)) % 5 == 0 &&
+            quality != Regatta3DQuality.eco) {
+          _addBudapestBoat(items, x + 5, side * (_shoreZ - 1.8));
+        }
+
+        if (quality != Regatta3DQuality.eco && idx % 2 == 0) {
+          _addWavingFlag(
+            items,
+            x: x + step * 0.25,
+            y: 1.5,
+            z: side * (_shoreZ + 0.9),
+            color: idx % 4 == 0
+                ? const Color(0xFFCD2A3E)
+                : const Color(0xFF436F4D),
+          );
+        }
+      }
+    }
+
+    // Monuments emblématiques de Budapest le long du Danube
+    final firstCycle = math.max(80.0, ((camPos.x - 40) / 170.0).floor() * 170.0);
+    for (double mx = firstCycle; mx <= camPos.x + 250; mx += 170.0) {
+      final cycleIdx = (mx / 170.0).round();
+      if (cycleIdx % 2 == 0) {
+        _addBudapestParliament(items, mx, -(_shoreZ + 12.0));
+      } else {
+        _addChainBridge(items, mx + 35);
+      }
+    }
+
+    _collectBirds(items);
+  }
+
+  void _addBudapestParliament(List<RenderItem3D> items, double x, double z) {
+    final p = project(Vec3(x, 10, z));
+    if (p == null) return;
+    items.add(RenderItem3D(p.depth, (canvas) {
+      final stone = theme.shade(const Color(0xFFF0E4CE));
+      final stoneSide = theme.shade(const Color(0xFFCBBBA0));
+      final roof = theme.shade(const Color(0xFF7D2E28));
+      final gold = theme.shade(const Color(0xFFFFD166));
+      // Aile principale néo-gothique
+      _drawBox3D(
+        canvas,
+        x0: x - 20,
+        x1: x + 20,
+        y0: 0,
+        y1: 16,
+        zFront: z - 4,
+        zBack: z + 4,
+        side: -1.0,
+        frontColor: stone,
+        sideColor: stoneSide,
+        topColor: roof,
+      );
+      // Dôme central + flèche dorée
+      _drawBox3D(
+        canvas,
+        x0: x - 5.5,
+        x1: x + 5.5,
+        y0: 16,
+        y1: 31,
+        zFront: z - 3.5,
+        zBack: z + 3.5,
+        side: -1.0,
+        frontColor: roof,
+        sideColor: stoneSide,
+        topColor: gold,
+      );
+      // Deux tourelles latérales
+      for (final tx in [x - 14.0, x + 14.0]) {
+        _drawBox3D(
+          canvas,
+          x0: tx - 2.2,
+          x1: tx + 2.2,
+          y0: 16,
+          y1: 25,
+          zFront: z - 2.0,
+          zBack: z + 2.0,
+          side: -1.0,
+          frontColor: stone,
+          sideColor: stoneSide,
+          topColor: roof,
+        );
+      }
+    }));
+  }
+
+  void _addChainBridge(List<RenderItem3D> items, double x) {
+    final halfW = _shoreZ + 2.5;
+    final pL = project(Vec3(x, 6.0, -halfW));
+    final pR = project(Vec3(x, 6.0, halfW));
+    if (pL == null || pR == null) return;
+    final depth = (pL.depth + pR.depth) * 0.5;
+    items.add(RenderItem3D(depth, (canvas) {
+      final stone = theme.shade(const Color(0xFFD6C7AE));
+      final stoneDark = theme.shade(const Color(0xFFA6967D));
+      final iron = theme.shade(const Color(0xFF3E4A59));
+      // Tablier du pont
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 1.8, 5.2, -halfW),
+        Vec3(x - 1.8, 5.2, halfW),
+        Vec3(x - 1.8, 6.5, halfW),
+        Vec3(x - 1.8, 6.5, -halfW),
+        iron,
+      );
+      // Deux grands pylônes en pierre style arc de triomphe
+      final pylonZ = _shoreZ * 0.58;
+      for (final pz in [-pylonZ, pylonZ]) {
+        _drawBox3D(
+          canvas,
+          x0: x - 1.6,
+          x1: x + 1.6,
+          y0: 0,
+          y1: 20.5,
+          zFront: pz - 1.4,
+          zBack: pz + 1.4,
+          side: 1.0,
+          frontColor: stone,
+          sideColor: stoneDark,
+          topColor: stone,
+        );
+      }
+      // Chaînes caténaires
+      final pTopL = project(Vec3(x, 19.5, -pylonZ));
+      final pTopR = project(Vec3(x, 19.5, pylonZ));
+      final pMid = project(Vec3(x, 7.2, 0));
+      if (pTopL != null && pTopR != null && pMid != null) {
+        final chain = Path()
+          ..moveTo(pTopL.pt.dx, pTopL.pt.dy)
+          ..quadraticBezierTo(pMid.pt.dx, pMid.pt.dy, pTopR.pt.dx, pTopR.pt.dy);
+        _strokePaint
+          ..color = theme.applyFog(const Color(0xFF2B3542), depth)
+          ..strokeWidth = (pMid.scale * 0.22).clamp(1.4, 3.2);
+        canvas.drawPath(chain, _strokePaint);
+      }
+      if (theme.lightsOn) {
+        for (int i = 0; i <= 6; i++) {
+          final lz = -halfW + (i / 6.0) * (2 * halfW);
+          final pl = project(Vec3(x, 7.1, lz));
+          if (pl != null) {
+            _fillPaint.color = const Color(0xFFFFD166);
+            canvas.drawCircle(
+                pl.pt, (pl.scale * 0.34).clamp(1.5, 4.2), _fillPaint);
+          }
+        }
+      }
+    }));
+  }
+
+  void _addBudapestBoat(List<RenderItem3D> items, double x, double z) {
+    final bob = math.sin(elapsed * 1.9 + x * 0.15) * 0.09;
+    final p = project(Vec3(x, 0.5 + bob, z));
+    if (p == null) return;
+    items.add(RenderItem3D(p.depth, (canvas) {
+      final hull = theme.shade(const Color(0xFFF5F5F5));
+      final trim = theme.shade(const Color(0xFF1D4E89));
+      _drawBox3D(
+        canvas,
+        x0: x - 6.0,
+        x1: x + 6.0,
+        y0: 0.1 + bob,
+        y1: 1.5 + bob,
+        zFront: z - 1.3,
+        zBack: z + 1.3,
+        side: z > 0 ? 1.0 : -1.0,
+        frontColor: hull,
+        sideColor: trim,
+        topColor: const Color(0xFFD4A373),
+      );
+      _drawBox3D(
+        canvas,
+        x0: x - 3.5,
+        x1: x + 3.5,
+        y0: 1.5 + bob,
+        y1: 2.8 + bob,
+        zFront: z - 0.9,
+        zBack: z + 0.9,
+        side: z > 0 ? 1.0 : -1.0,
+        frontColor: const Color(0xFFE0F2FE),
+        sideColor: trim,
+        topColor: hull,
+      );
+    }));
+  }
+
+  // ===========================================================================
+  // 9. PHNOM PENH — LE MÉKONG (Palmiers, Pagodes dorées, Quais & Pirogues bois)
+  // ===========================================================================
+
+  void _drawPhnomPenhHorizon(Canvas canvas, Size size, double horizonY) {
+    // Brume tropicale + palmeraie lointaine + silhouettes de toits khmers dorés
+    final canopy = Path()..moveTo(0, horizonY + 1);
+    for (int i = 0; i <= 18; i++) {
+      final px = (i / 18.0) * size.width;
+      final h = 10.0 + ((i * 19) % 14);
+      canopy.lineTo(px, horizonY - h);
+    }
+    canopy.lineTo(size.width, horizonY + 1);
+    canopy.close();
+    _fillPaint.color =
+        Color.lerp(theme.treeDark, theme.fogColor, 0.58)!.withOpacity(0.78);
+    canvas.drawPath(canopy, _fillPaint);
+
+    // Flèches dorées de pagodes à l'horizon
+    final goldSil = Color.lerp(const Color(0xFFE0A82E), theme.fogColor, 0.45)!;
+    for (final rx in [0.24, 0.62, 0.80]) {
+      final px = size.width * rx;
+      final spire = Path()
+        ..moveTo(px - 18, horizonY)
+        ..lineTo(px - 10, horizonY - 14)
+        ..lineTo(px, horizonY - 34)
+        ..lineTo(px + 10, horizonY - 14)
+        ..lineTo(px + 18, horizonY)
+        ..close();
+      _fillPaint.color = goldSil.withOpacity(0.85);
+      canvas.drawPath(spire, _fillPaint);
+    }
+  }
+
+  void _collectPhnomPenhScenery(List<RenderItem3D> items) {
+    final step = quality == Regatta3DQuality.eco ? 30.0 : 20.0;
+    final startX = ((camPos.x - 25) / step).floor() * step;
+    final endX = camPos.x + 230;
+
+    for (double x = startX; x <= endX; x += step) {
+      final idx = (x / step).round();
+      for (final side in [-1.0, 1.0]) {
+        _addQuaySegment(
+          items,
+          x: x,
+          lengthX: step + 0.5,
+          side: side,
+          stoneColor: const Color(0xFFB39C7D),
+          capColor: const Color(0xFFD9C39E),
+          withLamp: idx % 2 == 0,
+          lampColor: const Color(0xFFFFC145),
+        );
+
+        // Végétation tropicale dense : palmiers + arbres tropicaux
+        final palmH = 9.0 + (idx.abs() % 4) * 1.4;
+        _addPalmTree(
+          items,
+          x + step * 0.25,
+          side * (_shoreZ + 2.4),
+          palmH,
+          side,
+        );
+        if (quality != Regatta3DQuality.eco) {
+          _addRoundTree(
+            items,
+            x + step * 0.72,
+            side * (_shoreZ + 4.5),
+            6.8 + (idx.abs() % 3),
+          );
+        }
+
+        // Bâtiments coloniaux & échoppes colorées le long du quai Sisowath
+        if (idx % 2 == 0) {
+          final zBld = side * (_shoreZ + 7.5);
+          final facades = [
+            const Color(0xFFF5DFA6),
+            const Color(0xFFF2C6A0),
+            const Color(0xFFFAF0DC),
+          ];
+          _addBuilding3D(
+            items,
+            x: x + 1.0,
+            zFront: zBld,
+            side: side,
+            lengthX: step - 2.0,
+            depthZ: 9.0,
+            heightY: 11.0 + (idx.abs() % 5),
+            frontColor: facades[idx.abs() % 3],
+            sideColor: const Color(0xFFC2A882),
+            roofColor: const Color(0xFFB84A27),
+            seed: idx * 41 + (side > 0 ? 9 : 2),
+            mansardRoof: true,
+          );
+        }
+
+        // Embarcations traditionnelles en bois amarrées sur le Mékong
+        if ((idx + (side > 0 ? 1 : 0)) % 4 == 0 &&
+            quality != Regatta3DQuality.eco) {
+          _addMekongWoodenBoat(items, x + 6, side * (_shoreZ - 1.7));
+        }
+
+        if (quality != Regatta3DQuality.eco && idx % 3 == 0) {
+          _addWavingFlag(
+            items,
+            x: x + step * 0.5,
+            y: 1.5,
+            z: side * (_shoreZ + 0.9),
+            color: idx.isEven
+                ? const Color(0xFFE63946)
+                : const Color(0xFFFFB703),
+          );
+        }
+      }
+    }
+
+    // Pagodes à toits dorés réparties sur les rives
+    final firstPagoda = math.max(70.0, ((camPos.x - 40) / 140.0).floor() * 140.0);
+    for (double px = firstPagoda; px <= camPos.x + 240; px += 140.0) {
+      final pIdx = (px / 140.0).round();
+      final side = pIdx.isEven ? -1.0 : 1.0;
+      _addMekongPagoda(items, px, side * (_shoreZ + 11.0), side);
+    }
+
+    _collectBirds(items);
+  }
+
+  void _addMekongPagoda(
+      List<RenderItem3D> items, double x, double z, double side) {
+    final p = project(Vec3(x, 8, z));
+    if (p == null) return;
+    items.add(RenderItem3D(p.depth, (canvas) {
+      final wall = theme.shade(const Color(0xFFFAF3E3));
+      final wallSide = theme.shade(const Color(0xFFD6C9B0));
+      final gold = theme.shade(const Color(0xFFFFC300));
+      final redRoof = theme.shade(const Color(0xFFB71C1C));
+      _drawBox3D(
+        canvas,
+        x0: x - 8.5,
+        x1: x + 8.5,
+        y0: 0,
+        y1: 10,
+        zFront: z - 4.5,
+        zBack: z + 4.5,
+        side: side,
+        frontColor: wall,
+        sideColor: wallSide,
+        topColor: redRoof,
+      );
+      // Double toiture dorée étagée
+      _drawBox3D(
+        canvas,
+        x0: x - 6.0,
+        x1: x + 6.0,
+        y0: 10,
+        y1: 15,
+        zFront: z - 3.0,
+        zBack: z + 3.0,
+        side: side,
+        frontColor: gold,
+        sideColor: redRoof,
+        topColor: gold,
+      );
+      // Flèche pointue dorée
+      final pBaseL = project(Vec3(x - 2.0, 15, z));
+      final pBaseR = project(Vec3(x + 2.0, 15, z));
+      final pTip = project(Vec3(x, 24, z));
+      if (pBaseL != null && pBaseR != null && pTip != null) {
+        final spire = Path()
+          ..moveTo(pBaseL.pt.dx, pBaseL.pt.dy)
+          ..lineTo(pTip.pt.dx, pTip.pt.dy)
+          ..lineTo(pBaseR.pt.dx, pBaseR.pt.dy)
+          ..close();
+        _fillPaint.color = theme.applyFog(gold, p.depth);
+        canvas.drawPath(spire, _fillPaint);
+      }
+    }));
+  }
+
+  void _addMekongWoodenBoat(List<RenderItem3D> items, double x, double z) {
+    final bob = math.sin(elapsed * 2.1 + x * 0.2) * 0.08;
+    final p = project(Vec3(x, 0.4 + bob, z));
+    if (p == null) return;
+    items.add(RenderItem3D(p.depth, (canvas) {
+      final wood = theme.shade(const Color(0xFF7A4B2A));
+      final woodDark = theme.shade(const Color(0xFF4F2E18));
+      final canopy = theme.shade(const Color(0xFF2B6CB0));
+      _drawBox3D(
+        canvas,
+        x0: x - 5.2,
+        x1: x + 5.2,
+        y0: 0.05 + bob,
+        y1: 0.9 + bob,
+        zFront: z - 0.85,
+        zBack: z + 0.85,
+        side: z > 0 ? 1.0 : -1.0,
+        frontColor: wood,
+        sideColor: woodDark,
+        topColor: wood,
+      );
+      // Petit toit en bambou/toile
+      _drawBox3D(
+        canvas,
+        x0: x - 1.8,
+        x1: x + 1.8,
+        y0: 0.9 + bob,
+        y1: 2.0 + bob,
+        zFront: z - 0.75,
+        zBack: z + 0.75,
+        side: z > 0 ? 1.0 : -1.0,
+        frontColor: canopy,
+        sideColor: woodDark,
+        topColor: canopy,
+      );
+    }));
+  }
+
+  // ===========================================================================
+  // 10. SPECTATEURS, TRIBUNES D'ARRIVÉE & DRAPEAUX ANIMÉS
+  // ===========================================================================
+
+  void _addWavingFlag(
+    List<RenderItem3D> items, {
+    required double x,
+    required double y,
+    required double z,
+    required Color color,
+  }) {
+    final pBase = project(Vec3(x, y, z));
+    final pTop = project(Vec3(x, y + 4.2, z));
+    if (pBase == null || pTop == null) return;
+    items.add(RenderItem3D(pBase.depth, (canvas) {
+      _strokePaint
+        ..color = theme.applyFog(const Color(0xFFD1D5DB), pBase.depth)
+        ..strokeWidth = (pBase.scale * 0.14).clamp(1.0, 3.0);
+      canvas.drawLine(pBase.pt, pTop.pt, _strokePaint);
+
+      final wave = math.sin(elapsed * 4.5 + x * 0.4) * (pTop.scale * 0.22);
+      final fw = (pTop.scale * 1.15).clamp(4.0, 18.0);
+      final fh = (pTop.scale * 0.65).clamp(2.5, 10.0);
+      final flag = Path()
+        ..moveTo(pTop.pt.dx, pTop.pt.dy)
+        ..lineTo(pTop.pt.dx + fw, pTop.pt.dy + fh * 0.25 + wave)
+        ..lineTo(pTop.pt.dx + fw * 0.85, pTop.pt.dy + fh + wave * 0.6)
+        ..lineTo(pTop.pt.dx, pTop.pt.dy + fh)
+        ..close();
+      _fillPaint.color = theme.applyFog(color, pTop.depth);
+      canvas.drawPath(flag, _fillPaint);
+    }));
+  }
+
+  void _collectSpectatorsAndFinishZone(List<RenderItem3D> items) {
+    final finishX = targetDistance > 0 ? targetDistance.toDouble() : 2000.0;
+    const crowdColors = [
+      Color(0xFFEF4444),
+      Color(0xFF3B82F6),
+      Color(0xFFF59E0B),
+      Color(0xFF10B981),
+      Color(0xFFEC4899),
+      Color(0xFFF8FAFC),
+    ];
+
+    // 1. Tribunes & tentes événementielles à l'approche de l'arrivée (toutes qualités)
+    for (final gx in [finishX - 42.0, finishX - 16.0]) {
+      if (gx < camPos.x - 20 || gx > camPos.x + 230) continue;
+      for (final side in [-1.0, 1.0]) {
+        final gz = side * (_shoreZ + 2.8);
+        final gp = project(Vec3(gx, 2.0, gz));
+        if (gp != null) {
+          items.add(RenderItem3D(gp.depth, (canvas) {
+            final stand = theme.shade(const Color(0xFF334155));
+            final standSide = theme.shade(const Color(0xFF1E293B));
+            final canopy = theme.shade(const Color(0xFFE11D48));
+            _drawBox3D(
+              canvas,
+              x0: gx - 8.5,
+              x1: gx + 8.5,
+              y0: 1.2,
+              y1: 4.0,
+              zFront: gz - 2.0,
+              zBack: gz + 2.0,
+              side: side,
+              frontColor: stand,
+              sideColor: standSide,
+              topColor: canopy,
+            );
+          }));
+        }
+        // Spectateurs denses devant la tribune
+        final count = quality == Regatta3DQuality.eco ? 4 : 7;
+        for (int i = 0; i < count; i++) {
+          _addSpectatorPerson(
+            items,
+            x: gx - 7.0 + i * (14.0 / count),
+            y: 1.4,
+            z: side * (_shoreZ + 0.8),
+            shirt: crowdColors[(i + (side > 0 ? 2 : 0)) % crowdColors.length],
+            phase: i * 0.9,
+          );
+        }
+      }
+    }
+
+    // 2. Groupes de spectateurs répartis le long des berges (Équilibré / Ultra)
+    if (quality == Regatta3DQuality.eco) return;
+    final step = quality == Regatta3DQuality.ultra ? 26.0 : 42.0;
+    final startX = ((camPos.x - 15) / step).floor() * step;
+    final endX = camPos.x + 190;
+    for (double sx = startX; sx <= endX; sx += step) {
+      if ((sx - finishX).abs() < 48) continue;
+      final idx = (sx / step).round();
+      final side = idx.isEven ? -1.0 : 1.0;
+      final groupSize = quality == Regatta3DQuality.ultra ? 3 : 2;
+      for (int g = 0; g < groupSize; g++) {
+        _addSpectatorPerson(
+          items,
+          x: sx + g * 1.4,
+          y: 1.4,
+          z: side * (_shoreZ + 1.0),
+          shirt: crowdColors[(idx.abs() + g) % crowdColors.length],
+          phase: idx * 0.7 + g,
+        );
+      }
+    }
+  }
+
+  void _addSpectatorPerson(
+    List<RenderItem3D> items, {
+    required double x,
+    required double y,
+    required double z,
+    required Color shirt,
+    required double phase,
+  }) {
+    final pFoot = project(Vec3(x, y, z));
+    final pHead = project(Vec3(x, y + 1.65, z));
+    if (pFoot == null || pHead == null) return;
+    items.add(RenderItem3D(pFoot.depth, (canvas) {
+      final h = (pFoot.pt.dy - pHead.pt.dy).abs().clamp(4.0, 26.0);
+      final w = (h * 0.36).clamp(1.8, 9.0);
+      final fogShirt = theme.applyFog(theme.shade(shirt), pFoot.depth);
+      final fogHead =
+          theme.applyFog(theme.shade(const Color(0xFFF3C6A5)), pFoot.depth);
+
+      // Corps
+      _fillPaint.color = fogShirt;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(
+            pFoot.pt.dx - w * 0.5,
+            pHead.pt.dy + h * 0.28,
+            w,
+            h * 0.72,
+          ),
+          const Radius.circular(2),
+        ),
+        _fillPaint,
+      );
+      // Tête
+      _fillPaint.color = fogHead;
+      canvas.drawCircle(
+        Offset(pFoot.pt.dx, pHead.pt.dy + h * 0.16),
+        (w * 0.36).clamp(1.2, 4.0),
+        _fillPaint,
+      );
+      // Bras levés qui encouragent
+      final cheer = 0.5 + 0.5 * math.sin(elapsed * 5.2 + phase);
+      final armY = pHead.pt.dy + h * (0.38 - 0.28 * cheer);
+      _strokePaint
+        ..color = fogShirt
+        ..strokeWidth = (w * 0.26).clamp(1.0, 2.8);
+      canvas.drawLine(
+        Offset(pFoot.pt.dx - w * 0.4, pHead.pt.dy + h * 0.38),
+        Offset(pFoot.pt.dx - w * 0.85, armY),
+        _strokePaint,
+      );
+      canvas.drawLine(
+        Offset(pFoot.pt.dx + w * 0.4, pHead.pt.dy + h * 0.38),
+        Offset(pFoot.pt.dx + w * 0.85, armY),
+        _strokePaint,
+      );
     }));
   }
 }

@@ -158,8 +158,8 @@ class Regatta3DBoatRenderer {
     final fogFade = (1.0 - (depth / 160.0)).clamp(0.0, 1.0);
     if (fogFade <= 0.04) return;
 
-    final wakeLen = 4.5 + wakeEnergy * 7.8;
-    final wakeHalfW = 0.85 + wakeEnergy * 1.45;
+    final wakeLen = 5.2 + wakeEnergy * 9.2;
+    final wakeHalfW = 0.92 + wakeEnergy * 1.65;
     final stern = project(Vec3(x - 2.35, 0.02, z));
     final wakeL = project(Vec3(x - 2.35 - wakeLen, 0.01, z - wakeHalfW));
     final wakeR = project(Vec3(x - 2.35 - wakeLen, 0.01, z + wakeHalfW));
@@ -247,14 +247,21 @@ class Regatta3DBoatRenderer {
             Rect.fromCenter(center: pSplash.pt, width: rx * 2.0, height: ry * 2.0),
             _strokePaint,
           );
-          // Petite gerbe d'écume à l'entrée de la pale
+          // Gerbe de gouttelettes d'écume à l'entrée de la pale
           _fillPaint.color = const Color(0xFFE0F7FA)
-              .withOpacity(0.55 * intensity * opacity * fogFade);
-          canvas.drawCircle(
-            pSplash.pt.translate(0, -ry * 0.6),
-            (pSplash.scale * 0.09).clamp(1.2, 3.6),
-            _fillPaint,
-          );
+              .withOpacity(0.62 * intensity * opacity * fogFade);
+          final dropR = (pSplash.scale * 0.08).clamp(1.1, 3.2);
+          for (int d = 0; d < 4; d++) {
+            final angle = -2.5 + d * 0.65;
+            final spread = (0.45 + (1.0 - intensity) * 0.75) * rx * 0.45;
+            final dx = math.cos(angle) * spread * bladeSide;
+            final dy = -ry * (0.55 + (d % 2) * 0.55) - intensity * dropR * 1.8;
+            canvas.drawCircle(
+              pSplash.pt.translate(dx, dy),
+              dropR * (0.75 + (d % 2) * 0.35),
+              _fillPaint,
+            );
+          }
         }
       }
     }

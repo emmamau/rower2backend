@@ -17,6 +17,7 @@ class RegattaWater3DView extends StatefulWidget {
   final bool isRaceActive;
   final KayakCustomization myKayakCustomization;
   final RegattaPreferences regattaPreferences;
+  final String finishLabel;
   final double zoomLevel;
   final ValueChanged<double>? onZoomChanged;
   final VoidCallback onWebGlUnsupported;
@@ -30,6 +31,7 @@ class RegattaWater3DView extends StatefulWidget {
     required this.isRaceActive,
     required this.myKayakCustomization,
     required this.regattaPreferences,
+    this.finishLabel = 'FINISH',
     this.zoomLevel = 1.0,
     this.onZoomChanged,
     required this.onWebGlUnsupported,
@@ -99,6 +101,9 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
   double _lookY = 0.9;
   double _lookZ = 0.0;
   bool _camInitialized = false;
+  double _finishFxRemaining = 0.0;
+  bool _finishFxTriggered = false;
+  double _prevFollowedDist = 0.0;
 
   @override
   void initState() {
@@ -111,8 +116,12 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
   @override
   void didUpdateWidget(covariant RegattaWater3DView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_isSameUserId(oldWidget.myUserId, widget.myUserId)) {
+    if (!_isSameUserId(oldWidget.myUserId, widget.myUserId) ||
+        oldWidget.targetDistance != widget.targetDistance) {
       _wasParticipantInRace = false;
+      _finishFxTriggered = false;
+      _finishFxRemaining = 0.0;
+      _prevFollowedDist = 0.0;
     }
     if (widget.zoomLevel != oldWidget.zoomLevel) {
       _zoomLevel = widget.zoomLevel.clamp(1.0, 3.0);
@@ -341,6 +350,27 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     final followId = _resolveFollowedId();
     final followBoat = _boats[followId];
 
+    final currFollowDist = followBoat?.displayDist ?? 0.0;
+    if (raceDist > 0 && followBoat != null) {
+      if (currFollowDist < raceDist * 0.5 && _finishFxTriggered) {
+        _finishFxTriggered = false;
+      }
+      if (!_finishFxTriggered &&
+          ((_prevFollowedDist > 0 &&
+                  _prevFollowedDist < raceDist &&
+                  currFollowDist >= raceDist) ||
+              (currFollowDist >= raceDist &&
+                  (followBoat.status == 'finished' ||
+                      followBoat.status == 'completed')))) {
+        _finishFxTriggered = true;
+        _finishFxRemaining = 3.2;
+      }
+      _prevFollowedDist = currFollowDist;
+    }
+    if (_finishFxRemaining > 0) {
+      _finishFxRemaining = math.max(0.0, _finishFxRemaining - dt);
+    }
+
     final targetX = followBoat?.displayDist ?? 0.0;
     final targetZ = followBoat != null ? _laneToZ(followBoat.lane, _maxLanes) : 0.0;
 
@@ -451,6 +481,8 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
             targetDistance:
                 widget.targetDistance > 0 ? widget.targetDistance : 2000,
             prefs: widget.regattaPreferences,
+            finishLabel: widget.finishLabel,
+            finishFxRemaining: _finishFxRemaining,
             zoomLevel: _zoomLevel,
             elapsed: _elapsed,
             camPos: _Vec3(_camX, _camY, _camZ),
@@ -474,6 +506,8 @@ class _Regatta3DPainter extends CustomPainter {
   final String followedUserId;
   final int targetDistance;
   final RegattaPreferences prefs;
+  final String finishLabel;
+  final double finishFxRemaining;
   final double zoomLevel;
   final double elapsed;
   final _Vec3 camPos;
@@ -500,6 +534,8 @@ class _Regatta3DPainter extends CustomPainter {
     required this.followedUserId,
     required this.targetDistance,
     required this.prefs,
+    required this.finishLabel,
+    required this.finishFxRemaining,
     this.zoomLevel = 1.0,
     required this.elapsed,
     required this.camPos,
@@ -537,6 +573,7 @@ class _Regatta3DPainter extends CustomPainter {
       camPos: camPos,
       maxLanes: maxLanes,
       elapsed: elapsed,
+      targetDistance: targetDistance.toDouble(),
     );
     final horizonProj = _project(
       _Vec3(camPos.x + _forward.x * 1200, 0, camPos.z + _forward.z * 1200),
@@ -630,6 +667,48 @@ class _Regatta3DPainter extends CustomPainter {
     items.sort((a, b) => b.depth.compareTo(a.depth));
     for (final item in items) {
       item.draw(canvas);
+    }
+
+    if (finishFxRemaining > 0) {
+      _drawFinishCrossingFx(canvas, size);
+    }
+  }
+
+  void _drawFinishCrossingFx(Canvas canvas, Size size) {
+    // Flash lumineux doré rapide au moment du franchissement (première 0.7s)
+    if (finishFxRemaining > 2.5) {
+      final flashT = ((finishFxRemaining - 2.5) / 0.7).clamp(0.0, 1.0);
+      _fillPaint.color = const Color(0xFFFFD54F).withOpacity(0.28 * flashT);
+      canvas.drawRect(Offset.zero & size, _fillPaint);
+    }
+
+    // Confettis légers répartis déterministement sans allocations par frame
+    const colors = [
+      Color(0xFFFFD600),
+      Color(0xFF00E5FF),
+      Color(0xFFFF4081),
+      Color(0xFF69F0AE),
+      Color(0xFFFFFFFF),
+    ];
+    final progress = (3.2 - finishFxRemaining).clamp(0.0, 3.2);
+    final fadeOut = (finishFxRemaining / 0.8).clamp(0.0, 1.0);
+    const count = 42;
+    for (int i = 0; i < count; i++) {
+      final seedX = ((i * 73 + 19) % 100) / 100.0;
+      final speedY = 0.28 + ((i * 37) % 45) / 100.0;
+      final sway = math.sin(progress * 4.2 + i * 1.3) * 16.0;
+      final x = seedX * size.width + sway;
+      final y = (-0.08 + progress * speedY) * size.height;
+      if (y < -12 || y > size.height + 12) continue;
+
+      final w = 5.5 + (i % 3) * 2.0;
+      final h = 3.5 + ((i + 1) % 3) * 1.5;
+      _fillPaint.color = colors[i % colors.length].withOpacity(0.88 * fadeOut);
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(progress * (2.5 + (i % 4)) + i);
+      canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: w, height: h), _fillPaint);
+      canvas.restore();
     }
   }
 
@@ -728,6 +807,34 @@ class _Regatta3DPainter extends CustomPainter {
           _fillPaint,
         );
       }
+    }
+
+    // 2b. Vagues légères & filets de vitesse sur l'eau
+    final waveCount = prefs.quality3D == Regatta3DQuality.eco
+        ? 8
+        : (prefs.quality3D == Regatta3DQuality.ultra ? 24 : 15);
+    final baseWaveX = (camPos.x / 12.0).floor() * 12.0;
+    _strokePaint
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.1;
+    for (int i = 0; i < waveCount; i++) {
+      final wx = baseWaveX + i * 12.0 + ((i % 3) * 3.5);
+      final wz = -shoreZ * 0.78 + (((i * 29) % 100) / 100.0) * (shoreZ * 1.56);
+      final pW = _project(_Vec3(wx, 0.0, wz));
+      if (pW == null || pW.pt.dy <= horizonY + 3) continue;
+      final fogFade = (1.0 - (pW.depth / 180.0)).clamp(0.0, 1.0);
+      if (fogFade <= 0.05) continue;
+      final rippleW = (pW.scale * (0.7 + 0.25 * math.sin(elapsed * 3.0 + i)))
+          .clamp(4.0, 26.0);
+      final dy = math.sin(elapsed * 2.4 + i * 1.7) * 1.2;
+      _strokePaint.color =
+          Color.lerp(theme.waterShallow, Colors.white, 0.32)!
+              .withOpacity((theme.isNight ? 0.10 : 0.16) * fogFade);
+      canvas.drawLine(
+        Offset(pW.pt.dx - rippleW, pW.pt.dy + dy),
+        Offset(pW.pt.dx + rippleW, pW.pt.dy - dy),
+        _strokePaint,
+      );
     }
 
     // 3. Lignes de couloirs avec fondu progressif à l'horizon
@@ -863,29 +970,175 @@ class _Regatta3DPainter extends CustomPainter {
     for (final archX in [0.0, targetDistance.toDouble()]) {
       if (archX < camPos.x - 15 || archX > camPos.x + 260) continue;
       final isFinish = archX > 0;
-      final halfW = maxLanes * laneWidth * 0.5 + 3.0;
-      final pBL = _project(_Vec3(archX, 0, -halfW));
-      final pBR = _project(_Vec3(archX, 0, halfW));
-      final pTL = _project(_Vec3(archX, 6.2, -halfW));
-      final pTR = _project(_Vec3(archX, 6.2, halfW));
-      if (pBL != null && pBR != null && pTL != null && pTR != null) {
-        final avgDepth = (pBL.depth + pBR.depth) * 0.5;
-        final archColor =
-            isFinish ? const Color(0xFFFFD600) : const Color(0xFF00E5FF);
-        items.add(_RenderItem(avgDepth, (canvas) {
-          _strokePaint
-            ..color = theme.applyFog(Colors.white, avgDepth).withOpacity(0.92)
-            ..strokeWidth = (pBL.scale * 0.35).clamp(2.0, 9.0)
-            ..strokeCap = StrokeCap.round;
-          canvas.drawLine(pBL.pt, pTL.pt, _strokePaint);
-          canvas.drawLine(pBR.pt, pTR.pt, _strokePaint);
+      final halfW = maxLanes * laneWidth * 0.5 + (isFinish ? 4.2 : 3.0);
+      if (!isFinish) {
+        final pBL = _project(_Vec3(archX, 0, -halfW));
+        final pBR = _project(_Vec3(archX, 0, halfW));
+        final pTL = _project(_Vec3(archX, 6.2, -halfW));
+        final pTR = _project(_Vec3(archX, 6.2, halfW));
+        if (pBL != null && pBR != null && pTL != null && pTR != null) {
+          final avgDepth = (pBL.depth + pBR.depth) * 0.5;
+          items.add(_RenderItem(avgDepth, (canvas) {
+            _strokePaint
+              ..color = theme.applyFog(Colors.white, avgDepth).withOpacity(0.92)
+              ..strokeWidth = (pBL.scale * 0.35).clamp(2.0, 9.0)
+              ..strokeCap = StrokeCap.round;
+            canvas.drawLine(pBL.pt, pTL.pt, _strokePaint);
+            canvas.drawLine(pBR.pt, pTR.pt, _strokePaint);
 
-          _strokePaint
-            ..color = theme.applyFog(archColor, avgDepth).withOpacity(0.90)
-            ..strokeWidth = (pBL.scale * 0.9).clamp(4.0, 18.0)
-            ..strokeCap = StrokeCap.butt;
-          canvas.drawLine(pTL.pt, pTR.pt, _strokePaint);
-        }));
+            _strokePaint
+              ..color = theme
+                  .applyFog(const Color(0xFF00E5FF), avgDepth)
+                  .withOpacity(0.90)
+              ..strokeWidth = (pBL.scale * 0.9).clamp(4.0, 18.0)
+              ..strokeCap = StrokeCap.butt;
+            canvas.drawLine(pTL.pt, pTR.pt, _strokePaint);
+          }));
+        }
+      } else {
+        // Ligne flottante d'arrivée sur l'eau (bouées rouge/blanc + corde)
+        final pWaterL = _project(_Vec3(archX, 0.06, -halfW));
+        final pWaterR = _project(_Vec3(archX, 0.06, halfW));
+        if (pWaterL != null && pWaterR != null) {
+          final waterDepth = (pWaterL.depth + pWaterR.depth) * 0.5;
+          items.add(_RenderItem(waterDepth + 0.1, (canvas) {
+            _strokePaint
+              ..color = theme
+                  .applyFog(const Color(0xFFFFFFFF), waterDepth)
+                  .withOpacity(0.85)
+              ..strokeWidth = (pWaterL.scale * 0.10).clamp(1.2, 3.5)
+              ..strokeCap = StrokeCap.round;
+            canvas.drawLine(pWaterL.pt, pWaterR.pt, _strokePaint);
+
+            final buoyCount = ((halfW * 2) / 3.2).round().clamp(6, 20);
+            for (int i = 0; i <= buoyCount; i++) {
+              final bz = -halfW + (halfW * 2) * (i / buoyCount);
+              final bp = _project(_Vec3(archX, 0.10, bz));
+              if (bp == null) continue;
+              final br = (bp.scale * 0.22).clamp(1.8, 6.5);
+              final bCol = i.isEven
+                  ? const Color(0xFFEF4444)
+                  : const Color(0xFFFFFFFF);
+              _fillPaint.color = theme.applyFog(bCol, bp.depth);
+              canvas.drawCircle(bp.pt, br, _fillPaint);
+            }
+          }));
+        }
+
+        // Grande arche d'arrivée + bandeau suspendu internationalisé + drapeaux
+        final pBL = _project(_Vec3(archX, 0, -halfW));
+        final pBR = _project(_Vec3(archX, 0, halfW));
+        final pTL = _project(_Vec3(archX, 8.2, -halfW));
+        final pTR = _project(_Vec3(archX, 8.2, halfW));
+        final pBanBL = _project(_Vec3(archX, 5.7, -halfW * 0.94));
+        final pBanBR = _project(_Vec3(archX, 5.7, halfW * 0.94));
+        final pBanTL = _project(_Vec3(archX, 7.8, -halfW * 0.94));
+        final pBanTR = _project(_Vec3(archX, 7.8, halfW * 0.94));
+
+        if (pBL != null &&
+            pBR != null &&
+            pTL != null &&
+            pTR != null &&
+            pBanBL != null &&
+            pBanBR != null &&
+            pBanTL != null &&
+            pBanTR != null) {
+          final avgDepth = (pBL.depth + pBR.depth) * 0.5;
+          items.add(_RenderItem(avgDepth, (canvas) {
+            final pillarW = (pBL.scale * 0.52).clamp(3.0, 14.0);
+            _strokePaint
+              ..color = theme
+                  .applyFog(const Color(0xFF0F172A), avgDepth)
+                  .withOpacity(0.95)
+              ..strokeWidth = pillarW
+              ..strokeCap = StrokeCap.butt;
+            canvas.drawLine(pBL.pt, pTL.pt, _strokePaint);
+            canvas.drawLine(pBR.pt, pTR.pt, _strokePaint);
+
+            // Bandes dorées sur les pylônes
+            _strokePaint
+              ..color = theme
+                  .applyFog(const Color(0xFFFFD600), avgDepth)
+                  .withOpacity(0.92)
+              ..strokeWidth = (pillarW * 0.55).clamp(1.5, 8.0);
+            canvas.drawLine(
+              Offset.lerp(pBL.pt, pTL.pt, 0.22)!,
+              Offset.lerp(pBL.pt, pTL.pt, 0.36)!,
+              _strokePaint,
+            );
+            canvas.drawLine(
+              Offset.lerp(pBR.pt, pTR.pt, 0.22)!,
+              Offset.lerp(pBR.pt, pTR.pt, 0.36)!,
+              _strokePaint,
+            );
+
+            // Drapeaux ondulants au sommet des pylônes
+            final wave = math.sin(elapsed * 4.8) * (pTL.scale * 0.25);
+            final flagW = (pTL.scale * 1.5).clamp(6.0, 26.0);
+            final flagH = (pTL.scale * 0.85).clamp(3.5, 14.0);
+            for (final topPt in [pTL.pt, pTR.pt]) {
+              final flagPath = Path()
+                ..moveTo(topPt.dx, topPt.dy - flagH)
+                ..lineTo(topPt.dx + flagW, topPt.dy - flagH * 0.75 + wave)
+                ..lineTo(topPt.dx + flagW * 0.85, topPt.dy + wave * 0.6)
+                ..lineTo(topPt.dx, topPt.dy)
+                ..close();
+              _fillPaint.color =
+                  theme.applyFog(const Color(0xFFFF3D00), avgDepth);
+              canvas.drawPath(flagPath, _fillPaint);
+            }
+
+            // Bandeau suspendu
+            final bannerPath = Path()
+              ..moveTo(pBanTL.pt.dx, pBanTL.pt.dy)
+              ..lineTo(pBanTR.pt.dx, pBanTR.pt.dy)
+              ..lineTo(pBanBR.pt.dx, pBanBR.pt.dy)
+              ..lineTo(pBanBL.pt.dx, pBanBL.pt.dy)
+              ..close();
+            _fillPaint.color =
+                theme.applyFog(const Color(0xFF0B1933), avgDepth).withOpacity(0.95);
+            canvas.drawPath(bannerPath, _fillPaint);
+
+            _strokePaint
+              ..color = theme.applyFog(const Color(0xFFFFD600), avgDepth)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = (pBanTL.scale * 0.14).clamp(1.2, 4.0);
+            canvas.drawPath(bannerPath, _strokePaint);
+
+            // Texte ARRIVÉE / FINISH centré sur le bandeau
+            final bannerCenter = Offset(
+              (pBanTL.pt.dx + pBanTR.pt.dx + pBanBL.pt.dx + pBanBR.pt.dx) * 0.25,
+              (pBanTL.pt.dy + pBanTR.pt.dy + pBanBL.pt.dy + pBanBR.pt.dy) * 0.25,
+            );
+            final bannerPxH = (pBanBL.pt.dy - pBanTL.pt.dy).abs();
+            final fontSize = (bannerPxH * 0.68).clamp(8.0, 32.0);
+            if (fontSize >= 8.0) {
+              final tp = TextPainter(
+                text: TextSpan(
+                  text: finishLabel.toUpperCase(),
+                  style: TextStyle(
+                    color: theme.applyFog(const Color(0xFFFFD600), avgDepth),
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.8,
+                    shadows: const [
+                      Shadow(color: Colors.black, blurRadius: 4),
+                    ],
+                  ),
+                ),
+                textDirection: TextDirection.ltr,
+                maxLines: 1,
+              )..layout();
+              tp.paint(
+                canvas,
+                Offset(
+                  bannerCenter.dx - tp.width * 0.5,
+                  bannerCenter.dy - tp.height * 0.5,
+                ),
+              );
+            }
+          }));
+        }
       }
     }
   }

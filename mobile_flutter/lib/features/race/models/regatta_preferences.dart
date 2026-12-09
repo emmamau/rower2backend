@@ -159,6 +159,7 @@ enum Regatta3DQuality {
 }
 
 enum Regatta3DLighting {
+  auto,
   morning,
   day,
   sunset,
@@ -168,7 +169,7 @@ enum Regatta3DLighting {
     for (final l in Regatta3DLighting.values) {
       if (l.name == value) return l;
     }
-    return Regatta3DLighting.day;
+    return Regatta3DLighting.auto;
   }
 }
 
@@ -179,7 +180,9 @@ enum Regatta3DScenery {
   venice,
   cairo,
   london,
-  istanbul;
+  istanbul,
+  budapest,
+  phnomPenh;
 
   static Regatta3DScenery fromString(String? value) {
     final clean = (value ?? '').trim().toLowerCase();
@@ -200,6 +203,12 @@ enum Regatta3DScenery {
         return Regatta3DScenery.london;
       case 'istanbul':
         return Regatta3DScenery.istanbul;
+      case 'budapest':
+        return Regatta3DScenery.budapest;
+      case 'phnompenh':
+      case 'phnom_penh':
+      case 'mekong':
+        return Regatta3DScenery.phnomPenh;
       case 'nature':
       default:
         return Regatta3DScenery.nature;
@@ -279,7 +288,7 @@ class RegattaPreferences {
     this.enable3DView = false,
     this.cameraMode3D = Regatta3DCameraMode.chase,
     this.quality3D = Regatta3DQuality.balanced,
-    this.lighting3D = Regatta3DLighting.day,
+    this.lighting3D = Regatta3DLighting.auto,
     this.scenery3D = Regatta3DScenery.nature,
     this.showRadar3D = true,
     this.radarRangeMeters = 150,
