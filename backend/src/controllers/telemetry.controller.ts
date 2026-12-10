@@ -607,7 +607,13 @@ export class TelemetryController {
       const TELEMETRY_PRIORITY_TIMEOUT_MS = 10000;
 
       if (participantEntry) {
+        const isAtStartWithActiveEffort =
+          prevNetDist === 0 &&
+          Number(participantEntry.exactDistance || 0) === 0 &&
+          matchedRace?.status === "RUNNING" &&
+          (actualPower > 0 || actualSpm > 0 || actualDistance > 0);
         if (
+          !isAtStartWithActiveEffort &&
           incomingSeq !== undefined &&
           participantEntry.activeTelemetryClientId === incomingClientId &&
           participantEntry.lastTelemetrySeq !== undefined &&

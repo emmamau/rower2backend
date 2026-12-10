@@ -2083,6 +2083,7 @@ export class RaceManager {
           for (const p of race.participants.values()) {
             p.ready = true;
             p.connectionState = "READY";
+            p.lastTelemetrySeq = undefined;
           }
         }
         userStore.updateActivitiesWhere(race.id, "waiting", { status: "in_progress", updatedAt: startDate });
@@ -5018,6 +5019,7 @@ export class RaceManager {
           p.exactDistance = 0;
           p.lastTelemetryAtMs = 0;
           p.lastElapsedSec = 0;
+          p.lastTelemetrySeq = undefined;
         }
       }
       userStore.updateActivitiesWhere(race.id, undefined, {
@@ -5102,6 +5104,7 @@ export class RaceManager {
         for (const p of race.participants.values()) {
           p.ready = true;
           p.connectionState = "READY";
+          p.lastTelemetrySeq = undefined;
           if (!p.hasLeft && p.status !== "abandoned" && p.status !== "finished") {
             p.status = "in_progress";
             p.lastRowedAtMs = Math.max(p.lastRowedAtMs || 0, now.getTime());

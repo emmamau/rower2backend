@@ -3480,10 +3480,28 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   get isRaceActive(): boolean {
-    if (this.activePrivateRoom) {
-      const roomStatus = String(this.activePrivateRoom.status || this.activePrivateRoom.race?.status || (this.activePrivateRoom as any).internalStatus || '').toUpperCase();
+    if (this.activePrivateRoom && !this.isPublicRacePreview) {
+      const roomStatus = String(
+        this.activePrivateRoom.status ||
+        this.activePrivateRoom.race?.status ||
+        (this.activePrivateRoom as any).internalStatus ||
+        ''
+      ).toUpperCase();
       if (roomStatus === 'LOBBY' || roomStatus === 'COUNTDOWN') {
         return false;
+      }
+      if (roomStatus === 'RUNNING' || roomStatus === 'IN_PROGRESS') {
+        const privRace = this.activePrivateRoom.race;
+        const startMode = privRace?.startMode || (this.activePrivateRoom as any)?.startMode;
+        const scheduledTime = privRace?.scheduledStartTime || (this.activePrivateRoom as any)?.scheduledStartTime;
+        const startedAt = (privRace as any)?.startedAt || (this.activePrivateRoom as any)?.startedAt;
+        if (startMode === 'scheduled' && scheduledTime && !startedAt) {
+          const schedMs = new Date(scheduledTime).getTime();
+          if (Number.isFinite(schedMs) && Date.now() < schedMs) {
+            return false;
+          }
+        }
+        return true;
       }
     }
     const isRunningStatus = Boolean(
@@ -6478,7 +6496,10 @@ export class AppComponent implements OnInit, OnDestroy {
       this.socketSub.unsubscribe();
     }
     this.socketSub = this.socketService.onLeaderboardUpdate().subscribe((update) => {
-      if (this.nextRaceInfo && update.raceId === this.nextRaceInfo.race.id) {
+      const targetActiveRaceId = (!this.isPublicRacePreview && this.activePrivateRoom?.race?.id)
+        ? this.activePrivateRoom.race.id
+        : this.nextRaceInfo?.race?.id;
+      if (targetActiveRaceId && update.raceId === targetActiveRaceId) {
         if ((this as any)._lastLeaderboardRaceId !== update.raceId) {
           (this as any)._lastLeaderboardRaceId = update.raceId;
           (this as any)._lastLeaderboardSeq = 0;
@@ -6899,7 +6920,22 @@ export class AppComponent implements OnInit, OnDestroy {
         }
         if (isPrivateTarget && this.activePrivateRoom?.race) {
           this.activePrivateRoom.race.status = 'RUNNING';
+          (this.activePrivateRoom.race as any).internalStatus = 'RUNNING';
           this.activePrivateRoom.status = 'RUNNING';
+          (this.activePrivateRoom as any).internalStatus = 'RUNNING';
+          if (!this.isPublicRacePreview) {
+            if (!this.nextRaceInfo || this.nextRaceInfo.race?.id !== this.activePrivateRoom.race.id) {
+              this.nextRaceInfo = this.activePrivateRoom as any;
+            }
+            if (this.nextRaceInfo) {
+              this.nextRaceInfo.status = 'in_progress';
+              (this.nextRaceInfo as any).internalStatus = 'RUNNING';
+              if (this.nextRaceInfo.race) {
+                this.nextRaceInfo.race.status = 'RUNNING';
+                (this.nextRaceInfo.race as any).internalStatus = 'RUNNING';
+              }
+            }
+          }
           if (!this.userExplicitlyNavigatedHome) {
             this.setSiteView('regatta');
             if (this.isSmartphone || this.isMobileOrTablet) {

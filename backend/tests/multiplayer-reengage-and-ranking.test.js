@@ -209,3 +209,67 @@ test('2. Active rowing telemetry auto-resumes an inactivity-abandoned participan
   assert.equal(racerEntry.status, 'finished');
   assert.ok(racerEntry.rank >= 1, 'Re-engaged racer must have a valid rank >= 1');
 });
+
+test('3. Garmin PIN-engaged player with pre-start seq advances immediately on first stroke after RUNNING start', async () => {
+  const raceManager = RaceManager.getInstance();
+  const race = raceManager.createPrivateRace({
+    title: 'Garmin PIN Start Movement Test',
+    targetDistance: 1000,
+    hostUserId: 'host_pin_1',
+    hostUserName: 'HostPin',
+    maxParticipants: 4,
+    requireApproval: false,
+  });
+
+  raceManager.joinPrivateRace(race.id, 'host_pin_1', 'HostPin', undefined, {
+    viaPin: true,
+    ready: true,
+    bypassApproval: true,
+    deviceId: 'garmin_dev_1',
+  });
+  raceManager.joinPrivateRace(race.id, 'guest_pin_2', 'GuestPin', undefined, {
+    viaPin: true,
+    ready: true,
+    bypassApproval: true,
+  });
+
+  // Simulate pre-start telemetry seq recorded on participant before _model.startWorkout()
+  const hostP = race.participants.get('host_pin_1');
+  hostP.activeTelemetrySource = 'garmin';
+  hostP.activeTelemetryClientId = 'garmin_dev_1';
+  hostP.lastTelemetrySeq = 12;
+
+  const startRes = raceManager.startOrResetPrivateRace(race.id, {
+    hostUserId: 'host_pin_1',
+    countdownSeconds: 0,
+  });
+  assert.ok(!('error' in startRes));
+  assert.equal(race.status, 'RUNNING');
+  assert.equal(hostP.lastTelemetrySeq, undefined);
+
+  // First stroke after start with seq = 1 (and even if a second client has seq = 1 while at 0m)
+  const reqBoost = {
+    body: {
+      raceId: race.id,
+      userId: 'host_pin_1',
+      userName: 'HostPin',
+      deviceId: 'garmin_dev_1',
+      seq: 1,
+      elapsedTime: 2,
+      metrics: {
+        distanceM: 6,
+        powerWatts: 210,
+        strokeRate: 28,
+        splitSec: 114,
+      },
+      source: 'garmin',
+    },
+    headers: {},
+    originalUrl: '/boost',
+  };
+  const resBoost = createMockRes();
+  await TelemetryController.ingestTelemetry(reqBoost, resBoost);
+  assert.equal(resBoost.statusCode, 200);
+  assert.notEqual(resBoost.body.stalePacket, true);
+  assert.ok(resBoost.body.normDistM > 0, 'Kayak must advance immediately from starting line');
+});
