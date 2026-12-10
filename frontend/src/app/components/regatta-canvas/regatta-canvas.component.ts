@@ -573,6 +573,10 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
   private cameraX = 0;
   private wasParticipantInRace = false;
 
+  // Hystérésis pour éviter le va-et-vient avant/arrière de l'incrustation et des bulles en vue paysage
+  private watermarkSideState: 'front' | 'back' | 'fixed_right' = 'front';
+  private bubbleSideHysteresis = new Map<string, { dataSide: 'front' | 'back'; nameSide: 'front' | 'back' }>();
+
   private readonly boatColors = [
     '#FF0055', '#00F0FF', '#39FF14', '#FFE600',
     '#FF6600', '#B026FF', '#00FF9D', '#FF3366'
@@ -818,10 +822,18 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       this.clearAllBoats();
       this.localChronoAnchorMs = null;
       this.localChronoMaxSec = 0;
+      this.watermarkSideState = 'front';
+      this.bubbleSideHysteresis.clear();
     }
     if ((changes['isRaceActive'] || changes['raceElapsedTimeSeconds']) && !this.isRaceActive && (this.raceElapsedTimeSeconds || 0) <= 0) {
       this.localChronoAnchorMs = null;
       this.localChronoMaxSec = 0;
+      this.watermarkSideState = 'front';
+      this.bubbleSideHysteresis.clear();
+    }
+    if (changes['regattaPreferences']) {
+      this.watermarkSideState = 'front';
+      this.bubbleSideHysteresis.clear();
     }
     if (changes['racers'] && this.racers) {
       this.syncRacersData();
@@ -2132,6 +2144,39 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     ctx.restore();
   }
 
+  /** Stabilise la largeur mesurée d'une métrique en remplaçant les chiffres variables par '8'. */
+  private stabilizeMetricMeasureText(text: string): string {
+    return text.replace(/[0-9]/g, '8');
+  }
+
+  /**
+   * Résout le côté horizontal ('front' | 'back') avec hystérésis pour éviter
+   * l'oscillation répétée lorsque l'espace avant/arrière est juste à la limite.
+   */
+  private resolveHorizontalBubbleSide(
+    pref: string,
+    previousSide: 'front' | 'back' | undefined,
+    frontRightEdge: number,
+    backLeftEdge: number,
+    minXBound: number,
+    maxXBound: number,
+    hysteresisPx = 18
+  ): 'front' | 'back' {
+    if (pref === 'back') {
+      if (previousSide === 'front') {
+        return (backLeftEdge >= minXBound + hysteresisPx || frontRightEdge > maxXBound) ? 'back' : 'front';
+      }
+      return (backLeftEdge < minXBound && frontRightEdge <= maxXBound - hysteresisPx) ? 'front' : 'back';
+    }
+    if (previousSide === 'back') {
+      if ((backLeftEdge < minXBound && frontRightEdge <= maxXBound) || frontRightEdge <= maxXBound - hysteresisPx * 2) {
+        return 'front';
+      }
+      return 'back';
+    }
+    return (frontRightEdge > maxXBound && backLeftEdge >= minXBound + hysteresisPx) ? 'back' : 'front';
+  }
+
   private drawCanvasScene(): void {
     if (!this.ctx) return;
     const ctx = this.ctx;
@@ -2495,25 +2540,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
               const maxW = Math.min(w * 0.38, trackW * 0.44);
               const scaleW = textWidth * scaleH > maxW ? maxW / textWidth : scaleH;
               const finalScale = Math.min(scaleH, scaleW);
-              const watermarkFontPx = Math.max(12, Math.round(baseFontPx * finalScale));
-
-              ctx.font = `900 ${watermarkFontPx}px "Exo 2", monospace, sans-serif`;
-              const fm = ctx.measureText(val);
-              const finalTextW = fm.width;
-              const finalAscent = fm.actualBoundingBoxAscent !== undefined && fm.actualBoundingBoxAscent > 0
-                ? fm.actualBoundingBoxAscent
-                : (watermarkFontPx * 0.72);
-              const finalDescent = fm.actualBoundingBoxDescent !== undefined
-                ? fm.actualBoundingBoxDescent
-                : (watermarkFontPx * 0.08);
-
-              // Centrage optique exact des glyphes sur l'axe médian de la ligne d'eau (watermarkY)
-              ctx.textBaseline = 'alphabetic';
-              const finalBaselineY = Math.round((watermarkY + (finalAscent - finalDescent) / 2) * 2) / 2;
-
-              ctx.fillStyle = 'rgba(0, 240, 255, 0.34)';
-              ctx.shadowColor = '#00f0ff';
-              ctx.shadowBlur = 10;
+              const nominalWatermarkFontPx = Math.max(12, Math.round(baseFontPx * finalScale));
 
               // Position écran du kayak du joueur (proue alignée sur 0 m au départ -> centre à x - hullRx)
               const activeProgress = Math.min(1.0, Math.max(0, activeBoat.currentDisplayDist / (this.targetDistance || 2000)));
@@ -2525,6 +2552,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
               const gap = Math.round((isCompact ? 7 : 10) * boatScale);
               const minXBound = Math.max(4, Math.round((isCompact ? 34 : 44) * Math.min(1.4, boatScale)));
               const maxXBound = Math.min(w - 6, Math.max(minXBound + 60, finishX - 4));
+              const prevActiveHyst = this.bubbleSideHysteresis.get(activeBoat.userId);
 
               // 1) Bulle de données du joueur
               const shouldShowDataBadge = this.isRaceActive || (activeBoat.currentDisplayDist > 0 && activeBoat.status !== 'finished') || activeBoat.status === 'finished';
@@ -2539,15 +2567,21 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
               if (dItems.length > 0) {
                 ctx.save();
                 ctx.font = `bold ${badgeFontPx}px sans-serif`;
-                activeBadgeW = ctx.measureText(dItems.join(' · ')).width + badgePadX * 2;
+                const dJoined = dItems.join(' · ');
+                activeBadgeW = Math.max(
+                  ctx.measureText(dJoined).width,
+                  ctx.measureText(this.stabilizeMetricMeasureText(dJoined)).width
+                ) + badgePadX * 2;
                 ctx.restore();
               }
-              let resolvedDataSide: 'front' | 'back' = 'front';
-              if (dataPosPref === 'back') {
-                resolvedDataSide = (activeCenterX - hullRx - gap - activeBadgeW < minXBound && activeCenterX + hullRx + gap + activeBadgeW <= maxXBound) ? 'front' : 'back';
-              } else {
-                resolvedDataSide = (activeCenterX + hullRx + gap + activeBadgeW > maxXBound && activeCenterX - hullRx - gap - activeBadgeW >= minXBound) ? 'back' : 'front';
-              }
+              const resolvedDataSide = this.resolveHorizontalBubbleSide(
+                dataPosPref,
+                prevActiveHyst?.dataSide,
+                activeBowX + gap + activeBadgeW,
+                activeSternX - gap - activeBadgeW,
+                minXBound,
+                maxXBound
+              );
 
               // 2) Bulle du nom du joueur
               const rawNamePosPref: KayakNamePosition = this.regattaPreferences?.myNamePosition || 'auto';
@@ -2561,7 +2595,10 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
               const nameBannerLabel = `${this.i18n.t('CANVAS_BADGE_YOU')} : ${shortName}${myHeaderVal ? ' · ' + myHeaderVal : ''}`;
               ctx.save();
               ctx.font = `bold ${labelFontPx}px sans-serif`;
-              const activeNameBoxW = ctx.measureText(nameBannerLabel).width + namePadX * 2;
+              const activeNameBoxW = Math.max(
+                ctx.measureText(nameBannerLabel).width,
+                ctx.measureText(this.stabilizeMetricMeasureText(nameBannerLabel)).width
+              ) + namePadX * 2;
               ctx.restore();
 
               let resolvedNamePos: 'above' | 'below' | 'front' | 'back' | 'none' = 'front';
@@ -2571,10 +2608,15 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
                 resolvedNamePos = (effectiveLaneIdx === 0 || (watermarkY - hullRy - nameBoxH - 4 < topOffset)) ? 'below' : 'above';
               } else if (rawNamePosPref === 'below') {
                 resolvedNamePos = (watermarkY + hullRy + nameBoxH + 4 > h - 2) ? 'above' : 'below';
-              } else if (rawNamePosPref === 'back') {
-                resolvedNamePos = (activeCenterX - hullRx - gap - activeNameBoxW < minXBound && activeCenterX + hullRx + gap + activeNameBoxW <= maxXBound) ? 'front' : 'back';
               } else {
-                resolvedNamePos = (activeCenterX + hullRx + gap + activeNameBoxW > maxXBound && activeCenterX - hullRx - gap - activeNameBoxW >= minXBound) ? 'back' : 'front';
+                resolvedNamePos = this.resolveHorizontalBubbleSide(
+                  rawNamePosPref,
+                  prevActiveHyst?.nameSide,
+                  activeBowX + gap + activeNameBoxW,
+                  activeSternX - gap - activeNameBoxW,
+                  minXBound,
+                  maxXBound
+                );
               }
 
               let frontClustersRightEdge = activeBowX;
@@ -2598,7 +2640,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
                 let badgeSide: 'front' | 'back' = resolvedDataSide;
                 let badgeX = resolvedDataSide === 'front' ? frontBadgeX : backBadgeX;
                 if (resolvedDataSide === 'front' && frontBadgeX + activeBadgeW > maxXBound) {
-                  if (occupiedFrontOffset > 0 && backBadgeX >= minXBound) {
+                  if (occupiedFrontOffset > 0 && backBadgeX >= minXBound + 18) {
                     badgeX = backBadgeX;
                     badgeSide = 'back';
                   } else {
@@ -2606,7 +2648,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
                     badgeSide = 'front';
                   }
                 } else if (resolvedDataSide === 'back' && backBadgeX < minXBound) {
-                  if (occupiedBackOffset > 0 && frontBadgeX + activeBadgeW <= maxXBound) {
+                  if (occupiedBackOffset > 0 && frontBadgeX + activeBadgeW <= maxXBound - 18) {
                     badgeX = frontBadgeX;
                     badgeSide = 'front';
                   } else {
@@ -2626,22 +2668,99 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
               const maxRightEdge = Math.min(w - padSide, finishX - padSide);
               const minLeftEdge = Math.max(padSide + 38, startLineScreenX + padSide);
 
+              // Réinitialisation au départ
+              if (activeBoat.currentDisplayDist <= 1) {
+                this.watermarkSideState = 'front';
+              }
+
               // Position cible à droite : juste après la dernière bulle située devant le kayak (avec un écart fixe watermarkGap)
               const desiredLeftIfFront = Math.max(minLeftEdge, frontClustersRightEdge + watermarkGap);
-              const desiredRightX = desiredLeftIfFront + finalTextW;
+              const availFrontW = maxRightEdge - desiredLeftIfFront;
+              const availBackW = backClustersLeftEdge - watermarkGap - minLeftEdge;
 
-              // Dès que le Watermark n'a plus la place entre le bord droit des bulles avant et la ligne d'arrivée / le bord droit de l'écran,
-              // il bascule à gauche de l'ensemble (kayak + bulles passées à gauche)
-              const kayakOverlapsWatermarkAtFinish = desiredRightX > maxRightEdge;
+              const stableMeasureStr = this.stabilizeMetricMeasureText(val);
+              ctx.font = `900 ${nominalWatermarkFontPx}px "Exo 2", monospace, sans-serif`;
+              const nominalStableW = Math.max(ctx.measureText(val).width, ctx.measureText(stableMeasureStr).width);
+
+              // Réduction modérée de police autorisée (~65% de la taille nominale, plancher 12px)
+              const minWatermarkFontPx = Math.max(12, Math.round(nominalWatermarkFontPx * 0.65));
+              ctx.font = `900 ${minWatermarkFontPx}px "Exo 2", monospace, sans-serif`;
+              const minStableW = Math.max(ctx.measureText(val).width, ctx.measureText(stableMeasureStr).width);
+
+              let watermarkFontPx = nominalWatermarkFontPx;
+              if (this.watermarkSideState === 'front') {
+                if (availFrontW >= nominalStableW) {
+                  watermarkFontPx = nominalWatermarkFontPx;
+                } else if (availFrontW >= minStableW) {
+                  watermarkFontPx = Math.max(
+                    minWatermarkFontPx,
+                    Math.floor(nominalWatermarkFontPx * (availFrontW / Math.max(1, nominalStableW)))
+                  );
+                } else if (availBackW >= minStableW + 18) {
+                  this.watermarkSideState = 'back';
+                  if (availBackW < nominalStableW) {
+                    watermarkFontPx = Math.max(
+                      minWatermarkFontPx,
+                      Math.floor(nominalWatermarkFontPx * (availBackW / Math.max(1, nominalStableW)))
+                    );
+                  }
+                } else {
+                  this.watermarkSideState = 'fixed_right';
+                  watermarkFontPx = minWatermarkFontPx;
+                }
+              } else if (this.watermarkSideState === 'back') {
+                if (availFrontW >= nominalStableW + 48) {
+                  this.watermarkSideState = 'front';
+                  watermarkFontPx = nominalWatermarkFontPx;
+                } else if (availBackW < nominalStableW) {
+                  watermarkFontPx = Math.max(
+                    minWatermarkFontPx,
+                    Math.floor(nominalWatermarkFontPx * (Math.max(1, availBackW) / Math.max(1, nominalStableW)))
+                  );
+                }
+              } else {
+                // 'fixed_right' : reste ancré à droite même si le kayak passe dessus
+                if (availFrontW >= nominalStableW + 48) {
+                  this.watermarkSideState = 'front';
+                  watermarkFontPx = nominalWatermarkFontPx;
+                } else {
+                  watermarkFontPx = minWatermarkFontPx;
+                }
+              }
+
+              ctx.font = `900 ${watermarkFontPx}px "Exo 2", monospace, sans-serif`;
+              const fm = ctx.measureText(val);
+              const finalTextW = fm.width;
+              const finalAscent = fm.actualBoundingBoxAscent !== undefined && fm.actualBoundingBoxAscent > 0
+                ? fm.actualBoundingBoxAscent
+                : (watermarkFontPx * 0.72);
+              const finalDescent = fm.actualBoundingBoxDescent !== undefined
+                ? fm.actualBoundingBoxDescent
+                : (watermarkFontPx * 0.08);
+
+              // Centrage optique exact des glyphes sur l'axe médian de la ligne d'eau (watermarkY)
+              ctx.textBaseline = 'alphabetic';
+              const finalBaselineY = Math.round((watermarkY + (finalAscent - finalDescent) / 2) * 2) / 2;
+
+              ctx.fillStyle = 'rgba(0, 240, 255, 0.34)';
+              ctx.shadowColor = '#00f0ff';
+              ctx.shadowBlur = 10;
+
+              const kayakOverlapsWatermarkAtFinish = this.watermarkSideState === 'back';
 
               if (kayakOverlapsWatermarkAtFinish) {
                 // Positionné à gauche de tout l'ensemble (kayak + bulles arrière)
                 ctx.textAlign = 'right';
                 const leftAnchorRightEdge = Math.max(minLeftEdge + finalTextW, Math.min(backClustersLeftEdge - watermarkGap, maxRightEdge));
                 ctx.fillText(val, Math.round(leftAnchorRightEdge), finalBaselineY);
+              } else if (this.watermarkSideState === 'fixed_right') {
+                // Pas assez de place ni devant ni derrière : ancré à droite même si le kayak passe dessus
+                ctx.textAlign = 'right';
+                ctx.fillText(val, Math.round(Math.max(minLeftEdge + finalTextW, maxRightEdge)), finalBaselineY);
               } else {
                 // Toujours à droite des bulles avant du kayak, se déplaçant avec elles sans aucun chevauchement
                 ctx.textAlign = 'right';
+                const desiredRightX = desiredLeftIfFront + finalTextW;
                 ctx.fillText(val, Math.round(desiredRightX), finalBaselineY);
               }
               ctx.restore();
@@ -2982,20 +3101,25 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       if (hasDataBadge) {
         badgeText = badgeItems.join(' · ');
         ctx.font = `bold ${badgeFontPx}px sans-serif`;
-        badgeW = ctx.measureText(badgeText).width + badgePadX * 2;
+        badgeW = Math.max(
+          ctx.measureText(badgeText).width,
+          ctx.measureText(this.stabilizeMetricMeasureText(badgeText)).width
+        ) + badgePadX * 2;
       }
 
+      const prevBoatHyst = boat.currentDisplayDist <= 1
+        ? undefined
+        : this.bubbleSideHysteresis.get(boat.userId);
+
       // Côté résolu pour la bulle de données ('front' = à droite du kayak, 'back' = à gauche du kayak)
-      let resolvedDataSide: 'front' | 'back' = 'front';
-      if (dataPosPref === 'front') {
-        resolvedDataSide = (x + hullRx + gap + badgeW > maxXBound && x - hullRx - gap - badgeW >= minXBound) ? 'back' : 'front';
-      } else if (dataPosPref === 'back') {
-        resolvedDataSide = (x - hullRx - gap - badgeW < minXBound && x + hullRx + gap + badgeW <= maxXBound) ? 'front' : 'back';
-      } else {
-        // 'auto' : reste toujours à droite (devant) tant qu'il y a la place avant la ligne d'arrivée / le bord droit ;
-        // bascule à gauche (derrière) à l'arrivée lorsque le kayak commence à passer dessus.
-        resolvedDataSide = (x + hullRx + gap + badgeW > maxXBound && x - hullRx - gap - badgeW >= minXBound) ? 'back' : 'front';
-      }
+      const resolvedDataSide = this.resolveHorizontalBubbleSide(
+        dataPosPref,
+        prevBoatHyst?.dataSide,
+        x + hullRx + gap + badgeW,
+        x - hullRx - gap - badgeW,
+        minXBound,
+        maxXBound
+      );
 
       // 2. Préparation de la bulle du nom du kayak
       const rawNamePosPref: KayakNamePosition = (isUser || isFocused)
@@ -3020,7 +3144,10 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       }
 
       ctx.font = `bold ${labelFontPx}px sans-serif`;
-      const nameTextW = ctx.measureText(nameBannerLabel).width;
+      const nameTextW = Math.max(
+        ctx.measureText(nameBannerLabel).width,
+        ctx.measureText(this.stabilizeMetricMeasureText(nameBannerLabel)).width
+      );
       const nameBoxW = nameTextW + namePadX * 2;
 
       // Résolution de la position effective du nom : 'above' | 'below' | 'front' | 'back' | 'none'
@@ -3031,14 +3158,21 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         resolvedNamePos = (effectiveLaneIdx === 0 || (y - hullRy - nameBoxH - 4 < topOffset)) ? 'below' : 'above';
       } else if (rawNamePosPref === 'below') {
         resolvedNamePos = (y + hullRy + nameBoxH + 4 > h - 2) ? 'above' : 'below';
-      } else if (rawNamePosPref === 'front') {
-        resolvedNamePos = (x + hullRx + gap + nameBoxW > maxXBound && x - hullRx - gap - nameBoxW >= minXBound) ? 'back' : 'front';
-      } else if (rawNamePosPref === 'back') {
-        resolvedNamePos = (x - hullRx - gap - nameBoxW < minXBound && x + hullRx + gap + nameBoxW <= maxXBound) ? 'front' : 'back';
       } else {
-        // 'auto' : Devant le kayak par défaut dans la ligne d'eau (et bascule derrière s'il n'y a plus de place près de l'arrivée)
-        resolvedNamePos = (x + hullRx + gap + nameBoxW > maxXBound && x - hullRx - gap - nameBoxW >= minXBound) ? 'back' : 'front';
+        resolvedNamePos = this.resolveHorizontalBubbleSide(
+          rawNamePosPref,
+          prevBoatHyst?.nameSide,
+          x + hullRx + gap + nameBoxW,
+          x - hullRx - gap - nameBoxW,
+          minXBound,
+          maxXBound
+        );
       }
+
+      this.bubbleSideHysteresis.set(boat.userId, {
+        dataSide: resolvedDataSide,
+        nameSide: resolvedNamePos === 'back' ? 'back' : 'front',
+      });
 
       // 3. Dessin de la bulle du nom du kayak (si visible)
       let occupiedFrontOffset = 0;
@@ -3125,15 +3259,15 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         let backBadgeX = x - hullRx - gap - occupiedBackOffset - badgeW;
 
         let badgeX = resolvedDataSide === 'front' ? frontBadgeX : backBadgeX;
-        // Si la bulle du nom occupe déjà ce côté et qu'on manque de place, basculer de l'autre côté s'il est libre
+        // Si la bulle du nom occupe déjà ce côté et qu'on manque de place, basculer de l'autre côté s'il est libre (avec marge d'hystérésis)
         if (resolvedDataSide === 'front' && frontBadgeX + badgeW > maxXBound) {
-          if (occupiedFrontOffset > 0 && backBadgeX >= minXBound) {
+          if (occupiedFrontOffset > 0 && backBadgeX >= minXBound + 18) {
             badgeX = backBadgeX;
           } else {
             badgeX = Math.max(minXBound, maxXBound - badgeW);
           }
         } else if (resolvedDataSide === 'back' && backBadgeX < minXBound) {
-          if (occupiedBackOffset > 0 && frontBadgeX + badgeW <= maxXBound) {
+          if (occupiedBackOffset > 0 && frontBadgeX + badgeW <= maxXBound - 18) {
             badgeX = frontBadgeX;
           } else {
             badgeX = minXBound;
