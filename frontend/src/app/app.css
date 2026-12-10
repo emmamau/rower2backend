@@ -14434,3 +14434,117 @@ body:has(.legal-standalone-overlay) {
     text-decoration: none !important;
   }
 }
+
+/* ==========================================================================
+   BOUTON CENTRAL DÉPART ANTICIPÉ ORGANISATEUR (SMARTPHONE PORTRAIT & PAYSAGE)
+   ========================================================================== */
+.regatta-mobile-early-start-overlay {
+  display: none;
+}
+
+@keyframes earlyStartSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 768px),
+       (orientation: landscape) and (max-height: 600px) {
+  .regatta-mobile-early-start-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 26;
+    padding: 12px;
+  }
+
+  .regatta-mobile-early-start-box {
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    max-width: 92%;
+  }
+
+  .btn-mobile-early-start {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: linear-gradient(135deg, #10b981 0%, #39ff14 100%);
+    color: #04130a;
+    border: 1.5px solid rgba(167, 243, 208, 0.9);
+    font-weight: 900;
+    letter-spacing: 0.65px;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow:
+      0 0 22px rgba(57, 255, 20, 0.42),
+      0 8px 24px rgba(0, 0, 0, 0.68);
+    transition: transform 0.14s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .btn-mobile-early-start:active:not(:disabled) {
+    transform: scale(0.97);
+    box-shadow:
+      0 0 14px rgba(57, 255, 20, 0.35),
+      0 4px 12px rgba(0, 0, 0, 0.6);
+  }
+
+  .btn-mobile-early-start:disabled {
+    background: rgba(15, 23, 42, 0.86);
+    color: rgba(255, 255, 255, 0.45);
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+    cursor: not-allowed;
+  }
+
+  .early-start-icon {
+    font-size: 1.1em;
+    line-height: 1;
+  }
+
+  .early-start-spinner {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(255, 255, 255, 0.25);
+    border-top-color: #39ff14;
+    animation: earlyStartSpin 0.75s linear infinite;
+    flex-shrink: 0;
+  }
+
+  .early-start-lock-hint {
+    background: rgba(10, 19, 36, 0.88);
+    color: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-align: center;
+    backdrop-filter: blur(6px);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 768px) {
+  .btn-mobile-early-start {
+    min-width: 220px;
+    padding: 14px 22px;
+    font-size: 0.95rem;
+    border-radius: 14px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .btn-mobile-early-start {
+    padding: 9px 18px;
+    font-size: 0.84rem;
+    border-radius: 12px;
+  }
+}

@@ -133,6 +133,7 @@ export class AppComponent implements OnInit, OnDestroy {
   formattedGameRemaining = '55m 00s';
   is3sCountdown = false;
   isPreStartCountdown = false;
+  isStartingPrivateRace = false;
   isPrestartTimerDismissed = false;
   threeSecondsCount = 3;
   private goHoldUntilMs = 0;
@@ -3571,6 +3572,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   get canStartRace(): boolean {
     if (this.isRaceActive) return false;
+    if (this.isPreStartCountdown || this.is3sCountdown) return false;
     if (!this.activePrivateRoom) return false;
     if (this.isPrivateRoomStartLocked) return false;
     if (!this.isOrganizerOfActiveRoom && !this.isUserAdmin) return false;
@@ -3583,14 +3585,25 @@ export class AppComponent implements OnInit, OnDestroy {
     return st === 'waiting' || st === 'countdown' || st === 'lobby';
   }
 
+  get canShowLockedPrivateStartHint(): boolean {
+    if (this.isRaceActive || this.isPreStartCountdown || this.is3sCountdown) return false;
+    if (!this.activePrivateRoom || !this.isPrivateRoomStartLocked) return false;
+    if (!this.isOrganizerOfActiveRoom && !this.isUserAdmin) return false;
+    if (!this.isWatchEngaged && !this.isUserAdmin) return false;
+    const st = String(this.activePrivateRoom.status || this.activePrivateRoom.race?.status || '').toLowerCase();
+    return st === 'waiting' || st === 'countdown' || st === 'lobby';
+  }
+
   get canStartOrStopRace(): boolean {
     return this.canStopRace || this.canStartRace;
   }
 
   startActivePrivateRace(): void {
-    if (!this.canStartRace || !this.activePrivateRoom) return;
+    if (this.isStartingPrivateRace || !this.canStartRace || !this.activePrivateRoom) return;
     const identifier = this.activePrivateRoom.code || this.activePrivateRoom.race?.id || this.activePrivateRoom.raceId;
     if (!identifier) return;
+
+    this.isStartingPrivateRace = true;
 
     // Basculer immédiatement sur smartphone / web vers la vue régate en paysage plein écran lors du geste utilisateur
     this.onPrivateRaceStartTriggered({ countdownSeconds: 15 });
@@ -3600,9 +3613,12 @@ export class AppComponent implements OnInit, OnDestroy {
       countdownSeconds: 15
     }).subscribe({
       next: (res) => {
+        this.isStartingPrivateRace = false;
         this.cdr.markForCheck();
       },
       error: (err) => {
+        this.isStartingPrivateRace = false;
+        this.cdr.markForCheck();
         alert(err?.error?.message || err?.error?.error || "Erreur lors du lancement de la course.");
       }
     });

@@ -813,6 +813,8 @@ export const es: Record<string, string> = {
   'RACE_BTN_START': 'Iniciar',
   'RACE_STOP_TIP': 'Detener la carrera de inmediato y cerrar la clasificación oficial',
   'RACE_START_TIP': 'Iniciar la carrera manualmente (cuenta atrás de 15s)',
+  'RACE_START_NOW_BTN': 'INICIAR CARRERA',
+  'RACE_WAIT_LOCKED_5MIN': 'Desbloqueado 5 min antes de la salida',
   'RACE_AVG_PREFIX': 'Med:',
   'RACE_INST_PREFIX': 'Inst:',
   'RACE_TARGET_PREFIX': 'Objetivo',

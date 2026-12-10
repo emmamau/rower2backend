@@ -57,6 +57,9 @@ export class RegattaViewComponent implements OnChanges {
   @Input() canStartOrStopRace = false;
   @Input() isRaceActive = false;
   @Input() canStartRace = false;
+  @Input() canShowLockedStartHint = false;
+  @Input() isStartingPrivateRace = false;
+  @Input() is3sCountdown = false;
   @Input() regattaZoomLevel = 1;
   @Input() regattaPreferences?: RegattaPreferences;
   @Input() raceElapsedTimeSeconds = 0;
@@ -75,6 +78,16 @@ export class RegattaViewComponent implements OnChanges {
 
   get effectiveOvertakeThresholdM(): number {
     return (this.nextRaceInfo as any)?.overtakeThresholdM ?? (this.nextRaceInfo as any)?.race?.overtakeThresholdM ?? (this.activePrivateRoom as any)?.overtakeThresholdM ?? (this.activePrivateRoom as any)?.race?.overtakeThresholdM ?? 5;
+  }
+
+  get showMobileEarlyStartOverlay(): boolean {
+    if (!this.activePrivateRoom) return false;
+    if (this.isRaceActive || this.isPostRaceDisplayActive) return false;
+    if (this.isPreStartCountdown || this.is3sCountdown) return false;
+    const race: any = this.activePrivateRoom.race || this.activePrivateRoom;
+    const botStartMode = race?.botStartMode || (this.activePrivateRoom as any)?.botStartMode;
+    if (botStartMode === 'first_stroke') return false;
+    return this.canStartRace || this.canShowLockedStartHint;
   }
 
   ngOnChanges(changes: SimpleChanges): void {

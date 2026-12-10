@@ -413,6 +413,33 @@
       (kayakClaimed)="kayakClaimed.emit($event)">
     </app-regatta-canvas>
 
+    <!-- BOUTON CENTRAL DE DÉPART ANTICIPÉ ORGANISATEUR (VUES SMARTPHONE PORTRAIT & PAYSAGE) -->
+    @if (showMobileEarlyStartOverlay) {
+      <div
+        class="regatta-mobile-early-start-overlay"
+        role="region"
+        [attr.aria-label]="i18n.t('RACE_START_NOW_BTN')">
+        <div class="regatta-mobile-early-start-box">
+          <button
+            type="button"
+            class="btn-mobile-early-start"
+            [disabled]="!canStartRace || isStartingPrivateRace"
+            (click)="startActivePrivateRaceRequest.emit()"
+            [title]="canStartRace ? i18n.t('RACE_START_TIP') : i18n.t('RACE_WAIT_LOCKED_5MIN')">
+            @if (isStartingPrivateRace) {
+              <span class="early-start-spinner" aria-hidden="true"></span>
+            } @else {
+              <span class="early-start-icon" aria-hidden="true">🚀</span>
+            }
+            <span class="early-start-label">{{ i18n.t('RACE_START_NOW_BTN') }}</span>
+          </button>
+          @if (!canStartRace && canShowLockedStartHint) {
+            <span class="early-start-lock-hint">🔒 {{ i18n.t('RACE_WAIT_LOCKED_5MIN') }}</span>
+          }
+        </div>
+      </div>
+    }
+
     <!-- PANNEAU CLASSEMENT EN DIRECT FLOTTANT INTÉGRÉ AU PLAN D'EAU (DÉPLAÇABLE SANS DÉCALAGE DE L'IHM) -->
     <div
       class="regatta-floating-leaderboard-panel regatta-top-leaderboard-panel"
