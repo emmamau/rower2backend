@@ -110,7 +110,8 @@ async function countPrivateParticipants(race: RaceState): Promise<number> {
   }
 }
 
-async function buildPrivateRacePayload(race: RaceState) {
+async function buildPrivateRacePayload(race: RaceState, options?: { compact?: boolean }) {
+  const compact = Boolean(options?.compact);
   const nowMs = Date.now();
   const apiStatus = mapRaceStatusToApi(race.status);
   const waitingForHost = race.status === "LOBBY" && !race.autoStart;
@@ -148,10 +149,10 @@ async function buildPrivateRacePayload(race: RaceState) {
   }
 
   const totalParticipants = await countPrivateParticipants(race);
-  const participantsList = race.participants
+  const participantsList = (!compact && race.participants)
     ? Array.from(race.participants.values())
     : [];
-  const pendingList = race.pendingParticipants
+  const pendingList = (!compact && race.pendingParticipants)
     ? Array.from(race.pendingParticipants.values())
     : [];
 
@@ -224,8 +225,7 @@ async function buildPrivateRacePayload(race: RaceState) {
     internalStatus: race.status,
     totalParticipants,
     requireApproval: race.requireApproval !== undefined ? race.requireApproval : true,
-    participants: participantsList,
-    pendingParticipants: pendingList,
+    ...(compact ? {} : { participants: participantsList, pendingParticipants: pendingList }),
     createdAt: race.createdAt ? race.createdAt.toISOString() : undefined
   };
 
@@ -267,7 +267,7 @@ async function buildPrivateRacePayload(race: RaceState) {
     formattedCountdown,
     totalParticipants,
     requireApproval: race.requireApproval !== undefined ? race.requireApproval : true,
-    pendingParticipants: pendingList,
+    ...(compact ? {} : { pendingParticipants: pendingList }),
     status: apiStatus,
     internalStatus: race.status
   };
@@ -1616,7 +1616,12 @@ export class TelemetryController {
         // Non-blocking if DB is offline during standalone/local execution
       }
 
-      const payload = await buildPrivateRacePayload(race);
+      const isCompact =
+        req.query.compact === "1" ||
+        req.query.compact === "true" ||
+        Boolean(req.headers["x-garmin-signature"]) ||
+        /garmin|connectiq/i.test(String(req.headers["user-agent"] || ""));
+      const payload = await buildPrivateRacePayload(race, { compact: isCompact });
       res.status(201).json(payload);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -1869,7 +1874,12 @@ export class TelemetryController {
         return;
       }
 
-      const payload = await buildPrivateRacePayload(race);
+      const isCompact =
+        req.query.compact === "1" ||
+        req.query.compact === "true" ||
+        Boolean(req.headers["x-garmin-signature"]) ||
+        /garmin|connectiq/i.test(String(req.headers["user-agent"] || ""));
+      const payload = await buildPrivateRacePayload(race, { compact: isCompact });
 
       // Déterminer si le joueur a déjà une ligne d'eau avec montre appairée / engagée (code PIN saisi sur la montre)
       const cleanUid = userId ? String(userId).trim() : "";
@@ -2060,7 +2070,12 @@ export class TelemetryController {
         res.status(404).json({ error: "Salon privé introuvable ou expiré." });
         return;
       }
-      const payload = await buildPrivateRacePayload(race);
+      const isCompact =
+        req.query.compact === "1" ||
+        req.query.compact === "true" ||
+        Boolean(req.headers["x-garmin-signature"]) ||
+        /garmin|connectiq/i.test(String(req.headers["user-agent"] || ""));
+      const payload = await buildPrivateRacePayload(race, { compact: isCompact });
       res.status(200).json(payload);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -2165,7 +2180,12 @@ export class TelemetryController {
         }
       }
 
-      const payload = await buildPrivateRacePayload(race);
+      const isCompact =
+        req.query.compact === "1" ||
+        req.query.compact === "true" ||
+        Boolean(req.headers["x-garmin-signature"]) ||
+        /garmin|connectiq/i.test(String(req.headers["user-agent"] || ""));
+      const payload = await buildPrivateRacePayload(race, { compact: isCompact });
       res.status(200).json({ ...payload, lane: assignedLane });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -2237,7 +2257,12 @@ export class TelemetryController {
         // Non-blocking if DB is unavailable
       }
 
-      const payload = await buildPrivateRacePayload(race);
+      const isCompact =
+        req.query.compact === "1" ||
+        req.query.compact === "true" ||
+        Boolean(req.headers["x-garmin-signature"]) ||
+        /garmin|connectiq/i.test(String(req.headers["user-agent"] || ""));
+      const payload = await buildPrivateRacePayload(race, { compact: isCompact });
       res.status(200).json(payload);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

@@ -38,11 +38,14 @@ class RestSyncManager {
         if (_delegate != null) {
             var del = _delegate as BleDelegate;
             if (del.isInPrivateRace()) {
-                endpoint = getBaseUrl() + "/api/v1/races/private/" + del.getActivityId();
+                endpoint = getBaseUrl() + "/api/v1/races/private/" + del.getActivityId() + "?compact=1";
             }
         }
         var options = {
             :method => Communications.HTTP_REQUEST_METHOD_GET,
+            :headers => {
+                "x-garmin-signature" => "CIQ_OFFICIAL_ROWER_V1"
+            },
             :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
         };
 
