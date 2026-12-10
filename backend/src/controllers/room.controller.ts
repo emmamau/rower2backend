@@ -398,13 +398,16 @@ export class RoomController {
           avgSpeedKmh: 0,
           isBot: false
         };
-        if (!userStore.findActivityById(compositeId)) {
+        const existingMem = userStore.findActivityById(compositeId);
+        if (!existingMem || (existingMem as any).status === "abandoned") {
           userStore.recordActivity(actDefaults);
         }
         try {
           const existing = await Activities.findByPk(compositeId);
           if (!existing) {
             await Activities.create(actDefaults as any);
+          } else if ((existing as any).get?.("status") === "abandoned" || (existing as any).status === "abandoned") {
+            await Activities.update({ status: playerStatus, isDnf: false }, { where: { id: compositeId } });
           }
           const rows = await Activities.findAll({ where: { activityId: race.id } });
           if (rows.length > 0) {

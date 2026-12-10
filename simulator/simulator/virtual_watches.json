@@ -13,10 +13,10 @@
       "is_enabled": true,
       "target_split": 103.0,
       "target_power": 320,
-      "race_pin": "PUBLIC",
-      "race_id": "RACE_20261206082756",
-      "race_title": "Régate Publique 08h27",
-      "race_mode": "PUBLIC",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 2000
     },
     "2": {
@@ -27,10 +27,10 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": "DCA3V",
-      "race_id": "RACE_20261206082756",
-      "race_title": "Régate Publique 08h27",
-      "race_mode": "PUBLIC",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 2000
     },
     "3": {
@@ -41,10 +41,10 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": "DCA3V",
-      "race_id": "RACE_20261206082756",
-      "race_title": "Régate Publique 08h27",
-      "race_mode": "PUBLIC",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 2000
     },
     "4": {
@@ -55,10 +55,10 @@
       "is_enabled": true,
       "target_split": 102.6,
       "target_power": 324,
-      "race_pin": "DCA3V",
-      "race_id": "RACE_20261206082756",
-      "race_title": "Régate Publique 08h27",
-      "race_mode": "PUBLIC",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 2000
     },
     "5": {
@@ -69,10 +69,10 @@
       "is_enabled": true,
       "target_split": 130.1,
       "target_power": 159,
-      "race_pin": "DCA3V",
-      "race_id": "RACE_20261206082756",
-      "race_title": "Régate Publique 08h27",
-      "race_mode": "PUBLIC",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 2000
     },
     "6": {
@@ -83,11 +83,11 @@
       "is_enabled": true,
       "target_split": 110.0,
       "target_power": 263,
-      "race_pin": "DCA3V",
-      "race_id": "RACE_20261206082756",
-      "race_title": "Régate Publique 08h27",
-      "race_mode": "PUBLIC",
-      "target_distance": 2000
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
+      "target_distance": 10000
     },
     "7": {
       "user_id": "manon_07",
@@ -97,11 +97,11 @@
       "is_enabled": true,
       "target_split": 107.1,
       "target_power": 285,
-      "race_pin": "DCA3V",
-      "race_id": "RACE_20261206082756",
-      "race_title": "Régate Publique 08h27",
-      "race_mode": "PUBLIC",
-      "target_distance": 2000
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
+      "target_distance": 10000
     },
     "8": {
       "user_id": "gabriel_08",
@@ -111,11 +111,11 @@
       "is_enabled": true,
       "target_split": 108.6,
       "target_power": 273,
-      "race_pin": "DCA3V",
-      "race_id": "RACE_20261206082756",
-      "race_title": "Régate Publique 08h27",
-      "race_mode": "PUBLIC",
-      "target_distance": 2000
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
+      "target_distance": 10000
     },
     "9": {
       "user_id": "camille_09",
@@ -125,11 +125,11 @@
       "is_enabled": true,
       "target_split": 110.1,
       "target_power": 262,
-      "race_pin": "DCA3V",
-      "race_id": "RACE_20261206082756",
-      "race_title": "Régate Publique 08h27",
-      "race_mode": "PUBLIC",
-      "target_distance": 2000
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
+      "target_distance": 10000
     },
     "10": {
       "user_id": "arthur_10",
@@ -139,11 +139,11 @@
       "is_enabled": true,
       "target_split": 111.7,
       "target_power": 251,
-      "race_pin": "DCA3V",
-      "race_id": "RACE_20261206082756",
-      "race_title": "Régate Publique 08h27",
-      "race_mode": "PUBLIC",
-      "target_distance": 2000
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
+      "target_distance": 10000
     },
     "11": {
       "user_id": "ines_11",
@@ -157,7 +157,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "12": {
       "user_id": "jules_12",
@@ -171,7 +171,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "13": {
       "user_id": "sarah_13",
@@ -185,7 +185,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "14": {
       "user_id": "raphael_14",
@@ -199,7 +199,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "15": {
       "user_id": "jade_15",
@@ -213,7 +213,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "16": {
       "user_id": "nathan_16",
@@ -227,7 +227,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "17": {
       "user_id": "louise_17",
@@ -241,7 +241,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "18": {
       "user_id": "adam_18",
@@ -255,7 +255,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "19": {
       "user_id": "alice_19",
@@ -269,7 +269,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "20": {
       "user_id": "maxime_20",
@@ -283,7 +283,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "21": {
       "user_id": "juliette_21",
@@ -297,7 +297,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "22": {
       "user_id": "theo_22",
@@ -311,7 +311,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "23": {
       "user_id": "clara_23",
@@ -325,7 +325,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "24": {
       "user_id": "antoine_24",
@@ -339,7 +339,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "25": {
       "user_id": "oceane_25",
@@ -353,7 +353,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "26": {
       "user_id": "paul_26",
@@ -367,7 +367,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "27": {
       "user_id": "margaux_27",
@@ -381,7 +381,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "28": {
       "user_id": "tom_28",
@@ -395,7 +395,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "29": {
       "user_id": "pauline_29",
@@ -409,7 +409,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     },
     "30": {
       "user_id": "baptiste_30",
@@ -423,7 +423,7 @@
       "race_id": null,
       "race_title": null,
       "race_mode": null,
-      "target_distance": 500
+      "target_distance": 10000
     }
   }
 }

@@ -1530,7 +1530,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
           continue;
         }
         const timeSinceLastPacket = now - (boat.lastPacketTime || 0);
-        if (timeSinceLastPacket > gracePeriodMs || !this.isRaceActive) {
+        if (timeSinceLastPacket > gracePeriodMs) {
           this.boatsMap.delete(existingId);
         }
       }

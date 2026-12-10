@@ -641,7 +641,7 @@ export class RaceManager {
       const direct = (cleanUid && race.participants.get(cleanUid)) || (cleanRawUid && race.participants.get(cleanRawUid));
       if (direct && !RaceManager.isBotParticipant(direct.userId, direct)) {
         if (direct.hasLeft === true || direct.status === "abandoned") {
-          return { engaged: false, reason: "player_left_or_abandoned" };
+          return { engaged: false, participant: direct, canonicalUserId: direct.userId, reason: "player_left_or_abandoned" };
         }
         return { engaged: true, participant: direct, canonicalUserId: direct.userId };
       }
@@ -657,7 +657,7 @@ export class RaceManager {
 
         if (matchUid || matchTok || matchDev) {
           if (p.hasLeft === true || p.status === "abandoned") {
-            return { engaged: false, reason: "player_left_or_abandoned" };
+            return { engaged: false, participant: p, canonicalUserId: p.userId, reason: "player_left_or_abandoned" };
           }
           return { engaged: true, participant: p, canonicalUserId: p.userId };
         }
@@ -672,7 +672,7 @@ export class RaceManager {
             // S'il y a un token sur le participant, il doit correspondre (ou pas de token exigé)
             if (!p.deviceToken || !cleanTok || p.deviceToken === cleanTok) {
               if (p.hasLeft === true || p.status === "abandoned") {
-                return { engaged: false, reason: "player_left_or_abandoned" };
+                return { engaged: false, participant: p, canonicalUserId: p.userId, reason: "player_left_or_abandoned" };
               }
               return { engaged: true, participant: p, canonicalUserId: p.userId };
             }
@@ -1256,7 +1256,19 @@ export class RaceManager {
             const mem = mergedMap.get(uid);
             const rDist = Number((typeof r.get === "function" ? r.get("netDistance") : r.netDistance) || 0);
             const memDist = mem ? Number((typeof mem.get === "function" ? mem.get("netDistance") : mem.netDistance) || 0) : 0;
-            if (!mem || rDist >= memDist) {
+            const statusRank = (st: any): number => {
+              const s = String(st || "");
+              if (s === "finished") return 4;
+              if (s === "abandoned") return 3;
+              if (s === "in_progress" || s === "paused") return 2;
+              if (s === "waiting") return 1;
+              return 0;
+            };
+            const rStatus = typeof r.get === "function" ? r.get("status") : r.status;
+            const memStatus = mem ? (typeof mem.get === "function" ? mem.get("status") : mem.status) : "";
+            const rRank = statusRank(rStatus);
+            const memRank = statusRank(memStatus);
+            if (!mem || rDist > memDist || (rDist === memDist && rRank >= memRank)) {
               mergedMap.set(uid, r);
             }
           }
@@ -4377,6 +4389,8 @@ export class RaceManager {
       nextSocketIds.add(options.socketId);
       socketGateway.bindSocketToRoomUser(race.id, cleanUserId, options.socketId);
     }
+    const wasAbandonedOrLeft = Boolean(existingBeforeSet && (existingBeforeSet.status === "abandoned" || existingBeforeSet.hasLeft));
+    const reactivatedStatus = race.status === "RUNNING" ? "in_progress" : undefined;
     race.participants.set(cleanUserId, {
       ...(existingBeforeSet || {}),
       userId: cleanUserId,
@@ -4388,11 +4402,38 @@ export class RaceManager {
       ready: isReady,
       pinValidated: isPinValidated,
       connectionState,
+      status: reactivatedStatus,
+      hasLeft: false,
+      lastRowedAtMs: race.status === "RUNNING"
+        ? Math.max(existingBeforeSet?.lastRowedAtMs || 0, nowDate.getTime())
+        : existingBeforeSet?.lastRowedAtMs,
       socketId: options?.socketId || existingBeforeSet?.socketId,
       socketIds: nextSocketIds.size > 0 ? nextSocketIds : existingBeforeSet?.socketIds,
       deviceToken: options?.deviceToken || existingBeforeSet?.deviceToken,
       deviceId: options?.deviceId || existingBeforeSet?.deviceId
     });
+    if (wasAbandonedOrLeft) {
+      const targetActStatus = race.status === "RUNNING" ? "in_progress" : "waiting";
+      const existingAct = userStore.findActivityById(`${race.id}_${cleanUserId}`);
+      if (existingAct) {
+        userStore.recordActivity({
+          id: `${race.id}_${cleanUserId}`,
+          activityId: race.id,
+          userId: cleanUserId,
+          status: targetActStatus,
+          isDnf: false,
+          lastRowedAtMs: race.status === "RUNNING" ? nowDate.getTime() : 0,
+        });
+      }
+      try {
+        (Activities as any)
+          .update(
+            { status: targetActStatus, isDnf: false },
+            { where: { activityId: race.id, userId: cleanUserId, status: "abandoned" } }
+          )
+          .catch(() => {});
+      } catch {}
+    }
     race.totalParticipants = Math.max(race.totalParticipants || 0, race.participants.size);
     if (race.pinCode) {
       this.pinToRaceMap.set(race.pinCode.toUpperCase(), { raceId: race.id, lane: assignedLane });
@@ -5057,7 +5098,21 @@ export class RaceManager {
       race.startAtServerMs = now.getTime();
       race.endedAt = undefined;
       race.lobbyEndsAt = now;
+      if (race.participants) {
+        for (const p of race.participants.values()) {
+          p.ready = true;
+          p.connectionState = "READY";
+          if (!p.hasLeft && p.status !== "abandoned" && p.status !== "finished") {
+            p.status = "in_progress";
+            p.lastRowedAtMs = Math.max(p.lastRowedAtMs || 0, now.getTime());
+          }
+        }
+      }
       userStore.updateActivitiesWhere(race.id, "waiting", { status: "in_progress", updatedAt: now });
+      try {
+        (Races as any).update({ status: "in_progress", startTime: now }, { where: { id: race.id } }).catch(() => {});
+        (Activities as any).update({ status: "in_progress" }, { where: { activityId: race.id, status: "waiting" } }).catch(() => {});
+      } catch {}
       socketGateway.broadcastRaceStatus(race.id, "RUNNING", {
         startedAt: now,
         startAtServerMs: race.startAtServerMs,

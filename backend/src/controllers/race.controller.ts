@@ -715,7 +715,9 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
           const dist = Number((typeof a.get === "function" ? a.get("netDistance") : a.netDistance) || 0);
           const power = Number((typeof a.get === "function" ? a.get("lastPower") : a.lastPower) || 0);
           const spm = Number((typeof a.get === "function" ? a.get("lastStrokeRate") : a.lastStrokeRate) || 0);
-          if (dist > 0 || power > 0 || spm > 0) return true;
+          const elapsed = Number((typeof a.get === "function" ? a.get("elapsedTime") : a.elapsedTime) || 0);
+          const st = String((typeof a.get === "function" ? a.get("status") : a.status) || "");
+          if (dist > 0 || power > 0 || spm > 0 || elapsed > 0 || st === "finished" || st === "in_progress") return true;
           const pInfo = findManagedParticipant(uid);
           if (pInfo && (pInfo.connectionState === "PENDING_PIN" || pInfo.pinValidated === false)) {
             return false;

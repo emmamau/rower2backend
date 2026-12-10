@@ -367,13 +367,56 @@ export class TelemetryController {
           return;
         }
 
-        const engagement = raceManager.verifyPlayerEngaged(matchedRaceForUser, {
+        let engagement = raceManager.verifyPlayerEngaged(matchedRaceForUser, {
           userId,
           rawUserId: body.userId ? String(body.userId) : undefined,
           deviceToken: rawToken || undefined,
           deviceId: rawDeviceId || undefined,
           userName: resolvedUserName || (body.userName ? String(body.userName) : undefined),
         });
+
+        // Auto-reprise si le joueur avait été marqué inactif (abandoned) sans avoir quitté (!hasLeft) et qu'il envoie un effort actif
+        if (
+          !engagement.engaged &&
+          engagement.reason === "player_left_or_abandoned" &&
+          engagement.participant &&
+          engagement.participant.hasLeft !== true &&
+          matchedRaceForUser.status === "RUNNING" &&
+          body.status !== "abandoned"
+        ) {
+          const pktDist = Number(body.metrics?.distanceM ?? body.currentDistance ?? body.distanceM ?? 0);
+          const pktPower = Number(body.metrics?.powerWatts ?? body.instantPower ?? body.powerWatts ?? body.power ?? 0);
+          const pktSpm = Number(body.metrics?.strokeRate ?? body.metrics?.spm ?? body.strokeRate ?? body.spm ?? body.cadence ?? 0);
+          if (pktDist > 0 || pktPower > 0 || pktSpm > 0) {
+            const pReactivate = engagement.participant;
+            const reactUid = engagement.canonicalUserId || pReactivate.userId;
+            pReactivate.status = "in_progress";
+            pReactivate.hasLeft = false;
+            pReactivate.ready = true;
+            pReactivate.connectionState = "READY";
+            pReactivate.lastRowedAtMs = Date.now();
+            const reactActId = `${matchedRaceForUser.id}_${reactUid}`;
+            if (userStore.findActivityById(reactActId)) {
+              userStore.recordActivity({
+                id: reactActId,
+                activityId: matchedRaceForUser.id,
+                userId: reactUid,
+                status: "in_progress",
+                isDnf: false,
+                lastRowedAtMs: Date.now(),
+              });
+            }
+            try {
+              (Activities as any)
+                .update(
+                  { status: "in_progress", isDnf: false },
+                  { where: { activityId: matchedRaceForUser.id, userId: reactUid, status: "abandoned" } }
+                )
+                .catch(() => {});
+            } catch {}
+            engagement = { engaged: true, participant: pReactivate, canonicalUserId: reactUid };
+          }
+        }
 
         if (!engagement.engaged) {
           res.status(403).json({
@@ -597,8 +640,13 @@ export class TelemetryController {
             nowMs - participantEntry.lastFtmsAtMs < TELEMETRY_PRIORITY_TIMEOUT_MS
           );
           if (isFtmsLockActive && lockedClientId !== incomingClientId) {
-            // Priorité 2 : une seule source FTMS/BLE active à la fois
-            rejectAsReadOnly = true;
+            // Priorité 2 : une seule source FTMS/BLE active à la fois, sauf si le client verrouillé n'a pas ramé récemment et que le nouveau paquet porte un effort actif
+            const lockedHasRecentRow = Boolean(
+              participantEntry.lastRowedAtMs && nowMs - participantEntry.lastRowedAtMs < TELEMETRY_PRIORITY_TIMEOUT_MS
+            );
+            if (!isNonZeroPacket || lockedHasRecentRow) {
+              rejectAsReadOnly = true;
+            }
           } else if (!isNonZeroPacket && (participantEntry.hasProgressed || prevNetDist > 0) && lockedClientId && lockedClientId !== incomingClientId) {
             // Un paquet vide d'un terminal secondaire ne doit jamais écraser ou réinitialiser la progression
             rejectAsReadOnly = true;
@@ -2502,13 +2550,16 @@ export class TelemetryController {
             avgSpeedKmh: 0,
             isBot: false
           };
-          if (!userStore.findActivityById(compositeId)) {
+          const existingMem = userStore.findActivityById(compositeId);
+          if (!existingMem || (existingMem as any).status === "abandoned") {
             userStore.recordActivity(actDefaults);
           }
           try {
             const existing = await Activities.findByPk(compositeId);
             if (!existing) {
               await Activities.create(actDefaults as any);
+            } else if ((existing as any).get?.("status") === "abandoned" || (existing as any).status === "abandoned") {
+              await Activities.update({ status: playerStatus, isDnf: false }, { where: { id: compositeId } });
             }
           } catch {}
           try {
