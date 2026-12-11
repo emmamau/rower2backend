@@ -81,6 +81,8 @@ const VALID_REGATTA_METRICS: RegattaMetricKey[] = [
   "avgSpeed",
   "avgPower",
   "avgPace",
+  "heartRate",
+  "calories",
   "none",
 ];
 

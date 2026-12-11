@@ -21,6 +21,7 @@ export interface LiveRacerMetric {
   watts: number;
   spm: number;
   heartRate?: number;
+  calories?: number;
   country?: string;
   status: string;
   elapsedTime?: number;

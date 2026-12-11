@@ -2116,6 +2116,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 watts: wattsVal,
                 spm: r.lastStrokeRate || r.avgStrokeRate || 0,
                 heartRate: r.lastHeartRate,
+                calories: r.totalEnergy,
                 status: r.status || 'in_progress',
                 ready: readyVal,
                 pinValidated: partInfo ? partInfo.pinValidated !== false : true,
@@ -2170,6 +2171,9 @@ export class AppComponent implements OnInit, OnDestroy {
                 if ((foundInRace.lastPace || 0) > 0) this.myActivity.lastPace = foundInRace.lastPace;
                 if (foundInRace.status) this.myActivity.status = foundInRace.status;
                 if (foundInRace.lastHeartRate) this.myActivity.lastHeartRate = foundInRace.lastHeartRate;
+                if (foundInRace.totalEnergy !== undefined && foundInRace.totalEnergy >= 0) {
+                  this.myActivity.totalEnergy = Math.max(this.myActivity.totalEnergy || 0, foundInRace.totalEnergy);
+                }
               }
               this.cdr.markForCheck();
             } else if (!this.myActivity && !this.activePrivateRoom) {
@@ -5740,6 +5744,7 @@ export class AppComponent implements OnInit, OnDestroy {
       watts: 0,
       spm: 0,
       heartRate: undefined,
+      calories: undefined,
       status: isRaceActive ? 'in_progress' : 'waiting',
       ready: true,
       pinValidated: true,
@@ -6645,7 +6650,8 @@ export class AppComponent implements OnInit, OnDestroy {
               status: (m.status as any) || 'in_progress',
               elapsedTime: 0,
               country: m.country,
-              lastHeartRate: m.heartRate
+              lastHeartRate: m.heartRate,
+              totalEnergy: m.calories ?? 0
             } as any;
             this.racers.push(r!);
           } else {
@@ -6665,6 +6671,9 @@ export class AppComponent implements OnInit, OnDestroy {
             }
             if (m.heartRate) {
               r.lastHeartRate = m.heartRate;
+            }
+            if (m.calories !== undefined) {
+              r.totalEnergy = m.calories;
             }
           }
         });
@@ -6699,7 +6708,8 @@ export class AppComponent implements OnInit, OnDestroy {
                 ? 0
                 : (myMetric.elapsedTime || Math.max(0, this.gameMaxDurationSeconds - this.gameRemainingSeconds)),
               country: myMetric.country,
-              lastHeartRate: myMetric.heartRate
+              lastHeartRate: myMetric.heartRate,
+              totalEnergy: myMetric.calories ?? 0
             } as any;
           } else {
             // Alignement strict avec liveMetricsList
@@ -6737,6 +6747,9 @@ export class AppComponent implements OnInit, OnDestroy {
             }
             if (myMetric.heartRate) {
               this.myActivity.lastHeartRate = myMetric.heartRate;
+            }
+            if (myMetric.calories !== undefined) {
+              this.myActivity.totalEnergy = myMetric.calories;
             }
           }
         }
@@ -8800,6 +8813,7 @@ export class AppComponent implements OnInit, OnDestroy {
         strokeRate: m.strokeRate,
         spm: m.strokeRate,
         heartRate: 0,
+        calories: m.calories,
       },
     };
 

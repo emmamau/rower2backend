@@ -753,6 +753,8 @@ test('User regattaPreferences (zoom x3 & 14 configurable metrics) persistence an
       'avgSpeed',
       'avgPower',
       'avgPace',
+      'heartRate',
+      'calories',
     ];
 
     const saveRes = await fetch(`${ctx.baseUrl}/api/user/regatta-preferences`, {

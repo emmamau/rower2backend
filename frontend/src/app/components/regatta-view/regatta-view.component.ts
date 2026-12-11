@@ -550,6 +550,8 @@ export class RegattaViewComponent implements OnChanges {
       avgPace: 'METRIC_SHORT_AVGPACE',
       chrono: 'METRIC_SHORT_CHRONO',
       spm: 'METRIC_SHORT_SPM',
+      heartRate: 'METRIC_SHORT_HEARTRATE',
+      calories: 'METRIC_SHORT_CALORIES',
       none: '',
     };
     const localizedLabel = this.i18n.t(shortLabelKeyMap[key]) || opt.shortLabel;
@@ -716,6 +718,30 @@ export class RegattaViewComponent implements OnChanges {
           sub: this.i18n.t('REGATTA_METRIC_NAME_SPM') || 'Cadence',
           isHighlight: false,
         };
+      case 'heartRate': {
+        const hr = Math.round(Number(telem?.lastHeartRate || 0));
+        return {
+          key,
+          label: localizedLabel,
+          icon: opt.icon,
+          value: hr > 0 ? String(hr) : '--',
+          unit: 'bpm',
+          sub: this.i18n.t('REGATTA_METRIC_NAME_HEARTRATE') || 'Cardio',
+          isHighlight: false,
+        };
+      }
+      case 'calories': {
+        const kcal = Math.max(0, Math.round(Number(telem?.totalEnergy || 0)));
+        return {
+          key,
+          label: localizedLabel,
+          icon: opt.icon,
+          value: String(kcal),
+          unit: 'kcal',
+          sub: this.i18n.t('REGATTA_METRIC_NAME_CALORIES') || 'Calories',
+          isHighlight: false,
+        };
+      }
       case 'avgPace':
       default:
         return {

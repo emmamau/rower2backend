@@ -5829,6 +5829,14 @@ body.rigid-viewport {
   text-shadow: 0 0 10px rgba(255, 230, 0, 0.5);
 }
 
+.hud-mini-card.hud-hr .hm-val {
+  color: #ff4d88;
+}
+
+.hud-mini-card.hud-calories .hm-val {
+  color: #ff7b33;
+}
+
 /* Composants hôtes pour affichage pleine hauteur dans race-arena */
 app-regatta-view,
 app-cockpit-view {

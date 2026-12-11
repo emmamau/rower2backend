@@ -26,6 +26,8 @@ export type RegattaMetricKey =
   | 'avgPace'
   | 'chrono'
   | 'spm'
+  | 'heartRate'
+  | 'calories'
   | 'none';
 
 export type LaneDataPosition = 'auto' | 'front' | 'back';

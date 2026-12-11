@@ -512,7 +512,9 @@
         [class.hud-spm]="metric.key === 'force' || metric.key === 'work'"
         [class.hud-dist]="metric.key === 'distRemaining' || metric.key === 'distCovered'"
         [class.hud-chrono]="metric.key === 'speed' || metric.key === 'avgSpeed'"
-        [class.hud-rank]="metric.key === 'position'">
+        [class.hud-rank]="metric.key === 'position'"
+        [class.hud-hr]="metric.key === 'heartRate'"
+        [class.hud-calories]="metric.key === 'calories'">
         <span class="hm-lbl">{{ metric.icon }} {{ metric.label }}</span>
         <span class="hm-val font-mono" [class.rank-glow]="metric.key === 'position'">
           {{ metric.value }}<span class="hm-unit" *ngIf="metric.unit">{{ metric.unit }}</span>

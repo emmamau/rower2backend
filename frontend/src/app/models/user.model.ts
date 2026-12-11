@@ -65,6 +65,8 @@ export type RegattaMetricKey =
   | 'avgPace'
   | 'chrono'
   | 'spm'
+  | 'heartRate'
+  | 'calories'
   | 'none';
 
 export type LaneDataPosition = 'auto' | 'front' | 'back';
@@ -111,6 +113,8 @@ export const REGATTA_METRICS_CATALOG: RegattaMetricOption[] = [
   { key: 'avgSpeed', label: 'Vitesse moyenne', shortLabel: 'VITESSE MOY.', unit: 'km/h', icon: '📈', desc: 'Vitesse moyenne sur la course' },
   { key: 'avgPower', label: 'Puissance moyenne', shortLabel: 'PUISSANCE MOY.', unit: 'W', icon: '🔥', desc: 'Puissance moyenne en Watts sur la course' },
   { key: 'avgPace', label: 'Allure moyenne', shortLabel: 'ALLURE MOY.', unit: '/500m', icon: '⏳', desc: 'Allure moyenne aux 500m sur la course' },
+  { key: 'heartRate', label: 'Cardio (BPM)', shortLabel: 'CARDIO', unit: 'bpm', icon: '❤️', desc: 'Fréquence cardiaque instantanée en battements par minute' },
+  { key: 'calories', label: 'Calories', shortLabel: 'CALORIES', unit: 'kcal', icon: '🔥', desc: 'Calories dépensées depuis le départ (kcal)' },
 ];
 
 export const VALID_REGATTA_METRIC_KEYS: RegattaMetricKey[] = REGATTA_METRICS_CATALOG.map((m) => m.key);

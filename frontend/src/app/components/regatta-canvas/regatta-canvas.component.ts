@@ -61,6 +61,8 @@ interface BoatRenderState {
   splitSec: number;
   watts: number;
   spm: number;
+  heartRate?: number;
+  calories?: number;
   lastPacketTime: number;
   color: string;
   status?: string;
@@ -1117,6 +1119,14 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         }
         return '--';
       }
+      case 'heartRate': {
+        const hr = Math.round(Number(boat.heartRate || 0));
+        return hr > 0 ? `${hr} bpm` : '-- bpm';
+      }
+      case 'calories': {
+        const kcal = Math.max(0, Math.round(Number(boat.calories || 0)));
+        return `${kcal} kcal`;
+      }
       default:
         return '';
     }
@@ -1444,6 +1454,8 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
           splitSec: r.split || 120,
           watts: r.watts || 0,
           spm: r.spm || 0,
+          heartRate: r.heartRate,
+          calories: r.calories,
           lastPacketTime: now,
           color: this.boatColors[idx % this.boatColors.length],
           status: isFinished ? 'finished' : r.status,
@@ -1517,6 +1529,12 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         boat.splitSec = r.split > 0 ? r.split : boat.splitSec;
         boat.watts = r.watts;
         boat.spm = r.spm;
+        if (r.heartRate !== undefined) {
+          boat.heartRate = r.heartRate;
+        }
+        if (r.calories !== undefined) {
+          boat.calories = r.calories;
+        }
         if (packetHasProgress || packetHasFtmsEffort || !this.isRaceActive) {
           boat.lastPacketTime = now;
         }
