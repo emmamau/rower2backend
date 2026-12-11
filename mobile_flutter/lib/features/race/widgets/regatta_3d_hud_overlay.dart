@@ -22,6 +22,7 @@ class Regatta3DHudOverlay extends ConsumerWidget {
   final bool isLeaderboardOpen;
   final VoidCallback? onOpenDrawer;
   final VoidCallback onExit3D;
+  final VoidCallback onToggleCockpit;
   final VoidCallback onCycleCamera;
   final VoidCallback onCycleScenery;
   final ValueChanged<double>? onZoomChanged;
@@ -39,6 +40,7 @@ class Regatta3DHudOverlay extends ConsumerWidget {
     required this.isLeaderboardOpen,
     this.onOpenDrawer,
     required this.onExit3D,
+    required this.onToggleCockpit,
     required this.onCycleCamera,
     required this.onCycleScenery,
     this.onZoomChanged,
@@ -265,6 +267,11 @@ class Regatta3DHudOverlay extends ConsumerWidget {
           iconText: '🎯',
           label: i18n.t('race_3d_follow'),
           onTap: onSelectFollow,
+        ),
+        TactileHudButton(
+          iconData: Icons.speed_rounded,
+          label: 'HUD',
+          onTap: onToggleCockpit,
         ),
         if (sessionState.phase != RacePhase.idle) ...[
           const SizedBox(width: 8),

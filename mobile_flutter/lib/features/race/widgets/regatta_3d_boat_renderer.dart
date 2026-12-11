@@ -36,6 +36,7 @@ class Regatta3DBoatRenderer {
     required double speedMs,
     required int watts,
     required double strokePhase,
+    double driveSurge = 0.0,
     required bool isMe,
     required bool isAbandoned,
     required bool isBlinking,
@@ -51,7 +52,7 @@ class Regatta3DBoatRenderer {
     final int lod = depth < lod0Max ? 0 : (depth < lod1Max ? 1 : 2);
     final speedRatio = isAbandoned ? 0.0 : (speedMs / 5.5).clamp(0.0, 1.0);
     final powerRatio = isAbandoned ? 0.0 : (watts / 320.0).clamp(0.0, 1.0);
-    final wakeEnergy = math.max(speedRatio, powerRatio * 0.85);
+    final wakeEnergy = (math.max(speedRatio, powerRatio * 0.85) + driveSurge * 0.28).clamp(0.0, 1.25);
 
     if (lod == 2) {
       return _drawLod2Far(
@@ -77,6 +78,7 @@ class Regatta3DBoatRenderer {
         z: z,
         wakeEnergy: wakeEnergy,
         strokePhase: strokePhase,
+        driveSurge: driveSurge,
         depth: depth,
         opacity: opacity,
         detailed: lod == 0,
@@ -109,6 +111,7 @@ class Regatta3DBoatRenderer {
       z: z,
       bob: bob,
       strokePhase: strokePhase,
+      driveSurge: driveSurge,
       isMe: isMe,
       isAbandoned: isAbandoned,
       opacity: opacity,
@@ -150,6 +153,7 @@ class Regatta3DBoatRenderer {
     required double z,
     required double wakeEnergy,
     required double strokePhase,
+    double driveSurge = 0.0,
     required double depth,
     required double opacity,
     required bool detailed,
@@ -158,8 +162,8 @@ class Regatta3DBoatRenderer {
     final fogFade = (1.0 - (depth / 160.0)).clamp(0.0, 1.0);
     if (fogFade <= 0.04) return;
 
-    final wakeLen = 5.2 + wakeEnergy * 9.2;
-    final wakeHalfW = 0.92 + wakeEnergy * 1.65;
+    final wakeLen = 5.2 + wakeEnergy * 9.2 + driveSurge * 2.2;
+    final wakeHalfW = 0.92 + wakeEnergy * 1.65 + driveSurge * 0.35;
     final stern = project(Vec3(x - 2.35, 0.02, z));
     final wakeL = project(Vec3(x - 2.35 - wakeLen, 0.01, z - wakeHalfW));
     final wakeR = project(Vec3(x - 2.35 - wakeLen, 0.01, z + wakeHalfW));
@@ -498,6 +502,7 @@ class Regatta3DBoatRenderer {
     required double z,
     required double bob,
     required double strokePhase,
+    double driveSurge = 0.0,
     required bool isMe,
     required bool isAbandoned,
     required double opacity,
@@ -509,9 +514,9 @@ class Regatta3DBoatRenderer {
     final s = isAbandoned ? 0.0 : math.sin(strokePhase);
     final c = isAbandoned ? 0.0 : math.cos(strokePhase);
 
-    // Cinématique du buste : légère inclinaison avant + rotation d'épaules
+    // Cinématique du buste : inclinaison avant accentuée au drive + rotation d'épaules
     final torsoTwistZ = s * 0.08;
-    final torsoLeanX = 0.06 + s.abs() * 0.08;
+    final torsoLeanX = 0.06 + s.abs() * 0.08 + (isAbandoned ? 0.0 : driveSurge * 0.05);
 
     final pSeat = project(Vec3(x - 0.04, 0.36 + bob, z));
     final pChest = project(Vec3(x + torsoLeanX, 0.78 + bob, z + torsoTwistZ * 0.4));

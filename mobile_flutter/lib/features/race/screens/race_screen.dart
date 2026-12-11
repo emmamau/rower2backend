@@ -103,7 +103,6 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _syncOrientationFor3D(
       !_isOffline &&
-          !_isCockpitView &&
           ref.read(regattaPreferencesProvider).enable3DView &&
           !_webGl3DUnsupported,
     );
@@ -559,13 +558,13 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         : (authState.value?.id ?? 'usr_me');
     final myKayak = authState.value?.kayakCustomization ?? const KayakCustomization();
     final canAccess3D = authState.valueOrNull?.canAccess3DView ?? true;
-    final is3DActive = canAccess3D &&
+    final wantsLandscape3D = canAccess3D &&
         !_isOffline &&
-        !_isCockpitView &&
         regattaPrefs.enable3DView &&
         !_webGl3DUnsupported;
+    final is3DActive = wantsLandscape3D && !_isCockpitView;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _syncOrientationFor3D(is3DActive);
+      if (mounted) _syncOrientationFor3D(wantsLandscape3D);
     });
 
     if (!_isOffline &&
@@ -680,6 +679,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       isRaceActive: sessionState.isRacing,
                       myKayakCustomization: myKayak,
                       regattaPreferences: regattaPrefs,
+                      myStrokeCount: sessionState.myMetrics.strokeCount,
+                      myInstantForce: sessionState.myMetrics.instantForce,
                       finishLabel: i18n.t('race_3d_finish_banner'),
                       zoomLevel: regattaPrefs.zoomLevel,
                       onZoomChanged: (z) {
@@ -706,6 +707,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       isLeaderboardOpen: _isLeaderboardOpen,
                       onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
                       onExit3D: () => ref.read(regattaPreferencesProvider.notifier).setEnable3DView(false),
+                      onToggleCockpit: () => setState(() => _isCockpitView = true),
                       onCycleCamera: () => ref.read(regattaPreferencesProvider.notifier).cycleCameraMode3D(),
                       onCycleScenery: () => ref.read(regattaPreferencesProvider.notifier).cycleScenery3D(),
                       onZoomChanged: (z) {

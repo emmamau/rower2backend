@@ -6,7 +6,9 @@ import '../../ble/models/rowing_metrics.dart';
 import '../models/cockpit_config.dart';
 import '../models/metric_trend_tracker.dart';
 import '../models/race_session_state.dart';
+import '../models/regatta_preferences.dart';
 import 'cockpit_config_sheet.dart';
+import 'stroke_wave_background.dart';
 
 class FullscreenCockpitView extends ConsumerStatefulWidget {
   final RowingMetrics metrics;
@@ -64,6 +66,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
 
     final offlineStatus = raceState.offlineStatus;
     final bool isWaveActive = !isOffline || offlineStatus == OfflineSessionStatus.running;
+    final bool is3DReturn = !isOffline && ref.watch(regattaPreferencesProvider).enable3DView;
 
     final zone = classifyEffortZone(metrics.instantPower);
     final zoneColor = effortZoneColor(zone);
@@ -72,7 +75,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
       color: AppColors.background,
       child: Stack(
         children: [
-          // Fond simplifié par zone d'intensité (sans courbe complexe)
+          // Fond par zone d'intensité
           Positioned.fill(
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 350),
@@ -86,6 +89,18 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                   ],
                 ),
               ),
+            ),
+          ),
+
+          // Effet vague dynamique rythmée sur la cadence (SPM) et les coups de rame
+          Positioned.fill(
+            child: StrokeWaveBackground(
+              instantForce: metrics.instantForce,
+              instantPower: metrics.instantPower,
+              strokeWork: metrics.strokeWork,
+              strokeCount: metrics.strokeCount,
+              strokeRate: displayedSpm,
+              isActive: isWaveActive,
             ),
           ),
 
@@ -190,7 +205,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                               ] else
                                 _buildWaveActionButton(
                                   icon: Icons.waves,
-                                  label: i18n.t('race_cockpit_2d_course'),
+                                  label: is3DReturn ? 'Vue 3D' : i18n.t('race_cockpit_2d_course'),
                                   color: AppColors.cyan,
                                   onPressed: onToggleRegatta,
                                 ),

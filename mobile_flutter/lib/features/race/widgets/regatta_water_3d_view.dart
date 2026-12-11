@@ -6,6 +6,7 @@ import '../models/regatta_preferences.dart';
 import 'boat_progression_physics.dart';
 import 'regatta_3d_boat_renderer.dart';
 import 'regatta_3d_scenery_renderer.dart';
+import 'stroke_animation_controller.dart';
 
 /// Vue 3D immersive du plan d'eau rendue nativement en Flutter (CustomPainter 60 FPS)
 /// avec projection perspective 3D, sans WebView ni SurfaceView.
@@ -17,6 +18,8 @@ class RegattaWater3DView extends StatefulWidget {
   final bool isRaceActive;
   final KayakCustomization myKayakCustomization;
   final RegattaPreferences regattaPreferences;
+  final int myStrokeCount;
+  final double myInstantForce;
   final String finishLabel;
   final double zoomLevel;
   final ValueChanged<double>? onZoomChanged;
@@ -31,11 +34,20 @@ class RegattaWater3DView extends StatefulWidget {
     required this.isRaceActive,
     required this.myKayakCustomization,
     required this.regattaPreferences,
+    this.myStrokeCount = 0,
+    this.myInstantForce = 0.0,
     this.finishLabel = 'FINISH',
     this.zoomLevel = 1.0,
     this.onZoomChanged,
     required this.onWebGlUnsupported,
-  });
+  }) : strokeCycle = strokeCycle ??
+            StrokeCycleState(
+              progress: ((resolvedLaneOrDefault(lane) * 0.23) % 1.0),
+              sideIndex: lane & 1,
+              strokePhaseRad: lane * 0.7,
+            );
+
+  static int resolvedLaneOrDefault(int lane) => lane > 0 ? lane : 1;
 
   @override
   State<RegattaWater3DView> createState() => _RegattaWater3DViewState();
@@ -54,6 +66,9 @@ class _BoatAnimState {
   int splitSec;
   double spm;
   double strokePhase;
+  StrokeCycleState strokeCycle;
+  double driveSurge;
+  double surgeOffsetX;
   bool isMe;
   bool isBot;
   String status;
@@ -74,13 +89,23 @@ class _BoatAnimState {
     this.splitSec = 120,
     required this.spm,
     required this.strokePhase,
+    StrokeCycleState? strokeCycle,
+    this.driveSurge = 0.0,
+    this.surgeOffsetX = 0.0,
     required this.isMe,
     this.isBot = false,
     this.status = 'waiting',
     this.inactivityRemainingSec,
     this.inactivityUpdatedAtSec,
     required this.kayak,
-  });
+  }) : strokeCycle = strokeCycle ??
+            StrokeCycleState(
+              progress: ((resolvedLaneOrDefault(lane) * 0.23) % 1.0),
+              sideIndex: lane & 1,
+              strokePhaseRad: lane * 0.7,
+            );
+
+  static int resolvedLaneOrDefault(int lane) => lane > 0 ? lane : 1;
 }
 
 class _RegattaWater3DViewState extends State<RegattaWater3DView>
@@ -231,6 +256,12 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
           splitSec: r.split > 0 ? r.split : 120,
           spm: effectiveStatus == 'abandoned' ? 0.0 : r.spm,
           strokePhase: resolvedLane * 0.7,
+          strokeCycle: StrokeCycleState(
+            progress: (resolvedLane * 0.23) % 1.0,
+            sideIndex: resolvedLane & 1,
+            strokePhaseRad: resolvedLane * 0.7,
+            lastStrokeCount: isMe ? widget.myStrokeCount : 0,
+          ),
           isMe: isMe,
           isBot: r.isBot,
           status: effectiveStatus,
@@ -302,7 +333,14 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
         return false;
       }
       return true;
-    });
+    }) : strokeCycle = strokeCycle ??
+            StrokeCycleState(
+              progress: ((resolvedLaneOrDefault(lane) * 0.23) % 1.0),
+              sideIndex: lane & 1,
+              strokePhaseRad: lane * 0.7,
+            );
+
+  static int resolvedLaneOrDefault(int lane) => lane > 0 ? lane : 1;
     if (_findBoatKey(widget.myUserId) != null) {
       _wasParticipantInRace = true;
     }
@@ -339,11 +377,29 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       b.displayDist = step.displayDist;
       b.speedMs = step.currentSpeedMs;
 
-      if (b.status != 'abandoned' &&
+      final isStrokeActive = b.status != 'abandoned' &&
           b.status != 'finished' &&
           b.status != 'completed' &&
-          b.spm > 1.0) {
-        b.strokePhase += (b.spm / 60.0) * math.pi * 2.0 * dt;
+          (b.spm > 1.0 || b.watts > 0 || (b.isMe && widget.myStrokeCount > b.strokeCycle.lastStrokeCount));
+
+      b.strokeCycle = stepStrokeCycle(
+        current: b.strokeCycle,
+        spm: b.spm,
+        watts: b.watts,
+        isActive: isStrokeActive,
+        dt: dt,
+        strokeCount: b.isMe ? widget.myStrokeCount : null,
+        instantForce: b.isMe ? widget.myInstantForce : 0.0,
+      );
+      b.strokePhase = b.strokeCycle.strokePhaseRad;
+      b.driveSurge = b.strokeCycle.driveSurge;
+
+      // Poussée visuelle immédiate au moment du drive (s'amortit doucement au recovery)
+      final targetSurgeOffset = isStrokeActive ? b.driveSurge * 0.34 : 0.0;
+      final surgeRate = targetSurgeOffset > b.surgeOffsetX ? 14.0 : 4.2;
+      b.surgeOffsetX = smoothExp(b.surgeOffsetX, targetSurgeOffset, dt, surgeRate);
+      if (b.surgeOffsetX < 0.002 && targetSurgeOffset == 0.0) {
+        b.surgeOffsetX = 0.0;
       }
     }
 
@@ -540,7 +596,14 @@ class _Regatta3DPainter extends CustomPainter {
     required this.elapsed,
     required this.camPos,
     required this.camLook,
-  });
+  }) : strokeCycle = strokeCycle ??
+            StrokeCycleState(
+              progress: ((resolvedLaneOrDefault(lane) * 0.23) % 1.0),
+              sideIndex: lane & 1,
+              strokePhaseRad: lane * 0.7,
+            );
+
+  static int resolvedLaneOrDefault(int lane) => lane > 0 ? lane : 1;
 
   _Proj? _project(_Vec3 p) {
     final d = p - camPos;
@@ -1159,13 +1222,15 @@ class _Regatta3DPainter extends CustomPainter {
 
     for (final b in boats) {
       final bz = _RegattaWater3DViewState._laneToZ(b.lane, maxLanes);
+      final bx = b.displayDist + b.surgeOffsetX;
       final bob = math.sin(elapsed * 2.2 + b.lane) * 0.03 +
-          math.sin(b.strokePhase * 2.0) * 0.025;
-      final center = _project(_Vec3(b.displayDist, 0.25 + bob, bz));
+          math.sin(b.strokePhase * 2.0) * 0.025 +
+          b.driveSurge * 0.018;
+      final center = _project(_Vec3(bx, 0.25 + bob, bz));
       if (center == null) continue;
 
       items.add(_RenderItem(center.depth, (canvas) {
-        _drawBoat3D(canvas, boatRenderer, b, bz, bob, myDist, center.depth, nowSec);
+        _drawBoat3D(canvas, boatRenderer, b, bx, bz, bob, myDist, center.depth, nowSec);
       }));
     }
   }
@@ -1174,6 +1239,7 @@ class _Regatta3DPainter extends CustomPainter {
     Canvas canvas,
     Regatta3DBoatRenderer boatRenderer,
     _BoatAnimState b,
+    double bx,
     double bz,
     double bob,
     double myDist,
@@ -1203,12 +1269,13 @@ class _Regatta3DPainter extends CustomPainter {
     final boatOpacity = isAbandoned ? 0.55 : blinkAlpha;
     final head = boatRenderer.drawKayak3D(
       canvas,
-      x: b.displayDist,
+      x: bx,
       z: bz,
       bob: bob,
       speedMs: b.speedMs,
       watts: b.watts,
       strokePhase: b.strokePhase,
+      driveSurge: b.driveSurge,
       isMe: b.isMe,
       isAbandoned: isAbandoned,
       isBlinking: isBlinking,
