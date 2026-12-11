@@ -1,0 +1,29 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Garmin: Package Store (.iq)",
+      "type": "shell",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"${workspaceFolder}\\garmin\\build-store.ps1\"",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Garmin: Package Store (.iq) + Tests",
+      "type": "shell",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"${workspaceFolder}\\garmin\\build-store.ps1\" -RunTests",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Garmin: Build fenix7 (.prg)",
+      "type": "shell",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"${workspaceFolder}\\garmin\\build-store.ps1\" -Device fenix7",
+      "group": "build",
+      "problemMatcher": []
+    }
+  ]
+}

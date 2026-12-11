@@ -35,15 +35,17 @@ class WristRowerEstimator {
     private static const DRIVE_END_THRESH_MS2      = 1.15f;    // Minimum floor to exit Drive phase
     private static const DRIVE_END_PEAK_FRAC       = 0.38f;    // Adaptive exit: 38% of drive peak accel (handles wrist rotation)
     private static const DRIVE_END_HOLD_SAMPLES    = 2;        // 80 ms @ 25 Hz below exit threshold
-    private static const MIN_DRIVE_PEAK_MS2        = 2.60f;    // Minimum peak dynamic accel for a real pull
+    private static const MIN_DRIVE_PEAK_MS2        = 3.00f;    // Minimum peak dynamic accel for a real pull (rejects micro-flicks)
+    private static const MIN_DRIVE_IMPULSE_MS      = 0.50f;    // Minimum drive velocity impulse (m/s) for a real stroke
     private static const ACTIVE_MOTION_THRESH_MS2  = 0.95f;    // Motion floor distinguishing slow rowing from immobile wrist
 
-    // Cadence bounds & stroke validation
+    // Cadence bounds & stroke validation (strict anti-bounce cooldown)
+    public static const MIN_STROKE_INTERVAL_MS     = 1650;     // Refractory cooldown between valid strokes (~36.36 SPM max)
     public static const MIN_SPM                    = 10.0f;    // Below 10 SPM -> 0 W (stop / pause)
-    public static const MAX_SPM                    = 48.0f;    // Min cycle period = 1.25 s
-    private static const MIN_CYCLE_SEC             = 1.25f;    // 60 / 48 SPM
+    public static const MAX_SPM                    = 36.0f;    // Realistic sprint cadence ceiling (60 / 1.65s)
+    private static const MIN_CYCLE_SEC             = MIN_STROKE_INTERVAL_MS.toFloat() / 1000.0f; // 1.65 s
     private static const MAX_CYCLE_SEC             = 6.00f;    // 60 / 10 SPM
-    private static const MIN_DRIVE_SEC             = 0.21f;    // Reject brief shocks / flicks (<= 200 ms)
+    private static const MIN_DRIVE_SEC             = 0.24f;    // Reject brief wrist shocks / flicks (< 240 ms)
     private static const MAX_DRIVE_SEC             = 1.80f;    // Reject continuous shaking / non-rowing
     private static const MIN_RECOVERY_SEC          = 0.15f;    // Minimum recovery gap between drives
     private static const MAX_DRIVE_RATIO           = 0.78f;    // Max T_lobe / T_cycle
@@ -71,7 +73,8 @@ class WristRowerEstimator {
     //   - Increase/decrease CAL_REF_BOAT_SPEED_MS by +/-5% to shift all Watts by +/-15%.
     //   - Increase CAL_ACCEL_EXP to make Watts more sensitive to pull strength/amplitude.
     //   - Increase CAL_SPM_EXP to make Watts more sensitive to stroke rate (SPM).
-    private static const CAL_REF_BOAT_SPEED_MS     = 3.76f;    // ~149 W at 24 SPM & 6.30 m/s^2 intensity
+    public static const POWER_CALIBRATION_FACTOR   = 0.56f;    // Empirical WaterRower SmartRow alignment factor
+    private static const CAL_REF_BOAT_SPEED_MS     = 3.76f;    // Base Concept2 boat speed before calibration factor
     private static const CAL_REF_SPM               = 24.0f;    // Reference endurance cadence (SPM)
     private static const CAL_REF_ACCEL_MS2         = 6.30f;    // Reference drive kinetic intensity (m/s^2)
     private static const CAL_SPM_EXP               = 0.45f;    // Boat-speed cadence exponent (P ~ SPM^1.35)
@@ -81,8 +84,9 @@ class WristRowerEstimator {
     private static const MAX_DRIVE_ACCEL_MS2       = 18.00f;
 
     public static const MIN_WATTS                  = 0;
-    public static const MAX_WATTS                  = 350;
-    private static const WATTS_EMA_ALPHA           = 0.40f;    // 2-3 stroke EMA smoothing on estimated Watts
+    public static const MAX_WATTS                  = 250;      // Realistic sprint ceiling (200-250 W max)
+    private static const WATTS_EMA_ALPHA           = 0.50f;    // 3-stroke EMA smoothing: alpha = 2 / (3 + 1)
+    private static const MAX_WATTS_STEP_DELTA      = 25.0f;    // Max +/-25 W variation between consecutive strokes
 
     // Inertia coasting & idle timeout (clean return to 0 W on stop)
     private static const IMMOBILE_COAST_START_SEC  = 3;        // Start short coasting at 3s if wrist is immobile
@@ -188,9 +192,10 @@ class WristRowerEstimator {
     }
 
     //! Estimates rowing power (Watts) from both cadence (SPM) and drive kinetic
-    //! intensity (peak accel, impulse, duration) using the cubic ergometer law.
+    //! intensity (peak accel, impulse, duration) using the cubic ergometer law
+    //! scaled by POWER_CALIBRATION_FACTOR.
     //! - Below MIN_SPM (10 SPM): 0 W
-    //! - Capped at MAX_WATTS (350 W)
+    //! - Capped at MAX_WATTS (250 W)
     public static function estimateDynamicPower(
         spm as Float,
         drivePeakMs2 as Float,
@@ -210,7 +215,7 @@ class WristRowerEstimator {
         var spmFactor = Math.pow(effSpm / CAL_REF_SPM, CAL_SPM_EXP).toFloat();
         var driveFactor = Math.pow(aEff / CAL_REF_ACCEL_MS2, CAL_ACCEL_EXP).toFloat();
         var vBoat = CAL_REF_BOAT_SPEED_MS * spmFactor * driveFactor;
-        var watts = ERG_DRAG_CONST * vBoat * vBoat * vBoat;
+        var watts = ERG_DRAG_CONST * vBoat * vBoat * vBoat * POWER_CALIBRATION_FACTOR;
 
         if (watts < 0.0f) { watts = 0.0f; }
         var maxW = MAX_WATTS.toFloat();
@@ -607,7 +612,7 @@ class WristRowerEstimator {
         if (driveSec < MIN_DRIVE_SEC || driveSec > MAX_DRIVE_SEC || rawActiveSec < 0.16f) {
             return false;
         }
-        if (_drivePeakMs2 < MIN_DRIVE_PEAK_MS2) {
+        if (_drivePeakMs2 < MIN_DRIVE_PEAK_MS2 || effImpulse < MIN_DRIVE_IMPULSE_MS) {
             return false;
         }
 
@@ -732,7 +737,14 @@ class WristRowerEstimator {
         if (_consecutiveStrokes == 1 || _smoothedWatts <= 0.0f) {
             _smoothedWatts = rawWatts;
         } else {
-            _smoothedWatts = (WATTS_EMA_ALPHA * rawWatts) + ((1.0f - WATTS_EMA_ALPHA) * _smoothedWatts);
+            var emaWatts = (WATTS_EMA_ALPHA * rawWatts) + ((1.0f - WATTS_EMA_ALPHA) * _smoothedWatts);
+            var delta = emaWatts - _smoothedWatts;
+            if (delta > MAX_WATTS_STEP_DELTA) {
+                emaWatts = _smoothedWatts + MAX_WATTS_STEP_DELTA;
+            } else if (delta < -MAX_WATTS_STEP_DELTA) {
+                emaWatts = _smoothedWatts - MAX_WATTS_STEP_DELTA;
+            }
+            _smoothedWatts = emaWatts;
         }
 
         var outWatts = (_smoothedWatts + 0.5f).toNumber();

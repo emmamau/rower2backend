@@ -1,0 +1,150 @@
+<#
+.SYNOPSIS
+    Compile and package the Garmin Connect IQ RowerApp for the Connect IQ Store.
+
+.DESCRIPTION
+    Builds a release .iq package (all devices in manifest.xml) or a single-device .prg
+    using the installed Connect IQ SDK and developer_key.der.
+
+.EXAMPLE
+    .\garmin\build-store.ps1
+    Packages RowerApp-<version>.iq and RowerApp.iq in garmin\bin\.
+
+.EXAMPLE
+    .\garmin\build-store.ps1 -Version 1.3.1 -RunTests
+    Bumps manifest.xml to 1.3.1, runs fenix7 unit tests, then builds the .iq package.
+
+.EXAMPLE
+    .\garmin\build-store.ps1 -Device fenix7
+    Builds a release .prg only for fenix7 (fast sideload / simulator test).
+#>
+[CmdletBinding()]
+param(
+    [string]$Version = "",
+    [string]$Device = "",
+    [switch]$RunTests,
+    [int]$Optimization = 2,
+    [string]$SdkBin = "",
+    [string]$KeyPath = ""
+)
+
+$ErrorActionPreference = "Stop"
+
+$GarminDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = Split-Path -Parent $GarminDir
+$JunglePath = Join-Path $GarminDir "monkey.jungle"
+$ManifestPath = Join-Path $GarminDir "manifest.xml"
+$BinDir = Join-Path $GarminDir "bin"
+
+if ([string]::IsNullOrWhiteSpace($KeyPath)) {
+    $KeyPath = Join-Path $RepoRoot "developer_key.der"
+}
+
+if (-not (Test-Path $JunglePath)) {
+    throw "monkey.jungle not found at $JunglePath"
+}
+if (-not (Test-Path $ManifestPath)) {
+    throw "manifest.xml not found at $ManifestPath"
+}
+if (-not (Test-Path $KeyPath)) {
+    throw "Developer key not found at $KeyPath"
+}
+
+# Locate Connect IQ SDK bin directory
+if ([string]::IsNullOrWhiteSpace($SdkBin)) {
+    $SdksRoot = Join-Path $env:APPDATA "Garmin\ConnectIQ\Sdks"
+    if (-not (Test-Path $SdksRoot)) {
+        throw "Connect IQ SDK directory not found at $SdksRoot. Pass -SdkBin explicitly."
+    }
+    $LatestSdk = Get-ChildItem -Path $SdksRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1
+    if (-not $LatestSdk) {
+        throw "No Connect IQ SDK found inside $SdksRoot. Pass -SdkBin explicitly."
+    }
+    $SdkBin = Join-Path $LatestSdk.FullName "bin"
+}
+
+$MonkeyC = Join-Path $SdkBin "monkeyc.bat"
+$MonkeyDo = Join-Path $SdkBin "monkeydo.bat"
+$SimulatorExe = Join-Path $SdkBin "simulator.exe"
+
+if (-not (Test-Path $MonkeyC)) {
+    throw "monkeyc.bat not found at $MonkeyC"
+}
+
+# Read or update version in manifest.xml
+[xml]$ManifestXml = Get-Content -Path $ManifestPath -Raw -Encoding UTF8
+$AppNode = $ManifestXml.manifest.application
+if (-not $AppNode) {
+    throw "Could not find <iq:application> in $ManifestPath"
+}
+
+if (-not [string]::IsNullOrWhiteSpace($Version)) {
+    $RawContent = Get-Content -Path $ManifestPath -Raw -Encoding UTF8
+    $UpdatedContent = [regex]::Replace(
+        $RawContent,
+        '(<iq:application\b[^>]*\bversion=")[^"]*(")',
+        ('${1}' + $Version + '${2}'),
+        1
+    )
+    Set-Content -Path $ManifestPath -Value $UpdatedContent -Encoding UTF8 -NoNewline
+    $AppVersion = $Version
+    Write-Host "[build-store] Updated manifest.xml version -> $AppVersion" -ForegroundColor Cyan
+} else {
+    $AppVersion = $AppNode.version
+}
+
+if (-not (Test-Path $BinDir)) {
+    New-Item -ItemType Directory -Path $BinDir | Out-Null
+}
+
+Write-Host "[build-store] SDK: $SdkBin" -ForegroundColor Gray
+Write-Host "[build-store] App version: $AppVersion" -ForegroundColor Cyan
+
+# Optional unit tests on fenix7 before packaging
+if ($RunTests) {
+    $TestDevice = if ([string]::IsNullOrWhiteSpace($Device)) { "fenix7" } else { $Device }
+    $TestPrg = Join-Path $BinDir "rower_test.prg"
+    Write-Host "[build-store] Building unit tests ($TestDevice)..." -ForegroundColor Yellow
+    & $MonkeyC -f $JunglePath -o $TestPrg -y $KeyPath -t -d $TestDevice -w
+    if ($LASTEXITCODE -ne 0) {
+        throw "Unit test build failed with exit code $LASTEXITCODE"
+    }
+
+    if (-not (Get-Process -Name "simulator" -ErrorAction SilentlyContinue)) {
+        if (Test-Path $SimulatorExe) {
+            Write-Host "[build-store] Starting Connect IQ simulator..." -ForegroundColor Gray
+            Start-Process -FilePath $SimulatorExe | Out-Null
+            Start-Sleep -Seconds 3
+        }
+    }
+
+    Write-Host "[build-store] Running unit tests ($TestDevice)..." -ForegroundColor Yellow
+    & $MonkeyDo $TestPrg $TestDevice /t
+    if ($LASTEXITCODE -ne 0) {
+        throw "Unit tests failed with exit code $LASTEXITCODE"
+    }
+}
+
+# Build single-device .prg OR full Store .iq package
+if (-not [string]::IsNullOrWhiteSpace($Device)) {
+    $OutPrg = Join-Path $BinDir "RowerApp_${Device}.prg"
+    Write-Host "[build-store] Compiling release .prg for $Device..." -ForegroundColor Yellow
+    & $MonkeyC -f $JunglePath -o $OutPrg -y $KeyPath -r -O $Optimization -d $Device -w
+    if ($LASTEXITCODE -ne 0) {
+        throw "Compilation failed for device $Device (exit code $LASTEXITCODE)"
+    }
+    $SizeKB = [math]::Round((Get-Item $OutPrg).Length / 1KB, 1)
+    Write-Host "[build-store] SUCCESS: $OutPrg ($SizeKB KB)" -ForegroundColor Green
+} else {
+    $VersionedIq = Join-Path $BinDir "RowerApp-${AppVersion}.iq"
+    $LatestIq = Join-Path $BinDir "RowerApp.iq"
+    Write-Host "[build-store] Packaging Connect IQ Store bundle (.iq)..." -ForegroundColor Yellow
+    & $MonkeyC -e -f $JunglePath -o $VersionedIq -y $KeyPath -r -O $Optimization -w
+    if ($LASTEXITCODE -ne 0) {
+        throw "Store packaging failed (exit code $LASTEXITCODE)"
+    }
+    Copy-Item -Path $VersionedIq -Destination $LatestIq -Force
+    $SizeMB = [math]::Round((Get-Item $VersionedIq).Length / 1MB, 2)
+    Write-Host "[build-store] SUCCESS: $VersionedIq ($SizeMB MB)" -ForegroundColor Green
+    Write-Host "[build-store] Copied to: $LatestIq" -ForegroundColor Green
+}
