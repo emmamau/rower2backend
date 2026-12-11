@@ -182,7 +182,6 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     final canUseTestMode = isMember && (user?.canUseVirtualRower ?? false);
     final bleService = ref.watch(bleFtmsServiceProvider);
     final hrService = ref.watch(bleHeartRateServiceProvider);
-    final i18n = ref.read(i18nProvider.notifier);
     final hrStatus = ref.watch(hrConnectionStatusProvider).valueOrNull ??
         hrService.currentStatus;
     final hrBpm = ref.watch(hrBpmStreamProvider).valueOrNull ?? hrService.currentBpm;
