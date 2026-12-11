@@ -10,6 +10,7 @@ import '../../auth/models/user_profile.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
 import '../../ble/widgets/ble_scanner_sheet.dart';
+import '../../ble/widgets/ble_status_button.dart';
 import '../../race/controllers/race_controller.dart';
 import '../../race/screens/race_screen.dart';
 import '../models/private_room_models.dart';
@@ -295,6 +296,16 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
         appBar: AppBar(
           backgroundColor: const Color(0xFF141A28),
           title: Text(i18n.t('room_mgr_title')),
+          actions: const [
+            Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: Center(
+                child: BleStatusButton(
+                  variant: BleStatusButtonVariant.compactBar,
+                ),
+              ),
+            ),
+          ],
         ),
         body: Center(
           child: Text(
@@ -318,8 +329,18 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
       appBar: isCompactLandscape
           ? AppBar(
               backgroundColor: const Color(0xFF141A28),
-              toolbarHeight: 46,
+              toolbarHeight: 48,
               titleSpacing: 0,
+              actions: const [
+                Padding(
+                  padding: EdgeInsets.only(right: 8),
+                  child: Center(
+                    child: BleStatusButton(
+                      variant: BleStatusButtonVariant.compactBar,
+                    ),
+                  ),
+                ),
+              ],
               title: Row(
                 children: [
                   Text(
@@ -359,6 +380,16 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
           : AppBar(
               backgroundColor: const Color(0xFF141A28),
               title: Text(i18n.t('room_mgr_title')),
+              actions: const [
+                Padding(
+                  padding: EdgeInsets.only(right: 8),
+                  child: Center(
+                    child: BleStatusButton(
+                      variant: BleStatusButtonVariant.compactBar,
+                    ),
+                  ),
+                ),
+              ],
               bottom: TabBar(
                 controller: _tabController,
                 isScrollable: true,

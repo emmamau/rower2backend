@@ -8,6 +8,7 @@ import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../ble/widgets/ble_status_button.dart';
 import '../../splash/controllers/startup_bootstrap_service.dart';
 
 /// Overlay léger et immersif superposé à la vue 3D au démarrage (Hot Start).
@@ -268,6 +269,10 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                           ),
                         ],
                       ),
+                    ),
+                    const SizedBox(width: 6),
+                    const BleStatusButton(
+                      variant: BleStatusButtonVariant.overlayIcon,
                     ),
                     const SizedBox(width: 6),
                     Tooltip(

@@ -933,5 +933,10 @@ const Map<String, String> stringsIt = {
   'ble_enter_room_cta': 'Entra nella sala',
   'ble_validation_required_hint': 'Collega un vogatore FTMS o attiva la Modalità Test per continuare.',
   'ble_validation_rower_required_hint': 'Collega un vogatore FTMS per entrare in gara.',
-  'ble_close_cta': 'Conferma e chiudi',
+  'ble_close_cta': 'Conferma / Chiudi',
+  'ble_disconnect_change': 'Disconnetti / Cambia',
+  'ble_status_tooltip_connected': 'Hardware connesso · Tocca per gestire',
+  'ble_status_tooltip_lost': 'Vogatore disconnesso · Tocca per riassociare',
+  'ble_status_tooltip_waiting': 'In attesa di associazione Bluetooth',
+  'ble_status_tooltip_test': 'Modalità Test attiva · Tocca per configurare',
 };

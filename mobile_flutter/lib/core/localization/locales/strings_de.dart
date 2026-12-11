@@ -933,5 +933,10 @@ const Map<String, String> stringsDe = {
   'ble_enter_room_cta': 'Raum betreten',
   'ble_validation_required_hint': 'Verbinde ein FTMS-Rudergerät oder aktiviere den Testmodus.',
   'ble_validation_rower_required_hint': 'Verbinde ein FTMS-Rudergerät, um teilzunehmen.',
-  'ble_close_cta': 'Bestätigen & schließen',
+  'ble_close_cta': 'Bestätigen / Schließen',
+  'ble_disconnect_change': 'Trennen / Wechseln',
+  'ble_status_tooltip_connected': 'Hardware verbunden · Zum Verwalten tippen',
+  'ble_status_tooltip_lost': 'Rudergerät getrennt · Zum Neuverbinden tippen',
+  'ble_status_tooltip_waiting': 'Warten auf Bluetooth-Kopplung',
+  'ble_status_tooltip_test': 'Testmodus aktiv · Zum Konfigurieren tippen',
 };

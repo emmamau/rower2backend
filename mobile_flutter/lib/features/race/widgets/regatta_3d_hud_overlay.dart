@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/tactile_hud_button.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
+import '../../ble/widgets/ble_status_button.dart';
 import '../models/live_racer_metric.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
@@ -93,6 +94,12 @@ class Regatta3DHudOverlay extends ConsumerWidget {
                       child: _buildTopRightActions(i18n),
                     ),
                   ),
+                ),
+                const SizedBox(width: 8),
+                BleStatusButton(
+                  variant: BleStatusButtonVariant.hud,
+                  isInActiveSession: sessionState.phase != RacePhase.idle,
+                  opacity: sessionState.isRacing ? 0.85 : 1.0,
                 ),
                 if (sessionState.phase != RacePhase.idle) ...[
                   const SizedBox(width: 8),

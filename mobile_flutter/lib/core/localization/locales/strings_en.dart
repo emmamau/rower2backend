@@ -933,5 +933,10 @@ const Map<String, String> stringsEn = {
   'ble_enter_room_cta': 'Enter the Room',
   'ble_validation_required_hint': 'Connect an FTMS rower or enable Test Mode to continue.',
   'ble_validation_rower_required_hint': 'Connect an FTMS rower to enter the race.',
-  'ble_close_cta': 'Confirm & Close',
+  'ble_close_cta': 'Confirm / Close',
+  'ble_disconnect_change': 'Disconnect / Change',
+  'ble_status_tooltip_connected': 'Hardware connected · Tap to manage',
+  'ble_status_tooltip_lost': 'Rower disconnected · Tap to re-pair',
+  'ble_status_tooltip_waiting': 'Waiting for Bluetooth pairing',
+  'ble_status_tooltip_test': 'Test Mode active · Tap to configure',
 };

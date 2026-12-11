@@ -96,9 +96,6 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     if (!mounted) return;
     if (success) {
       setState(() => _savedDeviceName = bleService.deviceName ?? displayName);
-      if (!widget.requireValidationToEnter) {
-        Navigator.of(context).pop(true);
-      }
     } else {
       setState(() {
         _errorMessage =
@@ -112,11 +109,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     setState(() => _errorMessage = null);
     final success = await bleService.reconnectLastDevice();
     if (!mounted) return;
-    if (success) {
-      if (!widget.requireValidationToEnter) {
-        Navigator.of(context).pop(true);
-      }
-    } else {
+    if (!success) {
       setState(() {
         _errorMessage =
             'Impossible de joindre "${_savedDeviceName ?? 'le dernier rameur'}". Sélectionnez votre rameur dans la liste ci-dessous.';
@@ -175,11 +168,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
       await bleService.stopScan();
       await bleService.connectVirtualRower();
       if (!mounted) return;
-      if (!widget.requireValidationToEnter) {
-        Navigator.of(context).pop(true);
-      } else {
-        setState(() {});
-      }
+      setState(() {});
     }
   }
 
@@ -193,6 +182,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     final canUseTestMode = isMember && (user?.canUseVirtualRower ?? false);
     final bleService = ref.watch(bleFtmsServiceProvider);
     final hrService = ref.watch(bleHeartRateServiceProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final hrStatus = ref.watch(hrConnectionStatusProvider).valueOrNull ??
         hrService.currentStatus;
     final hrBpm = ref.watch(hrBpmStreamProvider).valueOrNull ?? hrService.currentBpm;
@@ -752,6 +742,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     BleConnectionStatus status, {
     required bool compact,
   }) {
+    final i18n = ref.read(i18nProvider.notifier);
     final isPhysicalConnected =
         status == BleConnectionStatus.connected && !bleService.isVirtualRower;
 
@@ -805,9 +796,9 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                     await bleService.disconnect();
                     if (mounted) await bleService.startScan();
                   },
-                  child: const Text(
-                    'Déconnecter',
-                    style: TextStyle(color: Colors.redAccent, fontSize: 11),
+                  child: Text(
+                    i18n.t('ble_disconnect_change'),
+                    style: const TextStyle(color: Colors.redAccent, fontSize: 11),
                   ),
                 ),
               ],
@@ -1242,6 +1233,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     required bool compact,
   }) {
     final hrService = ref.watch(bleHeartRateServiceProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final hrStatus = ref.watch(hrConnectionStatusProvider).valueOrNull ??
         hrService.currentStatus;
     final hrBpm = ref.watch(hrBpmStreamProvider).valueOrNull ?? hrService.currentBpm;
@@ -1291,10 +1283,15 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                     visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
-                  onPressed: () => hrService.disconnect(),
-                  child: const Text(
-                    'Déconnecter',
-                    style: TextStyle(color: Colors.redAccent, fontSize: 11),
+                  onPressed: () async {
+                    await hrService.disconnect();
+                    if (mounted) {
+                      await ref.read(bleFtmsServiceProvider).startScan();
+                    }
+                  },
+                  child: Text(
+                    i18n.t('ble_disconnect_change'),
+                    style: const TextStyle(color: Colors.redAccent, fontSize: 11),
                   ),
                 ),
               ],

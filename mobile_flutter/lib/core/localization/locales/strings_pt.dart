@@ -933,5 +933,10 @@ const Map<String, String> stringsPt = {
   'ble_enter_room_cta': 'Entrar na sala',
   'ble_validation_required_hint': 'Conecte um remo FTMS ou ative o Modo Teste para continuar.',
   'ble_validation_rower_required_hint': 'Conecte um remo FTMS para entrar na corrida.',
-  'ble_close_cta': 'Confirmar e fechar',
+  'ble_close_cta': 'Confirmar / Fechar',
+  'ble_disconnect_change': 'Desligar / Alterar',
+  'ble_status_tooltip_connected': 'Hardware ligado · Toque para gerir',
+  'ble_status_tooltip_lost': 'Remo desligado · Toque para reemparelhar',
+  'ble_status_tooltip_waiting': 'A aguardar emparelhamento Bluetooth',
+  'ble_status_tooltip_test': 'Modo de Teste ativo · Toque para configurar',
 };

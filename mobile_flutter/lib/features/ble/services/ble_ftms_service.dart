@@ -90,6 +90,12 @@ class BleFtmsService {
   int? _lastConnectedRssi;
   int? get lastConnectedRssi => _lastConnectedRssi;
 
+  bool _hadPhysicalConnection = false;
+  bool get hasLostSignal =>
+      _hadPhysicalConnection &&
+      _currentStatus == BleConnectionStatus.disconnected &&
+      !_isVirtualRower;
+
   bool get isPhysicalRowerConnected =>
       _currentStatus == BleConnectionStatus.connected && !_isVirtualRower;
 
@@ -549,7 +555,8 @@ class BleFtmsService {
         _initSmartRowDirect();
         _startWatchdogTimer();
 
-        _setStatus(BleConnectionStatus.connected);
+        _hadPhysicalConnection = true;
+      _setStatus(BleConnectionStatus.connected);
         _metricsController.add(_currentMetrics);
         _bleLog('SmartRow direct connecte, notifications actives (noResp=$_srPreferWithoutResponse)');
         return true;
@@ -572,6 +579,7 @@ class BleFtmsService {
       }
 
       _startWatchdogTimer();
+      _hadPhysicalConnection = true;
       _setStatus(BleConnectionStatus.connected);
       return true;
     } catch (_) {
@@ -867,6 +875,7 @@ class BleFtmsService {
   /// Déconnexion manuelle
   Future<void> disconnect() async {
     _stopVirtualRowerTimers();
+    _hadPhysicalConnection = false;
     _isVirtualRower = false;
     _autoRowPace = null;
     if (!_autoRowPaceController.isClosed) {

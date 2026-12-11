@@ -17,6 +17,7 @@ import '../../auth/widgets/login_modal.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
 import '../../ble/widgets/ble_scanner_sheet.dart';
+import '../../ble/widgets/ble_status_button.dart';
 import '../../private_rooms/screens/private_room_manager_screen.dart';
 import '../../splash/controllers/startup_bootstrap_service.dart';
 import '../controllers/race_controller.dart';
@@ -1051,8 +1052,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       padding: const EdgeInsets.fromLTRB(4, 3, 4, 3),
       child: SafeArea(
         bottom: false,
-        child: SizedBox(
-          height: 32,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
           child: Row(
             children: [
               IconButton(
@@ -1167,16 +1168,6 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           active: false,
                           onTap: _openSettingsSheet,
                         ),
-                        if (bleStatus != BleConnectionStatus.connected) ...[
-                          const SizedBox(width: 5),
-                          _QuickActionChip(
-                            icon: '📡',
-                            label: i18n.t('race_screen_chip_rower'),
-                            active: true,
-                            accentColor: AppColors.orange,
-                            onTap: () => BleScannerSheet.show(context),
-                          ),
-                        ],
                         if (state.isPrivateSalon && state.isOrganizer) ...[
                           if (state.isRacing) ...[
                             const SizedBox(width: 5),
@@ -1202,6 +1193,11 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                     ],
                   ),
                 ),
+              ),
+              const SizedBox(width: 4),
+              BleStatusButton(
+                variant: BleStatusButtonVariant.compactBar,
+                isInActiveSession: state.phase != RacePhase.idle,
               ),
               const SizedBox(width: 2),
               IconButton(
