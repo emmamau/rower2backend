@@ -259,12 +259,14 @@ class Regatta3DHudOverlay extends ConsumerWidget {
           label: i18n.t('race_3d_follow'),
           onTap: onSelectFollow,
         ),
-        const SizedBox(width: 8),
-        TactileHudButton(
-          iconText: '🎮',
-          label: '2D',
-          onTap: onExit3D,
-        ),
+        if (sessionState.phase != RacePhase.idle) ...[
+          const SizedBox(width: 8),
+          TactileHudButton(
+            iconText: '🎮',
+            label: '2D',
+            onTap: onExit3D,
+          ),
+        ],
         if (onZoomChanged != null) ...[
           const SizedBox(width: 8),
           TactileHudButton(

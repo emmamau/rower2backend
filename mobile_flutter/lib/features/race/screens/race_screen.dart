@@ -8,6 +8,9 @@ import '../../../core/localization/i18n_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/rower_navigation_drawer.dart';
+import '../../account/screens/account_screen.dart';
+import '../../account/screens/leaderboard_screen.dart';
+import '../../account/screens/statistics_screen.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/widgets/login_modal.dart';
 import '../../ble/models/rowing_metrics.dart';
@@ -107,6 +110,12 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         ref.read(raceControllerProvider).raceId.isEmpty;
     WakelockPlus.enable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _syncOrientationFor3D(
+      !_isOffline &&
+          !_isCockpitView &&
+          ref.read(regattaPreferencesProvider).enable3DView &&
+          !_webGl3DUnsupported,
+    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final notifier = ref.read(raceControllerProvider.notifier);
@@ -438,7 +447,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         ? sessionState.myUserId
         : (authState.value?.id ?? 'usr_me');
     final myKayak = authState.value?.kayakCustomization ?? const KayakCustomization();
-    final canAccess3D = authState.valueOrNull?.canAccess3DView ?? false;
+    final canAccess3D = authState.valueOrNull?.canAccess3DView ?? true;
     final is3DActive = canAccess3D &&
         !_isOffline &&
         !_isCockpitView &&
@@ -534,7 +543,24 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                   fit: StackFit.expand,
                   children: [
                     RegattaWater3DView(
-                      racers: sessionState.racers,
+                      racers: sessionState.racers.isNotEmpty
+                          ? sessionState.racers
+                          : (sessionState.phase == RacePhase.idle
+                              ? [
+                                  LiveRacerMetric(
+                                    lane: 4,
+                                    userId: myUserId,
+                                    name: authState.value?.displayPseudo ?? 'Rameur',
+                                    dist: 0,
+                                    exactDist: 0,
+                                    split: 0,
+                                    watts: 0,
+                                    spm: 0,
+                                    status: 'waiting',
+                                    kayak: myKayak.toMap(),
+                                  ),
+                                ]
+                              : sessionState.racers),
                       targetDistance: sessionState.targetDistance,
                       myUserId: myUserId,
                       followedUserId: _followedUserId,
@@ -812,6 +838,26 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                   );
                 },
                 onOpenLogin: _handleHotStartLogin,
+                onOpenAccount: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AccountScreen()),
+                  );
+                },
+                onOpenLeaderboard: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
+                  );
+                },
+                onOpenLeagues: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
+                  );
+                },
+                onOpenHistory: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const StatisticsScreen()),
+                  );
+                },
               ),
 
             // Indicateur discret de connexion auto au salon privé (Cas 2)
@@ -983,7 +1029,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                   },
                 ),
               const SizedBox(width: 2),
-              if ((ref.watch(authControllerProvider).valueOrNull?.canAccess3DView ?? false) &&
+              if ((ref.watch(authControllerProvider).valueOrNull?.canAccess3DView ?? true) &&
                   !_isCockpitView &&
                   !_webGl3DUnsupported) ...[
                 _QuickActionChip(

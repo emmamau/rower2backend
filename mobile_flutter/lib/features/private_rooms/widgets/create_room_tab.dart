@@ -523,13 +523,20 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     final i18n = ref.read(i18nProvider.notifier);
     final isQuotaBlocked = widget.quota.isConcurrentReached || widget.quota.isWeeklyReached;
 
+    final isCompactLandscape = MediaQuery.of(context).size.height < 520;
+
     return SafeArea(
       top: false,
       child: Column(
         children: [
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                isCompactLandscape ? 8 : 12,
+                16,
+                isCompactLandscape ? 8 : 12,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -609,7 +616,12 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             ),
           ),
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              isCompactLandscape ? 6 : 10,
+              16,
+              isCompactLandscape ? 6 : 12,
+            ),
             decoration: const BoxDecoration(
               color: Color(0xFF0F141E),
               border: Border(top: BorderSide(color: Colors.white10)),
@@ -621,7 +633,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.cyan,
                   foregroundColor: AppColors.background,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  padding: EdgeInsets.symmetric(vertical: isCompactLandscape ? 9 : 14),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 icon: _isSubmitting

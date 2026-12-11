@@ -14,7 +14,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
     final prefs = ref.watch(regattaPreferencesProvider);
     final notifier = ref.read(regattaPreferencesProvider.notifier);
     final authUser = ref.watch(authControllerProvider).valueOrNull;
-    final canAccess3D = authUser?.canAccess3DView ?? false;
+    final canAccess3D = authUser?.canAccess3DView ?? true;
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
 

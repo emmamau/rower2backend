@@ -52,17 +52,19 @@ class MyRoomsTab extends ConsumerWidget {
       );
     }
 
+    final isCompactLandscape = MediaQuery.of(context).size.height < 520;
+
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView.separated(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: isCompactLandscape ? 8 : 16),
         itemCount: rooms.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        separatorBuilder: (_, __) => SizedBox(height: isCompactLandscape ? 8 : 10),
         itemBuilder: (ctx, i) {
           final room = rooms[i];
           final pin = room.pinCode.isNotEmpty ? room.pinCode : room.code;
           return Container(
-            padding: const EdgeInsets.all(14),
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: isCompactLandscape ? 10 : 14),
             decoration: BoxDecoration(
               color: AppColors.surface,
               borderRadius: BorderRadius.circular(12),
@@ -197,12 +199,14 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
       );
     }
 
+    final isCompactLandscape = MediaQuery.of(context).size.height < 520;
+
     return RefreshIndicator(
       onRefresh: widget.onRefresh,
       child: ListView.separated(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: isCompactLandscape ? 8 : 16),
         itemCount: widget.challenges.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        separatorBuilder: (_, __) => SizedBox(height: isCompactLandscape ? 8 : 10),
         itemBuilder: (ctx, i) {
           final c = widget.challenges[i];
           final isChallenger = c.challengerId == widget.user.id;
@@ -214,7 +218,7 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
           final isBusy = _busyId == c.id;
 
           return Container(
-            padding: const EdgeInsets.all(14),
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: isCompactLandscape ? 10 : 14),
             decoration: BoxDecoration(
               color: AppColors.surface,
               borderRadius: BorderRadius.circular(12),

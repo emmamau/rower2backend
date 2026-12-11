@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../race/controllers/race_controller.dart';
+import '../../race/models/regatta_preferences.dart';
 import '../../race/screens/race_screen.dart';
 import '../controllers/startup_bootstrap_service.dart';
 
@@ -37,6 +38,7 @@ class _EsportSplashScreenState extends ConsumerState<EsportSplashScreen>
   }
 
   Future<void> _runStartupSequence() async {
+    ref.read(regattaPreferencesProvider.notifier).setEnable3DView(true);
     final ctx = await ref.read(startupBootstrapProvider.notifier).runBootstrap();
     if (!mounted || _navigated) return;
     _navigateToHotStart(ctx);

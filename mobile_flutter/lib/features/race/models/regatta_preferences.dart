@@ -349,7 +349,7 @@ class RegattaPreferences {
       myNamePosition: KayakNamePosition.fromString(map['myNamePosition']?.toString()),
       opponentNamePosition: KayakNamePosition.fromString(map['opponentNamePosition']?.toString()),
       showAllLanes: map['showAllLanes'] == true,
-      enable3DView: map['enable3DView'] == true,
+      enable3DView: map['enable3DView'] != false,
       cameraMode3D: Regatta3DCameraMode.fromString(map['cameraMode3D']?.toString()),
       quality3D: Regatta3DQuality.fromString(map['quality3D']?.toString()),
       lighting3D: Regatta3DLighting.fromString(map['lighting3D']?.toString()),

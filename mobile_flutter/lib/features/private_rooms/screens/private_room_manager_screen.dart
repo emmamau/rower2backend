@@ -289,31 +289,71 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
       );
     }
 
+    final isCompactLandscape = MediaQuery.of(context).size.height < 520;
+    final tabDefs = [
+      (Icons.add_circle_outline, i18n.t('room_mgr_tab_create')),
+      (Icons.share, i18n.t('room_mgr_tab_share')),
+      (Icons.list_alt, i18n.t('room_mgr_tab_my_rooms', {'count': _myRooms.length})),
+      (Icons.sports_mma, 'Duels (${_duels.length})'),
+    ];
+
     return Scaffold(
       backgroundColor: const Color(0xFF0F141E),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF141A28),
-        title: Text(i18n.t('room_mgr_title')),
-        bottom: TabBar(
-          controller: _tabController,
-          isScrollable: true,
-          indicatorColor: AppColors.cyan,
-          labelColor: AppColors.cyan,
-          unselectedLabelColor: Colors.white60,
-          tabs: [
-            Tab(icon: const Icon(Icons.add_circle_outline, size: 18), text: i18n.t('room_mgr_tab_create')),
-            Tab(icon: const Icon(Icons.share, size: 18), text: i18n.t('room_mgr_tab_share')),
-            Tab(
-              icon: const Icon(Icons.list_alt, size: 18),
-              text: i18n.t('room_mgr_tab_my_rooms', {'count': _myRooms.length}),
+      appBar: isCompactLandscape
+          ? AppBar(
+              backgroundColor: const Color(0xFF141A28),
+              toolbarHeight: 46,
+              titleSpacing: 0,
+              title: Row(
+                children: [
+                  Text(
+                    i18n.t('room_mgr_title'),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TabBar(
+                      controller: _tabController,
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
+                      dividerColor: Colors.transparent,
+                      indicatorColor: AppColors.cyan,
+                      labelColor: AppColors.cyan,
+                      unselectedLabelColor: Colors.white60,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 10),
+                      tabs: [
+                        for (final t in tabDefs)
+                          Tab(
+                            height: 44,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(t.$1, size: 16),
+                                const SizedBox(width: 6),
+                                Text(t.$2, style: const TextStyle(fontSize: 12.5)),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : AppBar(
+              backgroundColor: const Color(0xFF141A28),
+              title: Text(i18n.t('room_mgr_title')),
+              bottom: TabBar(
+                controller: _tabController,
+                isScrollable: true,
+                indicatorColor: AppColors.cyan,
+                labelColor: AppColors.cyan,
+                unselectedLabelColor: Colors.white60,
+                tabs: [
+                  for (final t in tabDefs) Tab(icon: Icon(t.$1, size: 18), text: t.$2),
+                ],
+              ),
             ),
-            Tab(
-              icon: const Icon(Icons.sports_mma, size: 18),
-              text: 'Duels (${_duels.length})',
-            ),
-          ],
-        ),
-      ),
       body: TabBarView(
         controller: _tabController,
         children: [

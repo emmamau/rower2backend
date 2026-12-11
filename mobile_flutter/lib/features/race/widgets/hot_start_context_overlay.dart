@@ -15,6 +15,10 @@ class HotStartContextOverlay extends ConsumerWidget {
   final VoidCallback onJoinPublicRace;
   final VoidCallback onOpenPrivateRooms;
   final VoidCallback onOpenLogin;
+  final VoidCallback? onOpenAccount;
+  final VoidCallback? onOpenLeaderboard;
+  final VoidCallback? onOpenLeagues;
+  final VoidCallback? onOpenHistory;
 
   const HotStartContextOverlay({
     super.key,
@@ -23,6 +27,10 @@ class HotStartContextOverlay extends ConsumerWidget {
     required this.onJoinPublicRace,
     required this.onOpenPrivateRooms,
     required this.onOpenLogin,
+    this.onOpenAccount,
+    this.onOpenLeaderboard,
+    this.onOpenLeagues,
+    this.onOpenHistory,
   });
 
   String _formatCountdown(int? sec) {
@@ -72,22 +80,23 @@ class HotStartContextOverlay extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // En-tête contextuel
+                // En-tête contextuel + bouton fermer l'application (X)
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      width: 44,
-                      height: 44,
+                      width: 40,
+                      height: 40,
                       decoration: BoxDecoration(
                         color: AppColors.cyan.withOpacity(0.16),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: AppColors.cyan.withOpacity(0.45)),
                       ),
                       child: const Center(
-                        child: Text('🚣', style: TextStyle(fontSize: 22)),
+                        child: Text('🚣', style: TextStyle(fontSize: 20)),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -98,7 +107,7 @@ class HotStartContextOverlay extends ConsumerWidget {
                                 : i18n.t('hotstart_member_welcome', {'name': pseudo}),
                             style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 18,
+                              fontSize: 17,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 0.4,
                             ),
@@ -112,17 +121,113 @@ class HotStartContextOverlay extends ConsumerWidget {
                                 : i18n.t('hotstart_member_subtitle'),
                             style: const TextStyle(
                               color: Colors.white70,
-                              fontSize: 12.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
                         ],
                       ),
                     ),
+                    const SizedBox(width: 6),
+                    Tooltip(
+                      message: i18n.t('hotstart_quit_app_tooltip'),
+                      child: InkWell(
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          SystemNavigator.pop();
+                        },
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.08),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.white24),
+                          ),
+                          child: const Icon(
+                            Icons.close_rounded,
+                            color: Colors.white70,
+                            size: 19,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
 
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+
+                // Barre d'actions rapides en haut de l'overlay
+                if (isGuest)
+                  SizedBox(
+                    height: 38,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        onOpenLogin();
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.cyan,
+                        side: BorderSide(color: AppColors.cyan.withOpacity(0.55)),
+                        backgroundColor: AppColors.cyan.withOpacity(0.10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
+                      label: Text(
+                        i18n.t('hotstart_create_account_cta'),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _QuickOverlayAction(
+                          icon: Icons.person_rounded,
+                          label: i18n.t('hotstart_quick_account'),
+                          color: AppColors.cyan,
+                          onTap: onOpenAccount,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _QuickOverlayAction(
+                          icon: Icons.leaderboard_rounded,
+                          label: i18n.t('hotstart_quick_leaderboard'),
+                          color: AppColors.yellow,
+                          onTap: onOpenLeaderboard,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _QuickOverlayAction(
+                          icon: Icons.emoji_events_rounded,
+                          label: i18n.t('hotstart_quick_leagues'),
+                          color: Colors.amberAccent,
+                          onTap: onOpenLeagues,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _QuickOverlayAction(
+                          icon: Icons.history_rounded,
+                          label: i18n.t('hotstart_quick_history'),
+                          color: Colors.purpleAccent,
+                          onTap: onOpenHistory,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                const SizedBox(height: 12),
 
                 // Info prochaine course publique
                 Container(
@@ -275,6 +380,58 @@ class HotStartContextOverlay extends ConsumerWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickOverlayAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback? onTap;
+
+  const _QuickOverlayAction({
+    required this.icon,
+    required this.label,
+    required this.color,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              onTap!();
+            },
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.10),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color.withOpacity(0.35)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 17),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ),
       ),
     );
