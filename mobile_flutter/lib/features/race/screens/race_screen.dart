@@ -109,9 +109,34 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final notifier = ref.read(raceControllerProvider.notifier);
       if (_isConnectingPrivate) {
-        await notifier.joinPrivateRoomByCode(widget.roomId);
-        if (mounted) {
-          setState(() => _isConnectingPrivate = false);
+        final i18n = ref.read(i18nProvider.notifier);
+        final ready = await _ensureHardwareReadyForRace(
+          enterLabel: i18n.t('ble_enter_room_cta'),
+        );
+        if (!mounted) return;
+        if (ready) {
+          await notifier.joinPrivateRoomByCode(widget.roomId);
+          if (mounted) {
+            setState(() => _isConnectingPrivate = false);
+          }
+        } else {
+          final cur = _effectiveStartupContext;
+          setState(() {
+            _isConnectingPrivate = false;
+            if (cur == null || cur.scenario == HotStartScenario.knownWithPrivateRoom) {
+              _effectiveStartupContext = StartupContext(
+                scenario: HotStartScenario.knownNoPrivateRoom,
+                user: cur?.user ?? ref.read(authControllerProvider).valueOrNull,
+                isAuthenticatedMember:
+                    cur?.isAuthenticatedMember ??
+                        ref.read(authControllerProvider.notifier).isAuthenticatedMember,
+                nextPublicCountdownSec: cur?.nextPublicCountdownSec,
+                nextPublicTargetDistance: cur?.nextPublicTargetDistance ?? 2000,
+                nextPublicParticipantsCount: cur?.nextPublicParticipantsCount ?? 0,
+                guestPseudo: cur?.guestPseudo,
+              );
+            }
+          });
         }
       } else {
         notifier.startSession(
@@ -303,8 +328,26 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     return '${m}m ${s.toString().padLeft(2, '0')}s';
   }
 
+  Future<bool> _ensureHardwareReadyForRace({required String enterLabel}) async {
+    final bleService = ref.read(bleFtmsServiceProvider);
+    if (bleService.isHardwareOrTestReady) return true;
+    final confirmed = await BleScannerSheet.show(
+      context,
+      requireValidationToEnter: true,
+      enterButtonLabel: enterLabel,
+    );
+    if (!mounted) return false;
+    return confirmed == true &&
+        ref.read(bleFtmsServiceProvider).isHardwareOrTestReady;
+  }
+
   Future<void> _handleHotStartJoinPublic([String? guestPseudo]) async {
     if (_isJoiningPublic) return;
+    final i18n = ref.read(i18nProvider.notifier);
+    final ready = await _ensureHardwareReadyForRace(
+      enterLabel: i18n.t('ble_enter_race_cta'),
+    );
+    if (!ready || !mounted) return;
     setState(() => _isJoiningPublic = true);
     try {
       final authNotifier = ref.read(authControllerProvider.notifier);

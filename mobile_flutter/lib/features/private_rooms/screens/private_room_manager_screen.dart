@@ -159,10 +159,15 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
 
   Future<bool> _ensureBleConnected() async {
     final bleService = ref.read(bleFtmsServiceProvider);
-    if (bleService.currentStatus == BleConnectionStatus.connected) return true;
-    await BleScannerSheet.show(context);
+    if (bleService.isHardwareOrTestReady) return true;
+    final i18n = ref.read(i18nProvider.notifier);
+    final confirmed = await BleScannerSheet.show(
+      context,
+      requireValidationToEnter: true,
+      enterButtonLabel: i18n.t('ble_enter_room_cta'),
+    );
     if (!mounted) return false;
-    return bleService.currentStatus == BleConnectionStatus.connected;
+    return confirmed == true && bleService.isHardwareOrTestReady;
   }
 
   Future<void> _enterRoom(PrivateRoomSummary room, UserProfile user) async {

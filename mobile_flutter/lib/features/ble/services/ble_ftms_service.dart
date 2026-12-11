@@ -87,6 +87,12 @@ class BleFtmsService {
   String? _deviceName;
   String? get deviceName => _deviceName;
 
+  int? _lastConnectedRssi;
+  int? get lastConnectedRssi => _lastConnectedRssi;
+
+  bool get isHardwareOrTestReady =>
+      _currentStatus == BleConnectionStatus.connected || _isVirtualRower;
+
   bool _isSmartRowDirect = false;
   bool get isSmartRowDirect => _isSmartRowDirect;
 
@@ -392,11 +398,16 @@ class BleFtmsService {
 
   /// Connexion et abonnement aux notifications d'une poulie WaterRower SmartRow (0x1234/0x1236)
   /// ou d'un rameur / broadcast EXR FTMS (0x1826/0x2AD1).
-  Future<bool> connectToDevice(BluetoothDevice device, {String? knownName}) async {
+  Future<bool> connectToDevice(
+    BluetoothDevice device, {
+    String? knownName,
+    int? knownRssi,
+  }) async {
     await stopScan();
     _stopWatchdogTimer();
     _charNotificationsSub?.cancel();
     _connectionStateSub?.cancel();
+    _lastConnectedRssi = knownRssi;
     _setStatus(BleConnectionStatus.connecting);
 
     try {
@@ -426,6 +437,12 @@ class BleFtmsService {
       }
 
       _connectedDevice = device;
+      if (_lastConnectedRssi == null) {
+        try {
+          _lastConnectedRssi =
+              await device.readRssi().timeout(const Duration(seconds: 2));
+        } catch (_) {}
+      }
       final resolvedName = device.platformName.trim().isNotEmpty
           ? device.platformName.trim()
           : (knownName?.trim().isNotEmpty == true ? knownName!.trim() : 'Rameur BLE');
@@ -862,6 +879,7 @@ class BleFtmsService {
       await _connectedDevice?.disconnect();
     } catch (_) {}
     _connectedDevice = null;
+    _lastConnectedRssi = null;
     _setStatus(BleConnectionStatus.disconnected);
   }
 
@@ -876,6 +894,7 @@ class BleFtmsService {
     _hasReceivedAnyPacket = false;
     _isRetryingNotify = false;
     _connectedDevice = null;
+    _lastConnectedRssi = null;
     _setStatus(BleConnectionStatus.disconnected);
   }
 

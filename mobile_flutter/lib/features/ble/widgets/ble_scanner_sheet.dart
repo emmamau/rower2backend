@@ -1,22 +1,45 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../auth/controllers/auth_controller.dart';
+import '../../../core/utils/orientation_helper.dart';
 import '../models/rowing_metrics.dart';
 import '../services/ble_ftms_broadcaster_service.dart';
 import '../services/ble_ftms_service.dart';
 import '../services/ble_heart_rate_service.dart';
 
+/// Écran modal intermédiaire de préparation matériel (Rameur FTMS / Cardio BLE / Mode Test).
+/// S'affiche en verre dépoli par-dessus la scène 3D en mode paysage (3 colonnes côte à côte)
+/// et s'adapte proprement si l'utilisateur pivote en mode portrait.
 class BleScannerSheet extends ConsumerStatefulWidget {
-  const BleScannerSheet({super.key});
+  final bool requireValidationToEnter;
+  final String? enterButtonLabel;
 
-  static Future<void> show(BuildContext context) {
-    return showModalBottomSheet(
+  const BleScannerSheet({
+    super.key,
+    this.requireValidationToEnter = false,
+    this.enterButtonLabel,
+  });
+
+  static Future<bool?> show(
+    BuildContext context, {
+    bool requireValidationToEnter = false,
+    String? enterButtonLabel,
+  }) {
+    return showDialog<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const BleScannerSheet(),
+      barrierDismissible: true,
+      barrierColor: Colors.black.withOpacity(0.65),
+      builder: (_) => FlexibleOrientationWrapper(
+        child: BleScannerSheet(
+          requireValidationToEnter: requireValidationToEnter,
+          enterButtonLabel: enterButtonLabel,
+        ),
+      ),
     );
   }
 
@@ -28,7 +51,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
   String? _savedDeviceName;
   String? _savedHrDeviceName;
   String? _errorMessage;
-  int _selectedTab = 0; // 0 = Rameur, 1 = Capteur Cardio BLE
+  int _selectedPortraitTab = 0; // 0 = Rameur, 1 = Cardio BLE (mode portrait)
 
   @override
   void initState() {
@@ -45,17 +68,29 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           _savedHrDeviceName = savedHr;
         });
       }
-      await bleService.startScan();
+      if (!bleService.isHardwareOrTestReady) {
+        await bleService.startScan();
+      }
     });
   }
 
-  Future<void> _connectToScanResult(BleFtmsService bleService, ScanResult r) async {
+  Future<void> _connectToScanResult(
+    BleFtmsService bleService,
+    ScanResult r,
+  ) async {
     setState(() => _errorMessage = null);
     final displayName = BleFtmsService.resolveScanResultName(r);
-    final success = await bleService.connectToDevice(r.device, knownName: displayName);
+    final success = await bleService.connectToDevice(
+      r.device,
+      knownName: displayName,
+      knownRssi: r.rssi,
+    );
     if (!mounted) return;
     if (success) {
-      Navigator.of(context).pop();
+      setState(() => _savedDeviceName = bleService.deviceName ?? displayName);
+      if (!widget.requireValidationToEnter) {
+        Navigator.of(context).pop(true);
+      }
     } else {
       setState(() {
         _errorMessage =
@@ -70,7 +105,9 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     final success = await bleService.reconnectLastDevice();
     if (!mounted) return;
     if (success) {
-      Navigator.of(context).pop();
+      if (!widget.requireValidationToEnter) {
+        Navigator.of(context).pop(true);
+      }
     } else {
       setState(() {
         _errorMessage =
@@ -80,10 +117,14 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     }
   }
 
-  Future<void> _connectToHrScanResult(BleHeartRateService hrService, ScanResult r) async {
+  Future<void> _connectToHrScanResult(
+    BleHeartRateService hrService,
+    ScanResult r,
+  ) async {
     setState(() => _errorMessage = null);
     final displayName = BleHeartRateService.resolveScanResultName(r);
-    final success = await hrService.connectToDevice(r.device, knownName: displayName);
+    final success =
+        await hrService.connectToDevice(r.device, knownName: displayName);
     if (!mounted) return;
     if (success) {
       setState(() => _savedHrDeviceName = displayName);
@@ -109,227 +150,724 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     }
   }
 
+  Future<void> _toggleVirtualRower(BleFtmsService bleService) async {
+    setState(() => _errorMessage = null);
+    if (bleService.isVirtualRower) {
+      await bleService.disconnect();
+      if (mounted) {
+        await bleService.startScan();
+      }
+    } else {
+      await bleService.stopScan();
+      await bleService.connectVirtualRower();
+      if (!mounted) return;
+      if (!widget.requireValidationToEnter) {
+        Navigator.of(context).pop(true);
+      } else {
+        setState(() {});
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final bleService = ref.watch(bleFtmsServiceProvider);
-    final statusStream = bleService.statusStream;
+    final hrService = ref.watch(bleHeartRateServiceProvider);
+    final hrStatus = ref.watch(hrConnectionStatusProvider).valueOrNull ??
+        hrService.currentStatus;
+    final hrBpm = ref.watch(hrBpmStreamProvider).valueOrNull ?? hrService.currentBpm;
 
     return StreamBuilder<BleConnectionStatus>(
-      stream: statusStream,
+      stream: bleService.statusStream,
       initialData: bleService.currentStatus,
       builder: (context, statusSnap) {
         final status = statusSnap.data ?? BleConnectionStatus.disconnected;
+        final isRowerConnected = status == BleConnectionStatus.connected;
+        final isReady = isRowerConnected || bleService.isVirtualRower;
 
-        return Container(
-          height: MediaQuery.of(context).size.height * 0.75,
-          decoration: const BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x6600F0FF),
-                blurRadius: 20,
-                offset: Offset(0, -4),
-              ),
-            ],
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Poignée de glissement
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.cyan.withOpacity(0.4),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      _selectedTab == 0
-                          ? 'Connexion Rameur BLE (SmartRow & FTMS)'
-                          : 'Capteur Cardio BLE (Ceinture / Montre)',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: _selectedTab == 0 ? AppColors.cyan : Colors.pinkAccent,
-                      ),
-                    ),
-                  ),
-                  if (status == BleConnectionStatus.scanning)
-                    SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        color: _selectedTab == 0 ? AppColors.cyan : Colors.pinkAccent,
-                      ),
-                    )
-                  else
-                    IconButton(
-                      icon: Icon(
-                        Icons.refresh,
-                        color: _selectedTab == 0 ? AppColors.cyan : Colors.pinkAccent,
-                      ),
-                      onPressed: () {
-                        setState(() => _errorMessage = null);
-                        bleService.startScan();
-                      },
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              _buildTabSelector(ref),
-              const SizedBox(height: 10),
-              if (_selectedTab == 0) ...[
-                const Text(
-                  'Compatible Poulie WaterRower SmartRow directe, Broadcast EXR, Concept2 PM5, Merach, Domyos...',
-                  style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                ),
-                const SizedBox(height: 12),
-                _buildGarminBroadcastCard(ref),
-                const SizedBox(height: 12),
-              ] else ...[
-                const Text(
-                  'Compatible ceintures cardio BLE (Polar, Garmin HRM, Wahoo...) et montres en mode Diffusion Cardio (0x180D).',
-                  style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                ),
-                const SizedBox(height: 12),
-              ],
+        return SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isLandscape = constraints.maxWidth > constraints.maxHeight ||
+                  constraints.maxWidth >= 640;
 
-              // Bouton optionnel de reconnexion rapide 1-tap (ne bloque jamais le scan en cours)
-              if (_selectedTab == 0 &&
-                  _savedDeviceName != null &&
-                  status != BleConnectionStatus.connecting &&
-                  status != BleConnectionStatus.connected)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.history, size: 16, color: AppColors.cyan),
-                      label: Text(
-                        'Reconnecter $_savedDeviceName',
-                        style: const TextStyle(fontSize: 12, color: AppColors.cyan),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: AppColors.cyan.withOpacity(0.5)),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      ),
-                      onPressed: () => _reconnectSavedDevice(bleService),
-                    ),
-                  ),
+              return Dialog(
+                backgroundColor: Colors.transparent,
+                insetPadding: EdgeInsets.symmetric(
+                  horizontal: isLandscape ? 16 : 12,
+                  vertical: isLandscape ? 10 : 16,
                 ),
-
-              if (_selectedTab == 0 &&
-                  ref.watch(authControllerProvider).valueOrNull?.canUseVirtualRower == true)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF10B981).withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: bleService.isVirtualRower
-                          ? const Color(0xFF10B981)
-                          : const Color(0xFF10B981).withOpacity(0.45),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.science_outlined, color: Color(0xFF34D399), size: 22),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Rameur virtuel (Mode Test)',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                              ),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              'Simuler les coups de rame à l’écran sans rameur Bluetooth.',
-                              style: TextStyle(color: AppColors.textMuted, fontSize: 11),
-                            ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(22),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                    child: Container(
+                      width: constraints.maxWidth,
+                      height: isLandscape
+                          ? constraints.maxHeight * 0.94
+                          : constraints.maxHeight * 0.90,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0A1222).withOpacity(0.90),
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: isReady
+                              ? (bleService.isVirtualRower
+                                  ? const Color(0xFF10B981).withOpacity(0.75)
+                                  : AppColors.cyan.withOpacity(0.75))
+                              : AppColors.cyan.withOpacity(0.35),
+                          width: 1.4,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.cyan.withOpacity(0.16),
+                            blurRadius: 28,
+                            spreadRadius: 2,
+                          ),
+                        ],
+                      ),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isLandscape ? 16 : 14,
+                        vertical: isLandscape ? 10 : 12,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildHeader(
+                            i18n: i18n,
+                            bleService: bleService,
+                            status: status,
+                            isReady: isReady,
+                            isLandscape: isLandscape,
+                          ),
+                          if (_errorMessage != null) ...[
+                            const SizedBox(height: 6),
+                            _buildErrorBanner(),
                           ],
-                        ),
+                          const SizedBox(height: 8),
+                          Expanded(
+                            child: isLandscape
+                                ? _buildLandscapeBody(
+                                    i18n: i18n,
+                                    bleService: bleService,
+                                    hrService: hrService,
+                                    status: status,
+                                    hrStatus: hrStatus,
+                                    hrBpm: hrBpm,
+                                    isReady: isReady,
+                                  )
+                                : _buildPortraitBody(
+                                    i18n: i18n,
+                                    bleService: bleService,
+                                    hrService: hrService,
+                                    status: status,
+                                    hrStatus: hrStatus,
+                                    hrBpm: hrBpm,
+                                    isReady: isReady,
+                                  ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: bleService.isVirtualRower
-                              ? Colors.redAccent
-                              : const Color(0xFF10B981),
-                          foregroundColor: Colors.black,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        ),
-                        onPressed: () async {
-                          if (bleService.isVirtualRower) {
-                            await bleService.disconnect();
-                          } else {
-                            await bleService.stopScan();
-                            await bleService.connectVirtualRower();
-                            if (mounted) Navigator.of(context).pop();
-                          }
-                        },
-                        child: Text(
-                          bleService.isVirtualRower ? 'Désactiver' : 'Activer',
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-
-              if (_errorMessage != null)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.redAccent.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.redAccent.withOpacity(0.5)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.error_outline, color: Colors.redAccent, size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _errorMessage!,
-                          style: const TextStyle(color: Colors.white, fontSize: 11.5),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-              Expanded(
-                child: _selectedTab == 0
-                    ? _buildRowerScanList(bleService, status)
-                    : _buildHeartRateSection(ref, status),
-              ),
-            ],
+              );
+            },
           ),
         );
       },
     );
   }
 
-  Widget _buildTabSelector(WidgetRef ref) {
+  Widget _buildHeader({
+    required I18nNotifier i18n,
+    required BleFtmsService bleService,
+    required BleConnectionStatus status,
+    required bool isReady,
+    required bool isLandscape,
+  }) {
+    final statusBadgeText = bleService.isVirtualRower
+        ? i18n.t('ble_test_active_badge')
+        : (status == BleConnectionStatus.connected
+            ? (bleService.deviceName ?? i18n.t('menu_ble_connected'))
+            : (status == BleConnectionStatus.scanning
+                ? 'Scan BLE...'
+                : i18n.t('menu_ble_connected').isEmpty
+                    ? 'En attente'
+                    : 'En attente'));
+
+    final Color badgeColor = bleService.isVirtualRower
+        ? const Color(0xFF10B981)
+        : (status == BleConnectionStatus.connected
+            ? AppColors.cyan
+            : Colors.amberAccent);
+
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(7),
+          decoration: BoxDecoration(
+            color: AppColors.cyan.withOpacity(0.14),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.cyan.withOpacity(0.45)),
+          ),
+          child: const Icon(Icons.bluetooth_searching, color: AppColors.cyan, size: 18),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  i18n.t('ble_setup_title'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: isLandscape ? 16 : 15,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: badgeColor.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: badgeColor.withOpacity(0.6)),
+                ),
+                child: Text(
+                  statusBadgeText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: badgeColor,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (status == BleConnectionStatus.scanning)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppColors.cyan,
+              ),
+            ),
+          )
+        else
+          IconButton(
+            tooltip: 'Scanner',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.cyan, size: 20),
+            onPressed: () {
+              setState(() => _errorMessage = null);
+              bleService.startScan();
+            },
+          ),
+        IconButton(
+          tooltip: 'Fermer',
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 22),
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildErrorBanner() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.redAccent.withOpacity(0.16),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.redAccent.withOpacity(0.55)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline, color: Colors.redAccent, size: 16),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _errorMessage!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 11),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Disposition Paysage : 3 colonnes côte à côte (Rameur FTMS | Cardio BLE | Mode Test & Validation).
+  Widget _buildLandscapeBody({
+    required I18nNotifier i18n,
+    required BleFtmsService bleService,
+    required BleHeartRateService hrService,
+    required BleConnectionStatus status,
+    required BleConnectionStatus hrStatus,
+    required int hrBpm,
+    required bool isReady,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Colonne 1 : Rameur FTMS / SmartRow
+        Expanded(
+          flex: 5,
+          child: _buildPanelCard(
+            title: i18n.t('ble_section_rower'),
+            icon: Icons.rowing_rounded,
+            accent: AppColors.cyan,
+            child: _buildRowerSection(bleService, status, compact: true),
+          ),
+        ),
+        const SizedBox(width: 10),
+        // Colonne 2 : Ceinture Cardio BLE (Optionnel)
+        Expanded(
+          flex: 4,
+          child: _buildPanelCard(
+            title: i18n.t('ble_section_hrm'),
+            icon: Icons.favorite_rounded,
+            accent: Colors.pinkAccent,
+            trailingBadge: hrStatus == BleConnectionStatus.connected && hrBpm > 0
+                ? '$hrBpm BPM'
+                : null,
+            child: _buildHeartRateSection(ref, status, compact: true),
+          ),
+        ),
+        const SizedBox(width: 10),
+        // Colonne 3 : Mode Test / Simulation + CTA Entrer
+        Expanded(
+          flex: 4,
+          child: _buildPanelCard(
+            title: i18n.t('ble_section_test'),
+            icon: Icons.science_outlined,
+            accent: const Color(0xFF10B981),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildTestModeCard(i18n, bleService, compact: true),
+                        const SizedBox(height: 8),
+                        _buildReadinessSummary(
+                          i18n: i18n,
+                          bleService: bleService,
+                          status: status,
+                          hrStatus: hrStatus,
+                          hrBpm: hrBpm,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _buildPrimaryEnterButton(i18n, isReady),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Disposition Portrait (si l'utilisateur pivote son téléphone) :
+  /// onglets Rameur/Cardio + carte Mode Test + bouton Entrer épinglé en bas.
+  Widget _buildPortraitBody({
+    required I18nNotifier i18n,
+    required BleFtmsService bleService,
+    required BleHeartRateService hrService,
+    required BleConnectionStatus status,
+    required BleConnectionStatus hrStatus,
+    required int hrBpm,
+    required bool isReady,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildPortraitTabSelector(ref),
+        const SizedBox(height: 8),
+        Expanded(
+          child: _selectedPortraitTab == 0
+              ? _buildRowerSection(bleService, status, compact: false)
+              : _buildHeartRateSection(ref, status, compact: false),
+        ),
+        const SizedBox(height: 8),
+        _buildTestModeCard(i18n, bleService, compact: true),
+        const SizedBox(height: 8),
+        _buildPrimaryEnterButton(i18n, isReady),
+      ],
+    );
+  }
+
+  Widget _buildPanelCard({
+    required String title,
+    required IconData icon,
+    required Color accent,
+    required Widget child,
+    String? trailingBadge,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withOpacity(0.10)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 15, color: accent),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (trailingBadge != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: accent.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    trailingBadge,
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRowerSection(
+    BleFtmsService bleService,
+    BleConnectionStatus status, {
+    required bool compact,
+  }) {
+    final isPhysicalConnected =
+        status == BleConnectionStatus.connected && !bleService.isVirtualRower;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (isPhysicalConnected)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.cyan.withOpacity(0.14),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.cyan.withOpacity(0.7)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.check_circle, color: AppColors.cyan, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        bleService.deviceName ?? 'Rameur BLE',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      Text(
+                        [
+                          bleService.isSmartRowDirect ? 'SmartRow Direct' : 'FTMS',
+                          if (bleService.lastConnectedRssi != null)
+                            '${bleService.lastConnectedRssi} dBm',
+                        ].join(' · '),
+                        style: const TextStyle(color: AppColors.cyan, fontSize: 10.5),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: () async {
+                    await bleService.disconnect();
+                    if (mounted) await bleService.startScan();
+                  },
+                  child: const Text(
+                    'Déconnecter',
+                    style: TextStyle(color: Colors.redAccent, fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (_savedDeviceName != null &&
+            status != BleConnectionStatus.connecting)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.history, size: 15, color: AppColors.cyan),
+              label: Text(
+                'Reconnecter $_savedDeviceName',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11.5, color: AppColors.cyan),
+              ),
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                side: BorderSide(color: AppColors.cyan.withOpacity(0.5)),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              ),
+              onPressed: () => _reconnectSavedDevice(bleService),
+            ),
+          ),
+        Expanded(child: _buildRowerScanList(bleService, status)),
+        const SizedBox(height: 6),
+        _buildGarminBroadcastCard(ref, compact: compact),
+      ],
+    );
+  }
+
+  Widget _buildTestModeCard(
+    I18nNotifier i18n,
+    BleFtmsService bleService, {
+    required bool compact,
+  }) {
+    final isActive = bleService.isVirtualRower;
+    return Container(
+      padding: EdgeInsets.all(compact ? 9 : 11),
+      decoration: BoxDecoration(
+        color: isActive
+            ? const Color(0xFF10B981).withOpacity(0.18)
+            : Colors.white.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isActive
+              ? const Color(0xFF10B981)
+              : const Color(0xFF10B981).withOpacity(0.45),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.science_outlined,
+                color: Color(0xFF34D399),
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Sans rameur physique',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              Switch.adaptive(
+                value: isActive,
+                activeColor: const Color(0xFF10B981),
+                onChanged: (_) => _toggleVirtualRower(bleService),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 34,
+            child: ElevatedButton.icon(
+              icon: Icon(
+                isActive ? Icons.check_circle_outline : Icons.play_arrow_rounded,
+                size: 16,
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor:
+                    isActive ? const Color(0xFF059669) : const Color(0xFF10B981),
+                foregroundColor: Colors.black,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9),
+                ),
+              ),
+              onPressed: () => _toggleVirtualRower(bleService),
+              label: Text(
+                isActive
+                    ? i18n.t('ble_test_active_badge')
+                    : i18n.t('ble_test_continue_btn'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReadinessSummary({
+    required I18nNotifier i18n,
+    required BleFtmsService bleService,
+    required BleConnectionStatus status,
+    required BleConnectionStatus hrStatus,
+    required int hrBpm,
+  }) {
+    final rowerReady =
+        status == BleConnectionStatus.connected || bleService.isVirtualRower;
+    final hrConnected = hrStatus == BleConnectionStatus.connected;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.24),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                rowerReady ? Icons.check_circle : Icons.radio_button_unchecked,
+                size: 14,
+                color: rowerReady ? AppColors.green : Colors.white38,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  bleService.isVirtualRower
+                      ? 'Mode Test / Simulation prêt'
+                      : (status == BleConnectionStatus.connected
+                          ? (bleService.deviceName ?? 'Rameur connecté')
+                          : 'Rameur non connecté'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: rowerReady ? Colors.white : Colors.white60,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(
+                hrConnected ? Icons.favorite : Icons.favorite_border,
+                size: 14,
+                color: hrConnected ? Colors.pinkAccent : Colors.white38,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  hrConnected
+                      ? (hrBpm > 0 ? 'Cardio · $hrBpm BPM' : 'Cardio connecté')
+                      : 'Cardio optionnel',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white60, fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPrimaryEnterButton(I18nNotifier i18n, bool isReady) {
+    final canPress = !widget.requireValidationToEnter || isReady;
+    final label = widget.requireValidationToEnter
+        ? (widget.enterButtonLabel ?? i18n.t('ble_enter_race_cta'))
+        : i18n.t('ble_close_cta');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.requireValidationToEnter && !isReady)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: Text(
+              i18n.t('ble_validation_required_hint'),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.amberAccent, fontSize: 10.5),
+            ),
+          ),
+        SizedBox(
+          height: 42,
+          child: ElevatedButton.icon(
+            icon: Icon(
+              canPress ? Icons.rowing_rounded : Icons.lock_outline_rounded,
+              size: 18,
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: canPress ? AppColors.cyan : Colors.white12,
+              disabledBackgroundColor: Colors.white10,
+              disabledForegroundColor: Colors.white38,
+              foregroundColor: Colors.black,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(11),
+              ),
+            ),
+            onPressed: canPress ? () => Navigator.of(context).pop(true) : null,
+            label: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPortraitTabSelector(WidgetRef ref) {
     final hrStatus = ref.watch(hrConnectionStatusProvider).valueOrNull ??
         ref.read(bleHeartRateServiceProvider).currentStatus;
     final hrBpm = ref.watch(hrBpmStreamProvider).valueOrNull ?? 0;
@@ -341,29 +879,31 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           child: InkWell(
             borderRadius: BorderRadius.circular(10),
             onTap: () => setState(() {
-              _selectedTab = 0;
+              _selectedPortraitTab = 0;
               _errorMessage = null;
             }),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
               decoration: BoxDecoration(
-                color: _selectedTab == 0
+                color: _selectedPortraitTab == 0
                     ? AppColors.cyan.withOpacity(0.16)
                     : AppColors.surfaceLight,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: _selectedTab == 0 ? AppColors.cyan : AppColors.cardBorder,
+                  color: _selectedPortraitTab == 0
+                      ? AppColors.cyan
+                      : AppColors.cardBorder,
                 ),
               ),
               child: const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.rowing, size: 16, color: AppColors.cyan),
+                  Icon(Icons.rowing, size: 15, color: AppColors.cyan),
                   SizedBox(width: 6),
                   Text(
                     'Rameur',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: Colors.white,
                     ),
@@ -378,31 +918,33 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           child: InkWell(
             borderRadius: BorderRadius.circular(10),
             onTap: () => setState(() {
-              _selectedTab = 1;
+              _selectedPortraitTab = 1;
               _errorMessage = null;
             }),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
               decoration: BoxDecoration(
-                color: _selectedTab == 1
+                color: _selectedPortraitTab == 1
                     ? Colors.pinkAccent.withOpacity(0.18)
                     : AppColors.surfaceLight,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: _selectedTab == 1
+                  color: _selectedPortraitTab == 1
                       ? Colors.pinkAccent
-                      : (hrConnected ? Colors.pinkAccent.withOpacity(0.5) : AppColors.cardBorder),
+                      : (hrConnected
+                          ? Colors.pinkAccent.withOpacity(0.5)
+                          : AppColors.cardBorder),
                 ),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.favorite, size: 16, color: Colors.pinkAccent),
+                  const Icon(Icons.favorite, size: 15, color: Colors.pinkAccent),
                   const SizedBox(width: 6),
                   Text(
-                    hrConnected && hrBpm > 0 ? 'Cardio · $hrBpm' : 'Cardio ❤️',
+                    hrConnected && hrBpm > 0 ? 'Cardio · $hrBpm' : 'Cardio',
                     style: const TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: Colors.white,
                     ),
@@ -416,7 +958,10 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     );
   }
 
-  Widget _buildRowerScanList(BleFtmsService bleService, BleConnectionStatus status) {
+  Widget _buildRowerScanList(
+    BleFtmsService bleService,
+    BleConnectionStatus status,
+  ) {
     return StreamBuilder<List<ScanResult>>(
       stream: bleService.scanResultsStream,
       builder: (context, snap) {
@@ -428,8 +973,12 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 CircularProgressIndicator(color: AppColors.cyan),
-                SizedBox(height: 16),
-                Text('Connexion et initialisation SmartRow / FTMS en cours...'),
+                SizedBox(height: 10),
+                Text(
+                  'Connexion SmartRow / FTMS...',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12),
+                ),
               ],
             ),
           );
@@ -439,49 +988,58 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           return Center(
             child: Text(
               status == BleConnectionStatus.scanning
-                  ? 'Recherche de la poulie WaterRower / rameur Bluetooth...'
-                  : 'Aucun rameur détecté à proximité.\nDonnez un coup de rame pour réveiller la poulie.',
+                  ? 'Recherche WaterRower SmartRow / Concept2 / FTMS...'
+                  : 'Aucun rameur détecté.\nDonnez un coup de rame pour réveiller la poulie.',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.textMuted),
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
             ),
           );
         }
 
         return ListView.separated(
           itemCount: results.length,
-          separatorBuilder: (_, __) => const Divider(color: AppColors.cardBorder),
+          separatorBuilder: (_, __) =>
+              const Divider(color: AppColors.cardBorder, height: 10),
           itemBuilder: (context, index) {
             final r = results[index];
             final name = BleFtmsService.resolveScanResultName(r);
             final isSmartRowPulley = BleFtmsService.isSmartRowDirectScanResult(r);
             final isFtmsExr = BleFtmsService.isFtmsOrExrScanResult(r);
             final String modeLabel = isSmartRowPulley
-                ? 'Poulie SmartRow Directe'
-                : (isFtmsExr ? 'FTMS / Broadcast EXR' : 'Rameur BLE');
+                ? 'SmartRow Direct'
+                : (isFtmsExr ? 'FTMS / EXR' : 'Rameur BLE');
 
             return ListTile(
+              dense: true,
               contentPadding: EdgeInsets.zero,
               leading: CircleAvatar(
+                radius: 16,
                 backgroundColor: AppColors.surfaceLight,
                 child: Icon(
                   isSmartRowPulley ? Icons.rowing : Icons.fitness_center,
                   color: AppColors.cyan,
+                  size: 16,
                 ),
               ),
               title: Text(
                 name,
-                style: const TextStyle(fontWeight: FontWeight.w700),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
               ),
               subtitle: Text(
-                '$modeLabel · Signal: ${r.rssi} dBm',
-                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                '$modeLabel · ${r.rssi} dBm',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
               ),
               trailing: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 ),
                 onPressed: () => _connectToScanResult(bleService, r),
-                child: const Text('Connecter', style: TextStyle(fontSize: 12)),
+                child: const Text('Connecter', style: TextStyle(fontSize: 11)),
               ),
             );
           },
@@ -490,72 +1048,88 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     );
   }
 
-  Widget _buildHeartRateSection(WidgetRef ref, BleConnectionStatus scanStatus) {
+  Widget _buildHeartRateSection(
+    WidgetRef ref,
+    BleConnectionStatus scanStatus, {
+    required bool compact,
+  }) {
     final hrService = ref.watch(bleHeartRateServiceProvider);
-    final hrStatus = ref.watch(hrConnectionStatusProvider).valueOrNull ?? hrService.currentStatus;
+    final hrStatus = ref.watch(hrConnectionStatusProvider).valueOrNull ??
+        hrService.currentStatus;
     final hrBpm = ref.watch(hrBpmStreamProvider).valueOrNull ?? hrService.currentBpm;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (hrStatus == BleConnectionStatus.connected)
           Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
               color: Colors.pinkAccent.withOpacity(0.14),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: Colors.pinkAccent.withOpacity(0.6)),
             ),
             child: Row(
               children: [
-                const Icon(Icons.favorite, color: Colors.pinkAccent, size: 22),
-                const SizedBox(width: 10),
+                const Icon(Icons.favorite, color: Colors.pinkAccent, size: 18),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         hrService.deviceName ?? 'Capteur Cardio BLE',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w700,
-                          fontSize: 13,
+                          fontSize: 12,
                         ),
                       ),
                       Text(
-                        hrBpm > 0 ? '$hrBpm BPM en direct' : 'Connecté · En attente du signal BPM...',
-                        style: const TextStyle(color: Colors.pinkAccent, fontSize: 11.5),
+                        hrBpm > 0 ? '$hrBpm BPM en direct' : 'Connecté · Attente BPM',
+                        style: const TextStyle(
+                          color: Colors.pinkAccent,
+                          fontSize: 10.5,
+                        ),
                       ),
                     ],
                   ),
                 ),
                 TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
                   onPressed: () => hrService.disconnect(),
                   child: const Text(
                     'Déconnecter',
-                    style: TextStyle(color: Colors.redAccent, fontSize: 12),
+                    style: TextStyle(color: Colors.redAccent, fontSize: 11),
                   ),
                 ),
               ],
             ),
           )
-        else if (_savedHrDeviceName != null && hrStatus != BleConnectionStatus.connecting)
+        else if (_savedHrDeviceName != null &&
+            hrStatus != BleConnectionStatus.connecting)
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.history, size: 16, color: Colors.pinkAccent),
-                label: Text(
-                  'Reconnecter $_savedHrDeviceName',
-                  style: const TextStyle(fontSize: 12, color: Colors.pinkAccent),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: Colors.pinkAccent.withOpacity(0.5)),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                ),
-                onPressed: () => _reconnectSavedHrDevice(hrService),
+            padding: const EdgeInsets.only(bottom: 6),
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.history, size: 15, color: Colors.pinkAccent),
+              label: Text(
+                'Reconnecter $_savedHrDeviceName',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11.5, color: Colors.pinkAccent),
               ),
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                side: BorderSide(color: Colors.pinkAccent.withOpacity(0.5)),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              ),
+              onPressed: () => _reconnectSavedHrDevice(hrService),
             ),
           ),
         Expanded(
@@ -568,8 +1142,12 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       CircularProgressIndicator(color: Colors.pinkAccent),
-                      SizedBox(height: 16),
-                      Text('Connexion au capteur cardio BLE (0x180D)...'),
+                      SizedBox(height: 10),
+                      Text(
+                        'Connexion capteur cardio (0x180D)...',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ],
                   ),
                 );
@@ -580,48 +1158,72 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 return Center(
                   child: Text(
                     scanStatus == BleConnectionStatus.scanning
-                        ? 'Recherche de ceintures cardio ou montres en broadcast BLE...'
-                        : 'Aucun capteur cardio détecté.\nPortez la ceinture ou activez la diffusion FC sur votre montre.',
+                        ? 'Recherche ceinture cardio (Polar, Garmin, Coospo)...'
+                        : 'Aucun capteur cardio détecté.\nPortez la ceinture ou activez la diffusion FC.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.textMuted),
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 11.5,
+                    ),
                   ),
                 );
               }
 
               return ListView.separated(
                 itemCount: results.length,
-                separatorBuilder: (_, __) => const Divider(color: AppColors.cardBorder),
+                separatorBuilder: (_, __) =>
+                    const Divider(color: AppColors.cardBorder, height: 10),
                 itemBuilder: (context, index) {
                   final r = results[index];
                   final name = BleHeartRateService.resolveScanResultName(r);
                   final hasUuid = r.advertisementData.serviceUuids
                       .any((u) => u.toString().toLowerCase().contains('180d'));
                   final subtitle = hasUuid
-                      ? 'Service Cardio BLE (0x180D) · ${r.rssi} dBm'
+                      ? 'Cardio BLE (0x180D) · ${r.rssi} dBm'
                       : 'Capteur / Montre · ${r.rssi} dBm';
 
                   return ListTile(
+                    dense: true,
                     contentPadding: EdgeInsets.zero,
                     leading: const CircleAvatar(
+                      radius: 16,
                       backgroundColor: AppColors.surfaceLight,
-                      child: Icon(Icons.favorite, color: Colors.pinkAccent),
+                      child: Icon(
+                        Icons.favorite,
+                        color: Colors.pinkAccent,
+                        size: 16,
+                      ),
                     ),
                     title: Text(
                       name,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                      ),
                     ),
                     subtitle: Text(
                       subtitle,
-                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                     trailing: ElevatedButton(
                       style: ElevatedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
                         backgroundColor: Colors.pinkAccent,
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
                       ),
                       onPressed: () => _connectToHrScanResult(hrService, r),
-                      child: const Text('Connecter', style: TextStyle(fontSize: 12)),
+                      child: const Text('Connecter', style: TextStyle(fontSize: 11)),
                     ),
                   );
                 },
@@ -633,7 +1235,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     );
   }
 
-  Widget _buildGarminBroadcastCard(WidgetRef ref) {
+  Widget _buildGarminBroadcastCard(WidgetRef ref, {required bool compact}) {
     final broadcast = ref.watch(bleFtmsBroadcasterProvider);
     final notifier = ref.read(bleFtmsBroadcasterProvider.notifier);
 
@@ -644,22 +1246,23 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
       statusText = broadcast.errorMessage!;
     } else if (!broadcast.isEnabled) {
       accentColor = AppColors.textMuted;
-      statusText = 'Rediffuse les trames FTMS (0x2AD1) vers votre montre Garmin (rower.iq)';
+      statusText = 'Rediffuser FTMS vers montre Garmin';
     } else if (broadcast.hasConnectedWatch) {
       accentColor = AppColors.green;
-      statusText =
-          'Montre Garmin connectée (${broadcast.subscribedCount}) · Diffusion en cours';
+      statusText = 'Montre connectée (${broadcast.subscribedCount})';
     } else {
       accentColor = AppColors.cyan;
-      statusText =
-          'Actif (${BleFtmsBroadcasterService.advertisedDeviceName}) · En attente de montre Garmin...';
+      statusText = 'Actif (${BleFtmsBroadcasterService.advertisedDeviceName})';
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: compact ? 5 : 8,
+      ),
       decoration: BoxDecoration(
         color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: broadcast.isEnabled
               ? accentColor.withOpacity(0.6)
@@ -671,26 +1274,29 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           Icon(
             Icons.watch,
             color: broadcast.isEnabled ? accentColor : AppColors.textMuted,
-            size: 22,
+            size: 18,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   'Broadcast Garmin FTMS',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 2),
                 Text(
                   statusText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 10,
                     color: broadcast.errorMessage != null
                         ? Colors.redAccent
                         : (broadcast.hasConnectedWatch
@@ -701,7 +1307,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               ],
             ),
           ),
-          Switch(
+          Switch.adaptive(
             value: broadcast.isEnabled,
             activeColor: AppColors.cyan,
             onChanged: (value) => notifier.setEnabled(value),
