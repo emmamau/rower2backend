@@ -1853,6 +1853,9 @@ export class AppComponent implements OnInit, OnDestroy {
       .subscribe((raceData) => {
         if (raceData) {
           this.backendConnected = true;
+          if (this.activePrivateRoom && !this.isPublicRacePreview && raceData.race?.type !== 'PRIVATE_INVITE') {
+            return;
+          }
           const isNewRaceInLoop = Boolean(
             !this.activePrivateRoom &&
             raceData.race?.id &&
@@ -7942,6 +7945,9 @@ export class AppComponent implements OnInit, OnDestroy {
   loadNextRaceInfo(): void {
     this.pollActiveRaceSource().subscribe((data) => {
       if (data) {
+        if (this.activePrivateRoom && !this.isPublicRacePreview && data.race?.type !== 'PRIVATE_INVITE') {
+          return;
+        }
         const isNewPublicRace = Boolean(
           !this.activePrivateRoom &&
           data.race?.id &&
@@ -8040,6 +8046,15 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private syncSocketRoom(raceId: string): void {
     if (!raceId) return;
+    if (
+      this.activePrivateRoom &&
+      !this.isPublicRacePreview &&
+      this.activePrivateRoom.race?.id &&
+      raceId !== this.activePrivateRoom.race.id &&
+      !raceId.startsWith('PRIV_')
+    ) {
+      return;
+    }
     if (this.joinedSocketRaceId && this.joinedSocketRaceId !== raceId) {
       this.socketService.leaveRaceRoom(this.joinedSocketRaceId);
     }

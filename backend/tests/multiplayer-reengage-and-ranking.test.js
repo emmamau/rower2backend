@@ -273,3 +273,152 @@ test('3. Garmin PIN-engaged player with pre-start seq advances immediately on fi
   assert.notEqual(resBoost.body.stalePacket, true);
   assert.ok(resBoost.body.normDistM > 0, 'Kayak must advance immediately from starting line');
 });
+
+test('4. Web room reopen (viaPin: false) preserves watch pinValidated & ready so organizer stays on starting line and 2 kayaks suffice to start', async () => {
+  const raceManager = RaceManager.getInstance();
+  const race = raceManager.createPrivateRace({
+    title: 'Multiplayer Host Pin Preserved',
+    targetDistance: 1000,
+    hostUserId: 'host_pin_keep_1',
+    hostUserName: 'HostKeep',
+    maxParticipants: 6,
+    requireApproval: false,
+  });
+
+  // 1. Organizer validates PIN on Garmin watch
+  const watchJoin = raceManager.joinPrivateRace(race.id, 'host_pin_keep_1', 'HostKeep', undefined, {
+    viaPin: true,
+    ready: true,
+    bypassApproval: true,
+    deviceId: 'garmin_host_keep',
+  });
+  assert.ok(!('error' in watchJoin));
+  assert.equal(race.participants.get('host_pin_keep_1').pinValidated, true);
+  assert.equal(race.participants.get('host_pin_keep_1').ready, true);
+
+  // 2. Organizer's browser reopens the room (openOnly -> viaPin: false)
+  const webReopen = raceManager.joinPrivateRace(race.id, 'host_pin_keep_1', 'HostKeep', undefined, {
+    viaPin: false,
+    bypassApproval: false,
+  });
+  assert.ok(!('error' in webReopen));
+  const hostAfter = race.participants.get('host_pin_keep_1');
+  assert.equal(hostAfter.pinValidated, true, 'Web reopen must never reset pinValidated to false');
+  assert.equal(hostAfter.ready, true, 'Web reopen must never reset ready to false');
+  assert.equal(hostAfter.connectionState, 'READY');
+
+  // 3. Organizer remains visible in toLiveMetrics at 0m before start
+  const live = RaceManager.toLiveMetrics(
+    [{ userId: 'host_pin_keep_1', userName: 'HostKeep', netDistance: 0, lastPower: 0, lastStrokeRate: 0, status: 'waiting' }],
+    race
+  );
+  assert.equal(live.length, 1, 'Organizer kayak must stay visible on the starting line at 0m');
+
+  // 4. Engaging just 1 other player (2 kayaks total) is enough to start with countdownSeconds: 15
+  const guestJoin = raceManager.joinPrivateRace(race.id, 'guest_pin_keep_2', 'GuestKeep', undefined, {
+    viaPin: true,
+    ready: true,
+    bypassApproval: true,
+  });
+  assert.ok(!('error' in guestJoin));
+  const startRes = raceManager.startOrResetPrivateRace(race.id, {
+    hostUserId: 'host_pin_keep_1',
+    countdownSeconds: 15,
+  });
+  assert.ok(!('error' in startRes), `Expected 2 kayaks to suffice for start, got: ${startRes.error || ''}`);
+  assert.equal(race.status, 'COUNTDOWN');
+});
+
+test('5. Watch session elapsedTime reset after RUNNING start never freezes distance integration and avoids initial jump', async () => {
+  const raceManager = RaceManager.getInstance();
+  const race = raceManager.createPrivateRace({
+    title: 'Multiplayer Elapsed Reset Safety',
+    targetDistance: 1000,
+    hostUserId: 'host_el_1',
+    hostUserName: 'HostEl',
+    maxParticipants: 4,
+    requireApproval: false,
+  });
+
+  raceManager.joinPrivateRace(race.id, 'host_el_1', 'HostEl', undefined, {
+    viaPin: true,
+    ready: true,
+    bypassApproval: true,
+    deviceId: 'garmin_el_1',
+  });
+  raceManager.joinPrivateRace(race.id, 'guest_el_2', 'GuestEl', undefined, {
+    viaPin: true,
+    ready: true,
+    bypassApproval: true,
+  });
+
+  raceManager.startOrResetPrivateRace(race.id, {
+    hostUserId: 'host_el_1',
+    countdownSeconds: 0,
+  });
+  // Simulate start 1 second ago so sinceStartSec is ~1s
+  race.startAtServerMs = Date.now() - 1000;
+  race.startedAt = new Date(race.startAtServerMs);
+
+  // First RUNNING packet carries a large watch session timer (305s) -> should NOT teleport 41m
+  const req0 = {
+    body: {
+      raceId: race.id,
+      userId: 'host_el_1',
+      userName: 'HostEl',
+      deviceId: 'garmin_el_1',
+      seq: 1,
+      elapsedTime: 305,
+      metrics: { distanceM: 4, powerWatts: 200, strokeRate: 24, splitSec: 115 },
+      source: 'garmin',
+    },
+    headers: {},
+    originalUrl: '/boost',
+  };
+  const res0 = createMockRes();
+  await TelemetryController.ingestTelemetry(req0, res0);
+  assert.equal(res0.statusCode, 200);
+  assert.ok(res0.body.normDistM > 0 && res0.body.normDistM <= 15, `Expected realistic initial distance, got ${res0.body.normDistM}`);
+  const d0 = res0.body.normDistM;
+
+  // Next packet: watch session timer resets to 1s (< 305s) -> must NOT freeze!
+  const req1 = {
+    body: {
+      raceId: race.id,
+      userId: 'host_el_1',
+      userName: 'HostEl',
+      deviceId: 'garmin_el_1',
+      seq: 2,
+      elapsedTime: 1,
+      metrics: { distanceM: 8, powerWatts: 200, strokeRate: 24, splitSec: 115 },
+      source: 'garmin',
+    },
+    headers: {},
+    originalUrl: '/boost',
+  };
+  const res1 = createMockRes();
+  await TelemetryController.ingestTelemetry(req1, res1);
+  assert.equal(res1.statusCode, 200);
+  assert.ok(res1.body.normDistM > d0, `Expected distance to advance after elapsedTime reset (${res1.body.normDistM} > ${d0})`);
+  const d1 = res1.body.normDistM;
+
+  // Subsequent packet with elapsedTime: 2 -> continues advancing
+  const req2 = {
+    body: {
+      raceId: race.id,
+      userId: 'host_el_1',
+      userName: 'HostEl',
+      deviceId: 'garmin_el_1',
+      seq: 3,
+      elapsedTime: 2,
+      metrics: { distanceM: 12, powerWatts: 200, strokeRate: 24, splitSec: 115 },
+      source: 'garmin',
+    },
+    headers: {},
+    originalUrl: '/boost',
+  };
+  const res2 = createMockRes();
+  await TelemetryController.ingestTelemetry(req2, res2);
+  assert.equal(res2.statusCode, 200);
+  assert.ok(res2.body.normDistM > d1, `Expected distance to continue advancing (${res2.body.normDistM} > ${d1})`);
+});

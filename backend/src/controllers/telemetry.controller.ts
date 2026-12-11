@@ -419,6 +419,11 @@ export class TelemetryController {
         }
 
         if (!engagement.engaged) {
+          if (matchedRaceForUser.type === "PRIVATE_INVITE") {
+            console.warn(
+              `[TELEMETRY-DIAG] 403 rejected race=${matchedRaceForUser.id} user=${userId} rawUser=${body.userId || ""} reason=${engagement.reason || "unknown"} status=${matchedRaceForUser.status}`
+            );
+          }
           res.status(403).json({
             success: false,
             error: "Joueur non engagé sur cette course. Appel HTTPS ignoré.",
@@ -619,6 +624,11 @@ export class TelemetryController {
           participantEntry.lastTelemetrySeq !== undefined &&
           incomingSeq < participantEntry.lastTelemetrySeq
         ) {
+          if (matchedRace?.type === "PRIVATE_INVITE") {
+            console.warn(
+              `[TELEMETRY-DIAG] stalePacket race=${matchedRace.id} user=${userId} src=${incomingSource} client=${incomingClientId} seq=${incomingSeq} lastSeq=${participantEntry.lastTelemetrySeq} dist=${prevNetDist}`
+            );
+          }
           res.status(200).json({
             accepted: false,
             stalePacket: true,
@@ -660,6 +670,11 @@ export class TelemetryController {
         }
 
         if (rejectAsReadOnly) {
+          if (matchedRace?.type === "PRIVATE_INVITE") {
+            console.warn(
+              `[TELEMETRY-DIAG] readOnlyViewer race=${matchedRace.id} user=${userId} src=${incomingSource} client=${incomingClientId} activeSrc=${participantEntry.activeTelemetrySource || ""} activeClient=${participantEntry.activeTelemetryClientId || ""} dist=${prevNetDist}`
+            );
+          }
           res.status(200).json({
             accepted: false,
             isReadOnlyViewer: true,
@@ -708,6 +723,14 @@ export class TelemetryController {
       let nextExactElapsed = prevExactElapsed;
       let effectiveDistance = prevNetDist;
 
+      const raceStartMs = matchedRace?.startAtServerMs || matchedRace?.startedAt?.getTime() || 0;
+      const prevClientElapsed = participantEntry?.lastClientElapsedSec !== undefined
+        ? Number(participantEntry.lastClientElapsedSec)
+        : prevExactElapsed;
+      const incomingElapsedNum = body.elapsedTime !== undefined && Number.isFinite(Number(body.elapsedTime))
+        ? Math.max(0, Number(body.elapsedTime))
+        : undefined;
+
       if (falseStartDetected || isPreStartWaiting) {
         exactDistance = 0;
         nextExactElapsed = 0;
@@ -715,11 +738,15 @@ export class TelemetryController {
         actualDistance = 0;
         currentElapsed = 0;
       } else if (!hasPriorActiveSample) {
-        const hasExplicitElapsed = body.elapsedTime !== undefined && Number(body.elapsedTime) > 0;
-        const isZeroElapsed = body.elapsedTime !== undefined && Number(body.elapsedTime) === 0;
-        const initDeltaSec = hasExplicitElapsed
-          ? Math.min(10, Math.max(0.1, Number(body.elapsedTime)))
+        const hasExplicitElapsed = incomingElapsedNum !== undefined && incomingElapsedNum > 0;
+        const isZeroElapsed = incomingElapsedNum !== undefined && incomingElapsedNum === 0;
+        const sinceStartSec = raceStartMs > 0 ? Math.max(0, (nowMs - raceStartMs) / 1000) : 0;
+        let initDeltaSec = hasExplicitElapsed
+          ? Math.min(10, Math.max(0.1, incomingElapsedNum!))
           : (isZeroElapsed ? 0.5 : 1.0);
+        if (hasExplicitElapsed && raceStartMs > 0 && sinceStartSec >= 0.1 && incomingElapsedNum! > sinceStartSec + 15 && actualDistance < 25) {
+          initDeltaSec = Math.min(10, Math.max(0.5, sinceStartSec));
+        }
         nextExactElapsed = isZeroElapsed ? 0 : initDeltaSec;
         const c2InitDist = c2Speed > 0 ? c2Speed * initDeltaSec : 0;
         if (!hasExplicitElapsed && actualDistance > 0) {
@@ -730,20 +757,28 @@ export class TelemetryController {
         effectiveDistance = Math.max(0, Math.round(exactDistance));
         actualDistance = effectiveDistance;
       } else {
+        const wallRefMs = Math.max(prevTelemetryMs, raceStartMs);
+        const wallDelta = wallRefMs > 0 ? Math.min(10, Math.max(0, (nowMs - wallRefMs) / 1000)) : 1.0;
         let deltaSec = 0;
-        if (body.elapsedTime !== undefined && Number(body.elapsedTime) > 0) {
-          const reqElapsed = Number(body.elapsedTime);
-          if (reqElapsed > prevExactElapsed) {
-            deltaSec = Math.min(10, reqElapsed - prevExactElapsed);
-            nextExactElapsed = reqElapsed;
-          } else if (reqElapsed === Math.floor(prevExactElapsed) && prevTelemetryMs > 0) {
-            const wallDelta = Math.max(0, (nowMs - prevTelemetryMs) / 1000);
-            const cappedNext = Math.min(reqElapsed + 0.95, prevExactElapsed + Math.min(1.0, wallDelta));
-            deltaSec = Math.max(0, cappedNext - prevExactElapsed);
-            nextExactElapsed = cappedNext;
+        if (incomingElapsedNum !== undefined && incomingElapsedNum > 0) {
+          const reqElapsed = incomingElapsedNum;
+          const sinceStartSec = raceStartMs > 0 ? Math.max(0, (nowMs - raceStartMs) / 1000) : 0;
+          if (reqElapsed > prevClientElapsed) {
+            if (prevClientElapsed === 0 && raceStartMs > 0 && sinceStartSec >= 0.1 && reqElapsed > sinceStartSec + 15 && actualDistance < 25) {
+              deltaSec = Math.min(10, Math.max(0.5, sinceStartSec));
+            } else {
+              deltaSec = Math.min(10, reqElapsed - prevClientElapsed);
+            }
+            nextExactElapsed = prevExactElapsed + deltaSec;
+          } else if (reqElapsed === Math.floor(prevClientElapsed) && prevTelemetryMs > 0) {
+            deltaSec = Math.min(1.0, wallDelta);
+            nextExactElapsed = prevExactElapsed + deltaSec;
+          } else {
+            // Compteur client redémarré ou en régression (ex: timer session montre Garmin) -> bascule sur l'horloge serveur
+            deltaSec = wallDelta >= 0.05 ? wallDelta : 1.0;
+            nextExactElapsed = prevExactElapsed + deltaSec;
           }
         } else {
-          const wallDelta = prevTelemetryMs > 0 ? (nowMs - prevTelemetryMs) / 1000 : 1.0;
           deltaSec = wallDelta >= 0.05 && wallDelta <= 10 ? wallDelta : 1.0;
           nextExactElapsed = prevExactElapsed + deltaSec;
         }
@@ -753,6 +788,11 @@ export class TelemetryController {
         } else if (c2Speed <= 0 && actualDistance > prevExactDist) {
           exactDistance = Math.min(prevExactDist + 10, actualDistance);
         } else {
+          if (c2Speed > 0 && matchedRace?.type === "PRIVATE_INVITE") {
+            console.warn(
+              `[TELEMETRY-DIAG] zeroDelta race=${matchedRace.id} user=${userId} src=${incomingSource} c2Speed=${c2Speed.toFixed(2)} reqElapsed=${incomingElapsedNum} prevClientElapsed=${prevClientElapsed} wallDelta=${wallDelta.toFixed(2)}`
+            );
+          }
           exactDistance = prevExactDist;
         }
         effectiveDistance = Math.max(prevNetDist, Math.round(exactDistance));
@@ -849,6 +889,9 @@ export class TelemetryController {
             existingP.lastRowedAtMs = nowMs;
           }
           existingP.lastElapsedSec = nextExactElapsed;
+          if (!falseStartDetected && !isPreStartWaiting && incomingElapsedNum !== undefined) {
+            existingP.lastClientElapsedSec = incomingElapsedNum;
+          }
           if (isTelemetryPaired) {
             existingP.isPaired = true;
           }

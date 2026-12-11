@@ -38,6 +38,7 @@ export interface PrivateParticipantInfo {
   lastTelemetryClientTimestampMs?: number;
   lastRowedAtMs?: number;
   lastElapsedSec?: number;
+  lastClientElapsedSec?: number;
   lastGarminAtMs?: number;
   lastFtmsAtMs?: number;
   activeTelemetrySource?: "garmin" | "ftms" | "web_ble" | "simulator";
@@ -2084,6 +2085,7 @@ export class RaceManager {
             p.ready = true;
             p.connectionState = "READY";
             p.lastTelemetrySeq = undefined;
+            p.lastClientElapsedSec = undefined;
           }
         }
         userStore.updateActivitiesWhere(race.id, "waiting", { status: "in_progress", updatedAt: startDate });
@@ -4104,7 +4106,7 @@ export class RaceManager {
       deviceId?: string;
       bypassApproval?: boolean;
     }
-  ): { race: RaceState; lane: number; alreadyJoined: boolean; pending?: boolean; rejected?: boolean; ready?: boolean; connectionState?: "CONNECTED" | "READY" } | { error: string; statusCode: number } {
+  ): { race: RaceState; lane: number; alreadyJoined: boolean; pending?: boolean; rejected?: boolean; ready?: boolean; connectionState?: "CONNECTED" | "READY" | "PENDING_PIN" } | { error: string; statusCode: number } {
     const race = this.findPrivateRace(identifier);
     if (!race) {
       return { error: "Salon privé introuvable ou expiré.", statusCode: 404 };
@@ -4331,11 +4333,19 @@ export class RaceManager {
       }
     }
 
+    const existingBeforeSet = race.participants.get(cleanUserId);
+    const wasPinValidated = Boolean(existingBeforeSet?.pinValidated === true);
+    const isPinValidated = options?.viaPin === true
+      ? true
+      : (wasPinValidated ? true : (options?.viaPin !== undefined ? Boolean(options.viaPin) : true));
     const isReady = options?.ready !== undefined
       ? Boolean(options.ready)
-      : (Boolean(options?.viaPin) && (race.isDuel1v1 || (race.isBotDuel && race.botStartMode !== "first_stroke")) ? true : false);
-    const connectionState: "CONNECTED" | "READY" = isReady ? "READY" : "CONNECTED";
-    const isPinValidated = options?.viaPin !== undefined ? Boolean(options.viaPin) : true;
+      : (existingBeforeSet?.ready === true
+          ? true
+          : (Boolean(options?.viaPin) && (race.isDuel1v1 || (race.isBotDuel && race.botStartMode !== "first_stroke")) ? true : false));
+    const connectionState: "CONNECTED" | "READY" | "PENDING_PIN" = !isPinValidated
+      ? "PENDING_PIN"
+      : (isReady ? "READY" : "CONNECTED");
     const nowDate = new Date();
 
     // Si le joueur saisit le code PIN d'une course sur sa montre (viaPin && isDeviceAuthenticated),
@@ -4383,7 +4393,6 @@ export class RaceManager {
       }
     }
 
-    const existingBeforeSet = race.participants.get(cleanUserId);
     const nextSocketIds = new Set<string>(existingBeforeSet?.socketIds ? Array.from(existingBeforeSet.socketIds) : []);
     if (existingBeforeSet?.socketId) nextSocketIds.add(existingBeforeSet.socketId);
     if (options?.socketId) {
@@ -5019,6 +5028,7 @@ export class RaceManager {
           p.exactDistance = 0;
           p.lastTelemetryAtMs = 0;
           p.lastElapsedSec = 0;
+          p.lastClientElapsedSec = undefined;
           p.lastTelemetrySeq = undefined;
         }
       }
@@ -5105,6 +5115,7 @@ export class RaceManager {
           p.ready = true;
           p.connectionState = "READY";
           p.lastTelemetrySeq = undefined;
+          p.lastClientElapsedSec = undefined;
           if (!p.hasLeft && p.status !== "abandoned" && p.status !== "finished") {
             p.status = "in_progress";
             p.lastRowedAtMs = Math.max(p.lastRowedAtMs || 0, now.getTime());
