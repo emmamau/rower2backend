@@ -10,7 +10,6 @@ class DataScreenConfigView extends WatchUi.View {
     public static const LEVEL_SLOT = 1;  // Choix Haut Gauche, Haut Droite, etc.
     public static const LEVEL_FIELD = 2; // Choix de la métrique
 
-    private var _model as RowerDataModel;
     private var _currentLevel as Number = LEVEL_PAGE;
 
     private var _selectedPage as Number = 0; // 0 = Page 1, 1 = Page 2
@@ -24,9 +23,8 @@ class DataScreenConfigView extends WatchUi.View {
     private var _toastMessage as String? = null;
     private var _toastTimer as Number = 0;
 
-    public function initialize(model as RowerDataModel) {
+    public function initialize() {
         View.initialize();
-        _model = model;
     }
 
     public function getLevel() as Number {

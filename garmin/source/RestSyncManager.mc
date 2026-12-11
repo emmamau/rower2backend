@@ -17,7 +17,6 @@ class RestSyncManager {
     private var _pendingModel as RowerDataModel?;
     private var _pendingDeviceName as String?;
     private var _finalRetryCount as Number = 0;
-    private var _lastSyncTime as Number = 0;
     private var _delegate as BleDelegate?;
 
     function initialize(delegate as BleDelegate?) {
@@ -354,7 +353,6 @@ class RestSyncManager {
 
     function onSyncResponse(responseCode as Number, data as Dictionary or String or Null) as Void {
         _isSending = false;
-        _lastSyncTime = System.getTimer() / 1000;
         if (responseCode == 200 && data != null && data instanceof Dictionary) {
             if (_delegate != null) {
                 (_delegate as BleDelegate).onLiveSyncResponse(data as Dictionary);
@@ -376,7 +374,6 @@ class RestSyncManager {
 
     function onFinalSyncResponse(responseCode as Number, data as Dictionary or String or Null) as Void {
         _isSending = false;
-        _lastSyncTime = System.getTimer() / 1000;
         if (responseCode != 200 && responseCode != 201 && _finalRetryCount < 1 && _pendingModel != null && _pendingActivityId.length() > 0) {
             _finalRetryCount += 1;
             syncActivity(

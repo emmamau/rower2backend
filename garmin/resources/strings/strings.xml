@@ -16,7 +16,7 @@
     <string id="FitOfficialDistLabel">Race Distance</string>
     <string id="FitOfficialDistUnits">m</string>
     <string id="FitAvgPaceLabel">Avg Split 500m</string>
-    <string id="FitAvgPaceUnits"></string>
+    <string id="FitAvgPaceUnits">mm:ss</string>
     <string id="FitAvgPowerLabel">Avg Power</string>
     <string id="FitAvgPowerUnits">W</string>
     <string id="FitMaxPowerLabel">Max Power</string>

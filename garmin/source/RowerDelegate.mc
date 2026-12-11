@@ -447,7 +447,7 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
     }
 
     private function openDataScreenConfig() as Void {
-        var cfgView = new DataScreenConfigView(_bleDelegate.getModel());
+        var cfgView = new DataScreenConfigView();
         var cfgDelegate = new DataScreenConfigDelegate(cfgView);
         WatchUi.pushView(cfgView, cfgDelegate, WatchUi.SLIDE_LEFT);
     }

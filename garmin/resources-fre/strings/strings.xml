@@ -16,7 +16,7 @@
     <string id="FitOfficialDistLabel">Distance Course</string>
     <string id="FitOfficialDistUnits">m</string>
     <string id="FitAvgPaceLabel">Allure Moy /500m</string>
-    <string id="FitAvgPaceUnits"></string>
+    <string id="FitAvgPaceUnits">mm:ss</string>
     <string id="FitAvgPowerLabel">Puissance Moy</string>
     <string id="FitAvgPowerUnits">W</string>
     <string id="FitMaxPowerLabel">Puissance Max</string>
