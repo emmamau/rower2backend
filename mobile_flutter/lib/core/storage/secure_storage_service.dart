@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
@@ -17,6 +19,7 @@ class SecureStorageService {
   static const String _keyDeviceToken = 'device_token';
   static const String _keyUserId = 'user_id';
   static const String _keyDisplayPseudo = 'display_pseudo';
+  static const String _keyGuestPseudo = 'guest_pseudo';
   static const String _keyLastBleRemoteId = 'last_ble_remote_id';
   static const String _keyLastBleDeviceName = 'last_ble_device_name';
   static const String _keyLastHrBleRemoteId = 'last_hr_ble_remote_id';
@@ -52,6 +55,40 @@ class SecureStorageService {
 
   Future<String?> getDisplayPseudo() => _storage.read(key: _keyDisplayPseudo);
   Future<void> saveDisplayPseudo(String pseudo) => _storage.write(key: _keyDisplayPseudo, value: pseudo);
+
+  Future<String?> getGuestPseudo() => _storage.read(key: _keyGuestPseudo);
+  Future<void> saveGuestPseudo(String pseudo) => _storage.write(key: _keyGuestPseudo, value: pseudo);
+
+  /// Retourne un pseudo invité unique et persistant (ex. `Invité-4829`).
+  /// Réutilise le pseudo personnalisé ou généré déjà stocké s'il est valide.
+  Future<String> getOrCreateGuestPseudo() async {
+    const legacyGenericNames = {
+      '',
+      'rameur_mobile',
+      'rameur',
+      'anonymous',
+      'invité',
+      'invite',
+    };
+    final existingGuest = (await _storage.read(key: _keyGuestPseudo))?.trim() ?? '';
+    if (existingGuest.isNotEmpty && !legacyGenericNames.contains(existingGuest.toLowerCase())) {
+      return existingGuest;
+    }
+
+    final savedUserId = (await _storage.read(key: _keyUserId))?.trim() ?? '';
+    final savedDisplay = (await _storage.read(key: _keyDisplayPseudo))?.trim() ?? '';
+    if (savedUserId.startsWith('guest_') &&
+        savedDisplay.isNotEmpty &&
+        !legacyGenericNames.contains(savedDisplay.toLowerCase())) {
+      await _storage.write(key: _keyGuestPseudo, value: savedDisplay);
+      return savedDisplay;
+    }
+
+    final suffix = 1000 + Random.secure().nextInt(9000);
+    final generated = 'Invité-$suffix';
+    await _storage.write(key: _keyGuestPseudo, value: generated);
+    return generated;
+  }
 
   Future<String?> getLastBleRemoteId() => _storage.read(key: _keyLastBleRemoteId);
   Future<String?> getLastBleDeviceName() => _storage.read(key: _keyLastBleDeviceName);

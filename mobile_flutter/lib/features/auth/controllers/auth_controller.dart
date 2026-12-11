@@ -165,19 +165,64 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
   }
 
   /// Assure qu'un joueur invité sans compte dispose d'un deviceToken valide pour /boost
+  /// et synchronise son pseudo invité unique (`Invité-XXXX` ou personnalisé).
   Future<String> ensureDeviceToken({String? guestName}) async {
-    String? current = await _storage.getDeviceToken();
-    if (current != null && current.isNotEmpty) return current;
-
     final deviceId = await _storage.getOrCreateDeviceId();
-    final pseudo = guestName ?? (await _storage.getDisplayPseudo()) ?? 'Rameur_Mobile';
+    final trimmedGuest = guestName?.trim();
+    final pseudo = (trimmedGuest != null && trimmedGuest.isNotEmpty)
+        ? trimmedGuest
+        : await _storage.getOrCreateGuestPseudo();
+    await _storage.saveGuestPseudo(pseudo);
+    await _storage.saveDisplayPseudo(pseudo);
+
+    final existingUserId = (await _storage.getUserId())?.trim();
+    final guestUserId = (existingUserId != null && existingUserId.isNotEmpty)
+        ? existingUserId
+        : 'guest_${deviceId.substring(0, 8)}';
+
+    String? current = await _storage.getDeviceToken();
+    if (current != null && current.isNotEmpty) {
+      if (!isAuthenticatedMember) {
+        await _storage.saveUserId(guestUserId);
+        state = AsyncValue.data(
+          UserProfile(
+            id: guestUserId,
+            login: pseudo,
+            name: pseudo,
+            deviceToken: current,
+          ),
+        );
+      }
+      return current;
+    }
+
     final newDevToken = await _autoProvisionDeviceToken(pseudo, deviceId);
 
     if (newDevToken != null && newDevToken.isNotEmpty) {
       await _storage.saveDeviceToken(newDevToken);
-      await _storage.saveUserId('guest_${deviceId.substring(0, 8)}');
-      await _storage.saveDisplayPseudo(pseudo);
+      await _storage.saveUserId(guestUserId);
+      if (!isAuthenticatedMember) {
+        state = AsyncValue.data(
+          UserProfile(
+            id: guestUserId,
+            login: pseudo,
+            name: pseudo,
+            deviceToken: newDevToken,
+          ),
+        );
+      }
       return newDevToken;
+    }
+
+    if (!isAuthenticatedMember) {
+      await _storage.saveUserId(guestUserId);
+      state = AsyncValue.data(
+        UserProfile(
+          id: guestUserId,
+          login: pseudo,
+          name: pseudo,
+        ),
+      );
     }
 
     return '';

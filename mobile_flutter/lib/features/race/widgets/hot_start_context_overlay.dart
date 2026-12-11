@@ -1,18 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../splash/controllers/startup_bootstrap_service.dart';
 
 /// Overlay léger et immersif superposé à la vue 3D au démarrage (Hot Start).
-/// - Cas 1 (Invité) : "Rejoindre la prochaine course publique ?"
+/// - Cas 1 (Invité) : "Rejoindre la prochaine course publique ?" + pseudo invité éditable
 /// - Cas 3 (Connu sans salon privé) : Rejoindre la course publique OU Créer un salon privé.
-class HotStartContextOverlay extends ConsumerWidget {
+class HotStartContextOverlay extends ConsumerStatefulWidget {
   final StartupContext startupContext;
   final bool isJoiningPublic;
-  final VoidCallback onJoinPublicRace;
+  final ValueChanged<String?> onJoinPublicRace;
   final VoidCallback onOpenPrivateRooms;
   final VoidCallback onOpenLogin;
   final VoidCallback? onOpenAccount;
@@ -33,22 +37,159 @@ class HotStartContextOverlay extends ConsumerWidget {
     this.onOpenHistory,
   });
 
+  @override
+  ConsumerState<HotStartContextOverlay> createState() =>
+      _HotStartContextOverlayState();
+}
+
+class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay> {
+  Timer? _countdownTimer;
+  int? _remainingSeconds;
+  late int _targetDistance;
+  bool _isResyncingPublic = false;
+  DateTime? _lastResyncAttemptAt;
+  late final TextEditingController _guestPseudoController;
+
+  @override
+  void initState() {
+    super.initState();
+    _remainingSeconds = widget.startupContext.nextPublicCountdownSec;
+    _targetDistance = widget.startupContext.nextPublicTargetDistance;
+    _guestPseudoController = TextEditingController(
+      text: widget.startupContext.guestPseudo ?? '',
+    );
+
+    if (widget.startupContext.scenario == HotStartScenario.guest &&
+        _guestPseudoController.text.trim().isEmpty) {
+      _loadGuestPseudoFallback();
+    }
+
+    _startCountdownTimer();
+    if (_remainingSeconds == null || _remainingSeconds! <= 0) {
+      _resyncPublicRaceSchedule();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant HotStartContextOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.startupContext.nextPublicCountdownSec !=
+        oldWidget.startupContext.nextPublicCountdownSec) {
+      _remainingSeconds = widget.startupContext.nextPublicCountdownSec;
+    }
+    if (widget.startupContext.nextPublicTargetDistance !=
+        oldWidget.startupContext.nextPublicTargetDistance) {
+      _targetDistance = widget.startupContext.nextPublicTargetDistance;
+    }
+    if (widget.startupContext.guestPseudo != oldWidget.startupContext.guestPseudo &&
+        _guestPseudoController.text.trim().isEmpty &&
+        (widget.startupContext.guestPseudo?.trim().isNotEmpty ?? false)) {
+      _guestPseudoController.text = widget.startupContext.guestPseudo!;
+    }
+    if (widget.isJoiningPublic && !oldWidget.isJoiningPublic) {
+      _countdownTimer?.cancel();
+      _countdownTimer = null;
+    } else if (!widget.isJoiningPublic && oldWidget.isJoiningPublic) {
+      _startCountdownTimer();
+    }
+  }
+
+  Future<void> _loadGuestPseudoFallback() async {
+    try {
+      final pseudo =
+          await ref.read(secureStorageServiceProvider).getOrCreateGuestPseudo();
+      if (mounted && _guestPseudoController.text.trim().isEmpty) {
+        _guestPseudoController.text = pseudo;
+      }
+    } catch (_) {}
+  }
+
+  void _startCountdownTimer() {
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || widget.isJoiningPublic) return;
+
+      final current = _remainingSeconds;
+      if (current != null && current > 0) {
+        final next = current - 1;
+        setState(() => _remainingSeconds = next);
+        if (next == 0) {
+          _resyncPublicRaceSchedule();
+        }
+      } else {
+        final now = DateTime.now();
+        if (!_isResyncingPublic &&
+            (_lastResyncAttemptAt == null ||
+                now.difference(_lastResyncAttemptAt!).inSeconds >= 3)) {
+          _resyncPublicRaceSchedule();
+        }
+      }
+    });
+  }
+
+  Future<void> _resyncPublicRaceSchedule() async {
+    if (_isResyncingPublic || !mounted) return;
+    _isResyncingPublic = true;
+    _lastResyncAttemptAt = DateTime.now();
+    try {
+      final res = await ref
+          .read(apiClientProvider)
+          .getNextPublicRace()
+          .timeout(const Duration(seconds: 5));
+      if (!mounted) return;
+      if (res.statusCode == 200 && res.data is Map) {
+        final data = Map<String, dynamic>.from(res.data as Map);
+        final raceObj = data['race'] is Map
+            ? Map<String, dynamic>.from(data['race'] as Map)
+            : null;
+        final rawCd = data['secondsRemaining'] ?? raceObj?['secondsRemaining'];
+        final rawDist = data['targetDistance'] ?? raceObj?['targetDistance'];
+        setState(() {
+          if (rawCd is num) {
+            _remainingSeconds = rawCd.toInt().clamp(0, 86400);
+          }
+          if (rawDist is num && rawDist > 0) {
+            _targetDistance = rawDist.toInt();
+          }
+        });
+      }
+    } catch (_) {
+      // Silencieux si hors-ligne : réessai automatique au prochain cycle
+    } finally {
+      _isResyncingPublic = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    _guestPseudoController.dispose();
+    super.dispose();
+  }
+
   String _formatCountdown(int? sec) {
-    if (sec == null || sec <= 0) return '--:--';
+    if (sec == null || sec < 0) return '--:--';
     final m = sec ~/ 60;
     final s = sec % 60;
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
+  void _triggerJoinPublic() {
+    final isGuest = widget.startupContext.scenario == HotStartScenario.guest;
+    final rawPseudo = _guestPseudoController.text.trim();
+    widget.onJoinPublicRace(isGuest ? (rawPseudo.isEmpty ? null : rawPseudo) : null);
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
-    final isGuest = startupContext.scenario == HotStartScenario.guest;
-    final user = startupContext.user;
+    final isGuest = widget.startupContext.scenario == HotStartScenario.guest;
+    final user = widget.startupContext.user;
     final pseudo = user?.displayPseudo ?? '';
-    final countdownStr = _formatCountdown(startupContext.nextPublicCountdownSec);
-    final dist = startupContext.nextPublicTargetDistance;
+    final countdownStr = _formatCountdown(_remainingSeconds);
+    final dist = _targetDistance;
 
     return Center(
       child: SingleChildScrollView(
@@ -134,6 +275,8 @@ class HotStartContextOverlay extends ConsumerWidget {
                       child: InkWell(
                         onTap: () {
                           HapticFeedback.lightImpact();
+                          _countdownTimer?.cancel();
+                          _countdownTimer = null;
                           SystemNavigator.pop();
                         },
                         borderRadius: BorderRadius.circular(10),
@@ -165,7 +308,7 @@ class HotStartContextOverlay extends ConsumerWidget {
                     child: OutlinedButton.icon(
                       onPressed: () {
                         HapticFeedback.selectionClick();
-                        onOpenLogin();
+                        widget.onOpenLogin();
                       },
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.cyan,
@@ -194,7 +337,7 @@ class HotStartContextOverlay extends ConsumerWidget {
                           icon: Icons.person_rounded,
                           label: i18n.t('hotstart_quick_account'),
                           color: AppColors.cyan,
-                          onTap: onOpenAccount,
+                          onTap: widget.onOpenAccount,
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -203,7 +346,7 @@ class HotStartContextOverlay extends ConsumerWidget {
                           icon: Icons.leaderboard_rounded,
                           label: i18n.t('hotstart_quick_leaderboard'),
                           color: AppColors.yellow,
-                          onTap: onOpenLeaderboard,
+                          onTap: widget.onOpenLeaderboard,
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -212,7 +355,7 @@ class HotStartContextOverlay extends ConsumerWidget {
                           icon: Icons.emoji_events_rounded,
                           label: i18n.t('hotstart_quick_leagues'),
                           color: Colors.amberAccent,
-                          onTap: onOpenLeagues,
+                          onTap: widget.onOpenLeagues,
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -221,7 +364,7 @@ class HotStartContextOverlay extends ConsumerWidget {
                           icon: Icons.history_rounded,
                           label: i18n.t('hotstart_quick_history'),
                           color: Colors.purpleAccent,
-                          onTap: onOpenHistory,
+                          onTap: widget.onOpenHistory,
                         ),
                       ),
                     ],
@@ -274,17 +417,75 @@ class HotStartContextOverlay extends ConsumerWidget {
                   ),
                 ),
 
-                const SizedBox(height: 18),
+                // Champ pseudo invité pré-rempli et éditable (sans bloquer le 1-clic)
+                if (isGuest) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _guestPseudoController,
+                    enabled: !widget.isJoiningPublic,
+                    maxLength: 24,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) {
+                      if (!widget.isJoiningPublic) {
+                        HapticFeedback.mediumImpact();
+                        _triggerJoinPublic();
+                      }
+                    },
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    decoration: InputDecoration(
+                      counterText: '',
+                      isDense: true,
+                      filled: true,
+                      fillColor: const Color(0xFF131D33),
+                      prefixIcon: const Icon(
+                        Icons.badge_outlined,
+                        color: AppColors.cyan,
+                        size: 18,
+                      ),
+                      labelText: i18n.t('hotstart_guest_pseudo_label'),
+                      labelStyle: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      hintText: i18n.t('hotstart_guest_pseudo_hint'),
+                      hintStyle: const TextStyle(color: Colors.white38, fontSize: 12.5),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 11,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(
+                          color: AppColors.cyan.withOpacity(0.35),
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(
+                          color: AppColors.cyan,
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 16),
 
                 // Action principale (Bouton >= 56dp avec feedback haptique)
                 SizedBox(
                   height: 56,
                   child: ElevatedButton.icon(
-                    onPressed: isJoiningPublic
+                    onPressed: widget.isJoiningPublic
                         ? null
                         : () {
                             HapticFeedback.mediumImpact();
-                            onJoinPublicRace();
+                            _triggerJoinPublic();
                           },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.cyan,
@@ -295,7 +496,7 @@ class HotStartContextOverlay extends ConsumerWidget {
                       ),
                       elevation: 6,
                     ),
-                    icon: isJoiningPublic
+                    icon: widget.isJoiningPublic
                         ? const SizedBox(
                             width: 20,
                             height: 20,
@@ -324,11 +525,11 @@ class HotStartContextOverlay extends ConsumerWidget {
                   SizedBox(
                     height: 52,
                     child: OutlinedButton.icon(
-                      onPressed: isJoiningPublic
+                      onPressed: widget.isJoiningPublic
                           ? null
                           : () {
                               HapticFeedback.lightImpact();
-                              onOpenPrivateRooms();
+                              widget.onOpenPrivateRooms();
                             },
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.white,
@@ -363,7 +564,7 @@ class HotStartContextOverlay extends ConsumerWidget {
                     child: TextButton(
                       onPressed: () {
                         HapticFeedback.selectionClick();
-                        onOpenLogin();
+                        widget.onOpenLogin();
                       },
                       child: Text(
                         i18n.t('hotstart_already_have_account'),

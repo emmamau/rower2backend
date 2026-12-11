@@ -303,13 +303,23 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     return '${m}m ${s.toString().padLeft(2, '0')}s';
   }
 
-  Future<void> _handleHotStartJoinPublic() async {
+  Future<void> _handleHotStartJoinPublic([String? guestPseudo]) async {
     if (_isJoiningPublic) return;
     setState(() => _isJoiningPublic = true);
     try {
       final authNotifier = ref.read(authControllerProvider.notifier);
       if (!authNotifier.isAuthenticatedMember) {
-        await authNotifier.ensureDeviceToken();
+        final storage = ref.read(secureStorageServiceProvider);
+        final trimmed = guestPseudo?.trim() ?? '';
+        final effectivePseudo = trimmed.isNotEmpty
+            ? trimmed
+            : await storage.getOrCreateGuestPseudo();
+        await storage.saveGuestPseudo(effectivePseudo);
+        await storage.saveDisplayPseudo(effectivePseudo);
+        ref
+            .read(raceControllerProvider.notifier)
+            .updateUserDisplayName(effectivePseudo);
+        await authNotifier.ensureDeviceToken(guestName: effectivePseudo);
       }
       await ref.read(raceControllerProvider.notifier).joinPublicRace();
     } catch (e) {
@@ -534,7 +544,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                                   LiveRacerMetric(
                                     lane: 4,
                                     userId: myUserId,
-                                    name: authState.value?.displayPseudo ?? 'Rameur',
+                                    name: authState.value?.displayPseudo ??
+                                        _effectiveStartupContext?.guestPseudo ??
+                                        'Invité',
                                     dist: 0,
                                     exactDist: 0,
                                     split: 0,

@@ -67,7 +67,7 @@ final raceControllerProvider = StateNotifierProvider<RaceController, RaceSession
     socketService,
     bleService,
     storage,
-    ref.read(authControllerProvider).value?.displayPseudo ?? 'Rameur_Mobile',
+    ref.read(authControllerProvider).value?.displayPseudo ?? 'Invité',
   );
 
   // Ne recree plus le controleur (et son etat) a chaque changement d'auth
@@ -275,7 +275,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   Future<void> joinPublicRace({String action = 'join'}) async {
     final deviceId = await _storage.getOrCreateDeviceId();
     final deviceToken = await _storage.getDeviceToken();
-    final userId = (await _storage.getUserId()) ?? 'usr_mobile_${deviceId.substring(0, 6)}';
+    final userId = (await _storage.getUserId()) ?? 'guest_${deviceId.substring(0, 8)}';
 
     final res = await _apiClient.joinPublicRace(
       userId: userId,
@@ -393,7 +393,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
           LiveRacerMetric(
             lane: lane,
             userId: canonicalUserId,
-            name: data['userName']?.toString() ?? _userDisplayName,
+            name: (data['userName']?.toString().trim().isNotEmpty == true)
+                ? data['userName'].toString().trim()
+                : _userDisplayName,
             dist: 0,
             split: 120,
             watts: 0,
@@ -786,7 +788,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     try {
       final deviceId = await _storage.getOrCreateDeviceId();
       final deviceToken = await _storage.getDeviceToken();
-      final userId = (await _storage.getUserId()) ?? 'usr_mobile_${deviceId.substring(0, 6)}';
+      final userId = (await _storage.getUserId()) ?? 'guest_${deviceId.substring(0, 8)}';
 
       final res = await _apiClient.joinRoom(
         code: clean,

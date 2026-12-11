@@ -888,6 +888,8 @@ const Map<String, String> stringsFr = {
   'hotstart_quick_leagues': 'Ligues',
   'hotstart_quick_history': 'Historique',
   'hotstart_quit_app_tooltip': 'Quitter l\'application',
+  'hotstart_guest_pseudo_label': 'Pseudo invité (modifiable)',
+  'hotstart_guest_pseudo_hint': 'Ex. Invité-4829 ou votre prénom',
   'hotstart_connecting_private_room': 'Connexion au salon privé...',
   'conversion_guest_title': 'Ne perdez pas cette course !',
   'conversion_guest_subtitle': 'Créez votre compte gratuit en 30 secondes',

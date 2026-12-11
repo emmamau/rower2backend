@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/storage/secure_storage_service.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
 
@@ -28,6 +29,7 @@ class StartupContext {
   final int? nextPublicCountdownSec;
   final int nextPublicTargetDistance;
   final int nextPublicParticipantsCount;
+  final String? guestPseudo;
 
   const StartupContext({
     required this.scenario,
@@ -39,6 +41,7 @@ class StartupContext {
     this.nextPublicCountdownSec,
     this.nextPublicTargetDistance = 2000,
     this.nextPublicParticipantsCount = 0,
+    this.guestPseudo,
   });
 }
 
@@ -234,6 +237,10 @@ class StartupBootstrapController extends StateNotifier<StartupBootstrapState> {
       activePrivateRoomId: privateRoomId,
     );
 
+    final guestPseudo = isMember
+        ? null
+        : await _ref.read(secureStorageServiceProvider).getOrCreateGuestPseudo();
+
     final ctx = StartupContext(
       scenario: scenario,
       user: user,
@@ -244,6 +251,7 @@ class StartupBootstrapController extends StateNotifier<StartupBootstrapState> {
       nextPublicCountdownSec: nextCountdownSec,
       nextPublicTargetDistance: nextTargetDist,
       nextPublicParticipantsCount: nextParticipantsCount,
+      guestPseudo: guestPseudo,
     );
 
     if (mounted) {
