@@ -20,6 +20,7 @@ export class HomeDashboardComponent implements OnInit, AfterViewInit {
   private static readonly INTRO_VIDEO_DISMISSED_KEY = 'rowerrace_intro_video_dismissed';
 
   @ViewChild('introVideoRef') introVideoRef?: ElementRef<HTMLVideoElement>;
+  @ViewChild('introBackdropVideoRef') introBackdropVideoRef?: ElementRef<HTMLVideoElement>;
 
   isIntroVideoDismissed = false;
   isIntroVideoMuted = true;
@@ -117,6 +118,7 @@ export class HomeDashboardComponent implements OnInit, AfterViewInit {
 
   private startIntroVideo(restart: boolean): void {
     const video = this.introVideoRef?.nativeElement;
+    const backdrop = this.introBackdropVideoRef?.nativeElement;
     if (!video) return;
     video.muted = this.isIntroVideoMuted;
     if (restart) {
@@ -126,6 +128,16 @@ export class HomeDashboardComponent implements OnInit, AfterViewInit {
     const playPromise = video.play();
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {});
+    }
+    if (backdrop) {
+      backdrop.muted = true;
+      if (restart) {
+        backdrop.currentTime = 0;
+      }
+      const backdropPlay = backdrop.play();
+      if (backdropPlay && typeof backdropPlay.catch === 'function') {
+        backdropPlay.catch(() => {});
+      }
     }
   }
 
@@ -149,6 +161,10 @@ export class HomeDashboardComponent implements OnInit, AfterViewInit {
     const video = this.introVideoRef?.nativeElement;
     if (video) {
       video.pause();
+    }
+    const backdrop = this.introBackdropVideoRef?.nativeElement;
+    if (backdrop) {
+      backdrop.pause();
     }
     this.isIntroVideoDismissed = true;
     try {

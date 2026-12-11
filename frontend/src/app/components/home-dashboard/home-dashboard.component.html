@@ -5,6 +5,17 @@
       <div class="intro-video-card">
         <div class="intro-video-stage">
           <video
+            #introBackdropVideoRef
+            class="intro-video-backdrop"
+            src="/rowerrace-intro.mp4"
+            autoplay
+            muted
+            playsinline
+            preload="auto"
+            aria-hidden="true"
+            tabindex="-1">
+          </video>
+          <video
             #introVideoRef
             class="intro-video-player"
             src="/rowerrace-intro.mp4"
