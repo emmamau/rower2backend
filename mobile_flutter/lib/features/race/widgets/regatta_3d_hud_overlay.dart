@@ -493,5 +493,3 @@ class Regatta3DHudOverlay extends ConsumerWidget {
     }
   }
 }
-
-}

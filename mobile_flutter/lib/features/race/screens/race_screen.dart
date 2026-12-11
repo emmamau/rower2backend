@@ -1318,22 +1318,6 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       ),
     );
   }
-}
-
-class _QuickActionChip extends StatelessWidget {
-  final String icon;
-  final String label;
-  final bool active;
-  final Color accentColor;
-  final VoidCallback onTap;
-
-  const _QuickActionChip({
-    required this.icon,
-    required this.label,
-    required this.active,
-    this.accentColor = AppColors.cyan,
-    required this.onTap,
-  });
 
   Future<void> _handleHotStartJoinPublic() async {
     if (_isJoiningPublic) return;
@@ -1434,6 +1418,22 @@ class _QuickActionChip extends StatelessWidget {
 
     _resetToLobbyOrPop();
   }
+}
+
+class _QuickActionChip extends StatelessWidget {
+  final String icon;
+  final String label;
+  final bool active;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  const _QuickActionChip({
+    required this.icon,
+    required this.label,
+    required this.active,
+    this.accentColor = AppColors.cyan,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
