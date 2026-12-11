@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/localization/language_selector_sheet.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
 import '../../auth/widgets/kayak_customizer_modal.dart';
@@ -28,9 +29,20 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   @override
   void initState() {
     super.initState();
+    if (!widget.embedded) {
+      OrientationHelper.enterFlexibleModal();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(authControllerProvider.notifier).refreshProfile();
     });
+  }
+
+  @override
+  void dispose() {
+    if (!widget.embedded) {
+      OrientationHelper.exitFlexibleModal();
+    }
+    super.dispose();
   }
 
   @override

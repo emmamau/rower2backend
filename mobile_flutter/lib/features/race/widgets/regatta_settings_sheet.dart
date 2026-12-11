@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/widgets/kayak_customizer_modal.dart';
 import '../models/regatta_preferences.dart';
@@ -18,7 +19,8 @@ class RegattaSettingsSheet extends ConsumerWidget {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
 
-    return Container(
+    return FlexibleOrientationWrapper(
+      child: Container(
       decoration: const BoxDecoration(
         color: Color(0xFF141A28),
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -422,6 +424,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
           ),
         ),
       ),
+    ),
     );
   }
 

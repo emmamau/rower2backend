@@ -7,6 +7,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/orientation_helper.dart';
 import '../../../core/widgets/rower_navigation_drawer.dart';
 import '../../account/screens/account_screen.dart';
 import '../../account/screens/leaderboard_screen.dart';
@@ -85,19 +86,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   void _syncOrientationFor3D(bool active3D) {
     if (active3D == _isLandscapeLockedFor3D) return;
     _isLandscapeLockedFor3D = active3D;
-    if (active3D) {
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-    } else {
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-        DeviceOrientation.portraitDown,
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-    }
+    OrientationHelper.set3DLandscapeDesired(active3D);
   }
 
   @override
@@ -138,12 +127,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   void dispose() {
     _goFlashTimer?.cancel();
     if (_isLandscapeLockedFor3D) {
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-        DeviceOrientation.portraitDown,
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
+      OrientationHelper.set3DLandscapeDesired(false);
     }
     WakelockPlus.disable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

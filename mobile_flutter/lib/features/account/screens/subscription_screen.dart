@@ -7,6 +7,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/widgets/login_modal.dart';
 
@@ -32,6 +33,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
   @override
   void initState() {
     super.initState();
+    OrientationHelper.enterFlexibleModal();
     WidgetsBinding.instance.addObserver(this);
     _loadData();
   }
@@ -39,6 +41,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    OrientationHelper.exitFlexibleModal();
     super.dispose();
   }
 

@@ -114,8 +114,8 @@ class _EsportSplashScreenState extends ConsumerState<EsportSplashScreen>
           final shortestSide =
               math.min(constraints.maxWidth, constraints.maxHeight);
           final isCompact = constraints.maxHeight < 460;
-          final logoSize = (shortestSide * (isCompact ? 0.34 : 0.40))
-              .clamp(110.0, 210.0);
+          final logoSize = (shortestSide * (isCompact ? 0.30 : 0.38))
+              .clamp(96.0, 200.0);
 
           return AnimatedBuilder(
             animation: _controller,
@@ -196,7 +196,15 @@ class _EsportSplashScreenState extends ConsumerState<EsportSplashScreen>
                             ),
                           ),
 
-                          SizedBox(height: isCompact ? 14 : 24),
+                          SizedBox(height: isCompact ? 10 : 18),
+
+                          // Logo coloré rowerrace.com (référence site officiel)
+                          _RowerraceDomainLogo(
+                            isCompact: isCompact,
+                            pulse: pulse,
+                          ),
+
+                          SizedBox(height: isCompact ? 8 : 14),
 
                           // Badge ESPORT ROWING
                           _EsportBadge(pulse: pulse),
@@ -259,6 +267,90 @@ class _EsportSplashScreenState extends ConsumerState<EsportSplashScreen>
             },
           );
         },
+      ),
+    );
+  }
+}
+
+class _RowerraceDomainLogo extends StatelessWidget {
+  final bool isCompact;
+  final double pulse;
+
+  const _RowerraceDomainLogo({
+    required this.isCompact,
+    required this.pulse,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: isCompact ? 16 : 22,
+        vertical: isCompact ? 7 : 10,
+      ),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            AppColors.cyan.withOpacity(0.14),
+            const Color(0xFFFFD700).withOpacity(0.10),
+            AppColors.red.withOpacity(0.14),
+          ],
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+        ),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: Color.lerp(
+            AppColors.cyan.withOpacity(0.55),
+            const Color(0xFFFFD700).withOpacity(0.65),
+            pulse,
+          )!,
+          width: 1.4,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.cyan.withOpacity(0.16 + 0.10 * pulse),
+            blurRadius: 18,
+            spreadRadius: 1,
+          ),
+          BoxShadow(
+            color: AppColors.red.withOpacity(0.12 + 0.08 * (1 - pulse)),
+            blurRadius: 20,
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.language_rounded,
+            size: isCompact ? 18 : 22,
+            color: AppColors.cyan,
+          ),
+          const SizedBox(width: 8),
+          ShaderMask(
+            blendMode: BlendMode.srcIn,
+            shaderCallback: (bounds) => const LinearGradient(
+              colors: [
+                Color(0xFF00F0FF),
+                Color(0xFFFFE600),
+                Color(0xFFFF7A00),
+                Color(0xFFFF1E42),
+              ],
+              stops: [0.0, 0.42, 0.72, 1.0],
+            ).createShader(bounds),
+            child: Text(
+              'rowerrace.com',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: isCompact ? 20 : 26,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1.2,
+                height: 1.05,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

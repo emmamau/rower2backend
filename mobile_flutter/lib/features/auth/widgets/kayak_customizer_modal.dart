@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/orientation_helper.dart';
 import '../../race/models/regatta_preferences.dart';
 import '../controllers/auth_controller.dart';
 
@@ -60,6 +61,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
   @override
   void initState() {
     super.initState();
+    OrientationHelper.enterFlexibleModal();
     final current = ref.read(authControllerProvider).valueOrNull?.kayakCustomization ??
         const KayakCustomization();
     _hullColor = current.hullColor;
@@ -76,6 +78,7 @@ class _KayakCustomizerModalState extends ConsumerState<KayakCustomizerModal>
   @override
   void dispose() {
     _animController.dispose();
+    OrientationHelper.exitFlexibleModal();
     super.dispose();
   }
 

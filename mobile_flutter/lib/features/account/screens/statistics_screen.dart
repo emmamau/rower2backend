@@ -5,6 +5,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
 import 'subscription_screen.dart';
 
@@ -24,7 +25,14 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   @override
   void initState() {
     super.initState();
+    OrientationHelper.enterFlexibleModal();
     _fetchStats();
+  }
+
+  @override
+  void dispose() {
+    OrientationHelper.exitFlexibleModal();
+    super.dispose();
   }
 
   Future<void> _fetchStats() async {

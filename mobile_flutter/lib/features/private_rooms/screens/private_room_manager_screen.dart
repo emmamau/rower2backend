@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
 import '../../ble/models/rowing_metrics.dart';
@@ -45,6 +46,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
   @override
   void initState() {
     super.initState();
+    OrientationHelper.enterFlexibleModal();
     _tabController = TabController(
       length: 4,
       vsync: this,
@@ -69,6 +71,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
   @override
   void dispose() {
     _tabController.dispose();
+    OrientationHelper.exitFlexibleModal();
     super.dispose();
   }
 

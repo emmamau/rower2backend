@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/orientation_helper.dart';
 import '../../../core/widgets/rower_race_logo.dart';
 import '../controllers/auth_controller.dart';
 import 'kayak_customizer_modal.dart';
@@ -103,11 +104,13 @@ class _LoginModalState extends ConsumerState<LoginModal> {
   @override
   void initState() {
     super.initState();
+    OrientationHelper.enterFlexibleModal();
     _activeTab = widget.initialTab;
   }
 
   @override
   void dispose() {
+    OrientationHelper.exitFlexibleModal();
     _loginController.dispose();
     _passwordController.dispose();
     _regNomController.dispose();

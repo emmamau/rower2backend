@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/orientation_helper.dart';
 import '../models/offline_activity.dart';
 import '../services/offline_history_service.dart';
 
@@ -11,7 +12,9 @@ Future<void> showOfflineHistorySheet(BuildContext context) {
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => const OfflineHistorySheet(),
+    builder: (_) => const FlexibleOrientationWrapper(
+      child: OfflineHistorySheet(),
+    ),
   );
 }
 
