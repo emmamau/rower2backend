@@ -932,5 +932,6 @@ const Map<String, String> stringsIt = {
   'ble_enter_race_cta': 'Entra in gara',
   'ble_enter_room_cta': 'Entra nella sala',
   'ble_validation_required_hint': 'Collega un vogatore FTMS o attiva la Modalità Test per continuare.',
+  'ble_validation_rower_required_hint': 'Collega un vogatore FTMS per entrare in gara.',
   'ble_close_cta': 'Conferma e chiudi',
 };

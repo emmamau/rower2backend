@@ -932,5 +932,6 @@ const Map<String, String> stringsEs = {
   'ble_enter_race_cta': 'Entrar en la carrera',
   'ble_enter_room_cta': 'Entrar en la sala',
   'ble_validation_required_hint': 'Conecta un remo FTMS o activa el Modo Test para continuar.',
+  'ble_validation_rower_required_hint': 'Conecta un remo FTMS para entrar en la carrera.',
   'ble_close_cta': 'Confirmar y cerrar',
 };

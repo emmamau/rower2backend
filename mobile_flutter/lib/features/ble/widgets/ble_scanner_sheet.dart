@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
+import '../../auth/controllers/auth_controller.dart';
 import '../models/rowing_metrics.dart';
 import '../services/ble_ftms_broadcaster_service.dart';
 import '../services/ble_ftms_service.dart';
@@ -57,7 +58,14 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
   void initState() {
     super.initState();
     Future.microtask(() async {
+      final authNotifier = ref.read(authControllerProvider.notifier);
+      final user = ref.read(authControllerProvider).valueOrNull;
+      final canUseTestMode =
+          authNotifier.isAuthenticatedMember && (user?.canUseVirtualRower ?? false);
       final bleService = ref.read(bleFtmsServiceProvider);
+      if (!canUseTestMode && bleService.isVirtualRower) {
+        await bleService.disconnect();
+      }
       final hrService = ref.read(bleHeartRateServiceProvider);
       hrService.attachScanResultsListener();
       final saved = await bleService.getSavedLastDeviceName();
@@ -68,7 +76,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           _savedHrDeviceName = savedHr;
         });
       }
-      if (!bleService.isHardwareOrTestReady) {
+      if (!bleService.isHardwareReady(allowTestMode: canUseTestMode)) {
         await bleService.startScan();
       }
     });
@@ -151,6 +159,12 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
   }
 
   Future<void> _toggleVirtualRower(BleFtmsService bleService) async {
+    final authNotifier = ref.read(authControllerProvider.notifier);
+    final user = ref.read(authControllerProvider).valueOrNull;
+    final canUseTestMode =
+        authNotifier.isAuthenticatedMember && (user?.canUseVirtualRower ?? false);
+    if (!canUseTestMode) return;
+
     setState(() => _errorMessage = null);
     if (bleService.isVirtualRower) {
       await bleService.disconnect();
@@ -173,6 +187,10 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
   Widget build(BuildContext context) {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
+    final authState = ref.watch(authControllerProvider);
+    final user = authState.valueOrNull;
+    final isMember = ref.read(authControllerProvider.notifier).isAuthenticatedMember;
+    final canUseTestMode = isMember && (user?.canUseVirtualRower ?? false);
     final bleService = ref.watch(bleFtmsServiceProvider);
     final hrService = ref.watch(bleHeartRateServiceProvider);
     final hrStatus = ref.watch(hrConnectionStatusProvider).valueOrNull ??
@@ -184,8 +202,10 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
       initialData: bleService.currentStatus,
       builder: (context, statusSnap) {
         final status = statusSnap.data ?? BleConnectionStatus.disconnected;
-        final isRowerConnected = status == BleConnectionStatus.connected;
-        final isReady = isRowerConnected || bleService.isVirtualRower;
+        final isPhysicalRowerConnected =
+            status == BleConnectionStatus.connected && !bleService.isVirtualRower;
+        final isTestModeActive = canUseTestMode && bleService.isVirtualRower;
+        final isReady = isPhysicalRowerConnected || isTestModeActive;
 
         return SafeArea(
           child: LayoutBuilder(
@@ -213,7 +233,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                         borderRadius: BorderRadius.circular(22),
                         border: Border.all(
                           color: isReady
-                              ? (bleService.isVirtualRower
+                              ? (isTestModeActive
                                   ? const Color(0xFF10B981).withOpacity(0.75)
                                   : AppColors.cyan.withOpacity(0.75))
                               : AppColors.cyan.withOpacity(0.35),
@@ -239,6 +259,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                             bleService: bleService,
                             status: status,
                             isReady: isReady,
+                            isTestModeActive: isTestModeActive,
                             isLandscape: isLandscape,
                           ),
                           if (_errorMessage != null) ...[
@@ -256,6 +277,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                                     hrStatus: hrStatus,
                                     hrBpm: hrBpm,
                                     isReady: isReady,
+                                    canUseTestMode: canUseTestMode,
                                   )
                                 : _buildPortraitBody(
                                     i18n: i18n,
@@ -265,6 +287,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                                     hrStatus: hrStatus,
                                     hrBpm: hrBpm,
                                     isReady: isReady,
+                                    canUseTestMode: canUseTestMode,
                                   ),
                           ),
                         ],
@@ -285,23 +308,22 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     required BleFtmsService bleService,
     required BleConnectionStatus status,
     required bool isReady,
+    required bool isTestModeActive,
     required bool isLandscape,
   }) {
-    final statusBadgeText = bleService.isVirtualRower
+    final isPhysicalConnected =
+        status == BleConnectionStatus.connected && !bleService.isVirtualRower;
+    final statusBadgeText = isTestModeActive
         ? i18n.t('ble_test_active_badge')
-        : (status == BleConnectionStatus.connected
+        : (isPhysicalConnected
             ? (bleService.deviceName ?? i18n.t('menu_ble_connected'))
             : (status == BleConnectionStatus.scanning
                 ? 'Scan BLE...'
-                : i18n.t('menu_ble_connected').isEmpty
-                    ? 'En attente'
-                    : 'En attente'));
+                : 'En attente'));
 
-    final Color badgeColor = bleService.isVirtualRower
+    final Color badgeColor = isTestModeActive
         ? const Color(0xFF10B981)
-        : (status == BleConnectionStatus.connected
-            ? AppColors.cyan
-            : Colors.amberAccent);
+        : (isPhysicalConnected ? AppColors.cyan : Colors.amberAccent);
 
     return Row(
       children: [
@@ -409,7 +431,9 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     );
   }
 
-  /// Disposition Paysage : 3 colonnes côte à côte (Rameur FTMS | Cardio BLE | Mode Test & Validation).
+  /// Disposition Paysage :
+  /// - Testeur : 3 colonnes côte à côte (Rameur FTMS | Cardio BLE | Mode Test & Validation)
+  /// - Standard / Invité : 2 blocs équilibrés (Rameur FTMS | Cardio BLE) + barre de validation en bas.
   Widget _buildLandscapeBody({
     required I18nNotifier i18n,
     required BleFtmsService bleService,
@@ -418,7 +442,52 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     required BleConnectionStatus hrStatus,
     required int hrBpm,
     required bool isReady,
+    required bool canUseTestMode,
   }) {
+    if (!canUseTestMode) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _buildPanelCard(
+                    title: i18n.t('ble_section_rower'),
+                    icon: Icons.rowing_rounded,
+                    accent: AppColors.cyan,
+                    child: _buildRowerSection(bleService, status, compact: true),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildPanelCard(
+                    title: i18n.t('ble_section_hrm'),
+                    icon: Icons.favorite_rounded,
+                    accent: Colors.pinkAccent,
+                    trailingBadge: hrStatus == BleConnectionStatus.connected && hrBpm > 0
+                        ? '$hrBpm BPM'
+                        : null,
+                    child: _buildHeartRateSection(ref, status, compact: true),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          _buildStandardLandscapeFooter(
+            i18n: i18n,
+            bleService: bleService,
+            status: status,
+            hrStatus: hrStatus,
+            hrBpm: hrBpm,
+            isReady: isReady,
+          ),
+        ],
+      );
+    }
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -447,7 +516,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           ),
         ),
         const SizedBox(width: 10),
-        // Colonne 3 : Mode Test / Simulation + CTA Entrer
+        // Colonne 3 : Mode Test / Simulation (Testeur uniquement) + CTA Entrer
         Expanded(
           flex: 4,
           child: _buildPanelCard(
@@ -470,13 +539,18 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                           status: status,
                           hrStatus: hrStatus,
                           hrBpm: hrBpm,
+                          canUseTestMode: true,
                         ),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 8),
-                _buildPrimaryEnterButton(i18n, isReady),
+                _buildPrimaryEnterButton(
+                  i18n,
+                  isReady,
+                  canUseTestMode: true,
+                ),
               ],
             ),
           ),
@@ -485,8 +559,102 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     );
   }
 
+  Widget _buildStandardLandscapeFooter({
+    required I18nNotifier i18n,
+    required BleFtmsService bleService,
+    required BleConnectionStatus status,
+    required BleConnectionStatus hrStatus,
+    required int hrBpm,
+    required bool isReady,
+  }) {
+    final rowerConnected =
+        status == BleConnectionStatus.connected && !bleService.isVirtualRower;
+    final hrConnected = hrStatus == BleConnectionStatus.connected;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.28),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      rowerConnected ? Icons.check_circle : Icons.radio_button_unchecked,
+                      size: 14,
+                      color: rowerConnected ? AppColors.green : Colors.white38,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        rowerConnected
+                            ? (bleService.deviceName ?? 'Rameur connecté')
+                            : 'Rameur FTMS requis',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: rowerConnected ? Colors.white : Colors.white70,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Icon(
+                      hrConnected ? Icons.favorite : Icons.favorite_border,
+                      size: 13,
+                      color: hrConnected ? Colors.pinkAccent : Colors.white38,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        hrConnected
+                            ? (hrBpm > 0 ? 'Cardio · $hrBpm BPM' : 'Cardio connecté')
+                            : 'Cardio optionnel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white60, fontSize: 11),
+                      ),
+                    ),
+                  ],
+                ),
+                if (widget.requireValidationToEnter && !isReady) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    i18n.t('ble_validation_rower_required_hint'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.amberAccent, fontSize: 10.5),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 200, maxWidth: 260),
+            child: _buildPrimaryEnterButton(
+              i18n,
+              isReady,
+              canUseTestMode: false,
+              compactInline: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Disposition Portrait (si l'utilisateur pivote son téléphone) :
-  /// onglets Rameur/Cardio + carte Mode Test + bouton Entrer épinglé en bas.
+  /// onglets Rameur/Cardio + (si testeur) carte Mode Test + bouton Entrer épinglé en bas.
   Widget _buildPortraitBody({
     required I18nNotifier i18n,
     required BleFtmsService bleService,
@@ -495,6 +663,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     required BleConnectionStatus hrStatus,
     required int hrBpm,
     required bool isReady,
+    required bool canUseTestMode,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -506,10 +675,16 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               ? _buildRowerSection(bleService, status, compact: false)
               : _buildHeartRateSection(ref, status, compact: false),
         ),
+        if (canUseTestMode) ...[
+          const SizedBox(height: 8),
+          _buildTestModeCard(i18n, bleService, compact: true),
+        ],
         const SizedBox(height: 8),
-        _buildTestModeCard(i18n, bleService, compact: true),
-        const SizedBox(height: 8),
-        _buildPrimaryEnterButton(i18n, isReady),
+        _buildPrimaryEnterButton(
+          i18n,
+          isReady,
+          canUseTestMode: canUseTestMode,
+        ),
       ],
     );
   }
@@ -751,9 +926,12 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     required BleConnectionStatus status,
     required BleConnectionStatus hrStatus,
     required int hrBpm,
+    required bool canUseTestMode,
   }) {
-    final rowerReady =
-        status == BleConnectionStatus.connected || bleService.isVirtualRower;
+    final isTestModeActive = canUseTestMode && bleService.isVirtualRower;
+    final isPhysicalConnected =
+        status == BleConnectionStatus.connected && !bleService.isVirtualRower;
+    final rowerReady = isPhysicalConnected || isTestModeActive;
     final hrConnected = hrStatus == BleConnectionStatus.connected;
 
     return Container(
@@ -776,9 +954,9 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  bleService.isVirtualRower
+                  isTestModeActive
                       ? 'Mode Test / Simulation prêt'
-                      : (status == BleConnectionStatus.connected
+                      : (isPhysicalConnected
                           ? (bleService.deviceName ?? 'Rameur connecté')
                           : 'Rameur non connecté'),
                   maxLines: 1,
@@ -818,7 +996,12 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     );
   }
 
-  Widget _buildPrimaryEnterButton(I18nNotifier i18n, bool isReady) {
+  Widget _buildPrimaryEnterButton(
+    I18nNotifier i18n,
+    bool isReady, {
+    required bool canUseTestMode,
+    bool compactInline = false,
+  }) {
     final canPress = !widget.requireValidationToEnter || isReady;
     final label = widget.requireValidationToEnter
         ? (widget.enterButtonLabel ?? i18n.t('ble_enter_race_cta'))
@@ -826,12 +1009,17 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.requireValidationToEnter && !isReady)
+        if (!compactInline && widget.requireValidationToEnter && !isReady)
           Padding(
             padding: const EdgeInsets.only(bottom: 5),
             child: Text(
-              i18n.t('ble_validation_required_hint'),
+              i18n.t(
+                canUseTestMode
+                    ? 'ble_validation_required_hint'
+                    : 'ble_validation_rower_required_hint',
+              ),
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,

@@ -90,6 +90,13 @@ class BleFtmsService {
   int? _lastConnectedRssi;
   int? get lastConnectedRssi => _lastConnectedRssi;
 
+  bool get isPhysicalRowerConnected =>
+      _currentStatus == BleConnectionStatus.connected && !_isVirtualRower;
+
+  bool isHardwareReady({required bool allowTestMode}) =>
+      _currentStatus == BleConnectionStatus.connected &&
+      (!_isVirtualRower || allowTestMode);
+
   bool get isHardwareOrTestReady =>
       _currentStatus == BleConnectionStatus.connected || _isVirtualRower;
 

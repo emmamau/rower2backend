@@ -158,8 +158,15 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
   }
 
   Future<bool> _ensureBleConnected() async {
+    final authNotifier = ref.read(authControllerProvider.notifier);
+    final user = ref.read(authControllerProvider).valueOrNull;
+    final canUseTestMode =
+        authNotifier.isAuthenticatedMember && (user?.canUseVirtualRower ?? false);
     final bleService = ref.read(bleFtmsServiceProvider);
-    if (bleService.isHardwareOrTestReady) return true;
+    if (!canUseTestMode && bleService.isVirtualRower) {
+      await bleService.disconnect();
+    }
+    if (bleService.isHardwareReady(allowTestMode: canUseTestMode)) return true;
     final i18n = ref.read(i18nProvider.notifier);
     final confirmed = await BleScannerSheet.show(
       context,
@@ -167,7 +174,8 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
       enterButtonLabel: i18n.t('ble_enter_room_cta'),
     );
     if (!mounted) return false;
-    return confirmed == true && bleService.isHardwareOrTestReady;
+    return confirmed == true &&
+        bleService.isHardwareReady(allowTestMode: canUseTestMode);
   }
 
   Future<void> _enterRoom(PrivateRoomSummary room, UserProfile user) async {

@@ -329,8 +329,15 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   }
 
   Future<bool> _ensureHardwareReadyForRace({required String enterLabel}) async {
+    final authNotifier = ref.read(authControllerProvider.notifier);
+    final user = ref.read(authControllerProvider).valueOrNull;
+    final canUseTestMode =
+        authNotifier.isAuthenticatedMember && (user?.canUseVirtualRower ?? false);
     final bleService = ref.read(bleFtmsServiceProvider);
-    if (bleService.isHardwareOrTestReady) return true;
+    if (!canUseTestMode && bleService.isVirtualRower) {
+      await bleService.disconnect();
+    }
+    if (bleService.isHardwareReady(allowTestMode: canUseTestMode)) return true;
     final confirmed = await BleScannerSheet.show(
       context,
       requireValidationToEnter: true,
@@ -338,7 +345,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     );
     if (!mounted) return false;
     return confirmed == true &&
-        ref.read(bleFtmsServiceProvider).isHardwareOrTestReady;
+        ref
+            .read(bleFtmsServiceProvider)
+            .isHardwareReady(allowTestMode: canUseTestMode);
   }
 
   Future<void> _handleHotStartJoinPublic([String? guestPseudo]) async {

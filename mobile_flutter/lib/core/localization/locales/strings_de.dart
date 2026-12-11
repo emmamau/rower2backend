@@ -932,5 +932,6 @@ const Map<String, String> stringsDe = {
   'ble_enter_race_cta': 'Rennen betreten',
   'ble_enter_room_cta': 'Raum betreten',
   'ble_validation_required_hint': 'Verbinde ein FTMS-Rudergerät oder aktiviere den Testmodus.',
+  'ble_validation_rower_required_hint': 'Verbinde ein FTMS-Rudergerät, um teilzunehmen.',
   'ble_close_cta': 'Bestätigen & schließen',
 };
