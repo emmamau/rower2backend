@@ -1524,5 +1524,11 @@ export const de: Record<string, string> = {
   'ADMIN_PROMO_CODES_TITLE': 'Willkommens-Promocodes (1 Gratismonat)',
   'ADMIN_PROMO_CODES_DESC': 'Aktivieren oder deaktivieren Sie Promocodes für die Kontoerstellung.',
   'ADMIN_PROMO_CLUB': '1 Gratismonat Club / Elite-Tarif',
-  'ADMIN_PROMO_COMPET': '1 Gratismonat Wettkämpfer-Tarif'
+  'ADMIN_PROMO_COMPET': '1 Gratismonat Wettkämpfer-Tarif',
+  'HOME_INTRO_VIDEO_ARIA': 'Vorstellungsvideo der Plattform RowerRace',
+  'INTRO_VIDEO_UNMUTE': 'Ton einschalten',
+  'INTRO_VIDEO_MUTE': 'Ton ausschalten',
+  'INTRO_VIDEO_REPLAY': 'Video erneut abspielen',
+  'INTRO_VIDEO_CLOSE': 'Video schließen und Wasseransicht hochschieben',
+  'INTRO_VIDEO_REOPEN': 'Vorstellungsvideo ansehen'
 };

@@ -1531,5 +1531,11 @@ export const en: Record<string, string> = {
   'ADMIN_PROMO_CODES_TITLE': 'Welcome promo codes (1 free month)',
   'ADMIN_PROMO_CODES_DESC': 'Enable or disable promo codes usable during account registration.',
   'ADMIN_PROMO_CLUB': '1 free month Club / Elite plan',
-  'ADMIN_PROMO_COMPET': '1 free month Competitor plan'
+  'ADMIN_PROMO_COMPET': '1 free month Competitor plan',
+  'HOME_INTRO_VIDEO_ARIA': 'RowerRace platform introduction video',
+  'INTRO_VIDEO_UNMUTE': 'Unmute video',
+  'INTRO_VIDEO_MUTE': 'Mute video',
+  'INTRO_VIDEO_REPLAY': 'Replay video',
+  'INTRO_VIDEO_CLOSE': 'Close video and move water view up',
+  'INTRO_VIDEO_REOPEN': 'Watch intro video'
 };

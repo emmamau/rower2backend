@@ -1524,5 +1524,11 @@ export const es: Record<string, string> = {
   'ADMIN_PROMO_CODES_TITLE': 'Códigos promocionales de bienvenida (1 mes gratis)',
   'ADMIN_PROMO_CODES_DESC': 'Activa o desactiva los códigos utilizables al crear una cuenta.',
   'ADMIN_PROMO_CLUB': '1 mes gratis plan Club / Élite',
-  'ADMIN_PROMO_COMPET': '1 mes gratis plan Competidor'
+  'ADMIN_PROMO_COMPET': '1 mes gratis plan Competidor',
+  'HOME_INTRO_VIDEO_ARIA': 'Vídeo de presentación de la plataforma RowerRace',
+  'INTRO_VIDEO_UNMUTE': 'Activar sonido',
+  'INTRO_VIDEO_MUTE': 'Silenciar',
+  'INTRO_VIDEO_REPLAY': 'Volver a reproducir',
+  'INTRO_VIDEO_CLOSE': 'Cerrar vídeo y subir la vista del agua',
+  'INTRO_VIDEO_REOPEN': 'Ver vídeo de presentación'
 };

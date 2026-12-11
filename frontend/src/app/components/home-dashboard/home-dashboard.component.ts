@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, ViewEncapsulation } from '@angular/core';
+import { Component, Input, Output, EventEmitter, ViewEncapsulation, OnInit, AfterViewInit, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { I18nService } from '../../services/i18n.service';
@@ -16,7 +16,14 @@ import { PrivateModalTab } from '../private-room-manager/private-room-manager.co
   templateUrl: './home-dashboard.component.html',
   encapsulation: ViewEncapsulation.None
 })
-export class HomeDashboardComponent {
+export class HomeDashboardComponent implements OnInit, AfterViewInit {
+  private static readonly INTRO_VIDEO_DISMISSED_KEY = 'rowerrace_intro_video_dismissed';
+
+  @ViewChild('introVideoRef') introVideoRef?: ElementRef<HTMLVideoElement>;
+
+  isIntroVideoDismissed = false;
+  isIntroVideoMuted = true;
+  hasIntroVideoEnded = false;
   @Input() isMobileFullscreenOnly = false;
   @Input() isSmartphone = false;
   @Input() isIdentified = false;
@@ -90,6 +97,81 @@ export class HomeDashboardComponent {
   @Output() challengePlayerRequest = new EventEmitter<string>();
 
   constructor(public i18n: I18nService) {}
+
+  ngOnInit(): void {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        this.isIntroVideoDismissed =
+          window.localStorage.getItem(HomeDashboardComponent.INTRO_VIDEO_DISMISSED_KEY) === '1';
+      }
+    } catch {
+      this.isIntroVideoDismissed = false;
+    }
+  }
+
+  ngAfterViewInit(): void {
+    if (!this.isIntroVideoDismissed) {
+      this.startIntroVideo(false);
+    }
+  }
+
+  private startIntroVideo(restart: boolean): void {
+    const video = this.introVideoRef?.nativeElement;
+    if (!video) return;
+    video.muted = this.isIntroVideoMuted;
+    if (restart) {
+      video.currentTime = 0;
+    }
+    this.hasIntroVideoEnded = false;
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
+  }
+
+  toggleIntroVideoMute(): void {
+    this.isIntroVideoMuted = !this.isIntroVideoMuted;
+    const video = this.introVideoRef?.nativeElement;
+    if (video) {
+      video.muted = this.isIntroVideoMuted;
+    }
+  }
+
+  replayIntroVideo(): void {
+    this.startIntroVideo(true);
+  }
+
+  onIntroVideoEnded(): void {
+    this.hasIntroVideoEnded = true;
+  }
+
+  dismissIntroVideo(): void {
+    const video = this.introVideoRef?.nativeElement;
+    if (video) {
+      video.pause();
+    }
+    this.isIntroVideoDismissed = true;
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(HomeDashboardComponent.INTRO_VIDEO_DISMISSED_KEY, '1');
+      }
+    } catch {
+      // Ignore storage errors (private mode / quota)
+    }
+  }
+
+  reopenIntroVideo(): void {
+    this.isIntroVideoDismissed = false;
+    this.hasIntroVideoEnded = false;
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(HomeDashboardComponent.INTRO_VIDEO_DISMISSED_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    setTimeout(() => this.startIntroVideo(true), 0);
+  }
 
   scrollToNextRace(): void {
     this.scrollToNextRaceRequest.emit();
