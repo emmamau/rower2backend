@@ -48,7 +48,8 @@
               (click)="dismissIntroVideo()"
               [title]="i18n.t('INTRO_VIDEO_CLOSE')"
               [attr.aria-label]="i18n.t('INTRO_VIDEO_CLOSE')">
-              ✕
+              <span aria-hidden="true">✕</span>
+              <span class="intro-video-close-label">{{ i18n.t('INTRO_VIDEO_CLOSE_BTN') }}</span>
             </button>
           </div>
         </div>

@@ -1537,5 +1537,6 @@ export const en: Record<string, string> = {
   'INTRO_VIDEO_MUTE': 'Mute video',
   'INTRO_VIDEO_REPLAY': 'Replay video',
   'INTRO_VIDEO_CLOSE': 'Close video and move water view up',
+  'INTRO_VIDEO_CLOSE_BTN': 'Close',
   'INTRO_VIDEO_REOPEN': 'Watch intro video'
 };

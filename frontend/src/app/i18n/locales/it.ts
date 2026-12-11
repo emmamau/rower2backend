@@ -1530,5 +1530,6 @@ export const it: Record<string, string> = {
   'INTRO_VIDEO_MUTE': 'Disattiva audio',
   'INTRO_VIDEO_REPLAY': 'Riproduci di nuovo',
   'INTRO_VIDEO_CLOSE': 'Chiudi video e porta su il piano d\'acqua',
+  'INTRO_VIDEO_CLOSE_BTN': 'Chiudi',
   'INTRO_VIDEO_REOPEN': 'Rivedi il video di presentazione'
 };

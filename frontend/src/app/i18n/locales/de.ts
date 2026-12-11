@@ -1530,5 +1530,6 @@ export const de: Record<string, string> = {
   'INTRO_VIDEO_MUTE': 'Ton ausschalten',
   'INTRO_VIDEO_REPLAY': 'Video erneut abspielen',
   'INTRO_VIDEO_CLOSE': 'Video schließen und Wasseransicht hochschieben',
+  'INTRO_VIDEO_CLOSE_BTN': 'Schließen',
   'INTRO_VIDEO_REOPEN': 'Vorstellungsvideo ansehen'
 };

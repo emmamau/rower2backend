@@ -13792,7 +13792,7 @@ body:has(.legal-standalone-overlay) {
     gap: 14px;
     width: 100%;
     height: 60px;
-    max-width: 1600px;
+    max-width: none;
     margin: 0 auto;
   }
 
@@ -14079,9 +14079,11 @@ body:has(.legal-standalone-overlay) {
   }
 
   #garmin-pairing-section.has-pin-drawer-content {
-    margin: 0 auto 10px auto;
-    max-width: 1560px;
+    width: 100%;
+    max-width: none;
+    margin: 0 0 10px 0;
     padding: 0 20px;
+    box-sizing: border-box;
   }
 
   #garmin-pairing-section.has-pin-drawer-content .cyber-header-row {
@@ -14097,9 +14099,11 @@ body:has(.legal-standalone-overlay) {
     justify-content: space-between;
     align-items: center;
     gap: 16px;
-    max-width: 1560px;
-    margin: 10px auto 8px auto;
+    width: calc(100% - 40px);
+    max-width: none;
+    margin: 10px 20px 8px 20px;
     padding: 8px 16px;
+    box-sizing: border-box;
     border-radius: 12px;
     background: linear-gradient(90deg, rgba(11, 20, 42, 0.94), rgba(15, 23, 42, 0.94));
     border: 1px solid rgba(0, 240, 255, 0.25);
@@ -14322,10 +14326,12 @@ body:has(.legal-standalone-overlay) {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    max-width: 1560px;
+    width: 100%;
+    max-width: none;
     max-height: 36px;
-    margin: 0 auto 8px auto;
-    padding: 4px 16px;
+    margin: 0 0 8px 0;
+    padding: 4px 20px;
+    box-sizing: border-box;
     font-size: 0.76rem;
     color: #94a3b8;
   }
@@ -14342,9 +14348,11 @@ body:has(.legal-standalone-overlay) {
 
   /* 3. Bassin Starting Grid - Active Lanes compact au-dessus de la ligne de flottaison */
   .lobby-regatta-preview-section {
-    max-width: 1560px;
-    margin: 0 auto 14px auto !important;
+    width: 100%;
+    max-width: none;
+    margin: 0 0 14px 0 !important;
     padding: 0 20px !important;
+    box-sizing: border-box;
   }
 
   .lobby-preview-card {
@@ -14369,14 +14377,17 @@ body:has(.legal-standalone-overlay) {
     min-height: 196px;
   }
 
-  /* 4. Correction des blocs Season Overall Standings & Past Races History */
+  /* 4. Grille unifiée pleine largeur pour Season Overall Standings & Past Races History */
   .dual-standings-history-container {
-    max-width: 1560px;
-    margin: 0 auto 18px auto;
+    width: 100%;
+    max-width: none;
+    margin: 0 0 18px 0;
     padding: 0 20px;
+    box-sizing: border-box;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 16px;
+    align-items: stretch;
   }
 
   .dual-standings-history-container .dual-panel-card {
@@ -14562,8 +14573,8 @@ body:has(.legal-standalone-overlay) {
    ========================================================================== */
 .home-intro-video-section {
   width: 100%;
-  max-width: 1560px;
-  margin: 10px auto 8px;
+  max-width: none;
+  margin: 10px 0 8px;
   padding: 0 20px;
   box-sizing: border-box;
 }
@@ -14581,7 +14592,7 @@ body:has(.legal-standalone-overlay) {
 .intro-video-stage {
   position: relative;
   width: 100%;
-  height: clamp(280px, 26vw, 400px);
+  height: clamp(380px, 54vh, 620px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -14644,15 +14655,27 @@ body:has(.legal-standalone-overlay) {
   transform: translateY(-1px);
 }
 
+.intro-video-btn.intro-video-close {
+  width: auto;
+  height: 34px;
+  padding: 0 12px;
+  gap: 6px;
+  font-size: 0.82rem;
+  border-color: rgba(244, 63, 94, 0.45);
+  background: rgba(24, 12, 22, 0.84);
+  color: #fecdd3;
+}
+
 .intro-video-btn.intro-video-close:hover {
   background: rgba(244, 63, 94, 0.35);
-  border-color: rgba(244, 63, 94, 0.75);
+  border-color: rgba(244, 63, 94, 0.85);
+  color: #ffffff;
 }
 
 .intro-video-reopen-bar {
   width: 100%;
-  max-width: 1560px;
-  margin: 4px auto 0;
+  max-width: none;
+  margin: 4px 0 0;
   padding: 0 20px;
   display: flex;
   justify-content: flex-end;
@@ -14694,6 +14717,12 @@ body:has(.legal-standalone-overlay) {
 
   .intro-video-backdrop {
     display: none;
+  }
+
+  .intro-video-btn.intro-video-close {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 0.76rem;
   }
 
   .intro-video-reopen-bar {

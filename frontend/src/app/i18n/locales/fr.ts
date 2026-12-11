@@ -1537,5 +1537,6 @@ export const fr: Record<string, string> = {
   'INTRO_VIDEO_MUTE': 'Couper le son',
   'INTRO_VIDEO_REPLAY': 'Rejouer la vidéo',
   'INTRO_VIDEO_CLOSE': 'Fermer la vidéo et remonter le plan d\'eau',
+  'INTRO_VIDEO_CLOSE_BTN': 'Fermer',
   'INTRO_VIDEO_REOPEN': 'Revoir la vidéo de présentation'
 };
