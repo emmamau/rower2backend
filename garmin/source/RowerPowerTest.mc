@@ -1247,7 +1247,7 @@ function testWristRowerEstimatorSustainedHorizontalPulls(logger as Logger) as Bo
     return true;
 }
 
-//! Regression test 38: SPM-based power curve calibration across Warmup (18 SPM), Endurance (24 SPM), and Sprint (30 SPM).
+//! Regression test 38: Dynamic kinetic power calibration across Warmup (18 SPM), Endurance (24 SPM), and Sprint (30 SPM).
 (:test)
 function testWristRowerEstimatorRealisticCalibrationAndCap(logger as Logger) as Boolean {
     var modelWarmup = newWristModel();
@@ -1263,29 +1263,35 @@ function testWristRowerEstimatorRealisticCalibrationAndCap(logger as Logger) as 
     wristFeed(estSprint, 25, 10, 2.00f, 0.65f, 1.25f, null);
 
     logger.debug("Warmup W=" + modelWarmup.instantPower + " Endurance W=" + modelEndurance.instantPower + " Sprint W=" + modelSprint.instantPower);
-    Test.assert(modelWarmup.instantPower >= 80 && modelWarmup.instantPower <= 120);
-    Test.assert(modelEndurance.instantPower >= 145 && modelEndurance.instantPower <= 195);
-    Test.assert(modelSprint.instantPower >= 230 && modelSprint.instantPower <= WristRowerEstimator.MAX_WATTS);
-    Test.assert(modelEndurance.instantPower > modelWarmup.instantPower + 40);
+    Test.assert(modelWarmup.instantPower >= 55 && modelWarmup.instantPower <= 105);
+    Test.assert(modelEndurance.instantPower >= 120 && modelEndurance.instantPower <= 190);
+    Test.assert(modelSprint.instantPower >= 220 && modelSprint.instantPower <= WristRowerEstimator.MAX_WATTS);
+    Test.assert(modelEndurance.instantPower > modelWarmup.instantPower + 35);
     Test.assert(modelSprint.instantPower > modelEndurance.instantPower + 60);
     return true;
 }
 
-//! Regression test 39: exact piecewise-linear SPM -> Watts curve and 350 W ceiling.
+//! Regression test 39: dynamic kinetic power formula bounds, monotonicity across SPM & drive intensity, and 350 W ceiling.
 (:test)
 function testWristSpmCurveBreakpointsAndCap350W(logger as Logger) as Boolean {
     Test.assertEqual(350, WristRowerEstimator.MAX_WATTS);
-    Test.assertEqual(0.0f, WristRowerEstimator.estimatePowerFromSpm(0.0f));
-    Test.assertEqual(0.0f, WristRowerEstimator.estimatePowerFromSpm(9.9f));
-    Test.assertEqual(0.0f, WristRowerEstimator.estimatePowerFromSpm(10.0f));
-    Test.assertEqual(50.0f, WristRowerEstimator.estimatePowerFromSpm(14.0f));
-    Test.assertEqual(100.0f, WristRowerEstimator.estimatePowerFromSpm(18.0f));
-    Test.assertEqual(145.0f, WristRowerEstimator.estimatePowerFromSpm(22.0f));
-    Test.assertEqual(195.0f, WristRowerEstimator.estimatePowerFromSpm(26.0f));
-    Test.assertEqual(255.0f, WristRowerEstimator.estimatePowerFromSpm(30.0f));
-    Test.assertEqual(320.0f, WristRowerEstimator.estimatePowerFromSpm(34.0f));
-    Test.assertEqual(350.0f, WristRowerEstimator.estimatePowerFromSpm(40.0f));
-    Test.assertEqual(350.0f, WristRowerEstimator.estimatePowerFromSpm(46.0f));
+    Test.assertEqual(0.0f, WristRowerEstimator.estimateDynamicPower(0.0f, 6.0f, 4.0f, 0.85f));
+    Test.assertEqual(0.0f, WristRowerEstimator.estimateDynamicPower(9.9f, 6.0f, 4.0f, 0.85f));
+
+    // Light endurance: 18 SPM, gentle catch lobe (peak ~4.5 m/s^2, impulse ~1.5 m/s, 0.50s) -> ~60-90 W
+    var wLight = WristRowerEstimator.estimateDynamicPower(18.0f, 4.5f, 1.50f, 0.50f);
+    // Steady endurance: 24 SPM, normal catch lobe (peak ~7.8 m/s^2, impulse ~2.0 m/s, 0.42s) -> ~120-180 W
+    var wSteady = WristRowerEstimator.estimateDynamicPower(24.0f, 7.8f, 2.00f, 0.42f);
+    // Sprint: 32 SPM, explosive catch lobe (peak ~13.0 m/s^2, impulse ~2.8 m/s, 0.32s) -> >220 W
+    var wSprint = WristRowerEstimator.estimateDynamicPower(32.0f, 13.0f, 2.80f, 0.32f);
+    // Extreme cap: 46 SPM, max drive -> capped at 350 W
+    var wCap = WristRowerEstimator.estimateDynamicPower(46.0f, 20.0f, 4.50f, 0.30f);
+
+    logger.debug("T39 dynamic: light=" + wLight + " steady=" + wSteady + " sprint=" + wSprint + " cap=" + wCap);
+    Test.assert(wLight >= 55.0f && wLight <= 95.0f);
+    Test.assert(wSteady >= 120.0f && wSteady <= 185.0f);
+    Test.assert(wSprint >= 220.0f && wSprint <= 350.0f);
+    Test.assertEqual(350.0f, wCap);
     return true;
 }
 
@@ -1587,12 +1593,13 @@ function testWristDerivedPaceAndDistanceIntegration(logger as Logger) as Boolean
     est.start();
     est.setSampleRateHz(25);
 
-    // 26 SPM -> ~195 W -> pace ~121 s/500m, speed ~4.11 m/s
+    // 26 SPM, 1.30m travel -> ~175-250 W -> pace ~105-135 s/500m, speed ~4.0-4.5 m/s
     wristFeed(est, 25, 8, 2.31f, 0.80f, 1.30f, null);
     var p = model.instantPower;
     var pace = model.instantPace;
-    Test.assert(p >= 170 && p <= 220);
-    Test.assert(pace >= 110 && pace <= 130);
+    logger.debug("T50 Derived pre-check: P=" + p + "W pace=" + pace + "s");
+    Test.assert(p >= 155 && p <= 265);
+    Test.assert(pace >= 104 && pace <= 135);
 
     var distBefore = model.totalDistance;
     model.onOneSecondTick();
@@ -1602,7 +1609,7 @@ function testWristDerivedPaceAndDistanceIntegration(logger as Logger) as Boolean
     est.stop();
 
     logger.debug("T50 Derived: P=" + p + "W pace=" + pace + "s distDelta3s=" + distDelta + "m");
-    Test.assert(distDelta >= 10 && distDelta <= 15);
+    Test.assert(distDelta >= 10 && distDelta <= 16);
     return true;
 }
 
@@ -1653,19 +1660,19 @@ function testWristMissedStrokeHarmonicAndLowCadenceHold(logger as Logger) as Boo
     return true;
 }
 
-//! Regression test 52: High cadence (>= 40 SPM) is capped at 350 W to prevent wrist-shake spikes.
+//! Regression test 52: High cadence / explosive pull is capped at 350 W to prevent wrist-shake spikes.
 (:test)
 function testWristHighCadenceCeiling350W(logger as Logger) as Boolean {
     Test.assertEqual(350, WristRowerEstimator.MAX_WATTS);
-    Test.assertEqual(350.0f, WristRowerEstimator.estimatePowerFromSpm(40.0f));
-    Test.assertEqual(350.0f, WristRowerEstimator.estimatePowerFromSpm(48.0f));
+    Test.assertEqual(350.0f, WristRowerEstimator.estimateDynamicPower(40.0f, 18.0f, 8.0f, 0.55f));
+    Test.assertEqual(350.0f, WristRowerEstimator.estimateDynamicPower(48.0f, 20.0f, 9.0f, 0.50f));
 
     var modelMax = newWristModel();
     var estMax = new WristRowerEstimator(modelMax, null);
     wristFeed(estMax, 25, 10, 2.00f, 0.65f, 1.25f, null);
 
     logger.debug("T52 Max30SPM: W=" + modelMax.instantPower + " SPM=" + modelMax.strokeRate);
-    Test.assert(modelMax.instantPower >= 230 && modelMax.instantPower <= WristRowerEstimator.MAX_WATTS);
+    Test.assert(modelMax.instantPower >= 220 && modelMax.instantPower <= WristRowerEstimator.MAX_WATTS);
     return true;
 }
 
@@ -1718,7 +1725,60 @@ function testWristAdaptiveGravityPreservesLongDriveAndFastReorient(logger as Log
         + " SPM=" + model.strokeRate + " len=" + model.handleLengthCm + "cm");
     Test.assert(model.strokeCount >= 3);
     Test.assert(model.strokeRate >= 16.0f && model.strokeRate <= 21.0f);
-    Test.assert(model.instantPower >= 80 && model.instantPower <= 130);
-    Test.assert(model.handleLengthCm >= 80 && model.handleLengthCm <= 155);
+    Test.assert(model.instantPower >= 60 && model.instantPower <= 115);
+    Test.assert(model.handleLengthCm >= 75 && model.handleLengthCm <= 155);
+    return true;
+}
+
+//! Regression test 55: At identical cadence (22 SPM), higher pull amplitude/intensity produces
+//! significantly higher Watts than a light arm pull (proving power is not a static SPM lookup).
+(:test)
+function testWristDynamicPowerRespondsToAmplitudeAtSameSpm(logger as Logger) as Boolean {
+    var modelLight = newWristModel();
+    var estLight = new WristRowerEstimator(modelLight, null);
+    // 22 SPM (2.73s period), gentle 0.90m stroke amplitude
+    wristFeed(estLight, 25, 8, 2.73f, 0.95f, 0.90f, null);
+
+    var modelHard = newWristModel();
+    var estHard = new WristRowerEstimator(modelHard, null);
+    // Same 22 SPM (2.73s period), explosive 1.45m stroke amplitude with faster drive
+    wristFeed(estHard, 25, 8, 2.73f, 0.72f, 1.45f, null);
+
+    logger.debug("T55 Same 22 SPM: light=" + modelLight.instantPower + "W hard=" + modelHard.instantPower + "W");
+    Test.assert(modelLight.strokeCount >= 5);
+    Test.assert(modelHard.strokeCount >= 5);
+    Test.assert(modelHard.instantPower >= modelLight.instantPower + 40);
+    return true;
+}
+
+//! Regression test 56: Real-world imperfect strokes (wrist rotation + active recovery motion)
+//! must continuously detect strokes and never fall into the legacy 128 -> 73 -> 48 -> 33 -> 0 W loop.
+(:test)
+function testWristRealWorldImperfectStrokesNo128WLoop(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.start();
+    est.setSampleRateHz(25);
+
+    var zeroDrops = 0;
+    var exact128Hits = 0;
+    for (var s = 0; s < 8; s++) {
+        // 24 SPM with 20 deg wrist rotation during each stroke
+        wristFeed(est, 25, 1, 2.50f, 0.85f, 1.25f, { :rot => 20.0f, :lead => (s == 0) });
+        est.onOneSecondTick();
+        est.onOneSecondTick();
+        if (s >= 2) {
+            if (model.instantPower == 0) { zeroDrops += 1; }
+            if (model.instantPower == 128) { exact128Hits += 1; }
+        }
+    }
+    est.stop();
+
+    logger.debug("T56 RealWorld: strokes=" + model.strokeCount + " W=" + model.instantPower
+        + " SPM=" + model.strokeRate + " zeroDrops=" + zeroDrops + " hits128=" + exact128Hits);
+    Test.assert(model.strokeCount >= 6);
+    Test.assertEqual(0, zeroDrops);
+    Test.assert(exact128Hits < 3);
+    Test.assert(model.instantPower >= 115 && model.instantPower <= 260);
     return true;
 }

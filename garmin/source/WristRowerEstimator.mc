@@ -3,9 +3,13 @@ import Toybox.Math;
 import Toybox.Sensor;
 import Toybox.System;
 
-//! Estimates rowing cadence (SPM) from the 3-axis wrist accelerometer at 25 Hz
-//! and derives power (Watts) from a simple, bounded, piecewise-linear SPM curve
-//! for players using a non-connected ergometer ("Rameur non connecte").
+//! Estimates rowing cadence (SPM) and dynamic kinetic power (Watts) from the
+//! 3-axis wrist accelerometer at 25 Hz for players using a non-connected
+//! ergometer ("Rameur non connecte").
+//!
+//! Power combines both cadence (SPM) and drive kinetic intensity (peak accel
+//! + drive impulse -> handle velocity) via the Concept2 cubic ergometer law
+//! P = 2.80 * v_boat^3, smoothed with a 2-3 stroke EMA.
 //!
 //! Strict activation rule:
 //!   - Publishes to RowerDataModel ONLY when started in standalone wrist mode
@@ -13,22 +17,23 @@ import Toybox.System;
 class WristRowerEstimator {
 
     // =========================================================================
-    // Calibration & Curve Constants (grouped at top for easy tuning)
+    // Calibration & Physics Constants (grouped at top for easy tuning)
     // =========================================================================
 
     // Sensor & 25 Hz 4-sample FIR moving-average filtering
     private static const TARGET_SAMPLE_RATE_HZ     = 25;
     private static const SMOOTH_WINDOW             = 4;        // 4-sample FIR moving average (160 ms @ 25 Hz)
-    private static const GRAVITY_TAU_SEC           = 1.20f;    // Nominal gravity tracking time constant (s)
-    private static const GRAVITY_TAU_DRIVE_SEC     = 3.20f;    // Slow gravity tracking during pulls
+    private static const GRAVITY_TAU_SEC           = 0.85f;    // Nominal gravity tracking time constant (s)
+    private static const GRAVITY_TAU_DRIVE_SEC     = 2.00f;    // Slower gravity tracking during pulls
     private static const GRAVITY_TAU_REORIENT_SEC  = 0.35f;    // Fast gravity tracking on >25 deg wrist turn
     private static const GRAVITY_REORIENT_COS      = 0.90f;    // cos(~25.8 deg) threshold
     private static const MG_TO_MS2                 = 0.00980665f;
+    private static const PI_F                      = 3.14159265f;
 
     // Drive / Recovery segmentation thresholds (m/s^2)
     private static const DRIVE_START_THRESH_MS2    = 2.00f;    // Dynamic accel to enter Drive phase
-    private static const DRIVE_END_THRESH_MS2      = 0.95f;    // Minimum floor to exit Drive phase
-    private static const DRIVE_END_PEAK_FRAC       = 0.20f;    // Adaptive exit: 20% of drive peak accel
+    private static const DRIVE_END_THRESH_MS2      = 1.15f;    // Minimum floor to exit Drive phase
+    private static const DRIVE_END_PEAK_FRAC       = 0.38f;    // Adaptive exit: 38% of drive peak accel (handles wrist rotation)
     private static const DRIVE_END_HOLD_SAMPLES    = 2;        // 80 ms @ 25 Hz below exit threshold
     private static const MIN_DRIVE_PEAK_MS2        = 2.60f;    // Minimum peak dynamic accel for a real pull
     private static const ACTIVE_MOTION_THRESH_MS2  = 0.95f;    // Motion floor distinguishing slow rowing from immobile wrist
@@ -40,9 +45,9 @@ class WristRowerEstimator {
     private static const MAX_CYCLE_SEC             = 6.00f;    // 60 / 10 SPM
     private static const MIN_DRIVE_SEC             = 0.21f;    // Reject brief shocks / flicks (<= 200 ms)
     private static const MAX_DRIVE_SEC             = 1.80f;    // Reject continuous shaking / non-rowing
-    private static const MIN_RECOVERY_SEC          = 0.20f;    // Minimum recovery gap between drives
-    private static const MAX_DRIVE_RATIO           = 0.74f;    // Max T_lobe / T_cycle
-    private static const MIN_ASYMMETRY_RATIO       = 1.20f;    // Drive mean accel must exceed recovery mean accel
+    private static const MIN_RECOVERY_SEC          = 0.15f;    // Minimum recovery gap between drives
+    private static const MAX_DRIVE_RATIO           = 0.78f;    // Max T_lobe / T_cycle
+    private static const MIN_PEAK_ASYMMETRY_RATIO  = 1.35f;    // Drive peak accel must exceed recovery mean accel
 
     // Missed-stroke harmonic recovery window (1 missed stroke -> cycleSec ~ 2 * steadyPeriod)
     private static const HARMONIC_MIN_MULT         = 1.68f;
@@ -55,15 +60,29 @@ class WristRowerEstimator {
     private static const STEADY_SPM_TOL            = 1.45f;
 
     // -------------------------------------------------------------------------
-    // SPM -> Watts Piecewise-Linear Curve & Smoothing (edit here to calibrate)
+    // Dynamic Kinetic Ergometer Power Calibration (edit here to tune)
     // -------------------------------------------------------------------------
-    // < 10 SPM -> 0 W, 18 -> 100 W, 22 -> 145 W, 26 -> 195 W, 30 -> 255 W, 34 -> 320 W, 40+ -> 350 W
-    private static const SPM_BREAKPOINTS   = [10.0f, 18.0f, 22.0f, 26.0f, 30.0f, 34.0f, 40.0f] as Array<Float>;
-    private static const WATTS_BREAKPOINTS = [ 0.0f, 100.0f, 145.0f, 195.0f, 255.0f, 320.0f, 350.0f] as Array<Float>;
+    // a_eff  = 0.55 * (effImpulse / driveSec) + 0.45 * drivePeakMs2  (lobe-invariant m/s^2)
+    // v_boat = CAL_REF_BOAT_SPEED_MS * (spm / CAL_REF_SPM)^CAL_SPM_EXP
+    //                                * (a_eff / CAL_REF_ACCEL_MS2)^CAL_ACCEL_EXP
+    // P = 2.80 * v_boat^3  (Concept2 ergometer drag law)
+    //
+    // Calibration guide:
+    //   - Increase/decrease CAL_REF_BOAT_SPEED_MS by +/-5% to shift all Watts by +/-15%.
+    //   - Increase CAL_ACCEL_EXP to make Watts more sensitive to pull strength/amplitude.
+    //   - Increase CAL_SPM_EXP to make Watts more sensitive to stroke rate (SPM).
+    private static const CAL_REF_BOAT_SPEED_MS     = 3.76f;    // ~149 W at 24 SPM & 6.30 m/s^2 intensity
+    private static const CAL_REF_SPM               = 24.0f;    // Reference endurance cadence (SPM)
+    private static const CAL_REF_ACCEL_MS2         = 6.30f;    // Reference drive kinetic intensity (m/s^2)
+    private static const CAL_SPM_EXP               = 0.45f;    // Boat-speed cadence exponent (P ~ SPM^1.35)
+    private static const CAL_ACCEL_EXP             = 0.22f;    // Boat-speed kinetic exponent (P ~ a_eff^0.66)
+    private static const ERG_DRAG_CONST            = 2.80f;    // Concept2 standard P = 2.80 * v^3
+    private static const MIN_DRIVE_ACCEL_MS2       = 1.50f;
+    private static const MAX_DRIVE_ACCEL_MS2       = 18.00f;
 
     public static const MIN_WATTS                  = 0;
     public static const MAX_WATTS                  = 350;
-    private static const WATTS_EMA_ALPHA           = 0.35f;    // Light EMA smoothing on estimated Watts
+    private static const WATTS_EMA_ALPHA           = 0.40f;    // 2-3 stroke EMA smoothing on estimated Watts
 
     // Inertia coasting & idle timeout (clean return to 0 W on stop)
     private static const IMMOBILE_COAST_START_SEC  = 3;        // Start short coasting at 3s if wrist is immobile
@@ -147,32 +166,56 @@ class WristRowerEstimator {
     }
 
     // =========================================================================
-    // Dedicated SPM -> Watts Conversion Model (isolated for easy calibration)
+    // Dynamic Kinetic Ergometer Power Model (isolated for easy calibration)
     // =========================================================================
 
-    //! Estimates rowing power (Watts) solely from cadence (SPM) using piecewise-linear
-    //! interpolation across SPM_BREAKPOINTS / WATTS_BREAKPOINTS.
-    //! - Below MIN_SPM (10 SPM): 0 W
-    //! - Above 40 SPM: capped at MAX_WATTS (350 W)
-    public static function estimatePowerFromSpm(spm as Float) as Float {
-        if (spm < SPM_BREAKPOINTS[0]) {
+    //! Computes lobe-invariant drive kinetic intensity (m/s^2) combining
+    //! mean drive acceleration (effImpulse / driveSec) and peak dynamic acceleration.
+    //! Invariant whether the drive segments as a single catch lobe or merged catch+finish.
+    public static function computeDriveIntensityMs2(
+        drivePeakMs2 as Float,
+        effImpulse as Float,
+        driveSec as Float
+    ) as Float {
+        if (drivePeakMs2 <= 0.0f || effImpulse <= 0.0f || driveSec <= 0.0f) {
             return 0.0f;
         }
-        var lastIdx = SPM_BREAKPOINTS.size() - 1;
-        if (spm >= SPM_BREAKPOINTS[lastIdx]) {
-            return WATTS_BREAKPOINTS[lastIdx];
+        var meanAccel = effImpulse / driveSec;
+        var aEff = (0.55f * meanAccel) + (0.45f * drivePeakMs2);
+        if (aEff < MIN_DRIVE_ACCEL_MS2) { aEff = MIN_DRIVE_ACCEL_MS2; }
+        if (aEff > MAX_DRIVE_ACCEL_MS2) { aEff = MAX_DRIVE_ACCEL_MS2; }
+        return aEff;
+    }
+
+    //! Estimates rowing power (Watts) from both cadence (SPM) and drive kinetic
+    //! intensity (peak accel, impulse, duration) using the cubic ergometer law.
+    //! - Below MIN_SPM (10 SPM): 0 W
+    //! - Capped at MAX_WATTS (350 W)
+    public static function estimateDynamicPower(
+        spm as Float,
+        drivePeakMs2 as Float,
+        effImpulse as Float,
+        driveSec as Float
+    ) as Float {
+        if (spm < MIN_SPM) {
+            return 0.0f;
         }
-        for (var i = 0; i < lastIdx; i++) {
-            var s0 = SPM_BREAKPOINTS[i];
-            var s1 = SPM_BREAKPOINTS[i + 1];
-            if (spm <= s1) {
-                var w0 = WATTS_BREAKPOINTS[i];
-                var w1 = WATTS_BREAKPOINTS[i + 1];
-                var ratio = (spm - s0) / (s1 - s0);
-                return w0 + (ratio * (w1 - w0));
-            }
+        var aEff = computeDriveIntensityMs2(drivePeakMs2, effImpulse, driveSec);
+        if (aEff <= 0.0f) {
+            return 0.0f;
         }
-        return WATTS_BREAKPOINTS[lastIdx];
+        var effSpm = spm;
+        if (effSpm > MAX_SPM) { effSpm = MAX_SPM; }
+
+        var spmFactor = Math.pow(effSpm / CAL_REF_SPM, CAL_SPM_EXP).toFloat();
+        var driveFactor = Math.pow(aEff / CAL_REF_ACCEL_MS2, CAL_ACCEL_EXP).toFloat();
+        var vBoat = CAL_REF_BOAT_SPEED_MS * spmFactor * driveFactor;
+        var watts = ERG_DRAG_CONST * vBoat * vBoat * vBoat;
+
+        if (watts < 0.0f) { watts = 0.0f; }
+        var maxW = MAX_WATTS.toFloat();
+        if (watts > maxW) { watts = maxW; }
+        return watts;
     }
 
     // =========================================================================
@@ -490,6 +533,14 @@ class WristRowerEstimator {
                     _driveWeightedSampleSum += _sampleCounter.toFloat() * w;
                     _driveWeightSum += w;
                     if (_driveSamples > maxDriveSamples) {
+                        var finalizedAtMax = false;
+                        if (_drivePeakMs2 >= MIN_DRIVE_PEAK_MS2 && aSmooth < (_drivePeakMs2 * 0.55f)) {
+                            var centerFallback = (_driveWeightSum > 0.0f)
+                                ? (_driveWeightedSampleSum / _driveWeightSum)
+                                : (_driveStartSample.toFloat() + (_driveSamples.toFloat() * 0.5f));
+                            var effSamplesFallback = maxDriveSamples;
+                            finalizedAtMax = finalizeDrive(effSamplesFallback, _rawActiveDriveSamples, centerFallback, _driveImpulse, dt, rate);
+                        }
                         _inDrive = false;
                         _driveSamples = 0;
                         _rawActiveDriveSamples = 0;
@@ -497,8 +548,13 @@ class WristRowerEstimator {
                         _drivePeakMs2 = 0.0f;
                         _driveWeightedSampleSum = 0.0f;
                         _driveWeightSum = 0.0f;
-                        _recoverySamples = 0;
-                        _recoveryAccelSum = 0.0f;
+                        if (finalizedAtMax) {
+                            _recoverySamples = 1;
+                            _recoveryAccelSum = aSmooth;
+                        } else {
+                            _recoverySamples = 0;
+                            _recoveryAccelSum = 0.0f;
+                        }
                     }
                 }
             }
@@ -555,7 +611,6 @@ class WristRowerEstimator {
             return false;
         }
 
-        var driveMeanAccel = effImpulse / driveSec;
         var isFirstOrBroken = false;
         var isMissedStrokeHarmonic = false;
         var periodSec = _lastStrokePeriodSec;
@@ -593,7 +648,7 @@ class WristRowerEstimator {
                     }
                     if (_recoverySamples > 0) {
                         var recMeanAccel = _recoveryAccelSum / _recoverySamples.toFloat();
-                        if (recMeanAccel > 0.1f && driveMeanAccel < (recMeanAccel * MIN_ASYMMETRY_RATIO)) {
+                        if (recMeanAccel > 0.1f && _drivePeakMs2 < (recMeanAccel * MIN_PEAK_ASYMMETRY_RATIO)) {
                             return false;
                         }
                     }
@@ -608,7 +663,7 @@ class WristRowerEstimator {
         var canResumeSingleStroke = (_model.workoutStarted && _model.hasStartedRowing && _model.strokeCount > 0);
         var allowFirstStroke = (!_raceLocked) || canResumeSingleStroke;
 
-        var spmCandidate = 20.5f;
+        var spmCandidate = 0.0f;
         if (isFirstOrBroken) {
             _consecutiveStrokes = 1;
             _periodIdx = 0;
@@ -616,6 +671,11 @@ class WristRowerEstimator {
             if (_smoothedSpm > 0.0f) {
                 spmCandidate = _smoothedSpm;
             } else {
+                // Estimate initial cadence from actual catch-lobe duration (~18% of cycle; no hardcoded 128 W)
+                var estPeriodSec = driveSec / 0.18f;
+                spmCandidate = 60.0f / estPeriodSec;
+                if (spmCandidate < 16.0f) { spmCandidate = 16.0f; }
+                if (spmCandidate > 30.0f) { spmCandidate = 30.0f; }
                 _smoothedSpm = spmCandidate;
             }
             if (!allowFirstStroke) {
@@ -657,8 +717,8 @@ class WristRowerEstimator {
             }
         }
 
-        // Compute power directly from smoothed cadence (SPM)
-        var rawWatts = estimatePowerFromSpm(_smoothedSpm);
+        // Compute dynamic power from smoothed cadence (SPM) + real drive kinetic intensity
+        var rawWatts = estimateDynamicPower(_smoothedSpm, _drivePeakMs2, effImpulse, driveSec);
         if (rawWatts <= 0.0f) {
             _smoothedWatts = 0.0f;
             _publishedWatts = 0;
@@ -690,8 +750,13 @@ class WristRowerEstimator {
             return true;
         }
 
+        var aEff = computeDriveIntensityMs2(_drivePeakMs2, effImpulse, driveSec);
+        var estLenM = 0.90f + ((aEff - 3.0f) * 0.055f);
+        if (estLenM < 0.80f) { estLenM = 0.80f; }
+        if (estLenM > 1.50f) { estLenM = 1.50f; }
         var strokeWorkJ = (_publishedWatts.toFloat() * 60.0f) / _publishedSpm;
-        _model.updateFromWristEstimation(_publishedWatts, _publishedSpm, 0.0f, 0.0f, strokeWorkJ);
+        var peakForceN = (strokeWorkJ / estLenM) * (PI_F * 0.5f);
+        _model.updateFromWristEstimation(_publishedWatts, _publishedSpm, peakForceN, estLenM, strokeWorkJ);
         _strokeDetectedThisBatch = true;
         return true;
     }
