@@ -40,14 +40,7 @@ class RegattaWater3DView extends StatefulWidget {
     this.zoomLevel = 1.0,
     this.onZoomChanged,
     required this.onWebGlUnsupported,
-  }) : strokeCycle = strokeCycle ??
-            StrokeCycleState(
-              progress: ((resolvedLaneOrDefault(lane) * 0.23) % 1.0),
-              sideIndex: lane & 1,
-              strokePhaseRad: lane * 0.7,
-            );
-
-  static int resolvedLaneOrDefault(int lane) => lane > 0 ? lane : 1;
+  });
 
   @override
   State<RegattaWater3DView> createState() => _RegattaWater3DViewState();
@@ -333,14 +326,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
         return false;
       }
       return true;
-    }) : strokeCycle = strokeCycle ??
-            StrokeCycleState(
-              progress: ((resolvedLaneOrDefault(lane) * 0.23) % 1.0),
-              sideIndex: lane & 1,
-              strokePhaseRad: lane * 0.7,
-            );
-
-  static int resolvedLaneOrDefault(int lane) => lane > 0 ? lane : 1;
+    });
     if (_findBoatKey(widget.myUserId) != null) {
       _wasParticipantInRace = true;
     }
@@ -596,14 +582,7 @@ class _Regatta3DPainter extends CustomPainter {
     required this.elapsed,
     required this.camPos,
     required this.camLook,
-  }) : strokeCycle = strokeCycle ??
-            StrokeCycleState(
-              progress: ((resolvedLaneOrDefault(lane) * 0.23) % 1.0),
-              sideIndex: lane & 1,
-              strokePhaseRad: lane * 0.7,
-            );
-
-  static int resolvedLaneOrDefault(int lane) => lane > 0 ? lane : 1;
+  });
 
   _Proj? _project(_Vec3 p) {
     final d = p - camPos;
