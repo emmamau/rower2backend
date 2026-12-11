@@ -13,6 +13,7 @@ import '../../account/screens/account_screen.dart';
 import '../../account/screens/leaderboard_screen.dart';
 import '../../account/screens/statistics_screen.dart';
 import '../../auth/controllers/auth_controller.dart';
+import '../../auth/models/user_profile.dart';
 import '../../auth/widgets/login_modal.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
@@ -480,6 +481,69 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       } else if (next.phase != RacePhase.racing && _showGoFlash) {
         _goFlashTimer?.cancel();
         if (mounted) setState(() => _showGoFlash = false);
+      }
+    });
+
+    ref.listen<AsyncValue<UserProfile?>>(authControllerProvider, (prev, next) {
+      if (next.isLoading) return;
+      final isMember =
+          ref.read(authControllerProvider.notifier).isAuthenticatedMember;
+      final user = next.valueOrNull;
+      final cur = _effectiveStartupContext;
+      if (cur == null) return;
+
+      if (!isMember || user == null) {
+        if (cur.scenario != HotStartScenario.guest ||
+            cur.user != null ||
+            cur.isAuthenticatedMember) {
+          setState(() {
+            _effectiveStartupContext = StartupContext(
+              scenario: HotStartScenario.guest,
+              user: null,
+              isAuthenticatedMember: false,
+              nextPublicCountdownSec: cur.nextPublicCountdownSec,
+              nextPublicTargetDistance: cur.nextPublicTargetDistance,
+              nextPublicParticipantsCount: cur.nextPublicParticipantsCount,
+              guestPseudo: cur.guestPseudo,
+            );
+          });
+          ref
+              .read(secureStorageServiceProvider)
+              .getOrCreateGuestPseudo()
+              .then((guestPseudo) {
+            if (!mounted) return;
+            final stillGuest =
+                !ref.read(authControllerProvider.notifier).isAuthenticatedMember;
+            if (!stillGuest) return;
+            final latest = _effectiveStartupContext;
+            if (latest != null && latest.scenario == HotStartScenario.guest) {
+              setState(() {
+                _effectiveStartupContext = StartupContext(
+                  scenario: HotStartScenario.guest,
+                  user: null,
+                  isAuthenticatedMember: false,
+                  nextPublicCountdownSec: latest.nextPublicCountdownSec,
+                  nextPublicTargetDistance: latest.nextPublicTargetDistance,
+                  nextPublicParticipantsCount:
+                      latest.nextPublicParticipantsCount,
+                  guestPseudo: guestPseudo,
+                );
+              });
+            }
+          });
+        }
+      } else if (cur.scenario == HotStartScenario.guest ||
+          cur.user?.id != user.id) {
+        setState(() {
+          _effectiveStartupContext = StartupContext(
+            scenario: HotStartScenario.knownNoPrivateRoom,
+            user: user,
+            isAuthenticatedMember: true,
+            nextPublicCountdownSec: cur.nextPublicCountdownSec,
+            nextPublicTargetDistance: cur.nextPublicTargetDistance,
+            nextPublicParticipantsCount: cur.nextPublicParticipantsCount,
+          );
+        });
       }
     });
 

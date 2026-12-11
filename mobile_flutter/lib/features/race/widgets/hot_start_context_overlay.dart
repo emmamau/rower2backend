@@ -8,6 +8,7 @@ import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../auth/controllers/auth_controller.dart';
 import '../../ble/widgets/ble_status_button.dart';
 import '../../splash/controllers/startup_bootstrap_service.dart';
 
@@ -82,7 +83,15 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
         oldWidget.startupContext.nextPublicTargetDistance) {
       _targetDistance = widget.startupContext.nextPublicTargetDistance;
     }
-    if (widget.startupContext.guestPseudo != oldWidget.startupContext.guestPseudo &&
+    if (widget.startupContext.scenario == HotStartScenario.guest &&
+        oldWidget.startupContext.scenario != HotStartScenario.guest) {
+      final incoming = widget.startupContext.guestPseudo?.trim() ?? '';
+      if (incoming.isNotEmpty) {
+        _guestPseudoController.text = incoming;
+      } else if (_guestPseudoController.text.trim().isEmpty) {
+        _loadGuestPseudoFallback();
+      }
+    } else if (widget.startupContext.guestPseudo != oldWidget.startupContext.guestPseudo &&
         _guestPseudoController.text.trim().isEmpty &&
         (widget.startupContext.guestPseudo?.trim().isNotEmpty ?? false)) {
       _guestPseudoController.text = widget.startupContext.guestPseudo!;
@@ -176,8 +185,17 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
+  bool _resolveIsGuest() {
+    final authUser = ref.read(authControllerProvider).valueOrNull;
+    final isAuthenticated =
+        ref.read(authControllerProvider.notifier).isAuthenticatedMember &&
+            authUser != null;
+    return !isAuthenticated ||
+        widget.startupContext.scenario == HotStartScenario.guest;
+  }
+
   void _triggerJoinPublic() {
-    final isGuest = widget.startupContext.scenario == HotStartScenario.guest;
+    final isGuest = _resolveIsGuest();
     final rawPseudo = _guestPseudoController.text.trim();
     widget.onJoinPublicRace(isGuest ? (rawPseudo.isEmpty ? null : rawPseudo) : null);
   }
@@ -186,8 +204,13 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
   Widget build(BuildContext context) {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
-    final isGuest = widget.startupContext.scenario == HotStartScenario.guest;
-    final user = widget.startupContext.user;
+    final authUser = ref.watch(authControllerProvider).valueOrNull;
+    final isAuthenticated =
+        ref.read(authControllerProvider.notifier).isAuthenticatedMember &&
+            authUser != null;
+    final isGuest =
+        !isAuthenticated || widget.startupContext.scenario == HotStartScenario.guest;
+    final user = isGuest ? null : authUser;
     final pseudo = user?.displayPseudo ?? '';
     final countdownStr = _formatCountdown(_remainingSeconds);
     final dist = _targetDistance;
@@ -222,9 +245,9 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // En-tête contextuel + bouton fermer l'application (X)
+                // En-tête contextuel + bouton Bluetooth + bouton fermer l'application (X)
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Container(
                       width: 40,
@@ -270,11 +293,11 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                         ],
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     const BleStatusButton(
                       variant: BleStatusButtonVariant.overlayIcon,
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     Tooltip(
                       message: i18n.t('hotstart_quit_app_tooltip'),
                       child: InkWell(
@@ -286,8 +309,9 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                         },
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
-                          width: 34,
-                          height: 34,
+                          width: 32,
+                          height: 32,
+                          alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: Colors.white.withOpacity(0.08),
                             borderRadius: BorderRadius.circular(10),
@@ -296,7 +320,7 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                           child: const Icon(
                             Icons.close_rounded,
                             color: Colors.white70,
-                            size: 19,
+                            size: 18,
                           ),
                         ),
                       ),
@@ -336,6 +360,7 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                   )
                 else
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: _QuickOverlayAction(
@@ -345,7 +370,7 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                           onTap: widget.onOpenAccount,
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: _QuickOverlayAction(
                           icon: Icons.leaderboard_rounded,
@@ -354,7 +379,7 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                           onTap: widget.onOpenLeaderboard,
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: _QuickOverlayAction(
                           icon: Icons.emoji_events_rounded,
@@ -363,7 +388,7 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                           onTap: widget.onOpenLeagues,
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: _QuickOverlayAction(
                           icon: Icons.history_rounded,
@@ -625,8 +650,14 @@ class _QuickOverlayAction extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: color, size: 17),
-            const SizedBox(height: 3),
+            SizedBox(
+              width: 32,
+              height: 32,
+              child: Center(
+                child: Icon(icon, color: color, size: 18),
+              ),
+            ),
+            const SizedBox(height: 2),
             Text(
               label,
               maxLines: 1,

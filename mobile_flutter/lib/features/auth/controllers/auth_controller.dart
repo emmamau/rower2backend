@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/secure_storage_service.dart';
+import '../../ble/services/ble_ftms_service.dart';
 import '../../race/models/regatta_preferences.dart';
 import '../models/duel_preferences.dart';
 import '../models/user_profile.dart';
@@ -378,10 +379,16 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
     return updatedPrefs;
   }
 
-  /// Déconnexion
+  /// Déconnexion complète : purge session, tokens, mode test éventuel et retour invité
   Future<void> logout() async {
     _hasValidJwt = false;
+    final bleService = _ref.read(bleFtmsServiceProvider);
+    if (bleService.isVirtualRower) {
+      await bleService.disconnect();
+    }
     await _storage.clearUserSession();
+    // S'assure qu'un identifiant invité anonyme propre est prêt dès le retour en mode invité
+    await _storage.getOrCreateGuestPseudo();
     state = const AsyncValue.data(null);
   }
 }

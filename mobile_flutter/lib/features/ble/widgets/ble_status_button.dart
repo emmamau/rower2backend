@@ -153,7 +153,8 @@ class _BleStatusButtonState extends ConsumerState<BleStatusButton>
     }
 
     final isHud = widget.variant == BleStatusButtonVariant.hud;
-    final minSize = isHud ? 48.0 : 44.0;
+    final isOverlayIcon = widget.variant == BleStatusButtonVariant.overlayIcon;
+    final minSize = isHud ? 48.0 : (isOverlayIcon ? 32.0 : 44.0);
 
     return Tooltip(
       message: tooltip,
@@ -176,15 +177,20 @@ class _BleStatusButtonState extends ConsumerState<BleStatusButton>
                     : 1.0;
 
                 return ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minWidth: minSize,
-                    minHeight: minSize,
-                  ),
+                  constraints: isOverlayIcon
+                      ? const BoxConstraints.tightFor(width: 32, height: 32)
+                      : BoxConstraints(
+                          minWidth: minSize,
+                          minHeight: minSize,
+                        ),
                   child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isHud ? 12 : 10,
-                      vertical: isHud ? 10 : 8,
-                    ),
+                    padding: isOverlayIcon
+                        ? EdgeInsets.zero
+                        : EdgeInsets.symmetric(
+                            horizontal: isHud ? 12 : 10,
+                            vertical: isHud ? 10 : 8,
+                          ),
+                    alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: visualState == _BleVisualState.connected
                           ? AppColors.green.withOpacity(0.18)
@@ -193,7 +199,9 @@ class _BleStatusButtonState extends ConsumerState<BleStatusButton>
                               : (isHud
                                   ? const Color(0xFF060D1D).withOpacity(0.75)
                                   : accentColor.withOpacity(0.14))),
-                      borderRadius: BorderRadius.circular(isHud ? 22 : 14),
+                      borderRadius: BorderRadius.circular(
+                        isHud ? 22 : (isOverlayIcon ? 10 : 14),
+                      ),
                       border: Border.all(
                         color: visualState == _BleVisualState.signalLost
                             ? accentColor.withOpacity(blinkFactor)
@@ -229,12 +237,12 @@ class _BleStatusButtonState extends ConsumerState<BleStatusButton>
                                       ? blinkFactor
                                       : 1.0,
                                 ),
-                          size: isHud ? 20 : 19,
+                          size: isHud ? 20 : (isOverlayIcon ? 18 : 19),
                         ),
                         if (isHrConnected)
                           Positioned(
-                            right: -5,
-                            top: -5,
+                            right: isOverlayIcon ? -3 : -5,
+                            top: isOverlayIcon ? -3 : -5,
                             child: Container(
                               width: 12,
                               height: 12,

@@ -164,5 +164,6 @@ class SecureStorageService {
     await _storage.delete(key: _keyDeviceToken);
     await _storage.delete(key: _keyUserId);
     await _storage.delete(key: _keyDisplayPseudo);
+    await _storage.delete(key: _keyFreemiumConversionShown);
   }
 }
