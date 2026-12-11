@@ -428,3 +428,81 @@ test('5. Watch session elapsedTime reset after RUNNING start never freezes dista
   assert.equal(res2.statusCode, 200);
   assert.ok(res2.body.normDistM > d1, `Expected distance to continue advancing (${res2.body.normDistM} > ${d1})`);
 });
+
+test('6. Admin host (adminAsSpectator: true) who enters PIN on Garmin watch switches to active racer, stays on lane on BLE ready, starts with 2 kayaks, and advances on telemetry', async () => {
+  const raceManager = RaceManager.getInstance();
+  const race = raceManager.createPrivateRace({
+    title: 'Admin Multiplayer PIN Engagement',
+    targetDistance: 1000,
+    hostUserId: 'ManuAdmin',
+    hostUserName: 'Manu',
+    maxParticipants: 6,
+    requireApproval: false,
+    adminAsSpectator: true,
+  });
+
+  // Initially admin is spectator (not in participants)
+  assert.equal(race.adminAsSpectator, true);
+  assert.equal(race.participants.has('ManuAdmin'), false);
+
+  // Another player joins first and takes Lane 1
+  const guestJoin = raceManager.joinPrivateRace(race.id, 'lea_01', 'Lea', undefined, {
+    viaPin: true,
+    ready: true,
+    bypassApproval: true,
+  });
+  assert.ok(!('error' in guestJoin));
+  assert.equal(guestJoin.lane, 1);
+
+  // Admin host enters room PIN on Garmin watch -> must switch to active racer on Lane 2!
+  const adminWatchJoin = raceManager.joinPrivateRace(race.id, 'ManuAdmin', 'Manu', undefined, {
+    viaPin: true,
+    isDeviceAuthenticated: true,
+    ready: false,
+    bypassApproval: true,
+    deviceId: 'garmin_manu_1',
+  });
+  assert.ok(!('error' in adminWatchJoin));
+  assert.equal(adminWatchJoin.lane, 2);
+  assert.equal(race.adminAsSpectator, false);
+  assert.equal(race.participants.has('ManuAdmin'), true);
+  assert.equal(race.participants.get('ManuAdmin').pinValidated, true);
+
+  // Watch pairs to BLE rower and notifies READY -> ManuAdmin stays in participants & live leaderboard!
+  const readyRes = raceManager.setParticipantReadyStatus(race.id, 'ManuAdmin', true);
+  assert.ok(!('error' in readyRes));
+  assert.equal(readyRes.participant.userId, 'ManuAdmin');
+  assert.equal(readyRes.participant.ready, true);
+
+  const mergedRows = await raceManager.getMergedRaceActivities(race.id);
+  const liveMetrics = RaceManager.toLiveMetrics(mergedRows, race);
+  assert.ok(liveMetrics.some((m) => m.userId === 'ManuAdmin'), 'Admin host must remain visible in live leaderboard after BLE ready');
+
+  // 2 kayaks total (ManuAdmin + lea_01) suffice to start with countdownSeconds: 15
+  const startCd = raceManager.startOrResetPrivateRace(race.id, {
+    hostUserId: 'ManuAdmin',
+    countdownSeconds: 15,
+  });
+  assert.ok(!('error' in startCd), `Expected 2 kayaks to suffice, got: ${startCd.error || ''}`);
+
+  // Start immediately and send telemetry from admin's Garmin watch -> must NOT return 403 and must advance!
+  raceManager.startOrResetPrivateRace(race.id, { hostUserId: 'ManuAdmin', countdownSeconds: 0 });
+  const reqBoost = {
+    body: {
+      raceId: race.id,
+      userId: 'ManuAdmin',
+      userName: 'Manu',
+      deviceId: 'garmin_manu_1',
+      seq: 1,
+      elapsedTime: 2,
+      metrics: { distanceM: 8, powerWatts: 220, strokeRate: 28, splitSec: 112 },
+      source: 'garmin',
+    },
+    headers: {},
+    originalUrl: '/boost',
+  };
+  const resBoost = createMockRes();
+  await TelemetryController.ingestTelemetry(reqBoost, resBoost);
+  assert.equal(resBoost.statusCode, 200);
+  assert.ok(resBoost.body.normDistM > 0, `Admin kayak must advance from starting line, got ${resBoost.body.normDistM}`);
+});

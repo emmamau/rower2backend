@@ -824,16 +824,6 @@ export class TelemetryController {
       const isFinished = isCoachPlanRace ? Boolean(matchedRaceForUser?.coachRuntime?.finished) : (effectiveDistance >= targetDist);
       const activityStatus = body.status === "abandoned" ? "abandoned" : (isFinished ? "finished" : "in_progress");
 
-      if (matchedRace?.type === "PRIVATE_INVITE") {
-        const lastLogAt = Number((participantEntry as any)?.__lastDiagLogAtMs || 0);
-        if (effectiveDistance === 0 || nowMs - lastLogAt >= 3000) {
-          if (participantEntry) (participantEntry as any).__lastDiagLogAtMs = nowMs;
-          console.log(
-            `[SALON-TRACE] telemetry race=${matchedRace.id} user=${userId} src=${incomingSource} raceSt=${matchedRace.status} pre=${isPreStartWaiting} fs=${falseStartDetected} in=(d=${distanceM},w=${powerWatts},sp=${splitSec},spm=${strokeRate},el=${body.elapsedTime},seq=${body.seq}) out=(d=${effectiveDistance},ex=${exactDistance.toFixed(1)},c2=${c2Speed.toFixed(2)},st=${activityStatus}) pin=${participantEntry?.pinValidated}`
-          );
-        }
-      }
-
       const user = await userStore.findUser(String(userId));
       const country = user?.country || user?.pays || (await IpGeoService.resolveCountryFromRequest(req));
 

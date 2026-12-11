@@ -694,11 +694,7 @@ export class RoomController {
         const rows = await raceManager.getMergedRaceActivities(race.id);
         if (rows.length > 0) {
           const sorted = RaceManager.sortRanking(rows as any);
-          const metrics = RaceManager.toLiveMetrics(sorted, race);
-          console.log(
-            `[SALON-TRACE] ready_lb race=${race.id} rows=${rows.length} metrics=[${metrics.map((m) => `${m.userId}:L${m.lane}:d=${m.dist}:rdy=${m.ready}:${m.connectionState}`).join(",")}]`
-          );
-          socketGateway.broadcastLeaderboard(race.id, metrics);
+          socketGateway.broadcastLeaderboard(race.id, RaceManager.toLiveMetrics(sorted, race));
         }
       } catch {}
 

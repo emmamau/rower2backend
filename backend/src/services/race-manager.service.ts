@@ -4221,9 +4221,15 @@ export class RaceManager {
     }
     alreadyApproved = race.participants.has(cleanUserId);
 
-    // Exception Administrateur : le créateur avec rôle Admin peut agir en pur régulateur/spectateur sans occuper de ligne d'eau (hors Duel 1v1 Bot et Solo)
+    // Exception Administrateur : le créateur avec rôle Admin peut agir en pur régulateur/spectateur sans occuper de ligne d'eau (hors Duel 1v1 Bot et Solo),
+    // SAUF s'il s'engage explicitement avec le code PIN ou une montre authentifiée (il bascule alors en compétiteur actif).
+    const isExplicitRacerEngagement = Boolean(options?.viaPin || options?.isDeviceAuthenticated);
     if (!race.isBotDuel && !race.isSolo && race.adminAsSpectator && (isHost || options?.isAdmin)) {
-      return { race, lane: 0, alreadyJoined: true, pending: false };
+      if (!isExplicitRacerEngagement) {
+        return { race, lane: 0, alreadyJoined: true, pending: false };
+      }
+      race.adminAsSpectator = false;
+      race.hostParticipates = true;
     }
 
     // 1. Salon "Duel contre un Bot" ou "Solo" : strictement réservé au joueur qui a créé le salon
@@ -4496,10 +4502,6 @@ export class RaceManager {
       });
     }
 
-    console.log(
-      `[SALON-TRACE] join race=${race.id} user=${cleanUserId} host=${race.hostUserId} viaPin=${options?.viaPin} isPin=${isPinValidated} rdy=${isReady} state=${connectionState} lane=${assignedLane} parts=[${Array.from(race.participants.values()).map((x) => `${x.userId}:L${x.lane}:pin=${x.pinValidated}:rdy=${x.ready}:${x.connectionState}`).join(",")}]`
-    );
-
     return {
       race,
       lane: assignedLane,
@@ -4762,10 +4764,6 @@ export class RaceManager {
       countdownSeconds: countdownTriggered ? triggeredCountdownSeconds : undefined,
       waitingStatusMessage
     });
-
-    console.log(
-      `[SALON-TRACE] ready race=${race.id} reqUser=${cleanUser} resolved=${targetParticipant?.userId} ready=${ready} state=${targetParticipant?.connectionState} pin=${targetParticipant?.pinValidated} parts=[${Array.from(race.participants.values()).map((x) => `${x.userId}:L${x.lane}:pin=${x.pinValidated}:rdy=${x.ready}:${x.connectionState}`).join(",")}]`
-    );
 
     return {
       race,
@@ -5089,9 +5087,6 @@ export class RaceManager {
       const minRequiredKayaks = race.isSolo ? 1 : 2;
 
       if (totalEngagedKayaks < minRequiredKayaks) {
-        console.log(
-          `[SALON-TRACE] start_blocked race=${race.id} engaged=${totalEngagedKayaks}/${minRequiredKayaks} parts=[${partsList.map((x) => `${x.userId}:L${x.lane}:pin=${x.pinValidated}:rdy=${x.ready}:${x.connectionState}:left=${x.hasLeft}:st=${x.status}`).join(",")}]`
-        );
         return {
           error: race.isSolo
             ? "Votre kayak doit être engagé sur une ligne d'eau (code PIN saisi sur votre montre) avant de démarrer."
