@@ -205,7 +205,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               return Dialog(
                 backgroundColor: Colors.transparent,
                 insetPadding: EdgeInsets.symmetric(
-                  horizontal: isLandscape ? 16 : 12,
+                  horizontal: isLandscape ? 12 : 12,
                   vertical: isLandscape ? 10 : 16,
                 ),
                 child: ClipRRect(
@@ -237,7 +237,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                         ],
                       ),
                       padding: EdgeInsets.symmetric(
-                        horizontal: isLandscape ? 16 : 14,
+                        horizontal: isLandscape ? 12 : 14,
                         vertical: isLandscape ? 10 : 12,
                       ),
                       child: Column(
@@ -333,6 +333,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 child: Text(
                   i18n.t('ble_setup_title'),
                   maxLines: 1,
+                  softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: isLandscape ? 16 : 15,
@@ -341,22 +342,25 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: badgeColor.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: badgeColor.withOpacity(0.6)),
-                ),
-                child: Text(
-                  statusBadgeText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: badgeColor,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
+              const SizedBox(width: 8),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: badgeColor.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: badgeColor.withOpacity(0.6)),
+                  ),
+                  child: Text(
+                    statusBadgeText,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: badgeColor,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
@@ -482,36 +486,39 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
       children: [
         // Colonne 1 : Rameur FTMS / SmartRow
         Expanded(
-          flex: 5,
+          flex: 10,
           child: _buildPanelCard(
             title: i18n.t('ble_section_rower'),
             icon: Icons.rowing_rounded,
             accent: AppColors.cyan,
+            compactPadding: true,
             child: _buildRowerSection(bleService, status, compact: true),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         // Colonne 2 : Ceinture Cardio BLE (Optionnel)
         Expanded(
-          flex: 4,
+          flex: 9,
           child: _buildPanelCard(
             title: i18n.t('ble_section_hrm'),
             icon: Icons.favorite_rounded,
             accent: Colors.pinkAccent,
+            compactPadding: true,
             trailingBadge: hrStatus == BleConnectionStatus.connected && hrBpm > 0
                 ? '$hrBpm BPM'
                 : null,
             child: _buildHeartRateSection(ref, status, compact: true),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         // Colonne 3 : Mode Test / Simulation (Testeur uniquement) + CTA Entrer
         Expanded(
-          flex: 4,
+          flex: 9,
           child: _buildPanelCard(
             title: i18n.t('ble_section_test'),
             icon: Icons.science_outlined,
             accent: const Color(0xFF10B981),
+            compactPadding: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -588,6 +595,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                             ? (bleService.deviceName ?? 'Rameur connecté')
                             : 'Rameur FTMS requis',
                         maxLines: 1,
+                        softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: rowerConnected ? Colors.white : Colors.white70,
@@ -609,6 +617,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                             ? (hrBpm > 0 ? 'Cardio · $hrBpm BPM' : 'Cardio connecté')
                             : 'Cardio optionnel',
                         maxLines: 1,
+                        softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white60, fontSize: 11),
                       ),
@@ -684,9 +693,10 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     required Color accent,
     required Widget child,
     String? trailingBadge,
+    bool compactPadding = false,
   }) {
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: EdgeInsets.all(compactPadding ? 8 : 10),
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.04),
         borderRadius: BorderRadius.circular(14),
@@ -700,18 +710,24 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               Icon(icon, size: 15, color: accent),
               const SizedBox(width: 6),
               Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: accent,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),
-              if (trailingBadge != null)
+              if (trailingBadge != null) ...[
+                const SizedBox(width: 4),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
@@ -720,6 +736,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                   ),
                   child: Text(
                     trailingBadge,
+                    maxLines: 1,
+                    softWrap: false,
                     style: TextStyle(
                       color: accent,
                       fontSize: 10,
@@ -727,6 +745,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
@@ -757,17 +776,47 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: AppColors.cyan.withOpacity(0.7)),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.check_circle, color: AppColors.cyan, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
+                Row(
+                  children: [
+                    const Icon(Icons.check_circle, color: AppColors.cyan, size: 16),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        i18n.t('menu_ble_connected'),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.cyan,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      bleService.isSmartRowDirect ? 'SmartRow' : 'FTMS',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: const TextStyle(
+                        color: AppColors.cyan,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
                         bleService.deviceName ?? 'Rameur BLE',
                         maxLines: 1,
+                        softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
@@ -775,29 +824,52 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                           fontSize: 12.5,
                         ),
                       ),
+                    ),
+                    if (bleService.lastConnectedRssi != null) ...[
+                      const SizedBox(width: 6),
                       Text(
-                        [
-                          bleService.isSmartRowDirect ? 'SmartRow Direct' : 'FTMS',
-                          if (bleService.lastConnectedRssi != null)
-                            '${bleService.lastConnectedRssi} dBm',
-                        ].join(' · '),
-                        style: const TextStyle(color: AppColors.cyan, fontSize: 10.5),
+                        '${bleService.lastConnectedRssi} dBm',
+                        maxLines: 1,
+                        softWrap: false,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
-                  ),
+                  ],
                 ),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  onPressed: () async {
-                    await bleService.disconnect();
-                    if (mounted) await bleService.startScan();
-                  },
-                  child: Text(
-                    i18n.t('ble_disconnect_change'),
-                    style: const TextStyle(color: Colors.redAccent, fontSize: 11),
+                const SizedBox(height: 6),
+                SizedBox(
+                  width: double.infinity,
+                  height: 30,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.redAccent,
+                      side: BorderSide(color: Colors.redAccent.withOpacity(0.45)),
+                      backgroundColor: Colors.redAccent.withOpacity(0.08),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onPressed: () async {
+                      await bleService.disconnect();
+                      if (mounted) await bleService.startScan();
+                    },
+                    child: Text(
+                      i18n.t('ble_disconnect_change'),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -812,6 +884,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               label: Text(
                 'Reconnecter $_savedDeviceName',
                 maxLines: 1,
+                softWrap: false,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11.5, color: AppColors.cyan),
               ),
@@ -863,6 +936,9 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               const Expanded(
                 child: Text(
                   'Sans rameur physique',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
@@ -878,8 +954,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
             ],
           ),
           const SizedBox(height: 4),
-          SizedBox(
-            height: 34,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 38),
             child: ElevatedButton.icon(
               icon: Icon(
                 isActive ? Icons.check_circle_outline : Icons.play_arrow_rounded,
@@ -889,7 +965,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 backgroundColor:
                     isActive ? const Color(0xFF059669) : const Color(0xFF10B981),
                 foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(9),
                 ),
@@ -899,9 +975,14 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 isActive
                     ? i18n.t('ble_test_active_badge')
                     : i18n.t('ble_test_continue_btn'),
-                maxLines: 1,
+                maxLines: 2,
+                textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                  height: 1.15,
+                ),
               ),
             ),
           ),
@@ -950,6 +1031,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                           ? (bleService.deviceName ?? 'Rameur connecté')
                           : 'Rameur non connecté'),
                   maxLines: 1,
+                  softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: rowerReady ? Colors.white : Colors.white60,
@@ -975,6 +1057,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                       ? (hrBpm > 0 ? 'Cardio · $hrBpm BPM' : 'Cardio connecté')
                       : 'Cardio optionnel',
                   maxLines: 1,
+                  softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white60, fontSize: 11),
                 ),
@@ -1036,6 +1119,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
             label: Text(
               label,
               maxLines: 1,
+              softWrap: false,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
             ),
@@ -1078,12 +1162,17 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 children: [
                   Icon(Icons.rowing, size: 15, color: AppColors.cyan),
                   SizedBox(width: 6),
-                  Text(
-                    'Rameur',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
+                  Flexible(
+                    child: Text(
+                      'Rameur',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ],
@@ -1119,12 +1208,17 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 children: [
                   const Icon(Icons.favorite, size: 15, color: Colors.pinkAccent),
                   const SizedBox(width: 6),
-                  Text(
-                    hrConnected && hrBpm > 0 ? 'Cardio · $hrBpm' : 'Cardio',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
+                  Flexible(
+                    child: Text(
+                      hrConnected && hrBpm > 0 ? 'Cardio · $hrBpm' : 'Cardio',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ],
@@ -1190,34 +1284,44 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
             return ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
+              minLeadingWidth: 0,
+              horizontalTitleGap: 8,
               leading: CircleAvatar(
-                radius: 16,
+                radius: 15,
                 backgroundColor: AppColors.surfaceLight,
                 child: Icon(
                   isSmartRowPulley ? Icons.rowing : Icons.fitness_center,
                   color: AppColors.cyan,
-                  size: 16,
+                  size: 15,
                 ),
               ),
               title: Text(
                 name,
                 maxLines: 1,
+                softWrap: false,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
               ),
               subtitle: Text(
                 '$modeLabel · ${r.rssi} dBm',
                 maxLines: 1,
+                softWrap: false,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
               ),
               trailing: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 ),
                 onPressed: () => _connectToScanResult(bleService, r),
-                child: const Text('Connecter', style: TextStyle(fontSize: 11)),
+                child: const Text(
+                  'Connecter',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10.5),
+                ),
               ),
             );
           },
@@ -1249,17 +1353,36 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: Colors.pinkAccent.withOpacity(0.6)),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.favorite, color: Colors.pinkAccent, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
+                Row(
+                  children: [
+                    const Icon(Icons.favorite, color: Colors.pinkAccent, size: 16),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        i18n.t('menu_ble_connected'),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.pinkAccent,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
                         hrService.deviceName ?? 'Capteur Cardio BLE',
                         maxLines: 1,
+                        softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
@@ -1267,30 +1390,55 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                           fontSize: 12,
                         ),
                       ),
-                      Text(
-                        hrBpm > 0 ? '$hrBpm BPM en direct' : 'Connecté · Attente BPM',
-                        style: const TextStyle(
-                          color: Colors.pinkAccent,
-                          fontSize: 10.5,
-                        ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      hrBpm > 0 ? '$hrBpm BPM' : 'Attente BPM',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: hrBpm > 0
+                            ? const Color(0xFF34D399)
+                            : Colors.pinkAccent,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  onPressed: () async {
-                    await hrService.disconnect();
-                    if (mounted) {
-                      await ref.read(bleFtmsServiceProvider).startScan();
-                    }
-                  },
-                  child: Text(
-                    i18n.t('ble_disconnect_change'),
-                    style: const TextStyle(color: Colors.redAccent, fontSize: 11),
+                const SizedBox(height: 6),
+                SizedBox(
+                  width: double.infinity,
+                  height: 30,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.redAccent,
+                      side: BorderSide(color: Colors.redAccent.withOpacity(0.45)),
+                      backgroundColor: Colors.redAccent.withOpacity(0.08),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onPressed: () async {
+                      await hrService.disconnect();
+                      if (mounted) {
+                        await ref.read(bleFtmsServiceProvider).startScan();
+                      }
+                    },
+                    child: Text(
+                      i18n.t('ble_disconnect_change'),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -1305,6 +1453,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               label: Text(
                 'Reconnecter $_savedHrDeviceName',
                 maxLines: 1,
+                softWrap: false,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11.5, color: Colors.pinkAccent),
               ),
@@ -1369,27 +1518,31 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                   return ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
+                    minLeadingWidth: 0,
+                    horizontalTitleGap: 8,
                     leading: const CircleAvatar(
-                      radius: 16,
+                      radius: 15,
                       backgroundColor: AppColors.surfaceLight,
                       child: Icon(
                         Icons.favorite,
                         color: Colors.pinkAccent,
-                        size: 16,
+                        size: 15,
                       ),
                     ),
                     title: Text(
                       name,
                       maxLines: 1,
+                      softWrap: false,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
-                        fontSize: 12.5,
+                        fontSize: 12,
                       ),
                     ),
                     subtitle: Text(
                       subtitle,
                       maxLines: 1,
+                      softWrap: false,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 10.5,
@@ -1402,12 +1555,18 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                         backgroundColor: Colors.pinkAccent,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                          horizontal: 8,
+                          vertical: 4,
                         ),
                       ),
                       onPressed: () => _connectToHrScanResult(hrService, r),
-                      child: const Text('Connecter', style: TextStyle(fontSize: 11)),
+                      child: const Text(
+                        'Connecter',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10.5),
+                      ),
                     ),
                   );
                 },
@@ -1468,6 +1627,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 const Text(
                   'Broadcast Garmin FTMS',
                   maxLines: 1,
+                  softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11.5,
@@ -1478,6 +1638,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 Text(
                   statusText,
                   maxLines: 1,
+                  softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 10,
