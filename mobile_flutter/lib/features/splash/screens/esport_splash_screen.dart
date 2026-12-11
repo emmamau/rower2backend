@@ -1,18 +1,24 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../home/screens/home_screen.dart';
+import '../../race/controllers/race_controller.dart';
+import '../../race/screens/race_screen.dart';
+import '../controllers/startup_bootstrap_service.dart';
 
-/// Écran de lancement Esport (3 secondes) avant d'afficher [HomeScreen].
-class EsportSplashScreen extends StatefulWidget {
+/// Sas d'initialisation Esport intelligent :
+/// Authentifie le joueur, charge son profil, son abonnement et son contexte
+/// (salon privé actif ou prochaine course publique), puis entre directement en 3D.
+class EsportSplashScreen extends ConsumerStatefulWidget {
   const EsportSplashScreen({super.key});
 
   @override
-  State<EsportSplashScreen> createState() => _EsportSplashScreenState();
+  ConsumerState<EsportSplashScreen> createState() => _EsportSplashScreenState();
 }
 
-class _EsportSplashScreenState extends State<EsportSplashScreen>
+class _EsportSplashScreenState extends ConsumerState<EsportSplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   bool _navigated = false;
@@ -22,24 +28,39 @@ class _EsportSplashScreenState extends State<EsportSplashScreen>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 3),
-    )
-      ..addStatusListener((status) {
-        if (status == AnimationStatus.completed) {
-          _navigateToHome();
-        }
-      })
-      ..forward();
+      duration: const Duration(milliseconds: 2800),
+    )..repeat();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _runStartupSequence();
+    });
   }
 
-  void _navigateToHome() {
+  Future<void> _runStartupSequence() async {
+    final ctx = await ref.read(startupBootstrapProvider.notifier).runBootstrap();
+    if (!mounted || _navigated) return;
+    _navigateToHotStart(ctx);
+  }
+
+  void _navigateToHotStart(StartupContext ctx) {
     if (!mounted || _navigated) return;
     _navigated = true;
+
+    final isPrivate = ctx.scenario == HotStartScenario.knownWithPrivateRoom &&
+        (ctx.activePrivateRoomCode?.isNotEmpty == true ||
+            ctx.activePrivateRoomId?.isNotEmpty == true);
 
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 550),
-        pageBuilder: (_, __, ___) => const HomeScreen(),
+        pageBuilder: (_, __, ___) => RaceScreen(
+          mode: isPrivate ? RaceEntryMode.privateRoom : RaceEntryMode.hotStartLobby,
+          roomId: isPrivate
+              ? (ctx.activePrivateRoomCode ?? ctx.activePrivateRoomId ?? '')
+              : '',
+          targetDistance: ctx.nextPublicTargetDistance.toDouble(),
+          startupContext: ctx,
+        ),
         transitionsBuilder: (_, animation, __, child) {
           final curved = CurvedAnimation(
             parent: animation,
@@ -63,14 +84,27 @@ class _EsportSplashScreenState extends State<EsportSplashScreen>
     super.dispose();
   }
 
-  String _statusLabel(double t) {
-    if (t < 0.40) return 'INITIALIZING RACE ENGINE...';
-    if (t < 0.78) return 'SYNCING FTMS TELEMETRY...';
-    return 'READY TO ROW';
+  String _statusLabel(StartupStep step, I18nNotifier i18n) {
+    switch (step) {
+      case StartupStep.authenticating:
+        return i18n.t('splash_step_authenticating');
+      case StartupStep.loadingProfile:
+        return i18n.t('splash_step_loading_profile');
+      case StartupStep.checkingRooms:
+        return i18n.t('splash_step_checking_rooms');
+      case StartupStep.preparing3D:
+        return i18n.t('splash_step_preparing_3d');
+      case StartupStep.ready:
+        return i18n.t('splash_step_ready');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
+    final bootstrap = ref.watch(startupBootstrapProvider);
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: LayoutBuilder(
@@ -85,30 +119,7 @@ class _EsportSplashScreenState extends State<EsportSplashScreen>
             animation: _controller,
             builder: (context, _) {
               final t = _controller.value;
-
-              // Entrée du logo : impact rapide + léger rebond
-              final logoIntro = CurvedAnimation(
-                parent: _controller,
-                curve: const Interval(0.05, 0.36, curve: Curves.easeOutBack),
-              ).value;
-              final logoOpacity = CurvedAnimation(
-                parent: _controller,
-                curve: const Interval(0.04, 0.24, curve: Curves.easeOut),
-              ).value;
-
-              // Apparition du badge ESPORT ROWING
-              final badgeProgress = CurvedAnimation(
-                parent: _controller,
-                curve: const Interval(0.26, 0.48, curve: Curves.easeOutCubic),
-              ).value;
-
-              // Progression de la barre HUD (0 -> 100%)
-              final barProgress = CurvedAnimation(
-                parent: _controller,
-                curve: const Interval(0.18, 0.95, curve: Curves.easeInOutCubic),
-              ).value;
-
-              // Pulsation néon continue
+              final barProgress = bootstrap.progress.clamp(0.05, 1.0);
               final pulse = 0.5 + 0.5 * math.sin(t * math.pi * 6);
 
               return Stack(
@@ -129,118 +140,110 @@ class _EsportSplashScreenState extends State<EsportSplashScreen>
                           const Spacer(flex: 2),
 
                           // Logo + viseur HUD + halo néon
-                          Opacity(
-                            opacity: logoOpacity,
-                            child: Transform.scale(
-                              scale: 0.72 + 0.28 * logoIntro,
-                              child: SizedBox(
-                                width: logoSize + 44,
-                                height: logoSize + 44,
-                                child: Stack(
-                                  alignment: Alignment.center,
-                                  children: [
-                                    // Halo lumineux cyan / magenta
-                                    Container(
-                                      width: logoSize * 0.92,
-                                      height: logoSize * 0.92,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: AppColors.cyan.withOpacity(
-                                              0.22 + 0.18 * pulse,
-                                            ),
-                                            blurRadius: 38 + 16 * pulse,
-                                            spreadRadius: 4,
-                                          ),
-                                          BoxShadow(
-                                            color: AppColors.red.withOpacity(
-                                              0.14 + 0.12 * (1 - pulse),
-                                            ),
-                                            blurRadius: 46,
-                                            spreadRadius: 2,
-                                          ),
-                                        ],
+                          SizedBox(
+                            width: logoSize + 44,
+                            height: logoSize + 44,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                // Halo lumineux cyan / magenta
+                                Container(
+                                  width: logoSize * 0.92,
+                                  height: logoSize * 0.92,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: AppColors.cyan.withOpacity(
+                                          0.22 + 0.18 * pulse,
+                                        ),
+                                        blurRadius: 38 + 16 * pulse,
+                                        spreadRadius: 4,
                                       ),
-                                    ),
-
-                                    // Viseur / brackets HUD animés
-                                    CustomPaint(
-                                      size: Size(logoSize + 44, logoSize + 44),
-                                      painter: _HudReticlePainter(
-                                        progress: t,
-                                        pulse: pulse,
+                                      BoxShadow(
+                                        color: AppColors.red.withOpacity(
+                                          0.14 + 0.12 * (1 - pulse),
+                                        ),
+                                        blurRadius: 46,
+                                        spreadRadius: 2,
                                       ),
-                                    ),
-
-                                    // Image officielle rowerrace-logo.png
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(22),
-                                      child: Image.asset(
-                                        'assets/images/rowerrace-logo.png',
-                                        width: logoSize,
-                                        height: logoSize,
-                                        fit: BoxFit.contain,
-                                      ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
+
+                                // Viseur / brackets HUD animés
+                                CustomPaint(
+                                  size: Size(logoSize + 44, logoSize + 44),
+                                  painter: _HudReticlePainter(
+                                    progress: t,
+                                    pulse: pulse,
+                                  ),
+                                ),
+
+                                // Image officielle rowerrace-logo.png
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(22),
+                                  child: Image.asset(
+                                    'assets/images/rowerrace-logo.png',
+                                    width: logoSize,
+                                    height: logoSize,
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
 
                           SizedBox(height: isCompact ? 14 : 24),
 
                           // Badge ESPORT ROWING
-                          Opacity(
-                            opacity: badgeProgress,
-                            child: Transform.translate(
-                              offset: Offset(0, 14 * (1 - badgeProgress)),
-                              child: _EsportBadge(pulse: pulse),
-                            ),
-                          ),
+                          _EsportBadge(pulse: pulse),
 
                           const Spacer(flex: 2),
 
-                          // Barre de progression HUD + statut technique
-                          Opacity(
-                            opacity: CurvedAnimation(
-                              parent: _controller,
-                              curve: const Interval(0.14, 0.32),
-                            ).value,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 360),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        _statusLabel(t),
+                          // Barre de progression HUD + statut technique réel
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 360),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        _statusLabel(bootstrap.step, i18n),
                                         style: const TextStyle(
                                           color: AppColors.textMuted,
                                           fontSize: 11,
                                           fontWeight: FontWeight.w700,
                                           letterSpacing: 1.5,
                                         ),
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                      Text(
-                                        '${(barProgress * 100).round()}%',
-                                        style: const TextStyle(
-                                          color: AppColors.cyan,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: 1.0,
-                                        ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '${(barProgress * 100).round()}%',
+                                      style: const TextStyle(
+                                        color: AppColors.cyan,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 1.0,
                                       ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  _EsportProgressBar(progress: barProgress),
-                                ],
-                              ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                TweenAnimationBuilder<double>(
+                                  tween: Tween<double>(end: barProgress),
+                                  duration: const Duration(milliseconds: 350),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (context, animatedVal, _) =>
+                                      _EsportProgressBar(progress: animatedVal),
+                                ),
+                              ],
                             ),
                           ),
 

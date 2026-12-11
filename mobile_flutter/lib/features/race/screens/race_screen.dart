@@ -5,11 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../core/localization/i18n_service.dart';
+import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/rower_navigation_drawer.dart';
 import '../../auth/controllers/auth_controller.dart';
+import '../../auth/widgets/login_modal.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
 import '../../ble/widgets/ble_scanner_sheet.dart';
+import '../../private_rooms/screens/private_room_manager_screen.dart';
+import '../../splash/controllers/startup_bootstrap_service.dart';
 import '../controllers/race_controller.dart';
 import '../models/live_racer_metric.dart';
 import '../models/race_session_state.dart';
@@ -17,8 +22,10 @@ import '../models/regatta_preferences.dart';
 import '../services/offline_history_service.dart';
 import '../widgets/false_start_overlay.dart';
 import '../widgets/fullscreen_cockpit.dart';
+import '../widgets/hot_start_context_overlay.dart';
 import '../widgets/offline_history_sheet.dart';
 import '../widgets/podium_finish_modal.dart';
+import '../widgets/post_race_conversion_screen.dart';
 import '../widgets/private_room_waiting_overlay.dart';
 import '../widgets/race_radar_widget.dart';
 import '../widgets/regatta_floating_leaderboard.dart';
@@ -37,12 +44,14 @@ class RaceScreen extends ConsumerStatefulWidget {
   final RaceEntryMode mode;
   final String roomId;
   final double targetDistance;
+  final StartupContext? startupContext;
 
   const RaceScreen({
     super.key,
     this.mode = RaceEntryMode.publicRace,
     this.roomId = '',
     this.targetDistance = 2000.0,
+    this.startupContext,
   });
 
   @override
@@ -50,6 +59,7 @@ class RaceScreen extends ConsumerStatefulWidget {
 }
 
 class _RaceScreenState extends ConsumerState<RaceScreen> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   late bool _isCockpitView;
   bool _showPodiumModal = false;
   bool _podiumTriggerScheduled = false;
@@ -62,6 +72,10 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   Timer? _goFlashTimer;
   bool _webGl3DUnsupported = false;
   bool _isLandscapeLockedFor3D = false;
+  bool _isJoiningPublic = false;
+  bool _isConnectingPrivate = false;
+  StartupContext? _effectiveStartupContext;
+  PostRaceConversionType? _activeConversionType;
 
   bool get _isOffline => widget.mode == RaceEntryMode.offlineSolo;
 
@@ -87,15 +101,27 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   void initState() {
     super.initState();
     _isCockpitView = _isOffline;
+    _effectiveStartupContext = widget.startupContext;
+    _isConnectingPrivate = widget.mode == RaceEntryMode.privateRoom &&
+        widget.roomId.isNotEmpty &&
+        ref.read(raceControllerProvider).raceId.isEmpty;
     WakelockPlus.enable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(raceControllerProvider.notifier).startSession(
-            mode: widget.mode,
-            roomId: widget.roomId,
-            targetDistance: widget.targetDistance,
-          );
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final notifier = ref.read(raceControllerProvider.notifier);
+      if (_isConnectingPrivate) {
+        await notifier.joinPrivateRoomByCode(widget.roomId);
+        if (mounted) {
+          setState(() => _isConnectingPrivate = false);
+        }
+      } else {
+        notifier.startSession(
+          mode: widget.mode,
+          roomId: widget.roomId,
+          targetDistance: widget.targetDistance,
+        );
+      }
     });
   }
 
@@ -284,6 +310,106 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     return '${m}m ${s.toString().padLeft(2, '0')}s';
   }
 
+  Future<void> _handleHotStartJoinPublic() async {
+    if (_isJoiningPublic) return;
+    setState(() => _isJoiningPublic = true);
+    try {
+      final authNotifier = ref.read(authControllerProvider.notifier);
+      if (!authNotifier.isAuthenticatedMember) {
+        await authNotifier.ensureDeviceToken();
+      }
+      await ref.read(raceControllerProvider.notifier).joinPublicRace();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: AppColors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isJoiningPublic = false);
+      }
+    }
+  }
+
+  Future<void> _handleHotStartLogin() async {
+    final ok = await LoginModal.show(context);
+    if (ok == true && mounted) {
+      final user = ref.read(authControllerProvider).valueOrNull;
+      final cur = _effectiveStartupContext;
+      setState(() {
+        _effectiveStartupContext = StartupContext(
+          scenario: HotStartScenario.knownNoPrivateRoom,
+          user: user,
+          isAuthenticatedMember: true,
+          nextPublicCountdownSec: cur?.nextPublicCountdownSec,
+          nextPublicTargetDistance: cur?.nextPublicTargetDistance ?? 2000,
+          nextPublicParticipantsCount: cur?.nextPublicParticipantsCount ?? 0,
+        );
+      });
+    }
+  }
+
+  void _resetToLobbyOrPop() {
+    ref.read(raceControllerProvider.notifier).reset();
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else if (mounted) {
+      setState(() {
+        _showPodiumModal = false;
+        _podiumTriggerScheduled = false;
+        _activeConversionType = null;
+      });
+    }
+  }
+
+  Future<void> _handlePodiumQuit(RaceSessionState sessionState) async {
+    final storage = ref.read(secureStorageServiceProvider);
+    if (!sessionState.isDnf) {
+      await storage.incrementCompletedRacesCount();
+    }
+    final hasSeenGuest = await storage.hasSeenGuestConversionPrompt();
+    final hasSeenFreemium = await storage.hasSeenFreemiumConversionPrompt();
+    final authNotifier = ref.read(authControllerProvider.notifier);
+    final user = ref.read(authControllerProvider).valueOrNull;
+
+    final convType = resolvePostRaceConversionType(
+      isAuthenticatedMember: authNotifier.isAuthenticatedMember,
+      isSubscriber: user?.isSubscriber ?? false,
+      isAdmin: user?.isAdmin ?? false,
+      isDnf: sessionState.isDnf,
+      hasSeenGuestPrompt: hasSeenGuest,
+      hasSeenFreemiumPrompt: hasSeenFreemium,
+    );
+
+    if (convType == PostRaceConversionType.guestRegister) {
+      await storage.markGuestConversionPromptShown();
+      if (mounted) {
+        setState(() {
+          _showPodiumModal = false;
+          _activeConversionType = convType;
+        });
+      }
+      return;
+    }
+
+    if (convType == PostRaceConversionType.freemiumSubscribe) {
+      await storage.markFreemiumConversionPromptShown();
+      if (mounted) {
+        setState(() {
+          _showPodiumModal = false;
+          _activeConversionType = convType;
+        });
+      }
+      return;
+    }
+
+    _resetToLobbyOrPop();
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<RaceSessionState>(raceControllerProvider, (prev, next) {
@@ -387,11 +513,18 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         if (didPop) return;
         final allow = await _onWillPop();
         if (allow && context.mounted) {
-          Navigator.of(context).pop();
+          _resetToLobbyOrPop();
         }
       },
       child: Scaffold(
+        key: _scaffoldKey,
         backgroundColor: const Color(0xFF0F141E),
+        drawer: RowerNavigationDrawer(
+          onStartOfflineSolo: () {
+            ref.read(raceControllerProvider.notifier).startSoloSession(targetDistance: 0);
+            setState(() => _isCockpitView = true);
+          },
+        ),
         body: Stack(
           fit: StackFit.expand,
           children: [
@@ -432,6 +565,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       prefs: regattaPrefs,
                       myUserId: myUserId,
                       isLeaderboardOpen: _isLeaderboardOpen,
+                      onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
                       onExit3D: () => ref.read(regattaPreferencesProvider.notifier).setEnable3DView(false),
                       onCycleCamera: () => ref.read(regattaPreferencesProvider.notifier).cycleCameraMode3D(),
                       onCycleScenery: () => ref.read(regattaPreferencesProvider.notifier).cycleScenery3D(),
@@ -443,7 +577,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       onOpenSettings: _openSettingsSheet,
                       onLeaveRace: () async {
                         final allow = await _onWillPop();
-                        if (allow && mounted) Navigator.of(context).pop();
+                        if (allow && mounted) _resetToLobbyOrPop();
                       },
                     ),
                     if (regattaPrefs.showRadar3D)
@@ -660,17 +794,92 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               countdownSeconds: sessionState.countdownSeconds,
             ),
 
+            // Hot Start Overlay (Cas 1 Invité / Cas 3 Connu sans salon privé)
+            if (!_showPodiumModal &&
+                _activeConversionType == null &&
+                !_isConnectingPrivate &&
+                sessionState.phase == RacePhase.idle &&
+                _effectiveStartupContext != null)
+              HotStartContextOverlay(
+                startupContext: _effectiveStartupContext!,
+                isJoiningPublic: _isJoiningPublic,
+                onJoinPublicRace: _handleHotStartJoinPublic,
+                onOpenPrivateRooms: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const PrivateRoomManagerScreen(initialTabIndex: 0),
+                    ),
+                  );
+                },
+                onOpenLogin: _handleHotStartLogin,
+              ),
+
+            // Indicateur discret de connexion auto au salon privé (Cas 2)
+            if (_isConnectingPrivate && sessionState.phase == RacePhase.idle)
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0A1120).withOpacity(0.88),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.cyan.withOpacity(0.5)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: AppColors.cyan,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        i18n.t('hotstart_connecting_private_room'),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
             // Modal Podium & Classement complet
             if (_showPodiumModal)
               Container(
                 color: Colors.black54,
                 child: PodiumFinishModal(
                   sessionState: sessionState,
-                  onQuit: () {
-                    ref.read(raceControllerProvider.notifier).reset();
-                    Navigator.of(context).pop();
-                  },
+                  onQuit: () => _handlePodiumQuit(sessionState),
                 ),
+              ),
+
+            // Tunnel de conversion post-course (Invité -> Inscription, Freemium -> Abonnement)
+            if (_activeConversionType != null)
+              PostRaceConversionModal(
+                type: _activeConversionType!,
+                sessionState: sessionState,
+                onDismiss: _resetToLobbyOrPop,
+                onConverted: () {
+                  final user = ref.read(authControllerProvider).valueOrNull;
+                  if (mounted && user != null) {
+                    setState(() {
+                      _effectiveStartupContext = StartupContext(
+                        scenario: HotStartScenario.knownNoPrivateRoom,
+                        user: user,
+                        isAuthenticatedMember: true,
+                        nextPublicCountdownSec: _effectiveStartupContext?.nextPublicCountdownSec,
+                        nextPublicTargetDistance: _effectiveStartupContext?.nextPublicTargetDistance ?? 2000,
+                        nextPublicParticipantsCount: _effectiveStartupContext?.nextPublicParticipantsCount ?? 0,
+                      );
+                    });
+                  }
+                },
               ),
           ],
         ),
@@ -753,18 +962,26 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
           child: Row(
             children: [
               IconButton(
-                icon: const Icon(Icons.close, color: Colors.white70, size: 19),
-                tooltip: i18n.t('race_screen_leave_race'),
+                icon: const Icon(Icons.menu_rounded, color: Colors.white70, size: 22),
+                tooltip: i18n.t('menu_open_tooltip'),
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                visualDensity: VisualDensity.compact,
-                onPressed: () async {
-                  final allow = await _onWillPop();
-                  if (allow && mounted) {
-                    Navigator.of(context).pop();
-                  }
-                },
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                onPressed: () => _scaffoldKey.currentState?.openDrawer(),
               ),
+              if (state.phase != RacePhase.idle)
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white70, size: 19),
+                  tooltip: i18n.t('race_screen_leave_race'),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () async {
+                    final allow = await _onWillPop();
+                    if (allow && mounted) {
+                      _resetToLobbyOrPop();
+                    }
+                  },
+                ),
               const SizedBox(width: 2),
               if ((ref.watch(authControllerProvider).valueOrNull?.canAccess3DView ?? false) &&
                   !_isCockpitView &&
@@ -1117,6 +1334,106 @@ class _QuickActionChip extends StatelessWidget {
     this.accentColor = AppColors.cyan,
     required this.onTap,
   });
+
+  Future<void> _handleHotStartJoinPublic() async {
+    if (_isJoiningPublic) return;
+    setState(() => _isJoiningPublic = true);
+    try {
+      final authNotifier = ref.read(authControllerProvider.notifier);
+      if (!authNotifier.isAuthenticatedMember) {
+        await authNotifier.ensureDeviceToken();
+      }
+      await ref.read(raceControllerProvider.notifier).joinPublicRace();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: AppColors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isJoiningPublic = false);
+      }
+    }
+  }
+
+  Future<void> _handleHotStartLogin() async {
+    final ok = await LoginModal.show(context);
+    if (ok == true && mounted) {
+      final user = ref.read(authControllerProvider).valueOrNull;
+      final cur = _effectiveStartupContext;
+      setState(() {
+        _effectiveStartupContext = StartupContext(
+          scenario: HotStartScenario.knownNoPrivateRoom,
+          user: user,
+          isAuthenticatedMember: true,
+          nextPublicCountdownSec: cur?.nextPublicCountdownSec,
+          nextPublicTargetDistance: cur?.nextPublicTargetDistance ?? 2000,
+          nextPublicParticipantsCount: cur?.nextPublicParticipantsCount ?? 0,
+        );
+      });
+    }
+  }
+
+  void _resetToLobbyOrPop() {
+    ref.read(raceControllerProvider.notifier).reset();
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else if (mounted) {
+      setState(() {
+        _showPodiumModal = false;
+        _podiumTriggerScheduled = false;
+        _activeConversionType = null;
+      });
+    }
+  }
+
+  Future<void> _handlePodiumQuit(RaceSessionState sessionState) async {
+    final storage = ref.read(secureStorageServiceProvider);
+    if (!sessionState.isDnf) {
+      await storage.incrementCompletedRacesCount();
+    }
+    final hasSeenGuest = await storage.hasSeenGuestConversionPrompt();
+    final hasSeenFreemium = await storage.hasSeenFreemiumConversionPrompt();
+    final authNotifier = ref.read(authControllerProvider.notifier);
+    final user = ref.read(authControllerProvider).valueOrNull;
+
+    final convType = resolvePostRaceConversionType(
+      isAuthenticatedMember: authNotifier.isAuthenticatedMember,
+      isSubscriber: user?.isSubscriber ?? false,
+      isAdmin: user?.isAdmin ?? false,
+      isDnf: sessionState.isDnf,
+      hasSeenGuestPrompt: hasSeenGuest,
+      hasSeenFreemiumPrompt: hasSeenFreemium,
+    );
+
+    if (convType == PostRaceConversionType.guestRegister) {
+      await storage.markGuestConversionPromptShown();
+      if (mounted) {
+        setState(() {
+          _showPodiumModal = false;
+          _activeConversionType = convType;
+        });
+      }
+      return;
+    }
+
+    if (convType == PostRaceConversionType.freemiumSubscribe) {
+      await storage.markFreemiumConversionPromptShown();
+      if (mounted) {
+        setState(() {
+          _showPodiumModal = false;
+          _activeConversionType = convType;
+        });
+      }
+      return;
+    }
+
+    _resetToLobbyOrPop();
+  }
 
   @override
   Widget build(BuildContext context) {

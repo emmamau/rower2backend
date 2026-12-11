@@ -15,6 +15,7 @@ import '../models/offline_activity.dart';
 import '../models/race_session_state.dart';
 
 enum RaceEntryMode {
+  hotStartLobby,
   offlineSolo,
   publicRace,
   privateRoom,
@@ -778,17 +779,60 @@ class RaceController extends StateNotifier<RaceSessionState> {
   // MACHINE À ÉTATS BLE & ANTI-TRICHE
   // ==========================================
 
+  /// Rejoint automatiquement un salon privé par code/ID (Cas 2 Hot Start)
+  Future<bool> joinPrivateRoomByCode(String codeOrId) async {
+    final clean = codeOrId.trim();
+    if (clean.isEmpty) return false;
+    try {
+      final deviceId = await _storage.getOrCreateDeviceId();
+      final deviceToken = await _storage.getDeviceToken();
+      final userId = (await _storage.getUserId()) ?? 'usr_mobile_${deviceId.substring(0, 6)}';
+
+      final res = await _apiClient.joinRoom(
+        code: clean,
+        userId: userId,
+        userName: _userDisplayName,
+        deviceToken: deviceToken,
+      );
+      if (res.statusCode == 200 && res.data is Map) {
+        final payload = Map<String, dynamic>.from(res.data as Map);
+        payload.putIfAbsent('userId', () => userId);
+        setupFromPrivateRoom(payload);
+        return true;
+      }
+    } catch (_) {
+      try {
+        final fallback = await _apiClient.getPrivateRace(clean);
+        if (fallback.statusCode == 200 && fallback.data is Map) {
+          final payload = Map<String, dynamic>.from(fallback.data as Map);
+          final uid = await _storage.getUserId();
+          if (uid != null && uid.isNotEmpty) {
+            payload.putIfAbsent('userId', () => uid);
+          }
+          setupFromPrivateRoom(payload);
+          return true;
+        }
+      } catch (_) {}
+    }
+    return false;
+  }
+
   void startSession({
     required RaceEntryMode mode,
     String? roomId,
     double targetDistance = 2000.0,
   }) {
     switch (mode) {
+      case RaceEntryMode.hotStartLobby:
+        // Reste en RacePhase.idle pour afficher le bassin 3D + l'overlay Hot Start
+        break;
       case RaceEntryMode.offlineSolo:
         startSoloSession(targetDistance: 0);
         break;
       case RaceEntryMode.privateRoom:
-        // Déjà initialisé via setupFromPrivateRoom()
+        if (state.raceId.isEmpty && roomId != null && roomId.isNotEmpty) {
+          joinPrivateRoomByCode(roomId);
+        }
         break;
       case RaceEntryMode.publicRace:
         if (state.raceId.isEmpty || state.phase == RacePhase.idle) {

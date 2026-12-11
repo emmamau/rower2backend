@@ -25,6 +25,9 @@ class SecureStorageService {
   static const String _keyLanguage = 'user_language';
   static const String _keyCockpitMetrics = 'cockpit_metrics';
   static const String _keyFtmsBroadcastEnabled = 'ftms_broadcast_enabled';
+  static const String _keyCompletedRacesCount = 'completed_races_count';
+  static const String _keyGuestConversionShown = 'guest_conversion_prompt_shown';
+  static const String _keyFreemiumConversionShown = 'freemium_conversion_prompt_shown';
 
   /// Récupère ou génère un UUID matériel unique pour l'appareil mobile
   Future<String> getOrCreateDeviceId() async {
@@ -92,6 +95,31 @@ class SecureStorageService {
 
   Future<String?> readString(String key) => _storage.read(key: key);
   Future<void> writeString(String key, String value) => _storage.write(key: key, value: value);
+
+  Future<int> getCompletedRacesCount() async {
+    final raw = await _storage.read(key: _keyCompletedRacesCount);
+    return int.tryParse(raw ?? '') ?? 0;
+  }
+
+  Future<int> incrementCompletedRacesCount() async {
+    final next = (await getCompletedRacesCount()) + 1;
+    await _storage.write(key: _keyCompletedRacesCount, value: next.toString());
+    return next;
+  }
+
+  Future<bool> hasSeenGuestConversionPrompt() async {
+    return (await _storage.read(key: _keyGuestConversionShown)) == 'true';
+  }
+
+  Future<void> markGuestConversionPromptShown() =>
+      _storage.write(key: _keyGuestConversionShown, value: 'true');
+
+  Future<bool> hasSeenFreemiumConversionPrompt() async {
+    return (await _storage.read(key: _keyFreemiumConversionShown)) == 'true';
+  }
+
+  Future<void> markFreemiumConversionPromptShown() =>
+      _storage.write(key: _keyFreemiumConversionShown, value: 'true');
 
   /// Efface la session joueur (déconnexion)
   Future<void> clearUserSession() async {

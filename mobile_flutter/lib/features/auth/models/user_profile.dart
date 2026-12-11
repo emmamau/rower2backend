@@ -109,15 +109,8 @@ class UserProfile {
   /// Autorisation d'utiliser le rameur virtuel (Mode Test activé sur la plateforme + compte testeur)
   bool get canUseVirtualRower => isTester && testModeEnabled;
 
-  /// Accès exclusif à la vue 3D (abonnement Club / Élite ou administrateur)
-  bool get canAccess3DView {
-    if (isAdmin) return true;
-    final clean = subscriptionTier.trim().toLowerCase();
-    return clean == 'club_elite' ||
-        clean == 'premium' ||
-        clean == 'pro' ||
-        clean == 'elite_pro';
-  }
+  /// Vue 3D ouverte à tous en Hot Start (monétisation sur décors, stats, salons et duels)
+  bool get canAccess3DView => true;
 
   UserProfile copyWith({
     String? id,

@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/tactile_hud_button.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
 import '../models/live_racer_metric.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
+import 'live_effort_trio_card.dart';
 import 'virtual_rower_control_bar.dart';
 
 /// HUD transparent façon jeu vidéo superposé à la vue 3D en mode paysage.
@@ -17,6 +19,7 @@ class Regatta3DHudOverlay extends ConsumerWidget {
   final RegattaPreferences prefs;
   final String myUserId;
   final bool isLeaderboardOpen;
+  final VoidCallback? onOpenDrawer;
   final VoidCallback onExit3D;
   final VoidCallback onCycleCamera;
   final VoidCallback onCycleScenery;
@@ -33,6 +36,7 @@ class Regatta3DHudOverlay extends ConsumerWidget {
     required this.prefs,
     required this.myUserId,
     required this.isLeaderboardOpen,
+    this.onOpenDrawer,
     required this.onExit3D,
     required this.onCycleCamera,
     required this.onCycleScenery,
@@ -53,16 +57,32 @@ class Regatta3DHudOverlay extends ConsumerWidget {
         ? prefs.selectedMetrics
         : defaultRegattaMetrics;
 
+    final secondaryMetrics = selectedMetrics
+        .where((k) =>
+            k != RegattaMetricKey.spm &&
+            k != RegattaMetricKey.power &&
+            k != RegattaMetricKey.pace)
+        .toList();
+
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // Barre supérieure : Position + Chrono à gauche, Contrôles scrollables + Croix épinglée à droite
+            // Barre supérieure : Menu discret + Position/Chrono à gauche, Contrôles tactiles agrandis + Croix à droite
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
+                if (onOpenDrawer != null) ...[
+                  TactileHudButton(
+                    iconData: Icons.menu_rounded,
+                    opacity: sessionState.isRacing ? 0.50 : 0.95,
+                    tooltip: i18n.t('menu_open_tooltip'),
+                    onTap: onOpenDrawer,
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 _buildTopLeftBadge(rankInfo),
                 const SizedBox(width: 8),
                 Expanded(
@@ -74,16 +94,19 @@ class Regatta3DHudOverlay extends ConsumerWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
-                _HudPillButton(
-                  icon: '✕',
-                  label: '',
-                  onTap: onLeaveRace,
-                ),
+                if (sessionState.phase != RacePhase.idle) ...[
+                  const SizedBox(width: 8),
+                  TactileHudButton(
+                    iconData: Icons.close_rounded,
+                    accentColor: AppColors.red,
+                    tooltip: i18n.t('race_screen_leave_race'),
+                    onTap: onLeaveRace,
+                  ),
+                ],
               ],
             ),
 
-            // Zone inférieure : Mode Test en sur-impression (si actif) + Bandeau métriques translucide
+            // Zone inférieure : Mode Test (si actif) + Carte Trio (Cadence/Watts/Allure) + Métriques secondaires
             Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -95,47 +118,63 @@ class Regatta3DHudOverlay extends ConsumerWidget {
                   ),
                   const SizedBox(height: 8),
                 ],
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF060D1D).withOpacity(0.62),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.cyan.withOpacity(0.32), width: 1),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.35),
-                        blurRadius: 12,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: LiveEffortTrioCard(
+                        metrics: metrics,
+                        compact: true,
+                      ),
+                    ),
+                    if (secondaryMetrics.isNotEmpty || metrics.heartRate > 0) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF060D1D).withOpacity(0.68),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: AppColors.cyan.withOpacity(0.28),
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              for (int i = 0; i < secondaryMetrics.length; i++) ...[
+                                if (i > 0)
+                                  Container(
+                                    width: 1,
+                                    height: 24,
+                                    color: Colors.white12,
+                                    margin: const EdgeInsets.symmetric(horizontal: 6),
+                                  ),
+                                Expanded(
+                                  child: _buildCompactMetric(secondaryMetrics[i], rankInfo, i18n),
+                                ),
+                              ],
+                              if (metrics.heartRate > 0 &&
+                                  !secondaryMetrics.contains(RegattaMetricKey.heartRate)) ...[
+                                if (secondaryMetrics.isNotEmpty)
+                                  Container(
+                                    width: 1,
+                                    height: 24,
+                                    color: Colors.white12,
+                                    margin: const EdgeInsets.symmetric(horizontal: 6),
+                                  ),
+                                Expanded(
+                                  child: _buildCompactMetric(RegattaMetricKey.heartRate, rankInfo, i18n),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
                     ],
-                  ),
-                  child: Row(
-                    children: [
-                      for (int i = 0; i < selectedMetrics.length; i++) ...[
-                        if (i > 0)
-                          Container(
-                            width: 1,
-                            height: 24,
-                            color: Colors.white12,
-                            margin: const EdgeInsets.symmetric(horizontal: 6),
-                          ),
-                        Expanded(
-                          child: _buildCompactMetric(selectedMetrics[i], rankInfo, i18n),
-                        ),
-                      ],
-                      if (metrics.heartRate > 0 &&
-                          !selectedMetrics.contains(RegattaMetricKey.heartRate)) ...[
-                        Container(
-                          width: 1,
-                          height: 24,
-                          color: Colors.white12,
-                          margin: const EdgeInsets.symmetric(horizontal: 6),
-                        ),
-                        Expanded(
-                          child: _buildCompactMetric(RegattaMetricKey.heartRate, rankInfo, i18n),
-                        ),
-                      ],
-                    ],
-                  ),
+                  ],
                 ),
               ],
             ),
@@ -194,60 +233,58 @@ class Regatta3DHudOverlay extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _HudPillButton(
-          icon: _cameraIcon(prefs.cameraMode3D),
+        TactileHudButton(
+          iconText: _cameraIcon(prefs.cameraMode3D),
           label: _cameraLabel(prefs.cameraMode3D, i18n),
           active: true,
           onTap: onCycleCamera,
         ),
-        const SizedBox(width: 6),
-        _HudPillButton(
-          icon: _sceneryIcon(prefs.scenery3D),
+        const SizedBox(width: 8),
+        TactileHudButton(
+          iconText: _sceneryIcon(prefs.scenery3D),
           label: _sceneryShortLabel(prefs.scenery3D, i18n),
           active: prefs.scenery3D != Regatta3DScenery.nature,
           onTap: onCycleScenery,
         ),
-        const SizedBox(width: 6),
-        _HudPillButton(
-          icon: '🏆',
+        const SizedBox(width: 8),
+        TactileHudButton(
+          iconText: '🏆',
           label: '${sessionState.racers.length}',
           active: isLeaderboardOpen,
           onTap: onToggleLeaderboard,
         ),
-        const SizedBox(width: 6),
-        _HudPillButton(
-          icon: '🎯',
+        const SizedBox(width: 8),
+        TactileHudButton(
+          iconText: '🎯',
           label: i18n.t('race_3d_follow'),
           onTap: onSelectFollow,
         ),
-        const SizedBox(width: 6),
-        _HudPillButton(
-          icon: '🎮',
+        const SizedBox(width: 8),
+        TactileHudButton(
+          iconText: '🎮',
           label: '2D',
           onTap: onExit3D,
         ),
         if (onZoomChanged != null) ...[
-          const SizedBox(width: 6),
-          _HudPillButton(
-            icon: '−',
+          const SizedBox(width: 8),
+          TactileHudButton(
+            iconText: '−',
             label: 'x${prefs.zoomLevel.toStringAsFixed(prefs.zoomLevel % 1 == 0 ? 0 : 1)}',
             onTap: prefs.zoomLevel > 1.0
                 ? () => onZoomChanged!((prefs.zoomLevel - 0.5).clamp(1.0, 3.0))
                 : null,
           ),
           const SizedBox(width: 6),
-          _HudPillButton(
-            icon: '+',
-            label: '',
+          TactileHudButton(
+            iconText: '+',
             onTap: prefs.zoomLevel < 3.0
                 ? () => onZoomChanged!((prefs.zoomLevel + 0.5).clamp(1.0, 3.0))
                 : null,
           ),
         ],
-        const SizedBox(width: 6),
-        _HudPillButton(
-          icon: '⚙️',
-          label: '',
+        const SizedBox(width: 8),
+        TactileHudButton(
+          iconData: Icons.tune_rounded,
           onTap: onOpenSettings,
         ),
       ],
@@ -457,57 +494,4 @@ class Regatta3DHudOverlay extends ConsumerWidget {
   }
 }
 
-class _HudPillButton extends StatelessWidget {
-  final String icon;
-  final String label;
-  final bool active;
-  final VoidCallback? onTap;
-
-  const _HudPillButton({
-    required this.icon,
-    required this.label,
-    this.active = false,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: EdgeInsets.symmetric(horizontal: label.isEmpty ? 10 : 11, vertical: 6),
-          decoration: BoxDecoration(
-            color: active
-                ? AppColors.cyan.withOpacity(0.22)
-                : const Color(0xFF060D1D).withOpacity(0.65),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: active ? AppColors.cyan : Colors.white24,
-              width: 1,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(icon, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800)),
-              if (label.isNotEmpty) ...[
-                const SizedBox(width: 5),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: active ? AppColors.cyan : Colors.white,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

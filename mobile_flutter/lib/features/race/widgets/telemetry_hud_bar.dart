@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/tactile_hud_button.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
+import 'live_effort_trio_card.dart';
 
 class TelemetryHudBar extends ConsumerWidget {
   final RowingMetrics metrics;
@@ -60,57 +62,74 @@ class TelemetryHudBar extends ConsumerWidget {
   }
 
   Widget _buildLandscapeLayout(List<RegattaMetricKey> selected, I18nNotifier i18n) {
+    final secondary = selected
+        .where((k) =>
+            k != RegattaMetricKey.spm &&
+            k != RegattaMetricKey.power &&
+            k != RegattaMetricKey.pace)
+        .toList();
+
     return Row(
       children: [
         Expanded(
-          child: Row(
-            children: [
-              for (int i = 0; i < selected.length; i++) ...[
-                if (i > 0) _buildDivider(),
-                Expanded(
-                  child: _buildMetricCell(selected[i], i18n),
-                ),
-              ],
-            ],
-          ),
+          flex: 3,
+          child: LiveEffortTrioCard(metrics: metrics, compact: true),
         ),
+        if (secondary.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 2,
+            child: Row(
+              children: [
+                for (int i = 0; i < secondary.length; i++) ...[
+                  if (i > 0) _buildDivider(),
+                  Expanded(
+                    child: _buildMetricCell(secondary[i], i18n),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
         if (metrics.heartRate > 0 && !selected.contains(RegattaMetricKey.heartRate)) ...[
           _buildDivider(),
           _buildAutoHeartRateBadge(),
         ],
-        if (onOpenSettings != null)
-          IconButton(
-            icon: const Icon(Icons.tune, color: Colors.white70, size: 22),
+        if (onOpenSettings != null) ...[
+          const SizedBox(width: 6),
+          TactileHudButton(
+            iconData: Icons.tune_rounded,
             tooltip: i18n.t('race_hud_settings'),
-            visualDensity: VisualDensity.compact,
-            onPressed: onOpenSettings,
+            onTap: onOpenSettings,
           ),
-        IconButton(
-          icon: const Icon(Icons.fullscreen, color: AppColors.cyan, size: 26),
+        ],
+        const SizedBox(width: 6),
+        TactileHudButton(
+          iconData: Icons.fullscreen_rounded,
+          accentColor: AppColors.cyan,
           tooltip: i18n.t('race_hud_fullscreen_cockpit'),
-          visualDensity: VisualDensity.compact,
-          onPressed: onToggleCockpit,
+          onTap: onToggleCockpit,
         ),
       ],
     );
   }
 
   Widget _buildPortraitLayout(List<RegattaMetricKey> selected, I18nNotifier i18n) {
-    final capped = selected.take(6).toList();
-    final row1 = capped.take(3).toList();
-    final row2 = capped.skip(3).take(3).toList();
+    final secondary = selected
+        .where((k) =>
+            k != RegattaMetricKey.spm &&
+            k != RegattaMetricKey.power &&
+            k != RegattaMetricKey.pace)
+        .take(3)
+        .toList();
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _buildPortraitMetricRow(row1, i18n),
-        if (row2.isNotEmpty) ...[
-          const Divider(
-            height: 10,
-            thickness: 0.8,
-            color: AppColors.cardBorder,
-          ),
-          _buildPortraitMetricRow(row2, i18n),
+        LiveEffortTrioCard(metrics: metrics, compact: true),
+        if (secondary.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          _buildPortraitMetricRow(secondary, i18n),
         ],
         const SizedBox(height: 6),
         _buildPortraitBottomTimerBar(i18n, selected),

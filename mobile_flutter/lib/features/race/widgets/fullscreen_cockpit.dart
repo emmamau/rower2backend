@@ -4,9 +4,9 @@ import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../models/cockpit_config.dart';
+import '../models/metric_trend_tracker.dart';
 import '../models/race_session_state.dart';
 import 'cockpit_config_sheet.dart';
-import 'stroke_wave_background.dart';
 
 class FullscreenCockpitView extends ConsumerStatefulWidget {
   final RowingMetrics metrics;
@@ -65,19 +65,27 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
     final offlineStatus = raceState.offlineStatus;
     final bool isWaveActive = !isOffline || offlineStatus == OfflineSessionStatus.running;
 
+    final zone = classifyEffortZone(metrics.instantPower);
+    final zoneColor = effortZoneColor(zone);
+
     return Container(
       color: AppColors.background,
       child: Stack(
         children: [
-          // Graphique de fond léger : impulsion de force/puissance à chaque coup de rame
+          // Fond simplifié par zone d'intensité (sans courbe complexe)
           Positioned.fill(
-            child: StrokeWaveBackground(
-              instantForce: metrics.instantForce,
-              instantPower: metrics.instantPower,
-              strokeWork: metrics.strokeWork,
-              strokeCount: metrics.strokeCount,
-              strokeRate: displayedSpm,
-              isActive: isWaveActive,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 350),
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment.topCenter,
+                  radius: 1.2,
+                  colors: [
+                    zoneColor.withOpacity(isWaveActive ? 0.16 : 0.05),
+                    AppColors.background,
+                  ],
+                ),
+              ),
             ),
           ),
 

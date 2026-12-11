@@ -4,7 +4,7 @@ import 'package:rower_race_mobile/features/race/models/regatta_preferences.dart'
 
 void main() {
   group('UserProfile.canAccess3DView', () {
-    test('denies access for free and competitor tiers', () {
+    test('grants Hot Start 3D access for free, competitor, elite, and admin users', () {
       const freeUser = UserProfile(
         id: 'u1',
         login: 'free',
@@ -18,30 +18,13 @@ void main() {
         isSubscriber: true,
         subscriptionTier: 'competitor',
       );
-      const interUser = UserProfile(
+      const eliteUser = UserProfile(
         id: 'u3',
-        login: 'inter',
-        name: 'Inter',
+        login: 'elite',
+        name: 'Elite',
         isSubscriber: true,
-        subscriptionTier: 'intermediate',
+        subscriptionTier: 'club_elite',
       );
-      expect(freeUser.canAccess3DView, isFalse);
-      expect(compUser.canAccess3DView, isFalse);
-      expect(interUser.canAccess3DView, isFalse);
-    });
-
-    test('grants access for Club/Elite aliases and admins', () {
-      for (final tier in ['club_elite', 'premium', 'pro', 'elite_pro', 'CLUB_ELITE']) {
-        final user = UserProfile(
-          id: 'u_$tier',
-          login: tier,
-          name: tier,
-          isSubscriber: true,
-          subscriptionTier: tier,
-        );
-        expect(user.canAccess3DView, isTrue, reason: 'tier $tier should have 3D access');
-      }
-
       const adminUser = UserProfile(
         id: 'admin1',
         login: 'admin',
@@ -49,6 +32,9 @@ void main() {
         isAdmin: true,
         subscriptionTier: 'free',
       );
+      expect(freeUser.canAccess3DView, isTrue);
+      expect(compUser.canAccess3DView, isTrue);
+      expect(eliteUser.canAccess3DView, isTrue);
       expect(adminUser.canAccess3DView, isTrue);
     });
   });

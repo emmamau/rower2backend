@@ -256,11 +256,10 @@ const List<RegattaMetricOption> regattaMetricsCatalog = [
 
 const List<RegattaMetricKey> defaultRegattaMetrics = [
   RegattaMetricKey.position,
+  RegattaMetricKey.spm,
   RegattaMetricKey.power,
   RegattaMetricKey.pace,
-  RegattaMetricKey.distCovered,
   RegattaMetricKey.distRemaining,
-  RegattaMetricKey.distToPrev,
 ];
 
 const List<int> radar3DRangeOptions = [50, 150, 300];
@@ -285,7 +284,7 @@ class RegattaPreferences {
     this.myNamePosition = KayakNamePosition.auto,
     this.opponentNamePosition = KayakNamePosition.auto,
     this.showAllLanes = false,
-    this.enable3DView = false,
+    this.enable3DView = true,
     this.cameraMode3D = Regatta3DCameraMode.chase,
     this.quality3D = Regatta3DQuality.balanced,
     this.lighting3D = Regatta3DLighting.auto,

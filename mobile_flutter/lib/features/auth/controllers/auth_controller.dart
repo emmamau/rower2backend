@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/secure_storage_service.dart';
@@ -15,6 +16,11 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
   final ApiClient _apiClient;
   final SecureStorageService _storage;
   final Ref _ref;
+  final Completer<void> _initCompleter = Completer<void>();
+  bool _hasValidJwt = false;
+
+  Future<void> get initializationDone => _initCompleter.future;
+  bool get isAuthenticatedMember => _hasValidJwt && state.valueOrNull != null;
 
   AuthController(this._apiClient, this._storage, this._ref) : super(const AsyncValue.loading()) {
     init();
@@ -41,6 +47,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
               await _ref
                   .read(regattaPreferencesProvider.notifier)
                   .syncFromBackend(profile.regattaPreferences);
+              _hasValidJwt = true;
               state = AsyncValue.data(profile);
               return;
             }
@@ -48,6 +55,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
         }
 
         // Profil hors ligne ou invité avec pseudo persisté
+        _hasValidJwt = false;
         state = AsyncValue.data(
           UserProfile(
             id: savedUserId,
@@ -57,10 +65,16 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
           ),
         );
       } else {
+        _hasValidJwt = false;
         state = const AsyncValue.data(null);
       }
     } catch (e, st) {
+      _hasValidJwt = false;
       state = AsyncValue.error(e, st);
+    } finally {
+      if (!_initCompleter.isCompleted) {
+        _initCompleter.complete();
+      }
     }
   }
 
@@ -105,6 +119,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       await _ref
           .read(regattaPreferencesProvider.notifier)
           .syncFromBackend(completeProfile.regattaPreferences);
+      _hasValidJwt = token.isNotEmpty;
       state = AsyncValue.data(completeProfile);
       return completeProfile;
     } catch (e) {
@@ -224,6 +239,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       await _ref
           .read(regattaPreferencesProvider.notifier)
           .syncFromBackend(completeProfile.regattaPreferences);
+      _hasValidJwt = token.isNotEmpty;
       state = AsyncValue.data(completeProfile);
       return completeProfile;
     } catch (_) {
@@ -319,6 +335,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
 
   /// Déconnexion
   Future<void> logout() async {
+    _hasValidJwt = false;
     await _storage.clearUserSession();
     state = const AsyncValue.data(null);
   }
