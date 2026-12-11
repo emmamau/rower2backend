@@ -381,6 +381,12 @@ test('5. Watch session elapsedTime reset after RUNNING start never freezes dista
   assert.ok(res0.body.normDistM > 0 && res0.body.normDistM <= 15, `Expected realistic initial distance, got ${res0.body.normDistM}`);
   const d0 = res0.body.normDistM;
 
+  // Simulate 1s between packets so wallDelta is deterministic (~1s)
+  const hostElP = race.participants.get('host_el_1');
+  if (hostElP && hostElP.lastTelemetryAtMs) {
+    hostElP.lastTelemetryAtMs -= 1000;
+  }
+
   // Next packet: watch session timer resets to 1s (< 305s) -> must NOT freeze!
   const req1 = {
     body: {

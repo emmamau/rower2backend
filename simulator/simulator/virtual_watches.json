@@ -13,8 +13,8 @@
       "is_enabled": true,
       "target_split": 103.0,
       "target_power": 320,
-      "race_pin": "XM0R7",
-      "race_id": "PRIV_xpfyzqaqn",
+      "race_pin": "RYLJ6",
+      "race_id": "PRIV_fxlxzktgu",
       "race_title": "Salon Manu",
       "race_mode": "PRIVATE",
       "target_distance": 500
@@ -27,8 +27,8 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": "XM0R7",
-      "race_id": "PRIV_xpfyzqaqn",
+      "race_pin": "RYLJ6",
+      "race_id": "PRIV_fxlxzktgu",
       "race_title": "Salon Manu",
       "race_mode": "PRIVATE",
       "target_distance": 500
@@ -41,10 +41,10 @@
       "is_enabled": true,
       "target_split": 101.0,
       "target_power": 340,
-      "race_pin": "ZXMFU",
-      "race_id": "PRIV_dskpcqbef",
-      "race_title": "Salon Manu",
-      "race_mode": "PRIVATE",
+      "race_pin": null,
+      "race_id": null,
+      "race_title": null,
+      "race_mode": null,
       "target_distance": 500
     },
     "4": {

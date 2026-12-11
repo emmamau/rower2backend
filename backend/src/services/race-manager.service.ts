@@ -4496,6 +4496,10 @@ export class RaceManager {
       });
     }
 
+    console.log(
+      `[SALON-TRACE] join race=${race.id} user=${cleanUserId} host=${race.hostUserId} viaPin=${options?.viaPin} isPin=${isPinValidated} rdy=${isReady} state=${connectionState} lane=${assignedLane} parts=[${Array.from(race.participants.values()).map((x) => `${x.userId}:L${x.lane}:pin=${x.pinValidated}:rdy=${x.ready}:${x.connectionState}`).join(",")}]`
+    );
+
     return {
       race,
       lane: assignedLane,
@@ -4758,6 +4762,10 @@ export class RaceManager {
       countdownSeconds: countdownTriggered ? triggeredCountdownSeconds : undefined,
       waitingStatusMessage
     });
+
+    console.log(
+      `[SALON-TRACE] ready race=${race.id} reqUser=${cleanUser} resolved=${targetParticipant?.userId} ready=${ready} state=${targetParticipant?.connectionState} pin=${targetParticipant?.pinValidated} parts=[${Array.from(race.participants.values()).map((x) => `${x.userId}:L${x.lane}:pin=${x.pinValidated}:rdy=${x.ready}:${x.connectionState}`).join(",")}]`
+    );
 
     return {
       race,
@@ -5081,6 +5089,9 @@ export class RaceManager {
       const minRequiredKayaks = race.isSolo ? 1 : 2;
 
       if (totalEngagedKayaks < minRequiredKayaks) {
+        console.log(
+          `[SALON-TRACE] start_blocked race=${race.id} engaged=${totalEngagedKayaks}/${minRequiredKayaks} parts=[${partsList.map((x) => `${x.userId}:L${x.lane}:pin=${x.pinValidated}:rdy=${x.ready}:${x.connectionState}:left=${x.hasLeft}:st=${x.status}`).join(",")}]`
+        );
         return {
           error: race.isSolo
             ? "Votre kayak doit être engagé sur une ligne d'eau (code PIN saisi sur votre montre) avant de démarrer."

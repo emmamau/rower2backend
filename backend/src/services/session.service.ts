@@ -324,6 +324,9 @@ export class SessionService {
           if (ticket?.socketId) p.socketId = ticket.socketId;
           race.participants.set(userId, p);
         }
+        console.log(
+          `[SALON-TRACE] claim race=${race.id} host=${race.hostUserId} userId=${userId} deviceId=${cleanDeviceId} lane=${lane} parts=[${Array.from(race.participants?.values() || []).map((x) => `${x.userId}:L${x.lane}:pin=${x.pinValidated}:rdy=${x.ready}:${x.connectionState}`).join(",")}]`
+        );
 
         if (ticket) {
           ticket.claimedAt = new Date();
