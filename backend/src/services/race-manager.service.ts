@@ -899,6 +899,12 @@ export class RaceManager {
     if (lastRowedMs > 0) {
       return Math.max(lastRowedMs, startMs);
     }
+    // Si le joueur n'a jamais donné de coup de rame depuis le départ, ne pas utiliser updatedAt
+    // (les paquets heartbeat à 0W rafraîchissent updatedAt sans activité réelle de rame).
+    if (race?.status === "RUNNING" && startMs > 0) {
+      const joinedMs = participant?.joinedAt ? new Date(participant.joinedAt).getTime() : 0;
+      return Math.max(joinedMs, startMs);
+    }
     const rawUpdatedAt = getVal("updatedAt");
     const updatedAtMs = rawUpdatedAt ? new Date(rawUpdatedAt).getTime() : 0;
     return Math.max(updatedAtMs, startMs);
@@ -910,7 +916,7 @@ export class RaceManager {
 
     if (race?.participants) {
       for (const [uid, p] of race.participants.entries()) {
-        if (p.lane && p.lane > 0) {
+        if (p.lane && p.lane > 0 && !p.hasLeft && p.status !== "abandoned" && !usedLanes.has(p.lane)) {
           preassignedLanes.set(uid, p.lane);
           preassignedLanes.set(uid.toLowerCase(), p.lane);
           if (p.userId) {
@@ -936,12 +942,14 @@ export class RaceManager {
     };
 
     let nextFreeLane = 1;
+    const assignedInMetrics = new Set<number>();
     const allocNextLane = (): number => {
-      while (usedLanes.has(nextFreeLane)) {
+      while (usedLanes.has(nextFreeLane) || assignedInMetrics.has(nextFreeLane)) {
         nextFreeLane++;
       }
       const chosen = nextFreeLane;
       usedLanes.add(chosen);
+      assignedInMetrics.add(chosen);
       nextFreeLane++;
       return chosen;
     };
@@ -972,18 +980,25 @@ export class RaceManager {
       const isBot = Boolean(getVal("isBot")) || String(userId || "").startsWith("bot_");
 
       let lane = preassignedLanes.get(userId) || preassignedLanes.get(String(userId || "").toLowerCase()) || 0;
+      if (lane > 0 && assignedInMetrics.has(lane)) {
+        lane = 0;
+      }
       if (!lane) {
         if (race?.isBotDuel) {
           lane = isBot ? 2 : allocNextLane();
           usedLanes.add(lane);
+          assignedInMetrics.add(lane);
         } else if (race) {
           lane = allocNextLane();
         } else {
           lane = idx + 1;
+          assignedInMetrics.add(lane);
         }
+      } else {
+        assignedInMetrics.add(lane);
       }
 
-      if (participantInfo && (!participantInfo.lane || participantInfo.lane <= 0)) {
+      if (participantInfo && (!participantInfo.lane || participantInfo.lane <= 0 || participantInfo.lane !== lane)) {
         participantInfo.lane = lane;
       }
       const userObj = !isBot ? (userStore.findUserSync(userId) || (userStore as any).getUserByIdSync?.(userId)) : null;
@@ -1067,7 +1082,7 @@ export class RaceManager {
       const kayak = participantInfo?.kayak || userObj?.kayakCustomization;
 
       let inactivityRemainingSec: number | undefined;
-      if (!isBot && race?.status === "RUNNING" && (status === "in_progress" || status === "paused")) {
+      if (!isBot && race?.status === "RUNNING" && (status === "waiting" || status === "in_progress" || status === "paused")) {
         const memAct = userStore.findActivityById(getVal("id"));
         const baselineMs = RaceManager.getLastRowedBaselineMs(r, participantInfo, memAct, race);
         const thresholdMs = RaceManager.instance?.getInactivityAbandonMs(race) || 60 * 1000;
@@ -1318,6 +1333,55 @@ export class RaceManager {
       }
     }
     return Array.from(mergedMap.values());
+  }
+
+  /**
+   * Détection d'inactivité post-départ (délai paramétrable selon solo/bot, public ou duel/multi)
+   * -> passage en Abandon (DNF) pour tout participant humain inactif, y compris s'il n'a jamais donné de coup de rame.
+   */
+  private async markInactiveParticipantsAbandoned(race: RaceState, rows: any[], now: Date): Promise<void> {
+    const inactivityThresholdMs = this.getInactivityAbandonMs(race);
+    for (const row of rows) {
+      const getVal = (f: string) => (typeof row?.get === "function" ? row.get(f) : row?.[f]);
+      const status = String(getVal("status") || "");
+      if (!getVal("isBot") && (status === "waiting" || status === "in_progress" || status === "paused")) {
+        const uid = String(getVal("userId") || "");
+        const participant = race.participants?.get(uid);
+        const memAct = userStore.findActivityById(getVal("id"));
+        const baselineMs = RaceManager.getLastRowedBaselineMs(row, participant, memAct, race);
+        const ageMs = now.getTime() - baselineMs;
+
+        if (ageMs > inactivityThresholdMs) {
+          console.log(`[RaceManager] Rupture de flux / inactivité détectée pour ${uid} (${Math.round(ageMs / 1000)}s > ${Math.round(inactivityThresholdMs / 1000)}s). Marquage Abandon (DNF).`);
+          if (participant) {
+            participant.status = "abandoned";
+          }
+          if (typeof row?.update === "function") {
+            await row.update({ status: "abandoned", isDnf: true, speed: 0, powerWatts: 0, strokeRate: 0 } as any);
+          } else if (row && typeof row === "object") {
+            row.status = "abandoned";
+            row.isDnf = true;
+            row.lastPower = 0;
+            row.lastStrokeRate = 0;
+          }
+          userStore.recordActivity({
+            id: getVal("id"),
+            activityId: race.id,
+            userId: uid,
+            status: "abandoned",
+            isDnf: true,
+            lastPower: 0,
+            lastStrokeRate: 0,
+          });
+          try {
+            await Activities.update(
+              { status: "abandoned", isDnf: true, lastPower: 0, lastStrokeRate: 0 },
+              { where: { activityId: race.id, userId: uid } }
+            );
+          } catch {}
+        }
+      }
+    }
   }
 
   /**
@@ -1888,40 +1952,7 @@ export class RaceManager {
         try {
           const rows = await this.loadRaceActivities(race.id);
 
-          // Détection d'inactivité post-départ (délai paramétrable selon solo/bot vs duel/multi) -> passage en Abandon (DNF)
-          const inactivityThresholdMs = this.getInactivityAbandonMs(race);
-          for (const row of rows) {
-            if (!row.get("isBot") && (row.get("status") === "in_progress" || row.get("status") === "paused")) {
-              const uid = String(row.get("userId") || "");
-              const participant = race.participants?.get(uid);
-              const memAct = userStore.findActivityById(row.get("id"));
-              const baselineMs = RaceManager.getLastRowedBaselineMs(row, participant, memAct, race);
-              const ageMs = now.getTime() - baselineMs;
-
-              if (ageMs > inactivityThresholdMs) {
-                console.log(`[RaceManager] Rupture de flux / inactivité détectée pour ${uid} (${Math.round(ageMs / 1000)}s > ${Math.round(inactivityThresholdMs / 1000)}s). Marquage Abandon (DNF).`);
-                if (participant) {
-                  participant.status = "abandoned";
-                }
-                await row.update({ status: "abandoned", isDnf: true, speed: 0, powerWatts: 0, strokeRate: 0 } as any);
-                userStore.recordActivity({
-                  id: row.get("id"),
-                  activityId: race.id,
-                  userId: uid,
-                  status: "abandoned",
-                  isDnf: true,
-                  lastPower: 0,
-                  lastStrokeRate: 0,
-                });
-                try {
-                  await Activities.update(
-                    { status: "abandoned", isDnf: true, lastPower: 0, lastStrokeRate: 0 },
-                    { where: { activityId: race.id, userId: uid } }
-                  );
-                } catch {}
-              }
-            }
-          }
+          await this.markInactiveParticipantsAbandoned(race, rows, now);
 
           await this.advanceBots(race, rows, now);
 
@@ -2124,40 +2155,7 @@ export class RaceManager {
         try {
           const rows = await this.loadRaceActivities(race.id);
 
-          // Détection d'inactivité post-départ (délai paramétrable selon solo/bot vs duel/multi) -> passage en Abandon (DNF)
-          const inactivityThresholdMs = this.getInactivityAbandonMs(race);
-          for (const row of rows) {
-            if (!row.get("isBot") && (row.get("status") === "in_progress" || row.get("status") === "paused")) {
-              const uid = String(row.get("userId") || "");
-              const participant = race.participants?.get(uid);
-              const memAct = userStore.findActivityById(row.get("id"));
-              const baselineMs = RaceManager.getLastRowedBaselineMs(row, participant, memAct, race);
-              const ageMs = now.getTime() - baselineMs;
-
-              if (ageMs > inactivityThresholdMs) {
-                console.log(`[RaceManager] Rupture de flux / inactivité détectée pour ${uid} (${Math.round(ageMs / 1000)}s > ${Math.round(inactivityThresholdMs / 1000)}s). Marquage Abandon (DNF).`);
-                if (participant) {
-                  participant.status = "abandoned";
-                }
-                await row.update({ status: "abandoned", isDnf: true, speed: 0, powerWatts: 0, strokeRate: 0 } as any);
-                userStore.recordActivity({
-                  id: row.get("id"),
-                  activityId: race.id,
-                  userId: uid,
-                  status: "abandoned",
-                  isDnf: true,
-                  lastPower: 0,
-                  lastStrokeRate: 0,
-                });
-                try {
-                  await Activities.update(
-                    { status: "abandoned", isDnf: true, lastPower: 0, lastStrokeRate: 0 },
-                    { where: { activityId: race.id, userId: uid } }
-                  );
-                } catch {}
-              }
-            }
-          }
+          await this.markInactiveParticipantsAbandoned(race, rows, now);
 
           await this.advanceBots(race, rows, now);
 
@@ -2551,11 +2549,20 @@ export class RaceManager {
       }
 
       let assignedLane = existingPart?.lane || freedLane || 0;
-      if (!assignedLane || assignedLane <= 0) {
-        const usedLanes = new Set<number>();
-        for (const p of this.currentPublicRace.participants.values()) {
-          if (p.lane && p.lane > 0) usedLanes.add(p.lane);
+      const usedLanes = new Set<number>();
+      for (const p of this.currentPublicRace.participants.values()) {
+        if (p.userId !== userId && p.lane && p.lane > 0 && !p.hasLeft && p.status !== "abandoned") {
+          usedLanes.add(p.lane);
         }
+      }
+      for (const act of userStore.findActivitiesByRaceId(this.currentPublicRace.id)) {
+        const actUid = String(act?.userId || "");
+        const actLane = Number(act?.lane || 0);
+        if (actUid !== userId && actLane > 0 && act?.status !== "abandoned") {
+          usedLanes.add(actLane);
+        }
+      }
+      if (!assignedLane || assignedLane <= 0 || usedLanes.has(assignedLane)) {
         assignedLane = 1;
         while (usedLanes.has(assignedLane)) {
           assignedLane++;
@@ -2710,9 +2717,10 @@ export class RaceManager {
         userStore.recordActivity(botDefaults);
       }
       try {
+        const { lane: _ignoredLane, ...botDbDefaults } = botDefaults;
         await Activities.findOrCreate({
           where: { id: compositeId },
-          defaults: botDefaults as any
+          defaults: botDbDefaults as any
         });
       } catch {}
     }

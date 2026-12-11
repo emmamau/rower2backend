@@ -1016,7 +1016,7 @@ export class TelemetryController {
           exactDistance,
           exactElapsedSec: nextExactElapsed,
           lastTelemetryAtMs: nowMs,
-          lastRowedAtMs: isActivelyRowing ? nowMs : (memActivity?.lastRowedAtMs || (matchedRace?.startedAt ? matchedRace.startedAt.getTime() : nowMs)),
+          lastRowedAtMs: isActivelyRowing ? nowMs : (memActivity?.lastRowedAtMs || 0),
           progressPercent: Math.min(100, Number(((effectiveDistance / targetDist) * 100).toFixed(1))),
           elapsedTime: isPreStartWaiting ? 0 : Math.max(1, Math.round(nextExactElapsed)),
           lastPower: actualPower,

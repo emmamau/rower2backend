@@ -335,7 +335,19 @@ export class GarminController {
         return;
       }
 
-      const assignedLane = ticket?.lane || joinRes.lane || 1;
+      let assignedLane = joinRes.lane || 1;
+      if (ticket?.lane && ticket.lane > 0 && race.participants) {
+        const ticketLaneTaken = Array.from(race.participants.values()).some(
+          (other) =>
+            other.userId !== userId &&
+            other.lane === ticket.lane &&
+            !other.hasLeft &&
+            other.status !== "abandoned"
+        );
+        if (!ticketLaneTaken) {
+          assignedLane = ticket.lane;
+        }
+      }
       if (race.participants && race.participants.has(userId)) {
         const p = race.participants.get(userId)!;
         p.lane = assignedLane;
