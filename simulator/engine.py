@@ -670,6 +670,115 @@ class SimulationEngine:
             "message": f"{engaged_count}/{len(active_ids)} kayaks répartis ({summary_str})"
         }
 
+    async def engage_watches_by_quota(
+        self,
+        allocations: List[Dict[str, Any]],
+        watch_ids: Optional[List[int]] = None,
+        auto_arm: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        """
+        Engages a specific number of kayaks per room PIN (or 'PUBLIC').
+        Prioritizes enabled, currently unengaged watches (within watch_ids if provided).
+        Stops for a given PIN if the room is full (409), closed (410), or not found (404),
+        or if no more unengaged watches are available.
+        """
+        cleaned_allocations = []
+        for item in allocations:
+            pin = str(item.get("pin") or "").strip().upper()
+            try:
+                count = int(item.get("count") or 0)
+            except (TypeError, ValueError):
+                count = 0
+            if pin and count > 0:
+                cleaned_allocations.append({"pin": pin, "count": count})
+
+        if not cleaned_allocations:
+            return {"success": False, "message": "Veuillez saisir au moins un code PIN avec un nombre de kayaks > 0."}
+
+        if watch_ids is not None:
+            candidate_watches = [self.store.get_watch(wid) for wid in watch_ids]
+        else:
+            candidate_watches = self.store.get_enabled_watches()
+
+        # Prioritize enabled, unengaged watches in order
+        available_queue = [
+            w.id for w in candidate_watches
+            if w and w.is_enabled and not w.race_id
+        ]
+
+        engaged_total = 0
+        requested_total = sum(a["count"] for a in cleaned_allocations)
+        results = []
+        errors: List[str] = []
+
+        for alloc in cleaned_allocations:
+            pin = alloc["pin"]
+            target_count = alloc["count"]
+            engaged_for_pin: List[int] = []
+            stop_reason: Optional[str] = None
+
+            while len(engaged_for_pin) < target_count:
+                if not available_queue:
+                    stop_reason = "plus de kayaks libres"
+                    break
+
+                wid = available_queue.pop(0)
+                if pin == "PUBLIC":
+                    res = await self.join_public_race(wid, auto_arm=auto_arm)
+                else:
+                    res = await self.claim_race_pin(wid, pin, auto_arm=auto_arm)
+
+                if res.get("success"):
+                    engaged_for_pin.append(wid)
+                    engaged_total += 1
+                else:
+                    status_code = res.get("status_code")
+                    msg = res.get("message") or "Erreur inconnue"
+                    msg_lower = msg.lower()
+                    if status_code == 409 or "complet" in msg_lower or "quota" in msg_lower:
+                        # Put the watch back at the front so the next PIN can use it
+                        available_queue.insert(0, wid)
+                        stop_reason = "salon complet"
+                        errors.append(f"{pin}: {msg}")
+                        break
+                    elif status_code == 404 or "introuvable" in msg_lower:
+                        available_queue.insert(0, wid)
+                        stop_reason = "salon introuvable"
+                        errors.append(f"{pin}: {msg}")
+                        break
+                    elif status_code == 410 or "ferm" in msg_lower:
+                        available_queue.insert(0, wid)
+                        stop_reason = "salon fermé"
+                        errors.append(f"{pin}: {msg}")
+                        break
+                    else:
+                        errors.append(f"#{wid} ({pin}): {msg}")
+
+            results.append({
+                "pin": pin,
+                "requested": target_count,
+                "engaged": len(engaged_for_pin),
+                "watch_ids": engaged_for_pin,
+                "reason": stop_reason,
+            })
+
+        summary_parts = []
+        for r in results:
+            part = f"{r['pin']}: {r['engaged']}/{r['requested']}"
+            if r["reason"]:
+                part += f" ({r['reason']})"
+            summary_parts.append(part)
+
+        summary_str = " • ".join(summary_parts)
+        return {
+            "success": engaged_total > 0,
+            "engaged_count": engaged_total,
+            "requested_total": requested_total,
+            "results": results,
+            "errors": errors[:8],
+            "message": f"{engaged_total}/{requested_total} kayaks engagés ({summary_str})",
+        }
+
     async def trigger_first_stroke_for_race(self, race_id: Optional[str] = None, watch_ids: Optional[List[int]] = None) -> Dict[str, Any]:
         """Forces an immediate first stroke / RUNNING transition for watches in a specific race or selection."""
         await self.init_session()

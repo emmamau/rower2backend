@@ -105,6 +105,15 @@ class BulkDistributeRequest(BaseModel):
     mode: Optional[str] = "round_robin"  # "round_robin" or "sequential"
     auto_arm: Optional[bool] = None
 
+class QuotaAllocationItem(BaseModel):
+    pin: str
+    count: int
+
+class BulkQuotaEngageRequest(BaseModel):
+    watch_ids: Optional[List[int]] = None
+    allocations: List[QuotaAllocationItem]
+    auto_arm: Optional[bool] = None
+
 class BulkAutoEngageEnrolledRequest(BaseModel):
     watch_ids: Optional[List[int]] = None
     fallback_public: Optional[bool] = False
@@ -112,6 +121,7 @@ class BulkAutoEngageEnrolledRequest(BaseModel):
 
 class BulkJoinPublicRequest(BaseModel):
     watch_ids: List[int]
+    count: Optional[int] = None
     auto_arm: Optional[bool] = None
 
 class BulkPaceRequest(BaseModel):
@@ -287,6 +297,15 @@ async def bulk_distribute(req: BulkDistributeRequest):
     )
     return res
 
+@app.post("/api/bulk/engage-quotas")
+async def bulk_engage_quotas(req: BulkQuotaEngageRequest):
+    res = await engine.engage_watches_by_quota(
+        allocations=[{"pin": a.pin, "count": a.count} for a in req.allocations],
+        watch_ids=req.watch_ids,
+        auto_arm=req.auto_arm,
+    )
+    return res
+
 @app.post("/api/bulk/auto-engage-enrolled")
 async def bulk_auto_engage_enrolled(req: BulkAutoEngageEnrolledRequest):
     if req.watch_ids:
@@ -363,16 +382,26 @@ async def bulk_scan_enrolled(req: BulkActionRequest):
 
 @app.post("/api/bulk/join-public")
 async def bulk_join_public(req: BulkJoinPublicRequest):
+    if req.count is not None:
+        return await engine.engage_watches_by_quota(
+            allocations=[{"pin": "PUBLIC", "count": req.count}],
+            watch_ids=req.watch_ids,
+            auto_arm=req.auto_arm,
+        )
+
     count = 0
-    active_ids = [wid for wid in req.watch_ids if store.get_watch(wid) and store.get_watch(wid).is_enabled]
+    active_ids = [
+        wid for wid in req.watch_ids
+        if store.get_watch(wid) and store.get_watch(wid).is_enabled and not store.get_watch(wid).race_id
+    ]
     for wid in active_ids:
         res = await engine.join_public_race(wid, auto_arm=req.auto_arm)
         if res.get("success"):
             count += 1
     return {
-        "success": True,
+        "success": count > 0,
         "joined_count": count,
-        "message": f"{count} kayaks actifs engagés et synchronisés sur la course publique !"
+        "message": f"{count} kayak(s) libre(s) engagé(s) et synchronisé(s) sur la course publique !"
     }
 
 @app.post("/api/bulk/pace")
