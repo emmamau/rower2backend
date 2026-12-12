@@ -299,13 +299,6 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
           .syncFromBackend(completeProfile.regattaPreferences);
       _hasValidJwt = token.isNotEmpty;
       state = AsyncValue.data(completeProfile);
-      if (isGarminPairedOnServer) {
-        await _ref.read(garminPairingProvider.notifier).syncFromAccountLogin(
-              isGarminPaired: true,
-              deviceToken: devToken,
-              deviceId: pairedDeviceId,
-            );
-      }
       return completeProfile;
     } catch (_) {
       rethrow;
