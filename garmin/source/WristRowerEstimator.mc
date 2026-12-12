@@ -55,11 +55,13 @@ class WristRowerEstimator {
     private static const HARMONIC_MIN_MULT         = 1.68f;
     private static const HARMONIC_MAX_MULT         = 2.38f;
 
-    // Period smoothing (3-stroke median + EMA)
+    // Period smoothing (3-stroke median + EMA) & fast startup convergence
     private static const MEDIAN_WINDOW             = 3;
-    private static const PERIOD_EMA_STEADY         = 0.26f;
+    private static const PERIOD_EMA_STEADY         = 0.38f;    // Responsive steady tracking up to 33+ SPM
     private static const PERIOD_EMA_FAST           = 0.58f;
     private static const STEADY_SPM_TOL            = 1.45f;
+    private static const STARTUP_STROKES           = 5;        // Fast convergence window on first 5 strokes
+    private static const STARTUP_SPM_EMA_ALPHA     = 0.65f;    // Reactive SPM smoothing during strokes 3..5
 
     // -------------------------------------------------------------------------
     // Dynamic Kinetic Ergometer Power Calibration (edit here to tune)
@@ -74,7 +76,7 @@ class WristRowerEstimator {
     //   - Increase CAL_ACCEL_EXP to make Watts more sensitive to pull strength/amplitude.
     //   - Increase CAL_SPM_EXP to make Watts more sensitive to stroke rate (SPM).
     public static const POWER_CALIBRATION_FACTOR   = 0.56f;    // Empirical WaterRower SmartRow alignment factor
-    private static const CAL_REF_BOAT_SPEED_MS     = 3.76f;    // Base Concept2 boat speed before calibration factor
+    private static const CAL_REF_BOAT_SPEED_MS     = 3.93f;    // Recalibrated (+14.2% Watts in Phase 1 vs 3.76f)
     private static const CAL_REF_SPM               = 24.0f;    // Reference endurance cadence (SPM)
     private static const CAL_REF_ACCEL_MS2         = 6.30f;    // Reference drive kinetic intensity (m/s^2)
     private static const CAL_SPM_EXP               = 0.45f;    // Boat-speed cadence exponent (P ~ SPM^1.35)
@@ -83,9 +85,28 @@ class WristRowerEstimator {
     private static const MIN_DRIVE_ACCEL_MS2       = 1.50f;
     private static const MAX_DRIVE_ACCEL_MS2       = 18.00f;
 
+    // Drive intensity (a_eff) smoothing to prevent mid-session wrist-angle step jumps
+    private static const AEFF_EMA_ALPHA            = 0.30f;    // Steady EMA for drive intensity
+    private static const AEFF_STARTUP_EMA_ALPHA    = 0.55f;    // Faster tracking during first 5 strokes
+    private static const MAX_AEFF_STEP_MS2         = 0.90f;    // Max +/-0.90 m/s^2 jump per stroke
+
+    // Handle length (cm -> m) physiological bounds & EMA stabilization (85..125 cm)
+    public static const MIN_HANDLE_LENGTH_M        = 0.85f;    // Physiological lower bound (85 cm)
+    public static const MAX_HANDLE_LENGTH_M        = 1.25f;    // Physiological upper bound (125 cm)
+    private static const HANDLE_LEN_BASE_M         = 0.96f;    // Nominal handle length at CAL_REF_ACCEL_MS2 (~102-105 cm)
+    private static const HANDLE_LEN_REF_AEFF       = 6.30f;    // Reference a_eff (m/s^2)
+    private static const HANDLE_LEN_SLOPE          = 0.025f;   // Reduced sensitivity to wrist-angle accel variance
+    private static const HANDLE_LEN_EMA_ALPHA      = 0.20f;    // 9-stroke EMA to prevent sudden jumps
+    private static const MAX_HANDLE_LEN_STEP_M     = 0.03f;    // Max +/-3 cm change per stroke
+
+    // Force-curve form factor & peak force calibration (SmartRow empirical curve = 0.598)
+    public static const FORCE_FORM_FACTOR          = 0.60f;    // Work = 0.60 * PeakForce * HandleLength_m
+    private static const FORCE_CALIBRATION_GAIN    = 1.02f;    // Fine gain aligning peak force with SmartRow
+
     public static const MIN_WATTS                  = 0;
     public static const MAX_WATTS                  = 250;      // Realistic sprint ceiling (200-250 W max)
     private static const WATTS_EMA_ALPHA           = 0.50f;    // 3-stroke EMA smoothing: alpha = 2 / (3 + 1)
+    private static const STARTUP_WATTS_EMA_ALPHA   = 0.75f;    // Reactive startup smoothing (strokes 3..5)
     private static const MAX_WATTS_STEP_DELTA      = 25.0f;    // Max +/-25 W variation between consecutive strokes
 
     // Inertia coasting & idle timeout (clean return to 0 W on stop)
@@ -145,6 +166,8 @@ class WristRowerEstimator {
     private var _consecutiveStrokes as Number = 0;
     private var _smoothedSpm as Float = 0.0f;
     private var _smoothedWatts as Float = 0.0f;
+    private var _smoothedAEff as Float = 0.0f;
+    private var _smoothedLenM as Float = 0.0f;
     private var _publishedWatts as Number = 0;
     private var _publishedSpm as Float = 0.0f;
     private var _secondsSinceStroke as Number = 0;
@@ -206,7 +229,15 @@ class WristRowerEstimator {
             return 0.0f;
         }
         var aEff = computeDriveIntensityMs2(drivePeakMs2, effImpulse, driveSec);
-        if (aEff <= 0.0f) {
+        return estimateDynamicPowerFromIntensity(spm, aEff);
+    }
+
+    //! Estimates rowing power (Watts) directly from cadence (SPM) and pre-smoothed drive intensity (aEff).
+    public static function estimateDynamicPowerFromIntensity(
+        spm as Float,
+        aEff as Float
+    ) as Float {
+        if (spm < MIN_SPM || aEff <= 0.0f) {
             return 0.0f;
         }
         var effSpm = spm;
@@ -369,6 +400,8 @@ class WristRowerEstimator {
         _consecutiveStrokes = 0;
         _smoothedSpm = 0.0f;
         _smoothedWatts = 0.0f;
+        _smoothedAEff = 0.0f;
+        _smoothedLenM = 0.0f;
         _publishedWatts = 0;
         _publishedSpm = 0.0f;
         _secondsSinceStroke = 0;
@@ -382,6 +415,8 @@ class WristRowerEstimator {
         _hasCompletedFirstDrive = false;
         _smoothedSpm = 0.0f;
         _smoothedWatts = 0.0f;
+        _smoothedAEff = 0.0f;
+        _smoothedLenM = 0.0f;
         _publishedWatts = 0;
         _publishedSpm = 0.0f;
         _periodIdx = 0;
@@ -713,7 +748,9 @@ class WristRowerEstimator {
                 _smoothedSpm = rawSpm;
             } else {
                 var spmGap = absFloat(spmCandidate - _smoothedSpm);
-                var spmAlpha = (spmGap > STEADY_SPM_TOL) ? PERIOD_EMA_FAST : PERIOD_EMA_STEADY;
+                var spmAlpha = (_consecutiveStrokes <= STARTUP_STROKES)
+                    ? STARTUP_SPM_EMA_ALPHA
+                    : ((spmGap > STEADY_SPM_TOL) ? PERIOD_EMA_FAST : PERIOD_EMA_STEADY);
                 _smoothedSpm = (_smoothedSpm * (1.0f - spmAlpha)) + (spmCandidate * spmAlpha);
             }
 
@@ -722,8 +759,25 @@ class WristRowerEstimator {
             }
         }
 
-        // Compute dynamic power from smoothed cadence (SPM) + real drive kinetic intensity
-        var rawWatts = estimateDynamicPower(_smoothedSpm, _drivePeakMs2, effImpulse, driveSec);
+        // Smooth drive kinetic intensity (aEff) to prevent wrist-angle step jumps
+        var rawAEff = computeDriveIntensityMs2(_drivePeakMs2, effImpulse, driveSec);
+        if (_consecutiveStrokes <= 2 || _smoothedAEff <= 0.0f) {
+            _smoothedAEff = rawAEff;
+        } else if (_consecutiveStrokes <= STARTUP_STROKES) {
+            _smoothedAEff = (AEFF_STARTUP_EMA_ALPHA * rawAEff) + ((1.0f - AEFF_STARTUP_EMA_ALPHA) * _smoothedAEff);
+        } else {
+            var emaAEff = (AEFF_EMA_ALPHA * rawAEff) + ((1.0f - AEFF_EMA_ALPHA) * _smoothedAEff);
+            var aDelta = emaAEff - _smoothedAEff;
+            if (aDelta > MAX_AEFF_STEP_MS2) {
+                emaAEff = _smoothedAEff + MAX_AEFF_STEP_MS2;
+            } else if (aDelta < -MAX_AEFF_STEP_MS2) {
+                emaAEff = _smoothedAEff - MAX_AEFF_STEP_MS2;
+            }
+            _smoothedAEff = emaAEff;
+        }
+
+        // Compute dynamic power from smoothed cadence (Float SPM) + smoothed drive intensity
+        var rawWatts = estimateDynamicPowerFromIntensity(_smoothedSpm, _smoothedAEff);
         if (rawWatts <= 0.0f) {
             _smoothedWatts = 0.0f;
             _publishedWatts = 0;
@@ -734,8 +788,11 @@ class WristRowerEstimator {
             return true;
         }
 
-        if (_consecutiveStrokes == 1 || _smoothedWatts <= 0.0f) {
+        if (_consecutiveStrokes <= 2 || _smoothedWatts <= 0.0f) {
+            // Direct initialization on stroke 1 & 2 for fast startup convergence (avoids 10s ramp-up)
             _smoothedWatts = rawWatts;
+        } else if (_consecutiveStrokes <= STARTUP_STROKES) {
+            _smoothedWatts = (STARTUP_WATTS_EMA_ALPHA * rawWatts) + ((1.0f - STARTUP_WATTS_EMA_ALPHA) * _smoothedWatts);
         } else {
             var emaWatts = (WATTS_EMA_ALPHA * rawWatts) + ((1.0f - WATTS_EMA_ALPHA) * _smoothedWatts);
             var delta = emaWatts - _smoothedWatts;
@@ -752,7 +809,8 @@ class WristRowerEstimator {
         if (outWatts > MAX_WATTS) { outWatts = MAX_WATTS; }
         _publishedWatts = outWatts;
 
-        var outSpm = (_smoothedSpm + 0.5f).toNumber().toFloat();
+        // Keep cadence in Float (no integer truncation before Work/Power calculations)
+        var outSpm = _smoothedSpm;
         if (outSpm < MIN_SPM) { outSpm = MIN_SPM; }
         if (outSpm > MAX_SPM) { outSpm = MAX_SPM; }
         _publishedSpm = outSpm;
@@ -762,12 +820,29 @@ class WristRowerEstimator {
             return true;
         }
 
-        var aEff = computeDriveIntensityMs2(_drivePeakMs2, effImpulse, driveSec);
-        var estLenM = 0.90f + ((aEff - 3.0f) * 0.055f);
-        if (estLenM < 0.80f) { estLenM = 0.80f; }
-        if (estLenM > 1.50f) { estLenM = 1.50f; }
+        // Stabilized handle_length (85..125 cm) with EMA + per-stroke +/-3 cm step limit
+        var rawLenM = HANDLE_LEN_BASE_M + ((_smoothedAEff - HANDLE_LEN_REF_AEFF) * HANDLE_LEN_SLOPE);
+        if (rawLenM < MIN_HANDLE_LENGTH_M) { rawLenM = MIN_HANDLE_LENGTH_M; }
+        if (rawLenM > MAX_HANDLE_LENGTH_M) { rawLenM = MAX_HANDLE_LENGTH_M; }
+        if (_consecutiveStrokes <= 2 || _smoothedLenM <= 0.0f) {
+            _smoothedLenM = rawLenM;
+        } else {
+            var emaLenM = (HANDLE_LEN_EMA_ALPHA * rawLenM) + ((1.0f - HANDLE_LEN_EMA_ALPHA) * _smoothedLenM);
+            var lenDelta = emaLenM - _smoothedLenM;
+            if (lenDelta > MAX_HANDLE_LEN_STEP_M) {
+                emaLenM = _smoothedLenM + MAX_HANDLE_LEN_STEP_M;
+            } else if (lenDelta < -MAX_HANDLE_LEN_STEP_M) {
+                emaLenM = _smoothedLenM - MAX_HANDLE_LEN_STEP_M;
+            }
+            if (emaLenM < MIN_HANDLE_LENGTH_M) { emaLenM = MIN_HANDLE_LENGTH_M; }
+            if (emaLenM > MAX_HANDLE_LENGTH_M) { emaLenM = MAX_HANDLE_LENGTH_M; }
+            _smoothedLenM = emaLenM;
+        }
+        var estLenM = _smoothedLenM;
+
+        // Work = Power * 60 / SPM_float; PeakForce = Work / (Length * 0.60) * gain
         var strokeWorkJ = (_publishedWatts.toFloat() * 60.0f) / _publishedSpm;
-        var peakForceN = (strokeWorkJ / estLenM) * (PI_F * 0.5f);
+        var peakForceN = (strokeWorkJ / (estLenM * FORCE_FORM_FACTOR)) * FORCE_CALIBRATION_GAIN;
         _model.updateFromWristEstimation(_publishedWatts, _publishedSpm, peakForceN, estLenM, strokeWorkJ);
         _strokeDetectedThisBatch = true;
         return true;

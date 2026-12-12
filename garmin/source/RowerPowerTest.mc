@@ -1820,3 +1820,52 @@ function testWristCooldown1650msAndStepCap25W(logger as Logger) as Boolean {
     Test.assert(modelStep.force > 0);
     return true;
 }
+
+//! Regression test 58: Recalibrated wrist estimator prevents handle_length step-jumps (85..125 cm,
+//! <= 3 cm/stroke), preserves Float SPM, uses 0.60 form factor, and converges fast on stroke 2.
+(:test)
+function testWristRecalibratedHandleLengthFloatSpmAndFastStartup(logger as Logger) as Boolean {
+    Test.assertEqual(0.60f, WristRowerEstimator.FORCE_FORM_FACTOR);
+    Test.assertEqual(0.85f, WristRowerEstimator.MIN_HANDLE_LENGTH_M);
+    Test.assertEqual(1.25f, WristRowerEstimator.MAX_HANDLE_LENGTH_M);
+
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.setRaceLocked(false);
+
+    // 1. Fast startup convergence: by stroke 2 at 30.93 SPM (1.94s period), power & SPM are already near target
+    wristFeed(est, 25, 2, 1.94f, 0.72f, 1.15f, null);
+    var spm2 = model.strokeRate;
+    var w2 = model.instantPower;
+    var len2 = model.handleLengthCm;
+    logger.debug("T58 Stroke2: SPM=" + spm2 + " W=" + w2 + " len=" + len2 + "cm F=" + model.force + "N");
+    Test.assert(spm2 >= 27.0f && spm2 <= 34.0f);
+    Test.assert(w2 >= 75);
+    Test.assert(len2 >= 85 && len2 <= 125);
+
+    // 2. Steady 30.93 SPM (1.94s period): verify Float SPM is NOT truncated to integer
+    wristFeed(est, 25, 6, 1.94f, 0.72f, 1.15f, { :lead => false });
+    var spmSteady = model.strokeRate;
+    var spmFrac = spmSteady - spmSteady.toNumber().toFloat();
+    logger.debug("T58 Steady: SPM=" + spmSteady + " frac=" + spmFrac + " W=" + model.instantPower
+        + " len=" + model.handleLengthCm + "cm F=" + model.force + "N");
+    Test.assert(spmSteady > 30.1f && spmSteady < 31.8f);
+    Test.assert(spmFrac > 0.05f && spmFrac < 0.95f);
+
+    // 3. Sudden wrist-angle / high-accel shock in mid-session: handle_length must NOT jump +20 cm in 1 stroke!
+    var prevLen = model.handleLengthCm;
+    for (var s = 0; s < 5; s++) {
+        wristFeed(est, 25, 1, 1.94f, 0.45f, 1.50f, { :lead => false, :rot => 25.0f });
+        var curLen = model.handleLengthCm;
+        var lenStep = curLen - prevLen;
+        if (lenStep < 0) { lenStep = -lenStep; }
+        Test.assert(curLen >= 85 && curLen <= 125);
+        Test.assert(lenStep <= 4); // <= 3 cm EMA step (+ 1 cm rounding tolerance)
+        prevLen = curLen;
+    }
+
+    // 4. Form factor 0.60 coherence: F_peak >= Work / (L * 0.60) (with 1.02 gain)
+    var expectedMinForce = (model.work / ((model.handleLengthCm.toFloat() / 100.0f) * 0.60f)).toNumber();
+    Test.assert(model.force >= expectedMinForce - 2);
+    return true;
+}

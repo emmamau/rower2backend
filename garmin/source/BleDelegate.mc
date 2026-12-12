@@ -1440,7 +1440,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 (_fitFieldRecPower as FitContributor.Field).setData(_model.instantPower);
             }
             if (_fitFieldRecCadence != null) {
-                (_fitFieldRecCadence as FitContributor.Field).setData(_model.strokeRate.toNumber());
+                (_fitFieldRecCadence as FitContributor.Field).setData(Math.round(_model.strokeRate).toNumber());
             }
             if (_fitFieldRecPace != null) {
                 var p = _model.instantPace;
@@ -1503,12 +1503,13 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 (_fitFieldMaxPower as FitContributor.Field).setData(_model.maxPower);
             }
             if (_fitFieldAvgCadence != null) {
-                (_fitFieldAvgCadence as FitContributor.Field).setData(_model.avgStrokeRate.toNumber());
+                (_fitFieldAvgCadence as FitContributor.Field).setData(Math.round(_model.avgStrokeRate).toNumber());
             }
             if (_fitFieldMaxCadence != null) {
-                var maxSpm = _model.maxStrokeRate.toNumber();
-                if (maxSpm < _model.avgStrokeRate.toNumber()) {
-                    maxSpm = _model.avgStrokeRate.toNumber();
+                var avgSpmRounded = Math.round(_model.avgStrokeRate).toNumber();
+                var maxSpm = Math.round(_model.maxStrokeRate).toNumber();
+                if (maxSpm < avgSpmRounded) {
+                    maxSpm = avgSpmRounded;
                 }
                 (_fitFieldMaxCadence as FitContributor.Field).setData(maxSpm);
             }
