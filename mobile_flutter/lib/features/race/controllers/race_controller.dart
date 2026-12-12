@@ -95,6 +95,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   StreamSubscription? _socketStatusSub;
   StreamSubscription? _socketPrivateSub;
   StreamSubscription? _socketPublicJoinedSub;
+  StreamSubscription? _socketPlayerFinishedSub;
 
   Timer? _oneSecondTimer;
   Timer? _highFreqTimer;
@@ -146,6 +147,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
     // 5. Écoute des arrivées de participants en course publique
     _socketPublicJoinedSub =
         _socketService.publicParticipantJoinedStream.listen(_onPublicParticipantJoined);
+
+    // 5b. Écoute de l'événement explicite de franchissement de ligne d'arrivée
+    _socketPlayerFinishedSub =
+        _socketService.playerFinishedStream.listen(_onPlayerFinishedReceived);
 
     // 6. Cadenceur régulier 1 Hz (mode solo hors-ligne, hydratation lobby, fallback HTTP)
     _oneSecondTimer = Timer.periodic(const Duration(seconds: 1), (_) => _onOneSecondTick());
@@ -1391,7 +1396,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         safeDist = targetDist;
       }
 
-      final safeStatus = (targetDist > 0 && safeDist >= targetDist && m.status != 'abandoned')
+      final safeStatus = (wasAlreadyFin || (targetDist > 0 && safeDist >= targetDist && m.status != 'abandoned'))
           ? 'finished'
           : m.status;
       final wattsVal = m.watts;
@@ -1426,8 +1431,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
       final hasProgress = safeDist - prevDist > 0.01;
       final hasFtmsEffort = wattsVal > 0 || m.spm > 0 || computedSpeedMs > 0;
-      final clearInactivity = m.inactivityRemainingSec == null &&
-          (hasProgress || hasFtmsEffort || !state.isRacing || safeStatus == 'finished' || safeStatus == 'abandoned');
+      final nearFinishLine = targetDist > 0 && (targetDist - safeDist) <= 10.0;
+      final clearInactivity = nearFinishLine ||
+          (m.inactivityRemainingSec == null &&
+              (hasProgress || hasFtmsEffort || !state.isRacing || safeStatus == 'finished' || safeStatus == 'abandoned'));
 
       return m.copyWith(
         lane: assignedLane,
@@ -1437,7 +1444,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         watts: wattsVal,
         split: c2Split,
         status: safeStatus,
-        inactivityRemainingSec: m.inactivityRemainingSec,
+        inactivityRemainingSec: clearInactivity ? null : m.inactivityRemainingSec,
         clearInactivity: clearInactivity,
         telemetrySource: m.telemetrySource ?? existing?.telemetrySource,
         activeTelemetryClientId:
@@ -1868,12 +1875,63 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
   }
 
+  void _onPlayerFinishedReceived(Map<String, dynamic> data) {
+    if (!mounted) return;
+    final evRaceId = data['raceId']?.toString() ?? '';
+    if (evRaceId.isNotEmpty && state.raceId.isNotEmpty && evRaceId != state.raceId) {
+      return;
+    }
+    final evUserId = data['userId']?.toString() ?? '';
+    if (evUserId.isEmpty || state.myUserId.isEmpty || !_isSameUserId(evUserId, state.myUserId)) {
+      return;
+    }
+    final targetDist = state.targetDistance > 0
+        ? state.targetDistance
+        : ((data['distance'] is num) ? (data['distance'] as num).toInt() : state.myMetrics.totalDistance);
+    final evRank = data['rank'] is num ? (data['rank'] as num).toInt() : state.myRank;
+    final evElapsed = data['elapsedTime'] is num && (data['elapsedTime'] as num) > 0
+        ? (data['elapsedTime'] as num).toInt()
+        : state.myMetrics.elapsedTime;
+
+    final updatedRacers = state.racers.map((r) {
+      if (_isSameUserId(r.userId, state.myUserId)) {
+        return r.copyWith(
+          dist: targetDist,
+          exactDist: targetDist.toDouble(),
+          status: 'finished',
+          clearInactivity: true,
+        );
+      }
+      return r;
+    }).toList();
+
+    final wasFinished = state.phase == RacePhase.finished;
+    state = state.copyWith(
+      phase: RacePhase.finished,
+      isAbandoned: false,
+      myRank: evRank > 0 ? evRank : state.myRank,
+      racers: updatedRacers,
+      myMetrics: state.myMetrics.copyWith(
+        totalDistance: targetDist,
+        elapsedTime: evElapsed,
+        isMoving: false,
+      ),
+    );
+    if (!wasFinished) {
+      try {
+        HapticFeedback.vibrate();
+      } catch (_) {}
+      fetchFullLeaderboard();
+    }
+  }
+
   void dispose() {
     _bleMetricsSub?.cancel();
     _socketLeaderboardSub?.cancel();
     _socketStatusSub?.cancel();
     _socketPrivateSub?.cancel();
     _socketPublicJoinedSub?.cancel();
+    _socketPlayerFinishedSub?.cancel();
     _oneSecondTimer?.cancel();
     _highFreqTimer?.cancel();
   }

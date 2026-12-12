@@ -1336,6 +1336,85 @@ export class RaceManager {
   }
 
   /**
+   * Valide officiellement un participant à l'arrivée (ex: montre Garmin qui coupe juste avant 100 % >= 98 %).
+   */
+  private async completeParticipantAtFinish(
+    race: RaceState,
+    row: any,
+    participant: PrivateParticipantInfo | undefined,
+    uid: string,
+    now: Date
+  ): Promise<void> {
+    const getVal = (f: string) => (typeof row?.get === "function" ? row.get(f) : row?.[f]);
+    const targetDist = race.targetDistance || 0;
+    const actId = getVal("id") || `${race.id}_${uid}`;
+    const currentDist = Number(getVal("exactDistance") ?? getVal("netDistance") ?? participant?.exactDistance ?? 0);
+    const speedMs = Number(getVal("speed") ?? getVal("lastSpeed") ?? 0);
+    const prevElapsed = Number(getVal("elapsedTime") ?? participant?.lastElapsedSec ?? 0);
+    const remainingM = Math.max(0, targetDist - currentDist);
+    const extraSec = speedMs > 0.5 ? remainingM / speedMs : 0;
+    const finalElapsed = Math.max(1, Math.round(prevElapsed + extraSec));
+
+    if (participant) {
+      participant.status = "finished";
+      participant.exactDistance = targetDist;
+      participant.hasLeft = false;
+    }
+    if (typeof row?.update === "function") {
+      await row.update({
+        status: "finished",
+        isDnf: false,
+        netDistance: targetDist,
+        exactDistance: targetDist,
+        progressPercent: 100,
+        elapsedTime: finalElapsed,
+        finishedAt: now,
+      } as any);
+    } else if (row && typeof row === "object") {
+      row.status = "finished";
+      row.isDnf = false;
+      row.netDistance = targetDist;
+      row.exactDistance = targetDist;
+      row.elapsedTime = finalElapsed;
+      row.finishedAt = now;
+    }
+    userStore.recordActivity({
+      id: actId,
+      activityId: race.id,
+      userId: uid,
+      status: "finished",
+      isDnf: false,
+      netDistance: targetDist,
+      exactDistance: targetDist,
+      progressPercent: 100,
+      elapsedTime: finalElapsed,
+      finishedAt: now,
+    });
+    try {
+      await Activities.update(
+        {
+          status: "finished",
+          isDnf: false,
+          netDistance: targetDist,
+          exactDistance: targetDist,
+          progressPercent: 100,
+          elapsedTime: finalElapsed,
+          finishedAt: now,
+        } as any,
+        { where: { activityId: race.id, userId: uid } }
+      );
+    } catch {}
+
+    socketGateway.broadcastPlayerFinished(race.id, {
+      userId: uid,
+      userName: String(getVal("userName") || participant?.userName || uid),
+      elapsedTime: finalElapsed,
+      distance: targetDist,
+      telemetrySource: participant?.activeTelemetrySource || "garmin",
+    });
+  }
+
+  /**
    * Détection d'inactivité post-départ (délai paramétrable selon solo/bot, public ou duel/multi)
    * -> passage en Abandon (DNF) pour tout participant humain inactif, y compris s'il n'a jamais donné de coup de rame.
    */
@@ -1344,14 +1423,32 @@ export class RaceManager {
     for (const row of rows) {
       const getVal = (f: string) => (typeof row?.get === "function" ? row.get(f) : row?.[f]);
       const status = String(getVal("status") || "");
+      const uid = String(getVal("userId") || "");
+      const participant = race.participants?.get(uid);
+      const memAct = userStore.findActivityById(getVal("id"));
+      if (participant?.status === "finished" || memAct?.status === "finished") {
+        continue;
+      }
       if (!getVal("isBot") && (status === "waiting" || status === "in_progress" || status === "paused")) {
-        const uid = String(getVal("userId") || "");
-        const participant = race.participants?.get(uid);
-        const memAct = userStore.findActivityById(getVal("id"));
         const baselineMs = RaceManager.getLastRowedBaselineMs(row, participant, memAct, race);
         const ageMs = now.getTime() - baselineMs;
 
         if (ageMs > inactivityThresholdMs) {
+          const targetDist = race.targetDistance || Number(getVal("targetDistance") || 0);
+          const currentDist = Number(getVal("exactDistance") ?? getVal("netDistance") ?? participant?.exactDistance ?? memAct?.netDistance ?? 0);
+          const isGarmin = participant?.activeTelemetrySource === "garmin" || Boolean(participant?.lastGarminAtMs);
+          const lastRowedMs = Number(participant?.lastRowedAtMs || memAct?.lastRowedAtMs || 0);
+          const lastTelMs = Number(participant?.lastGarminAtMs || participant?.lastTelemetryAtMs || memAct?.lastTelemetryAtMs || 0);
+          const wasRowingRecently =
+            lastRowedMs > 0 &&
+            ((lastTelMs > 0 && lastTelMs - lastRowedMs <= 5000) || (now.getTime() - lastRowedMs <= inactivityThresholdMs + 5000));
+
+          if (isGarmin && targetDist > 0 && currentDist >= targetDist * 0.98 && wasRowingRecently) {
+            console.log(`[RaceManager] Tolérance arrivée Garmin >= 98% pour ${uid} (${currentDist}m/${targetDist}m) -> validation FINISHED.`);
+            await this.completeParticipantAtFinish(race, row, participant, uid, now);
+            continue;
+          }
+
           console.log(`[RaceManager] Rupture de flux / inactivité détectée pour ${uid} (${Math.round(ageMs / 1000)}s > ${Math.round(inactivityThresholdMs / 1000)}s). Marquage Abandon (DNF).`);
           if (participant) {
             participant.status = "abandoned";
@@ -5283,6 +5380,66 @@ export class RaceManager {
         (race.status === "RUNNING" || race.status === "COUNTDOWN") &&
         (activeRoomSocketCount > 0 || hasRecentTelemetry))
     ) {
+      const remainingParticipants = race.participants
+        ? Array.from(race.participants.values()).filter((part) => !part.hasLeft && !RaceManager.isBotParticipant(part.userId, part)).length
+        : 0;
+      return {
+        success: true,
+        roomClosed: false,
+        remainingParticipants,
+        detachedOnly: true,
+      };
+    }
+
+    const memAct = userStore.findActivityById(`${race.id}_${resolvedKey}`) || userStore.findActivityById(`${race.id}_${cleanUserId}`);
+    const currentDist = Number(p?.exactDistance ?? memAct?.exactDistance ?? memAct?.netDistance ?? 0);
+    const isAlreadyFinished =
+      p?.status === "finished" ||
+      memAct?.status === "finished" ||
+      (race.targetDistance > 0 && currentDist >= race.targetDistance);
+    const isGarminNearFinish =
+      options?.forceAbandon !== true &&
+      (p?.activeTelemetrySource === "garmin" || Boolean(p?.lastGarminAtMs)) &&
+      race.targetDistance > 0 &&
+      currentDist >= race.targetDistance * 0.98;
+
+    if (isAlreadyFinished || isGarminNearFinish) {
+      if (isGarminNearFinish && !isAlreadyFinished) {
+        const nowDate = new Date();
+        if (p) {
+          p.status = "finished";
+          p.exactDistance = race.targetDistance;
+          p.hasLeft = false;
+        }
+        userStore.recordActivity({
+          id: `${race.id}_${resolvedKey}`,
+          activityId: race.id,
+          userId: resolvedKey,
+          status: "finished",
+          isDnf: false,
+          netDistance: race.targetDistance,
+          exactDistance: race.targetDistance,
+          progressPercent: 100,
+          finishedAt: nowDate,
+        });
+        (Activities as any).update(
+          {
+            status: "finished",
+            isDnf: false,
+            netDistance: race.targetDistance,
+            exactDistance: race.targetDistance,
+            progressPercent: 100,
+            finishedAt: nowDate,
+          },
+          { where: { activityId: race.id, userId: resolvedKey } }
+        ).catch(() => {});
+        socketGateway.broadcastPlayerFinished(race.id, {
+          userId: resolvedKey,
+          userName: p?.userName || p?.guestName || resolvedKey,
+          distance: race.targetDistance,
+          telemetrySource: p?.activeTelemetrySource || "garmin",
+        });
+      }
       const remainingParticipants = race.participants
         ? Array.from(race.participants.values()).filter((part) => !part.hasLeft && !RaceManager.isBotParticipant(part.userId, part)).length
         : 0;

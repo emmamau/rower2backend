@@ -335,6 +335,28 @@ export class SocketGateway {
     this.io.emit(`race:${raceId}:update`, payload);
   }
 
+  public broadcastPlayerFinished(
+    raceId: string,
+    data: {
+      userId: string;
+      userName?: string;
+      rank?: number;
+      elapsedTime?: number;
+      distance: number;
+      telemetrySource?: string;
+    }
+  ): void {
+    if (!this.io) return;
+    const payload = {
+      raceId,
+      timestamp: Date.now(),
+      ...data,
+    };
+    this.io.to(`race:${raceId}`).emit("race:player_finished", payload);
+    this.io.to(`race:${raceId}`).emit("player_finished", payload);
+    this.io.emit("race:player_finished", payload);
+  }
+
   public broadcastRaceStatus(raceId: string, status: string, details?: any): void {
     if (!this.io) return;
     const serverNowMs = Date.now();

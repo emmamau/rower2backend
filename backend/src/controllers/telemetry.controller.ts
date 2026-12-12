@@ -717,7 +717,10 @@ export class TelemetryController {
       );
       const isCoachPlanRace = matchedRaceForUser?.coachMode === "plan";
       const wasAlreadyFinished = prevStatus === "finished" || (!isCoachPlanRace && targetDist > 0 && prevNetDist >= targetDist);
-      const clientReportsFinished = !falseStartDetected && (body.status === "completed" || body.status === "finished");
+      const clientReportsFinished = !falseStartDetected && (
+        body.finished === true ||
+        ["completed", "finished"].includes(String(body.status || "").toLowerCase())
+      );
 
       let exactDistance = prevExactDist;
       let nextExactElapsed = prevExactElapsed;
@@ -799,8 +802,8 @@ export class TelemetryController {
         actualDistance = effectiveDistance;
       }
 
-      if (!falseStartDetected && targetDist > 0 && body.status !== "abandoned") {
-        const finishSnapMargin = Math.max(15, Math.ceil(c2Speed * 3));
+      if (!falseStartDetected && targetDist > 0 && (wasAlreadyFinished || body.status !== "abandoned")) {
+        const finishSnapMargin = Math.max(15, Math.ceil(c2Speed * 3), Math.ceil(targetDist * 0.05));
         const inProgressFinishMargin = Math.max(3, Math.ceil(c2Speed));
         const raceIsClosing = Boolean(matchedRace && (matchedRace.status === "COMPLETED" || matchedRace.status === "STOPPED"));
         if (
@@ -822,7 +825,7 @@ export class TelemetryController {
       }
 
       const isFinished = isCoachPlanRace ? Boolean(matchedRaceForUser?.coachRuntime?.finished) : (effectiveDistance >= targetDist);
-      const activityStatus = body.status === "abandoned" ? "abandoned" : (isFinished ? "finished" : "in_progress");
+      const activityStatus = isFinished ? "finished" : (body.status === "abandoned" ? "abandoned" : "in_progress");
 
       const user = await userStore.findUser(String(userId));
       const country = user?.country || user?.pays || (await IpGeoService.resolveCountryFromRequest(req));
@@ -897,6 +900,11 @@ export class TelemetryController {
           }
           if (isSimulated) {
             existingP.isSimulated = true;
+          }
+          if (isFinished) {
+            existingP.status = "finished";
+          } else if (existingP.status !== "finished" && activityStatus === "abandoned") {
+            existingP.status = "abandoned";
           }
           if ((actualPower > 0 || actualSpm > 0) && existingP.ready === false) {
             raceManager.setParticipantReadyStatus(matchedRace.id, userId, true);
@@ -1166,6 +1174,16 @@ export class TelemetryController {
         matchedRace
       );
       socketGateway.broadcastLeaderboard(raceId, liveList);
+      if (isFinished && !wasAlreadyFinished) {
+        socketGateway.broadcastPlayerFinished(raceId, {
+          userId,
+          userName: effectiveUserName,
+          rank: myRank,
+          elapsedTime: currentElapsed,
+          distance: effectiveDistance,
+          telemetrySource: incomingSource,
+        });
+      }
 
       let pointsEarned: number | undefined = undefined;
       let pointsBreakdownDesc: string | undefined = undefined;

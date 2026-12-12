@@ -2,6 +2,7 @@ import Toybox.Lang;
 import Toybox.Communications;
 import Toybox.Application.Properties;
 import Toybox.System;
+import Toybox.Timer;
 
 class RestSyncManager {
 
@@ -17,6 +18,7 @@ class RestSyncManager {
     private var _pendingModel as RowerDataModel?;
     private var _pendingDeviceName as String?;
     private var _finalRetryCount as Number = 0;
+    private var _finalRetryTimer as Timer.Timer?;
     private var _delegate as BleDelegate?;
 
     function initialize(delegate as BleDelegate?) {
@@ -285,7 +287,8 @@ class RestSyncManager {
         var effPower = (model.instantPower > 0) ? model.instantPower : ((!model.isHalted && model.avgPower > 0) ? model.avgPower : 0);
         var effSpm = (model.strokeRate > 0.0f) ? model.strokeRate : ((!model.isHalted && model.avgStrokeRate > 0.0f) ? model.avgStrokeRate : 0.0f);
         var sendDist = model.totalDistance;
-        if ((status.equals("completed") || status.equals("finished")) && targetDistance > 0 && sendDist < targetDistance) {
+        var isFinishStatus = isFinal || status.equals("completed") || status.equals("finished") || status.equals("FINISHED");
+        if (isFinishStatus && targetDistance > 0) {
             sendDist = targetDistance;
         }
 
@@ -309,6 +312,8 @@ class RestSyncManager {
             "timestamp" => System.getTimer(),
             "elapsedTime" => model.elapsedTime,
             "currentDistance" => sendDist,
+            "finished" => isFinishStatus,
+            "remainingDistance" => isFinishStatus ? 0 : ((targetDistance > sendDist) ? (targetDistance - sendDist) : 0),
             "instantPower" => effPower,
             "instantPace" => effPace,
             "strokeRate" => effSpm,
@@ -374,22 +379,36 @@ class RestSyncManager {
 
     function onFinalSyncResponse(responseCode as Number, data as Dictionary or String or Null) as Void {
         _isSending = false;
-        if (responseCode != 200 && responseCode != 201 && _finalRetryCount < 1 && _pendingModel != null && _pendingActivityId.length() > 0) {
+        if (responseCode != 200 && responseCode != 201 && _finalRetryCount < 3 && _pendingModel != null && _pendingActivityId.length() > 0) {
             _finalRetryCount += 1;
-            syncActivity(
-                _pendingActivityId, _pendingUserId, _pendingUserName, _pendingRaceMode,
-                _pendingStatus, _pendingTargetDist, _pendingModel as RowerDataModel,
-                _pendingDeviceName, true
-            );
+            if (_finalRetryTimer != null) {
+                (_finalRetryTimer as Timer.Timer).stop();
+            }
+            _finalRetryTimer = new Timer.Timer();
+            (_finalRetryTimer as Timer.Timer).start(method(:retryFinalSync), 500, false);
             return;
         }
         _finalRetryCount = 0;
+        if (_finalRetryTimer != null) {
+            (_finalRetryTimer as Timer.Timer).stop();
+            _finalRetryTimer = null;
+        }
         if (_delegate != null) {
             if (responseCode == 200 && data != null && data instanceof Dictionary) {
                 (_delegate as BleDelegate).onFinalSyncResponse(data as Dictionary);
             } else {
                 (_delegate as BleDelegate).onFinalSyncResponse(null);
             }
+        }
+    }
+
+    function retryFinalSync() as Void {
+        if (_pendingModel != null && _pendingActivityId.length() > 0) {
+            syncActivity(
+                _pendingActivityId, _pendingUserId, _pendingUserName, _pendingRaceMode,
+                _pendingStatus, _pendingTargetDist, _pendingModel as RowerDataModel,
+                _pendingDeviceName, true
+            );
         }
     }
 

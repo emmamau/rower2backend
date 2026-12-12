@@ -2165,12 +2165,18 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
         var actId = _activityId;
 
-        if (_raceMode.equals("race") && actId.length() > 0) {
-            _syncManager.leaveRoom(actId, _userId);
-        } else if (_view != null) {
-            (_view as RowerView).setFinishResults(1, [] as Array<Dictionary>);
+        if ((_raceMode.equals("race") || isInPrivateRace()) && actId.length() > 0) {
+            _syncManager.syncActivity(
+                actId, _userId, UserManager.getDisplayPseudo(), _raceMode,
+                "completed", _targetDistance, _model,
+                _model.deviceName, true
+            );
+        } else {
+            _activityId = "";
+            if (_view != null) {
+                (_view as RowerView).setFinishResults(1, [] as Array<Dictionary>);
+            }
         }
-        _activityId = "";
     }
 
     public function discardSession() as Void {
@@ -2358,6 +2364,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function onFinalSyncResponse(data as Dictionary?) as Void {
+        _activityId = "";
         var rank = (_view != null) ? (_view as RowerView).getCurrentRank() : 1;
         var podium = [] as Array<Dictionary>;
         if (data != null) {

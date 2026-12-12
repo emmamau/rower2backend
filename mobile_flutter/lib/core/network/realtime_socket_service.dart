@@ -35,6 +35,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
   final _privateUpdateController = StreamController<Map<String, dynamic>>.broadcast();
   final _publicParticipantJoinedController = StreamController<Map<String, dynamic>>.broadcast();
   final _garminPairedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _playerFinishedController = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<bool> get isConnectedStream => _connectionStateController.stream;
   Stream<LeaderboardPayload> get leaderboardStream => _leaderboardController.stream;
@@ -42,6 +43,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
   Stream<Map<String, dynamic>> get privateUpdateStream => _privateUpdateController.stream;
   Stream<Map<String, dynamic>> get publicParticipantJoinedStream => _publicParticipantJoinedController.stream;
   Stream<Map<String, dynamic>> get garminPairedStream => _garminPairedController.stream;
+  Stream<Map<String, dynamic>> get playerFinishedStream => _playerFinishedController.stream;
 
   bool get isConnected => _socket?.connected ?? false;
   String? get socketId => _socket?.id;
@@ -196,6 +198,18 @@ class RealtimeSocketService with WidgetsBindingObserver {
     _socket!.on('garmin:paired', (data) {
       if (data is Map) {
         _garminPairedController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
+    // Écoute de l'événement explicite de franchissement de ligne d'arrivée
+    _socket!.on('race:player_finished', (data) {
+      if (data is Map) {
+        _playerFinishedController.add(Map<String, dynamic>.from(data));
+      }
+    });
+    _socket!.on('player_finished', (data) {
+      if (data is Map) {
+        _playerFinishedController.add(Map<String, dynamic>.from(data));
       }
     });
 
