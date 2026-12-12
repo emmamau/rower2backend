@@ -31,6 +31,8 @@ class RowerView extends WatchUi.View {
     public static const STATE_ROWER_MODE_CHOICE = 20; // Choix source : Rameur BLE vs Montre
     public static const STATE_REMEMBER_CHOICE   = 21; // Choix de memoriser la preference rameur/montre
     public static const STATE_PRIVATE_ROOM_PROMPT = 22; // Salon prive detecte automatiquement (1 clic)
+    public static const STATE_PRIVATE_ROOM_WAIT   = 23; // Attente active de reception automatique du PIN
+    public static const STATE_PRIVATE_PAIRING_REQUIRED = 24; // Invite appairage ou PIN si montre non appairee
 
     // Garmin Pro Dark Carbon Palette (64-color MIP & AMOLED compatible)
     private static const COL_BG        = Graphics.COLOR_BLACK;
@@ -186,7 +188,7 @@ class RowerView extends WatchUi.View {
             _pauseMenuIndex = 0;
         } else if (state == STATE_LATE_CHOICE || state == STATE_BOTS_PROMPT ||
                    state == STATE_ROWER_MODE_CHOICE || state == STATE_REMEMBER_CHOICE ||
-                   state == STATE_PRIVATE_ROOM_PROMPT) {
+                   state == STATE_PRIVATE_ROOM_PROMPT || state == STATE_PRIVATE_PAIRING_REQUIRED) {
             _choiceMenuIndex = 0;
         }
         WatchUi.requestUpdate();
@@ -459,7 +461,7 @@ class RowerView extends WatchUi.View {
     }
 
     public function getMainMenuItemCount() as Number {
-        return 4; // 0: Entrer un code pin, 1: Course publique, 2: Ramer off-line, 3: Autres choix
+        return 4; // 0: Course privee, 1: Course publique, 2: Entrer un code pin, 3: Autres choix
     }
 
     // Menu navigation helpers
@@ -496,7 +498,7 @@ class RowerView extends WatchUi.View {
     }
 
     public function getSubMenuItemCount() as Number {
-        return 4;
+        return 5;
     }
 
     public function nextPauseMenu() as Void {
@@ -716,9 +718,9 @@ class RowerView extends WatchUi.View {
             drawG1ConnectionScreen(dc, w, h);
         } else if (_currentState == STATE_MENU) {
             var menuItems = [] as Array<String>;
-            menuItems.add(I18n.getText("MENU_PRIVATE"));
+            menuItems.add(I18n.getText("MENU_PRIVATE_RACE"));
             menuItems.add(I18n.getText("MENU_PUBLIC"));
-            menuItems.add(I18n.getText("MENU_SOLO"));
+            menuItems.add(I18n.getText("MENU_PRIVATE"));
             menuItems.add(I18n.getText("MENU_MORE"));
             if (_mainMenuIndex >= menuItems.size()) {
                 _mainMenuIndex = 0;
@@ -739,6 +741,7 @@ class RowerView extends WatchUi.View {
             );
         } else if (_currentState == STATE_SUBMENU_MORE) {
             var subItems = [] as Array<String>;
+            subItems.add(I18n.getText("MENU_SOLO"));
             subItems.add("Kayak : " + UserManager.getDisplayPseudo());
             subItems.add(I18n.getText("MENU_DATA_SCREENS"));
             subItems.add(I18n.getText("MENU_HISTORY"));
@@ -789,6 +792,10 @@ class RowerView extends WatchUi.View {
             );
         } else if (_currentState == STATE_PRIVATE_ROOM_PROMPT) {
             drawPrivateRoomPromptScreen(dc, w, h);
+        } else if (_currentState == STATE_PRIVATE_ROOM_WAIT) {
+            drawPrivateRoomWaitScreen(dc, w, h);
+        } else if (_currentState == STATE_PRIVATE_PAIRING_REQUIRED) {
+            drawPrivatePairingRequiredScreen(dc, w, h);
         } else if (_currentState == STATE_PIN_INPUT) {
             drawG3PinInput(dc, w, h);
         } else if (_currentState == STATE_PENDING_APPROVAL) {
@@ -1494,6 +1501,155 @@ class RowerView extends WatchUi.View {
             Graphics.FONT_XTINY,
             truncateToWidth(dc, I18n.getText("PRIVATE_ROOM_PROMPT_FOOTER"), Graphics.FONT_XTINY, footMaxW),
             Graphics.TEXT_JUSTIFY_CENTER
+        );
+    }
+
+    // =========================================================================
+    // COURSE PRIVEE : ATTENTE ACTIVE DE RECEPTION AUTOMATIQUE DU PIN
+    // =========================================================================
+    private function drawWrappedCenteredText(
+        dc as Graphics.Dc,
+        cx as Number,
+        startY as Number,
+        lineH as Number,
+        maxW as Number,
+        font as Graphics.FontDefinition,
+        text as String,
+        col as Number,
+        maxLines as Number
+    ) as Void {
+        dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+        var remaining = text;
+        var lineIdx = 0;
+        while (remaining.length() > 0 && lineIdx < maxLines) {
+            var y = startY + (lineIdx * lineH);
+            if (dc.getTextWidthInPixels(remaining, font) <= maxW || lineIdx == maxLines - 1) {
+                dc.drawText(cx, y, font, truncateToWidth(dc, remaining, font, maxW), Graphics.TEXT_JUSTIFY_CENTER);
+                break;
+            }
+            var splitPos = remaining.length();
+            var bestSpace = -1;
+            for (var i = 1; i < remaining.length(); i++) {
+                var sub = remaining.substring(0, i);
+                if (sub == null) {
+                    break;
+                }
+                if (dc.getTextWidthInPixels(sub, font) > maxW) {
+                    splitPos = i - 1;
+                    break;
+                }
+                if ((remaining.substring(i - 1, i) as String).equals(" ")) {
+                    bestSpace = i - 1;
+                }
+            }
+            if (bestSpace > 0) {
+                splitPos = bestSpace;
+            }
+            if (splitPos <= 0) {
+                splitPos = 1;
+            }
+            var lineStr = remaining.substring(0, splitPos);
+            if (lineStr != null) {
+                dc.drawText(cx, y, font, lineStr, Graphics.TEXT_JUSTIFY_CENTER);
+            }
+            var nextStart = (bestSpace > 0 && splitPos == bestSpace) ? (splitPos + 1) : splitPos;
+            if (nextStart >= remaining.length()) {
+                break;
+            }
+            var nextRem = remaining.substring(nextStart, remaining.length());
+            remaining = (nextRem != null) ? nextRem : "";
+            lineIdx += 1;
+        }
+    }
+
+    private function drawPrivateRoomWaitScreen(dc as Graphics.Dc, w as Number, h as Number) as Void {
+        var cx = w / 2;
+        var minDim = (w < h) ? w : h;
+
+        // 1. Header
+        var titleY = (h * 7) / 100;
+        var titleMaxW = getSafeWidthAtY(w, h, titleY, titleY + 18);
+        dc.setColor(COL_ACCENT, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(
+            cx,
+            titleY,
+            Graphics.FONT_XTINY,
+            truncateToWidth(dc, I18n.getText("PRIVATE_WAIT_TITLE"), Graphics.FONT_XTINY, titleMaxW),
+            Graphics.TEXT_JUSTIFY_CENTER
+        );
+
+        // Athlete handle pill
+        _userId = UserManager.getDisplayPseudo();
+        var userStr = "Kayak : " + _userId;
+        var pillTop = (h * 15) / 100;
+        var pillH = (h * 8) / 100;
+        var pillW = getSafeWidthAtY(w, h, pillTop, pillTop + pillH) - 16;
+        var pillLeft = cx - (pillW / 2);
+        dc.setColor(COL_PILL_BG, COL_PILL_BG);
+        dc.fillRoundedRectangle(pillLeft, pillTop, pillW, pillH, 6);
+        dc.setColor(COL_CYAN, Graphics.COLOR_TRANSPARENT);
+        dc.drawRoundedRectangle(pillLeft, pillTop, pillW, pillH, 6);
+        dc.setColor(COL_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, pillTop + (pillH / 2), Graphics.FONT_XTINY, truncateToWidth(dc, userStr, Graphics.FONT_XTINY, pillW - 10), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        // 2. Animated activity indicator
+        var pulseCenterY = (h * 38) / 100;
+        var circleR = (minDim * 11) / 100;
+        var animPhase = (System.getTimer() / 220) % 6;
+
+        dc.setPenWidth(3);
+        dc.setColor(COL_GRID, Graphics.COLOR_TRANSPARENT);
+        dc.drawCircle(cx, pulseCenterY, circleR);
+
+        dc.setColor(COL_ACCENT, Graphics.COLOR_TRANSPARENT);
+        var arcAngle = animPhase * 60;
+        dc.drawArc(cx, pulseCenterY, circleR + 4, Graphics.ARC_CLOCKWISE, arcAngle, arcAngle + 95);
+
+        var coreR = (circleR * 4) / 10 + (animPhase % 3);
+        dc.setColor(COL_GOOD, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx, pulseCenterY, coreR);
+        dc.setPenWidth(1);
+
+        // 3. Wrapped status text
+        var msgStartY = (h * 54) / 100;
+        var msgLineH = dc.getFontHeight(Graphics.FONT_XTINY) + 2;
+        var msgMaxW = getSafeWidthAtY(w, h, msgStartY, msgStartY + (msgLineH * 3)) - 12;
+        drawWrappedCenteredText(
+            dc,
+            cx,
+            msgStartY,
+            msgLineH,
+            msgMaxW,
+            Graphics.FONT_XTINY,
+            I18n.getText("PRIVATE_WAIT_MSG"),
+            COL_PRIMARY,
+            3
+        );
+
+        // 4. Footer hint
+        var footY = (h * 84) / 100;
+        dc.setColor(COL_GRID, Graphics.COLOR_TRANSPARENT);
+        dc.drawLine((w * 22) / 100, (h * 82) / 100, w - ((w * 22) / 100), (h * 82) / 100);
+        dc.setColor(COL_MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, footY, Graphics.FONT_XTINY, I18n.getText("PRIVATE_WAIT_FOOTER"), Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
+    // =========================================================================
+    // COURSE PRIVEE : MONTRE NON APPAIREE -> INVITATION APPAIRAGE OU PIN
+    // =========================================================================
+    private function drawPrivatePairingRequiredScreen(dc as Graphics.Dc, w as Number, h as Number) as Void {
+        var items = [
+            I18n.getText("PRIVATE_ACTION_PAIR"),
+            I18n.getText("PRIVATE_ACTION_PIN")
+        ] as Array<String>;
+        drawGarminMenuScreen(
+            dc,
+            I18n.getText("PRIVATE_NOT_PAIRED_TITLE"),
+            COL_WARN,
+            I18n.getText("PRIVATE_NOT_PAIRED_MSG"),
+            items,
+            _choiceMenuIndex,
+            I18n.getText("NAV_CHOICE_OK")
         );
     }
 

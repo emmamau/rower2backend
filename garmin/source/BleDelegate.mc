@@ -7,6 +7,7 @@ import Toybox.StringUtil;
 import Toybox.System;
 import Toybox.ActivityRecording;
 import Toybox.Time;
+import Toybox.Timer;
 import Toybox.WatchUi;
 import Toybox.Application.Storage;
 import Toybox.Application.Properties;
@@ -78,6 +79,8 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     // Auto-détection salon privé (montre appairée)
     private var _privateRoomPollTick as Number = 0;
     private var _privateRoomPollInFlight as Boolean = false;
+    private var _privateRoomWaitTimer as Timer.Timer?;
+    private var _privateRoomAutoJoining as Boolean = false;
     private var _dismissedPrivateRoomId as String = "";
     private var _detectedPrivateRoomId as String = "";
     private var _detectedPrivateRoomPin as String = "";
@@ -266,6 +269,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function disconnect() as Void {
+        stopPrivateRoomWaitTimer();
         _isManualDisconnect = true;
         _lastPairedName = null;
         _bleWriteBusy = false;
@@ -2507,6 +2511,63 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
+    public function startPrivateRoomWait() as Void {
+        if (_view == null) {
+            return;
+        }
+        var view = _view as RowerView;
+        var devToken = UserManager.getDeviceToken();
+        var hasWatchToken = (UserManager.isPaired() && !UserManager.isGuestSession() && devToken != null && (devToken as String).length() > 0);
+        if (!hasWatchToken) {
+            view.setAppState(RowerView.STATE_PRIVATE_PAIRING_REQUIRED);
+            return;
+        }
+        _dismissedPrivateRoomId = "";
+        _detectedPrivateRoomId = "";
+        _detectedPrivateRoomPin = "";
+        _privateRoomAutoJoining = false;
+        view.setAppState(RowerView.STATE_PRIVATE_ROOM_WAIT);
+        startPrivateRoomWaitTimer();
+        pollPrivateRoomWait();
+    }
+
+    public function cancelPrivateRoomWait() as Void {
+        stopPrivateRoomWaitTimer();
+        _privateRoomAutoJoining = false;
+        if (_view != null) {
+            (_view as RowerView).setAppState(RowerView.STATE_MENU);
+        }
+    }
+
+    private function startPrivateRoomWaitTimer() as Void {
+        stopPrivateRoomWaitTimer();
+        _privateRoomWaitTimer = new Timer.Timer();
+        (_privateRoomWaitTimer as Timer.Timer).start(method(:onPrivateRoomWaitTick), 2000, true);
+    }
+
+    private function stopPrivateRoomWaitTimer() as Void {
+        if (_privateRoomWaitTimer != null) {
+            (_privateRoomWaitTimer as Timer.Timer).stop();
+            _privateRoomWaitTimer = null;
+        }
+    }
+
+    public function onPrivateRoomWaitTick() as Void {
+        if (_view == null || (_view as RowerView).getAppState() != RowerView.STATE_PRIVATE_ROOM_WAIT) {
+            stopPrivateRoomWaitTimer();
+            return;
+        }
+        WatchUi.requestUpdate();
+        pollPrivateRoomWait();
+    }
+
+    private function pollPrivateRoomWait() as Void {
+        if (!_privateRoomAutoJoining && !_privateRoomPollInFlight) {
+            _privateRoomPollInFlight = true;
+            _syncManager.fetchActivePrivateRoom();
+        }
+    }
+
     public function onActivePrivateRoomResponse(data as Dictionary?) as Void {
         _privateRoomPollInFlight = false;
         if (_view == null) {
@@ -2514,6 +2575,21 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         }
         var view = _view as RowerView;
         var state = view.getAppState();
+
+        if (state == RowerView.STATE_PRIVATE_ROOM_WAIT) {
+            if (data != null && data.hasKey("hasPrivateRoom") && data.get("hasPrivateRoom") == true) {
+                var roomId = (data.hasKey("roomId") && data.get("roomId") != null) ? data.get("roomId").toString() : "";
+                var pin = (data.hasKey("pin") && data.get("pin") != null) ? data.get("pin").toString() : "";
+                if (roomId.length() > 0 && pin.length() > 0 && !_privateRoomAutoJoining) {
+                    _privateRoomAutoJoining = true;
+                    stopPrivateRoomWaitTimer();
+                    vibrateShort();
+                    _syncManager.joinPrivateRoomDirect(pin, _userId, _userId);
+                }
+            }
+            return;
+        }
+
         var canPrompt = (
             state == RowerView.STATE_WELCOME ||
             state == RowerView.STATE_MENU ||
@@ -2576,6 +2652,8 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function onPinJoinSuccess(data as Dictionary) as Void {
+        stopPrivateRoomWaitTimer();
+        _privateRoomAutoJoining = false;
         _raceMode = "race";
         if (data.hasKey("userId") && data.get("userId") != null) {
             var uid = data.get("userId").toString();
@@ -2788,6 +2866,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     public function onPinJoinFailed(responseCode as Number, data as Dictionary or String or Null) as Void {
         _isRaceEngaged = false;
         _activityId = "";
+        _privateRoomAutoJoining = false;
         triggerRejectVibe();
         if (_view != null) {
             var msg = "Invalide";
@@ -2816,6 +2895,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 msg = "Code invalide";
             }
             (_view as RowerView).showWarning(msg, 3);
+            if ((_view as RowerView).getAppState() == RowerView.STATE_PRIVATE_ROOM_WAIT) {
+                startPrivateRoomWaitTimer();
+            }
         }
     }
 }

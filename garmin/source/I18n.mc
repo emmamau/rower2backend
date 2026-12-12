@@ -170,6 +170,70 @@ module I18n {
             if (_currentLang == LANG_PT) { return "Corrida Publica"; }
             return "Public Race";
         }
+        if (key.equals("MENU_PRIVATE_RACE")) {
+            if (_currentLang == LANG_FR) { return "Course privee"; }
+            if (_currentLang == LANG_DE) { return "Privates Rennen"; }
+            if (_currentLang == LANG_ES) { return "Carrera privada"; }
+            if (_currentLang == LANG_IT) { return "Gara privata"; }
+            if (_currentLang == LANG_PT) { return "Corrida privada"; }
+            return "Private Race";
+        }
+        if (key.equals("PRIVATE_WAIT_TITLE")) {
+            if (_currentLang == LANG_FR) { return "COURSE PRIVEE"; }
+            if (_currentLang == LANG_DE) { return "PRIVATES RENNEN"; }
+            if (_currentLang == LANG_ES) { return "CARRERA PRIVADA"; }
+            if (_currentLang == LANG_IT) { return "GARA PRIVATA"; }
+            if (_currentLang == LANG_PT) { return "CORRIDA PRIVADA"; }
+            return "PRIVATE RACE";
+        }
+        if (key.equals("PRIVATE_WAIT_MSG")) {
+            if (_currentLang == LANG_FR) { return "En attente de connexion sur app.rowerrace.com ou Flutter..."; }
+            if (_currentLang == LANG_DE) { return "Warte auf Verbindung auf app.rowerrace.com oder Flutter..."; }
+            if (_currentLang == LANG_ES) { return "Esperando conexion en app.rowerrace.com o Flutter..."; }
+            if (_currentLang == LANG_IT) { return "In attesa di connessione su app.rowerrace.com o Flutter..."; }
+            if (_currentLang == LANG_PT) { return "A aguardar ligacao em app.rowerrace.com ou Flutter..."; }
+            return "Waiting for connection on app.rowerrace.com or Flutter...";
+        }
+        if (key.equals("PRIVATE_WAIT_FOOTER")) {
+            if (_currentLang == LANG_FR) { return "BACK : Annuler"; }
+            if (_currentLang == LANG_DE) { return "BACK : Abbrechen"; }
+            if (_currentLang == LANG_ES) { return "BACK : Cancelar"; }
+            if (_currentLang == LANG_IT) { return "BACK : Annulla"; }
+            if (_currentLang == LANG_PT) { return "BACK : Cancelar"; }
+            return "BACK: Cancel";
+        }
+        if (key.equals("PRIVATE_NOT_PAIRED_TITLE")) {
+            if (_currentLang == LANG_FR) { return "Montre non appairee"; }
+            if (_currentLang == LANG_DE) { return "Uhr nicht gekoppelt"; }
+            if (_currentLang == LANG_ES) { return "Reloj no vinculado"; }
+            if (_currentLang == LANG_IT) { return "Orologio non associato"; }
+            if (_currentLang == LANG_PT) { return "Relogio nao associado"; }
+            return "Watch not paired";
+        }
+        if (key.equals("PRIVATE_NOT_PAIRED_MSG")) {
+            if (_currentLang == LANG_FR) { return "Appairez votre montre ou entrez un code PIN"; }
+            if (_currentLang == LANG_DE) { return "Uhr koppeln oder PIN eingeben"; }
+            if (_currentLang == LANG_ES) { return "Vincula tu reloj o introduce un PIN"; }
+            if (_currentLang == LANG_IT) { return "Associa l'orologio o inserisci un PIN"; }
+            if (_currentLang == LANG_PT) { return "Associe o relogio ou insira um PIN"; }
+            return "Pair your watch or enter a PIN";
+        }
+        if (key.equals("PRIVATE_ACTION_PAIR")) {
+            if (_currentLang == LANG_FR) { return "Appairer la montre"; }
+            if (_currentLang == LANG_DE) { return "Uhr koppeln"; }
+            if (_currentLang == LANG_ES) { return "Vincular reloj"; }
+            if (_currentLang == LANG_IT) { return "Associa orologio"; }
+            if (_currentLang == LANG_PT) { return "Associar relogio"; }
+            return "Pair Watch";
+        }
+        if (key.equals("PRIVATE_ACTION_PIN")) {
+            if (_currentLang == LANG_FR) { return "Entrer un code PIN"; }
+            if (_currentLang == LANG_DE) { return "PIN-Code eingeben"; }
+            if (_currentLang == LANG_ES) { return "Introducir codigo PIN"; }
+            if (_currentLang == LANG_IT) { return "Inserisci codice PIN"; }
+            if (_currentLang == LANG_PT) { return "Introduzir codigo PIN"; }
+            return "Enter a PIN code";
+        }
         if (key.equals("MENU_PRIVATE")) {
             if (_currentLang == LANG_FR) { return "Entrer un code pin"; }
             if (_currentLang == LANG_DE) { return "PIN-Code eingeben"; }

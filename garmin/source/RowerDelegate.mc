@@ -141,9 +141,8 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         } else if (state == RowerView.STATE_MENU) {
             var menuIdx = _view.getMainMenuIndex();
             if (menuIdx == 0) {
-                // 1. Entrer un code pin (code unique à 5 caractères)
-                _view.resetRoomPinDigits();
-                _view.setAppState(RowerView.STATE_PIN_INPUT);
+                // 1. Course privee -> Attente active & reception automatique du code PIN
+                _bleDelegate.startPrivateRoomWait();
             } else if (menuIdx == 1) {
                 // 2. Course Publique -> Rejoint directement la file d'attente / lobby si appairé, sinon saisie code appairage
                 _view.setRaceMode("race");
@@ -154,27 +153,31 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
                     _view.setAppState(RowerView.STATE_PAIRING_INPUT);
                 }
             } else if (menuIdx == 2) {
-                // 3. Ramer off-line -> Rameur uniquement, sans connexion à la plateforme
-                _bleDelegate.startSoloSession();
+                // 3. Entrer un code PIN (saisie manuelle conservee)
+                _view.resetRoomPinDigits();
+                _view.setAppState(RowerView.STATE_PIN_INPUT);
             } else if (menuIdx == 3) {
-                // 4. Autres choix -> Sous-menu (Kayak, Ecrans de données, Historique)
+                // 4. Autres choix -> Sous-menu (Ramer off-line, Kayak, Ecrans de donnees, Historique, Mode rameur)
                 _view.setAppState(RowerView.STATE_SUBMENU_MORE);
             }
             return true;
         } else if (state == RowerView.STATE_SUBMENU_MORE) {
             var subIdx = _view.getSubMenuIndex();
             if (subIdx == 0) {
-                // 1. Mon Profil & Identifiant / Kayak (statut appairage, pseudo invite, reinitialisation)
+                // 1. Ramer off-line -> Rameur uniquement, sans connexion a la plateforme
+                _bleDelegate.startSoloSession();
+            } else if (subIdx == 1) {
+                // 2. Mon Profil & Identifiant / Kayak (statut appairage, pseudo invite, reinitialisation)
                 _view.resetPairingStatusMenu();
                 _view.setAppState(RowerView.STATE_PAIRING_STATUS);
-            } else if (subIdx == 1) {
-                // 2. Configuration des écrans de données
-                openDataScreenConfig();
             } else if (subIdx == 2) {
-                // 3. Historique local (G9)
-                _view.setAppState(RowerView.STATE_HISTORY);
+                // 3. Configuration des écrans de données
+                openDataScreenConfig();
             } else if (subIdx == 3) {
-                // 4. Annuler choix memorise / changer mode rameur (BLE vs Montre)
+                // 4. Historique local (G9)
+                _view.setAppState(RowerView.STATE_HISTORY);
+            } else if (subIdx == 4) {
+                // 5. Annuler choix memorise / changer mode rameur (BLE vs Montre)
                 UserManager.clearSavedRowerMode();
                 _view.setAppState(RowerView.STATE_ROWER_MODE_CHOICE);
             }
@@ -214,6 +217,15 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
                 _bleDelegate.joinDetectedPrivateRoom();
             } else {
                 _bleDelegate.dismissDetectedPrivateRoom();
+                _view.resetRoomPinDigits();
+                _view.setAppState(RowerView.STATE_PIN_INPUT);
+            }
+            return true;
+        } else if (state == RowerView.STATE_PRIVATE_PAIRING_REQUIRED) {
+            if (_view.getChoiceMenuIndex() == 0) {
+                _view.resetPairingDigits();
+                _view.setAppState(RowerView.STATE_PAIRING_INPUT);
+            } else {
                 _view.resetRoomPinDigits();
                 _view.setAppState(RowerView.STATE_PIN_INPUT);
             }
@@ -296,7 +308,8 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         } else if (state == RowerView.STATE_LATE_CHOICE ||
                    state == RowerView.STATE_ROWER_MODE_CHOICE ||
                    state == RowerView.STATE_REMEMBER_CHOICE ||
-                   state == RowerView.STATE_PRIVATE_ROOM_PROMPT) {
+                   state == RowerView.STATE_PRIVATE_ROOM_PROMPT ||
+                   state == RowerView.STATE_PRIVATE_PAIRING_REQUIRED) {
             _view.toggleChoiceMenu();
             return true;
         } else if (state == RowerView.STATE_RACING || state == RowerView.STATE_LATE_JOIN) {
@@ -335,7 +348,8 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         } else if (state == RowerView.STATE_LATE_CHOICE ||
                    state == RowerView.STATE_ROWER_MODE_CHOICE ||
                    state == RowerView.STATE_REMEMBER_CHOICE ||
-                   state == RowerView.STATE_PRIVATE_ROOM_PROMPT) {
+                   state == RowerView.STATE_PRIVATE_ROOM_PROMPT ||
+                   state == RowerView.STATE_PRIVATE_PAIRING_REQUIRED) {
             _view.toggleChoiceMenu();
             return true;
         } else if (state == RowerView.STATE_RACING || state == RowerView.STATE_LATE_JOIN) {
@@ -446,6 +460,12 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             return _roomPinPickerDelegate.onBack();
         } else if (state == RowerView.STATE_PRIVATE_ROOM_PROMPT) {
             _bleDelegate.dismissDetectedPrivateRoom();
+            _view.setAppState(RowerView.STATE_MENU);
+            return true;
+        } else if (state == RowerView.STATE_PRIVATE_ROOM_WAIT) {
+            _bleDelegate.cancelPrivateRoomWait();
+            return true;
+        } else if (state == RowerView.STATE_PRIVATE_PAIRING_REQUIRED) {
             _view.setAppState(RowerView.STATE_MENU);
             return true;
         } else if (state == RowerView.STATE_LATE_CHOICE || state == RowerView.STATE_LOBBY ||
