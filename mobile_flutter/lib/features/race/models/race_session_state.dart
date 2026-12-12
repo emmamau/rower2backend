@@ -56,6 +56,7 @@ class RaceSessionState {
   final bool isSpectatorOnly;
   final String privateRoomPin;
   final String privateRoomCode;
+  final bool isWatchConnectedInRoom;
   final String startMode; // 'manual' | 'scheduled' | 'auto'
   final String? scheduledStartTime;
   final int maxParticipants;
@@ -102,6 +103,7 @@ class RaceSessionState {
     this.isSpectatorOnly = false,
     this.privateRoomPin = '',
     this.privateRoomCode = '',
+    this.isWatchConnectedInRoom = false,
     this.startMode = 'manual',
     this.scheduledStartTime,
     this.maxParticipants = 0,
@@ -175,6 +177,7 @@ class RaceSessionState {
     bool? isSpectatorOnly,
     String? privateRoomPin,
     String? privateRoomCode,
+    bool? isWatchConnectedInRoom,
     String? startMode,
     String? scheduledStartTime,
     int? maxParticipants,
@@ -222,6 +225,7 @@ class RaceSessionState {
       isSpectatorOnly: isSpectatorOnly ?? this.isSpectatorOnly,
       privateRoomPin: privateRoomPin ?? this.privateRoomPin,
       privateRoomCode: privateRoomCode ?? this.privateRoomCode,
+      isWatchConnectedInRoom: isWatchConnectedInRoom ?? this.isWatchConnectedInRoom,
       startMode: startMode ?? this.startMode,
       scheduledStartTime: scheduledStartTime ?? this.scheduledStartTime,
       maxParticipants: maxParticipants ?? this.maxParticipants,

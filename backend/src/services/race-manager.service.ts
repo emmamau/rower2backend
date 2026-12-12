@@ -360,6 +360,15 @@ export interface RaceRankingEntry {
   estimatedTime?: number;
 }
 
+export interface ActivePrivateRoomInfo {
+  roomId: string;
+  pin: string;
+  roomName: string;
+  distance: number;
+  status: string;
+  updatedAt: Date;
+}
+
 export class RaceManager {
   /** A human racer who did not send any data for this long is considered gone. */
   private static readonly HUMAN_INACTIVE_MS = 5 * 60 * 1000;
@@ -399,6 +408,7 @@ export class RaceManager {
   private currentPublicRace: RaceState | null = null;
   private privateRaces: Map<string, RaceState> = new Map(); // code -> RaceState
   private privateRacesById: Map<string, RaceState> = new Map(); // raceId -> RaceState
+  private activePrivateRoomsByUserId: Map<string, ActivePrivateRoomInfo> = new Map(); // normalized userId/login -> active private room
   private pinToRaceMap: Map<string, { raceId: string; lane: number }> = new Map(); // 4-5 chars PIN -> race
   private guestTicketsByPin: Map<string, GuestBoardingTicket> = new Map(); // 5-char ticketPin -> GuestBoardingTicket
   private pendingNextPublicParticipants: Map<string, { userId: string; userName?: string; deviceId?: string; deviceToken?: string; isPaired?: boolean }> = new Map();
@@ -2840,6 +2850,7 @@ export class RaceManager {
       managed.status = isStopped ? "STOPPED" : (isCancelled ? "CANCELLED" : "COMPLETED");
       managed.endedAt = new Date();
       delete managed.pauseEndsAt;
+      this.clearActivePrivateRoomForRace(managed.id);
     }
 
     let ranking: RaceRankingEntry[] = [];
@@ -5456,6 +5467,7 @@ export class RaceManager {
     if (p) {
       p.hasLeft = true;
     }
+    this.clearUserActivePrivateRoom([cleanUserId, resolvedKey], race.id);
     const pendingP = race.pendingParticipants?.get(cleanUserId) || race.pendingParticipants?.get(resolvedKey);
     if (pendingP) {
       pendingP.hasLeft = true;
@@ -5593,8 +5605,109 @@ export class RaceManager {
     }
 
     this.removePrivateRaceInternal(race);
+    this.clearActivePrivateRoomForRace(race.id);
     socketGateway.broadcastRaceStatus(race.id, "ABANDONED");
     return { success: true, raceId: race.id };
+  }
+
+  private static normalizeActiveRoomUserId(userId?: string | null): string {
+    const clean = userId ? String(userId).trim() : "";
+    if (!clean) return "";
+    const lower = clean.toLowerCase();
+    if (lower === "anonymous" || lower.startsWith("guest_")) return "";
+    return lower;
+  }
+
+  public setUserActivePrivateRoom(
+    userIds: Array<string | undefined | null>,
+    race: RaceState
+  ): void {
+    if (!race || !race.id) return;
+    if (
+      race.status === "COMPLETED" ||
+      race.status === "ABANDONED" ||
+      race.status === "STOPPED" ||
+      race.status === "CANCELLED"
+    ) {
+      return;
+    }
+    const pin = String(race.pinCode || race.code || "").trim();
+    if (!pin) return;
+
+    const info: ActivePrivateRoomInfo = {
+      roomId: race.id,
+      pin,
+      roomName: race.title || `Salon ${race.code || pin}`,
+      distance: Number(race.targetDistance) || 2000,
+      status: race.status,
+      updatedAt: new Date(),
+    };
+
+    for (const rawId of userIds) {
+      const key = RaceManager.normalizeActiveRoomUserId(rawId);
+      if (key) {
+        this.activePrivateRoomsByUserId.set(key, info);
+      }
+    }
+  }
+
+  public clearUserActivePrivateRoom(
+    userIds: Array<string | undefined | null> | string,
+    roomId?: string
+  ): void {
+    const list = Array.isArray(userIds) ? userIds : [userIds];
+    for (const rawId of list) {
+      const key = RaceManager.normalizeActiveRoomUserId(rawId);
+      if (!key) continue;
+      if (!roomId) {
+        this.activePrivateRoomsByUserId.delete(key);
+        continue;
+      }
+      const existing = this.activePrivateRoomsByUserId.get(key);
+      if (existing && existing.roomId === roomId) {
+        this.activePrivateRoomsByUserId.delete(key);
+      }
+    }
+  }
+
+  public clearActivePrivateRoomForRace(roomId: string): void {
+    if (!roomId) return;
+    for (const [key, info] of this.activePrivateRoomsByUserId.entries()) {
+      if (info.roomId === roomId) {
+        this.activePrivateRoomsByUserId.delete(key);
+      }
+    }
+  }
+
+  public getUserActivePrivateRoom(
+    candidateUserIds: Array<string | undefined | null>
+  ): ActivePrivateRoomInfo | null {
+    for (const rawId of candidateUserIds) {
+      const key = RaceManager.normalizeActiveRoomUserId(rawId);
+      if (!key) continue;
+      const entry = this.activePrivateRoomsByUserId.get(key);
+      if (!entry) continue;
+      const race = this.privateRacesById.get(entry.roomId);
+      if (
+        !race ||
+        race.status === "COMPLETED" ||
+        race.status === "ABANDONED" ||
+        race.status === "STOPPED" ||
+        race.status === "CANCELLED"
+      ) {
+        this.clearActivePrivateRoomForRace(entry.roomId);
+        continue;
+      }
+      return {
+        roomId: race.id,
+        pin: String(race.pinCode || race.code || entry.pin).trim(),
+        roomName: race.title || entry.roomName,
+        distance: Number(race.targetDistance) || entry.distance,
+        status: race.status,
+        updatedAt: entry.updatedAt,
+      };
+    }
+    return null;
   }
 
   public canManagePrivateRace(race: RaceState, hostUserId?: string, isAdmin?: boolean): boolean {

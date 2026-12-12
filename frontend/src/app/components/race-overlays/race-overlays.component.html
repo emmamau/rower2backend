@@ -456,7 +456,7 @@
       {{ activeFullscreenPinCode }}
     </div>
     <p class="sf-pin-instruction">
-      {{ i18n.t('OVERLAY_WATCH_PIN_DESC') }}
+      {{ isPaired ? (i18n.t('OVERLAY_WATCH_AUTO_READY_DESC') || ('Salon prêt (PIN : ' + activeFullscreenPinCode + ') — Ouvrez RowerRace sur votre montre Garmin pour vous connecter automatiquement.')).replace('{pin}', activeFullscreenPinCode) : i18n.t('OVERLAY_WATCH_PIN_DESC') }}
     </p>
     <div class="sf-pin-subinfo">
       <span>⏱️ {{ i18n.t('OVERLAY_WATCH_PIN_AUTO_HIDE') }}</span>
@@ -503,7 +503,7 @@
     </div>
 
     <p class="watch-pin-instruction">
-      {{ i18n.t('OVERLAY_WATCH_PIN_DESC') || 'Entrez ce code sur votre montre pour rejoindre votre ligne d\'eau.' }}
+      {{ isPaired ? (i18n.t('OVERLAY_WATCH_AUTO_READY_DESC') || ('Salon prêt (PIN : ' + displayWatchPin + ') — Ouvrez RowerRace sur votre montre Garmin pour vous connecter automatiquement.')).replace('{pin}', displayWatchPin) : (i18n.t('OVERLAY_WATCH_PIN_DESC') || 'Entrez ce code sur votre montre pour rejoindre votre ligne d\'eau.') }}
     </p>
 
     <div class="watch-pin-subinfo">

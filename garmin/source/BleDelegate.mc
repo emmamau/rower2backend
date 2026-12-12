@@ -75,6 +75,13 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _isRaceBlePrewarmed as Boolean = false;
     private var _raceStartWatchdogSec as Number = 0;
 
+    // Auto-détection salon privé (montre appairée)
+    private var _privateRoomPollTick as Number = 0;
+    private var _privateRoomPollInFlight as Boolean = false;
+    private var _dismissedPrivateRoomId as String = "";
+    private var _detectedPrivateRoomId as String = "";
+    private var _detectedPrivateRoomPin as String = "";
+
     // Race & FIT Session State
     private var _session as ActivityRecording.Session?;
     private var _userId as String = "";
@@ -1081,6 +1088,24 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         var view = _view as RowerView;
         var state = view.getAppState();
 
+        // Détection automatique d'un salon privé ouvert (toutes les 3s dès l'ouverture sur accueil/menu)
+        if (UserManager.isPaired() && !UserManager.isGuestSession() &&
+            (state == RowerView.STATE_WELCOME ||
+             state == RowerView.STATE_MENU ||
+             state == RowerView.STATE_ROWER_MODE_CHOICE ||
+             state == RowerView.STATE_REMEMBER_CHOICE ||
+             state == RowerView.STATE_PRIVATE_ROOM_PROMPT)) {
+            if (_privateRoomPollTick == 0 || (_privateRoomPollTick % 3) == 0) {
+                if (!_privateRoomPollInFlight) {
+                    _privateRoomPollInFlight = true;
+                    _syncManager.fetchActivePrivateRoom();
+                }
+            }
+            _privateRoomPollTick += 1;
+        } else {
+            _privateRoomPollTick = 0;
+        }
+
         // Update race progress if dead-reckoning advanced distance
         if (state == RowerView.STATE_RACING || state == RowerView.STATE_LATE_JOIN) {
             // Write 1Hz continuous telemetry to .FIT activity file
@@ -1507,6 +1532,24 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         }
         var view = _view as RowerView;
         var state = view.getAppState();
+
+        // Détection automatique d'un salon privé ouvert (toutes les 3s dès l'ouverture sur accueil/menu)
+        if (UserManager.isPaired() && !UserManager.isGuestSession() &&
+            (state == RowerView.STATE_WELCOME ||
+             state == RowerView.STATE_MENU ||
+             state == RowerView.STATE_ROWER_MODE_CHOICE ||
+             state == RowerView.STATE_REMEMBER_CHOICE ||
+             state == RowerView.STATE_PRIVATE_ROOM_PROMPT)) {
+            if (_privateRoomPollTick == 0 || (_privateRoomPollTick % 3) == 0) {
+                if (!_privateRoomPollInFlight) {
+                    _privateRoomPollInFlight = true;
+                    _syncManager.fetchActivePrivateRoom();
+                }
+            }
+            _privateRoomPollTick += 1;
+        } else {
+            _privateRoomPollTick = 0;
+        }
 
         // 1. If race is already running (e.g. late join or already started), update state
         if (_activityStatus.equals("in_progress") &&
@@ -2461,6 +2504,74 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         } else {
             _syncManager.joinRoomByCode(pin, _userId, _userId);
         }
+    }
+
+    public function onActivePrivateRoomResponse(data as Dictionary?) as Void {
+        _privateRoomPollInFlight = false;
+        if (_view == null) {
+            return;
+        }
+        var view = _view as RowerView;
+        var state = view.getAppState();
+        var canPrompt = (
+            state == RowerView.STATE_WELCOME ||
+            state == RowerView.STATE_MENU ||
+            state == RowerView.STATE_ROWER_MODE_CHOICE ||
+            state == RowerView.STATE_REMEMBER_CHOICE ||
+            state == RowerView.STATE_PRIVATE_ROOM_PROMPT
+        );
+        if (!canPrompt) {
+            return;
+        }
+
+        if (data != null && data.hasKey("hasPrivateRoom") && data.get("hasPrivateRoom") == true) {
+            var roomId = (data.hasKey("roomId") && data.get("roomId") != null) ? data.get("roomId").toString() : "";
+            var pin = (data.hasKey("pin") && data.get("pin") != null) ? data.get("pin").toString() : "";
+            var roomName = (data.hasKey("roomName") && data.get("roomName") != null) ? data.get("roomName").toString() : "Salon prive";
+            var distance = 0;
+            if (data.hasKey("distance") && data.get("distance") != null) {
+                distance = (data.get("distance") as Number);
+            }
+
+            if (roomId.length() > 0 && pin.length() > 0 && !roomId.equals(_dismissedPrivateRoomId)) {
+                var isNewDetection = (state != RowerView.STATE_PRIVATE_ROOM_PROMPT || !roomId.equals(_detectedPrivateRoomId));
+                _detectedPrivateRoomId = roomId;
+                _detectedPrivateRoomPin = pin;
+                view.setDetectedPrivateRoom(roomId, pin, roomName, distance);
+                if (isNewDetection) {
+                    vibrateShort();
+                    view.setAppState(RowerView.STATE_PRIVATE_ROOM_PROMPT);
+                } else {
+                    WatchUi.requestUpdate();
+                }
+                return;
+            }
+        }
+
+        if (state == RowerView.STATE_PRIVATE_ROOM_PROMPT) {
+            _detectedPrivateRoomId = "";
+            _detectedPrivateRoomPin = "";
+            view.setAppState(RowerView.STATE_MENU);
+        }
+    }
+
+    public function joinDetectedPrivateRoom() as Void {
+        if (_detectedPrivateRoomPin.length() == 0) {
+            return;
+        }
+        _dismissedPrivateRoomId = _detectedPrivateRoomId;
+        var pinToJoin = _detectedPrivateRoomPin;
+        _detectedPrivateRoomId = "";
+        _detectedPrivateRoomPin = "";
+        _syncManager.joinPrivateRoomDirect(pinToJoin, _userId, _userId);
+    }
+
+    public function dismissDetectedPrivateRoom() as Void {
+        if (_detectedPrivateRoomId.length() > 0) {
+            _dismissedPrivateRoomId = _detectedPrivateRoomId;
+        }
+        _detectedPrivateRoomId = "";
+        _detectedPrivateRoomPin = "";
     }
 
     public function onPinJoinSuccess(data as Dictionary) as Void {

@@ -787,6 +787,7 @@ export const it: Record<string, string> = {
   'OVERLAY_PIN_ARIA': 'Codice PIN di connessione',
   'OVERLAY_WATCH_PIN_BADGE': 'CODICE PIN OROLOGIO GARMIN',
   'OVERLAY_WATCH_PIN_DESC': 'Inserisci questo codice sull\'orologio per entrare nella tua corsia.',
+  'OVERLAY_WATCH_AUTO_READY_DESC': 'Stanza pronta (PIN: {pin}) — Apri RowerRace sul tuo orologio Garmin per connetterti automaticamente.',
   'OVERLAY_WATCH_PIN_AUTO_HIDE': 'Scompare alla connessione o all\'inizio della gara',
   'RACE_FINISH_ARIA': 'Congratulazioni di fine gara',
   'RACE_STOPPED_OFFICIAL_TITLE': 'GARA FERMATA - CLASSIFICA UFFICIALE',

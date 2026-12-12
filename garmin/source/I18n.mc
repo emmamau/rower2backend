@@ -178,6 +178,38 @@ module I18n {
             if (_currentLang == LANG_PT) { return "Introduzir codigo PIN"; }
             return "Enter a PIN code";
         }
+        if (key.equals("PRIVATE_ROOM_DETECTED")) {
+            if (_currentLang == LANG_FR) { return "Salon prive detecte"; }
+            if (_currentLang == LANG_DE) { return "Privater Raum erkannt"; }
+            if (_currentLang == LANG_ES) { return "Sala privada detectada"; }
+            if (_currentLang == LANG_IT) { return "Stanza privata rilevata"; }
+            if (_currentLang == LANG_PT) { return "Sala privada detetada"; }
+            return "Private Room Detected";
+        }
+        if (key.equals("PRIVATE_ROOM_JOIN_NOW")) {
+            if (_currentLang == LANG_FR) { return "Rejoindre maintenant"; }
+            if (_currentLang == LANG_DE) { return "Jetzt beitreten"; }
+            if (_currentLang == LANG_ES) { return "Unirse ahora"; }
+            if (_currentLang == LANG_IT) { return "Unisciti ora"; }
+            if (_currentLang == LANG_PT) { return "Entrar agora"; }
+            return "Join now";
+        }
+        if (key.equals("PRIVATE_ROOM_OTHER_PIN")) {
+            if (_currentLang == LANG_FR) { return "Saisir un autre PIN"; }
+            if (_currentLang == LANG_DE) { return "Anderen PIN eingeben"; }
+            if (_currentLang == LANG_ES) { return "Introducir otro PIN"; }
+            if (_currentLang == LANG_IT) { return "Inserisci altro PIN"; }
+            if (_currentLang == LANG_PT) { return "Inserir outro PIN"; }
+            return "Enter another PIN";
+        }
+        if (key.equals("PRIVATE_ROOM_PROMPT_FOOTER")) {
+            if (_currentLang == LANG_FR) { return "START: OK | DOWN: Autre PIN"; }
+            if (_currentLang == LANG_DE) { return "START: OK | DOWN: Anderer PIN"; }
+            if (_currentLang == LANG_ES) { return "START: OK | DOWN: Otro PIN"; }
+            if (_currentLang == LANG_IT) { return "START: OK | DOWN: Altro PIN"; }
+            if (_currentLang == LANG_PT) { return "START: OK | DOWN: Outro PIN"; }
+            return "START: Join | DOWN: Other PIN";
+        }
         if (key.equals("MENU_SOLO")) {
             if (_currentLang == LANG_FR) { return "Ramer off-line"; }
             if (_currentLang == LANG_DE) { return "Offline Rudern"; }

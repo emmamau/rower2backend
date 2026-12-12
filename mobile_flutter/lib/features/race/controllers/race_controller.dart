@@ -599,6 +599,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       isRaceStoppedByOrganizer: false,
       privateRoomPin: pin,
       privateRoomCode: code,
+      isWatchConnectedInRoom: data['isPinValidatedOnWatch'] == true || data['hasPlayerJoinedWaterLane'] == true,
       startMode: startMode,
       scheduledStartTime: sched,
       maxParticipants: maxP,
@@ -1872,6 +1873,22 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
     if (data['waitingStatusMessage'] != null) {
       state = state.copyWith(waitingStatusMessage: data['waitingStatusMessage'].toString());
+    }
+    final evType = data['type']?.toString() ?? '';
+    final evUserId = data['userId']?.toString() ?? '';
+    final isWatchValidated =
+        data['pinValidated'] == true ||
+        data['connectionState']?.toString().toUpperCase() == 'CONNECTED' ||
+        data['ticketClaimed'] == true;
+    if (evType == 'PARTICIPANT_JOINED' &&
+        isWatchValidated &&
+        evUserId.isNotEmpty &&
+        state.myUserId.isNotEmpty &&
+        _isSameUserId(evUserId, state.myUserId)) {
+      state = state.copyWith(
+        isWatchConnectedInRoom: true,
+        activeTelemetrySource: 'garmin',
+      );
     }
   }
 

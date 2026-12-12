@@ -614,6 +614,11 @@ class RestSyncManager {
             claimGuestTicket(code);
             return;
         }
+        joinPrivateRoomDirect(code, userId, userName);
+    }
+
+    // Direct private room join via POST /api/rooms/join (works for 4-char and 5-char room PINs when paired)
+    function joinPrivateRoomDirect(code as String, userId as String, userName as String) as Void {
         var endpoint = getBaseUrl() + "/api/rooms/join";
         var devToken = UserManager.getDeviceToken();
         var isRowerAwake = false;
@@ -731,5 +736,44 @@ class RestSyncManager {
 
     function onLeaveRoomResponse(responseCode as Number, data as Dictionary or String or Null) as Void {
         // Silently handled or logged
+    }
+
+    // Détection automatique d'un salon privé actif pour l'utilisateur lié à la montre appairée
+    function fetchActivePrivateRoom() as Void {
+        var devToken = UserManager.getDeviceToken();
+        if (devToken == null || (devToken as String).length() == 0) {
+            if (_delegate != null) {
+                (_delegate as BleDelegate).onActivePrivateRoomResponse(null);
+            }
+            return;
+        }
+        var endpoint = getBaseUrl() + "/api/watch/active-private-room?deviceId=" + UserManager.getDeviceId();
+        var headers = {
+            "x-garmin-signature" => "CIQ_OFFICIAL_ROWER_V1",
+            "Authorization" => "Bearer " + (devToken as String),
+            "X-Device-Token" => (devToken as String)
+        };
+        var options = {
+            :method => Communications.HTTP_REQUEST_METHOD_GET,
+            :headers => headers,
+            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+        };
+
+        Communications.makeWebRequest(
+            endpoint,
+            null,
+            options,
+            method(:onActivePrivateRoomReceived)
+        );
+    }
+
+    function onActivePrivateRoomReceived(responseCode as Number, data as Dictionary or String or Null) as Void {
+        if (_delegate != null) {
+            if (responseCode == 200 && data != null && data instanceof Dictionary) {
+                (_delegate as BleDelegate).onActivePrivateRoomResponse(data as Dictionary);
+            } else {
+                (_delegate as BleDelegate).onActivePrivateRoomResponse(null);
+            }
+        }
     }
 }

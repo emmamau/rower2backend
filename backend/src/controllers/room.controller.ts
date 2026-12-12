@@ -276,6 +276,7 @@ export class RoomController {
           });
           return;
         }
+        raceManager.setUserActivePrivateRoom([String(userId), bodyUserId, user?.id, user?.login], race);
         res.status(200).json({
           success: true,
           lane: 0,
@@ -357,6 +358,9 @@ export class RoomController {
 
       const assignedLane = joinResult.lane;
       const cleanName = userName || user?.name || `Racer_${String(userId).slice(-4)}`;
+      if (!isDeviceAuthenticated && !viaPin) {
+        raceManager.setUserActivePrivateRoom([String(userId), bodyUserId, user?.id, user?.login], race);
+      }
 
       // 4. Enregistrement en base de données pour la ligne de départ (si compétiteur)
       if (assignedLane > 0) {
@@ -804,6 +808,15 @@ export class RoomController {
           message: outcome.error
         });
         return;
+      }
+
+      if (!outcome.detachedOnly) {
+        const leavingUser = await userStore.findUser(String(userId));
+        const closedRace = raceManager.findPrivateRace(code);
+        raceManager.clearUserActivePrivateRoom(
+          [String(userId), leavingUser?.id, leavingUser?.login],
+          closedRace?.id
+        );
       }
 
       res.status(200).json({

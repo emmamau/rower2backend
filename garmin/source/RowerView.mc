@@ -30,6 +30,7 @@ class RowerView extends WatchUi.View {
     public static const STATE_WELCOME          = 19; // G0 : Message d'accueil / invitation rowerrace.com
     public static const STATE_ROWER_MODE_CHOICE = 20; // Choix source : Rameur BLE vs Montre
     public static const STATE_REMEMBER_CHOICE   = 21; // Choix de memoriser la preference rameur/montre
+    public static const STATE_PRIVATE_ROOM_PROMPT = 22; // Salon prive detecte automatiquement (1 clic)
 
     // Garmin Pro Dark Carbon Palette (64-color MIP & AMOLED compatible)
     private static const COL_BG        = Graphics.COLOR_BLACK;
@@ -63,6 +64,10 @@ class RowerView extends WatchUi.View {
     // Garmin Pairing Result & Status State
     private var _pairingSuccess as Boolean = false;
     private var _pairingResultMessage as String = "";
+    private var _detectedRoomId as String = "";
+    private var _detectedRoomPin as String = "";
+    private var _detectedRoomName as String = "";
+    private var _detectedRoomDistance as Number = 0;
     private var _pairingDismissTimer as Number = 0;
     private var _pairingStatusMenuIndex as Number = 0;
     private var _pairingCompletedCallback as Method? = null;
@@ -180,7 +185,8 @@ class RowerView extends WatchUi.View {
         } else if (state == STATE_PAUSED) {
             _pauseMenuIndex = 0;
         } else if (state == STATE_LATE_CHOICE || state == STATE_BOTS_PROMPT ||
-                   state == STATE_ROWER_MODE_CHOICE || state == STATE_REMEMBER_CHOICE) {
+                   state == STATE_ROWER_MODE_CHOICE || state == STATE_REMEMBER_CHOICE ||
+                   state == STATE_PRIVATE_ROOM_PROMPT) {
             _choiceMenuIndex = 0;
         }
         WatchUi.requestUpdate();
@@ -196,6 +202,21 @@ class RowerView extends WatchUi.View {
         _hasBotsEnabled = false;
         _falseStartLocked = false;
         WatchUi.requestUpdate();
+    }
+
+    public function setDetectedPrivateRoom(roomId as String, pin as String, roomName as String, distance as Number) as Void {
+        _detectedRoomId = roomId;
+        _detectedRoomPin = pin;
+        _detectedRoomName = roomName;
+        _detectedRoomDistance = distance;
+    }
+
+    public function getDetectedRoomId() as String {
+        return _detectedRoomId;
+    }
+
+    public function getDetectedRoomPin() as String {
+        return _detectedRoomPin;
     }
 
     public function getAppState() as Number {
@@ -766,6 +787,8 @@ class RowerView extends WatchUi.View {
                 _choiceMenuIndex,
                 I18n.getText("NAV_CHOICE_OK")
             );
+        } else if (_currentState == STATE_PRIVATE_ROOM_PROMPT) {
+            drawPrivateRoomPromptScreen(dc, w, h);
         } else if (_currentState == STATE_PIN_INPUT) {
             drawG3PinInput(dc, w, h);
         } else if (_currentState == STATE_PENDING_APPROVAL) {
@@ -1388,6 +1411,90 @@ class RowerView extends WatchUi.View {
         dc.drawLine((w * 22) / 100, (h * 82) / 100, w - ((w * 22) / 100), (h * 82) / 100);
         dc.setColor(COL_MUTED, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, footY, Graphics.FONT_XTINY, truncateToWidth(dc, footerText, Graphics.FONT_XTINY, footMaxW), Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
+    // =========================================================================
+    // SALON PRIVE DETECTE AUTOMATIQUEMENT (CONNEXION EN 1 CLIC)
+    // =========================================================================
+    private function drawPrivateRoomPromptScreen(dc as Graphics.Dc, w as Number, h as Number) as Void {
+        var cx = w / 2;
+
+        // Titre
+        var titleY = (h * 6) / 100;
+        var titleMaxW = getSafeWidthAtY(w, h, titleY, titleY + 18);
+        dc.setColor(COL_ACCENT, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(
+            cx,
+            titleY,
+            Graphics.FONT_XTINY,
+            truncateToWidth(dc, I18n.getText("PRIVATE_ROOM_DETECTED"), Graphics.FONT_XTINY, titleMaxW),
+            Graphics.TEXT_JUSTIFY_CENTER
+        );
+
+        // Nom & distance du salon
+        var subText = _detectedRoomName;
+        if (_detectedRoomDistance > 0) {
+            subText = subText + " - " + _detectedRoomDistance.toString() + "m";
+        }
+        var subY = (h * 14) / 100;
+        var subMaxW = getSafeWidthAtY(w, h, subY, subY + 16);
+        dc.setColor(COL_MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(
+            cx,
+            subY,
+            Graphics.FONT_XTINY,
+            truncateToWidth(dc, subText, Graphics.FONT_XTINY, subMaxW),
+            Graphics.TEXT_JUSTIFY_CENTER
+        );
+
+        // Code PIN bien lisible
+        var pinY = (h * 23) / 100;
+        var pinLabel = "PIN : " + _detectedRoomPin;
+        dc.setColor(COL_GOOD, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, pinY, Graphics.FONT_MEDIUM, pinLabel, Graphics.TEXT_JUSTIFY_CENTER);
+
+        // Options : Rejoindre maintenant (0) / Saisir un autre PIN (1)
+        var items = [
+            I18n.getText("PRIVATE_ROOM_JOIN_NOW"),
+            I18n.getText("PRIVATE_ROOM_OTHER_PIN")
+        ] as Array<String>;
+
+        var startY = (h * 44) / 100;
+        var rowH = (h * 18) / 100;
+        var gap = (h * 4) / 100;
+
+        for (var i = 0; i < items.size(); i++) {
+            var y = startY + (i * (rowH + gap));
+            var safeW = getSafeWidthAtY(w, h, y, y + rowH);
+            var boxW = (safeW * 88) / 100;
+            var boxX = cx - (boxW / 2);
+            var selected = (i == _choiceMenuIndex);
+
+            if (selected) {
+                dc.setColor(COL_ACCENT, Graphics.COLOR_TRANSPARENT);
+                dc.fillRoundedRectangle(boxX, y, boxW, rowH, 8);
+                dc.setColor(COL_BG, Graphics.COLOR_TRANSPARENT);
+            } else {
+                dc.setColor(COL_GRID, Graphics.COLOR_TRANSPARENT);
+                dc.fillRoundedRectangle(boxX, y, boxW, rowH, 8);
+                dc.setColor(COL_PRIMARY, Graphics.COLOR_TRANSPARENT);
+            }
+
+            var txt = truncateToWidth(dc, items[i], Graphics.FONT_TINY, boxW - 12);
+            dc.drawText(cx, y + (rowH / 2), Graphics.FONT_TINY, txt, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+
+        // Pied de page
+        var footY = (h * 86) / 100;
+        var footMaxW = getSafeWidthAtY(w, h, footY, footY + 14);
+        dc.setColor(COL_MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(
+            cx,
+            footY,
+            Graphics.FONT_XTINY,
+            truncateToWidth(dc, I18n.getText("PRIVATE_ROOM_PROMPT_FOOTER"), Graphics.FONT_XTINY, footMaxW),
+            Graphics.TEXT_JUSTIFY_CENTER
+        );
     }
 
     // =========================================================================

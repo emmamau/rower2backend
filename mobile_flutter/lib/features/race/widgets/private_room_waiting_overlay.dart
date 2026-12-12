@@ -325,7 +325,32 @@ class _PrivateRoomWaitingOverlayState
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (isGarminMode) ...[
+                          if (isGarminMode && state.isWatchConnectedInRoom) ...[
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.check_circle_rounded,
+                                  color: Color(0xFF4ADE80),
+                                  size: 16,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    i18n.t('garmin_pin_connected_label'),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Color(0xFF4ADE80),
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                          ] else if (isGarminMode) ...[
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               mainAxisSize: MainAxisSize.min,
@@ -338,7 +363,11 @@ class _PrivateRoomWaitingOverlayState
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(
-                                    i18n.t('race_private_garmin_pin_hint'),
+                                    garminState.isPaired
+                                        ? i18n
+                                            .t('race_private_garmin_auto_hint')
+                                            .replaceAll('{pin}', pin)
+                                        : i18n.t('race_private_garmin_pin_hint'),
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(
                                       color: Colors.white,

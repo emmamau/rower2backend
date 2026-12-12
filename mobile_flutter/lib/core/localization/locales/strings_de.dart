@@ -950,4 +950,5 @@ const Map<String, String> stringsDe = {
   'garmin_pin_source_summary': 'Quelle: Garmin-Uhr (PIN)',
   'garmin_pin_disconnect_btn': 'Uhr trennen',
   'race_private_garmin_pin_hint': 'Gib diesen PIN-Code auf deiner Garmin-Uhr ein, um beizutreten:',
+  'race_private_garmin_auto_hint': 'Raum bereit (PIN: {pin}) — Öffne RowerRace auf deiner Garmin-Uhr für die automatische Verbindung.',
 };

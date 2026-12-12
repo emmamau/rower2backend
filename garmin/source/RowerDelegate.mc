@@ -209,6 +209,15 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             return true;
         } else if (state == RowerView.STATE_PIN_INPUT) {
             return _roomPinPickerDelegate.onSelect();
+        } else if (state == RowerView.STATE_PRIVATE_ROOM_PROMPT) {
+            if (_view.getChoiceMenuIndex() == 0) {
+                _bleDelegate.joinDetectedPrivateRoom();
+            } else {
+                _bleDelegate.dismissDetectedPrivateRoom();
+                _view.resetRoomPinDigits();
+                _view.setAppState(RowerView.STATE_PIN_INPUT);
+            }
+            return true;
         } else if (state == RowerView.STATE_LOBBY || state == RowerView.STATE_WAITING_START) {
             // Section 5.1 : Neutralisation formelle du bouton START durant l'attente et les 15s de compte à rebours
             return true;
@@ -286,7 +295,8 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             return _roomPinPickerDelegate.onNextPage();
         } else if (state == RowerView.STATE_LATE_CHOICE ||
                    state == RowerView.STATE_ROWER_MODE_CHOICE ||
-                   state == RowerView.STATE_REMEMBER_CHOICE) {
+                   state == RowerView.STATE_REMEMBER_CHOICE ||
+                   state == RowerView.STATE_PRIVATE_ROOM_PROMPT) {
             _view.toggleChoiceMenu();
             return true;
         } else if (state == RowerView.STATE_RACING || state == RowerView.STATE_LATE_JOIN) {
@@ -324,7 +334,8 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             return _roomPinPickerDelegate.onPreviousPage();
         } else if (state == RowerView.STATE_LATE_CHOICE ||
                    state == RowerView.STATE_ROWER_MODE_CHOICE ||
-                   state == RowerView.STATE_REMEMBER_CHOICE) {
+                   state == RowerView.STATE_REMEMBER_CHOICE ||
+                   state == RowerView.STATE_PRIVATE_ROOM_PROMPT) {
             _view.toggleChoiceMenu();
             return true;
         } else if (state == RowerView.STATE_RACING || state == RowerView.STATE_LATE_JOIN) {
@@ -362,6 +373,17 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             return _pseudoPickerDelegate.onTap(clickEvent);
         } else if (state == RowerView.STATE_PIN_INPUT) {
             return _roomPinPickerDelegate.onTap(clickEvent);
+        } else if (state == RowerView.STATE_PRIVATE_ROOM_PROMPT) {
+            var coords = clickEvent.getCoordinates();
+            var h = System.getDeviceSettings().screenHeight;
+            if (coords[1] >= (h * 66) / 100) {
+                _bleDelegate.dismissDetectedPrivateRoom();
+                _view.resetRoomPinDigits();
+                _view.setAppState(RowerView.STATE_PIN_INPUT);
+            } else {
+                _bleDelegate.joinDetectedPrivateRoom();
+            }
+            return true;
         }
         return false;
     }
@@ -422,6 +444,10 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             return true;
         } else if (state == RowerView.STATE_PIN_INPUT) {
             return _roomPinPickerDelegate.onBack();
+        } else if (state == RowerView.STATE_PRIVATE_ROOM_PROMPT) {
+            _bleDelegate.dismissDetectedPrivateRoom();
+            _view.setAppState(RowerView.STATE_MENU);
+            return true;
         } else if (state == RowerView.STATE_LATE_CHOICE || state == RowerView.STATE_LOBBY ||
                    state == RowerView.STATE_WAITING_START || state == RowerView.STATE_PENDING_APPROVAL) {
             _bleDelegate.leaveCurrentRaceOrSalon();

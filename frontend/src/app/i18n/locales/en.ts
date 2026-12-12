@@ -794,6 +794,7 @@ export const en: Record<string, string> = {
   'OVERLAY_PIN_ARIA': 'Connection PIN code',
   'OVERLAY_WATCH_PIN_BADGE': 'GARMIN WATCH PIN CODE',
   'OVERLAY_WATCH_PIN_DESC': 'Enter this code on your watch to join your water lane.',
+  'OVERLAY_WATCH_AUTO_READY_DESC': 'Room ready (PIN: {pin}) — Open RowerRace on your Garmin watch to connect automatically.',
   'OVERLAY_WATCH_PIN_AUTO_HIDE': 'Disappears once connected or when the race starts',
   'RACE_FINISH_ARIA': 'Finish line congratulations',
   'RACE_STOPPED_OFFICIAL_TITLE': 'RACE STOPPED - OFFICIAL STANDINGS',

@@ -509,6 +509,130 @@ export class GarminController {
       res.status(500).json({ success: false, error: message, message });
     }
   }
+
+  /**
+   * GET /api/watch/active-private-room
+   * Détection automatique d'un salon privé ouvert pour l'utilisateur lié à la montre appairée.
+   */
+  public static async getActivePrivateRoom(req: Request, res: Response): Promise<void> {
+    try {
+      const query = req.query || {};
+      const authHeader = req.headers.authorization;
+      let token = authHeader && authHeader.startsWith("Bearer ")
+        ? authHeader.slice(7).trim()
+        : "";
+      if (!token && req.headers["x-device-token"]) {
+        token = String(req.headers["x-device-token"]).trim();
+      }
+      if (!token && query.deviceToken) {
+        token = String(query.deviceToken).trim();
+      }
+
+      const rawDeviceId = String(
+        query.deviceId || req.headers["x-device-id"] || ""
+      ).trim();
+
+      let pairing: any = null;
+      if (token) {
+        const check = await pairingService.validateDeviceToken(token);
+        if (check.valid && check.pairing) {
+          pairing = check.pairing;
+        }
+      }
+      if (!pairing && rawDeviceId) {
+        pairing = await pairingService.findPairingByDeviceId(rawDeviceId);
+      }
+
+      const pairedUserId = pairing?.userId ? String(pairing.userId).trim() : "";
+      if (
+        !pairing ||
+        !pairedUserId ||
+        pairedUserId.toLowerCase() === "anonymous" ||
+        pairedUserId.toLowerCase().startsWith("guest_")
+      ) {
+        res.status(200).json({ hasPrivateRoom: false });
+        return;
+      }
+
+      const user = await userStore.findUser(pairedUserId);
+      const candidateIds = [pairedUserId, user?.id, user?.login].filter(
+        (v): v is string => Boolean(v && String(v).trim())
+      );
+
+      let active = raceManager.getUserActivePrivateRoom(candidateIds);
+      let race = active ? raceManager.getRaceById(active.roomId) : null;
+
+      if (!active || !race) {
+        const fallbackRace = raceManager.findActiveRaceForUser(
+          pairedUserId,
+          pairing.deviceToken || token || undefined
+        );
+        if (
+          fallbackRace &&
+          fallbackRace.status !== "COMPLETED" &&
+          fallbackRace.status !== "ABANDONED" &&
+          fallbackRace.status !== "STOPPED" &&
+          fallbackRace.status !== "CANCELLED"
+        ) {
+          race = fallbackRace;
+          active = {
+            roomId: fallbackRace.id,
+            pin: String(fallbackRace.pinCode || fallbackRace.code || "").trim(),
+            roomName: fallbackRace.title || `Salon ${fallbackRace.code || fallbackRace.pinCode}`,
+            distance: Number(fallbackRace.targetDistance) || 2000,
+            status: fallbackRace.status,
+            updatedAt: new Date(),
+          };
+        }
+      }
+
+      if (!active || !race || !active.pin) {
+        res.status(200).json({ hasPrivateRoom: false });
+        return;
+      }
+
+      const candidateSet = new Set(candidateIds.map((id) => id.trim().toLowerCase()));
+      const pairingToken = pairing.deviceToken ? String(pairing.deviceToken).trim() : token;
+      let isWatchAlreadyEngaged = false;
+
+      if (race.participants) {
+        for (const [pKey, p] of race.participants.entries()) {
+          const matchesUser =
+            candidateSet.has(pKey.trim().toLowerCase()) ||
+            candidateSet.has(String(p.userId || "").trim().toLowerCase()) ||
+            Boolean(pairingToken && p.deviceToken && p.deviceToken === pairingToken);
+
+          if (matchesUser && !p.hasLeft && p.status !== "abandoned") {
+            const watchEngaged =
+              p.pinValidated === true &&
+              p.connectionState !== "PENDING_PIN" &&
+              Boolean(p.deviceToken || p.isPaired);
+            if (watchEngaged) {
+              isWatchAlreadyEngaged = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (isWatchAlreadyEngaged) {
+        res.status(200).json({ hasPrivateRoom: false });
+        return;
+      }
+
+      res.status(200).json({
+        hasPrivateRoom: true,
+        roomId: active.roomId,
+        pin: active.pin,
+        roomName: active.roomName,
+        distance: active.distance,
+        status: active.status,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ hasPrivateRoom: false, error: message });
+    }
+  }
 }
 
 export default GarminController;

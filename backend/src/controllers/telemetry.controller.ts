@@ -1660,6 +1660,8 @@ export class TelemetryController {
         botCustomName: coachBotCustomName,
       });
 
+      raceManager.setUserActivePrivateRoom([hostUserId, user?.id, user?.login], race);
+
       // Best-effort persistence in PostgreSQL Races table so bots & history work seamlessly
       try {
         await Races.upsert({
@@ -1940,6 +1942,10 @@ export class TelemetryController {
         req.query.compact === "true" ||
         Boolean(req.headers["x-garmin-signature"]) ||
         /garmin|connectiq/i.test(String(req.headers["user-agent"] || ""));
+      if (!req.headers["x-garmin-signature"] && userId) {
+        const joinedUser = await userStore.findUser(String(userId));
+        raceManager.setUserActivePrivateRoom([String(userId), joinedUser?.id, joinedUser?.login], race);
+      }
       const payload = await buildPrivateRacePayload(race, { compact: isCompact });
 
       // Déterminer si le joueur a déjà une ligne d'eau avec montre appairée / engagée (code PIN saisi sur la montre)
@@ -2246,6 +2252,10 @@ export class TelemetryController {
         req.query.compact === "true" ||
         Boolean(req.headers["x-garmin-signature"]) ||
         /garmin|connectiq/i.test(String(req.headers["user-agent"] || ""));
+      if (!req.headers["x-garmin-signature"] && userId) {
+        const joinedUser = await userStore.findUser(String(userId));
+        raceManager.setUserActivePrivateRoom([String(userId), joinedUser?.id, joinedUser?.login], race);
+      }
       const payload = await buildPrivateRacePayload(race, { compact: isCompact });
       res.status(200).json({ ...payload, lane: assignedLane });
     } catch (err: unknown) {

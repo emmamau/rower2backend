@@ -5,6 +5,7 @@ import userRoutes from "./user.routes";
 import telemetryRoutes from "./telemetry.routes";
 import subscriptionRoutes from "./subscription.routes";
 import garminRoutes from "./garmin.routes";
+import watchRoutes from "./watch.routes";
 import roomRoutes from "./room.routes";
 import sessionRoutes from "./session.routes";
 import leagueRoutes from "./league.routes";
@@ -18,6 +19,7 @@ export default (app: Application): void => {
   adminRoutes(app);
   sessionRoutes(app);
   garminRoutes(app);
+  watchRoutes(app);
   telemetryRoutes(app);
   roomRoutes(app);
   activityRoutes(app);
