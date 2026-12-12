@@ -176,6 +176,13 @@ class RowerDataModel {
         updateRunningAverages(false, false);
     }
 
+    //! Adds strokes missed by the wrist detector (harmonic gaps) to the stroke counter only.
+    public function addImputedStrokes(count as Number) as Void {
+        if (count > 0 && workoutStarted) {
+            strokeCount += count;
+        }
+    }
+
     //! Updates coasting flywheel power & pace during wrist deceleration without counting a new stroke
     public function updateWristCoastingWatts(watts as Number) as Void {
         if (connectionState != STATE_CONNECTED_WRIST) {

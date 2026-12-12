@@ -54,6 +54,13 @@ class WristRowerEstimator {
     // Missed-stroke harmonic recovery window (1 missed stroke -> cycleSec ~ 2 * steadyPeriod)
     private static const HARMONIC_MIN_MULT         = 1.68f;
     private static const HARMONIC_MAX_MULT         = 2.38f;
+private static const HARMONIC_MAX_N            = 3;        // Recover up to 2 consecutive missed strokes (cycle = 2x or 3x period)
+private static const HARMONIC_RATIO_TOL        = 0.30f;    // |cycle/ref - n| tolerance to accept an n-multiple gap
+private static const REF_PERIOD_EMA_ALPHA      = 0.10f;    // Slow long-term reference period (anti period-spiral)
+private static const REF_PERIOD_TOL            = 0.35f;    // Non-harmonic cycles > ref*(1+tol) are outliers (period not updated)
+private static const REF_OUTLIER_RUN_ACCEPT    = 3;        // After 3 consecutive outliers the cadence change is considered real
+public static const MISSED_STROKE_IMPUTE       = true;     // Add missed (harmonic) strokes to the stroke counter
+private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / reject-reason println (simulator / cable debugging)
 
     // Period smoothing (3-stroke median + EMA) & fast startup convergence
     private static const MEDIAN_WINDOW             = 3;
@@ -93,15 +100,15 @@ class WristRowerEstimator {
     // Handle length (cm -> m) physiological bounds & EMA stabilization (85..125 cm)
     public static const MIN_HANDLE_LENGTH_M        = 0.85f;    // Physiological lower bound (85 cm)
     public static const MAX_HANDLE_LENGTH_M        = 1.25f;    // Physiological upper bound (125 cm)
-    private static const HANDLE_LEN_BASE_M         = 0.96f;    // Nominal handle length at CAL_REF_ACCEL_MS2 (~102-105 cm)
+    private static const HANDLE_LEN_BASE_M         = 1.04f;    // Nominal handle length at CAL_REF_ACCEL_MS2 (SmartRow: ~103 cm @130 W, ~113 cm @165 W)
     private static const HANDLE_LEN_REF_AEFF       = 6.30f;    // Reference a_eff (m/s^2)
-    private static const HANDLE_LEN_SLOPE          = 0.025f;   // Reduced sensitivity to wrist-angle accel variance
+    private static const HANDLE_LEN_SLOPE          = 0.040f;   // Reduced sensitivity to wrist-angle accel variance
     private static const HANDLE_LEN_EMA_ALPHA      = 0.20f;    // 9-stroke EMA to prevent sudden jumps
     private static const MAX_HANDLE_LEN_STEP_M     = 0.03f;    // Max +/-3 cm change per stroke
 
     // Force-curve form factor & peak force calibration (SmartRow empirical curve = 0.598)
     public static const FORCE_FORM_FACTOR          = 0.60f;    // Work = 0.60 * PeakForce * HandleLength_m
-    private static const FORCE_CALIBRATION_GAIN    = 1.02f;    // Fine gain aligning peak force with SmartRow
+    private static const FORCE_CALIBRATION_GAIN    = 1.12f;    // Fine gain aligning peak force with SmartRow
 
     public static const MIN_WATTS                  = 0;
     public static const MAX_WATTS                  = 250;      // Realistic sprint ceiling (200-250 W max)
@@ -163,6 +170,9 @@ class WristRowerEstimator {
     private var _sampleCounter as Number = 0;
     private var _lastDriveCenterSample as Float = 0.0f;
     private var _lastStrokePeriodSec as Float = 2.4f;
+    private var _refPeriodSec as Float = 0.0f;
+    private var _outlierRun as Number = 0;
+    private var _rejectCount as Number = 0;
     private var _consecutiveStrokes as Number = 0;
     private var _smoothedSpm as Float = 0.0f;
     private var _smoothedWatts as Float = 0.0f;
@@ -397,6 +407,9 @@ class WristRowerEstimator {
         _sampleCounter = 0;
         _lastDriveCenterSample = 0.0f;
         _lastStrokePeriodSec = 2.4f;
+        _refPeriodSec = 0.0f;
+        _outlierRun = 0;
+        _rejectCount = 0;
         _consecutiveStrokes = 0;
         _smoothedSpm = 0.0f;
         _smoothedWatts = 0.0f;
@@ -411,6 +424,8 @@ class WristRowerEstimator {
 
     private function clearRhythmState() as Void {
         _consecutiveStrokes = 0;
+        _refPeriodSec = 0.0f;
+        _outlierRun = 0;
         _lastDriveCenterSample = 0.0f;
         _hasCompletedFirstDrive = false;
         _smoothedSpm = 0.0f;
@@ -645,14 +660,18 @@ class WristRowerEstimator {
         var driveSec = driveSamples.toFloat() * dt;
         var rawActiveSec = rawActiveSamples.toFloat() * dt;
         if (driveSec < MIN_DRIVE_SEC || driveSec > MAX_DRIVE_SEC || rawActiveSec < 0.16f) {
+            logReject("duration", driveSec);
             return false;
         }
         if (_drivePeakMs2 < MIN_DRIVE_PEAK_MS2 || effImpulse < MIN_DRIVE_IMPULSE_MS) {
+            logReject("peak/impulse", _drivePeakMs2);
             return false;
         }
 
         var isFirstOrBroken = false;
         var isMissedStrokeHarmonic = false;
+        var missedStrokes = 0;
+        var isOutlierCycle = false;
         var periodSec = _lastStrokePeriodSec;
 
         if (_lastDriveCenterSample <= 0.0f) {
@@ -660,16 +679,24 @@ class WristRowerEstimator {
         } else {
             var cycleSec = (centerSample - _lastDriveCenterSample) / rate;
             if (cycleSec < MIN_CYCLE_SEC) {
+                logReject("cooldown", cycleSec);
                 return false;
             }
 
-            if (_consecutiveStrokes >= 2 && _lastStrokePeriodSec > 0.0f &&
-                cycleSec >= (_lastStrokePeriodSec * HARMONIC_MIN_MULT) &&
-                cycleSec <= (_lastStrokePeriodSec * HARMONIC_MAX_MULT)) {
-                var halfCycle = cycleSec * 0.5f;
-                if (halfCycle >= MIN_CYCLE_SEC && halfCycle <= MAX_CYCLE_SEC) {
-                    periodSec = halfCycle;
-                    isMissedStrokeHarmonic = true;
+            // Harmonic test against the slow reference period (not only the last cycle),
+            // so a drifted last period can never lock the cadence on a multiple of the real one.
+            var harmRef = (_refPeriodSec > 0.0f) ? _refPeriodSec : _lastStrokePeriodSec;
+            if (_consecutiveStrokes >= 2 && harmRef > 0.0f) {
+                var ratio = cycleSec / harmRef;
+                var nMult = (ratio + 0.5f).toNumber();
+                if (nMult >= 2 && nMult <= HARMONIC_MAX_N &&
+                    absFloat(ratio - nMult.toFloat()) <= HARMONIC_RATIO_TOL) {
+                    var subCycle = cycleSec / nMult.toFloat();
+                    if (subCycle >= MIN_CYCLE_SEC && subCycle <= MAX_CYCLE_SEC) {
+                        periodSec = subCycle;
+                        isMissedStrokeHarmonic = true;
+                        missedStrokes = nMult - 1;
+                    }
                 }
             }
 
@@ -681,18 +708,42 @@ class WristRowerEstimator {
 
                     var recSec = _recoverySamples.toFloat() * dt;
                     if (recSec < MIN_RECOVERY_SEC) {
+                        logReject("recovery", recSec);
                         return false;
                     }
                     if ((driveSec / periodSec) > MAX_DRIVE_RATIO) {
+                        logReject("driveRatio", driveSec / periodSec);
                         return false;
                     }
                     if (_recoverySamples > 0) {
                         var recMeanAccel = _recoveryAccelSum / _recoverySamples.toFloat();
                         if (recMeanAccel > 0.1f && _drivePeakMs2 < (recMeanAccel * MIN_PEAK_ASYMMETRY_RATIO)) {
+                            logReject("asymmetry", _drivePeakMs2 / recMeanAccel);
                             return false;
                         }
                     }
+
+                    // Outlier gap (e.g. 1.5x the real period, not a clean multiple): keep the
+                    // reference cadence instead of letting it spiral down to 15 SPM / 0 W.
+                    if (_consecutiveStrokes >= 3 && _refPeriodSec > 0.0f &&
+                        cycleSec > (_refPeriodSec * (1.0f + REF_PERIOD_TOL))) {
+                        _outlierRun += 1;
+                        if (_outlierRun < REF_OUTLIER_RUN_ACCEPT) {
+                            isOutlierCycle = true;
+                            periodSec = _refPeriodSec;
+                        }
+                    }
                 }
+            }
+        }
+        if (!isOutlierCycle && !isFirstOrBroken) {
+            if (!isMissedStrokeHarmonic && _outlierRun < REF_OUTLIER_RUN_ACCEPT) { _outlierRun = 0; }
+            // Reference period tracks clean cycles slowly; after a real cadence change it is re-seeded.
+            if (_refPeriodSec <= 0.0f || _outlierRun >= REF_OUTLIER_RUN_ACCEPT) {
+                _refPeriodSec = periodSec;
+                _outlierRun = 0;
+            } else {
+                _refPeriodSec += (periodSec - _refPeriodSec) * REF_PERIOD_EMA_ALPHA;
             }
         }
 
@@ -844,8 +895,26 @@ class WristRowerEstimator {
         var strokeWorkJ = (_publishedWatts.toFloat() * 60.0f) / _publishedSpm;
         var peakForceN = (strokeWorkJ / (estLenM * FORCE_FORM_FACTOR)) * FORCE_CALIBRATION_GAIN;
         _model.updateFromWristEstimation(_publishedWatts, _publishedSpm, peakForceN, estLenM, strokeWorkJ);
+        if (MISSED_STROKE_IMPUTE && missedStrokes > 0) {
+            _model.addImputedStrokes(missedStrokes);
+        }
+        if (DEBUG_STROKE_LOG) {
+            System.println("[WRIST] n=" + _consecutiveStrokes + " aRaw=" + rawAEff.format("%.2f")
+                + " aSm=" + _smoothedAEff.format("%.2f") + " peak=" + _drivePeakMs2.format("%.2f")
+                + " imp=" + effImpulse.format("%.2f") + " drv=" + driveSec.format("%.2f")
+                + " spm=" + _publishedSpm.format("%.1f") + " W=" + _publishedWatts
+                + " len=" + (estLenM * 100.0f).format("%.0f") + " F=" + peakForceN.format("%.0f")
+                + " miss=" + missedStrokes + " rej=" + _rejectCount);
+        }
         _strokeDetectedThisBatch = true;
         return true;
+    }
+
+    private function logReject(reason as String, value as Float) as Void {
+        _rejectCount += 1;
+        if (DEBUG_STROKE_LOG) {
+            System.println("[WRIST] reject " + reason + " v=" + value.format("%.2f"));
+        }
     }
 
     // =========================================================================

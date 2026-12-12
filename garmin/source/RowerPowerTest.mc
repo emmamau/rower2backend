@@ -927,7 +927,7 @@ function testWarningBannerColorClassification(logger as Logger) as Boolean {
 
     // Connection messages must be classified as success
     Test.assertEqual(true, RowerView.isSuccessNotification("Rameur connecte !"));
-    Test.assertEqual(true, RowerView.isSuccessNotification("Rameur connectÃ© !"));
+    Test.assertEqual(true, RowerView.isSuccessNotification("Rameur connectÃƒÂ© !"));
     Test.assertEqual(true, RowerView.isSuccessNotification("Rameur pret"));
     Test.assertEqual(true, RowerView.isSuccessNotification("Reconnexion rameur..."));
 
@@ -1869,3 +1869,44 @@ function testWristRecalibratedHandleLengthFloatSpmAndFastStartup(logger as Logge
     Test.assert(model.force >= expectedMinForce - 2);
     return true;
 }
+
+//! Regression test 59: missed strokes (2x / 3x / 1.5x gaps) must not spiral the cadence down,
+//! and harmonic gaps are imputed in the stroke counter.
+(:test)
+function testWristMissedStrokeNoPeriodSpiralAndImputation(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.setRaceLocked(false);
+
+    wristFeed(est, 25, 7, 1.94f, 0.72f, 1.15f, null);
+    var spmBase = model.strokeRate;
+    var countBase = model.strokeCount;
+    Test.assert(spmBase > 29.0f && spmBase < 33.0f);
+
+    // One missed stroke (2x gap) -> cadence stable, +2 strokes (1 detected + 1 imputed)
+    wristSilence(est, 25, 1.94f);
+    wristFeed(est, 25, 1, 1.94f, 0.72f, 1.15f, { :lead => false });
+    logger.debug("T59 2x gap: SPM=" + model.strokeRate + " strokes " + countBase + "->" + model.strokeCount);
+    Test.assert(model.strokeRate > 27.0f);
+    Test.assert(model.strokeCount - countBase >= 2);
+
+    // 1.5x outlier gap then 3x gap -> still no collapse
+    wristSilence(est, 25, 0.96f);
+    wristFeed(est, 25, 1, 1.94f, 0.72f, 1.15f, { :lead => false });
+    wristSilence(est, 25, 3.88f);
+    wristFeed(est, 25, 1, 1.94f, 0.72f, 1.15f, { :lead => false });
+    logger.debug("T59 after 1.5x + 3x: SPM=" + model.strokeRate + " W=" + model.instantPower);
+    Test.assert(model.strokeRate > 26.0f);
+    Test.assert(model.instantPower > 50);
+    return true;
+}
+
+function wristSilence(est as WristRowerEstimator, rate as Number, sec as Float) as Void {
+    var n = (rate.toFloat() * sec).toNumber();
+    var sx = new [n] as Array<Number>;
+    var sy = new [n] as Array<Number>;
+    var sz = new [n] as Array<Number>;
+    for (var i = 0; i < n; i++) { sx[i] = 0; sy[i] = 0; sz[i] = 1000; }
+    est.processAccelSamples(sx, sy, sz);
+}
+
