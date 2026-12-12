@@ -864,7 +864,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     if (!mounted) return;
     if (state.isReadOnlyViewer &&
         state.activeTelemetrySource == 'garmin' &&
-        !_bleService.isConnected) {
+        _bleService.currentStatus != BleConnectionStatus.connected) {
       return;
     }
     final isRowingAwake =
@@ -1548,7 +1548,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
             heartRate: r.heartRate ?? state.myMetrics.heartRate,
             strokeCount: math.max(state.myMetrics.strokeCount, _garminSyntheticStrokeCount),
             isMoving: r.watts > 0 || r.spm > 0,
-            timestamp: DateTime.now(),
           );
         } else if (r.telemetrySource != null &&
             r.activeTelemetryClientId != null &&
