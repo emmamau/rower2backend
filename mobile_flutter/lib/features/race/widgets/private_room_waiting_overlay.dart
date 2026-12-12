@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../ble/services/garmin_pairing_service.dart';
 import '../models/race_session_state.dart';
 
 /// Encart central affiché dans un salon privé avant le départ (hors mode 1er coup de rame).
@@ -30,6 +32,17 @@ class _PrivateRoomWaitingOverlayState
     extends ConsumerState<PrivateRoomWaitingOverlay> {
   Timer? _ticker;
   DateTime _now = DateTime.now();
+  bool _pinCopied = false;
+
+  Future<void> _copyPin(String pin) async {
+    if (pin.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: pin));
+    if (!mounted) return;
+    setState(() => _pinCopied = true);
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _pinCopied = false);
+    });
+  }
 
   @override
   void initState() {
@@ -106,6 +119,12 @@ class _PrivateRoomWaitingOverlayState
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
     final state = widget.sessionState;
+    final garminState = ref.watch(garminPairingProvider);
+    final pin = state.privateRoomPin.isNotEmpty
+        ? state.privateRoomPin
+        : state.privateRoomCode;
+    final isGarminMode =
+        garminState.isPaired || state.activeTelemetrySource == 'garmin';
 
     final isPreCountdown =
         state.phase == RacePhase.countdown15s && state.countdownSeconds >= 4;
@@ -164,7 +183,8 @@ class _PrivateRoomWaitingOverlayState
                 ),
               ],
             ),
-            child: Column(
+            child: SingleChildScrollView(
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Badge supérieur
@@ -281,6 +301,85 @@ class _PrivateRoomWaitingOverlayState
 
                 const SizedBox(height: 12),
 
+                if (!isPreCountdown && pin.isNotEmpty) ...[
+                  InkWell(
+                    onTap: () => _copyPin(pin),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isGarminMode
+                            ? AppColors.cyan.withOpacity(0.14)
+                            : Colors.white.withOpacity(0.06),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isGarminMode
+                              ? AppColors.cyan.withOpacity(0.65)
+                              : AppColors.cyan.withOpacity(0.35),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isGarminMode) ...[
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.watch_rounded,
+                                  color: AppColors.cyan,
+                                  size: 15,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    i18n.t('race_private_garmin_pin_hint'),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                          ],
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _pinCopied ? '✓ PIN COPIÉ' : '🔑 PIN : $pin',
+                                style: const TextStyle(
+                                  color: AppColors.cyan,
+                                  fontFamily: 'monospace',
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 2.0,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                _pinCopied ? Icons.check : Icons.copy_rounded,
+                                color: AppColors.cyan.withOpacity(0.85),
+                                size: 15,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+
                 // Nombre de joueurs engagés
                 Container(
                   padding:
@@ -365,6 +464,7 @@ class _PrivateRoomWaitingOverlayState
                   ],
                 ],
               ],
+            ),
             ),
           ),
         ),

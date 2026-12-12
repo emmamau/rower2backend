@@ -949,4 +949,5 @@ const Map<String, String> stringsPt = {
   'garmin_pin_badge_connected': 'Relógio Garmin (PIN)',
   'garmin_pin_source_summary': 'Fonte: Relógio Garmin (PIN)',
   'garmin_pin_disconnect_btn': 'Desligar relógio',
+  'race_private_garmin_pin_hint': 'Introduza este código PIN no seu relógio Garmin para entrar:',
 };

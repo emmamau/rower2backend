@@ -51,6 +51,15 @@ void main() {
       expect(metric.split, 118);
       expect(metric.dist, 346);
       expect(metric.heartRate, 152);
+
+      final merged = metric.copyWith(
+        dist: 400,
+        exactDist: 400.0,
+        status: 'finished',
+      );
+      expect(merged.telemetrySource, 'garmin');
+      expect(merged.isFinished, isTrue);
+      expect(merged.isAbandoned, isFalse);
     });
   });
 }

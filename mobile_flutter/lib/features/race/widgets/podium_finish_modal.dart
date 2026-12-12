@@ -154,7 +154,9 @@ class PodiumFinishModal extends ConsumerWidget {
                           final entry = sessionState.finalLeaderboard[index];
                           final rank = _safeInt(entry['position'], index + 1);
                           final uid = entry['userId']?.toString() ?? '';
-                          final isMe = uid.isNotEmpty && uid == sessionState.myUserId;
+                          final isMe = uid.isNotEmpty &&
+                              uid.trim().toLowerCase() ==
+                                  sessionState.myUserId.trim().toLowerCase();
                           final isBot = entry['isBot'] == true || uid.toLowerCase().startsWith('bot_');
                           final name = entry['userName']?.toString() ?? entry['name']?.toString() ?? uid;
                           final timeStr = entry['formattedDuration']?.toString() ??
@@ -249,7 +251,10 @@ class PodiumFinishModal extends ConsumerWidget {
                         itemBuilder: (context, index) {
                           final r = racers[index];
                           final rank = index + 1;
-                          final isMe = r.userId == sessionState.myUserId || r.isMe;
+                          final isMe = (r.userId.isNotEmpty &&
+                                  r.userId.trim().toLowerCase() ==
+                                      sessionState.myUserId.trim().toLowerCase()) ||
+                              r.isMe;
 
                           Color rankColor = Colors.white70;
                           if (rank == 1) rankColor = Colors.amber;

@@ -10,6 +10,7 @@ import '../../../core/storage/secure_storage_service.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
+import '../../ble/services/garmin_pairing_service.dart';
 import '../models/live_racer_metric.dart';
 import '../models/offline_activity.dart';
 import '../models/race_session_state.dart';
@@ -68,6 +69,7 @@ final raceControllerProvider = StateNotifierProvider<RaceController, RaceSession
     bleService,
     storage,
     ref.read(authControllerProvider).value?.displayPseudo ?? 'Invité',
+    isGarminPaired: () => ref.read(garminPairingProvider).isPaired,
   );
 
   // Ne recree plus le controleur (et son etat) a chaque changement d'auth
@@ -85,6 +87,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   final RealtimeSocketService _socketService;
   final BleFtmsService _bleService;
   final SecureStorageService _storage;
+  final bool Function()? _isGarminPaired;
   String _userDisplayName;
 
   StreamSubscription? _bleMetricsSub;
@@ -116,8 +119,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
     this._socketService,
     this._bleService,
     this._storage,
-    this._userDisplayName,
-  ) : super(RaceSessionState(myMetrics: _bleService.currentMetrics)) {
+    this._userDisplayName, {
+    bool Function()? isGarminPaired,
+  })  : _isGarminPaired = isGarminPaired,
+        super(RaceSessionState(myMetrics: _bleService.currentMetrics)) {
     _initSubscriptions();
   }
 
@@ -1299,6 +1304,20 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   /// Abandon de la course (DNF - 0 point de ligue)
   Future<void> abandonRace() async {
+    // Ne jamais rétrograder un joueur déjà arrivé en statut abandonné (DNF)
+    final alreadyFinishedInBoard = state.myUserId.isNotEmpty &&
+        state.racers.any((r) =>
+            _isSameUserId(r.userId, state.myUserId) &&
+            (r.isFinished ||
+                (state.targetDistance > 0 &&
+                    r.exactDist >= state.targetDistance &&
+                    !r.isAbandoned)));
+    if (state.phase == RacePhase.finished ||
+        state.isFinished ||
+        alreadyFinishedInBoard) {
+      return;
+    }
+
     state = state.copyWith(
       phase: RacePhase.abandoned,
       isAbandoned: true,
@@ -1420,6 +1439,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
         status: safeStatus,
         inactivityRemainingSec: m.inactivityRemainingSec,
         clearInactivity: clearInactivity,
+        telemetrySource: m.telemetrySource ?? existing?.telemetrySource,
+        activeTelemetryClientId:
+            m.activeTelemetryClientId ?? existing?.activeTelemetryClientId,
       );
     }).toList();
 
@@ -1519,10 +1541,23 @@ class RaceController extends StateNotifier<RaceSessionState> {
     bool nextReadOnly = state.isReadOnlyViewer;
     String? nextSource = state.activeTelemetrySource;
     RowingMetrics? nextMyMetrics;
+    RacePhase nextPhase = state.phase;
+    bool newlyFinishedByServer = false;
     final myClientId = _socketService.socketId ?? '';
+    final garminPairedLocal = _isGarminPaired?.call() ?? false;
+    final bleConnected = _bleService.currentStatus == BleConnectionStatus.connected;
+
     for (final r in merged) {
       if (_isSameUserId(r.userId, state.myUserId)) {
-        if (r.telemetrySource == 'garmin') {
+        final isGarminSource = r.telemetrySource == 'garmin' ||
+            ((r.telemetrySource == null || r.telemetrySource!.isEmpty) &&
+                garminPairedLocal &&
+                !bleConnected);
+        final playerReachedFinish = !r.isAbandoned &&
+            (r.isFinished ||
+                (state.targetDistance > 0 && r.exactDist >= state.targetDistance));
+
+        if (isGarminSource) {
           nextReadOnly = true;
           nextSource = 'garmin';
           final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -1540,14 +1575,26 @@ class RaceController extends StateNotifier<RaceSessionState> {
           } else {
             _lastGarminMetricMs = nowMs;
           }
+          final effectiveElapsed = (r.elapsedTime != null && r.elapsedTime! > 0)
+              ? r.elapsedTime!
+              : state.elapsedTimeSeconds;
+          final effectiveDist = (playerReachedFinish && state.targetDistance > 0)
+              ? state.targetDistance
+              : r.dist;
+          final computedAvgPace = (effectiveDist > 0 && effectiveElapsed > 0)
+              ? ((effectiveElapsed * 500) / effectiveDist).round().clamp(60, 600)
+              : (r.split > 0 ? r.split : state.myMetrics.avgPace);
+
           nextMyMetrics = state.myMetrics.copyWith(
             instantPower: r.watts,
             strokeRate: r.spm,
             instantPace: r.split,
-            totalDistance: r.dist,
+            avgPace: computedAvgPace,
+            totalDistance: effectiveDist,
+            elapsedTime: effectiveElapsed,
             heartRate: r.heartRate ?? state.myMetrics.heartRate,
             strokeCount: math.max(state.myMetrics.strokeCount, _garminSyntheticStrokeCount),
-            isMoving: r.watts > 0 || r.spm > 0,
+            isMoving: !playerReachedFinish && (r.watts > 0 || r.spm > 0),
           );
         } else if (r.telemetrySource != null &&
             r.activeTelemetryClientId != null &&
@@ -1559,11 +1606,20 @@ class RaceController extends StateNotifier<RaceSessionState> {
           nextReadOnly = false;
           nextSource = r.telemetrySource;
         }
+
+        if (playerReachedFinish &&
+            state.phase == RacePhase.racing &&
+            !state.isAbandoned) {
+          nextPhase = RacePhase.finished;
+          newlyFinishedByServer = true;
+        }
         break;
       }
     }
 
     state = state.copyWith(
+      phase: nextPhase,
+      isAbandoned: nextPhase == RacePhase.finished ? false : state.isAbandoned,
       racers: merged,
       myRank: rankData.myRank,
       totalRacers: rankData.totalRacers,
@@ -1575,6 +1631,13 @@ class RaceController extends StateNotifier<RaceSessionState> {
       activeTelemetrySource: nextSource,
       myMetrics: nextMyMetrics,
     );
+
+    if (newlyFinishedByServer) {
+      try {
+        HapticFeedback.vibrate();
+      } catch (_) {}
+      fetchFullLeaderboard();
+    }
   }
 
   void _onPublicParticipantJoined(Map<String, dynamic> data) {

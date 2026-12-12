@@ -77,6 +77,8 @@ class LiveRacerMetric {
     double? inactivityRemainingSec,
     bool clearInactivity = false,
     Map<String, dynamic>? kayak,
+    String? telemetrySource,
+    String? activeTelemetryClientId,
   }) {
     final nextExact = exactDist ?? (dist != null ? dist.toDouble() : this.exactDist);
     return LiveRacerMetric(
@@ -100,6 +102,8 @@ class LiveRacerMetric {
       isPaired: isPaired ?? this.isPaired,
       inactivityRemainingSec: clearInactivity ? null : (inactivityRemainingSec ?? this.inactivityRemainingSec),
       kayak: kayak ?? this.kayak,
+      telemetrySource: telemetrySource ?? this.telemetrySource,
+      activeTelemetryClientId: activeTelemetryClientId ?? this.activeTelemetryClientId,
     );
   }
 

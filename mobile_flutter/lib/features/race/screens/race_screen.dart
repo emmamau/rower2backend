@@ -168,8 +168,18 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     }
 
     final state = ref.read(raceControllerProvider);
+    final normalizedUid = state.myUserId.trim().toLowerCase();
+    final isFinishedInRacers = normalizedUid.isNotEmpty &&
+        state.racers.any((r) =>
+            r.userId.trim().toLowerCase() == normalizedUid &&
+            (r.isFinished ||
+                (state.targetDistance > 0 &&
+                    r.exactDist >= state.targetDistance &&
+                    !r.isAbandoned)));
     if (state.isSpectatorOnly ||
         state.phase == RacePhase.finished ||
+        state.isFinished ||
+        isFinishedInRacers ||
         state.phase == RacePhase.abandoned ||
         state.phase == RacePhase.lobbyWaiting ||
         state.phase == RacePhase.idle) {
@@ -746,6 +756,21 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         sessionState.isFirstStrokeMode &&
                         !sessionState.isSpectatorOnly)
                       _buildFirstStrokeWaitingBanner(i18n),
+                    if (sessionState.isPrivateSalon &&
+                        !sessionState.isRacing &&
+                        !sessionState.isFinished &&
+                        (sessionState.isFirstStrokeMode ||
+                            ref.watch(garminPairingProvider).isPaired) &&
+                        (sessionState.privateRoomPin.isNotEmpty ||
+                            sessionState.privateRoomCode.isNotEmpty))
+                      Positioned(
+                        top: MediaQuery.of(context).padding.top + 52,
+                        left: 16,
+                        right: 16,
+                        child: Center(
+                          child: _buildGarminPrivatePinPill(sessionState, i18n),
+                        ),
+                      ),
                     if (_isLeaderboardOpen)
                       RegattaFloatingLeaderboard(
                         racers: sessionState.racers,
@@ -770,8 +795,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                   ),
 
                   // 2. Bannière Salon Privé (PIN copiable + compte à rebours, masquée dès le départ)
-                  if (!_isCockpitView &&
-                      sessionState.isPrivateSalon &&
+                  if (sessionState.isPrivateSalon &&
                       !sessionState.isRacing &&
                       !sessionState.isFinished)
                     _buildPrivateRoomBanner(sessionState, i18n),
@@ -1399,31 +1423,107 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     );
   }
 
+  Widget _buildGarminPrivatePinPill(RaceSessionState state, I18nNotifier i18n) {
+    final pin = state.privateRoomPin.isNotEmpty ? state.privateRoomPin : state.privateRoomCode;
+    if (pin.isEmpty) return const SizedBox.shrink();
+    final isGarmin = ref.watch(garminPairingProvider).isPaired ||
+        state.activeTelemetrySource == 'garmin';
+    return InkWell(
+      onTap: () => _copyPin(pin),
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 420),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0A1324).withValues(alpha: 0.9),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.cyan.withValues(alpha: 0.7)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.45),
+              blurRadius: 12,
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isGarmin ? Icons.watch_rounded : Icons.vpn_key_rounded,
+              color: AppColors.cyan,
+              size: 16,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                isGarmin
+                    ? '${i18n.t('race_private_garmin_pin_hint')} $pin'
+                    : 'PIN : $pin',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.cyan.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: AppColors.cyan.withValues(alpha: 0.6)),
+              ),
+              child: Text(
+                _isPinCopied ? '✓' : pin,
+                style: const TextStyle(
+                  color: AppColors.cyan,
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.5,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildPrivateRoomBanner(RaceSessionState state, I18nNotifier i18n) {
     final pin = state.privateRoomPin.isNotEmpty ? state.privateRoomPin : state.privateRoomCode;
     final autoCollapsed = _isPrivateBannerCollapsed || state.countdownSeconds > 0;
+    final isGarmin = ref.watch(garminPairingProvider).isPaired ||
+        state.activeTelemetrySource == 'garmin';
     return Container(
       color: const Color(0xFF132038),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       child: Row(
         children: [
-          const Text('🔒', style: TextStyle(fontSize: 12)),
+          Icon(
+            isGarmin ? Icons.watch_rounded : Icons.lock_rounded,
+            color: AppColors.cyan,
+            size: 14,
+          ),
           const SizedBox(width: 5),
           if (pin.isNotEmpty)
             InkWell(
               onTap: () => _copyPin(pin),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
                   color: const Color(0xFF1B2E4E),
                   borderRadius: BorderRadius.circular(5),
-                  border: Border.all(color: AppColors.cyan.withOpacity(0.45)),
+                  border: Border.all(color: AppColors.cyan.withOpacity(0.55)),
                 ),
                 child: Text(
                   _isPinCopied ? '✓ PIN copié' : '🔑 $pin',
                   style: const TextStyle(
                     color: AppColors.cyan,
-                    fontSize: 10.5,
+                    fontFamily: 'monospace',
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -1433,7 +1533,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
           if (!autoCollapsed)
             Expanded(
               child: Text(
-                state.waitingStatusMessage,
+                isGarmin && pin.isNotEmpty
+                    ? i18n.t('race_private_garmin_pin_hint')
+                    : state.waitingStatusMessage,
                 style: const TextStyle(color: Colors.white70, fontSize: 10.5),
                 overflow: TextOverflow.ellipsis,
               ),
