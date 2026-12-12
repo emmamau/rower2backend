@@ -34,12 +34,14 @@ class RealtimeSocketService with WidgetsBindingObserver {
   final _statusChangeController = StreamController<Map<String, dynamic>>.broadcast();
   final _privateUpdateController = StreamController<Map<String, dynamic>>.broadcast();
   final _publicParticipantJoinedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _garminPairedController = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<bool> get isConnectedStream => _connectionStateController.stream;
   Stream<LeaderboardPayload> get leaderboardStream => _leaderboardController.stream;
   Stream<Map<String, dynamic>> get statusChangeStream => _statusChangeController.stream;
   Stream<Map<String, dynamic>> get privateUpdateStream => _privateUpdateController.stream;
   Stream<Map<String, dynamic>> get publicParticipantJoinedStream => _publicParticipantJoinedController.stream;
+  Stream<Map<String, dynamic>> get garminPairedStream => _garminPairedController.stream;
 
   bool get isConnected => _socket?.connected ?? false;
   String? get socketId => _socket?.id;
@@ -189,6 +191,33 @@ class RealtimeSocketService with WidgetsBindingObserver {
         _publicParticipantJoinedController.add(Map<String, dynamic>.from(data));
       }
     });
+
+    // Écoute de l'appairage montre Garmin (PIN validé sur la montre)
+    _socket!.on('garmin:paired', (data) {
+      if (data is Map) {
+        _garminPairedController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
+    _socket!.on('session_claimed', (data) {
+      if (data is Map && data['deviceToken'] != null) {
+        final mapped = Map<String, dynamic>.from(data);
+        _garminPairedController.add({
+          'userId': mapped['userId'],
+          'deviceId': mapped['deviceId'],
+          'deviceToken': mapped['deviceToken'],
+          'ticketClaimed': mapped['mode'] == 'room',
+          'guestName': mapped['playerName'],
+          'lane': mapped['lane'],
+          'raceId': mapped['roomId'],
+          'roomCode': mapped['roomCode'],
+          'pinCode': mapped['pinCode'],
+          'code': mapped['code'],
+          'ticketPin': mapped['code'],
+          'socketId': mapped['socketId'],
+        });
+      }
+    });
   }
 
   /// Rejoint une salle de course spécifique (room race:raceId)
@@ -243,6 +272,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
     _statusChangeController.close();
     _privateUpdateController.close();
     _publicParticipantJoinedController.close();
+    _garminPairedController.close();
   }
 }
 

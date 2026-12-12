@@ -8,6 +8,7 @@ import '../../auth/controllers/auth_controller.dart';
 import '../models/rowing_metrics.dart';
 import '../services/ble_ftms_service.dart';
 import '../services/ble_heart_rate_service.dart';
+import '../services/garmin_pairing_service.dart';
 import 'ble_scanner_sheet.dart';
 
 enum BleStatusButtonVariant {
@@ -23,6 +24,7 @@ enum BleStatusButtonVariant {
 
 enum _BleVisualState {
   connected,
+  garminPaired,
   signalLost,
   testMode,
   waiting,
@@ -107,6 +109,7 @@ class _BleStatusButtonState extends ConsumerState<BleStatusButton>
     final isTestModeActive = canUseTestMode && bleService.isVirtualRower;
     final isPhysicalConnected =
         bleStatus == BleConnectionStatus.connected && !bleService.isVirtualRower;
+    final isGarminPaired = ref.watch(garminPairingProvider).isPaired;
     final isHrConnected = hrStatus == BleConnectionStatus.connected;
 
     final _BleVisualState visualState;
@@ -114,6 +117,8 @@ class _BleStatusButtonState extends ConsumerState<BleStatusButton>
       visualState = _BleVisualState.testMode;
     } else if (isPhysicalConnected) {
       visualState = _BleVisualState.connected;
+    } else if (isGarminPaired) {
+      visualState = _BleVisualState.garminPaired;
     } else if (bleService.hasLostSignal ||
         (widget.isInActiveSession &&
             bleStatus == BleConnectionStatus.disconnected)) {
@@ -132,6 +137,11 @@ class _BleStatusButtonState extends ConsumerState<BleStatusButton>
         accentColor = AppColors.cyan;
         iconData = Icons.bluetooth_connected_rounded;
         tooltip = i18n.t('ble_status_tooltip_connected');
+        break;
+      case _BleVisualState.garminPaired:
+        accentColor = AppColors.green;
+        iconData = Icons.watch_rounded;
+        tooltip = i18n.t('garmin_pin_source_summary');
         break;
       case _BleVisualState.signalLost:
         accentColor = AppColors.orange;

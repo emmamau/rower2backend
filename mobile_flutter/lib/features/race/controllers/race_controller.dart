@@ -107,6 +107,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
   int _lobbyHydrateTick = 0;
   int _offlinePausedDistanceOffset = 0;
   int _offlinePausedStrokesOffset = 0;
+  int _lastGarminMetricMs = 0;
+  double _garminStrokeAccumulator = 0.0;
+  int _garminSyntheticStrokeCount = 0;
 
   RaceController(
     this._apiClient,
@@ -859,6 +862,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   void _onBleMetricsReceived(RowingMetrics metrics) {
     if (!mounted) return;
+    if (state.isReadOnlyViewer &&
+        state.activeTelemetrySource == 'garmin' &&
+        !_bleService.isConnected) {
+      return;
+    }
     final isRowingAwake =
         metrics.instantPower > 0 || metrics.strokeRate > 0.0 || metrics.isMoving;
     final hasStrokeActivity =
@@ -1510,12 +1518,38 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
     bool nextReadOnly = state.isReadOnlyViewer;
     String? nextSource = state.activeTelemetrySource;
+    RowingMetrics? nextMyMetrics;
     final myClientId = _socketService.socketId ?? '';
     for (final r in merged) {
       if (_isSameUserId(r.userId, state.myUserId)) {
         if (r.telemetrySource == 'garmin') {
           nextReadOnly = true;
           nextSource = 'garmin';
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          if (r.spm > 0) {
+            if (_lastGarminMetricMs > 0) {
+              final dtSec = ((nowMs - _lastGarminMetricMs) / 1000.0).clamp(0.0, 5.0);
+              _garminStrokeAccumulator += (r.spm / 60.0) * dtSec;
+              if (_garminStrokeAccumulator >= 1.0) {
+                final whole = _garminStrokeAccumulator.floor();
+                _garminSyntheticStrokeCount += whole;
+                _garminStrokeAccumulator -= whole;
+              }
+            }
+            _lastGarminMetricMs = nowMs;
+          } else {
+            _lastGarminMetricMs = nowMs;
+          }
+          nextMyMetrics = state.myMetrics.copyWith(
+            instantPower: r.watts,
+            strokeRate: r.spm,
+            instantPace: r.split,
+            totalDistance: r.dist,
+            heartRate: r.heartRate ?? state.myMetrics.heartRate,
+            strokeCount: math.max(state.myMetrics.strokeCount, _garminSyntheticStrokeCount),
+            isMoving: r.watts > 0 || r.spm > 0,
+            timestamp: DateTime.now(),
+          );
         } else if (r.telemetrySource != null &&
             r.activeTelemetryClientId != null &&
             myClientId.isNotEmpty &&
@@ -1540,6 +1574,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       coachState: payload.coachState,
       isReadOnlyViewer: nextReadOnly,
       activeTelemetrySource: nextSource,
+      myMetrics: nextMyMetrics,
     );
   }
 

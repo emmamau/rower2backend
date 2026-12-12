@@ -12,6 +12,7 @@ import '../models/rowing_metrics.dart';
 import '../services/ble_ftms_broadcaster_service.dart';
 import '../services/ble_ftms_service.dart';
 import '../services/ble_heart_rate_service.dart';
+import '../services/garmin_pairing_service.dart';
 
 /// Écran modal intermédiaire de préparation matériel (Rameur FTMS / Cardio BLE / Mode Test).
 /// S'affiche en verre dépoli par-dessus la scène 3D en mode paysage (3 colonnes côte à côte)
@@ -53,6 +54,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
   String? _savedHrDeviceName;
   String? _errorMessage;
   int _selectedPortraitTab = 0; // 0 = Rameur, 1 = Cardio BLE (mode portrait)
+  bool _showGarminPinPanel = false;
 
   @override
   void initState() {
@@ -182,6 +184,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     final canUseTestMode = isMember && (user?.canUseVirtualRower ?? false);
     final bleService = ref.watch(bleFtmsServiceProvider);
     final hrService = ref.watch(bleHeartRateServiceProvider);
+    final garminState = ref.watch(garminPairingProvider);
     final hrStatus = ref.watch(hrConnectionStatusProvider).valueOrNull ??
         hrService.currentStatus;
     final hrBpm = ref.watch(hrBpmStreamProvider).valueOrNull ?? hrService.currentBpm;
@@ -194,7 +197,9 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
         final isPhysicalRowerConnected =
             status == BleConnectionStatus.connected && !bleService.isVirtualRower;
         final isTestModeActive = canUseTestMode && bleService.isVirtualRower;
-        final isReady = isPhysicalRowerConnected || isTestModeActive;
+        final isGarminPaired = garminState.isPaired;
+        final isReady =
+            isPhysicalRowerConnected || isTestModeActive || isGarminPaired;
 
         return SafeArea(
           child: LayoutBuilder(
@@ -249,6 +254,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                             status: status,
                             isReady: isReady,
                             isTestModeActive: isTestModeActive,
+                            isGarminPaired: isGarminPaired,
                             isLandscape: isLandscape,
                           ),
                           if (_errorMessage != null) ...[
@@ -298,6 +304,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     required BleConnectionStatus status,
     required bool isReady,
     required bool isTestModeActive,
+    required bool isGarminPaired,
     required bool isLandscape,
   }) {
     final isPhysicalConnected =
@@ -306,13 +313,17 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
         ? i18n.t('ble_test_active_badge')
         : (isPhysicalConnected
             ? (bleService.deviceName ?? i18n.t('menu_ble_connected'))
-            : (status == BleConnectionStatus.scanning
-                ? 'Scan BLE...'
-                : 'En attente'));
+            : (isGarminPaired
+                ? i18n.t('garmin_pin_badge_connected')
+                : (status == BleConnectionStatus.scanning
+                    ? 'Scan BLE...'
+                    : 'En attente')));
 
     final Color badgeColor = isTestModeActive
         ? const Color(0xFF10B981)
-        : (isPhysicalConnected ? AppColors.cyan : Colors.amberAccent);
+        : (isPhysicalConnected
+            ? AppColors.cyan
+            : (isGarminPaired ? AppColors.green : Colors.amberAccent));
 
     return Row(
       children: [
@@ -565,6 +576,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
   }) {
     final rowerConnected =
         status == BleConnectionStatus.connected && !bleService.isVirtualRower;
+    final isGarminPaired = ref.watch(garminPairingProvider).isPaired;
+    final sourceReady = rowerConnected || isGarminPaired;
     final hrConnected = hrStatus == BleConnectionStatus.connected;
 
     return Container(
@@ -584,21 +597,23 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 Row(
                   children: [
                     Icon(
-                      rowerConnected ? Icons.check_circle : Icons.radio_button_unchecked,
+                      sourceReady ? Icons.check_circle : Icons.radio_button_unchecked,
                       size: 14,
-                      color: rowerConnected ? AppColors.green : Colors.white38,
+                      color: sourceReady ? AppColors.green : Colors.white38,
                     ),
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
                         rowerConnected
                             ? (bleService.deviceName ?? 'Rameur connecté')
-                            : 'Rameur FTMS requis',
+                            : (isGarminPaired
+                                ? i18n.t('garmin_pin_source_summary')
+                                : 'Rameur FTMS requis'),
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: rowerConnected ? Colors.white : Colors.white70,
+                          color: sourceReady ? Colors.white : Colors.white70,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                         ),
@@ -898,6 +913,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           ),
         Expanded(child: _buildRowerScanList(bleService, status)),
         const SizedBox(height: 6),
+        _buildGarminPinCard(ref, compact: compact),
+        const SizedBox(height: 6),
         _buildGarminBroadcastCard(ref, compact: compact),
       ],
     );
@@ -1002,7 +1019,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     final isTestModeActive = canUseTestMode && bleService.isVirtualRower;
     final isPhysicalConnected =
         status == BleConnectionStatus.connected && !bleService.isVirtualRower;
-    final rowerReady = isPhysicalConnected || isTestModeActive;
+    final isGarminPaired = ref.watch(garminPairingProvider).isPaired;
+    final rowerReady = isPhysicalConnected || isTestModeActive || isGarminPaired;
     final hrConnected = hrStatus == BleConnectionStatus.connected;
 
     return Container(
@@ -1029,7 +1047,9 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                       ? 'Mode Test / Simulation prêt'
                       : (isPhysicalConnected
                           ? (bleService.deviceName ?? 'Rameur connecté')
-                          : 'Rameur non connecté'),
+                          : (isGarminPaired
+                              ? i18n.t('garmin_pin_source_summary')
+                              : 'Rameur non connecté')),
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
@@ -1575,6 +1595,318 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildGarminPinCard(WidgetRef ref, {required bool compact}) {
+    final i18n = ref.read(i18nProvider.notifier);
+    final garmin = ref.watch(garminPairingProvider);
+    final notifier = ref.read(garminPairingProvider.notifier);
+    final expanded = _showGarminPinPanel || garmin.isPaired || garmin.hasActiveCode;
+
+    final Color borderColor = garmin.isPaired
+        ? AppColors.green.withOpacity(0.75)
+        : (garmin.hasActiveCode
+            ? AppColors.cyan.withOpacity(0.7)
+            : AppColors.cardBorder);
+
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: compact ? 6 : 8,
+      ),
+      decoration: BoxDecoration(
+        color: garmin.isPaired
+            ? AppColors.green.withOpacity(0.12)
+            : AppColors.surfaceLight,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () {
+              setState(() => _showGarminPinPanel = !expanded);
+            },
+            child: Row(
+              children: [
+                Icon(
+                  Icons.watch_rounded,
+                  color: garmin.isPaired
+                      ? AppColors.green
+                      : (garmin.hasActiveCode ? AppColors.cyan : Colors.white70),
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        i18n.t('garmin_pin_title'),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      Text(
+                        garmin.isPaired
+                            ? i18n.t('garmin_pin_connected_label')
+                            : (garmin.hasActiveCode
+                                ? '${i18n.t('garmin_pin_waiting')} (${garmin.formattedCountdown})'
+                                : i18n.t('garmin_pin_subtitle')),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: garmin.isPaired
+                              ? AppColors.green
+                              : (garmin.hasActiveCode
+                                  ? AppColors.cyan
+                                  : AppColors.textMuted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                if (garmin.isPaired)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.green.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.green.withOpacity(0.6)),
+                    ),
+                    child: const Text(
+                      'PIN',
+                      style: TextStyle(
+                        color: AppColors.green,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  )
+                else
+                  Icon(
+                    expanded ? Icons.expand_less : Icons.expand_more,
+                    color: Colors.white60,
+                    size: 18,
+                  ),
+              ],
+            ),
+          ),
+          if (expanded) ...[
+            const SizedBox(height: 8),
+            if (garmin.errorMessage != null) ...[
+              Text(
+                garmin.errorMessage!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.redAccent, fontSize: 10.5),
+              ),
+              const SizedBox(height: 6),
+            ],
+            if (garmin.isPaired) ...[
+              Row(
+                children: [
+                  const Icon(Icons.check_circle, color: AppColors.green, size: 15),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      garmin.deviceId != null && garmin.deviceId!.isNotEmpty
+                          ? '${i18n.t('garmin_pin_connected_label')} (${garmin.deviceId})'
+                          : i18n.t('garmin_pin_connected_label'),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                height: 30,
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.link_off_rounded, size: 14, color: Colors.redAccent),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.redAccent,
+                    side: BorderSide(color: Colors.redAccent.withOpacity(0.45)),
+                    backgroundColor: Colors.redAccent.withOpacity(0.08),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  onPressed: () => notifier.disconnectWatch(),
+                  label: Text(
+                    i18n.t('garmin_pin_disconnect_btn'),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ] else if (garmin.hasActiveCode) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.35),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.cyan.withOpacity(0.45)),
+                ),
+                child: Column(
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SelectableText(
+                        garmin.pairingCode!,
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: compact ? 22 : 26,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 6,
+                          color: AppColors.cyan,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.8,
+                            color: AppColors.cyan,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            '${i18n.t('garmin_pin_waiting')} · ${garmin.formattedCountdown}',
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 30,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.cyan,
+                          side: BorderSide(color: AppColors.cyan.withOpacity(0.5)),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        onPressed: garmin.isGenerating
+                            ? null
+                            : () => notifier.generatePairingCode(),
+                        child: Text(
+                          i18n.t('garmin_pin_regenerate_btn'),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SizedBox(
+                      height: 30,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white70,
+                          side: const BorderSide(color: Colors.white24),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        onPressed: () {
+                          notifier.cancelPairingCode();
+                          setState(() => _showGarminPinPanel = false);
+                        },
+                        child: Text(
+                          i18n.t('garmin_pin_cancel_btn'),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ] else ...[
+              SizedBox(
+                height: 34,
+                child: ElevatedButton.icon(
+                  icon: garmin.isGenerating
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.black,
+                          ),
+                        )
+                      : const Icon(Icons.pin_outlined, size: 16),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.cyan,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  onPressed: garmin.isGenerating
+                      ? null
+                      : () => notifier.generatePairingCode(),
+                  label: Text(
+                    i18n.t('garmin_pin_generate_btn'),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
     );
   }
 

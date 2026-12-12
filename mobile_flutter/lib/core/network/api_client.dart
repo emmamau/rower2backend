@@ -271,6 +271,36 @@ class ApiClient {
     );
   }
 
+  /// Vérifie le statut d'appairage Garmin (GET /api/garmin/pairing-status)
+  Future<Response> getGarminPairingStatus({
+    String? userId,
+    String? pairingCode,
+    String? deviceToken,
+  }) async {
+    return _dio.get(
+      '/api/garmin/pairing-status',
+      queryParameters: {
+        if (userId != null && userId.isNotEmpty) 'userId': userId,
+        if (pairingCode != null && pairingCode.isNotEmpty) 'pairingCode': pairingCode,
+        if (deviceToken != null && deviceToken.isNotEmpty) 'deviceToken': deviceToken,
+      },
+    );
+  }
+
+  /// Révoque l'appairage montre Garmin (POST /api/garmin/reset)
+  Future<Response> resetGarminPairing({
+    String? deviceToken,
+    String? userId,
+  }) async {
+    return _dio.post(
+      '/api/garmin/reset',
+      data: {
+        if (deviceToken != null && deviceToken.isNotEmpty) 'deviceToken': deviceToken,
+        if (userId != null && userId.isNotEmpty) 'userId': userId,
+      },
+    );
+  }
+
   // ==========================================
   // COURSE PUBLIQUE
   // ==========================================

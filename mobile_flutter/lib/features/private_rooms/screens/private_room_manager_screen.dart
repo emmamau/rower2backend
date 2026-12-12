@@ -9,6 +9,7 @@ import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
+import '../../ble/services/garmin_pairing_service.dart';
 import '../../ble/widgets/ble_scanner_sheet.dart';
 import '../../ble/widgets/ble_status_button.dart';
 import '../../race/controllers/race_controller.dart';
@@ -164,10 +165,13 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     final canUseTestMode =
         authNotifier.isAuthenticatedMember && (user?.canUseVirtualRower ?? false);
     final bleService = ref.read(bleFtmsServiceProvider);
+    final garminPaired = ref.read(garminPairingProvider).isPaired;
     if (!canUseTestMode && bleService.isVirtualRower) {
       await bleService.disconnect();
     }
-    if (bleService.isHardwareReady(allowTestMode: canUseTestMode)) return true;
+    if (bleService.isHardwareReady(allowTestMode: canUseTestMode) || garminPaired) {
+      return true;
+    }
     final i18n = ref.read(i18nProvider.notifier);
     final confirmed = await BleScannerSheet.show(
       context,
@@ -176,7 +180,8 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     );
     if (!mounted) return false;
     return confirmed == true &&
-        bleService.isHardwareReady(allowTestMode: canUseTestMode);
+        (bleService.isHardwareReady(allowTestMode: canUseTestMode) ||
+            ref.read(garminPairingProvider).isPaired);
   }
 
   Future<void> _enterRoom(PrivateRoomSummary room, UserProfile user) async {

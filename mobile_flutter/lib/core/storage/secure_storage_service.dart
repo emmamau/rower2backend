@@ -28,6 +28,8 @@ class SecureStorageService {
   static const String _keyLanguage = 'user_language';
   static const String _keyCockpitMetrics = 'cockpit_metrics';
   static const String _keyFtmsBroadcastEnabled = 'ftms_broadcast_enabled';
+  static const String _keyGarminWatchPaired = 'garmin_watch_paired';
+  static const String _keyGarminWatchDeviceId = 'garmin_watch_device_id';
   static const String _keyCompletedRacesCount = 'completed_races_count';
   static const String _keyGuestConversionShown = 'guest_conversion_prompt_shown';
   static const String _keyFreemiumConversionShown = 'freemium_conversion_prompt_shown';
@@ -130,6 +132,24 @@ class SecureStorageService {
   Future<void> saveFtmsBroadcastEnabled(bool enabled) =>
       _storage.write(key: _keyFtmsBroadcastEnabled, value: enabled ? 'true' : 'false');
 
+  Future<bool> getGarminWatchPaired() async {
+    final val = await _storage.read(key: _keyGarminWatchPaired);
+    return val == 'true';
+  }
+
+  Future<void> saveGarminWatchPaired(bool paired) =>
+      _storage.write(key: _keyGarminWatchPaired, value: paired ? 'true' : 'false');
+
+  Future<String?> getGarminWatchDeviceId() => _storage.read(key: _keyGarminWatchDeviceId);
+
+  Future<void> saveGarminWatchDeviceId(String deviceId) =>
+      _storage.write(key: _keyGarminWatchDeviceId, value: deviceId);
+
+  Future<void> clearGarminWatchPairing() async {
+    await _storage.delete(key: _keyGarminWatchPaired);
+    await _storage.delete(key: _keyGarminWatchDeviceId);
+  }
+
   Future<String?> readString(String key) => _storage.read(key: key);
   Future<void> writeString(String key, String value) => _storage.write(key: key, value: value);
 
@@ -165,5 +185,6 @@ class SecureStorageService {
     await _storage.delete(key: _keyUserId);
     await _storage.delete(key: _keyDisplayPseudo);
     await _storage.delete(key: _keyFreemiumConversionShown);
+    await clearGarminWatchPairing();
   }
 }

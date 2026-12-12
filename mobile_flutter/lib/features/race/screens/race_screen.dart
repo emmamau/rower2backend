@@ -17,6 +17,7 @@ import '../../auth/models/user_profile.dart';
 import '../../auth/widgets/login_modal.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
+import '../../ble/services/garmin_pairing_service.dart';
 import '../../ble/widgets/ble_scanner_sheet.dart';
 import '../../ble/widgets/ble_status_button.dart';
 import '../../private_rooms/screens/private_room_manager_screen.dart';
@@ -335,10 +336,13 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     final canUseTestMode =
         authNotifier.isAuthenticatedMember && (user?.canUseVirtualRower ?? false);
     final bleService = ref.read(bleFtmsServiceProvider);
+    final garminPaired = ref.read(garminPairingProvider).isPaired;
     if (!canUseTestMode && bleService.isVirtualRower) {
       await bleService.disconnect();
     }
-    if (bleService.isHardwareReady(allowTestMode: canUseTestMode)) return true;
+    if (bleService.isHardwareReady(allowTestMode: canUseTestMode) || garminPaired) {
+      return true;
+    }
     final confirmed = await BleScannerSheet.show(
       context,
       requireValidationToEnter: true,
@@ -346,9 +350,10 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     );
     if (!mounted) return false;
     return confirmed == true &&
-        ref
-            .read(bleFtmsServiceProvider)
-            .isHardwareReady(allowTestMode: canUseTestMode);
+        (ref
+                .read(bleFtmsServiceProvider)
+                .isHardwareReady(allowTestMode: canUseTestMode) ||
+            ref.read(garminPairingProvider).isPaired);
   }
 
   Future<void> _handleHotStartJoinPublic([String? guestPseudo]) async {

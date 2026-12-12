@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../ble/services/ble_ftms_service.dart';
+import '../../ble/services/garmin_pairing_service.dart';
 import '../../race/models/regatta_preferences.dart';
 import '../models/duel_preferences.dart';
 import '../models/user_profile.dart';
@@ -96,11 +97,15 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       await _storage.saveJwtToken(token);
 
       String? devToken;
+      String? pairedDeviceId;
       if (data['pairedDevice'] is Map) {
         devToken = data['pairedDevice']['deviceToken']?.toString();
+        pairedDeviceId = data['pairedDevice']['deviceId']?.toString();
       }
 
       final userMap = data['user'] is Map ? Map<String, dynamic>.from(data['user'] as Map) : data;
+      final isGarminPairedOnServer =
+          data['isGarminPaired'] == true || userMap['isGarminPaired'] == true;
       final profile = UserProfile.fromMap(userMap, deviceToken: devToken);
 
       await _storage.saveUserId(profile.id);
@@ -122,6 +127,13 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
           .syncFromBackend(completeProfile.regattaPreferences);
       _hasValidJwt = token.isNotEmpty;
       state = AsyncValue.data(completeProfile);
+      if (isGarminPairedOnServer) {
+        await _ref.read(garminPairingProvider.notifier).syncFromAccountLogin(
+              isGarminPaired: true,
+              deviceToken: devToken,
+              deviceId: pairedDeviceId,
+            );
+      }
       return completeProfile;
     } catch (e) {
       state = const AsyncValue.data(null);
@@ -287,6 +299,13 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
           .syncFromBackend(completeProfile.regattaPreferences);
       _hasValidJwt = token.isNotEmpty;
       state = AsyncValue.data(completeProfile);
+      if (isGarminPairedOnServer) {
+        await _ref.read(garminPairingProvider.notifier).syncFromAccountLogin(
+              isGarminPaired: true,
+              deviceToken: devToken,
+              deviceId: pairedDeviceId,
+            );
+      }
       return completeProfile;
     } catch (_) {
       rethrow;
@@ -386,6 +405,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
     if (bleService.isVirtualRower) {
       await bleService.disconnect();
     }
+    _ref.read(garminPairingProvider.notifier).resetLocalStateOnly();
     await _storage.clearUserSession();
     // S'assure qu'un identifiant invité anonyme propre est prêt dès le retour en mode invité
     await _storage.getOrCreateGuestPseudo();
