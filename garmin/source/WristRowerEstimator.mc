@@ -85,35 +85,39 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     //   - Increase/decrease CAL_REF_BOAT_SPEED_MS by +/-5% to shift all Watts by +/-15%.
     //   - Increase CAL_ACCEL_EXP to make Watts more sensitive to pull strength/amplitude.
     //   - Increase CAL_SPM_EXP to make Watts more sensitive to stroke rate (SPM).
-    public static const POWER_CALIBRATION_FACTOR   = 0.655f;   // Empirical WaterRower SmartRow alignment factor (10k calibration)
-    private static const CAL_REF_BOAT_SPEED_MS     = 3.93f;    // Recalibrated (+14.2% Watts in Phase 1 vs 3.76f)
+    public static const POWER_CALIBRATION_FACTOR   = 0.556f;   // Empirical WaterRower SmartRow alignment factor (recalibrated vs SmartRow)
+    private static const CAL_REF_BOAT_SPEED_MS     = 3.93f;    // Reference boat speed at CAL_REF_SPM
     private static const CAL_REF_SPM               = 24.0f;    // Reference endurance cadence (SPM)
-    private static const CAL_REF_ACCEL_MS2         = 5.60f;    // Reference drive kinetic intensity (10k steady-state median)
+    private static const CAL_REF_ACCEL_MS2         = 5.60f;    // Reference drive kinetic intensity (steady-state median)
     private static const CAL_SPM_EXP               = 0.45f;    // Boat-speed cadence exponent (P ~ SPM^1.35)
-    private static const CAL_ACCEL_EXP             = 0.22f;    // Boat-speed kinetic exponent (tracks pull length/force while damping humps)
+    private static const CAL_ACCEL_EXP             = 0.06f;    // Damped kinetic exponent (preserves effort modulation, rejects wrist-angle spikes)
     private static const ERG_DRAG_CONST            = 2.80f;    // Concept2 standard P = 2.80 * v^3
     private static const MIN_DRIVE_ACCEL_MS2       = 1.50f;
     private static const MAX_DRIVE_ACCEL_MS2       = 18.00f;
 
-    // Drive intensity (a_eff) median + smoothing to prevent mid-session wrist-angle step jumps
+    // Drive intensity (a_eff) median + smoothing + slow adaptive session baseline (anti wrist-angle drift)
     private static const AEFF_MEDIAN_WINDOW        = 3;        // 3-stroke median filter rejecting isolated accel spikes
     private static const AEFF_EMA_ALPHA            = 0.20f;    // Steady EMA for drive intensity (damps wrist-tilt humps)
     private static const AEFF_STARTUP_EMA_ALPHA    = 0.55f;    // Faster tracking during first 5 strokes
     private static const MAX_AEFF_STEP_MS2         = 0.60f;    // Max +/-0.60 m/s^2 jump per stroke
+    private static const AEFF_SESSION_BASE_ALPHA   = 0.02f;    // Slow per-stroke EMA (~125s @ 25 SPM) tracking wrist-angle baseline
+    private static const AEFF_SESSION_BASE_MIN     = 2.00f;    // Floor preventing division instability
+    private static const AEFF_RATIO_MIN            = 0.80f;    // Lower clamp on normalized a_eff ratio
+    private static const AEFF_RATIO_MAX            = 1.25f;    // Upper clamp on normalized a_eff ratio
 
     // Handle length (cm -> m) physiological bounds & EMA stabilization (85..125 cm)
     public static const MIN_HANDLE_LENGTH_M        = 0.85f;    // Physiological lower bound (85 cm)
     public static const MAX_HANDLE_LENGTH_M        = 1.25f;    // Physiological upper bound (125 cm)
-    private static const HANDLE_LEN_BASE_M         = 1.13f;    // Nominal handle length at CAL_REF_ACCEL_MS2 (SmartRow 10k: 113.7 cm)
+    private static const HANDLE_LEN_BASE_M         = 1.05f;    // Nominal handle length at CAL_REF_ACCEL_MS2 (SmartRow mean: 105.3 cm)
     private static const HANDLE_LEN_REF_AEFF       = 5.60f;    // Reference a_eff (m/s^2, aligned with CAL_REF_ACCEL_MS2)
-    private static const HANDLE_LEN_SLOPE          = 0.025f;   // Tracks pull lengthening (~103->117 cm) without step jumps
+    private static const HANDLE_LEN_SLOPE          = 0.008f;   // Gentle pull-length modulation fed by normalized a_eff
     private static const HANDLE_LEN_EMA_ALPHA      = 0.10f;    // Slow EMA when cadence is steady (anti-drift)
     private static const HANDLE_LEN_EMA_FAST_ALPHA = 0.20f;    // More responsive EMA when cadence changes
     private static const MAX_HANDLE_LEN_STEP_M     = 0.03f;    // Max +/-3 cm change per stroke
 
-    // Force-curve form factor & peak force calibration (SmartRow 10k empirical curve = 0.6122)
-    public static const FORCE_FORM_FACTOR          = 0.61f;    // Work = 0.61 * PeakForce * HandleLength_m
-    private static const FORCE_CALIBRATION_GAIN    = 1.00f;    // Effective Work/(Force*Length_m) = 0.610 (matches SmartRow 0.612)
+    // Force-curve form factor & peak force calibration (SmartRow empirical curve = 0.618)
+    public static const FORCE_FORM_FACTOR          = 0.618f;   // Work = 0.618 * PeakForce * HandleLength_m
+    private static const FORCE_CALIBRATION_GAIN    = 1.00f;    // Effective Work/(Force*Length_m) = 0.618 (matches SmartRow)
 
     public static const MIN_WATTS                  = 0;
     public static const MAX_WATTS                  = 250;      // Realistic sprint ceiling (200-250 W max)
@@ -193,6 +197,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     private var _smoothedSpm as Float = 0.0f;
     private var _smoothedWatts as Float = 0.0f;
     private var _smoothedAEff as Float = 0.0f;
+    private var _aEffSessionBase as Float = 0.0f;
     private var _smoothedLenM as Float = 0.0f;
     private var _lastSpmGap as Float = 0.0f;
     private var _singleDropPending as Boolean = false;
@@ -449,6 +454,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         _smoothedSpm = 0.0f;
         _smoothedWatts = 0.0f;
         _smoothedAEff = 0.0f;
+        _aEffSessionBase = 0.0f;
         _smoothedLenM = 0.0f;
         _lastSpmGap = 0.0f;
         _singleDropPending = false;
@@ -469,6 +475,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         _smoothedSpm = 0.0f;
         _smoothedWatts = 0.0f;
         _smoothedAEff = 0.0f;
+        _aEffSessionBase = 0.0f;
         _smoothedLenM = 0.0f;
         _lastSpmGap = 0.0f;
         _singleDropPending = false;
@@ -899,8 +906,23 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
             _smoothedAEff = emaAEff;
         }
 
-        // Compute dynamic power from smoothed cadence (Float SPM) + smoothed drive intensity
-        var rawWatts = estimateDynamicPowerFromIntensity(_smoothedSpm, _smoothedAEff);
+        // Slow session baseline EMA on _smoothedAEff to cancel mid-session wrist-angle / grip drift
+        if (_consecutiveStrokes <= 2 || _aEffSessionBase <= 0.0f) {
+            _aEffSessionBase = _smoothedAEff;
+        } else {
+            _aEffSessionBase = (AEFF_SESSION_BASE_ALPHA * _smoothedAEff)
+                + ((1.0f - AEFF_SESSION_BASE_ALPHA) * _aEffSessionBase);
+        }
+        if (_aEffSessionBase < AEFF_SESSION_BASE_MIN) {
+            _aEffSessionBase = AEFF_SESSION_BASE_MIN;
+        }
+        var aEffRatio = _smoothedAEff / _aEffSessionBase;
+        if (aEffRatio < AEFF_RATIO_MIN) { aEffRatio = AEFF_RATIO_MIN; }
+        if (aEffRatio > AEFF_RATIO_MAX) { aEffRatio = AEFF_RATIO_MAX; }
+        var normAEff = CAL_REF_ACCEL_MS2 * aEffRatio;
+
+        // Compute dynamic power from smoothed cadence (Float SPM) + baseline-normalized drive intensity
+        var rawWatts = estimateDynamicPowerFromIntensity(_smoothedSpm, normAEff);
         if (rawWatts <= 0.0f) {
             _smoothedWatts = 0.0f;
             _publishedWatts = 0;
@@ -958,7 +980,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         }
 
         // Stabilized handle_length (85..125 cm) with EMA + per-stroke +/-3 cm step limit
-        var rawLenM = HANDLE_LEN_BASE_M + ((_smoothedAEff - HANDLE_LEN_REF_AEFF) * HANDLE_LEN_SLOPE);
+        var rawLenM = HANDLE_LEN_BASE_M + ((normAEff - HANDLE_LEN_REF_AEFF) * HANDLE_LEN_SLOPE);
         if (rawLenM < MIN_HANDLE_LENGTH_M) { rawLenM = MIN_HANDLE_LENGTH_M; }
         if (rawLenM > MAX_HANDLE_LENGTH_M) { rawLenM = MAX_HANDLE_LENGTH_M; }
         if (_consecutiveStrokes <= 2 || _smoothedLenM <= 0.0f) {
@@ -987,7 +1009,8 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         }
         if (DEBUG_STROKE_LOG) {
             System.println("[WRIST] n=" + _consecutiveStrokes + " aRaw=" + rawAEff.format("%.2f")
-                + " aSm=" + _smoothedAEff.format("%.2f") + " peak=" + _drivePeakMs2.format("%.2f")
+                + " aSm=" + _smoothedAEff.format("%.2f") + " aBase=" + _aEffSessionBase.format("%.2f")
+                + " peak=" + _drivePeakMs2.format("%.2f")
                 + " imp=" + effImpulse.format("%.2f") + " drv=" + driveSec.format("%.2f")
                 + " spm=" + _publishedSpm.format("%.1f") + " W=" + _publishedWatts
                 + " len=" + (estLenM * 100.0f).format("%.0f") + " F=" + peakForceN.format("%.0f")
