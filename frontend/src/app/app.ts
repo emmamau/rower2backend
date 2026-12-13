@@ -13,7 +13,7 @@ import {
 import { RowerData, NextRaceInfo, PastRaceResult, PrivateRacePayload, CoachLiveState } from './models/rower-data.model';
 import { buildAndroidIntentUrl, detectInAppBrowser, extractInvitationEmail, extractRoomFromLocation, isRegattaModeRequested } from './utils/room-link.util';
 import { buildLegalPageUrl, extractLegalRouteFromLocation, extractQueryLang } from './utils/legal-link.util';
-import { setRobotsMetaTag } from './utils/seo.utils';
+import { setRobotsMetaTag, syncDocumentSeoMeta } from './utils/seo.utils';
 import {
   UserProfile,
   UserHistoryItem,
@@ -3881,6 +3881,20 @@ export class AppComponent implements OnInit, OnDestroy {
     } else {
       this.activeSeoLang = 'en';
     }
+    syncDocumentSeoMeta({
+      lang: this.activeSeoLang,
+      title: this.i18n.t('SEO_META_TITLE'),
+      description: this.i18n.t('SEO_META_DESCRIPTION'),
+      keywords: this.i18n.t('SEO_META_KEYWORDS'),
+      ogLocale: this.i18n.t('SEO_OG_LOCALE'),
+      ogDescription: this.i18n.t('SEO_OG_DESCRIPTION'),
+      twitterDescription: this.i18n.t('SEO_TWITTER_DESCRIPTION'),
+      imageAlt: this.i18n.t('SEO_IMAGE_ALT'),
+      garminAppUrl: this.i18n.t('GARMIN_APP_URL')
+    });
+    if (typeof document !== 'undefined' && !this.isLegalTermsPage && !this.activePrivateRoom) {
+      this.updateDocumentTitle();
+    }
   }
 
   get isRigidViewportActive(): boolean {
@@ -4654,6 +4668,7 @@ export class AppComponent implements OnInit, OnDestroy {
   setSeoLang(lang: 'fr' | 'en' | 'de' | 'es' | 'it' | 'pt'): void {
     this.activeSeoLang = lang;
     this.i18n.setLang(lang);
+    this.syncSeoLanguage(lang);
     this.cdr.markForCheck();
   }
 
@@ -8564,7 +8579,7 @@ export class AppComponent implements OnInit, OnDestroy {
         : 'Connexion — Rower Race';
       setRobotsMetaTag('noindex, nofollow');
     } else {
-      document.title = 'Rower Race — Plateforme Aviron Indoor & Régates Connectées Garmin / WaterRower / Concept2';
+      document.title = this.i18n.t('SEO_META_TITLE');
       setRobotsMetaTag('index, follow');
     }
   }
