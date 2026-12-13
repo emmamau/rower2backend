@@ -3,14 +3,172 @@ import 'package:flutter/material.dart';
 import '../models/regatta_preferences.dart';
 import 'regatta_3d_scenery_renderer.dart';
 
+/// Attitude dynamique instantanée d'un kayak autour de son centre de flottaison.
+class BoatAttitude3D {
+  final double bobY;
+  final double pitchRad;
+  final double rollRad;
+
+  const BoatAttitude3D({
+    this.bobY = 0.0,
+    this.pitchRad = 0.0,
+    this.rollRad = 0.0,
+  });
+}
+
+/// Cinématique de l'extrémité d'une pale par rapport au repère local du kayak.
+class PaddleTipKinematics {
+  final double tipXRight;
+  final double tipYRight;
+  final double tipZRight;
+  final double tipXLeft;
+  final double tipYLeft;
+  final double tipZLeft;
+
+  const PaddleTipKinematics({
+    required this.tipXRight,
+    required this.tipYRight,
+    required this.tipZRight,
+    required this.tipXLeft,
+    required this.tipYLeft,
+    required this.tipZLeft,
+  });
+
+  bool get rightSubmerged => tipYRight < 0.0;
+  bool get leftSubmerged => tipYLeft < 0.0;
+}
+
+/// Calcule la position 3D des extrémités des deux pales en permettant une
+/// pénétration franche sous la surface (`y < 0.0`) pendant la phase de traction.
+PaddleTipKinematics computePaddleTips({
+  required double strokePhase,
+  required double bobY,
+  required bool isAbandoned,
+}) {
+  final s = isAbandoned ? 0.0 : math.sin(strokePhase);
+  final c = isAbandoned ? 0.0 : math.cos(strokePhase);
+
+  // En kayak : quand la pale droite (Z+) attaque (s > 0), elle plonge sous y = 0.0
+  // (~ -0.28 m) et glisse vers l'arrière (cos), tandis que la pale gauche monte.
+  final tipXRight = 0.34 + c * 0.48;
+  final tipYRight = (0.56 - s * 0.84).clamp(-0.30, 1.40) + bobY;
+  const tipZRight = 1.08;
+
+  final tipXLeft = 0.34 - c * 0.48;
+  final tipYLeft = (0.56 + s * 0.84).clamp(-0.30, 1.40) + bobY;
+  const tipZLeft = -1.08;
+
+  return PaddleTipKinematics(
+    tipXRight: tipXRight,
+    tipYRight: tipYRight,
+    tipZRight: tipZRight,
+    tipXLeft: tipXLeft,
+    tipYLeft: tipYLeft,
+    tipZLeft: tipZLeft,
+  );
+}
+
+/// Particule d'onde concentrique à la surface de l'eau (réutilisée par pool).
+class WaterRippleParticle {
+  bool active = false;
+  double x = 0.0;
+  double z = 0.0;
+  double age = 0.0;
+  double maxAge = 0.85;
+  double startRadius = 0.14;
+  double endRadius = 0.95;
+  double strength = 1.0;
+
+  void reset({
+    required double x,
+    required double z,
+    required double maxAge,
+    required double startRadius,
+    required double endRadius,
+    required double strength,
+  }) {
+    active = true;
+    this.x = x;
+    this.z = z;
+    age = 0.0;
+    this.maxAge = maxAge;
+    this.startRadius = startRadius;
+    this.endRadius = endRadius;
+    this.strength = strength;
+  }
+
+  void step(double dt) {
+    if (!active) return;
+    age += dt;
+    if (age >= maxAge) {
+      active = false;
+    }
+  }
+}
+
+/// Particule légère d'éclaboussure de pale (réutilisée par pool).
+class SplashDropParticle {
+  bool active = false;
+  double x = 0.0;
+  double y = 0.0;
+  double z = 0.0;
+  double vx = 0.0;
+  double vy = 0.0;
+  double vz = 0.0;
+  double age = 0.0;
+  double maxAge = 0.42;
+  double size = 0.06;
+
+  void reset({
+    required double x,
+    required double y,
+    required double z,
+    required double vx,
+    required double vy,
+    required double vz,
+    required double maxAge,
+    required double size,
+  }) {
+    active = true;
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.vx = vx;
+    this.vy = vy;
+    this.vz = vz;
+    age = 0.0;
+    this.maxAge = maxAge;
+    this.size = size;
+  }
+
+  void step(double dt) {
+    if (!active) return;
+    age += dt;
+    if (age >= maxAge) {
+      active = false;
+      return;
+    }
+    x += vx * dt;
+    y += vy * dt;
+    z += vz * dt;
+    vy -= 5.8 * dt;
+    if (y < 0.0) {
+      y = 0.0;
+      active = false;
+    }
+  }
+}
+
 /// Rendu 3D volumétrique des kayaks de course, pagayeurs articulés, pagaies
-/// profilées, sillages translucides & éclaboussures avec LOD progressif à 3 niveaux.
-/// Optimisé 60 FPS (réutilisation des Paint et Path, anti-aliasing explicite).
+/// asymétriques profilées (avec immersion sous la ligne de flottaison),
+/// sillages translucides, moustache d'étrave & effets d'impact poolés.
+/// Optimisé 60 FPS (réutilisation des Paint/Path, zéro allocation par frame).
 class Regatta3DBoatRenderer {
   final ProjectFn project;
   final LightingTheme3D theme;
   final Regatta3DQuality quality;
   final double elapsed;
+  final bool perfThrottled;
 
   final Paint _fillPaint = Paint()
     ..isAntiAlias = true
@@ -20,12 +178,110 @@ class Regatta3DBoatRenderer {
     ..style = PaintingStyle.stroke;
   final Path _path = Path();
 
+  // Pivot et trigonométrie précalculés une fois par kayak avant son rendu
+  double _boatX = 0.0;
+  double _boatY = 0.22;
+  double _boatZ = 0.0;
+  double _cosP = 1.0;
+  double _sinP = 0.0;
+  double _cosR = 1.0;
+  double _sinR = 0.0;
+
   Regatta3DBoatRenderer({
     required this.project,
     required this.theme,
     required this.quality,
     required this.elapsed,
+    this.perfThrottled = false,
   });
+
+  void _setBoatTransform(double x, double z, BoatAttitude3D att) {
+    _boatX = x;
+    _boatY = 0.22 + att.bobY;
+    _boatZ = z;
+    _cosP = math.cos(att.pitchRad);
+    _sinP = math.sin(att.pitchRad);
+    _cosR = math.cos(att.rollRad);
+    _sinR = math.sin(att.rollRad);
+  }
+
+  /// Transforme un point local du kayak (relatif au centre `(0, 0.22, 0)`) en monde.
+  /// - `pitch > 0` soulève la proue (`+X`).
+  /// - `roll > 0` incline légèrement la coque vers la droite (`+Z`).
+  Vec3 _localToWorld(double lx, double ly, double lz) {
+    final py = ly * _cosP + lx * _sinP;
+    final px = lx * _cosP - ly * _sinP;
+    final ry = py * _cosR - lz * _sinR;
+    final rz = lz * _cosR + py * _sinR;
+    return Vec3(_boatX + px, _boatY + ry, _boatZ + rz);
+  }
+
+  Proj3D? _projectLocal(double lx, double ly, double lz) {
+    return project(_localToWorld(lx, ly, lz));
+  }
+
+  /// Dessine les ondes concentriques et gouttelettes actives issues des pools.
+  void drawWaterEffects(
+    Canvas canvas, {
+    required List<WaterRippleParticle> ripples,
+    required List<SplashDropParticle> droplets,
+  }) {
+    final allowDrops = !perfThrottled && quality != Regatta3DQuality.eco;
+
+    // 1. Ondes concentriques d'écume à la surface de l'eau
+    _strokePaint.strokeCap = StrokeCap.round;
+    for (int i = 0; i < ripples.length; i++) {
+      final r = ripples[i];
+      if (!r.active) continue;
+      final p = project(Vec3(r.x, 0.02, r.z));
+      if (p == null || p.depth > 130.0) continue;
+      final t = (r.age / r.maxAge).clamp(0.0, 1.0);
+      final easeOut = 1.0 - (1.0 - t) * (1.0 - t);
+      final radius = r.startRadius + (r.endRadius - r.startRadius) * easeOut;
+      final fogFade = (1.0 - (p.depth / 130.0)).clamp(0.0, 1.0);
+      final alpha = (1.0 - t) * 0.56 * r.strength * fogFade;
+      if (alpha <= 0.02) continue;
+
+      final rx = (p.scale * radius).clamp(2.5, 30.0);
+      final ry = (rx * 0.34).clamp(1.2, 11.0);
+      _strokePaint
+        ..color = Colors.white.withOpacity(alpha)
+        ..strokeWidth = (p.scale * 0.055 * (1.0 - t * 0.45)).clamp(0.7, 2.0);
+      canvas.drawOval(
+        Rect.fromCenter(center: p.pt, width: rx * 2.0, height: ry * 2.0),
+        _strokePaint,
+      );
+
+      // Deuxième anneau interne très léger en mode non throttlé
+      if (allowDrops && t > 0.14 && t < 0.88) {
+        final innerRx = rx * 0.62;
+        final innerRy = ry * 0.62;
+        _strokePaint
+          ..color = const Color(0xFFE0F7FA).withOpacity(alpha * 0.52)
+          ..strokeWidth = (p.scale * 0.032).clamp(0.6, 1.3);
+        canvas.drawOval(
+          Rect.fromCenter(center: p.pt, width: innerRx * 2.0, height: innerRy * 2.0),
+          _strokePaint,
+        );
+      }
+    }
+
+    // 2. Gouttelettes d'éclaboussure légères (coupées automatiquement si eco/throttlé)
+    if (!allowDrops) return;
+    for (int i = 0; i < droplets.length; i++) {
+      final d = droplets[i];
+      if (!d.active) continue;
+      final p = project(Vec3(d.x, d.y, d.z));
+      if (p == null || p.depth > 95.0) continue;
+      final t = (d.age / d.maxAge).clamp(0.0, 1.0);
+      final fogFade = (1.0 - (p.depth / 95.0)).clamp(0.0, 1.0);
+      final alpha = (1.0 - t) * 0.72 * fogFade;
+      if (alpha <= 0.03) continue;
+      final rad = (p.scale * d.size * (1.0 - t * 0.25)).clamp(0.9, 3.6);
+      _fillPaint.color = const Color(0xFFE8FBFF).withOpacity(alpha);
+      canvas.drawCircle(p.pt, rad, _fillPaint);
+    }
+  }
 
   /// Dessine le kayak en 3D et retourne la position écran de la tête (pour le badge).
   Offset? drawKayak3D(
@@ -33,6 +289,7 @@ class Regatta3DBoatRenderer {
     required double x,
     required double z,
     required double bob,
+    BoatAttitude3D? attitude,
     required double speedMs,
     required int watts,
     required double strokePhase,
@@ -44,22 +301,26 @@ class Regatta3DBoatRenderer {
     required KayakCustomization kayak,
     required double depth,
   }) {
-    final lod0Max = quality == Regatta3DQuality.eco
+    final att = attitude ?? BoatAttitude3D(bobY: bob);
+    _setBoatTransform(x, z, att);
+
+    final lod0Max = (quality == Regatta3DQuality.eco || perfThrottled)
         ? 24.0
-        : (quality == Regatta3DQuality.ultra ? 48.0 : 38.0);
-    final lod1Max = quality == Regatta3DQuality.eco ? 72.0 : 95.0;
+        : (quality == Regatta3DQuality.ultra ? 50.0 : 40.0);
+    final lod1Max = quality == Regatta3DQuality.eco ? 72.0 : 98.0;
 
     final int lod = depth < lod0Max ? 0 : (depth < lod1Max ? 1 : 2);
     final speedRatio = isAbandoned ? 0.0 : (speedMs / 5.5).clamp(0.0, 1.0);
     final powerRatio = isAbandoned ? 0.0 : (watts / 320.0).clamp(0.0, 1.0);
-    final wakeEnergy = (math.max(speedRatio, powerRatio * 0.85) + driveSurge * 0.28).clamp(0.0, 1.25);
+    final wakeEnergy =
+        (math.max(speedRatio, powerRatio * 0.85) + driveSurge * 0.28).clamp(0.0, 1.25);
 
     if (lod == 2) {
       return _drawLod2Far(
         canvas,
         x: x,
         z: z,
-        bob: bob,
+        bob: att.bobY,
         wakeEnergy: wakeEnergy,
         isMe: isMe,
         isAbandoned: isAbandoned,
@@ -70,14 +331,13 @@ class Regatta3DBoatRenderer {
       );
     }
 
-    // 1. Sillage V translucide + éclaboussures de pales
+    // 1. Sillage en V translucide + moustache d'étrave
     if (!isAbandoned) {
-      _drawWakeAndSplashes(
+      _drawWakeAndBowWave(
         canvas,
         x: x,
         z: z,
         wakeEnergy: wakeEnergy,
-        strokePhase: strokePhase,
         driveSurge: driveSurge,
         depth: depth,
         opacity: opacity,
@@ -88,12 +348,9 @@ class Regatta3DBoatRenderer {
     // 2. Ombre de contact sous la coque sur la surface de l'eau
     _drawWaterShadow(canvas, x: x, z: z, opacity: opacity, depth: depth);
 
-    // 3. Coque volumétrique 3D (flancs ombragés, pontage, cockpit creusé, liserés)
+    // 3. Coque volumétrique 3D satinée (rocker, pont bombé, hiloire, siège, spéculaire)
     final deckCenter = _drawVolumetricHull(
       canvas,
-      x: x,
-      z: z,
-      bob: bob,
       isMe: isMe,
       isAbandoned: isAbandoned,
       isBlinking: isBlinking,
@@ -104,12 +361,10 @@ class Regatta3DBoatRenderer {
     );
     if (deckCenter == null) return null;
 
-    // 4. Pagayeur articulé & pagaie double profilée
+    // 4. Pagayeur articulé & pagaie double asymétrique avec immersion réelle
     return _drawPaddlerAndPaddle(
       canvas,
-      x: x,
-      z: z,
-      bob: bob,
+      bobY: att.bobY,
       strokePhase: strokePhase,
       driveSurge: driveSurge,
       isMe: isMe,
@@ -129,10 +384,10 @@ class Regatta3DBoatRenderer {
     required double opacity,
     required double depth,
   }) {
-    final pBow = project(Vec3(x + 2.6, 0.01, z));
-    final pStern = project(Vec3(x - 2.45, 0.01, z));
-    final pL = project(Vec3(x + 0.1, 0.01, z - 0.44));
-    final pR = project(Vec3(x + 0.1, 0.01, z + 0.44));
+    final pBow = project(Vec3(x + 2.75, 0.01, z));
+    final pStern = project(Vec3(x - 2.55, 0.01, z));
+    final pL = project(Vec3(x + 0.05, 0.01, z - 0.44));
+    final pR = project(Vec3(x + 0.05, 0.01, z + 0.44));
     if (pBow == null || pStern == null || pL == null || pR == null) return;
 
     final fogFade = (1.0 - (depth / 150.0)).clamp(0.15, 1.0);
@@ -143,36 +398,35 @@ class Regatta3DBoatRenderer {
       ..lineTo(pStern.pt.dx, pStern.pt.dy)
       ..lineTo(pR.pt.dx, pR.pt.dy)
       ..close();
-    _fillPaint.color = const Color(0xFF020B14).withOpacity(0.32 * opacity * fogFade);
+    _fillPaint.color = const Color(0xFF020B14).withOpacity(0.34 * opacity * fogFade);
     canvas.drawPath(_path, _fillPaint);
   }
 
-  void _drawWakeAndSplashes(
+  void _drawWakeAndBowWave(
     Canvas canvas, {
     required double x,
     required double z,
     required double wakeEnergy,
-    required double strokePhase,
     double driveSurge = 0.0,
     required double depth,
     required double opacity,
     required bool detailed,
   }) {
     if (wakeEnergy < 0.03) return;
-    final fogFade = (1.0 - (depth / 160.0)).clamp(0.0, 1.0);
+    final fogFade = (1.0 - (depth / 165.0)).clamp(0.0, 1.0);
     if (fogFade <= 0.04) return;
 
-    final wakeLen = 5.2 + wakeEnergy * 9.2 + driveSurge * 2.2;
-    final wakeHalfW = 0.92 + wakeEnergy * 1.65 + driveSurge * 0.35;
-    final stern = project(Vec3(x - 2.35, 0.02, z));
-    final wakeL = project(Vec3(x - 2.35 - wakeLen, 0.01, z - wakeHalfW));
-    final wakeR = project(Vec3(x - 2.35 - wakeLen, 0.01, z + wakeHalfW));
+    final wakeLen = 5.4 + wakeEnergy * 9.8 + driveSurge * 2.4;
+    final wakeHalfW = 0.94 + wakeEnergy * 1.72 + driveSurge * 0.36;
+    final stern = project(Vec3(x - 2.42, 0.02, z));
+    final wakeL = project(Vec3(x - 2.42 - wakeLen, 0.01, z - wakeHalfW));
+    final wakeR = project(Vec3(x - 2.42 - wakeLen, 0.01, z + wakeHalfW));
     if (stern == null || wakeL == null || wakeR == null) return;
 
     // Cône translucide intérieur du sillage en V
     if (detailed) {
-      final innerL = project(Vec3(x - 2.35 - wakeLen * 0.78, 0.015, z - wakeHalfW * 0.58));
-      final innerR = project(Vec3(x - 2.35 - wakeLen * 0.78, 0.015, z + wakeHalfW * 0.58));
+      final innerL = project(Vec3(x - 2.42 - wakeLen * 0.78, 0.015, z - wakeHalfW * 0.56));
+      final innerR = project(Vec3(x - 2.42 - wakeLen * 0.78, 0.015, z + wakeHalfW * 0.56));
       if (innerL != null && innerR != null) {
         _path
           ..reset()
@@ -184,7 +438,6 @@ class Regatta3DBoatRenderer {
             .withOpacity((0.06 + wakeEnergy * 0.14) * opacity * fogFade);
         canvas.drawPath(_path, _fillPaint);
 
-        // Sillage central plus dense
         _path
           ..reset()
           ..moveTo(stern.pt.dx, stern.pt.dy)
@@ -196,15 +449,17 @@ class Regatta3DBoatRenderer {
         canvas.drawPath(_path, _fillPaint);
       }
 
-      // Chevrons d'écume animés dans le sillage
-      final chevronCount = quality == Regatta3DQuality.ultra ? 4 : 3;
+      // Chevrons d'écume animés dans le sillage (réduits si perfThrottled)
+      final chevronCount = perfThrottled
+          ? 2
+          : (quality == Regatta3DQuality.ultra ? 5 : 3);
       _strokePaint
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round;
       for (int i = 0; i < chevronCount; i++) {
         final phase = ((elapsed * (1.4 + wakeEnergy * 1.6) + i / chevronCount) % 1.0);
-        final distBack = 2.6 + phase * (wakeLen * 0.85);
-        final halfSpan = 0.28 + phase * (wakeHalfW * 0.85);
+        final distBack = 2.65 + phase * (wakeLen * 0.86);
+        final halfSpan = 0.26 + phase * (wakeHalfW * 0.85);
         final pC = project(Vec3(x - distBack + 0.55, 0.02, z));
         final pCL = project(Vec3(x - distBack, 0.02, z - halfSpan));
         final pCR = project(Vec3(x - distBack, 0.02, z + halfSpan));
@@ -212,7 +467,7 @@ class Regatta3DBoatRenderer {
           final alpha = (1.0 - phase) * (0.14 + wakeEnergy * 0.24) * opacity * fogFade;
           _strokePaint
             ..color = Colors.white.withOpacity(alpha)
-            ..strokeWidth = (pC.scale * 0.09).clamp(0.8, 2.4);
+            ..strokeWidth = (pC.scale * 0.085).clamp(0.8, 2.3);
           _path
             ..reset()
             ..moveTo(pCL.pt.dx, pCL.pt.dy)
@@ -221,61 +476,36 @@ class Regatta3DBoatRenderer {
           canvas.drawPath(_path, _strokePaint);
         }
       }
+
+      // Fine moustache d'étrave (bow wave V) proportionnelle à la vitesse
+      if (wakeEnergy > 0.16 && !perfThrottled) {
+        final bowCut = project(Vec3(x + 2.48, 0.02, z));
+        final bowSpan = 0.42 + wakeEnergy * 0.48;
+        final bowBack = 1.15 + wakeEnergy * 0.95;
+        final bowL = project(Vec3(x + 2.48 - bowBack, 0.015, z - bowSpan));
+        final bowR = project(Vec3(x + 2.48 - bowBack, 0.015, z + bowSpan));
+        if (bowCut != null && bowL != null && bowR != null) {
+          _strokePaint
+            ..color = Colors.white.withOpacity((0.18 + wakeEnergy * 0.30) * opacity * fogFade)
+            ..strokeWidth = (bowCut.scale * 0.065).clamp(0.8, 2.0)
+            ..strokeCap = StrokeCap.round;
+          canvas.drawLine(bowCut.pt, bowL.pt, _strokePaint);
+          canvas.drawLine(bowCut.pt, bowR.pt, _strokePaint);
+        }
+      }
     }
 
     // Lignes d'écume latérales du V
     _strokePaint
-      ..color = Colors.white.withOpacity((0.14 + wakeEnergy * 0.34) * opacity * fogFade)
+      ..color = Colors.white.withOpacity((0.15 + wakeEnergy * 0.34) * opacity * fogFade)
       ..strokeWidth = (stern.scale * 0.12).clamp(1.0, 3.4)
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(stern.pt, wakeL.pt, _strokePaint);
     canvas.drawLine(stern.pt, wakeR.pt, _strokePaint);
-
-    // Ondes / éclaboussures aux pales selon la phase de coup de pagaie
-    if (detailed && wakeEnergy > 0.08) {
-      final sinP = math.sin(strokePhase);
-      final absSin = sinP.abs();
-      if (absSin > 0.32) {
-        final bladeSide = sinP >= 0 ? 1.0 : -1.0;
-        final splashX = x + 0.45 - math.cos(strokePhase).abs() * 0.55;
-        final splashZ = z + bladeSide * 0.92;
-        final pSplash = project(Vec3(splashX, 0.03, splashZ));
-        if (pSplash != null) {
-          final intensity = ((absSin - 0.32) / 0.68).clamp(0.0, 1.0) * wakeEnergy;
-          final rx = (pSplash.scale * (0.34 + (1.0 - intensity) * 0.28)).clamp(3.0, 18.0);
-          final ry = (rx * 0.36).clamp(1.4, 7.0);
-          _strokePaint
-            ..color = Colors.white.withOpacity(0.42 * intensity * opacity * fogFade)
-            ..strokeWidth = (pSplash.scale * 0.06).clamp(0.8, 1.8);
-          canvas.drawOval(
-            Rect.fromCenter(center: pSplash.pt, width: rx * 2.0, height: ry * 2.0),
-            _strokePaint,
-          );
-          // Gerbe de gouttelettes d'écume à l'entrée de la pale
-          _fillPaint.color = const Color(0xFFE0F7FA)
-              .withOpacity(0.62 * intensity * opacity * fogFade);
-          final dropR = (pSplash.scale * 0.08).clamp(1.1, 3.2);
-          for (int d = 0; d < 4; d++) {
-            final angle = -2.5 + d * 0.65;
-            final spread = (0.45 + (1.0 - intensity) * 0.75) * rx * 0.45;
-            final dx = math.cos(angle) * spread * bladeSide;
-            final dy = -ry * (0.55 + (d % 2) * 0.55) - intensity * dropR * 1.8;
-            canvas.drawCircle(
-              pSplash.pt.translate(dx, dy),
-              dropR * (0.75 + (d % 2) * 0.35),
-              _fillPaint,
-            );
-          }
-        }
-      }
-    }
   }
 
   Offset? _drawVolumetricHull(
     Canvas canvas, {
-    required double x,
-    required double z,
-    required double bob,
     required bool isMe,
     required bool isAbandoned,
     required bool isBlinking,
@@ -284,110 +514,173 @@ class Regatta3DBoatRenderer {
     required double depth,
     required bool detailed,
   }) {
-    // Géométrie 3D effilée du kayak de course (proue pointue, maîtresse section, poupe effilée)
-    final pBow = project(Vec3(x + 2.75, 0.26 + bob, z));
-    final pStern = project(Vec3(x - 2.55, 0.22 + bob, z));
-    final pBowKeel = project(Vec3(x + 2.35, 0.04 + bob, z));
-    final pSternKeel = project(Vec3(x - 2.25, 0.04 + bob, z));
+    // Coordonnées locales autour du centre de flottaison (0, 0.22, 0).
+    // Proue et poupe effilées avec léger rocker relevé pour une silhouette racing.
+    final pBow = _projectLocal(2.86, 0.09, 0.0);
+    final pStern = _projectLocal(-2.66, 0.05, 0.0);
+    final pBowKeel = _projectLocal(2.44, -0.17, 0.0);
+    final pSternKeel = _projectLocal(-2.30, -0.17, 0.0);
 
-    final pForeL = project(Vec3(x + 1.35, 0.25 + bob, z - 0.24));
-    final pForeR = project(Vec3(x + 1.35, 0.25 + bob, z + 0.24));
-    final pMidL = project(Vec3(x + 0.05, 0.26 + bob, z - 0.36));
-    final pMidR = project(Vec3(x + 0.05, 0.26 + bob, z + 0.36));
-    final pAftL = project(Vec3(x - 1.25, 0.24 + bob, z - 0.23));
-    final pAftR = project(Vec3(x - 1.25, 0.24 + bob, z + 0.23));
+    final pFore2L = _projectLocal(2.02, 0.05, -0.14);
+    final pFore2R = _projectLocal(2.02, 0.05, 0.14);
+    final pFore1L = _projectLocal(1.12, 0.04, -0.27);
+    final pFore1R = _projectLocal(1.12, 0.04, 0.27);
+    final pMidL = _projectLocal(0.05, 0.04, -0.36);
+    final pMidR = _projectLocal(0.05, 0.04, 0.36);
+    final pAft1L = _projectLocal(-1.12, 0.03, -0.26);
+    final pAft1R = _projectLocal(-1.12, 0.03, 0.26);
+    final pAft2L = _projectLocal(-1.94, 0.03, -0.13);
+    final pAft2R = _projectLocal(-1.94, 0.03, 0.13);
 
-    final pMidKeelL = project(Vec3(x + 0.05, 0.04 + bob, z - 0.24));
-    final pMidKeelR = project(Vec3(x + 0.05, 0.04 + bob, z + 0.24));
+    final pForeKeelL = _projectLocal(1.12, -0.18, -0.16);
+    final pForeKeelR = _projectLocal(1.12, -0.18, 0.16);
+    final pMidKeelL = _projectLocal(0.05, -0.19, -0.23);
+    final pMidKeelR = _projectLocal(0.05, -0.19, 0.23);
+    final pAftKeelL = _projectLocal(-1.12, -0.18, -0.15);
+    final pAftKeelR = _projectLocal(-1.12, -0.18, 0.15);
 
-    final pDeckFore = project(Vec3(x + 1.15, 0.34 + bob, z));
-    final pDeckMid = project(Vec3(x + 0.05, 0.37 + bob, z));
-    final pDeckAft = project(Vec3(x - 1.15, 0.31 + bob, z));
+    final pDeckFore2 = _projectLocal(1.92, 0.11, 0.0);
+    final pDeckFore1 = _projectLocal(1.08, 0.14, 0.0);
+    final pDeckMid = _projectLocal(0.05, 0.16, 0.0);
+    final pDeckAft1 = _projectLocal(-1.10, 0.11, 0.0);
+    final pDeckAft2 = _projectLocal(-1.90, 0.08, 0.0);
 
     if (pBow == null ||
         pStern == null ||
-        pForeL == null ||
-        pForeR == null ||
+        pFore2L == null ||
+        pFore2R == null ||
+        pFore1L == null ||
+        pFore1R == null ||
         pMidL == null ||
         pMidR == null ||
-        pAftL == null ||
-        pAftR == null ||
+        pAft1L == null ||
+        pAft1R == null ||
+        pAft2L == null ||
+        pAft2R == null ||
         pDeckMid == null) {
       return null;
     }
 
     final baseHull = isAbandoned ? const Color(0xFFEF4444) : kayak.hullColor;
     final accentCol = isAbandoned ? const Color(0xFFFCA5A5) : kayak.glowColor;
+    final specTint = Color.lerp(Colors.white, theme.sunColor, 0.35)!;
 
     // Couleurs ombragées par normale directionnelle + brume atmosphérique
     final leftFlankCol = theme
-        .applyFog(theme.faceShade(baseHull, const Vec3(0.0, -0.15, -1.0), 0.96), depth)
+        .applyFog(theme.faceShade(baseHull, const Vec3(0.0, -0.12, -1.0), 0.96), depth)
         .withOpacity(opacity);
     final rightFlankCol = theme
-        .applyFog(theme.faceShade(baseHull, const Vec3(0.0, -0.15, 1.0), 0.96), depth)
+        .applyFog(theme.faceShade(baseHull, const Vec3(0.0, -0.12, 1.0), 0.96), depth)
         .withOpacity(opacity);
     final deckTopCol = theme
-        .applyFog(theme.faceShade(baseHull, const Vec3(0.05, 1.0, 0.0), 1.08), depth)
+        .applyFog(theme.faceShade(baseHull, const Vec3(0.08, 1.0, -0.18), 1.10), depth)
         .withOpacity(opacity);
     final deckShadowCol = theme
-        .applyFog(theme.faceShade(baseHull, const Vec3(-0.15, 0.8, 0.35), 0.88), depth)
+        .applyFog(theme.faceShade(baseHull, const Vec3(-0.14, 0.78, 0.38), 0.86), depth)
         .withOpacity(opacity);
 
-    // 1. Flancs immergés / ligne de flottaison (gauche et droit)
-    if (pBowKeel != null && pSternKeel != null && pMidKeelL != null && pMidKeelR != null) {
-      // Flanc gauche (Z-)
+    // 1. Flancs profilés (gauche Z- et droit Z+)
+    if (pBowKeel != null &&
+        pSternKeel != null &&
+        pForeKeelL != null &&
+        pForeKeelR != null &&
+        pMidKeelL != null &&
+        pMidKeelR != null &&
+        pAftKeelL != null &&
+        pAftKeelR != null) {
       _path
         ..reset()
         ..moveTo(pBow.pt.dx, pBow.pt.dy)
-        ..lineTo(pForeL.pt.dx, pForeL.pt.dy)
+        ..lineTo(pFore2L.pt.dx, pFore2L.pt.dy)
+        ..lineTo(pFore1L.pt.dx, pFore1L.pt.dy)
         ..lineTo(pMidL.pt.dx, pMidL.pt.dy)
-        ..lineTo(pAftL.pt.dx, pAftL.pt.dy)
+        ..lineTo(pAft1L.pt.dx, pAft1L.pt.dy)
+        ..lineTo(pAft2L.pt.dx, pAft2L.pt.dy)
         ..lineTo(pStern.pt.dx, pStern.pt.dy)
         ..lineTo(pSternKeel.pt.dx, pSternKeel.pt.dy)
+        ..lineTo(pAftKeelL.pt.dx, pAftKeelL.pt.dy)
         ..lineTo(pMidKeelL.pt.dx, pMidKeelL.pt.dy)
+        ..lineTo(pForeKeelL.pt.dx, pForeKeelL.pt.dy)
         ..lineTo(pBowKeel.pt.dx, pBowKeel.pt.dy)
         ..close();
-      _fillPaint.color = leftFlankCol;
+      if (detailed) {
+        _fillPaint.shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.lerp(leftFlankCol, specTint, 0.16)!.withOpacity(opacity),
+            leftFlankCol,
+          ],
+        ).createShader(Rect.fromPoints(pMidL.pt, pMidKeelL.pt));
+      } else {
+        _fillPaint.shader = null;
+        _fillPaint.color = leftFlankCol;
+      }
       canvas.drawPath(_path, _fillPaint);
 
-      // Flanc droit (Z+)
       _path
         ..reset()
         ..moveTo(pBow.pt.dx, pBow.pt.dy)
-        ..lineTo(pForeR.pt.dx, pForeR.pt.dy)
+        ..lineTo(pFore2R.pt.dx, pFore2R.pt.dy)
+        ..lineTo(pFore1R.pt.dx, pFore1R.pt.dy)
         ..lineTo(pMidR.pt.dx, pMidR.pt.dy)
-        ..lineTo(pAftR.pt.dx, pAftR.pt.dy)
+        ..lineTo(pAft1R.pt.dx, pAft1R.pt.dy)
+        ..lineTo(pAft2R.pt.dx, pAft2R.pt.dy)
         ..lineTo(pStern.pt.dx, pStern.pt.dy)
         ..lineTo(pSternKeel.pt.dx, pSternKeel.pt.dy)
+        ..lineTo(pAftKeelR.pt.dx, pAftKeelR.pt.dy)
         ..lineTo(pMidKeelR.pt.dx, pMidKeelR.pt.dy)
+        ..lineTo(pForeKeelR.pt.dx, pForeKeelR.pt.dy)
         ..lineTo(pBowKeel.pt.dx, pBowKeel.pt.dy)
         ..close();
-      _fillPaint.color = rightFlankCol;
+      if (detailed) {
+        _fillPaint.shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.lerp(rightFlankCol, specTint, 0.10)!.withOpacity(opacity),
+            rightFlankCol,
+          ],
+        ).createShader(Rect.fromPoints(pMidR.pt, pMidKeelR.pt));
+      } else {
+        _fillPaint.shader = null;
+        _fillPaint.color = rightFlankCol;
+      }
       canvas.drawPath(_path, _fillPaint);
+      _fillPaint.shader = null;
 
-      // Ligne de flottaison sombre discrète
+      // Ligne de flottaison composite discrète
       if (detailed) {
         _strokePaint
-          ..color = const Color(0xFF0A1622).withOpacity(0.55 * opacity)
-          ..strokeWidth = (pMidL.scale * 0.055).clamp(0.8, 2.0);
-        canvas.drawLine(pBowKeel.pt, pMidKeelL.pt, _strokePaint);
-        canvas.drawLine(pMidKeelL.pt, pSternKeel.pt, _strokePaint);
-        canvas.drawLine(pBowKeel.pt, pMidKeelR.pt, _strokePaint);
-        canvas.drawLine(pMidKeelR.pt, pSternKeel.pt, _strokePaint);
+          ..color = const Color(0xFF07131E).withOpacity(0.62 * opacity)
+          ..strokeWidth = (pMidL.scale * 0.05).clamp(0.8, 2.0)
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(pBowKeel.pt, pForeKeelL.pt, _strokePaint);
+        canvas.drawLine(pForeKeelL.pt, pMidKeelL.pt, _strokePaint);
+        canvas.drawLine(pMidKeelL.pt, pAftKeelL.pt, _strokePaint);
+        canvas.drawLine(pAftKeelL.pt, pSternKeel.pt, _strokePaint);
+        canvas.drawLine(pBowKeel.pt, pForeKeelR.pt, _strokePaint);
+        canvas.drawLine(pForeKeelR.pt, pMidKeelR.pt, _strokePaint);
+        canvas.drawLine(pMidKeelR.pt, pAftKeelR.pt, _strokePaint);
+        canvas.drawLine(pAftKeelR.pt, pSternKeel.pt, _strokePaint);
       }
     }
 
-    // 2. Pontage supérieur bombé (polygone 8 sommets effilé)
+    // 2. Pontage supérieur effilé (polygone 12 sommets avec finition satinée/brillante)
     _path
       ..reset()
       ..moveTo(pBow.pt.dx, pBow.pt.dy)
-      ..lineTo(pForeL.pt.dx, pForeL.pt.dy)
+      ..lineTo(pFore2L.pt.dx, pFore2L.pt.dy)
+      ..lineTo(pFore1L.pt.dx, pFore1L.pt.dy)
       ..lineTo(pMidL.pt.dx, pMidL.pt.dy)
-      ..lineTo(pAftL.pt.dx, pAftL.pt.dy)
+      ..lineTo(pAft1L.pt.dx, pAft1L.pt.dy)
+      ..lineTo(pAft2L.pt.dx, pAft2L.pt.dy)
       ..lineTo(pStern.pt.dx, pStern.pt.dy)
-      ..lineTo(pAftR.pt.dx, pAftR.pt.dy)
+      ..lineTo(pAft2R.pt.dx, pAft2R.pt.dy)
+      ..lineTo(pAft1R.pt.dx, pAft1R.pt.dy)
       ..lineTo(pMidR.pt.dx, pMidR.pt.dy)
-      ..lineTo(pForeR.pt.dx, pForeR.pt.dy)
+      ..lineTo(pFore1R.pt.dx, pFore1R.pt.dy)
+      ..lineTo(pFore2R.pt.dx, pFore2R.pt.dy)
       ..close();
 
     if (!isAbandoned && kayak.pattern == KayakPattern.gradient) {
@@ -397,7 +690,20 @@ class Regatta3DBoatRenderer {
       _fillPaint.shader = LinearGradient(
         begin: Alignment.centerLeft,
         end: Alignment.centerRight,
-        colors: [deckTopCol, gradCol],
+        colors: [deckTopCol, Color.lerp(deckTopCol, specTint, 0.24)!, gradCol],
+        stops: const [0.0, 0.52, 1.0],
+      ).createShader(Rect.fromPoints(pStern.pt, pBow.pt));
+      canvas.drawPath(_path, _fillPaint);
+      _fillPaint.shader = null;
+    } else if (detailed) {
+      // Reflet spéculaire satiné sur le composite de la coque
+      final sheenCol = Color.lerp(deckTopCol, specTint, theme.isNight ? 0.16 : 0.30)!
+          .withOpacity(opacity);
+      _fillPaint.shader = LinearGradient(
+        begin: Alignment.bottomLeft,
+        end: Alignment.topRight,
+        colors: [deckTopCol, sheenCol, deckTopCol],
+        stops: const [0.0, 0.44, 1.0],
       ).createShader(Rect.fromPoints(pStern.pt, pBow.pt));
       canvas.drawPath(_path, _fillPaint);
       _fillPaint.shader = null;
@@ -407,17 +713,21 @@ class Regatta3DBoatRenderer {
     }
 
     // Demi-pontage ombragé (crée l'arête centrale bombée du pont)
-    if (pDeckFore != null && pDeckAft != null) {
+    if (pDeckFore2 != null && pDeckFore1 != null && pDeckAft1 != null && pDeckAft2 != null) {
       _path
         ..reset()
         ..moveTo(pBow.pt.dx, pBow.pt.dy)
-        ..lineTo(pDeckFore.pt.dx, pDeckFore.pt.dy)
+        ..lineTo(pDeckFore2.pt.dx, pDeckFore2.pt.dy)
+        ..lineTo(pDeckFore1.pt.dx, pDeckFore1.pt.dy)
         ..lineTo(pDeckMid.pt.dx, pDeckMid.pt.dy)
-        ..lineTo(pDeckAft.pt.dx, pDeckAft.pt.dy)
+        ..lineTo(pDeckAft1.pt.dx, pDeckAft1.pt.dy)
+        ..lineTo(pDeckAft2.pt.dx, pDeckAft2.pt.dy)
         ..lineTo(pStern.pt.dx, pStern.pt.dy)
-        ..lineTo(pAftR.pt.dx, pAftR.pt.dy)
+        ..lineTo(pAft2R.pt.dx, pAft2R.pt.dy)
+        ..lineTo(pAft1R.pt.dx, pAft1R.pt.dy)
         ..lineTo(pMidR.pt.dx, pMidR.pt.dy)
-        ..lineTo(pForeR.pt.dx, pForeR.pt.dy)
+        ..lineTo(pFore1R.pt.dx, pFore1R.pt.dy)
+        ..lineTo(pFore2R.pt.dx, pFore2R.pt.dy)
         ..close();
       _fillPaint.color = (!isAbandoned && kayak.pattern == KayakPattern.dualTone)
           ? theme
@@ -427,38 +737,53 @@ class Regatta3DBoatRenderer {
       canvas.drawPath(_path, _fillPaint);
     }
 
-    // 3. Liseré / bande racing centrale + reflet spéculaire sur le pont avant
+    // 3. Lignes de structure / bande sportive racing + brillance spéculaire
     if (!isAbandoned &&
         (kayak.pattern == KayakPattern.racingStripe ||
             kayak.pattern == KayakPattern.dualTone)) {
       _strokePaint
         ..color = theme.applyFog(accentCol, depth).withOpacity(0.92 * opacity)
-        ..strokeWidth = (pMidL.scale * 0.085).clamp(1.2, 3.8)
+        ..strokeWidth = (pMidL.scale * 0.088).clamp(1.2, 4.0)
         ..strokeCap = StrokeCap.round;
       canvas.drawLine(pBow.pt, pDeckMid.pt, _strokePaint);
       canvas.drawLine(pDeckMid.pt, pStern.pt, _strokePaint);
     }
 
-    if (detailed && pDeckFore != null) {
-      // Reflet spéculaire fin sur l'arête de proue
+    if (detailed && pDeckFore1 != null && pDeckFore2 != null && pDeckAft1 != null) {
+      // Ligne de nervure composite sur pont avant / arrière
       _strokePaint
-        ..color = Colors.white.withOpacity(0.36 * opacity)
-        ..strokeWidth = (pDeckFore.scale * 0.045).clamp(0.8, 1.8)
+        ..color = Colors.white.withOpacity(0.24 * opacity)
+        ..strokeWidth = (pDeckFore1.scale * 0.032).clamp(0.7, 1.4)
         ..strokeCap = StrokeCap.round;
-      canvas.drawLine(pBow.pt, pDeckFore.pt, _strokePaint);
+      canvas.drawLine(pFore1L.pt, pDeckFore1.pt, _strokePaint);
+      canvas.drawLine(pFore1R.pt, pDeckFore1.pt, _strokePaint);
+      canvas.drawLine(pAft1L.pt, pDeckAft1.pt, _strokePaint);
+      canvas.drawLine(pAft1R.pt, pDeckAft1.pt, _strokePaint);
+
+      // Reflet spéculaire net le long de l'arête de proue (capte la lumière du soleil)
+      _strokePaint
+        ..color = specTint.withOpacity((theme.isNight ? 0.34 : 0.62) * opacity)
+        ..strokeWidth = (pDeckFore2.scale * 0.048).clamp(0.8, 2.0)
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(pBow.pt, pDeckFore2.pt, _strokePaint);
+      canvas.drawLine(pDeckFore2.pt, pDeckFore1.pt, _strokePaint);
     }
 
-    // 4. Contour de coque (mise en avant du joueur local / alerte abandon)
+    // 4. Contour de coque (mise en avant nette du joueur local / alerte abandon)
     _path
       ..reset()
       ..moveTo(pBow.pt.dx, pBow.pt.dy)
-      ..lineTo(pForeL.pt.dx, pForeL.pt.dy)
+      ..lineTo(pFore2L.pt.dx, pFore2L.pt.dy)
+      ..lineTo(pFore1L.pt.dx, pFore1L.pt.dy)
       ..lineTo(pMidL.pt.dx, pMidL.pt.dy)
-      ..lineTo(pAftL.pt.dx, pAftL.pt.dy)
+      ..lineTo(pAft1L.pt.dx, pAft1L.pt.dy)
+      ..lineTo(pAft2L.pt.dx, pAft2L.pt.dy)
       ..lineTo(pStern.pt.dx, pStern.pt.dy)
-      ..lineTo(pAftR.pt.dx, pAftR.pt.dy)
+      ..lineTo(pAft2R.pt.dx, pAft2R.pt.dy)
+      ..lineTo(pAft1R.pt.dx, pAft1R.pt.dy)
       ..lineTo(pMidR.pt.dx, pMidR.pt.dy)
-      ..lineTo(pForeR.pt.dx, pForeR.pt.dy)
+      ..lineTo(pFore1R.pt.dx, pFore1R.pt.dy)
+      ..lineTo(pFore2R.pt.dx, pFore2R.pt.dy)
       ..close();
     _strokePaint
       ..color = isAbandoned
@@ -466,30 +791,49 @@ class Regatta3DBoatRenderer {
           : (isBlinking
               ? const Color(0xFFEF4444)
               : (isMe
-                  ? const Color(0xFF00E5FF).withOpacity(0.9 * opacity)
-                  : Colors.white.withOpacity(0.38 * opacity)))
-      ..strokeWidth = (isMe || isAbandoned || isBlinking) ? 1.6 : 0.9;
+                  ? const Color(0xFF00E5FF).withOpacity(0.92 * opacity)
+                  : Colors.white.withOpacity(0.36 * opacity)))
+      ..strokeWidth = (isMe || isAbandoned || isBlinking) ? 1.65 : 0.9;
     canvas.drawPath(_path, _strokePaint);
 
-    // 5. Cockpit creusé (intérieur sombre + hiloire)
-    final cFore = project(Vec3(x + 0.58, 0.34 + bob, z));
-    final cAft = project(Vec3(x - 0.52, 0.33 + bob, z));
-    final cL = project(Vec3(x + 0.02, 0.34 + bob, z - 0.21));
-    final cR = project(Vec3(x + 0.02, 0.34 + bob, z + 0.21));
+    // 5. Cockpit creusé détaillé (hiloire moulée en relief + cuvette sombre + siège/dosseret)
+    final cFore = _projectLocal(0.60, 0.14, 0.0);
+    final cAft = _projectLocal(-0.56, 0.13, 0.0);
+    final cL = _projectLocal(0.02, 0.14, -0.22);
+    final cR = _projectLocal(0.02, 0.14, 0.22);
     if (cFore != null && cAft != null && cL != null && cR != null) {
+      // Cuvette intérieure sombre
       _path
         ..reset()
         ..moveTo(cFore.pt.dx, cFore.pt.dy)
         ..quadraticBezierTo(cL.pt.dx, cL.pt.dy, cAft.pt.dx, cAft.pt.dy)
         ..quadraticBezierTo(cR.pt.dx, cR.pt.dy, cFore.pt.dx, cFore.pt.dy)
         ..close();
-      _fillPaint.color = const Color(0xFF0B131E).withOpacity(0.92 * opacity);
+      _fillPaint.color = const Color(0xFF09111B).withOpacity(0.95 * opacity);
       canvas.drawPath(_path, _fillPaint);
+
       if (detailed) {
+        // Rebord extérieur de l'hiloire (coaming composite moulé)
         _strokePaint
-          ..color = Color.lerp(baseHull, Colors.white, 0.35)!.withOpacity(0.65 * opacity)
-          ..strokeWidth = (cFore.scale * 0.045).clamp(0.8, 1.8);
+          ..color = const Color(0xFF0F172A).withOpacity(0.75 * opacity)
+          ..strokeWidth = (cFore.scale * 0.078).clamp(1.4, 3.0);
         canvas.drawPath(_path, _strokePaint);
+
+        _strokePaint
+          ..color = Color.lerp(baseHull, specTint, 0.42)!.withOpacity(0.78 * opacity)
+          ..strokeWidth = (cFore.scale * 0.036).clamp(0.8, 1.5);
+        canvas.drawPath(_path, _strokePaint);
+
+        // Siège / dosseret discret derrière le pagayeur
+        final pSeatBackL = _projectLocal(-0.34, 0.17, -0.11);
+        final pSeatBackR = _projectLocal(-0.34, 0.17, 0.11);
+        if (pSeatBackL != null && pSeatBackR != null) {
+          _strokePaint
+            ..color = const Color(0xFF334155).withOpacity(0.92 * opacity)
+            ..strokeWidth = (cFore.scale * 0.068).clamp(1.2, 2.8)
+            ..strokeCap = StrokeCap.round;
+          canvas.drawLine(pSeatBackL.pt, pSeatBackR.pt, _strokePaint);
+        }
       }
     }
 
@@ -498,9 +842,7 @@ class Regatta3DBoatRenderer {
 
   Offset _drawPaddlerAndPaddle(
     Canvas canvas, {
-    required double x,
-    required double z,
-    required double bob,
+    required double bobY,
     required double strokePhase,
     double driveSurge = 0.0,
     required bool isMe,
@@ -512,17 +854,16 @@ class Regatta3DBoatRenderer {
     required Offset fallbackAnchor,
   }) {
     final s = isAbandoned ? 0.0 : math.sin(strokePhase);
-    final c = isAbandoned ? 0.0 : math.cos(strokePhase);
 
     // Cinématique du buste : inclinaison avant accentuée au drive + rotation d'épaules
-    final torsoTwistZ = s * 0.08;
-    final torsoLeanX = 0.06 + s.abs() * 0.08 + (isAbandoned ? 0.0 : driveSurge * 0.05);
+    final torsoTwistZ = s * 0.085;
+    final torsoLeanX = 0.06 + s.abs() * 0.085 + (isAbandoned ? 0.0 : driveSurge * 0.05);
 
-    final pSeat = project(Vec3(x - 0.04, 0.36 + bob, z));
-    final pChest = project(Vec3(x + torsoLeanX, 0.78 + bob, z + torsoTwistZ * 0.4));
-    final pShL = project(Vec3(x + torsoLeanX - s * 0.08, 0.86 + bob, z - 0.21));
-    final pShR = project(Vec3(x + torsoLeanX + s * 0.08, 0.86 + bob, z + 0.21));
-    final pHead = project(Vec3(x + torsoLeanX * 1.15, 1.12 + bob, z + torsoTwistZ * 0.25));
+    final pSeat = _projectLocal(-0.04, 0.14, 0.0);
+    final pChest = _projectLocal(torsoLeanX, 0.56, torsoTwistZ * 0.4);
+    final pShL = _projectLocal(torsoLeanX - s * 0.085, 0.64, -0.21);
+    final pShR = _projectLocal(torsoLeanX + s * 0.085, 0.64, 0.21);
+    final pHead = _projectLocal(torsoLeanX * 1.15, 0.90, torsoTwistZ * 0.25);
 
     if (pSeat == null || pHead == null) return fallbackAnchor;
 
@@ -542,7 +883,7 @@ class Regatta3DBoatRenderer {
         .applyFog(isAbandoned ? const Color(0xFFEF4444) : kayak.bladeColor, depth)
         .withOpacity(opacity);
 
-    // 1. Buste proportionné (polygone trapézoïdal athlétique en LOD 0, segment épais en LOD 1)
+    // 1. Buste proportionné
     if (detailed && pShL != null && pShR != null && pChest != null) {
       final hipW = (pSeat.scale * 0.14).clamp(2.2, 8.0);
       _path
@@ -555,7 +896,6 @@ class Regatta3DBoatRenderer {
       _fillPaint.color = jerseyLit;
       canvas.drawPath(_path, _fillPaint);
 
-      // Ombre latérale du gilet / maillot pour donner du volume
       _path
         ..reset()
         ..moveTo(pSeat.pt.dx, pSeat.pt.dy)
@@ -566,7 +906,6 @@ class Regatta3DBoatRenderer {
       _fillPaint.color = jerseyShade;
       canvas.drawPath(_path, _fillPaint);
 
-      // Liseré dorsal / gilet de sauvetage racing
       _strokePaint
         ..color = (isMe ? Colors.white : bladeCol).withOpacity(0.55 * opacity)
         ..strokeWidth = (pChest.scale * 0.05).clamp(0.8, 2.0);
@@ -585,7 +924,6 @@ class Regatta3DBoatRenderer {
     _fillPaint.color = skinCol;
     canvas.drawCircle(pHead.pt, headR, _fillPaint);
 
-    // Casquette / casque coloré sur le haut de la tête
     _fillPaint.color = bladeCol;
     canvas.drawArc(
       Rect.fromCircle(center: pHead.pt, radius: headR * 1.06),
@@ -595,24 +933,24 @@ class Regatta3DBoatRenderer {
       _fillPaint,
     );
 
-    // 3. Pagaie double 3D + bras articulés (épaule -> coude -> main)
-    // En kayak : quand la pale droite (Z+) plonge dans l'eau (s > 0), la pale gauche (Z-) monte.
-    final tipXRight = x + 0.35 + c * 0.42;
-    final tipYRight = (0.58 - s * 0.56).clamp(0.02, 1.35) + bob;
-    final tipZRight = z + 1.05;
+    // 3. Pagaie double ergonomique avec pénétration franche sous l'eau (y < 0.0)
+    final tips = computePaddleTips(
+      strokePhase: strokePhase,
+      bobY: bobY,
+      isAbandoned: isAbandoned,
+    );
+    final wTipL = _localToWorld(tips.tipXLeft, tips.tipYLeft - 0.22 - bobY, tips.tipZLeft);
+    final wTipR = _localToWorld(tips.tipXRight, tips.tipYRight - 0.22 - bobY, tips.tipZRight);
 
-    final tipXLeft = x + 0.35 - c * 0.42;
-    final tipYLeft = (0.58 + s * 0.56).clamp(0.02, 1.35) + bob;
-    final tipZLeft = z - 1.05;
-
-    final pTipL = project(Vec3(tipXLeft, tipYLeft, tipZLeft));
-    final pTipR = project(Vec3(tipXRight, tipYRight, tipZRight));
+    final pTipL = project(wTipL);
+    final pTipR = project(wTipR);
 
     if (pTipL != null && pTipR != null) {
-      // Bras articulés en LOD 0 (les mains tiennent le manche à ~32% du centre)
+      final handL = Offset.lerp(pTipL.pt, pTipR.pt, 0.32)!;
+      final handR = Offset.lerp(pTipL.pt, pTipR.pt, 0.68)!;
+
+      // Bras articulés en LOD 0
       if (detailed && pShL != null && pShR != null) {
-        final handL = Offset.lerp(pTipL.pt, pTipR.pt, 0.32)!;
-        final handR = Offset.lerp(pTipL.pt, pTipR.pt, 0.68)!;
         final armW = (pHead.scale * 0.085).clamp(1.4, 4.4);
         final elbowDrop = (pHead.scale * 0.10).clamp(1.5, 5.5);
 
@@ -630,37 +968,57 @@ class Regatta3DBoatRenderer {
           ..strokeWidth = armW
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round;
-        // Bras gauche
         canvas.drawLine(pShL.pt, elbowL, _strokePaint);
         _strokePaint.color = skinCol;
         canvas.drawLine(elbowL, handL, _strokePaint);
 
-        // Bras droit
         _strokePaint.color = jerseyLit;
         canvas.drawLine(pShR.pt, elbowR, _strokePaint);
         _strokePaint.color = skinCol;
         canvas.drawLine(elbowR, handR, _strokePaint);
       }
 
-      // Manche carbone fin
+      // Manche carbone fin (avec coupure visuelle à la ligne de flottaison si immergé)
       final shaftCol = theme.isNight
-          ? Colors.white.withOpacity(0.75 * opacity)
-          : const Color(0xFF1E293B).withOpacity(0.88 * opacity);
-      _strokePaint
-        ..color = shaftCol
-        ..strokeWidth = (pHead.scale * 0.045).clamp(1.0, 2.6)
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(pTipL.pt, pTipR.pt, _strokePaint);
+          ? Colors.white.withOpacity(0.78 * opacity)
+          : const Color(0xFF1E293B).withOpacity(0.92 * opacity);
+      final shaftW = (pHead.scale * 0.048).clamp(1.0, 2.8);
 
-      // Pales profilées (forme goutte d'eau orientée dans l'axe du manche)
+      final wCenter = Vec3(
+        (wTipL.x + wTipR.x) * 0.5,
+        (wTipL.y + wTipR.y) * 0.5,
+        (wTipL.z + wTipR.z) * 0.5,
+      );
+
+      _drawShaftHalf(canvas, wCenter, wTipL, shaftCol, shaftW, opacity, detailed);
+      _drawShaftHalf(canvas, wCenter, wTipR, shaftCol, shaftW, opacity, detailed);
+
+      // Gaines / repères de prise de main sur le manche en LOD 0
+      if (detailed) {
+        _strokePaint
+          ..color = Color.lerp(bladeCol, Colors.white, 0.28)!.withOpacity(0.85 * opacity)
+          ..strokeWidth = (shaftW * 1.45).clamp(1.6, 3.8)
+          ..strokeCap = StrokeCap.butt;
+        final gripL1 = Offset.lerp(pTipL.pt, pTipR.pt, 0.29)!;
+        final gripL2 = Offset.lerp(pTipL.pt, pTipR.pt, 0.35)!;
+        final gripR1 = Offset.lerp(pTipL.pt, pTipR.pt, 0.65)!;
+        final gripR2 = Offset.lerp(pTipL.pt, pTipR.pt, 0.71)!;
+        canvas.drawLine(gripL1, gripL2, _strokePaint);
+        canvas.drawLine(gripR1, gripR2, _strokePaint);
+      }
+
+      // Pales asymétriques profilées (forme wing / cuillère avec arête centrale)
       final dx = pTipR.pt.dx - pTipL.pt.dx;
       final dy = pTipR.pt.dy - pTipL.pt.dy;
       final shaftLen = math.sqrt(dx * dx + dy * dy);
       if (shaftLen > 2.0) {
         final ux = dx / shaftLen;
         final uy = dy / shaftLen;
-        final bladeLen = (pHead.scale * 0.34).clamp(4.0, 16.0);
-        final bladeW = (bladeLen * 0.42).clamp(1.8, 6.5);
+        final bladeLen = (pHead.scale * 0.42).clamp(4.8, 19.0);
+        final bladeW = (bladeLen * 0.40).clamp(2.0, 7.6);
+
+        final leftSub = wTipL.y < 0.0;
+        final rightSub = wTipR.y < 0.0;
 
         _drawProfiledBlade(
           canvas,
@@ -670,8 +1028,10 @@ class Regatta3DBoatRenderer {
           length: bladeLen,
           width: bladeW,
           color: bladeCol,
-          opacity: opacity,
+          opacity: leftSub ? opacity * 0.42 : opacity,
           detailed: detailed,
+          flipAsymmetry: -1.0,
+          submerged: leftSub,
         );
         _drawProfiledBlade(
           canvas,
@@ -681,8 +1041,10 @@ class Regatta3DBoatRenderer {
           length: bladeLen,
           width: bladeW,
           color: bladeCol,
-          opacity: opacity,
+          opacity: rightSub ? opacity * 0.42 : opacity,
           detailed: detailed,
+          flipAsymmetry: 1.0,
+          submerged: rightSub,
         );
       }
     }
@@ -690,6 +1052,72 @@ class Regatta3DBoatRenderer {
     return pHead.pt;
   }
 
+  /// Dessine une moitié du manche et place un ménisque d'écume si la pale entre sous `y = 0.0`.
+  void _drawShaftHalf(
+    Canvas canvas,
+    Vec3 wCenter,
+    Vec3 wTip,
+    Color shaftCol,
+    double shaftW,
+    double opacity,
+    bool detailed,
+  ) {
+    final pC = project(wCenter);
+    final pT = project(wTip);
+    if (pC == null || pT == null) return;
+
+    if (wTip.y < 0.0 && wCenter.y > 0.02) {
+      final t = (wCenter.y / (wCenter.y - wTip.y)).clamp(0.05, 0.98);
+      final wEntry = Vec3(
+        wCenter.x + (wTip.x - wCenter.x) * t,
+        0.01,
+        wCenter.z + (wTip.z - wCenter.z) * t,
+      );
+      final pEntry = project(wEntry);
+      if (pEntry != null) {
+        // Partie émergée nette
+        _strokePaint
+          ..color = shaftCol
+          ..strokeWidth = shaftW
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(pC.pt, pEntry.pt, _strokePaint);
+
+        // Segment immergé atténué sous la surface
+        _strokePaint
+          ..color = const Color(0xFF0E3A4A).withOpacity(0.45 * opacity)
+          ..strokeWidth = shaftW * 0.9;
+        canvas.drawLine(pEntry.pt, pT.pt, _strokePaint);
+
+        // Ménisque d'écume au point exact de pénétration dans l'eau
+        if (detailed) {
+          final rx = (pEntry.scale * 0.22).clamp(2.8, 12.0);
+          final ry = (rx * 0.36).clamp(1.2, 4.8);
+          _fillPaint.color = const Color(0xFFE0F7FA).withOpacity(0.55 * opacity);
+          canvas.drawOval(
+            Rect.fromCenter(center: pEntry.pt, width: rx * 1.4, height: ry * 1.4),
+            _fillPaint,
+          );
+          _strokePaint
+            ..color = Colors.white.withOpacity(0.82 * opacity)
+            ..strokeWidth = 1.0;
+          canvas.drawOval(
+            Rect.fromCenter(center: pEntry.pt, width: rx * 2.0, height: ry * 2.0),
+            _strokePaint,
+          );
+        }
+        return;
+      }
+    }
+
+    _strokePaint
+      ..color = shaftCol
+      ..strokeWidth = shaftW
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(pC.pt, pT.pt, _strokePaint);
+  }
+
+  /// Dessine une pale ergonomique asymétrique (type wing/cuillère) avec arête centrale
+  /// et finition bicolore cohérente avec le kayak.
   void _drawProfiledBlade(
     Canvas canvas, {
     required Offset tip,
@@ -700,32 +1128,76 @@ class Regatta3DBoatRenderer {
     required Color color,
     required double opacity,
     required bool detailed,
+    required double flipAsymmetry,
+    bool submerged = false,
   }) {
-    final nx = -dirY;
-    final ny = dirX;
-    final end = Offset(tip.dx + dirX * length, tip.dy + dirY * length);
-    final mid = Offset(tip.dx + dirX * length * 0.62, tip.dy + dirY * length * 0.62);
-    final sideA = Offset(mid.dx + nx * width, mid.dy + ny * width);
-    final sideB = Offset(mid.dx - nx * width, mid.dy - ny * width);
+    final nx = -dirY * flipAsymmetry;
+    final ny = dirX * flipAsymmetry;
+
+    final neck = Offset(tip.dx + dirX * length * 0.14, tip.dy + dirY * length * 0.14);
+    final midLead = Offset(
+      tip.dx + dirX * length * 0.56 + nx * width * 1.18,
+      tip.dy + dirY * length * 0.56 + ny * width * 1.18,
+    );
+    final midTrail = Offset(
+      tip.dx + dirX * length * 0.66 - nx * width * 0.78,
+      tip.dy + dirY * length * 0.66 - ny * width * 0.78,
+    );
+    final end = Offset(
+      tip.dx + dirX * length + nx * width * 0.16,
+      tip.dy + dirY * length + ny * width * 0.16,
+    );
 
     _path
       ..reset()
       ..moveTo(tip.dx, tip.dy)
-      ..quadraticBezierTo(sideA.dx, sideA.dy, end.dx, end.dy)
-      ..quadraticBezierTo(sideB.dx, sideB.dy, tip.dx, tip.dy)
+      ..quadraticBezierTo(neck.dx + nx * width * 0.35, neck.dy + ny * width * 0.35, midLead.dx, midLead.dy)
+      ..quadraticBezierTo(
+        end.dx + nx * width * 0.48 - dirX * length * 0.08,
+        end.dy + ny * width * 0.48 - dirY * length * 0.08,
+        end.dx,
+        end.dy,
+      )
+      ..quadraticBezierTo(midTrail.dx, midTrail.dy, tip.dx, tip.dy)
       ..close();
-    _fillPaint.color = color;
+
+    final tipTone = submerged
+        ? Color.lerp(color, const Color(0xFF0A3244), 0.55)!
+        : Color.lerp(color, const Color(0xFF0F172A), 0.24)!;
+    if (detailed) {
+      _fillPaint.shader = LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [color.withOpacity(opacity), tipTone.withOpacity(opacity)],
+      ).createShader(Rect.fromPoints(tip, end));
+    } else {
+      _fillPaint.shader = null;
+      _fillPaint.color = color.withOpacity(opacity);
+    }
     canvas.drawPath(_path, _fillPaint);
+    _fillPaint.shader = null;
 
     if (detailed) {
+      // Arête centrale (dièdre discret)
       _strokePaint
-        ..color = Colors.white.withOpacity(0.55 * opacity)
-        ..strokeWidth = 0.8;
+        ..color = Colors.white.withOpacity((submerged ? 0.24 : 0.68) * opacity)
+        ..strokeWidth = 0.85
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset(tip.dx + dirX * length * 0.12, tip.dy + dirY * length * 0.12),
+        Offset(tip.dx + dirX * length * 0.88 + nx * width * 0.10, tip.dy + dirY * length * 0.88 + ny * width * 0.10),
+        _strokePaint,
+      );
+
+      // Bordure fine bicolore
+      _strokePaint
+        ..color = Colors.white.withOpacity((submerged ? 0.22 : 0.52) * opacity)
+        ..strokeWidth = 0.75;
       canvas.drawPath(_path, _strokePaint);
     }
   }
 
-  /// LOD 2 (> 95m) : silhouette ultra-nette et performante pour les concurrents lointains.
+  /// LOD 2 (> 98m) : silhouette ultra-nette et performante pour les concurrents lointains.
   Offset? _drawLod2Far(
     Canvas canvas, {
     required double x,
@@ -747,7 +1219,6 @@ class Regatta3DBoatRenderer {
 
     final fogFade = (1.0 - ((depth - 90.0) / 170.0)).clamp(0.25, 1.0);
 
-    // Sillage minimal
     if (!isAbandoned && wakeEnergy > 0.08) {
       final pWake = project(Vec3(x - 6.0 - wakeEnergy * 4.0, 0.02, z));
       if (pWake != null) {
@@ -759,7 +1230,6 @@ class Regatta3DBoatRenderer {
       }
     }
 
-    // Coque effilée
     final hullCol = theme
         .applyFog(isAbandoned ? const Color(0xFFEF4444) : kayak.hullColor, depth)
         .withOpacity(opacity);
@@ -782,7 +1252,6 @@ class Regatta3DBoatRenderer {
       canvas.drawPath(_path, _strokePaint);
     }
 
-    // Point pagayeur net
     final pHead = project(Vec3(x, 0.95 + bob, z)) ?? pBow;
     _fillPaint.color = theme
         .applyFog(isAbandoned ? const Color(0xFFFCA5A5) : kayak.bladeColor, depth)

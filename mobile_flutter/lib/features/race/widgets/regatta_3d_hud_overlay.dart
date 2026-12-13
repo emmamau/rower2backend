@@ -483,6 +483,8 @@ class Regatta3DHudOverlay extends ConsumerWidget {
         return '🌉';
       case Regatta3DScenery.phnomPenh:
         return '🛕';
+      case Regatta3DScenery.delft:
+        return '🌷';
     }
   }
 
@@ -506,6 +508,8 @@ class Regatta3DHudOverlay extends ConsumerWidget {
         return i18n.t('race_3d_scenery_budapest');
       case Regatta3DScenery.phnomPenh:
         return i18n.t('race_3d_scenery_phnom_penh');
+      case Regatta3DScenery.delft:
+        return i18n.t('race_3d_scenery_delft');
     }
   }
 }

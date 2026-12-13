@@ -59,6 +59,9 @@ void main() {
       expect(Regatta3DScenery.fromString('london'), Regatta3DScenery.london);
       expect(Regatta3DScenery.fromString('londres'), Regatta3DScenery.london);
       expect(Regatta3DScenery.fromString('istanbul'), Regatta3DScenery.istanbul);
+      expect(Regatta3DScenery.fromString('delft'), Regatta3DScenery.delft);
+      expect(Regatta3DScenery.fromString('delft_nl'), Regatta3DScenery.delft);
+      expect(Regatta3DScenery.fromString('pays-bas'), Regatta3DScenery.delft);
       expect(Regatta3DScenery.fromString('unknown'), Regatta3DScenery.nature);
     });
   });

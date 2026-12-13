@@ -182,7 +182,8 @@ enum Regatta3DScenery {
   london,
   istanbul,
   budapest,
-  phnomPenh;
+  phnomPenh,
+  delft;
 
   static Regatta3DScenery fromString(String? value) {
     final clean = (value ?? '').trim().toLowerCase();
@@ -209,6 +210,12 @@ enum Regatta3DScenery {
       case 'phnom_penh':
       case 'mekong':
         return Regatta3DScenery.phnomPenh;
+      case 'delft':
+      case 'delft_nl':
+      case 'delft_netherlands':
+      case 'pays-bas':
+      case 'pays_bas':
+        return Regatta3DScenery.delft;
       case 'nature':
       default:
         return Regatta3DScenery.nature;

@@ -62,6 +62,12 @@ class _BoatAnimState {
   StrokeCycleState strokeCycle;
   double driveSurge;
   double surgeOffsetX;
+  double bobY;
+  double pitchRad;
+  double rollRad;
+  double prevSpeedMs;
+  bool prevRightInWater;
+  bool prevLeftInWater;
   bool isMe;
   bool isBot;
   String status;
@@ -85,6 +91,12 @@ class _BoatAnimState {
     StrokeCycleState? strokeCycle,
     this.driveSurge = 0.0,
     this.surgeOffsetX = 0.0,
+    this.bobY = 0.0,
+    this.pitchRad = 0.0,
+    this.rollRad = 0.0,
+    this.prevSpeedMs = 0.0,
+    this.prevRightInWater = false,
+    this.prevLeftInWater = false,
     required this.isMe,
     this.isBot = false,
     this.status = 'waiting',
@@ -122,6 +134,90 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
   double _finishFxRemaining = 0.0;
   bool _finishFxTriggered = false;
   double _prevFollowedDist = 0.0;
+
+  // Object pools pré-alloués pour zéro allocation par frame (ondes + gouttelettes)
+  final List<WaterRippleParticle> _ripplePool =
+      List<WaterRippleParticle>.generate(32, (_) => WaterRippleParticle(), growable: false);
+  final List<SplashDropParticle> _splashPool =
+      List<SplashDropParticle>.generate(64, (_) => SplashDropParticle(), growable: false);
+  int _rippleCursor = 0;
+  int _splashCursor = 0;
+
+  // Garde-fou performances automatique (hystérésis autour de 28 ms / 21 ms)
+  double _avgFrameMs = 16.7;
+  bool _autoPerfThrottled = false;
+
+  void _spawnRipple({
+    required double x,
+    required double z,
+    required double strength,
+    required double maxAge,
+    required double startRadius,
+    required double endRadius,
+  }) {
+    final p = _ripplePool[_rippleCursor];
+    _rippleCursor = (_rippleCursor + 1) % _ripplePool.length;
+    p.reset(
+      x: x,
+      z: z,
+      maxAge: maxAge,
+      startRadius: startRadius,
+      endRadius: endRadius,
+      strength: strength,
+    );
+  }
+
+  void _spawnBladeImpact({
+    required double x,
+    required double z,
+    required double sideSign,
+    required double intensity,
+    required int seed,
+  }) {
+    final quality = widget.regattaPreferences.quality3D;
+    final clampedIntensity = intensity.clamp(0.35, 1.2);
+
+    _spawnRipple(
+      x: x,
+      z: z,
+      strength: clampedIntensity,
+      maxAge: 0.72 + clampedIntensity * 0.28,
+      startRadius: 0.14,
+      endRadius: 0.85 + clampedIntensity * 0.45,
+    );
+
+    if (quality == Regatta3DQuality.ultra && !_autoPerfThrottled) {
+      _spawnRipple(
+        x: x - 0.08,
+        z: z,
+        strength: clampedIntensity * 0.72,
+        maxAge: 0.96 + clampedIntensity * 0.25,
+        startRadius: 0.24,
+        endRadius: 1.22 + clampedIntensity * 0.48,
+      );
+    }
+
+    if (quality == Regatta3DQuality.eco || _autoPerfThrottled) return;
+    final dropCount = quality == Regatta3DQuality.ultra ? 5 : 3;
+    for (int i = 0; i < dropCount; i++) {
+      final drop = _splashPool[_splashCursor];
+      _splashCursor = (_splashCursor + 1) % _splashPool.length;
+      final hash = ((seed * 31 + i * 17) % 100) / 100.0;
+      final spreadX = (hash - 0.5) * 1.35 - 0.28;
+      final spreadZ = sideSign * (0.45 + (i % 3) * 0.28);
+      final upVel = 1.45 + (i % 2) * 0.55 + clampedIntensity * 0.75;
+      drop.reset(
+        x: x + (hash - 0.5) * 0.12,
+        y: 0.04,
+        z: z + sideSign * 0.04,
+        vx: spreadX,
+        vy: upVel,
+        vz: spreadZ,
+        maxAge: 0.32 + hash * 0.18,
+        size: 0.048 + (i % 2) * 0.018,
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -341,6 +437,23 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     final dt = dtRaw.clamp(0.001, 0.05);
     _elapsed += dt;
 
+    // Surveillance douce du temps de frame pour le garde-fou FPS automatique
+    final frameMs = (dtRaw * 1000.0).clamp(4.0, 120.0);
+    _avgFrameMs = smoothExp(_avgFrameMs, frameMs, dt, 1.5);
+    if (!_autoPerfThrottled && _avgFrameMs > 28.0) {
+      _autoPerfThrottled = true;
+    } else if (_autoPerfThrottled && _avgFrameMs < 21.0) {
+      _autoPerfThrottled = false;
+    }
+
+    // Mise à jour en place des pools de particules d'eau
+    for (int i = 0; i < _ripplePool.length; i++) {
+      _ripplePool[i].step(dt);
+    }
+    for (int i = 0; i < _splashPool.length; i++) {
+      _splashPool[i].step(dt);
+    }
+
     final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
     final raceDist = widget.targetDistance > 0 ? widget.targetDistance.toDouble() : 0.0;
 
@@ -361,6 +474,8 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
         dt: dt,
       );
       b.displayDist = step.displayDist;
+      final accelMs2 = ((step.currentSpeedMs - b.prevSpeedMs) / dt).clamp(-4.0, 4.0);
+      b.prevSpeedMs = step.currentSpeedMs;
       b.speedMs = step.currentSpeedMs;
 
       final isStrokeActive = b.status != 'abandoned' &&
@@ -387,6 +502,61 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       if (b.surgeOffsetX < 0.002 && targetSurgeOffset == 0.0) {
         b.surgeOffsetX = 0.0;
       }
+
+      // Micro-dynamique naturelle amortie : flottement, tangage (pitch) et roulis (roll)
+      final isAbandoned = b.status == 'abandoned';
+      final speedRatio = isAbandoned ? 0.0 : (b.speedMs / 5.5).clamp(0.0, 1.0);
+      final targetBob = math.sin(_elapsed * 2.1 + b.lane * 1.1) * 0.030 +
+          math.sin(_elapsed * 3.6 + b.lane * 0.6) * 0.011 +
+          (isStrokeActive ? math.sin(b.strokePhase * 2.0) * 0.020 + b.driveSurge * 0.016 : 0.0);
+      final targetPitch = isAbandoned
+          ? 0.0
+          : (isStrokeActive
+              ? (b.driveSurge * 0.048 + accelMs2.clamp(-0.6, 1.2) * 0.015).clamp(-0.025, 0.068)
+              : math.sin(_elapsed * 1.45 + b.lane * 0.9) * 0.009);
+      final targetRoll = isAbandoned
+          ? 0.0
+          : (isStrokeActive
+              ? math.sin(b.strokePhase) * 0.056 * (0.45 + 0.55 * speedRatio)
+              : math.sin(_elapsed * 1.7 + b.lane * 2.1) * 0.015);
+
+      b.bobY = smoothExp(b.bobY, targetBob, dt, 8.0);
+      b.pitchRad = smoothExp(b.pitchRad, targetPitch, dt, 6.5);
+      b.rollRad = smoothExp(b.rollRad, targetRoll, dt, 7.5);
+
+      // Détection exacte de l'entrée de chaque pale dans l'eau -> onde + éclaboussures poolées
+      final tips = computePaddleTips(
+        strokePhase: b.strokePhase,
+        bobY: b.bobY,
+        isAbandoned: isAbandoned,
+      );
+      final rightInWater = !isAbandoned && isStrokeActive && tips.rightSubmerged;
+      final leftInWater = !isAbandoned && isStrokeActive && tips.leftSubmerged;
+      final boatX = b.displayDist + b.surgeOffsetX;
+      final boatZ = _laneToZ(b.lane, _maxLanes);
+
+      if (rightInWater && !b.prevRightInWater) {
+        final intensity = (0.42 + speedRatio * 0.58 + b.driveSurge * 0.25).clamp(0.35, 1.2);
+        _spawnBladeImpact(
+          x: boatX + tips.tipXRight,
+          z: boatZ + tips.tipZRight,
+          sideSign: 1.0,
+          intensity: intensity,
+          seed: (b.lane * 13 + (_elapsed * 100).round()) & 0xFF,
+        );
+      }
+      if (leftInWater && !b.prevLeftInWater) {
+        final intensity = (0.42 + speedRatio * 0.58 + b.driveSurge * 0.25).clamp(0.35, 1.2);
+        _spawnBladeImpact(
+          x: boatX + tips.tipXLeft,
+          z: boatZ + tips.tipZLeft,
+          sideSign: -1.0,
+          intensity: intensity,
+          seed: (b.lane * 17 + (_elapsed * 100).round()) & 0xFF,
+        );
+      }
+      b.prevRightInWater = rightInWater;
+      b.prevLeftInWater = leftInWater;
     }
 
     final followId = _resolveFollowedId();
@@ -529,6 +699,9 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
             elapsed: _elapsed,
             camPos: _Vec3(_camX, _camY, _camZ),
             camLook: _Vec3(_lookX, _lookY, _lookZ),
+            ripples: _ripplePool,
+            droplets: _splashPool,
+            perfThrottled: _autoPerfThrottled,
           ),
         ),
       ),
@@ -554,6 +727,9 @@ class _Regatta3DPainter extends CustomPainter {
   final double elapsed;
   final _Vec3 camPos;
   final _Vec3 camLook;
+  final List<WaterRippleParticle> ripples;
+  final List<SplashDropParticle> droplets;
+  final bool perfThrottled;
 
   late final _Vec3 _forward;
   late final _Vec3 _right;
@@ -582,6 +758,9 @@ class _Regatta3DPainter extends CustomPainter {
     required this.elapsed,
     required this.camPos,
     required this.camLook,
+    required this.ripples,
+    required this.droplets,
+    this.perfThrottled = false,
   });
 
   _Proj? _project(_Vec3 p) {
@@ -694,12 +873,23 @@ class _Regatta3DPainter extends CustomPainter {
     // 4. Reflets des berges/soleil, lignes de couloirs & ondulations/courants animés
     _drawWaterDetails(canvas, size, horizonY, theme, sunProj);
 
+    // 4b. Sol continu, berges naturelles (Nature) / quais continus (Delft) et champs de tulipes
+    // pour délimiter strictement le plan d'eau sans débordement sous les arbres ou spectateurs.
+    sceneryRenderer.drawGroundAndBanks(canvas, size, horizonY);
+
     // 5. Éléments 3D triés par profondeur (Painter's Algorithm)
     final boatRenderer = Regatta3DBoatRenderer(
       project: _project,
       theme: theme,
       quality: prefs.quality3D,
       elapsed: elapsed,
+      perfThrottled: perfThrottled,
+    );
+    // Effets d'impact des pales (ondes concentriques + gouttelettes poolées) à la surface
+    boatRenderer.drawWaterEffects(
+      canvas,
+      ripples: ripples,
+      droplets: droplets,
     );
     final items = <_RenderItem>[];
     _collectCourseItems(items, theme);
@@ -805,7 +995,8 @@ class _Regatta3DPainter extends CustomPainter {
       final reflSteps = prefs.quality3D == Regatta3DQuality.ultra ? 16 : 10;
       final baseReflX = (camPos.x / 18.0).floor() * 18.0;
       final bankTone = theme.isNight
-          ? (prefs.scenery3D == Regatta3DScenery.london
+          ? (prefs.scenery3D == Regatta3DScenery.london ||
+                  prefs.scenery3D == Regatta3DScenery.delft
               ? const Color(0xFFFFD180)
               : const Color(0xFF80D8FF))
           : Color.lerp(theme.waterDeep, theme.mountainColor, 0.55)!;
@@ -1202,9 +1393,7 @@ class _Regatta3DPainter extends CustomPainter {
     for (final b in boats) {
       final bz = _RegattaWater3DViewState._laneToZ(b.lane, maxLanes);
       final bx = b.displayDist + b.surgeOffsetX;
-      final bob = math.sin(elapsed * 2.2 + b.lane) * 0.03 +
-          math.sin(b.strokePhase * 2.0) * 0.025 +
-          b.driveSurge * 0.018;
+      final bob = b.bobY;
       final center = _project(_Vec3(bx, 0.25 + bob, bz));
       if (center == null) continue;
 
@@ -1251,6 +1440,11 @@ class _Regatta3DPainter extends CustomPainter {
       x: bx,
       z: bz,
       bob: bob,
+      attitude: BoatAttitude3D(
+        bobY: b.bobY,
+        pitchRad: b.pitchRad,
+        rollRad: b.rollRad,
+      ),
       speedMs: b.speedMs,
       watts: b.watts,
       strokePhase: b.strokePhase,

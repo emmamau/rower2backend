@@ -375,6 +375,32 @@ class LightingTheme3D {
           skyHorizon = const Color(0xFF1C2B36);
         }
         break;
+      case Regatta3DScenery.delft:
+        // Lumière claire du Nord le jour, fin d'après-midi chaleureuse au coucher
+        if (lighting == Regatta3DLighting.day) {
+          skyTop = const Color(0xFF2B679E);
+          skyHorizon = const Color(0xFFD9EBF5);
+          sunColor = const Color(0xFFFFF4DC);
+          sunDir = const Vec3(0.62, 0.52, 0.58).normalized();
+          waterDeep = const Color(0xFF0A323D);
+          waterShallow = const Color(0xFF1F636E);
+          mountainColor = const Color(0xFF4F6B7A);
+          treeDark = const Color(0xFF1A4A28);
+          treeLight = const Color(0xFF337A42);
+        } else if (lighting == Regatta3DLighting.morning) {
+          skyHorizon = const Color(0xFFF7DFC2);
+          waterDeep = const Color(0xFF0B303C);
+          waterShallow = const Color(0xFF225C68);
+        } else if (lighting == Regatta3DLighting.sunset) {
+          skyTop = const Color(0xFF271B3E);
+          skyHorizon = const Color(0xFFFF965E);
+          sunColor = const Color(0xFFFFBA6B);
+          waterDeep = const Color(0xFF0D2236);
+          waterShallow = const Color(0xFF2C4D63);
+        } else if (lighting == Regatta3DLighting.night) {
+          skyHorizon = const Color(0xFF1B243D);
+        }
+        break;
     }
 
     final skyMid = Color.lerp(skyTop, skyHorizon, isSunset ? 0.42 : 0.48)!;
@@ -460,7 +486,8 @@ class Regatta3DSceneryRenderer {
       final glowColor = scenery == Regatta3DScenery.cairo ||
               scenery == Regatta3DScenery.istanbul ||
               scenery == Regatta3DScenery.budapest ||
-              scenery == Regatta3DScenery.phnomPenh
+              scenery == Regatta3DScenery.phnomPenh ||
+              scenery == Regatta3DScenery.delft
           ? const Color(0xFFFFB74D)
           : const Color(0xFF4FC3F7);
       canvas.drawRect(
@@ -508,6 +535,20 @@ class Regatta3DSceneryRenderer {
       case Regatta3DScenery.phnomPenh:
         _drawPhnomPenhHorizon(canvas, size, horizonY);
         break;
+      case Regatta3DScenery.delft:
+        _drawDelftHorizon(canvas, size, horizonY);
+        break;
+    }
+  }
+
+  /// Masque de sol continu et berges (appelé après `_drawWaterDetails`).
+  /// Garantit que l'eau reste strictement confinée à l'intérieur des berges (Nature)
+  /// et des quais en briques (Delft), sans jamais déborder sous les arbres ou spectateurs.
+  void drawGroundAndBanks(Canvas canvas, Size size, double horizonY) {
+    if (scenery == Regatta3DScenery.nature) {
+      _drawNatureBanksAndTulips(canvas, size, horizonY);
+    } else if (scenery == Regatta3DScenery.delft) {
+      _drawDelftGroundAndPolders(canvas, size, horizonY);
     }
   }
 
@@ -540,6 +581,9 @@ class Regatta3DSceneryRenderer {
         break;
       case Regatta3DScenery.phnomPenh:
         _collectPhnomPenhScenery(items);
+        break;
+      case Regatta3DScenery.delft:
+        _collectDelftScenery(items);
         break;
     }
     _collectSpectatorsAndFinishZone(items);
@@ -1597,41 +1641,250 @@ class Regatta3DSceneryRenderer {
   // 1. NATURE (DÉCOR CLASSIQUE CONSERVÉ)
   // ===========================================================================
 
+  /// Dessine les berges herbeuses continues (masquant strictement l'eau au-delà de _shoreZ)
+  /// ainsi que des champs de fleurs colorées (inspiration tulipes des Pays-Bas) vers l'horizon.
+  void _drawNatureBanksAndTulips(Canvas canvas, Size size, double horizonY) {
+    final bankTopY = 1.35;
+    final plateauZ = _shoreZ + 0.30;
+    final waterEdgeZ = _shoreZ - 1.05;
+    final grassBase = theme.shade(const Color(0xFF3E7A3E));
+    final grassFar = theme.applyFog(grassBase, 220.0);
+    final bankSlopeCol = theme.shade(const Color(0xFF4D6B36), 0.90);
+    final wetEdgeCol = theme.shade(const Color(0xFF3D3326), 0.85);
+    final ridgeCol = theme.shade(const Color(0xFF5FA14F), 1.05);
+
+    const tulipPalette = [
+      Color(0xFFE53935), // Rouge
+      Color(0xFFFDD835), // Jaune
+      Color(0xFFFB8C00), // Orange
+      Color(0xFF8E24AA), // Violet
+      Color(0xFFEC407A), // Rose
+    ];
+
+    // Points d'échantillonnage le long de X (du fond jusqu'à tout près de la caméra)
+    const sampleDistances = <double>[
+      420, 320, 240, 180, 140, 105, 80, 60, 44, 32, 22, 14, 8, 4, 1.8, 0.8
+    ];
+
+    for (final side in const [-1.0, 1.0]) {
+      final outerEdgeX = side < 0 ? -4.0 : size.width + 4.0;
+      final topPts = <Offset>[];
+      final waterPts = <Offset>[];
+      final midSlopePts = <Offset>[];
+
+      for (final d in sampleDistances) {
+        final wx = camPos.x + d;
+        final pTop = project(Vec3(wx, bankTopY, side * plateauZ));
+        final pWater = project(Vec3(wx, -0.02, side * waterEdgeZ));
+        final pMid = project(Vec3(wx, 0.42, side * (waterEdgeZ + 0.45)));
+        if (pTop != null) topPts.add(pTop.pt);
+        if (pWater != null) waterPts.add(pWater.pt);
+        if (pMid != null) midSlopePts.add(pMid.pt);
+      }
+
+      if (topPts.length < 2) continue;
+
+      // 1. Plateau herbeux continu couvrant strictement tout l'extérieur du plan d'eau
+      final groundPath = Path()..moveTo(outerEdgeX, horizonY - 0.5);
+      for (final pt in topPts) {
+        groundPath.lineTo(pt.dx, math.max(horizonY - 0.5, pt.dy));
+      }
+      groundPath
+        ..lineTo(topPts.last.dx, size.height + 2)
+        ..lineTo(outerEdgeX, size.height + 2)
+        ..close();
+
+      final groundRect = Rect.fromLTWH(0, horizonY, size.width, size.height - horizonY);
+      _fillPaint.shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.35, 1.0],
+        colors: [grassFar, Color.lerp(grassFar, grassBase, 0.65)!, grassBase],
+      ).createShader(groundRect);
+      canvas.drawPath(groundPath, _fillPaint);
+      _fillPaint.shader = null;
+
+      // 2. Champs de fleurs colorées (tulipes) derrière les sapins jusqu'à l'horizon
+      final bandCount = quality == Regatta3DQuality.eco
+          ? 4
+          : (quality == Regatta3DQuality.ultra ? 10 : 7);
+      final bandStartZ = _shoreZ + 16.5;
+      const bandWidth = 11.5;
+
+      for (int b = bandCount - 1; b >= 0; b--) {
+        final zInner = bandStartZ + b * bandWidth;
+        final zOuter = zInner + bandWidth - 0.6;
+        final innerPts = <Offset>[];
+        final outerPts = <Offset>[];
+        double minY = size.height;
+        double maxY = horizonY;
+
+        for (final d in sampleDistances) {
+          final wx = camPos.x + d;
+          final pi = project(Vec3(wx, bankTopY + 0.04, side * zInner));
+          final po = project(Vec3(wx, bankTopY + 0.04, side * zOuter));
+          if (pi != null && po != null) {
+            final iy = math.max(horizonY, pi.pt.dy);
+            final oy = math.max(horizonY, po.pt.dy);
+            innerPts.add(Offset(pi.pt.dx, iy));
+            outerPts.add(Offset(po.pt.dx, oy));
+            if (iy < minY) minY = iy;
+            if (oy > maxY) maxY = oy;
+          }
+        }
+        if (innerPts.length < 2) continue;
+
+        final bandColor = theme.shade(
+          tulipPalette[(b + (side > 0 ? 2 : 0)) % tulipPalette.length],
+          0.95,
+        );
+        final bandFar = theme.applyFog(bandColor, 210.0, maxFog: 0.78);
+        final stripPath = Path()..moveTo(innerPts.first.dx, innerPts.first.dy);
+        for (int i = 1; i < innerPts.length; i++) {
+          stripPath.lineTo(innerPts[i].dx, innerPts[i].dy);
+        }
+        for (int i = outerPts.length - 1; i >= 0; i--) {
+          stripPath.lineTo(outerPts[i].dx, outerPts[i].dy);
+        }
+        stripPath.close();
+
+        final rectH = math.max(1.0, maxY - minY);
+        _fillPaint.shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [bandFar, bandColor],
+        ).createShader(Rect.fromLTWH(0, minY, size.width, rectH));
+        canvas.drawPath(stripPath, _fillPaint);
+        _fillPaint.shader = null;
+      }
+
+      // Touches fleuries légères au premier plan des champs (mode Ultra uniquement)
+      if (quality == Regatta3DQuality.ultra && !theme.isNight) {
+        final dotStep = 14.0;
+        final startX = ((camPos.x + 6) / dotStep).floor() * dotStep;
+        final endX = camPos.x + 125;
+        for (double fx = startX; fx <= endX; fx += dotStep) {
+          final fIdx = (fx / dotStep).round().abs();
+          for (int r = 0; r < 3; r++) {
+            final fz = side * (bandStartZ + 2.2 + r * 9.5 + (fIdx % 3) * 1.4);
+            final pF = project(Vec3(fx, bankTopY + 0.16, fz));
+            if (pF == null || pF.pt.dy <= horizonY + 1) continue;
+            final rad = (pF.scale * 0.22).clamp(1.2, 3.6);
+            final c = tulipPalette[(fIdx + r + (side > 0 ? 1 : 0)) % tulipPalette.length];
+            _fillPaint.color = theme.applyFog(theme.shade(c, 1.05), pF.depth);
+            canvas.drawCircle(pF.pt, rad, _fillPaint);
+          }
+        }
+      }
+
+      // 3. Talus / berge naturelle inclinée entre l'eau et le plateau sec
+      if (waterPts.length >= 2 && topPts.length == waterPts.length) {
+        final slopePath = Path()..moveTo(topPts.first.dx, math.max(horizonY, topPts.first.dy));
+        for (int i = 1; i < topPts.length; i++) {
+          slopePath.lineTo(topPts[i].dx, math.max(horizonY, topPts[i].dy));
+        }
+        for (int i = waterPts.length - 1; i >= 0; i--) {
+          slopePath.lineTo(waterPts[i].dx, math.max(horizonY, waterPts[i].dy));
+        }
+        slopePath.close();
+        _fillPaint.color = bankSlopeCol;
+        canvas.drawPath(slopePath, _fillPaint);
+
+        // Bande de terre humide / gravier au ras de l'eau
+        if (midSlopePts.length == waterPts.length) {
+          final wetPath = Path()..moveTo(midSlopePts.first.dx, math.max(horizonY, midSlopePts.first.dy));
+          for (int i = 1; i < midSlopePts.length; i++) {
+            wetPath.lineTo(midSlopePts[i].dx, math.max(horizonY, midSlopePts[i].dy));
+          }
+          for (int i = waterPts.length - 1; i >= 0; i--) {
+            wetPath.lineTo(waterPts[i].dx, math.max(horizonY, waterPts[i].dy));
+          }
+          wetPath.close();
+          _fillPaint.color = wetEdgeCol;
+          canvas.drawPath(wetPath, _fillPaint);
+        }
+
+        // Liseré herbeux net sur la crête de la berge
+        final ridgePath = Path()..moveTo(topPts.first.dx, math.max(horizonY, topPts.first.dy));
+        for (int i = 1; i < topPts.length; i++) {
+          ridgePath.lineTo(topPts[i].dx, math.max(horizonY, topPts[i].dy));
+        }
+        _strokePaint
+          ..color = ridgeCol
+          ..strokeWidth = 2.0
+          ..strokeCap = StrokeCap.round;
+        canvas.drawPath(ridgePath, _strokePaint);
+      }
+    }
+  }
+
   void _collectNatureScenery(List<RenderItem3D> items) {
+    const bankTopY = 1.35;
     final step = quality == Regatta3DQuality.eco
         ? 36.0
         : (quality == Regatta3DQuality.ultra ? 16.0 : 24.0);
     final startX = ((camPos.x - 20) / step).floor() * step;
     final endX = camPos.x + 220;
 
-    final shoreBaseZ = maxLanes * 6.5 * 0.5 + 8.0;
+    final shoreBaseZ = _shoreZ + 4.8;
     for (double tx = startX; tx <= endX; tx += step) {
       for (final side in [-1.0, 1.0]) {
-        final tz = side * (shoreBaseZ + ((tx.abs() * 7) % 14));
-        final base = project(Vec3(tx, 0, tz));
-        final top = project(Vec3(tx, 7.5 + ((tx.abs() * 3) % 4), tz));
+        final tz = side * (shoreBaseZ + ((tx.abs() * 7) % 10));
+        final base = project(Vec3(tx, bankTopY, tz));
+        final top = project(Vec3(tx, bankTopY + 7.5 + ((tx.abs() * 3) % 4), tz));
         if (base == null || top == null) continue;
         final h = (base.pt.dy - top.pt.dy).abs();
         if (h < 3) continue;
         items.add(RenderItem3D(base.depth, (canvas) {
+          // Légère ombre au pied du sapin sur l'herbe sèche
+          _fillPaint.color = Colors.black.withOpacity(theme.isNight ? 0.25 : 0.16);
+          canvas.drawOval(
+            Rect.fromCenter(
+              center: base.pt.translate(h * 0.08, 1.0),
+              width: (h * 0.42).clamp(4.0, 26.0),
+              height: (h * 0.12).clamp(1.6, 7.0),
+            ),
+            _fillPaint,
+          );
+
           final trunkW = (h * 0.11).clamp(1.2, 6.0);
+          _strokePaint
+            ..color = theme.applyFog(theme.shade(const Color(0xFF4E342E)), base.depth)
+            ..strokeWidth = trunkW
+            ..strokeCap = StrokeCap.butt;
           canvas.drawLine(
             base.pt,
             Offset(base.pt.dx, base.pt.dy - h * 0.32),
-            Paint()
-              ..color = theme.shade(const Color(0xFF4E342E))
-              ..strokeWidth = trunkW,
+            _strokePaint,
+          );
+
+          final foliageCol = theme.applyFog(
+            side > 0 ? theme.treeLight : theme.treeDark,
+            base.depth,
           );
           final foliage = Path()
             ..moveTo(top.pt.dx, top.pt.dy)
             ..lineTo(base.pt.dx - h * 0.34, base.pt.dy - h * 0.25)
             ..lineTo(base.pt.dx + h * 0.34, base.pt.dy - h * 0.25)
             ..close();
-          canvas.drawPath(
-            foliage,
-            Paint()..color = side > 0 ? theme.treeLight : theme.treeDark,
-          );
+          _fillPaint.color = foliageCol;
+          canvas.drawPath(foliage, _fillPaint);
         }));
+
+        // Petits buissons naturels sur la berge (Équilibré / Ultra)
+        if (quality != Regatta3DQuality.eco && ((tx / step).round() % 2 == 0)) {
+          final bz = side * (_shoreZ + 2.4 + ((tx.abs() * 3) % 2));
+          final bp = project(Vec3(tx + step * 0.45, bankTopY + 0.35, bz));
+          if (bp != null && bp.depth < 160) {
+            final r = (bp.scale * 0.72).clamp(2.2, 11.0);
+            items.add(RenderItem3D(bp.depth, (canvas) {
+              _fillPaint.color = theme.applyFog(theme.treeDark, bp.depth);
+              canvas.drawCircle(bp.pt, r, _fillPaint);
+              _fillPaint.color = theme.applyFog(theme.treeLight, bp.depth);
+              canvas.drawCircle(bp.pt.translate(r * 0.32, -r * 0.14), r * 0.78, _fillPaint);
+            }));
+          }
+        }
       }
     }
 
@@ -4763,6 +5016,667 @@ class Regatta3DSceneryRenderer {
     }));
   }
 
+  // ===========================================================================
+  // 10. DELFT (PAYS-BAS) — CANAUX, QUAIS EN BRIQUES, MAISONS À PIGNONS,
+  //     MOULINS À VENT, NIEUWE KERK & OUDE KERK
+  // ===========================================================================
+
+  /// Sol continu derrière les quais en briques de Delft (pavés + polder vert)
+  /// garantissant qu'aucune eau ne déborde sur les quais ni derrière les maisons.
+  void _drawDelftGroundAndPolders(Canvas canvas, Size size, double horizonY) {
+    const quayY = 1.35;
+    final polderBase = theme.shade(const Color(0xFF477843), 0.94);
+    final polderFar = theme.applyFog(polderBase, 220.0);
+    final cobbleBase = theme.shade(const Color(0xFFA89282), 0.96);
+    final cobbleFar = theme.applyFog(cobbleBase, 210.0);
+
+    const sampleDistances = <double>[
+      420, 320, 240, 180, 140, 105, 80, 60, 44, 32, 22, 14, 8, 4, 1.8, 0.8
+    ];
+
+    for (final side in const [-1.0, 1.0]) {
+      final outerEdgeX = side < 0 ? -4.0 : size.width + 4.0;
+      final quayEdgePts = <Offset>[];
+      final streetBackPts = <Offset>[];
+
+      for (final d in sampleDistances) {
+        final wx = camPos.x + d;
+        final pEdge = project(Vec3(wx, quayY, side * _shoreZ));
+        final pBack = project(Vec3(wx, quayY, side * (_shoreZ + 12.5)));
+        if (pEdge != null) quayEdgePts.add(pEdge.pt);
+        if (pBack != null) streetBackPts.add(pBack.pt);
+      }
+      if (quayEdgePts.length < 2) continue;
+
+      // 1. Polder vert continu derrière les rangées de maisons
+      final polderPath = Path()..moveTo(outerEdgeX, horizonY - 0.5);
+      for (final pt in quayEdgePts) {
+        polderPath.lineTo(pt.dx, math.max(horizonY - 0.5, pt.dy));
+      }
+      polderPath
+        ..lineTo(quayEdgePts.last.dx, size.height + 2)
+        ..lineTo(outerEdgeX, size.height + 2)
+        ..close();
+
+      final groundRect = Rect.fromLTWH(0, horizonY, size.width, size.height - horizonY);
+      _fillPaint.shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [polderFar, polderBase],
+      ).createShader(groundRect);
+      canvas.drawPath(polderPath, _fillPaint);
+      _fillPaint.shader = null;
+
+      // 2. Bande continue de pavés de brique / pierre longeant le quai
+      if (streetBackPts.length == quayEdgePts.length) {
+        final cobblePath = Path()
+          ..moveTo(quayEdgePts.first.dx, math.max(horizonY, quayEdgePts.first.dy));
+        for (int i = 1; i < quayEdgePts.length; i++) {
+          cobblePath.lineTo(quayEdgePts[i].dx, math.max(horizonY, quayEdgePts[i].dy));
+        }
+        for (int i = streetBackPts.length - 1; i >= 0; i--) {
+          cobblePath.lineTo(streetBackPts[i].dx, math.max(horizonY, streetBackPts[i].dy));
+        }
+        cobblePath.close();
+
+        _fillPaint.shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [cobbleFar, cobbleBase],
+        ).createShader(groundRect);
+        canvas.drawPath(cobblePath, _fillPaint);
+        _fillPaint.shader = null;
+      }
+    }
+  }
+
+  void _drawDelftHorizon(Canvas canvas, Size size, double horizonY) {
+    final silColor = theme.isNight
+        ? const Color(0xFF141B2E)
+        : theme.shade(const Color(0xFF5D4C4A), 0.88);
+    final farColor = theme.isNight
+        ? const Color(0xFF0E1424)
+        : Color.lerp(silColor, theme.fogColor, 0.42)!;
+    final parallax = (camPos.x * 0.03) % 240;
+
+    // Ligne de toits hollandais à pignons
+    final roofPath = Path()..moveTo(0, horizonY + 1);
+    for (double x = -30; x <= size.width + 30; x += 22) {
+      final idx = ((x + parallax) / 22).floor();
+      final h = 9.0 + ((idx * 13).abs() % 11);
+      roofPath
+        ..lineTo(x, horizonY - h)
+        ..lineTo(x + 9, horizonY - h - (idx.isEven ? 6 : 3))
+        ..lineTo(x + 18, horizonY - h)
+        ..lineTo(x + 22, horizonY - 4);
+    }
+    roofPath
+      ..lineTo(size.width, horizonY + 1)
+      ..close();
+    _fillPaint.color = farColor.withOpacity(0.76);
+    canvas.drawPath(roofPath, _fillPaint);
+
+    // Nieuwe Kerk (flèche gothique haute et élancée à droite)
+    final nkX = size.width * 0.68 - (camPos.x * 0.01 % 40);
+    _fillPaint.color = silColor.withOpacity(0.86);
+    canvas.drawRect(Rect.fromLTWH(nkX - 6, horizonY - 42, 12, 43), _fillPaint);
+    canvas.drawRect(Rect.fromLTWH(nkX - 4.5, horizonY - 56, 9, 14), _fillPaint);
+    final nkSpire = Path()
+      ..moveTo(nkX - 4.5, horizonY - 56)
+      ..lineTo(nkX, horizonY - 78)
+      ..lineTo(nkX + 4.5, horizonY - 56)
+      ..close();
+    canvas.drawPath(nkSpire, _fillPaint);
+
+    // Oude Kerk (clocher en briques massif légèrement incliné à gauche)
+    final okX = size.width * 0.27 - (camPos.x * 0.01 % 36);
+    final okTower = Path()
+      ..moveTo(okX - 7, horizonY + 1)
+      ..lineTo(okX - 4.5, horizonY - 48)
+      ..lineTo(okX + 6.5, horizonY - 48)
+      ..lineTo(okX + 5.5, horizonY + 1)
+      ..close();
+    canvas.drawPath(okTower, _fillPaint);
+    final okSpire = Path()
+      ..moveTo(okX - 4.5, horizonY - 48)
+      ..lineTo(okX + 1.8, horizonY - 62)
+      ..lineTo(okX + 6.5, horizonY - 48)
+      ..close();
+    canvas.drawPath(okSpire, _fillPaint);
+
+    // Deux moulins à vent lointains à l'horizon
+    for (final wf in const [0.14, 0.84]) {
+      final wx = size.width * wf;
+      final mill = Path()
+        ..moveTo(wx - 7, horizonY + 1)
+        ..lineTo(wx - 3.5, horizonY - 22)
+        ..lineTo(wx + 3.5, horizonY - 22)
+        ..lineTo(wx + 7, horizonY + 1)
+        ..close();
+      canvas.drawPath(mill, _fillPaint);
+      final angle = quality == Regatta3DQuality.eco ? 0.6 : elapsed * 0.45 + wf * 4.0;
+      final hub = Offset(wx, horizonY - 20);
+      _strokePaint
+        ..color = silColor.withOpacity(0.82)
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.butt;
+      for (int i = 0; i < 4; i++) {
+        final a = angle + i * math.pi * 0.5;
+        canvas.drawLine(
+          hub,
+          Offset(hub.dx + math.cos(a) * 16, hub.dy + math.sin(a) * 16),
+          _strokePaint,
+        );
+      }
+    }
+  }
+
+  void _collectDelftScenery(List<RenderItem3D> items) {
+    final step = quality == Regatta3DQuality.eco ? 28.0 : 20.0;
+    final startX = ((camPos.x - 25) / step).floor() * step;
+    final endX = camPos.x + 235;
+
+    const brickPalette = [
+      Color(0xFF9A4434), // Brique rouge hollandaise
+      Color(0xFFB56B45), // Terre cuite chaude
+      Color(0xFF7B3B31), // Brique sombre
+      Color(0xFFC9A66B), // Ocre / pierre claire
+      Color(0xFF5D6D5E), // Vert-gris sauge traditionnel
+    ];
+    const roofPalette = [
+      Color(0xFF4B3732),
+      Color(0xFF9A3E2A),
+      Color(0xFF39424B),
+    ];
+
+    for (double x = startX; x <= endX; x += step) {
+      final idx = (x / step).round();
+      for (final side in [-1.0, 1.0]) {
+        // Quai en briques néerlandaises bien délimité
+        _addQuaySegment(
+          items,
+          x: x,
+          lengthX: step + 0.5,
+          side: side,
+          stoneColor: const Color(0xFF8C4A3A),
+          capColor: const Color(0xFFB8A394),
+          withLamp: idx % 2 == 0,
+          lampColor: const Color(0xFFFFCF70),
+        );
+
+        // Deux maisons hollandaises étroites à pignons par bloc de quai
+        final housesPerStep = quality == Regatta3DQuality.eco ? 1 : 2;
+        final houseW = (step - 1.4) / housesPerStep;
+        for (int hIdx = 0; hIdx < housesPerStep; hIdx++) {
+          final seed = idx * 17 + hIdx * 7 + (side > 0 ? 5 : 2);
+          final hx = x + 0.7 + hIdx * houseW;
+          final hHeight = 10.5 + (seed.abs() % 6) * 1.1;
+          _addDutchGableHouse(
+            items,
+            x: hx,
+            zFront: side * (_shoreZ + 5.0),
+            side: side,
+            lengthX: houseW - 0.35,
+            depthZ: 9.0,
+            heightY: hHeight,
+            brickColor: brickPalette[seed.abs() % brickPalette.length],
+            roofColor: roofPalette[seed.abs() % roofPalette.length],
+            gableStyle: seed.abs() % 3, // 0: escalier, 1: cloche, 2: bec
+            seed: seed,
+          );
+        }
+
+        // Tilleuls alignés le long du canal
+        if (idx % 2 != 0 && quality != Regatta3DQuality.eco) {
+          _addRoundTree(items, x + step * 0.5, side * (_shoreZ + 2.2), 5.8);
+        }
+
+        // Petite barque en bois amarrée au quai
+        if ((idx + (side > 0 ? 1 : 0)) % 5 == 0 && quality != Regatta3DQuality.eco) {
+          _addDelftCanalBoat(items, x + 5.0, side * (_shoreZ - 1.65));
+        }
+      }
+    }
+
+    // Monuments emblématiques de Delft en alternance : Moulin, Nieuwe Kerk, Oude Kerk
+    final firstMon = math.max(70.0, ((camPos.x - 40) / 150.0).floor() * 150.0);
+    for (double mx = firstMon; mx <= camPos.x + 250; mx += 150.0) {
+      final slot = (mx / 150.0).round().abs() % 3;
+      if (slot == 0) {
+        _addDutchWindmill(items, mx, -(_shoreZ + 17.5), -1.0);
+      } else if (slot == 1) {
+        _addDelftNieuweKerk(items, mx, _shoreZ + 17.0, 1.0);
+      } else {
+        _addDelftOudeKerk(items, mx, -(_shoreZ + 17.0), -1.0);
+      }
+    }
+
+    // Petits ponts en arc en briques traversant le canal
+    final firstBridge = ((camPos.x - 20) / 220.0).ceil() * 220.0;
+    for (double bx = firstBridge; bx <= camPos.x + 240; bx += 220.0) {
+      if (bx <= 45) continue;
+      _addDelftCanalBridge(items, bx);
+    }
+
+    _collectBirds(items);
+  }
+
+  void _addDutchGableHouse(
+    List<RenderItem3D> items, {
+    required double x,
+    required double zFront,
+    required double side,
+    required double lengthX,
+    required double depthZ,
+    required double heightY,
+    required Color brickColor,
+    required Color roofColor,
+    required int gableStyle,
+    required int seed,
+  }) {
+    final centerProj = project(Vec3(x + lengthX * 0.5, heightY * 0.45, zFront));
+    if (centerProj == null) return;
+    final zBack = zFront + side * depthZ;
+    final sideBrick = Color.lerp(brickColor, Colors.black, 0.24)!;
+    final gableTop = heightY + 3.0;
+    final frontNormal = Vec3(0, 0, -side);
+
+    items.add(RenderItem3D(centerProj.depth, (canvas) {
+      // Corps en briques
+      _drawBox3D(
+        canvas,
+        x0: x,
+        x1: x + lengthX,
+        y0: 0,
+        y1: heightY,
+        zFront: zFront,
+        zBack: zBack,
+        side: side,
+        frontColor: brickColor,
+        sideColor: sideBrick,
+        topColor: roofColor,
+        strokeColor: Colors.black.withOpacity(0.14),
+      );
+
+      // Pignon hollandais caractéristique (escalier, cloche ou bec)
+      final pL = project(Vec3(x, heightY, zFront));
+      final pR = project(Vec3(x + lengthX, heightY, zFront));
+      final pMid = project(Vec3(x + lengthX * 0.5, gableTop, zFront));
+      if (pL != null && pR != null && pMid != null) {
+        final gableColor = theme.applyFog(_faceShade(brickColor, frontNormal), centerProj.depth);
+        final trimColor = theme.applyFog(theme.shade(const Color(0xFFF3EFE6)), centerProj.depth);
+        final gPath = Path()..moveTo(pL.pt.dx, pL.pt.dy);
+        if (gableStyle == 0) {
+          // Trapgevel (pignon à redans / escalier)
+          final pS1 = project(Vec3(x + lengthX * 0.22, heightY + 1.1, zFront));
+          final pS2 = project(Vec3(x + lengthX * 0.22, heightY + 2.0, zFront));
+          final pS3 = project(Vec3(x + lengthX * 0.78, heightY + 2.0, zFront));
+          final pS4 = project(Vec3(x + lengthX * 0.78, heightY + 1.1, zFront));
+          if (pS1 != null && pS2 != null && pS3 != null && pS4 != null) {
+            gPath
+              ..lineTo(pS1.pt.dx, pS1.pt.dy)
+              ..lineTo(pS2.pt.dx, pS2.pt.dy)
+              ..lineTo(pMid.pt.dx, pMid.pt.dy)
+              ..lineTo(pS3.pt.dx, pS3.pt.dy)
+              ..lineTo(pS4.pt.dx, pS4.pt.dy)
+              ..lineTo(pR.pt.dx, pR.pt.dy);
+          } else {
+            gPath..lineTo(pMid.pt.dx, pMid.pt.dy)..lineTo(pR.pt.dx, pR.pt.dy);
+          }
+        } else if (gableStyle == 1) {
+          // Klokgevel (pignon en cloche)
+          final pC1 = project(Vec3(x + lengthX * 0.25, heightY + 1.6, zFront));
+          final pC2 = project(Vec3(x + lengthX * 0.75, heightY + 1.6, zFront));
+          if (pC1 != null && pC2 != null) {
+            gPath
+              ..quadraticBezierTo(pC1.pt.dx, pC1.pt.dy, pMid.pt.dx, pMid.pt.dy)
+              ..quadraticBezierTo(pC2.pt.dx, pC2.pt.dy, pR.pt.dx, pR.pt.dy);
+          } else {
+            gPath..lineTo(pMid.pt.dx, pMid.pt.dy)..lineTo(pR.pt.dx, pR.pt.dy);
+          }
+        } else {
+          // Tuitgevel (pignon en bec / triangulaire élancé)
+          gPath
+            ..lineTo(pMid.pt.dx, pMid.pt.dy)
+            ..lineTo(pR.pt.dx, pR.pt.dy);
+        }
+        gPath.close();
+        _fillPaint.color = gableColor;
+        canvas.drawPath(gPath, _fillPaint);
+        _strokePaint
+          ..color = trimColor
+          ..strokeWidth = (centerProj.scale * 0.08).clamp(0.8, 2.2)
+          ..strokeCap = StrokeCap.butt;
+        canvas.drawPath(gPath, _strokePaint);
+      }
+
+      // Fenêtres hollandaises à cadres blancs (lumière chaude au crépuscule/nuit)
+      if (centerProj.depth < 165 && quality != Regatta3DQuality.eco) {
+        final cols = lengthX > 7.5 ? 3 : 2;
+        final rows = heightY > 12.5 ? 3 : 2;
+        final winLit = theme.lightsOn
+            ? const Color(0xFFFFD580)
+            : const Color(0xFF283847);
+        final frameCol = theme.applyFog(
+          theme.shade(const Color(0xFFF5F1E8), 1.05),
+          centerProj.depth,
+        );
+        for (int r = 0; r < rows; r++) {
+          final wy0 = 2.6 + r * 3.1;
+          final wy1 = wy0 + 1.8;
+          if (wy1 > heightY - 0.8) continue;
+          for (int c = 0; c < cols; c++) {
+            final wx0 = x + lengthX * (0.14 + c * (0.72 / cols));
+            final wx1 = wx0 + (lengthX * 0.44 / cols);
+            final isOn = theme.lightsOn && ((seed + r * 5 + c * 3) % 3 != 0);
+            _drawQuad3D(
+              canvas,
+              Vec3(wx0, wy0, zFront - side * 0.05),
+              Vec3(wx1, wy0, zFront - side * 0.05),
+              Vec3(wx1, wy1, zFront - side * 0.05),
+              Vec3(wx0, wy1, zFront - side * 0.05),
+              isOn ? winLit : theme.shade(winLit),
+              strokeColor: frameCol,
+              strokeWidth: 0.9,
+            );
+          }
+        }
+      }
+    }));
+  }
+
+  void _addDutchWindmill(List<RenderItem3D> items, double x, double z, double side) {
+    final pBase = project(Vec3(x, 12.0, z));
+    if (pBase == null) return;
+    final facingZ = z - side * 2.8;
+    const baseY = 1.35;
+
+    items.add(RenderItem3D(pBase.depth, (canvas) {
+      final brickBody = theme.shade(const Color(0xFF7D4B3B));
+      final thatchCap = theme.shade(const Color(0xFF3E3129));
+      final woodGallery = theme.shade(const Color(0xFFD9CFC1));
+
+      // Tour octogonale conique en briques / bois
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 4.8, baseY, z),
+        Vec3(x + 4.8, baseY, z),
+        Vec3(x + 2.6, baseY + 19.5, z),
+        Vec3(x - 2.6, baseY + 19.5, z),
+        brickBody,
+        strokeColor: Colors.black.withOpacity(0.18),
+      );
+
+      // Galerie / balcon blanc typique des moulins hollandais
+      _drawBox3D(
+        canvas,
+        x0: x - 5.2,
+        x1: x + 5.2,
+        y0: baseY + 7.2,
+        y1: baseY + 7.9,
+        zFront: z - 2.5,
+        zBack: z + 2.5,
+        side: side,
+        frontColor: woodGallery,
+        sideColor: Color.lerp(woodGallery, Colors.black, 0.18)!,
+        topColor: woodGallery,
+      );
+
+      // Coiffe arrondie
+      _drawBox3D(
+        canvas,
+        x0: x - 2.9,
+        x1: x + 2.9,
+        y0: baseY + 19.2,
+        y1: baseY + 23.0,
+        zFront: z - 2.2,
+        zBack: z + 2.2,
+        side: side,
+        frontColor: thatchCap,
+        sideColor: Color.lerp(thatchCap, Colors.black, 0.2)!,
+        topColor: Color.lerp(thatchCap, Colors.white, 0.08)!,
+      );
+
+      // 4 grandes pales en treillis animées lentement
+      final hub = project(Vec3(x, baseY + 20.6, facingZ));
+      if (hub != null) {
+        final bladeLen = (hub.scale * 13.5).clamp(14.0, 92.0);
+        final angle = quality == Regatta3DQuality.eco ? 0.55 : elapsed * 0.55 + x * 0.05;
+        final sailCol = theme.applyFog(theme.shade(const Color(0xFFF3ECE1)), hub.depth);
+        final sparCol = theme.applyFog(theme.shade(const Color(0xFF4E342E)), hub.depth);
+
+        for (int i = 0; i < 4; i++) {
+          final a = angle + i * math.pi * 0.5;
+          final dx = math.cos(a);
+          final dy = math.sin(a);
+          final nx = -dy;
+          final ny = dx;
+
+          final tip = Offset(hub.pt.dx + dx * bladeLen, hub.pt.dy + dy * bladeLen);
+          final sailStart = Offset(hub.pt.dx + dx * bladeLen * 0.22, hub.pt.dy + dy * bladeLen * 0.22);
+          final sailW = (bladeLen * 0.16).clamp(2.5, 13.0);
+
+          final sail = Path()
+            ..moveTo(sailStart.dx, sailStart.dy)
+            ..lineTo(tip.dx, tip.dy)
+            ..lineTo(tip.dx + nx * sailW, tip.dy + ny * sailW)
+            ..lineTo(sailStart.dx + nx * sailW, sailStart.dy + ny * sailW)
+            ..close();
+          _fillPaint.color = sailCol.withOpacity(0.86);
+          canvas.drawPath(sail, _fillPaint);
+
+          _strokePaint
+            ..color = sparCol
+            ..strokeWidth = (bladeLen * 0.045).clamp(1.2, 3.6)
+            ..strokeCap = StrokeCap.round;
+          canvas.drawLine(hub.pt, tip, _strokePaint);
+        }
+        _fillPaint.color = sparCol;
+        canvas.drawCircle(hub.pt, (bladeLen * 0.08).clamp(2.0, 6.0), _fillPaint);
+      }
+    }));
+  }
+
+  void _addDelftNieuweKerk(List<RenderItem3D> items, double x, double z, double side) {
+    final pCenter = project(Vec3(x, 18.0, z));
+    if (pCenter == null) return;
+    const baseY = 1.35;
+
+    items.add(RenderItem3D(pCenter.depth, (canvas) {
+      const brick = Color(0xFF9C6047);
+      const stone = Color(0xFFD5C4AB);
+      const spireSlate = Color(0xFF3E4B57);
+
+      // Nef gothique
+      _drawBox3D(
+        canvas,
+        x0: x - 14.0,
+        x1: x + 14.0,
+        y0: baseY,
+        y1: baseY + 13.5,
+        zFront: z - side * 5.0,
+        zBack: z + side * 5.0,
+        side: side,
+        frontColor: brick,
+        sideColor: Color.lerp(brick, Colors.black, 0.22)!,
+        topColor: spireSlate,
+      );
+      // Grande tour carrée en briques et pierre claire
+      _drawBox3D(
+        canvas,
+        x0: x - 4.4,
+        x1: x + 4.4,
+        y0: baseY,
+        y1: baseY + 28.0,
+        zFront: z - side * 4.2,
+        zBack: z + side * 4.2,
+        side: side,
+        frontColor: brick,
+        sideColor: Color.lerp(brick, Colors.black, 0.22)!,
+        topColor: stone,
+      );
+      // Niveau lanterne en pierre claire
+      _drawBox3D(
+        canvas,
+        x0: x - 3.0,
+        x1: x + 3.0,
+        y0: baseY + 28.0,
+        y1: baseY + 36.0,
+        zFront: z - side * 2.8,
+        zBack: z + side * 2.8,
+        side: side,
+        frontColor: stone,
+        sideColor: Color.lerp(stone, Colors.black, 0.18)!,
+        topColor: spireSlate,
+      );
+      // Flèche octogonale haute caractéristique
+      final pL = project(Vec3(x - 2.9, baseY + 36.0, z));
+      final pR = project(Vec3(x + 2.9, baseY + 36.0, z));
+      final pTip = project(Vec3(x, baseY + 52.0, z));
+      if (pL != null && pR != null && pTip != null) {
+        final spire = Path()
+          ..moveTo(pL.pt.dx, pL.pt.dy)
+          ..lineTo(pTip.pt.dx, pTip.pt.dy)
+          ..lineTo(pR.pt.dx, pR.pt.dy)
+          ..close();
+        _fillPaint.color = theme.applyFog(theme.shade(spireSlate), pCenter.depth);
+        canvas.drawPath(spire, _fillPaint);
+      }
+    }));
+  }
+
+  void _addDelftOudeKerk(List<RenderItem3D> items, double x, double z, double side) {
+    final pCenter = project(Vec3(x, 15.0, z));
+    if (pCenter == null) return;
+    const baseY = 1.35;
+
+    items.add(RenderItem3D(pCenter.depth, (canvas) {
+      const brick = Color(0xFF8C4C3B);
+      const darkBrick = Color(0xFF6B372B);
+      const roofSlate = Color(0xFF39424B);
+
+      // Nef en briques
+      _drawBox3D(
+        canvas,
+        x0: x - 12.0,
+        x1: x + 12.0,
+        y0: baseY,
+        y1: baseY + 12.0,
+        zFront: z - side * 4.5,
+        zBack: z + side * 4.5,
+        side: side,
+        frontColor: brick,
+        sideColor: darkBrick,
+        topColor: roofSlate,
+      );
+
+      // Clocher carré massif légèrement penché ("Scheve Jan")
+      const tiltX = 2.0;
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 4.2, baseY, z - side * 3.8),
+        Vec3(x + 4.2, baseY, z - side * 3.8),
+        Vec3(x + 3.8 + tiltX, baseY + 29.0, z - side * 3.8),
+        Vec3(x - 3.8 + tiltX, baseY + 29.0, z - side * 3.8),
+        _faceShade(brick, Vec3(0, 0, -side)),
+        strokeColor: Colors.black.withOpacity(0.16),
+      );
+
+      // Flèche + tourelles d'angle
+      final pL = project(Vec3(x - 3.4 + tiltX, baseY + 29.0, z - side * 3.8));
+      final pR = project(Vec3(x + 3.4 + tiltX, baseY + 29.0, z - side * 3.8));
+      final pTip = project(Vec3(x + tiltX + 0.5, baseY + 42.0, z - side * 3.8));
+      if (pL != null && pR != null && pTip != null) {
+        final spire = Path()
+          ..moveTo(pL.pt.dx, pL.pt.dy)
+          ..lineTo(pTip.pt.dx, pTip.pt.dy)
+          ..lineTo(pR.pt.dx, pR.pt.dy)
+          ..close();
+        _fillPaint.color = theme.applyFog(theme.shade(roofSlate), pCenter.depth);
+        canvas.drawPath(spire, _fillPaint);
+      }
+    }));
+  }
+
+  void _addDelftCanalBridge(List<RenderItem3D> items, double x) {
+    final pCenter = project(Vec3(x, 3.8, 0));
+    if (pCenter == null) return;
+    final halfW = _shoreZ + 0.5;
+
+    items.add(RenderItem3D(pCenter.depth, (canvas) {
+      const brick = Color(0xFF944838);
+      const stoneKey = Color(0xFFD6C7B2);
+      const railDark = Color(0xFF1E293B);
+
+      final pL = project(Vec3(x, 2.2, -halfW));
+      final pMid = project(Vec3(x, 5.2, 0));
+      final pR = project(Vec3(x, 2.2, halfW));
+      final pLTop = project(Vec3(x, 3.5, -halfW));
+      final pMidTop = project(Vec3(x, 6.4, 0));
+      final pRTop = project(Vec3(x, 3.5, halfW));
+      if (pL == null || pMid == null || pR == null || pLTop == null || pMidTop == null || pRTop == null) {
+        return;
+      }
+
+      // Tablier et arche en briques
+      final arch = Path()
+        ..moveTo(pLTop.pt.dx, pLTop.pt.dy)
+        ..quadraticBezierTo(pMidTop.pt.dx, pMidTop.pt.dy, pRTop.pt.dx, pRTop.pt.dy)
+        ..lineTo(pR.pt.dx, pR.pt.dy)
+        ..quadraticBezierTo(pMid.pt.dx, pMid.pt.dy, pL.pt.dx, pL.pt.dy)
+        ..close();
+      _fillPaint.color = theme.applyFog(theme.shade(brick), pCenter.depth);
+      canvas.drawPath(arch, _fillPaint);
+
+      // Clé de voûte en pierre claire au sommet de l'arche
+      final keyR = (pMid.scale * 0.65).clamp(2.0, 7.0);
+      _fillPaint.color = theme.applyFog(theme.shade(stoneKey), pCenter.depth);
+      canvas.drawRect(
+        Rect.fromCenter(center: pMid.pt, width: keyR * 1.1, height: keyR * 1.4),
+        _fillPaint,
+      );
+
+      // Garde-corps sombre en fer forgé
+      final pLRail = project(Vec3(x, 4.4, -halfW));
+      final pMidRail = project(Vec3(x, 7.3, 0));
+      final pRRail = project(Vec3(x, 4.4, halfW));
+      if (pLRail != null && pMidRail != null && pRRail != null) {
+        final railPath = Path()
+          ..moveTo(pLRail.pt.dx, pLRail.pt.dy)
+          ..quadraticBezierTo(pMidRail.pt.dx, pMidRail.pt.dy, pRRail.pt.dx, pRRail.pt.dy);
+        _strokePaint
+          ..color = theme.applyFog(theme.shade(railDark), pCenter.depth)
+          ..strokeWidth = (pCenter.scale * 0.14).clamp(1.2, 3.0)
+          ..strokeCap = StrokeCap.butt;
+        canvas.drawPath(railPath, _strokePaint);
+      }
+    }));
+  }
+
+  void _addDelftCanalBoat(List<RenderItem3D> items, double x, double z) {
+    final p = project(Vec3(x + 3.5, 0.45, z));
+    if (p == null) return;
+    items.add(RenderItem3D(p.depth, (canvas) {
+      _drawQuad3D(
+        canvas,
+        Vec3(x, 0.08, z),
+        Vec3(x + 7.2, 0.08, z),
+        Vec3(x + 6.4, 0.72, z),
+        Vec3(x + 0.8, 0.72, z),
+        theme.shade(const Color(0xFF4A2E20)),
+        strokeColor: Colors.black.withOpacity(0.25),
+      );
+      _drawQuad3D(
+        canvas,
+        Vec3(x + 2.0, 0.72, z),
+        Vec3(x + 5.2, 0.72, z),
+        Vec3(x + 5.0, 1.15, z),
+        Vec3(x + 2.2, 1.15, z),
+        theme.shade(const Color(0xFFE8DFD1)),
+      );
+    }));
+  }
+
   void _collectSpectatorsAndFinishZone(List<RenderItem3D> items) {
     final finishX = targetDistance > 0 ? targetDistance.toDouble() : 2000.0;
     const crowdColors = [
@@ -4789,8 +5703,8 @@ class Regatta3DSceneryRenderer {
               canvas,
               x0: gx - 8.5,
               x1: gx + 8.5,
-              y0: 1.2,
-              y1: 4.0,
+              y0: 1.35,
+              y1: 4.15,
               zFront: gz - 2.0,
               zBack: gz + 2.0,
               side: side,
@@ -4800,14 +5714,14 @@ class Regatta3DSceneryRenderer {
             );
           }));
         }
-        // Spectateurs denses devant la tribune
+        // Spectateurs denses devant la tribune (posés fermement sur la berge à y=1.35)
         final count = quality == Regatta3DQuality.eco ? 4 : 7;
         for (int i = 0; i < count; i++) {
           _addSpectatorPerson(
             items,
             x: gx - 7.0 + i * (14.0 / count),
-            y: 1.4,
-            z: side * (_shoreZ + 0.8),
+            y: 1.35,
+            z: side * (_shoreZ + 0.9),
             shirt: crowdColors[(i + (side > 0 ? 2 : 0)) % crowdColors.length],
             phase: i * 0.9,
           );
@@ -4829,8 +5743,8 @@ class Regatta3DSceneryRenderer {
         _addSpectatorPerson(
           items,
           x: sx + g * 1.4,
-          y: 1.4,
-          z: side * (_shoreZ + 1.0),
+          y: 1.35,
+          z: side * (_shoreZ + 1.15),
           shirt: crowdColors[(idx.abs() + g) % crowdColors.length],
           phase: idx * 0.7 + g,
         );
