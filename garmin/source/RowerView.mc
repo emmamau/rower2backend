@@ -1154,23 +1154,28 @@ class RowerView extends WatchUi.View {
         // Ligne 1 : "Connectez-vous sur"
         var line1 = I18n.getText("WELCOME_MSG_1");
         dc.setColor(COL_PRIMARY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cardTop + (cardH * 8) / 100, Graphics.FONT_XTINY, truncateToWidth(dc, line1, Graphics.FONT_XTINY, cardW - 14), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, cardTop + (cardH * 6) / 100, Graphics.FONT_XTINY, truncateToWidth(dc, line1, Graphics.FONT_XTINY, cardW - 14), Graphics.TEXT_JUSTIFY_CENTER);
 
         // Ligne 2 : "rowerrace.com" mis en valeur
         var urlStr = I18n.getText("WELCOME_URL");
-        var urlFont = fitFontToBox(dc, urlStr, [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY] as Array<Graphics.FontDefinition>, cardW - 14, (cardH * 32) / 100);
+        var urlFont = fitFontToBox(dc, urlStr, [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY] as Array<Graphics.FontDefinition>, cardW - 14, (cardH * 28) / 100);
         dc.setColor(COL_ACCENT, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cardTop + (cardH * 27) / 100, urlFont, urlStr, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, cardTop + (cardH * 23) / 100, urlFont, urlStr, Graphics.TEXT_JUSTIFY_CENTER);
 
         // Ligne 3 : "pour participer"
         var line2 = I18n.getText("WELCOME_MSG_2");
         dc.setColor(COL_PRIMARY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cardTop + (cardH * 58) / 100, Graphics.FONT_XTINY, truncateToWidth(dc, line2, Graphics.FONT_XTINY, cardW - 14), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, cardTop + (cardH * 51) / 100, Graphics.FONT_XTINY, truncateToWidth(dc, line2, Graphics.FONT_XTINY, cardW - 14), Graphics.TEXT_JUSTIFY_CENTER);
 
         // Ligne 4 : "a une course !"
         var line3 = I18n.getText("WELCOME_MSG_3");
         dc.setColor(COL_MUTED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cardTop + (cardH * 77) / 100, Graphics.FONT_XTINY, truncateToWidth(dc, line3, Graphics.FONT_XTINY, cardW - 14), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, cardTop + (cardH * 67) / 100, Graphics.FONT_XTINY, truncateToWidth(dc, line3, Graphics.FONT_XTINY, cardW - 14), Graphics.TEXT_JUSTIFY_CENTER);
+
+        // Ligne 5 : Version de l'application (ex: "v1.5.1")
+        var verStr = "v" + WatchUi.loadResource(Rez.Strings.AppVersion).toString();
+        dc.setColor(COL_MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, cardTop + (cardH * 83) / 100, Graphics.FONT_XTINY, truncateToWidth(dc, verStr, Graphics.FONT_XTINY, cardW - 14), Graphics.TEXT_JUSTIFY_CENTER);
 
         // 4. Bouton CTA en bas (Y ~ 79%..92% h)
         var btnY = (h * 79) / 100;

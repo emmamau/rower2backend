@@ -89,6 +89,24 @@ if (-not [string]::IsNullOrWhiteSpace($Version)) {
     Set-Content -Path $ManifestPath -Value $UpdatedContent -Encoding UTF8 -NoNewline
     $AppVersion = $Version
     Write-Host "[build-store] Updated manifest.xml version -> $AppVersion" -ForegroundColor Cyan
+
+    $StringsPaths = @(
+        (Join-Path $GarminDir "resources\strings\strings.xml"),
+        (Join-Path $GarminDir "resources-fre\strings\strings.xml")
+    )
+    foreach ($StringsPath in $StringsPaths) {
+        if (Test-Path $StringsPath) {
+            $StringsRaw = Get-Content -Path $StringsPath -Raw -Encoding UTF8
+            $StringsUpdated = [regex]::Replace(
+                $StringsRaw,
+                '(<string\s+id="AppVersion">)[^<]*(</string>)',
+                ('${1}' + $Version + '${2}'),
+                1
+            )
+            Set-Content -Path $StringsPath -Value $StringsUpdated -Encoding UTF8 -NoNewline
+            Write-Host "[build-store] Updated $StringsPath AppVersion -> $AppVersion" -ForegroundColor Cyan
+        }
+    }
 } else {
     $AppVersion = $AppNode.version
 }
