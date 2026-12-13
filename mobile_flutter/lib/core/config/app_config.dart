@@ -5,6 +5,24 @@ class AppConfig {
   static const String _defaultApiUrl = 'https://rower-api-service.onrender.com';
   static const String _defaultWebUrl = 'https://rowerrace.com';
   static const String _defaultFlutterAppSecret = 'ROWER_FLUTTER_MOBILE_SECURE_KEY_2026';
+  static const String _defaultAppVersion = 'dev';
+
+  /// Version de l'application injectée à la compilation via
+  /// --dart-define=APP_VERSION=... (sans préfixe "v"), sinon "dev".
+  static String get appVersion {
+    const fromEnv = String.fromEnvironment('APP_VERSION');
+    return formatVersion(fromEnv);
+  }
+
+  /// Normalise une chaîne de version (retire les espaces et le préfixe "v"/"V").
+  static String formatVersion(String rawVersion) {
+    final trimmed = rawVersion.trim();
+    if (trimmed.isEmpty) {
+      return _defaultAppVersion;
+    }
+    final withoutPrefix = trimmed.replaceFirst(RegExp(r'^[vV]'), '');
+    return withoutPrefix.isEmpty ? _defaultAppVersion : withoutPrefix;
+  }
 
   /// URL d'API définie au moment de la compilation via --dart-define=API_URL=...
   /// ou retombée sur l'instance de production Render.com.

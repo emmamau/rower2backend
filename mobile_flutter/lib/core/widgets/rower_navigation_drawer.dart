@@ -16,6 +16,7 @@ import '../../features/private_rooms/screens/private_room_manager_screen.dart';
 import '../../features/race/controllers/race_controller.dart';
 import '../../features/race/widgets/offline_history_sheet.dart';
 import '../../features/race/widgets/regatta_settings_sheet.dart';
+import '../config/app_config.dart';
 import '../localization/i18n_service.dart';
 import '../theme/app_theme.dart';
 
@@ -250,10 +251,10 @@ class RowerNavigationDrawer extends ConsumerWidget {
               ),
             ),
 
-            // Pied de menu : Déconnexion si connecté
+            // Pied de menu : Déconnexion si connecté + version discrète
             if (isMember)
               Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
                 child: SizedBox(
                   width: double.infinity,
                   height: 48,
@@ -281,6 +282,18 @@ class RowerNavigationDrawer extends ConsumerWidget {
                   ),
                 ),
               ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+              child: Text(
+                AppConfig.appVersion,
+                style: const TextStyle(
+                  color: Colors.white30,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
           ],
         ),
       ),

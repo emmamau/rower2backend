@@ -14,6 +14,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -88,14 +90,35 @@ jobs:
       - name: Ensure Gradle wrapper executable
         run: chmod +x mobile_flutter/android/gradlew
 
+      - name: Resolve app version from Git tag
+        id: app_version
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            RAW_TAG="${{ github.ref_name }}"
+          else
+            RAW_TAG="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo '')"
+          fi
+          CLEAN_VERSION="${RAW_TAG#v}"
+          CLEAN_VERSION="${CLEAN_VERSION#V}"
+          if [ -z "$CLEAN_VERSION" ]; then
+            CLEAN_VERSION="dev"
+          fi
+          echo "version=$CLEAN_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved app version: $CLEAN_VERSION (from tag: ${RAW_TAG:-none})"
+
       - name: Build Android Release AAB
         env:
           GRADLE_OPTS: "-Dorg.gradle.workers.max=2 -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000"
         run: |
           cd mobile_flutter
           BUILD_NUMBER=$((1000 + ${{ github.run_number }}))
-          echo "Using Android versionCode / build-number: $BUILD_NUMBER"
-          flutter build appbundle --release --build-number="$BUILD_NUMBER" --dart-define=API_URL=https://rower-api-service.onrender.com
+          APP_VERSION="${{ steps.app_version.outputs.version }}"
+          BUILD_NAME_ARGS=""
+          if [ "$APP_VERSION" != "dev" ]; then
+            BUILD_NAME_ARGS="--build-name=$APP_VERSION"
+          fi
+          echo "Using version: $APP_VERSION, build-number: $BUILD_NUMBER"
+          flutter build appbundle --release $BUILD_NAME_ARGS --build-number="$BUILD_NUMBER" --dart-define=API_URL=https://rower-api-service.onrender.com --dart-define=APP_VERSION="$APP_VERSION"
 
       - name: Clean up signing files
         if: always()
