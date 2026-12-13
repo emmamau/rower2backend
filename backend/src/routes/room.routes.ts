@@ -30,6 +30,9 @@ export default (app: Application): void => {
   // POST /api/rooms/:identifier/invite (Envoi d'invitations e-mail duel / multi avec respect des quotas et agenda)
   router.post("/:identifier/invite", RoomController.inviteToRoom);
 
+  // POST /api/rooms/:identifier/push-pin (Forcer l'envoi / mise à disposition du code PIN vers la montre Garmin appairée)
+  router.post("/:identifier/push-pin", RoomController.pushPinToWatch);
+
   app.use("/api/rooms", router);
   app.use("/api/v1/rooms", router);
 };

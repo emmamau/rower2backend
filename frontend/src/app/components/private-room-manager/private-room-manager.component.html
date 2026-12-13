@@ -55,7 +55,7 @@
             (click)="toggleBannerCollapse()"
             [attr.aria-expanded]="false"
             aria-label="Afficher les détails du salon privé">
-            ▼ Détails
+            {{ i18n.t('BTN_SHOW_DETAILS') || '▼ Détails' }}
           </button>
         </div>
       </div>
@@ -93,9 +93,11 @@
           @if (!isRoomCompleted) {
             <button
               type="button"
-              class="priv-btn priv-btn-cyan"
-              (click)="openModalRequest.emit('share')">
-              {{ i18n.t('BTN_MANAGE_CODES') }}
+              class="priv-btn-mini priv-btn-mini-cyan priv-btn-gear-inline"
+              (click)="openModalRequest.emit('share')"
+              [attr.aria-label]="i18n.t('BTN_MANAGE_CODES')"
+              [title]="i18n.t('BTN_MANAGE_CODES')">
+              ⚙️
             </button>
           }
           <button
@@ -105,7 +107,7 @@
             [attr.aria-expanded]="true"
             aria-label="Masquer les détails du salon privé"
             title="Masquer les détails pour libérer la vue régate">
-            ▲ Masquer les détails
+            {{ i18n.t('BTN_HIDE_DETAILS') || '▲ Réduire' }}
           </button>
         </div>
       </div>
@@ -221,51 +223,77 @@
       } @else {
         <!-- Quick Share & Garmin Watch PIN Strip -->
         <div class="priv-banner-codes">
-        <div class="priv-code-box pin-highlight">
-          <span class="priv-code-label">⌚ PIN Garmin :</span>
-          <strong class="priv-pin-inline">{{ activeRoomPin || '----' }}</strong>
-          <button
-            type="button"
-            class="priv-btn-mini"
-            (click)="copyText(activeRoomPin)"
-            [attr.aria-label]="i18n.t('BTN_COPY_PIN')">
-            {{ i18n.t('BTN_COPY_PIN') }}
-          </button>
-        </div>
-
-        <div class="priv-code-box url-highlight">
-          <span class="priv-code-label">🔗 URL :</span>
-          <code class="priv-url-inline" [title]="shareUrl">{{ shareUrl }}</code>
-          <button
-            type="button"
-            class="priv-btn-mini priv-btn-mini-primary"
-            (click)="copyText(shareUrl)">
-            {{ i18n.t('BTN_COPY_URL') }}
-          </button>
-          @if (canShareOrInvite) {
-            <button
-              type="button"
-              class="priv-btn-mini"
-              (click)="copyText(fullInviteMessage)">
-              {{ i18n.t('BTN_COPY_INVITE') }}
-            </button>
-            @if (canNativeShare) {
+          <div class="priv-code-box pin-highlight priv-pin-action-card">
+            <div class="priv-pin-header-row">
+              <span class="priv-code-label">⌚ PIN Garmin</span>
+              <strong class="priv-pin-inline">{{ activeRoomPin || '----' }}</strong>
+            </div>
+            <div class="priv-pin-btn-row">
               <button
                 type="button"
-                class="priv-btn-mini"
-                (click)="shareRoomNative()">
-                {{ i18n.t('BTN_NATIVE_SHARE') }}
+                class="priv-btn-mini priv-btn-send-watch"
+                [class.is-sent]="pinPushStatus === 'sent'"
+                [class.is-error]="pinPushStatus === 'error'"
+                [disabled]="isPushingPinToWatch || !activeRoomPin"
+                (click)="sendPinToWatch()">
+                @if (isPushingPinToWatch) {
+                  ⏳ {{ i18n.t('BTN_SENDING_TO_WATCH') || 'Envoi…' }}
+                } @else if (pinPushStatus === 'sent') {
+                  {{ i18n.t('BTN_SENT_TO_WATCH') || '✓ Envoyé' }}
+                } @else {
+                  {{ i18n.t('BTN_SEND_TO_WATCH') || '⌚ Envoyer à la montre' }}
+                }
               </button>
+              <button
+                type="button"
+                class="priv-btn-mini priv-btn-copy-pin"
+                (click)="copyText(activeRoomPin)"
+                [attr.aria-label]="i18n.t('BTN_COPY_PIN')">
+                {{ i18n.t('BTN_COPY_SHORT') || '📋 Copier' }}
+              </button>
+            </div>
+            @if (pinPushFeedback) {
+              <p
+                class="priv-pin-push-feedback"
+                [class.is-sent]="pinPushStatus === 'sent'"
+                [class.is-error]="pinPushStatus === 'error'"
+                role="status">
+                {{ pinPushFeedback }}
+              </p>
             }
-          }
+          </div>
+
+          <div class="priv-code-box url-highlight" [class.is-expanded]="isInviteUrlExpanded">
+            <span class="priv-code-label">🔗 URL</span>
+            <code
+              class="priv-url-inline"
+              [class.is-expanded]="isInviteUrlExpanded"
+              [title]="shareUrl"
+              (click)="toggleInviteUrl()">{{ shareUrl }}</code>
+            <div class="priv-url-btn-row">
+              <button
+                type="button"
+                class="priv-btn-mini priv-btn-mini-primary"
+                (click)="copyText(shareUrl)">
+                {{ i18n.t('BTN_COPY_SHORT') || '📋 Copier' }}
+              </button>
+              @if (canShareOrInvite) {
+                <button
+                  type="button"
+                  class="priv-btn-mini"
+                  (click)="canNativeShare ? shareRoomNative() : copyText(fullInviteMessage)">
+                  {{ canNativeShare ? (i18n.t('BTN_NATIVE_SHARE') || '📤 Partager') : (i18n.t('BTN_COPY_INVITE') || '✉️ Inviter') }}
+                </button>
+              }
+            </div>
+          </div>
         </div>
-      </div>
 
       @if (!isWatchEngaged && !isRoomCompleted) {
         <div class="priv-watch-pending-alert" role="status">
-          <span class="priv-watch-alert-badge">⌚ EN ATTENTE MONTRE</span>
+          <span class="priv-watch-alert-badge">{{ i18n.t('WATCH_PENDING_BADGE') || '⌚ EN ATTENTE MONTRE' }}</span>
           <span class="priv-watch-alert-text">
-            Saisissez le code PIN <strong>{{ activeRoomPin || '----' }}</strong> sur votre montre Garmin pour occuper votre couloir et déverrouiller le départ.
+            {{ i18n.t('WATCH_PENDING_AUTO_BEFORE') || 'Le PIN' }} <strong>{{ activeRoomPin || '----' }}</strong> {{ i18n.t('WATCH_PENDING_AUTO_AFTER') || 'est envoyé automatiquement à votre montre Garmin. Vous pouvez aussi le saisir manuellement ou cliquer sur Envoyer à la montre.' }}
           </span>
         </div>
       }
@@ -1524,6 +1552,21 @@
             <div class="priv-share-btn-row">
               <button
                 type="button"
+                class="priv-btn priv-btn-send-watch-modal"
+                [class.is-sent]="pinPushStatus === 'sent'"
+                [class.is-error]="pinPushStatus === 'error'"
+                [disabled]="isPushingPinToWatch || !activeRoomPin"
+                (click)="sendPinToWatch()">
+                @if (isPushingPinToWatch) {
+                  ⏳ {{ i18n.t('BTN_SENDING_TO_WATCH') || 'Envoi…' }}
+                } @else if (pinPushStatus === 'sent') {
+                  {{ i18n.t('BTN_SENT_TO_WATCH') || '✓ Envoyé' }}
+                } @else {
+                  {{ i18n.t('BTN_SEND_TO_WATCH') || '⌚ Envoyer à la montre' }}
+                }
+              </button>
+              <button
+                type="button"
                 class="priv-btn priv-btn-yellow"
                 (click)="copyText(activeRoomPin)">
                 {{ i18n.t('BTN_COPY_PIN') }}
@@ -1538,6 +1581,15 @@
                 </button>
               }
             </div>
+            @if (pinPushFeedback) {
+              <p
+                class="priv-pin-push-feedback"
+                [class.is-sent]="pinPushStatus === 'sent'"
+                [class.is-error]="pinPushStatus === 'error'"
+                role="status">
+                {{ pinPushFeedback }}
+              </p>
+            }
           </div>
 
           <!-- Web Room Code Card -->

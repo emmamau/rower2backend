@@ -144,6 +144,17 @@ export class RowerService {
     });
   }
 
+  pushPinToWatch(
+    identifier: string,
+    userId?: string,
+    deviceToken?: string
+  ): Observable<{ success: boolean; roomId?: string; code?: string; pin?: string; roomName?: string; message?: string }> {
+    return this.http.post<{ success: boolean; roomId?: string; code?: string; pin?: string; roomName?: string; message?: string }>(
+      `${this.apiUrl}/api/rooms/${encodeURIComponent(identifier.trim())}/push-pin`,
+      { userId, deviceToken }
+    );
+  }
+
   leaveRoom(
     codeOrId: string,
     userId: string,

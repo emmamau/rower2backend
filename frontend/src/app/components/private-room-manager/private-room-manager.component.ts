@@ -330,6 +330,14 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   canNativeShare = false;
   isMobileDevice = false;
 
+  // Envoi automatique / forcé du PIN vers la montre Garmin
+  isPushingPinToWatch = false;
+  pinPushStatus: 'idle' | 'sent' | 'error' = 'idle';
+  pinPushFeedback = '';
+  isInviteUrlExpanded = false;
+  private lastAutoPushedRoomKey = '';
+  private pinPushResetTimer?: ReturnType<typeof setTimeout>;
+
   // Invitations e-mail & Calendrier
   duelInviteEmail = '';
   multiInviteEmails: string[] = [];
@@ -443,6 +451,9 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     if (this.feedbackTimer) {
       clearTimeout(this.feedbackTimer);
     }
+    if (this.pinPushResetTimer) {
+      clearTimeout(this.pinPushResetTimer);
+    }
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -465,7 +476,12 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         this.rememberSalon(this.activeRoom);
       }
       this.checkAutoCollapseOnMobile();
+      this.autoPushPinIfEligible();
       this.cdr.markForCheck();
+    }
+
+    if (changes['isWatchConnected'] || changes['deviceToken']) {
+      this.autoPushPinIfEligible();
     }
 
     if (changes['siteView']) {
@@ -506,6 +522,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         this.refreshMyRooms();
         this.refreshMyDuels();
         this.refreshActiveRoom();
+        this.autoPushPinIfEligible();
         this.startModalPolling();
         this.syncDialogState(true);
       } else {
@@ -529,6 +546,92 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       this.modalPollSub.unsubscribe();
       this.modalPollSub = undefined;
     }
+  }
+
+  public toggleInviteUrl(): void {
+    this.isInviteUrlExpanded = !this.isInviteUrlExpanded;
+    this.cdr.markForCheck();
+  }
+
+  private getActiveRoomWatchKey(): string {
+    const id = this.activeRoom?.race?.id || this.activeRoomCode || '';
+    const pin = this.activeRoomPin || '';
+    const uid = (this.activeUserId || '').trim().toLowerCase();
+    return `${id}:${pin}:${uid}`;
+  }
+
+  public autoPushPinIfEligible(force = false): void {
+    if (!this.activeRoom || this.isRoomCompleted) return;
+    if (this.isWatchEngaged) return;
+    if (!this.isWatchConnected && !this.deviceToken) return;
+    const identifier = this.activeRoomCode || this.activeRoom.race?.id;
+    if (!identifier) return;
+    const key = this.getActiveRoomWatchKey();
+    if (!force && this.lastAutoPushedRoomKey === key) return;
+    this.lastAutoPushedRoomKey = key;
+
+    this.rowerService.pushPinToWatch(identifier, this.activeUserId, this.deviceToken).subscribe({
+      next: () => {
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        // Silencieux en mode automatique : on laisse la possibilité de relancer manuellement
+        if (this.lastAutoPushedRoomKey === key) {
+          this.lastAutoPushedRoomKey = '';
+        }
+      }
+    });
+  }
+
+  public sendPinToWatch(): void {
+    if (!this.activeRoom || this.isPushingPinToWatch || this.isRoomCompleted) return;
+    const identifier = this.activeRoomCode || this.activeRoom.race?.id;
+    if (!identifier) return;
+
+    if (this.pinPushResetTimer) {
+      clearTimeout(this.pinPushResetTimer);
+      this.pinPushResetTimer = undefined;
+    }
+
+    this.isPushingPinToWatch = true;
+    this.pinPushStatus = 'idle';
+    this.pinPushFeedback = '';
+    this.actionError = '';
+    this.cdr.markForCheck();
+
+    this.rowerService.pushPinToWatch(identifier, this.activeUserId, this.deviceToken).subscribe({
+      next: (res) => {
+        this.isPushingPinToWatch = false;
+        this.pinPushStatus = 'sent';
+        this.lastAutoPushedRoomKey = this.getActiveRoomWatchKey();
+        const msg = this.i18n.t('PIN_SENT_TO_WATCH_FEEDBACK') || res?.message || 'PIN envoyé à la montre Garmin.';
+        this.pinPushFeedback = `✓ ${msg}`;
+        this.showFeedback(`✓ ${msg}`);
+        // Rafraîchir rapidement au cas où la montre valide dans la foulée
+        setTimeout(() => this.refreshActiveRoom(), 1500);
+        this.pinPushResetTimer = setTimeout(() => {
+          this.pinPushStatus = 'idle';
+          this.pinPushFeedback = '';
+          this.cdr.markForCheck();
+        }, 4500);
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isPushingPinToWatch = false;
+        this.pinPushStatus = 'error';
+        const code = err?.error?.code;
+        const msg =
+          code === 'NO_WATCH_PAIRED'
+            ? (this.i18n.t('PIN_SEND_NO_WATCH_ERROR') || err?.error?.message || 'Aucune montre Garmin appairée à ce compte.')
+            : (err?.error?.message || err?.error?.error || 'Impossible d\'envoyer le PIN à la montre.');
+        this.pinPushFeedback = `⚠️ ${msg}`;
+        this.pinPushResetTimer = setTimeout(() => {
+          this.pinPushStatus = 'idle';
+          this.cdr.markForCheck();
+        }, 6000);
+        this.cdr.markForCheck();
+      }
+    });
   }
 
   public refreshActiveRoom(): void {
@@ -596,6 +699,8 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       this.refreshMyDuels();
     } else if (tab === 'create') {
       this.refreshRoomLimits();
+    } else if (tab === 'share') {
+      this.autoPushPinIfEligible();
     }
     this.cdr.markForCheck();
   }
@@ -1868,6 +1973,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
           this.activeTab = 'share';
           this.showFeedback(this.i18n.t('PRIVATE_ROOM_BADGE') + ' : ' + (created.code || ''));
           this.refreshRoomLimits();
+          this.autoPushPinIfEligible(true);
           this.cdr.markForCheck();
         },
         error: (err) => {
@@ -1994,6 +2100,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
             this.roomSelected.emit({ payload: room, pushUrl: false, isPreview: true });
             this.feedbackMessage = joinRes.message || (assignedLane > 0 ? `Entrée validée sur la ligne d'eau ${assignedLane}` : `Salon ouvert en consultation. Saisissez le PIN ${joinRes.pin || ''} sur votre montre.`);
             this.activeTab = 'share';
+            this.autoPushPinIfEligible(true);
             this.cdr.markForCheck();
           },
           error: () => {
@@ -2046,6 +2153,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
             this.rememberSalon(room);
             this.roomSelected.emit({ payload: room, pushUrl: false, isPreview: true });
             this.activeTab = 'share';
+            this.autoPushPinIfEligible(true);
             this.cdr.markForCheck();
           },
           error: (getErr) => {

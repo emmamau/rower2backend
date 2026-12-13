@@ -1040,6 +1040,147 @@ export class RoomController {
       res.status(500).json({ success: false, error: "Erreur envoi invitations: " + message });
     }
   }
+
+  /**
+   * POST /api/rooms/:identifier/push-pin
+   * Force la mise à disposition / le renvoi du code PIN d'un salon privé vers la montre Garmin appairée.
+   */
+  public static async pushPinToWatch(req: Request, res: Response): Promise<void> {
+    try {
+      const body = req.body || {};
+      const query = req.query || {};
+      const identifier = String(
+        req.params.identifier || body.code || body.roomId || query.code || ""
+      ).trim();
+
+      if (!identifier) {
+        res.status(400).json({
+          success: false,
+          code: "ROOM_IDENTIFIER_REQUIRED",
+          message: "Identifiant ou code de salon requis.",
+        });
+        return;
+      }
+
+      let deviceToken = String(
+        body.deviceToken || query.deviceToken || req.headers["x-device-token"] || ""
+      ).trim();
+      if (!deviceToken && req.headers.authorization?.startsWith("Bearer ")) {
+        deviceToken = req.headers.authorization.slice(7).trim();
+      }
+      const rawUserId = String(body.userId || query.userId || "").trim();
+
+      if (!rawUserId && !deviceToken) {
+        res.status(400).json({
+          success: false,
+          code: "NO_WATCH_PAIRED",
+          message: "Aucune montre Garmin appairée à ce compte.",
+        });
+        return;
+      }
+
+      // 1. Rechercher le salon privé (avec réhydratation éventuelle pour un duel)
+      let race = raceManager.findPrivateRace(identifier);
+      if (!race) {
+        const challenge = await duelService.getChallengeByRoom(identifier);
+        if (challenge && (challenge.status === "PENDING" || challenge.status === "ACCEPTED")) {
+          race = raceManager.restoreDuelRaceFromChallenge(challenge);
+        }
+      }
+      if (!race) {
+        res.status(404).json({
+          success: false,
+          code: "ROOM_NOT_FOUND",
+          message: "Salon privé introuvable ou expiré.",
+        });
+        return;
+      }
+
+      if (
+        race.status === "COMPLETED" ||
+        race.status === "ABANDONED" ||
+        race.status === "STOPPED" ||
+        race.status === "CANCELLED"
+      ) {
+        res.status(410).json({
+          success: false,
+          code: "ROOM_CLOSED",
+          message: "Ce salon privé est déjà terminé.",
+        });
+        return;
+      }
+
+      // 2. Vérifier l'appairage Garmin pour cet utilisateur / ce deviceToken
+      let user = rawUserId ? await userStore.findUser(rawUserId) : null;
+      let pairedUserId = "";
+      let isPaired = false;
+
+      if (deviceToken) {
+        const tokenCheck = await pairingService.validateDeviceToken(deviceToken);
+        if (tokenCheck.valid && tokenCheck.pairing) {
+          isPaired = true;
+          pairedUserId = String(tokenCheck.pairing.userId || "").trim();
+        }
+      }
+
+      if (!isPaired && (rawUserId || user?.id || user?.login)) {
+        const candidates = [rawUserId, user?.id, user?.login].filter(
+          (v): v is string => Boolean(v && String(v).trim())
+        );
+        for (const candidate of candidates) {
+          const status = await pairingService.getPairingStatus({ userId: candidate });
+          if (status?.paired) {
+            isPaired = true;
+            pairedUserId = String((status as any).userId || candidate).trim();
+            break;
+          }
+        }
+      }
+
+      if (!user && pairedUserId) {
+        user = await userStore.findUser(pairedUserId);
+      }
+
+      if (!isPaired) {
+        res.status(400).json({
+          success: false,
+          code: "NO_WATCH_PAIRED",
+          message: "Aucune montre Garmin appairée à ce compte.",
+        });
+        return;
+      }
+
+      const pin = String(race.pinCode || race.code || "").trim();
+      if (!pin) {
+        res.status(400).json({
+          success: false,
+          code: "PIN_MISSING",
+          message: "Aucun code PIN actif pour ce salon.",
+        });
+        return;
+      }
+
+      // 3. Mettre à jour / forcer la mise à disposition du salon pour GET /api/watch/active-private-room
+      raceManager.setUserActivePrivateRoom(
+        [rawUserId, user?.id, user?.login, pairedUserId],
+        race
+      );
+
+      res.status(200).json({
+        success: true,
+        roomId: race.id,
+        code: race.code,
+        pin,
+        roomName: race.title || `Salon ${race.code || pin}`,
+        distance: Number(race.targetDistance) || 2000,
+        status: race.status,
+        message: "PIN envoyé à la montre Garmin.",
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: "Erreur envoi PIN vers la montre: " + message });
+    }
+  }
 }
 
 export default RoomController;

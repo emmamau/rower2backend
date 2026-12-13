@@ -326,35 +326,37 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.65rem 1rem;
+  padding: 0.65rem 0.9rem;
   background: rgba(245, 158, 11, 0.12);
   border: 1px solid rgba(245, 158, 11, 0.45);
-  border-radius: 8px;
+  border-radius: 10px;
   color: #fbbf24;
-  font-size: 0.9rem;
-  margin: 0.5rem 0 0.75rem 0;
+  font-size: 0.88rem;
+  margin: 0.25rem 0 0.35rem 0;
 }
 
 .priv-watch-alert-badge {
   background: #f59e0b;
   color: #111827;
-  font-weight: 700;
-  font-size: 0.75rem;
-  padding: 0.2rem 0.5rem;
-  border-radius: 4px;
+  font-weight: 800;
+  font-size: 0.74rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 6px;
   letter-spacing: 0.5px;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .priv-watch-alert-text {
   color: #fef3c7;
-  font-size: 0.88rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
 }
 
 .priv-banner-codes {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.65rem;
+  gap: 0.55rem;
 }
 
 .priv-code-box {
@@ -365,40 +367,159 @@
   background: rgba(6, 9, 19, 0.9);
   border: 1px solid rgba(148, 163, 184, 0.35);
   border-radius: 10px;
-  padding: 0.4rem 0.75rem;
+  padding: 0.45rem 0.75rem;
 }
 
 .priv-code-box.pin-highlight {
   border-color: rgba(255, 230, 0, 0.65);
 }
 
+.priv-pin-action-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
+  flex: 1 1 260px;
+}
+
+.priv-pin-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.priv-pin-btn-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.45rem;
+  width: 100%;
+}
+
+.priv-btn-send-watch,
+.priv-btn-send-watch-modal {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.22), rgba(14, 165, 233, 0.28));
+  border: 1.5px solid #00f0ff;
+  color: #e0faff;
+  font-weight: 800;
+  font-size: 0.8rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.priv-btn-send-watch:hover:not(:disabled),
+.priv-btn-send-watch-modal:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.34), rgba(14, 165, 233, 0.42));
+  color: #ffffff;
+}
+
+.priv-btn-send-watch.is-sent,
+.priv-btn-send-watch-modal.is-sent {
+  background: rgba(57, 255, 20, 0.18);
+  border-color: #39ff14;
+  color: #b7ffaa;
+}
+
+.priv-btn-send-watch.is-error,
+.priv-btn-send-watch-modal.is-error {
+  background: rgba(255, 0, 85, 0.18);
+  border-color: #ff4d6d;
+  color: #ffc2ce;
+}
+
+.priv-btn-send-watch:disabled,
+.priv-btn-send-watch-modal:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.priv-btn-copy-pin {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 0.4rem 0.7rem;
+  border-radius: 8px;
+}
+
+.priv-pin-push-feedback {
+  margin: 0.1rem 0 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #cbd5e1;
+}
+
+.priv-pin-push-feedback.is-sent {
+  color: #4ade80;
+}
+
+.priv-pin-push-feedback.is-error {
+  color: #fb7185;
+}
+
 .priv-code-box.url-highlight {
   flex: 1 1 280px;
   min-inline-size: 0;
-  border-color: rgba(0, 240, 255, 0.55);
+  border-color: rgba(0, 240, 255, 0.45);
+  flex-wrap: nowrap;
+  gap: 0.45rem;
+}
+
+.priv-code-box.url-highlight.is-expanded {
+  flex-wrap: wrap;
+}
+
+.priv-url-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.priv-btn-gear-inline {
+  min-height: 34px;
+  min-width: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .priv-code-label {
   font-size: 0.76rem;
   font-weight: 800;
   color: #cbd5e1;
+  white-space: nowrap;
 }
 
 .priv-pin-inline {
   font-family: monospace;
-  font-size: 1.15rem;
+  font-size: 1.35rem;
   font-weight: 900;
-  letter-spacing: 3px;
+  letter-spacing: 4px;
   color: #ffe600;
 }
 
 .priv-url-inline {
   font-family: monospace;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   color: #00f0ff;
   min-inline-size: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.priv-url-inline.is-expanded {
+  white-space: normal;
   overflow-wrap: anywhere;
-  margin-inline-end: auto;
 }
 
 /* FLOATING TOAST WHEN MODAL CLOSED */
@@ -989,16 +1110,69 @@
 
 @media (max-width: 767px) {
   .priv-active-banner {
-    padding: 0.75rem 0.85rem;
-    gap: 0.55rem;
+    padding: 0.65rem 0.75rem;
+    gap: 0.45rem;
   }
 
-  .priv-banner-nav,
+  .priv-banner-top {
+    gap: 0.45rem;
+  }
+
+  .priv-banner-nav {
+    inline-size: 100%;
+    justify-content: flex-end;
+    gap: 0.4rem;
+  }
+
+  .priv-banner-nav .priv-btn-collapse-toggle {
+    flex: 1 1 auto;
+    min-height: 38px;
+  }
+
+  .priv-btn-gear-inline {
+    min-height: 38px;
+    min-width: 38px;
+  }
+
+  .priv-banner-codes {
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .priv-pin-action-card {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .priv-code-box.url-highlight {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .priv-watch-pending-alert {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.45rem;
+    padding: 0.6rem 0.75rem;
+    margin: 0.15rem 0 0.25rem 0;
+  }
+
+  .priv-watch-alert-badge {
+    align-self: stretch;
+    text-align: center;
+    padding: 0.28rem 0.5rem;
+  }
+
+  .priv-watch-alert-text {
+    width: 100%;
+    font-size: 0.84rem;
+    line-height: 1.4;
+  }
+
   .priv-banner-actions {
     inline-size: 100%;
   }
 
-  .priv-banner-nav .priv-btn,
   .priv-banner-actions .priv-btn {
     flex: 1 1 calc(50% - 0.3rem);
     min-height: 44px;
@@ -1008,7 +1182,7 @@
 
   .priv-btn-mini {
     min-height: 38px;
-    padding: 0.35rem 0.7rem;
+    padding: 0.35rem 0.65rem;
   }
 
   .priv-toast {

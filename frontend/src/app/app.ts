@@ -6304,6 +6304,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   onPrivateRoomUpdated(updated: PrivateRacePayload): void {
+    const wasWatchEngaged = this.isWatchEngaged;
     const prevStatus = (this.activePrivateRoom?.status || this.activePrivateRoom?.race?.status || (this.activePrivateRoom as any)?.internalStatus || '').toString().toUpperCase();
     const inGoTransition = Date.now() < this.goTransitionLockUntilMs && (updated?.secondsRemaining ?? 0) <= 5;
     if (inGoTransition) {
@@ -6317,6 +6318,15 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     this.activePrivateRoom = updated;
     this.nextRaceInfo = updated;
+    const isNowWatchEngaged = this.isWatchEngaged;
+    if (isNowWatchEngaged && !wasWatchEngaged) {
+      this.isPrivateRoomPreview = false;
+      this.isAwaitingWatchPin = false;
+      if (this.siteView !== 'cockpit' && this.siteView !== 'regatta') {
+        this.isPrivateModalOpen = false;
+        this.setSiteView('regatta');
+      }
+    }
     const updatedStatus = (
       (updated as any)?.internalStatus ||
       (updated?.race as any)?.internalStatus ||
