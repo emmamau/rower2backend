@@ -4509,9 +4509,19 @@ select:autofill:focus {
 }
 .seo-features-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
   margin: 1.25rem 0;
+}
+@media (max-width: 960px) {
+  .seo-features-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 639px) {
+  .seo-features-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .seo-card {
   background: rgba(6, 11, 24, 0.8);

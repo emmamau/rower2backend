@@ -101,3 +101,10 @@ test('app.ts syncs dynamic SEO meta tags and document title with the active lang
   assert.match(appTs, /syncDocumentSeoMeta\(\{/);
   assert.match(appTs, /document\.title\s*=\s*this\.i18n\.t\('SEO_META_TITLE'\)/);
 });
+
+test('seo-features-grid uses balanced responsive columns for 6 cards (3 desktop / 2 tablet / 1 mobile)', () => {
+  const css = fs.readFileSync(path.join(frontendRoot, 'src/app/app.css'), 'utf8');
+  assert.match(css, /\.seo-features-grid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /@media\s*\(max-width:\s*960px\)\s*\{[\s\S]*?\.seo-features-grid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /@media\s*\(max-width:\s*639px\)\s*\{[\s\S]*?\.seo-features-grid\s*\{[\s\S]*?grid-template-columns:\s*1fr/);
+});
