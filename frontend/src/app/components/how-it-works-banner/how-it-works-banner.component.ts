@@ -22,6 +22,7 @@ const AVAILABLE_INFOGRAPHIC_LANGS: ReadonlySet<SupportedLang> = new Set([
 export class HowItWorksBannerComponent implements OnInit, OnChanges {
   readonly i18n = inject(I18nService);
 
+  @Input() isRegisteredUser = false;
   @Input() isPaired = false;
   @Input() isWatchConfirmed = false;
 
@@ -35,21 +36,26 @@ export class HowItWorksBannerComponent implements OnInit, OnChanges {
     return `/infographics/how-it-works-${resolved}.jpg`;
   }
 
+  private get shouldAutoCollapse(): boolean {
+    return this.isRegisteredUser && (this.isPaired || this.isWatchConfirmed);
+  }
+
   ngOnInit(): void {
     const saved = this.readStoredPreference();
     if (saved !== null) {
       this.hasUserPreference = true;
       this.isCollapsed = saved;
     } else {
-      this.isCollapsed = this.isPaired || this.isWatchConfirmed;
+      this.isCollapsed = this.shouldAutoCollapse;
     }
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (!this.hasUserPreference && (changes['isPaired'] || changes['isWatchConfirmed'])) {
-      if (this.isPaired || this.isWatchConfirmed) {
-        this.isCollapsed = true;
-      }
+    if (
+      !this.hasUserPreference &&
+      (changes['isRegisteredUser'] || changes['isPaired'] || changes['isWatchConfirmed'])
+    ) {
+      this.isCollapsed = this.shouldAutoCollapse;
     }
   }
 
