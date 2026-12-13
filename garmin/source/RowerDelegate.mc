@@ -141,10 +141,7 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         } else if (state == RowerView.STATE_MENU) {
             var menuIdx = _view.getMainMenuIndex();
             if (menuIdx == 0) {
-                // 1. Course privee -> Attente active & reception automatique du code PIN
-                _bleDelegate.startPrivateRoomWait();
-            } else if (menuIdx == 1) {
-                // 2. Course Publique -> Rejoint directement la file d'attente / lobby si appairé, sinon saisie code appairage
+                // 1. Course Publique -> Rejoint directement la file d'attente / lobby si appairé, sinon saisie code appairage
                 _view.setRaceMode("race");
                 if (UserManager.isPaired()) {
                     _bleDelegate.joinNextRaceWaiting();
@@ -152,32 +149,32 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
                     _view.resetPairingDigits();
                     _view.setAppState(RowerView.STATE_PAIRING_INPUT);
                 }
-            } else if (menuIdx == 2) {
-                // 3. Entrer un code PIN (saisie manuelle conservee)
+            } else if (menuIdx == 1) {
+                // 2. Entrer un code PIN (saisie manuelle conservee)
                 _view.resetRoomPinDigits();
                 _view.setAppState(RowerView.STATE_PIN_INPUT);
+            } else if (menuIdx == 2) {
+                // 3. Ramer off-line -> Rameur uniquement, sans connexion a la plateforme
+                _bleDelegate.startSoloSession();
             } else if (menuIdx == 3) {
-                // 4. Autres choix -> Sous-menu (Ramer off-line, Kayak, Ecrans de donnees, Historique, Mode rameur)
+                // 4. Autres choix -> Sous-menu (Kayak, Ecrans de donnees, Historique, Mode rameur)
                 _view.setAppState(RowerView.STATE_SUBMENU_MORE);
             }
             return true;
         } else if (state == RowerView.STATE_SUBMENU_MORE) {
             var subIdx = _view.getSubMenuIndex();
             if (subIdx == 0) {
-                // 1. Ramer off-line -> Rameur uniquement, sans connexion a la plateforme
-                _bleDelegate.startSoloSession();
-            } else if (subIdx == 1) {
-                // 2. Mon Profil & Identifiant / Kayak (statut appairage, pseudo invite, reinitialisation)
+                // 1. Mon Profil & Identifiant / Kayak (statut appairage, pseudo invite, reinitialisation)
                 _view.resetPairingStatusMenu();
                 _view.setAppState(RowerView.STATE_PAIRING_STATUS);
-            } else if (subIdx == 2) {
-                // 3. Configuration des écrans de données
+            } else if (subIdx == 1) {
+                // 2. Configuration des écrans de données
                 openDataScreenConfig();
-            } else if (subIdx == 3) {
-                // 4. Historique local (G9)
+            } else if (subIdx == 2) {
+                // 3. Historique local (G9)
                 _view.setAppState(RowerView.STATE_HISTORY);
-            } else if (subIdx == 4) {
-                // 5. Annuler choix memorise / changer mode rameur (BLE vs Montre)
+            } else if (subIdx == 3) {
+                // 4. Annuler choix memorise / changer mode rameur (BLE vs Montre)
                 UserManager.clearSavedRowerMode();
                 _view.setAppState(RowerView.STATE_ROWER_MODE_CHOICE);
             }

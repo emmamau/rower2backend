@@ -461,7 +461,7 @@ class RowerView extends WatchUi.View {
     }
 
     public function getMainMenuItemCount() as Number {
-        return 4; // 0: Course privee, 1: Course publique, 2: Entrer un code pin, 3: Autres choix
+        return 4; // 0: Course publique, 1: Entrer un code PIN, 2: Ramer off-line, 3: Autres choix
     }
 
     // Menu navigation helpers
@@ -498,7 +498,7 @@ class RowerView extends WatchUi.View {
     }
 
     public function getSubMenuItemCount() as Number {
-        return 5;
+        return 4;
     }
 
     public function nextPauseMenu() as Void {
@@ -718,9 +718,9 @@ class RowerView extends WatchUi.View {
             drawG1ConnectionScreen(dc, w, h);
         } else if (_currentState == STATE_MENU) {
             var menuItems = [] as Array<String>;
-            menuItems.add(I18n.getText("MENU_PRIVATE_RACE"));
             menuItems.add(I18n.getText("MENU_PUBLIC"));
             menuItems.add(I18n.getText("MENU_PRIVATE"));
+            menuItems.add(I18n.getText("MENU_SOLO"));
             menuItems.add(I18n.getText("MENU_MORE"));
             if (_mainMenuIndex >= menuItems.size()) {
                 _mainMenuIndex = 0;
@@ -741,7 +741,6 @@ class RowerView extends WatchUi.View {
             );
         } else if (_currentState == STATE_SUBMENU_MORE) {
             var subItems = [] as Array<String>;
-            subItems.add(I18n.getText("MENU_SOLO"));
             subItems.add("Kayak : " + UserManager.getDisplayPseudo());
             subItems.add(I18n.getText("MENU_DATA_SCREENS"));
             subItems.add(I18n.getText("MENU_HISTORY"));

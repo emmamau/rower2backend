@@ -235,7 +235,7 @@ module I18n {
             return "Enter a PIN code";
         }
         if (key.equals("MENU_PRIVATE")) {
-            if (_currentLang == LANG_FR) { return "Entrer un code pin"; }
+            if (_currentLang == LANG_FR) { return "Entrer un code PIN"; }
             if (_currentLang == LANG_DE) { return "PIN-Code eingeben"; }
             if (_currentLang == LANG_ES) { return "Introducir codigo PIN"; }
             if (_currentLang == LANG_IT) { return "Inserisci codice PIN"; }

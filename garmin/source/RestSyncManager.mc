@@ -621,17 +621,12 @@ class RestSyncManager {
     function joinPrivateRoomDirect(code as String, userId as String, userName as String) as Void {
         var endpoint = getBaseUrl() + "/api/rooms/join";
         var devToken = UserManager.getDeviceToken();
-        var isRowerAwake = false;
-        if (_delegate != null) {
-            var mdl = (_delegate as BleDelegate).getModel();
-            isRowerAwake = (mdl.instantPower > 0 || mdl.strokeRate > 0.0f);
-        }
         var payload = {
             "pin" => code,
             "code" => code,
             "userId" => userId,
             "userName" => userName,
-            "ready" => isRowerAwake
+            "ready" => false
         };
         if (devToken != null && (devToken as String).length() > 0) {
             payload.put("deviceToken", devToken);

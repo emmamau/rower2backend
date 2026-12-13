@@ -5799,7 +5799,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.isPrivateModalOpen = false;
     this.isPrivateRoomPreview = false;
     this.isPublicRacePreview = false;
-    if (!options?.preserveSiteView) {
+    if (!options?.preserveSiteView && this.siteView !== 'cockpit') {
       this.setSiteView('regatta');
     }
 
@@ -7279,7 +7279,7 @@ export class AppComponent implements OnInit, OnDestroy {
           update.userId,
           String(update?.['guestName'] || update.userName),
           update.raceId,
-          { preserveSiteView: true }
+          { preserveSiteView: this.siteView === 'cockpit' }
         );
       }
 
@@ -7305,7 +7305,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 update.userId,
                 String(update?.['guestName'] || update.userName),
                 update.raceId,
-                { preserveSiteView: true }
+                { preserveSiteView: this.siteView === 'cockpit' }
               );
               this.cdr.markForCheck();
             }
@@ -7316,7 +7316,7 @@ export class AppComponent implements OnInit, OnDestroy {
             update.userId,
             String(update?.['guestName'] || update.userName),
             update.raceId,
-            { preserveSiteView: true }
+            { preserveSiteView: this.siteView === 'cockpit' }
           );
         }
       }
@@ -7456,7 +7456,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 data.userId,
                 data.guestName,
                 claimedRoomId,
-                { preserveSiteView: true }
+                { preserveSiteView: this.siteView === 'cockpit' }
               );
             } else {
               // La saisie du PIN sur la montre positionne immédiatement le plan d'eau par défaut de tous les terminaux du joueur sur cette course
@@ -7477,7 +7477,7 @@ export class AppComponent implements OnInit, OnDestroy {
                     data.userId,
                     data.guestName,
                     claimedRoomId || room.race?.id,
-                    { preserveSiteView: true }
+                    { preserveSiteView: this.siteView === 'cockpit' }
                   );
                 }
               });

@@ -2756,14 +2756,10 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         if (_userId.length() == 0 || _userId.equals("anonymous")) {
             _userId = UserManager.getUserId();
         }
-        if (!_isWristMode && _device == null) {
-            activateWristMode();
-        }
-        _isBleRowerReady = (_isWristMode || _model.instantPower > 0 || _model.strokeRate > 0.0f);
-        if (_isBleRowerReady && _activityId.length() > 0) {
-            _syncManager.notifyRoomReady(_activityId, true, _userId);
-            waitingMsg = I18n.getText("BLE_READY_WAIT_START");
-        } else if (waitingMsg.length() == 0) {
+        // Rester en attente du départ (premier coup de rame ou top départ de l'hôte) :
+        // ne pas marquer READY ni déclencher d'envoi FTMS/télémétrie dès la validation du PIN.
+        _isBleRowerReady = false;
+        if (waitingMsg.length() == 0) {
             waitingMsg = "Kayak Ligne " + assignedLane + " - " + I18n.getText("BLE_WAIT_WAKE");
         }
 
