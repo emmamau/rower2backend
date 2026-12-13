@@ -97,7 +97,7 @@ final _homeSummaryProvider = FutureProvider.autoDispose<_HomeSummaryData>((ref) 
           if (item is! Map) continue;
 
           final pid = item['id']?.toString() ?? '';
-          final plogin = item['login']?.toString() ?? item['name']?.toString() ?? 'Rameur';
+          final plogin = item['login']?.toString() ?? item['name']?.toString() ?? ref.read(i18nProvider.notifier).t('room_default_rower');
           final rawPts = item['points'] ?? item['leaguePoints'] ?? 0;
           final pts = rawPts is num ? rawPts.toInt() : (int.tryParse(rawPts.toString()) ?? 0);
           final league = LeagueTier.fromString(
@@ -984,7 +984,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         child: Text(
                           i18n.t('account_league_summary', {
                             'emoji': '',
-                            'league': user.league.displayName,
+                            'league': i18n.t(user.league.i18nKey),
                             'points': user.leaguePoints,
                           }).trim(),
                           style: const TextStyle(

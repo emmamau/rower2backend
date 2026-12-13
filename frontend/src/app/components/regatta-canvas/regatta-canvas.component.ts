@@ -109,7 +109,7 @@ interface BoatRenderState {
         class="recenter-btn"
         *ngIf="showRecenterButton"
         (click)="recenterOnMyBoat()">
-        🎯 Recentrer sur mon kayak
+        {{ i18n.t('CANVAS_RECENTER_BTN') }}
       </button>
 
       <!-- Bouton discret de recentrage vertical lorsque le bateau suivi sort du cadre scrollable -->
@@ -118,8 +118,8 @@ interface BoatRenderState {
         class="recenter-vertical-btn"
         *ngIf="isFollowedOffscreenVertically() && !showRecenterButton"
         (click)="scrollToFollowedBoat()"
-        title="Recentrer sur le bateau suivi"
-        aria-label="Recentrer sur le bateau suivi">
+        [title]="i18n.t('CANVAS_RECENTER_TIP')"
+        [attr.aria-label]="i18n.t('CANVAS_RECENTER_TIP')">
         🎯
       </button>
 
@@ -1078,7 +1078,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       }
       case 'distToPrev': {
         const rankIdx = this.sortedLeaderboard.findIndex((b) => b.userId === boat.userId);
-        if (rankIdx <= 0) return 'Ldr';
+        if (rankIdx <= 0) return this.i18n.t('CANVAS_LDR_SHORT');
         const prev = this.sortedLeaderboard[rankIdx - 1];
         const prevBoat = prev ? this.boatsMap.get(prev.userId) : undefined;
         const prevDist = prevBoat ? prevBoat.currentDisplayDist : (prev?.dist || 0);
@@ -1087,7 +1087,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       }
       case 'distToNext': {
         const rankIdx = this.sortedLeaderboard.findIndex((b) => b.userId === boat.userId);
-        if (rankIdx < 0 || rankIdx >= this.sortedLeaderboard.length - 1) return 'Fin';
+        if (rankIdx < 0 || rankIdx >= this.sortedLeaderboard.length - 1) return this.i18n.t('CANVAS_FIN_SHORT');
         const next = this.sortedLeaderboard[rankIdx + 1];
         const nextBoat = next ? this.boatsMap.get(next.userId) : undefined;
         const nextDist = nextBoat ? nextBoat.currentDisplayDist : (next?.dist || 0);
@@ -2014,7 +2014,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     }
     const lastStretchM = raceDist - BUOY_RED_END_M;
     if (lastStretchM > 0 && lastStretchM >= startM && lastStretchM <= endM) {
-      drawSign(boatScreenX(lastStretchM, p.camOffset), 'Derniers 250m', '#ff3366');
+      drawSign(boatScreenX(lastStretchM, p.camOffset), this.i18n.t('CANVAS_LAST_250M'), '#ff3366');
     }
   }
 
@@ -3792,7 +3792,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       ctx.restore();
 
       // Nom court à la pointe du kayak (borné au couloir)
-      const shortName = (boat.name || 'Rameur').trim();
+      const shortName = (boat.name || this.i18n.t('RACER')).trim();
       const maxLabelW = Math.max(36, laneW - 6);
       ctx.save();
       ctx.font = `${isUser ? '800' : '700'} 10px sans-serif`;

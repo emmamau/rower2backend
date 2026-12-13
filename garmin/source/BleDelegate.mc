@@ -2225,7 +2225,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
         try {
             _session = ActivityRecording.createSession({
-                :name => "Rower Race - " + _raceMode,
+                :name => I18n.getText(_raceMode.equals("solo") ? "ACTIVITY_NAME_SOLO" : "ACTIVITY_NAME_RACE"),
                 :sport => Activity.SPORT_ROWING,
                 :subSport => Activity.SUB_SPORT_INDOOR_ROWING
             });
@@ -2707,7 +2707,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         if (data != null && data.hasKey("hasPrivateRoom") && data.get("hasPrivateRoom") == true) {
             var roomId = (data.hasKey("roomId") && data.get("roomId") != null) ? data.get("roomId").toString() : "";
             var pin = (data.hasKey("pin") && data.get("pin") != null) ? data.get("pin").toString() : "";
-            var roomName = (data.hasKey("roomName") && data.get("roomName") != null) ? data.get("roomName").toString() : "Salon prive";
+            var roomName = (data.hasKey("roomName") && data.get("roomName") != null) ? data.get("roomName").toString() : I18n.getText("PRIVATE_ROOM_DEFAULT_NAME");
             var distance = 0;
             if (data.hasKey("distance") && data.get("distance") != null) {
                 distance = (data.get("distance") as Number);
@@ -2981,12 +2981,12 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             } else if (responseCode == 401) {
                 msg = I18n.getText("PIN_ERR_NOT_PAIRED");
             } else if (data != null && data instanceof Dictionary && (data as Dictionary).hasKey("error")) {
-                var errStr = (data as Dictionary).get("error").toString();
-                if (errStr.find("Complet") != null || errStr.find("quota") != null || errStr.find("Capacité") != null) {
+                var errStr = (data as Dictionary).get("error").toString().toLower();
+                if (errStr.find("complet") != null || errStr.find("quota") != null || errStr.find("capacit") != null || errStr.find("full") != null || errStr.find("capacity") != null) {
                     msg = I18n.getText("PIN_ERR_FULL");
-                } else if (errStr.find("terminé") != null || errStr.find("lancée") != null) {
+                } else if (errStr.find("termin") != null || errStr.find("lanc") != null || errStr.find("ended") != null || errStr.find("finished") != null || errStr.find("started") != null) {
                     msg = I18n.getText("PIN_ERR_ENDED");
-                } else if (errStr.find("réservé") != null || errStr.find("refusé") != null || errStr.find("requis") != null) {
+                } else if (errStr.find("r\u00e9serv") != null || errStr.find("reserv") != null || errStr.find("refus") != null || errStr.find("requis") != null || errStr.find("denied") != null || errStr.find("required") != null) {
                     msg = I18n.getText("PIN_ERR_DENIED");
                 } else if (responseCode == 400 || responseCode == 404) {
                     msg = I18n.getText("PIN_ERR_BAD_CODE");

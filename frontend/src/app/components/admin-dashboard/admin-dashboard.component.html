@@ -57,7 +57,7 @@
       [class.active]="activeTab === 'anticheat'"
       (click)="setTab('anticheat')"
     >
-      🛡️ Anti-Triche & Charge
+      {{ i18n.t('ADMIN_TAB_ANTICHEAT') }}
     </button>
   </nav>
 
@@ -255,8 +255,8 @@
           </div>
 
           <div class="canvas-mode-section">
-            <h4 class="card-subtitle canvas-mode-heading">🌊 Mode de rendu du bassin (Canevas de course)</h4>
-            <div class="canvas-mode-options" role="radiogroup" aria-label="Mode de rendu du bassin (Canevas de course)">
+            <h4 class="card-subtitle canvas-mode-heading">{{ i18n.t('ADMIN_CANVAS_MODE_HEADING') }}</h4>
+            <div class="canvas-mode-options" role="radiogroup" [attr.aria-label]="i18n.t('ADMIN_CANVAS_MODE_HEADING')">
               <button
                 type="button"
                 class="canvas-mode-card"
@@ -389,7 +389,7 @@
                     style="font-size: 0.72rem; padding: 3px 8px; border-radius: 999px; cursor: pointer; font-weight: 600;"
                     [title]="i18n.t('ADMIN_TESTER_TIP')"
                   >
-                    🧪 {{ u.isTester ? 'Testeur actif' : 'Non testeur' }}
+                    🧪 {{ u.isTester ? i18n.t('ADMIN_TESTER_ACTIVE') : i18n.t('ADMIN_TESTER_INACTIVE') }}
                   </button>
                 </div>
               </td>
@@ -550,7 +550,7 @@
                   </span>
                 </td>
                 <td>
-                  <div>{{ room.title || 'Salon Privé' }}</div>
+                  <div>{{ room.title || i18n.t('ADMIN_PRIVATE_ROOM_FALLBACK') }}</div>
                   <small style="color: #64748b;">{{ room.targetDistance }}m ({{ room.gameMode || 'multi' }})</small>
                 </td>
                 <td>
@@ -853,11 +853,9 @@
       <!-- Mode Test de la plateforme (Rameur virtuel) -->
       <div class="admin-card" style="margin-top: 20px; border: 1px solid rgba(16, 185, 129, 0.28);">
         <h4 style="margin: 0 0 8px 0; color: #34d399; display: flex; align-items: center; gap: 8px;">
-          🧪 Mode Test Plateforme (Rameur virtuel)
+          {{ i18n.t('ADMIN_TEST_MODE_TITLE') }}
         </h4>
-        <p style="margin: 0 0 16px 0; color: #94a3b8; font-size: 0.85rem;">
-          Permet aux comptes identifiés comme <strong>Testeurs</strong> (dans l'onglet Utilisateurs) de simuler un rameur directement depuis l'application mobile sans matériel Bluetooth. Les courses simulées sont marquées <code>TEST</code> et exclues des classements officiels, ligues et statistiques.
-        </p>
+        <p style="margin: 0 0 16px 0; color: #94a3b8; font-size: 0.85rem;" [innerHTML]="i18n.t('ADMIN_TEST_MODE_DESC')"></p>
 
         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
           <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; color: #e2e8f0; font-size: 0.95rem;">
@@ -868,14 +866,14 @@
               [disabled]="isLoadingTestMode || isSavingTestMode"
               style="width: 18px; height: 18px; accent-color: #10b981; cursor: pointer;"
             />
-            <span>{{ testModeEnabled ? 'Mode Test ACTIVÉ pour les testeurs identifiés' : 'Mode Test DÉSACTIVÉ' }}</span>
+            <span>{{ testModeEnabled ? i18n.t('ADMIN_TEST_MODE_ENABLED_LBL') : i18n.t('ADMIN_TEST_MODE_DISABLED_LBL') }}</span>
           </label>
           <span
             class="table-badge"
             [style.background]="testModeEnabled ? 'rgba(16, 185, 129, 0.2)' : 'rgba(148, 163, 184, 0.15)'"
             [style.color]="testModeEnabled ? '#34d399' : '#94a3b8'"
           >
-            {{ testModeEnabled ? 'ACTIF' : 'INACTIF' }}
+            {{ testModeEnabled ? i18n.t('ADMIN_STATUS_ACTIVE_UPPER') : i18n.t('ADMIN_STATUS_INACTIVE_UPPER') }}
           </span>
         </div>
       </div>
@@ -904,7 +902,7 @@
               [style.background]="welcomeClubEnabled ? 'rgba(16, 185, 129, 0.2)' : 'rgba(148, 163, 184, 0.15)'"
               [style.color]="welcomeClubEnabled ? '#34d399' : '#94a3b8'"
             >
-              {{ welcomeClubEnabled ? 'ACTIF' : 'INACTIF' }}
+              {{ welcomeClubEnabled ? i18n.t('ADMIN_STATUS_ACTIVE_UPPER') : i18n.t('ADMIN_STATUS_INACTIVE_UPPER') }}
             </span>
           </div>
 
@@ -924,7 +922,7 @@
               [style.background]="welcomeCompetEnabled ? 'rgba(16, 185, 129, 0.2)' : 'rgba(148, 163, 184, 0.15)'"
               [style.color]="welcomeCompetEnabled ? '#34d399' : '#94a3b8'"
             >
-              {{ welcomeCompetEnabled ? 'ACTIF' : 'INACTIF' }}
+              {{ welcomeCompetEnabled ? i18n.t('ADMIN_STATUS_ACTIVE_UPPER') : i18n.t('ADMIN_STATUS_INACTIVE_UPPER') }}
             </span>
           </div>
         </div>
@@ -1237,13 +1235,13 @@
     <section *ngIf="activeTab === 'anticheat'">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
         <div>
-          <h3 class="card-title" style="margin: 0;">🛡️ Bouclier Anti-Triche & Tests de Charge</h3>
+          <h3 class="card-title" style="margin: 0;">{{ i18n.t('ADMIN_ANTICHEAT_TITLE') }}</h3>
           <p style="margin: 4px 0 0 0; color: #94a3b8; font-size: 0.85rem;">
-            Sécurisation des courses en production contre les scripts et dérogation temporaire pour les tests de charge.
+            {{ i18n.t('ADMIN_ANTICHEAT_DESC') }}
           </p>
         </div>
         <button class="btn-action btn-action-pwd" (click)="loadAntiCheatStatus()">
-          🔄 Actualiser
+          {{ i18n.t('ADMIN_ANTICHEAT_REFRESH') }}
         </button>
       </div>
 
@@ -1252,28 +1250,26 @@
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
           <div>
             <div style="font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8; margin-bottom: 4px;">
-              État Actuel du Système
+              {{ i18n.t('ADMIN_ANTICHEAT_SYSTEM_STATE') }}
             </div>
             <div style="font-size: 1.3rem; font-weight: 800; display: flex; align-items: center; gap: 10px;">
               <span *ngIf="antiCheatStatus?.antiCheatEnabled && !antiCheatStatus?.loadTestModeEnabled" style="color: #34d399;">
-                🟢 Bouclier Actif — Production Sécurisée
+                {{ i18n.t('ADMIN_ANTICHEAT_STATE_ACTIVE') }}
               </span>
               <span *ngIf="antiCheatStatus?.antiCheatEnabled && antiCheatStatus?.loadTestModeEnabled" style="color: #fbbf24;">
-                🟠 Mode Tests de Charge Ouvert (Bouclier Allégé)
+                {{ i18n.t('ADMIN_ANTICHEAT_STATE_LOADTEST') }}
               </span>
               <span *ngIf="!antiCheatStatus?.antiCheatEnabled" style="color: #f87171;">
-                ⚠️ Bouclier Désactivé — Mode Permissif (Tous flux acceptés)
+                {{ i18n.t('ADMIN_ANTICHEAT_STATE_DISABLED') }}
               </span>
             </div>
             <p style="margin: 6px 0 0 0; font-size: 0.85rem; color: #cbd5e1;">
               <span *ngIf="antiCheatStatus?.antiCheatEnabled && !antiCheatStatus?.loadTestModeEnabled">
-                Les montres doivent obligatoirement fournir une signature officielle Garmin Connect IQ (HMAC). Tout script tiers est rejeté (HTTP 403).
+                {{ i18n.t('ADMIN_ANTICHEAT_STATE_ACTIVE_DESC') }}
               </span>
-              <span *ngIf="antiCheatStatus?.antiCheatEnabled && antiCheatStatus?.loadTestModeEnabled">
-                Le simulateur de charge est autorisé via sa clé secrète. Fermeture automatique dans <strong>{{ antiCheatStatus?.loadTestRemainingMinutes }} min</strong>.
-              </span>
+              <span *ngIf="antiCheatStatus?.antiCheatEnabled && antiCheatStatus?.loadTestModeEnabled" [innerHTML]="i18n.t('ADMIN_ANTICHEAT_STATE_LOADTEST_DESC', { minutes: antiCheatStatus?.loadTestRemainingMinutes || 0 })"></span>
               <span *ngIf="!antiCheatStatus?.antiCheatEnabled">
-                Aucune signature matérielle n'est exigée. Recommandé uniquement pour le développement local.
+                {{ i18n.t('ADMIN_ANTICHEAT_STATE_DISABLED_DESC') }}
               </span>
             </p>
           </div>
@@ -1287,7 +1283,7 @@
               (click)="toggleAntiCheatMode(!antiCheatStatus?.antiCheatEnabled)"
               [disabled]="isTogglingAntiCheat"
             >
-              {{ antiCheatStatus?.antiCheatEnabled ? 'Désactiver le Bouclier' : 'Activer le Bouclier' }}
+              {{ antiCheatStatus?.antiCheatEnabled ? i18n.t('ADMIN_ANTICHEAT_DISABLE_BTN') : i18n.t('ADMIN_ANTICHEAT_ENABLE_BTN') }}
             </button>
           </div>
         </div>
@@ -1295,7 +1291,7 @@
         <!-- Clé de Test de Charge si ouvert -->
         <div *ngIf="antiCheatStatus?.loadTestModeEnabled" style="margin-top: 18px; padding: 14px; background: rgba(15, 23, 42, 0.8); border: 1px dashed #f59e0b; border-radius: 8px;">
           <div style="font-size: 0.85rem; color: #fbbf24; font-weight: 700; margin-bottom: 6px;">
-            🔑 Clé de Test de Charge Secrète (à renseigner dans le simulateur) :
+            {{ i18n.t('ADMIN_ANTICHEAT_SECRET_KEY_LBL') }}
           </div>
           <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
             <code style="background: #020617; padding: 8px 14px; font-size: 1.1rem; color: #38bdf8; border-radius: 6px; font-weight: 700; border: 1px solid #1e293b; letter-spacing: 1px;">
@@ -1304,9 +1300,7 @@
             <button class="btn-action" style="padding: 8px 14px;" (click)="copyLoadTestKey()">
               📋 {{ copiedKeyNotice ? i18n.t('ADMIN_ANTICHEAT_COPIED') : i18n.t('ADMIN_ANTICHEAT_COPY_KEY') }}
             </button>
-            <span style="font-size: 0.8rem; color: #94a3b8;">
-              Transmettez cette clé dans l'en-tête <code>x-load-test-key</code> ou dans le dashboard web du simulateur.
-            </span>
+            <span style="font-size: 0.8rem; color: #94a3b8;" [innerHTML]="i18n.t('ADMIN_ANTICHEAT_SECRET_KEY_HINT')"></span>
           </div>
         </div>
       </div>
@@ -1314,17 +1308,17 @@
       <!-- Contrôles d'Ouverture / Fermeture des Tests de Charge -->
       <div class="card" style="margin-bottom: 24px;">
         <h4 style="margin: 0 0 16px 0; color: #f8fafc; font-size: 1.05rem;">
-          ⚙️ Gestion des Sessions de Test de Charge
+          {{ i18n.t('ADMIN_ANTICHEAT_LOADTEST_TITLE') }}
         </h4>
 
         <div *ngIf="!antiCheatStatus?.loadTestModeEnabled" style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
-          <label style="font-size: 0.9rem; color: #cbd5e1;">Durée d'autorisation :</label>
+          <label style="font-size: 0.9rem; color: #cbd5e1;">{{ i18n.t('ADMIN_ANTICHEAT_DURATION_LBL') }}</label>
           <select [(ngModel)]="loadTestDurationMinutes" class="select-control" style="background: #0f172a; color: #fff; border: 1px solid #334155; padding: 8px 12px; border-radius: 6px;">
-            <option [value]="30">30 minutes</option>
-            <option [value]="60">1 heure</option>
-            <option [value]="120">2 heures (recommandé)</option>
-            <option [value]="240">4 heures</option>
-            <option [value]="480">8 heures</option>
+            <option [value]="30">{{ i18n.t('ADMIN_ANTICHEAT_DUR_30M') }}</option>
+            <option [value]="60">{{ i18n.t('ADMIN_ANTICHEAT_DUR_1H') }}</option>
+            <option [value]="120">{{ i18n.t('ADMIN_ANTICHEAT_DUR_2H_REC') }}</option>
+            <option [value]="240">{{ i18n.t('ADMIN_ANTICHEAT_DUR_4H') }}</option>
+            <option [value]="480">{{ i18n.t('ADMIN_ANTICHEAT_DUR_8H') }}</option>
           </select>
           <button
             class="btn-submit"
@@ -1332,7 +1326,7 @@
             (click)="openLoadTestSession()"
             [disabled]="isOpeningLoadTest"
           >
-            🚀 Ouvrir une session de test de charge
+            {{ i18n.t('ADMIN_ANTICHEAT_OPEN_BTN') }}
           </button>
         </div>
 
@@ -1342,7 +1336,7 @@
             style="font-size: 0.9rem; padding: 10px 20px;"
             (click)="closeLoadTestSession()"
           >
-            🔒 Fermer la session & Réarmer le bouclier immédiatement
+            {{ i18n.t('ADMIN_ANTICHEAT_CLOSE_BTN') }}
           </button>
         </div>
       </div>
@@ -1352,10 +1346,10 @@
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
           <div>
             <h4 style="margin: 0; color: #f8fafc; font-size: 1.05rem;">
-              🚨 Journal des Tentatives de Scripts Bloquées
+              {{ i18n.t('ADMIN_ANTICHEAT_LOG_TITLE') }}
             </h4>
             <span style="font-size: 0.85rem; color: #f87171; font-weight: 700;">
-              {{ antiCheatStatus?.blockedAttemptsCount || 0 }} tentative(s) rejetée(s) au total (HTTP 403)
+              {{ i18n.t('ADMIN_ANTICHEAT_BLOCKED_COUNT', { count: antiCheatStatus?.blockedAttemptsCount || 0 }) }}
             </span>
           </div>
           <button class="btn-action" style="font-size: 0.8rem; padding: 6px 12px;" (click)="resetAntiCheatStats()">
@@ -1367,11 +1361,11 @@
           <table class="data-table">
             <thead>
               <tr>
-                <th>Date / Heure</th>
-                <th>Adresse IP</th>
-                <th>Route</th>
-                <th>Appareil (deviceId)</th>
-                <th>Motif du Rejet</th>
+                <th>{{ i18n.t('ADMIN_ANTICHEAT_COL_DATE') }}</th>
+                <th>{{ i18n.t('ADMIN_ANTICHEAT_COL_IP') }}</th>
+                <th>{{ i18n.t('ADMIN_ANTICHEAT_COL_ROUTE') }}</th>
+                <th>{{ i18n.t('ADMIN_ANTICHEAT_COL_DEVICE') }}</th>
+                <th>{{ i18n.t('ADMIN_ANTICHEAT_COL_REASON') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -1791,7 +1785,7 @@
             </div>
             <div class="detail-item">
               <span class="detail-label">{{ i18n.t('ADMIN_DETAILS_TOTAL_RACES') }}</span>
-              <span class="detail-val">{{ selectedUserDetail.totalRaces || 0 }} ({{ selectedUserDetail.activitiesCount || 0 }} activités)</span>
+              <span class="detail-val">{{ selectedUserDetail.totalRaces || 0 }} {{ i18n.t('ADMIN_DETAIL_ACTIVITIES_FMT', { count: selectedUserDetail.activitiesCount || 0 }) }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">{{ i18n.t('ADMIN_DETAILS_WINS') }} / {{ i18n.t('ADMIN_DETAILS_PODIUMS') }}</span>
@@ -1854,7 +1848,7 @@
         <div>Login : <strong style="color: #f1f5f9;">{{ userToDelete?.login || userToDelete?.id }}</strong></div>
         <div>Nom : <strong style="color: #f1f5f9;">{{ userToDelete?.name }}</strong></div>
         <div>Email : <strong style="color: #94a3b8;">{{ userToDelete?.email || '-' }}</strong></div>
-        <div>Rôle : <strong style="color: #38bdf8;">{{ userToDelete?.role }}</strong></div>
+        <div>{{ i18n.t('ADMIN_DELETE_ROLE_LBL') }} <strong style="color: #38bdf8;">{{ userToDelete?.role }}</strong></div>
       </div>
 
       <div class="modal-actions">

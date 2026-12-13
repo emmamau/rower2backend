@@ -51,7 +51,7 @@ class _CoachWaterHudState extends ConsumerState<CoachWaterHud> {
       case 'finished':
         return i18n.t('race_coach_finished');
       default:
-        return '🎓 Coach';
+        return i18n.t('race_coach_default_title');
     }
   }
 

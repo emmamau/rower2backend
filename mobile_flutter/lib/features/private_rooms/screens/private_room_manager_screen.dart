@@ -344,7 +344,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
       (Icons.add_circle_outline, i18n.t('room_mgr_tab_create')),
       (Icons.share, i18n.t('room_mgr_tab_share')),
       (Icons.list_alt, i18n.t('room_mgr_tab_my_rooms', {'count': _myRooms.length})),
-      (Icons.sports_mma, 'Duels (${_duels.length})'),
+      (Icons.sports_mma, i18n.t('room_mgr_tab_duels', {'count': _duels.length})),
     ];
 
     return Scaffold(

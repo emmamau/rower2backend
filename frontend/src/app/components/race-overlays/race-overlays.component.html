@@ -86,7 +86,7 @@
     </div>
 
     <div class="regatta-launch-badge">
-      <span *ngIf="isDuel1v1; else normalRegattaBadge">⚔️ Duel 1v1</span>
+      <span *ngIf="isDuel1v1; else normalRegattaBadge">{{ i18n.t('DUEL_1V1_BADGE') }}</span>
       <ng-template #normalRegattaBadge>
         <span>🚣 {{ i18n.t('MODE_REGATTA') }}</span>
       </ng-template>

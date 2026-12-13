@@ -150,7 +150,7 @@
                     <div class="user-cell">
                       <span class="user-league-badge" *ngIf="entry.league" [title]="entry.league.name">{{ entry.league.badge }}</span>
                       <span class="bot-indicator" *ngIf="entry.isBot" [title]="i18n.t('RACE_BOT_TIP')">🤖</span>
-                      <span class="badge-test-mode" *ngIf="entry.isSimulated || entry.is_simulated" title="Rameur Virtuel (Mode Test)">TEST</span>
+                      <span class="badge-test-mode" *ngIf="entry.isSimulated || entry.is_simulated" [title]="i18n.t('VR_HISTORY_BADGE_TIP')">TEST</span>
                       <strong class="user-name">{{ entry.userName }}</strong>
                       <span class="badge-estimated" *ngIf="entry.isEstimated" [title]="i18n.t('RACE_ESTIMATED_TIP')">⏱️ {{ i18n.t('RACE_ESTIMATED_BADGE') }}</span>
                     </div>
@@ -367,7 +367,7 @@
         (pointerup)="onCoachHudPointerUp($event)"
         (pointercancel)="onCoachHudPointerUp($event)"
         [style.transform]="'translate(calc(-50% + ' + coachHudOffset.x + 'px), ' + coachHudOffset.y + 'px)'"
-        title="Glisser pour déplacer le bandeau Coach"
+        [title]="i18n.t('COACH_HUD_DRAG_TIP')"
         style="position: absolute; top: 10px; left: 50%; z-index: 25; background: rgba(11, 20, 38, 0.88); backdrop-filter: blur(10px); border: 1px solid rgba(0, 212, 255, 0.45); border-radius: 12px; padding: 8px 14px; color: #f8fafc; min-width: 270px; max-width: 92%; box-shadow: 0 8px 24px rgba(0,0,0,0.45); cursor: grab; touch-action: none; user-select: none;">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
           <span style="font-weight: 800; font-size: 14px; color: #38bdf8; display: flex; align-items: center; gap: 6px;">

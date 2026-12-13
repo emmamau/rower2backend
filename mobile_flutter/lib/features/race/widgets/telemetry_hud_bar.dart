@@ -264,7 +264,7 @@ class TelemetryHudBar extends ConsumerWidget {
       return (
         label: i18n.t('race_hud_timer_start'),
         sub: isImminent
-            ? 'IMMINENT'
+            ? i18n.t('race_hud_timer_imminent')
             : i18n.t('race_hud_timer_before_start'),
         value: _formatMinSec(raceState.countdownSeconds),
         valueColor: AppColors.yellow,
@@ -386,7 +386,7 @@ class TelemetryHudBar extends ConsumerWidget {
           label: i18n.t('race_hud_rank'),
           value: i18n.t('race_hud_rank_value', {'rank': raceState.myRank}),
           unit: '/${raceState.totalRacers}',
-          sub: raceState.distToLeader > 0 ? '-${raceState.distToLeader}m' : 'Leader',
+          sub: raceState.distToLeader > 0 ? '-${raceState.distToLeader}m' : i18n.t('race_hud_leader_badge'),
           color: raceState.myRank == 1 ? AppColors.green : AppColors.yellow,
         );
       case RegattaMetricKey.distCovered:
@@ -418,7 +418,7 @@ class TelemetryHudBar extends ConsumerWidget {
           label: i18n.t('race_hud_leader'),
           value: '${raceState.distToLeader}',
           unit: 'm',
-          sub: raceState.myRank == 1 ? 'Leader' : '#1',
+          sub: raceState.myRank == 1 ? i18n.t('race_hud_leader_badge') : '#1',
           color: AppColors.yellow,
         );
       case RegattaMetricKey.distToNext:
@@ -434,7 +434,7 @@ class TelemetryHudBar extends ConsumerWidget {
           label: '❤️ ${i18n.t('race_cockpit_metric_heart_rate').toUpperCase()}',
           value: metrics.heartRate > 0 ? '${metrics.heartRate}' : '--',
           unit: 'bpm',
-          sub: 'HR',
+          sub: i18n.t('race_hud_hr_short'),
           color: Colors.pinkAccent,
         );
       case RegattaMetricKey.force:

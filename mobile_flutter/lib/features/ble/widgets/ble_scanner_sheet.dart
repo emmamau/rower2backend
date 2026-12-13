@@ -89,7 +89,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     ScanResult r,
   ) async {
     setState(() => _errorMessage = null);
-    final displayName = BleFtmsService.resolveScanResultName(r);
+    final displayName = BleFtmsService.resolveScanResultName(r, languageCode: ref.read(i18nProvider));
     final success = await bleService.connectToDevice(
       r.device,
       knownName: displayName,
@@ -127,7 +127,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     ScanResult r,
   ) async {
     setState(() => _errorMessage = null);
-    final displayName = BleHeartRateService.resolveScanResultName(r);
+    final displayName = BleHeartRateService.resolveScanResultName(r, languageCode: ref.read(i18nProvider));
     final success =
         await hrService.connectToDevice(r.device, knownName: displayName);
     if (!mounted) return;
@@ -172,7 +172,9 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
       }
     } else {
       await bleService.stopScan();
-      await bleService.connectVirtualRower();
+      await bleService.connectVirtualRower(
+        deviceName: ref.read(i18nProvider.notifier).t('ble_device_virtual_test'),
+      );
       if (!mounted) return;
       setState(() {});
     }
@@ -1080,8 +1082,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               Expanded(
                 child: Text(
                   hrConnected
-                      ? (hrBpm > 0 ? 'Cardio · $hrBpm BPM' : 'Cardio connecté')
-                      : 'Cardio optionnel',
+                      ? (hrBpm > 0 ? i18n.t('ble_hr_bpm_status', {'bpm': hrBpm}) : i18n.t('ble_hr_connected_short'))
+                      : i18n.t('ble_hr_optional'),
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
@@ -1304,7 +1306,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               const Divider(color: AppColors.cardBorder, height: 10),
           itemBuilder: (context, index) {
             final r = results[index];
-            final name = BleFtmsService.resolveScanResultName(r);
+            final name = BleFtmsService.resolveScanResultName(r, languageCode: ref.read(i18nProvider));
             final isSmartRowPulley = BleFtmsService.isSmartRowDirectScanResult(r);
             final isFtmsExr = BleFtmsService.isFtmsOrExrScanResult(r);
             final String modeLabel = isSmartRowPulley
@@ -1540,7 +1542,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                     const Divider(color: AppColors.cardBorder, height: 10),
                 itemBuilder: (context, index) {
                   final r = results[index];
-                  final name = BleHeartRateService.resolveScanResultName(r);
+                  final name = BleHeartRateService.resolveScanResultName(r, languageCode: ref.read(i18nProvider));
                   final hasUuid = r.advertisementData.serviceUuids
                       .any((u) => u.toString().toLowerCase().contains('180d'));
                   final subtitle = hasUuid

@@ -82,7 +82,7 @@ class RaceSessionState {
     this.startAtServerMs,
     this.gameRemainingSeconds = 3300,
     this.localElapsedSeconds = 0,
-    this.waitingStatusMessage = 'En attente des rameurs...',
+    this.waitingStatusMessage = '',
     this.isPrivateSalon = false,
     this.gameMode = 'multi',
     this.botStartMode = 'countdown',

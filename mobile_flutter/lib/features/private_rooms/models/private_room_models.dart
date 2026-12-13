@@ -64,24 +64,25 @@ const List<BotPacePreset> kBotPacePresets = [
 class SupportedTimezone {
   final String id;
   final String label;
+  final String i18nKey;
 
-  const SupportedTimezone(this.id, this.label);
+  const SupportedTimezone(this.id, this.label, this.i18nKey);
 }
 
 const List<SupportedTimezone> kSupportedTimezones = [
-  SupportedTimezone('Europe/Paris', 'Paris, Bruxelles, Madrid (CET / UTC+1)'),
-  SupportedTimezone('Europe/London', 'Londres, Dublin, Lisbonne (GMT / UTC+0)'),
-  SupportedTimezone('UTC', 'Temps Universel Coordonné (UTC)'),
-  SupportedTimezone('America/New_York', 'New York, Montréal, Toronto (EST / UTC-5)'),
-  SupportedTimezone('America/Chicago', 'Chicago, Mexico (CST / UTC-6)'),
-  SupportedTimezone('America/Denver', 'Denver, Edmonton (MST / UTC-7)'),
-  SupportedTimezone('America/Los_Angeles', 'Los Angeles, Vancouver (PST / UTC-8)'),
-  SupportedTimezone('America/Sao_Paulo', 'São Paulo, Buenos Aires (BRT / UTC-3)'),
-  SupportedTimezone('Asia/Dubai', 'Dubaï, Abu Dhabi (GST / UTC+4)'),
-  SupportedTimezone('Asia/Singapore', 'Singapour, Pékin, Hong Kong (SGT / UTC+8)'),
-  SupportedTimezone('Asia/Tokyo', 'Tokyo, Séoul (JST / UTC+9)'),
-  SupportedTimezone('Australia/Sydney', 'Sydney, Melbourne (AEDT / UTC+11)'),
-  SupportedTimezone('Pacific/Auckland', 'Auckland, Wellington (NZDT / UTC+13)'),
+  SupportedTimezone('Europe/Paris', 'Paris, Brussels, Madrid (CET / UTC+1)', 'tz_europe_paris'),
+  SupportedTimezone('Europe/London', 'London, Dublin, Lisbon (GMT / UTC+0)', 'tz_europe_london'),
+  SupportedTimezone('UTC', 'Coordinated Universal Time (UTC)', 'tz_utc'),
+  SupportedTimezone('America/New_York', 'New York, Montreal, Toronto (EST / UTC-5)', 'tz_america_new_york'),
+  SupportedTimezone('America/Chicago', 'Chicago, Mexico City (CST / UTC-6)', 'tz_america_chicago'),
+  SupportedTimezone('America/Denver', 'Denver, Edmonton (MST / UTC-7)', 'tz_america_denver'),
+  SupportedTimezone('America/Los_Angeles', 'Los Angeles, Vancouver (PST / UTC-8)', 'tz_america_los_angeles'),
+  SupportedTimezone('America/Sao_Paulo', 'São Paulo, Buenos Aires (BRT / UTC-3)', 'tz_america_sao_paulo'),
+  SupportedTimezone('Asia/Dubai', 'Dubai, Abu Dhabi (GST / UTC+4)', 'tz_asia_dubai'),
+  SupportedTimezone('Asia/Singapore', 'Singapore, Beijing, Hong Kong (SGT / UTC+8)', 'tz_asia_singapore'),
+  SupportedTimezone('Asia/Tokyo', 'Tokyo, Seoul (JST / UTC+9)', 'tz_asia_tokyo'),
+  SupportedTimezone('Australia/Sydney', 'Sydney, Melbourne (AEDT / UTC+11)', 'tz_australia_sydney'),
+  SupportedTimezone('Pacific/Auckland', 'Auckland, Wellington (NZDT / UTC+13)', 'tz_pacific_auckland'),
 ];
 
 String formatPaceSeconds(int seconds) {
@@ -178,6 +179,21 @@ class RoomCreationQuotaInfo {
   bool get isConcurrentReached => !isUserAdmin && concurrent.max > 0 && concurrent.remaining <= 0;
   bool get isWeeklyReached => !isUserAdmin && weekly.max > 0 && weekly.remaining <= 0;
 
+  String localizedTierName(String Function(String key) t) {
+    if (isUserAdmin) return t('tier_name_admin');
+    final raw = tier.toLowerCase().trim();
+    final nameLower = tierName.toLowerCase().trim();
+    if (raw == 'pro' || raw == 'elite_pro' || raw == 'premium' || raw == 'club_elite' || nameLower == 'club / elite') {
+      return t('tier_name_club_elite');
+    }
+    if (raw == 'club' || raw == 'standard' || raw == 'intermediate' || raw == 'competitor' || nameLower == 'competitor') {
+      return t('tier_name_competitor');
+    }
+    if (nameLower == 'discovery') return t('tier_name_discovery');
+    if (raw == 'free' || nameLower == 'free') return t('tier_name_free');
+    return tierName.isNotEmpty ? tierName : t('tier_name_free');
+  }
+
   factory RoomCreationQuotaInfo.fromJson(Map<String, dynamic> json) {
     final tier = (json['tier'] ?? 'free').toString();
     final isAdmin = json['isUserAdmin'] == true;
@@ -252,7 +268,7 @@ class PendingParticipant {
   factory PendingParticipant.fromJson(Map<String, dynamic> json) {
     return PendingParticipant(
       userId: (json['userId'] ?? json['id'] ?? '').toString(),
-      userName: (json['userName'] ?? json['name'] ?? json['login'] ?? 'Rameur').toString(),
+      userName: (json['userName'] ?? json['name'] ?? json['login'] ?? '').toString(),
       requestedAt: (json['requestedAt'] ?? '').toString(),
     );
   }
@@ -321,7 +337,7 @@ class PrivateRoomSummary {
     final id = (json['raceId'] ?? race['id'] ?? json['id'] ?? '').toString();
     final code = (json['code'] ?? race['code'] ?? '').toString();
     final pin = (json['pinCode'] ?? race['pinCode'] ?? '').toString();
-    final title = (race['title'] ?? json['title'] ?? 'Private Room').toString();
+    final title = (race['title'] ?? json['title'] ?? '').toString();
     final dist = (race['targetDistance'] as num?)?.toInt() ??
         (json['targetDistance'] as num?)?.toInt() ??
         2000;

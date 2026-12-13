@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../race/models/cockpit_config.dart';
 import '../models/rowing_metrics.dart';
@@ -174,14 +175,14 @@ class BleFtmsService {
   }
 
   /// Extrait le meilleur nom lisible d'un résultat de scan BLE (`platformName` ou `advName`)
-  static String resolveScanResultName(ScanResult r) {
+  static String resolveScanResultName(ScanResult r, {String languageCode = 'en'}) {
     final pName = r.device.platformName.trim();
     final aName = r.advertisementData.advName.trim();
     if (pName.isNotEmpty) return pName;
     if (aName.isNotEmpty) return aName;
     if (isSmartRowDirectScanResult(r)) return 'WaterRower SmartRow';
-    if (isFtmsOrExrScanResult(r)) return 'Rameur FTMS / EXR';
-    return 'Rameur BLE';
+    if (isFtmsOrExrScanResult(r)) return AppStrings.get('ble_device_ftms_fallback', languageCode);
+    return AppStrings.get('ble_device_rower_fallback', languageCode);
   }
 
   /// Détecte si un résultat de scan correspond à une poulie WaterRower SmartRow directe (0x1234 / Mfg 0x1235)
@@ -458,7 +459,7 @@ class BleFtmsService {
       }
       final resolvedName = device.platformName.trim().isNotEmpty
           ? device.platformName.trim()
-          : (knownName?.trim().isNotEmpty == true ? knownName!.trim() : 'Rameur BLE');
+          : (knownName?.trim().isNotEmpty == true ? knownName!.trim() : AppStrings.get('ble_device_rower_fallback', 'en'));
       _deviceName = resolvedName;
       _decoder.deviceName = _deviceName;
       _decoder.reset();
@@ -964,12 +965,14 @@ class BleFtmsService {
   }
 
   /// Active le rameur virtuel (Mode Test) sans appareil Bluetooth physique.
-  Future<void> connectVirtualRower() async {
+  Future<void> connectVirtualRower({String? deviceName}) async {
     await disconnect();
     _virtualEngine.reset();
     _stabilizer.reset();
     _isVirtualRower = true;
-    _deviceName = 'Rameur virtuel (TEST)';
+    _deviceName = (deviceName != null && deviceName.trim().isNotEmpty)
+        ? deviceName.trim()
+        : AppStrings.get('ble_device_virtual_test', 'en');
     _lastFtmsHeartRateBpm = 0;
     _publishMetrics(const RowingMetrics());
     _currentStatus = BleConnectionStatus.connected;

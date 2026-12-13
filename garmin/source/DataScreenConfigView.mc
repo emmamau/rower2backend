@@ -131,7 +131,7 @@ class DataScreenConfigView extends WatchUi.View {
             var slotName = getSlotName(_selectedSlot);
             titleStr = "P" + (_selectedPage + 1) + " - " + slotName;
         }
-        dc.drawText(cx, titleY, Graphics.FONT_XTINY, titleStr, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, titleY, Graphics.FONT_XTINY, truncateToWidth(dc, titleStr, Graphics.FONT_XTINY, (w * 66) / 100), Graphics.TEXT_JUSTIFY_CENTER);
 
         // Ligne séparatrice supérieure
         var sepY = (h * 20) / 100;
@@ -150,14 +150,14 @@ class DataScreenConfigView extends WatchUi.View {
         var footY = (h * 87) / 100;
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         var navStr = (_currentLevel == LEVEL_PAGE) ? I18n.getText("CONFIG_NAV_PAGE") : I18n.getText("CONFIG_NAV_SLOT");
-        dc.drawText(cx, footY, Graphics.FONT_XTINY, navStr, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, footY, Graphics.FONT_XTINY, truncateToWidth(dc, navStr, Graphics.FONT_XTINY, (w * 62) / 100), Graphics.TEXT_JUSTIFY_CENTER);
 
         // Toast overlay si actif
         if (_toastMessage != null && _toastTimer > 0) {
             dc.setColor(Graphics.COLOR_DK_BLUE, Graphics.COLOR_DK_BLUE);
             dc.fillRoundedRectangle((w * 15) / 100, (h * 40) / 100, (w * 70) / 100, (h * 20) / 100, 6);
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h / 2, Graphics.FONT_XTINY, _toastMessage as String, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.drawText(cx, h / 2, Graphics.FONT_XTINY, truncateToWidth(dc, _toastMessage as String, Graphics.FONT_XTINY, (w * 66) / 100), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
     }
 
@@ -183,7 +183,7 @@ class DataScreenConfigView extends WatchUi.View {
             } else {
                 dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
             }
-            dc.drawText(cx, itemY + (rowH / 2) - 4, Graphics.FONT_TINY, items[i], Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.drawText(cx, itemY + (rowH / 2) - 4, Graphics.FONT_TINY, truncateToWidth(dc, items[i], Graphics.FONT_TINY, (w * 66) / 100), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
     }
 
@@ -218,7 +218,7 @@ class DataScreenConfigView extends WatchUi.View {
             } else {
                 dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
             }
-            dc.drawText(cx, itemY + (rowH / 2) - 2, Graphics.FONT_XTINY, displayLine, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.drawText(cx, itemY + (rowH / 2) - 2, Graphics.FONT_XTINY, truncateToWidth(dc, displayLine, Graphics.FONT_XTINY, (w * 76) / 100), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
     }
 
@@ -249,10 +249,10 @@ class DataScreenConfigView extends WatchUi.View {
                 dc.setColor(Graphics.COLOR_DK_BLUE, Graphics.COLOR_DK_BLUE);
                 dc.fillRoundedRectangle((w * 10) / 100, itemY - (rowH / 2) + 2, (w * 80) / 100, rowH - 4, 6);
                 dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx, itemY, Graphics.FONT_TINY, nameStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+                dc.drawText(cx, itemY, Graphics.FONT_TINY, truncateToWidth(dc, nameStr, Graphics.FONT_TINY, (w * 76) / 100), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             } else {
                 dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx, itemY, Graphics.FONT_XTINY, nameStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+                dc.drawText(cx, itemY, Graphics.FONT_XTINY, truncateToWidth(dc, nameStr, Graphics.FONT_XTINY, (w * 72) / 100), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             }
         }
 
@@ -260,6 +260,22 @@ class DataScreenConfigView extends WatchUi.View {
         var posStr = (_fieldMenuIndex + 1).format("%d") + "/" + totalCount.format("%d");
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 78) / 100, Graphics.FONT_XTINY, posStr, Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
+    private function truncateToWidth(dc as Graphics.Dc, text as String, font as Graphics.FontDefinition, maxW as Number) as String {
+        if (dc.getTextWidthInPixels(text, font) <= maxW) {
+            return text;
+        }
+        var ellipsis = "..";
+        var len = text.length();
+        while (len > 1) {
+            len--;
+            var candidate = text.substring(0, len) + ellipsis;
+            if (dc.getTextWidthInPixels(candidate, font) <= maxW) {
+                return candidate;
+            }
+        }
+        return text.substring(0, 1);
     }
 
     private function getSlotName(slot as Number) as String {

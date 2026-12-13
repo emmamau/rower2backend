@@ -516,7 +516,7 @@
 </footer>
 
 <!-- Thumb-Friendly Mobile Bottom Navigation Bar (< 768px) -->
-<nav class="mobile-bottom-nav" *ngIf="!isMobileFullscreenOnly" aria-label="Navigation rapide mobile">
+<nav class="mobile-bottom-nav" *ngIf="!isMobileFullscreenOnly" [attr.aria-label]="i18n.t('MOB_NAV_ARIA')">
   <button
     type="button"
     class="mob-nav-btn"

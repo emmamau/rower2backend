@@ -507,7 +507,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
       case Regatta3DQuality.balanced:
         return i18n.t('race_settings_quality_balanced');
       case Regatta3DQuality.ultra:
-        return '✨ Ultra';
+        return i18n.t('race_settings_quality_ultra');
     }
   }
 }

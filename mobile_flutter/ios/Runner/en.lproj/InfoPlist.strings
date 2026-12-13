@@ -1,0 +1,2 @@
+"NSBluetoothAlwaysUsageDescription" = "RowerRace uses Bluetooth to connect to your rowing machine (FTMS, Concept2 PM5, WaterRower) and read your watts, stroke rate, and pace in real time.";
+"NSBluetoothPeripheralUsageDescription" = "RowerRace requires Bluetooth to communicate with your indoor rowing machine.";

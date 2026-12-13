@@ -90,7 +90,7 @@ class _PrivateRoomWaitingOverlayState
     return DateTime.tryParse(raw)?.toLocal();
   }
 
-  String _formatCountdownDuration(Duration diff) {
+  String _formatCountdownDuration(Duration diff, String dayUnit) {
     final totalSec = diff.inSeconds;
     if (totalSec <= 0) return '00:00';
     final days = totalSec ~/ 86400;
@@ -98,7 +98,7 @@ class _PrivateRoomWaitingOverlayState
     final mins = (totalSec % 3600) ~/ 60;
     final secs = totalSec % 60;
     if (days > 0) {
-      return '${days}j ${hours.toString().padLeft(2, '0')}h ${mins.toString().padLeft(2, '0')}m';
+      return '$days$dayUnit ${hours.toString().padLeft(2, '0')}h ${mins.toString().padLeft(2, '0')}m';
     }
     if (hours > 0) {
       return '${hours.toString().padLeft(2, '0')}h ${mins.toString().padLeft(2, '0')}m ${secs.toString().padLeft(2, '0')}s';
@@ -255,7 +255,7 @@ class _PrivateRoomWaitingOverlayState
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
-                      _formatCountdownDuration(remaining),
+                      _formatCountdownDuration(remaining, i18n.t('race_unit_day_short')),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 40,
@@ -385,7 +385,7 @@ class _PrivateRoomWaitingOverlayState
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                _pinCopied ? i18n.t('race_pin_copied_upper') : '🔑 PIN : $pin',
+                                _pinCopied ? i18n.t('race_pin_copied_upper') : i18n.t('race_pin_label_with_key', {'pin': pin}),
                                 style: const TextStyle(
                                   color: AppColors.cyan,
                                   fontFamily: 'monospace',

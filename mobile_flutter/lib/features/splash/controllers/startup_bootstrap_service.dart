@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../auth/controllers/auth_controller.dart';
@@ -84,7 +85,10 @@ HotStartScenario resolveHotStartScenario({
 }
 
 /// Extrait le premier salon privé actif ou en attente depuis la réponse API.
-({String id, String title, String code})? extractFirstActivePrivateRoom(dynamic rawData) {
+({String id, String title, String code})? extractFirstActivePrivateRoom(
+  dynamic rawData, {
+  String defaultTitle = 'Private Room',
+}) {
   List<dynamic> rawRooms = const [];
   if (rawData is List) {
     rawRooms = rawData;
@@ -106,9 +110,9 @@ HotStartScenario resolveHotStartScenario({
         .trim();
     if (id.isEmpty) continue;
 
-    final title = (item['title'] ?? item['name'] ?? 'Salon Privé').toString().trim();
+    final title = (item['title'] ?? item['name'] ?? defaultTitle).toString().trim();
     final code = (item['roomCode'] ?? item['code'] ?? id).toString().trim();
-    return (id: id, title: title.isEmpty ? 'Salon Privé' : title, code: code);
+    return (id: id, title: title.isEmpty ? defaultTitle : title, code: code);
   }
 
   return null;
@@ -181,7 +185,10 @@ class StartupBootstrapController extends StateNotifier<StartupBootstrapState> {
                   .listPrivateRaces(userId: user.id, activeOnly: true)
                   .timeout(networkTimeout);
               if (res.statusCode == 200) {
-                final room = extractFirstActivePrivateRoom(res.data);
+                final room = extractFirstActivePrivateRoom(
+                  res.data,
+                  defaultTitle: _ref.read(i18nProvider.notifier).t('room_default_title'),
+                );
                 if (room != null) {
                   privateRoomId = room.id;
                   privateRoomTitle = room.title;

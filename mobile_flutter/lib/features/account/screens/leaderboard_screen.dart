@@ -362,7 +362,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
           final p = players[playerIndex];
           final rank = playerIndex + 1;
           final isMe = _isCurrentUser(p, user);
-          final name = p['login']?.toString() ?? p['name']?.toString() ?? 'Rameur';
+          final name = p['login']?.toString() ?? p['name']?.toString() ?? i18n.t('room_default_rower');
           final leagueTier = LeagueTier.fromString(p['currentLeague']?.toString() ?? p['league']?.toString());
 
           final rankColor = rank == 1

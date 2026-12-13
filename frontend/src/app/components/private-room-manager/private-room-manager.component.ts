@@ -86,11 +86,11 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   readonly BOT_PACE_MIN = 105;
   readonly BOT_PACE_MAX = 165;
   readonly botPacePresets = [
-    { label: 'Loisir', pace: 165, time: '2:45/500m' },
-    { label: 'Régulier', pace: 145, time: '2:25/500m' },
-    { label: 'Intermédiaire', pace: 130, time: '2:10/500m' },
-    { label: 'Avancé', pace: 115, time: '1:55/500m' },
-    { label: 'Expert', pace: 105, time: '1:45/500m' }
+    { labelKey: 'PRIV_BOT_PRESET_LEISURE', pace: 165, time: '2:45/500m' },
+    { labelKey: 'PRIV_BOT_PRESET_STEADY', pace: 145, time: '2:25/500m' },
+    { labelKey: 'PRIV_BOT_PRESET_INTERMEDIATE', pace: 130, time: '2:10/500m' },
+    { labelKey: 'PRIV_BOT_PRESET_ADVANCED', pace: 115, time: '1:55/500m' },
+    { labelKey: 'PRIV_BOT_PRESET_EXPERT', pace: 105, time: '1:45/500m' }
   ];
   isCustomBotPace = false;
   customBotPaceText = '2:00';
@@ -125,7 +125,10 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     this.customBotPaceText = text;
     const p = this.parsePace(text);
     if (p === null || p < this.BOT_PACE_MIN || p > this.BOT_PACE_MAX) {
-      this.botPaceError = `Allure entre ${this.formatPace(this.BOT_PACE_MIN)} et ${this.formatPace(this.BOT_PACE_MAX)} /500m (format m:ss).`;
+      this.botPaceError = this.i18n.t('PRIV_BOT_PACE_RANGE_ERR', {
+        min: this.formatPace(this.BOT_PACE_MIN),
+        max: this.formatPace(this.BOT_PACE_MAX)
+      });
     } else {
       this.botPaceError = '';
       this.botMaxPace = p;
@@ -141,19 +144,19 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   selectedTimezone: string = typeof Intl !== 'undefined' ? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Paris') : 'Europe/Paris';
 
   readonly supportedTimezones = [
-    { id: 'Europe/Paris', label: 'Paris, Bruxelles, Madrid (CET / UTC+1)' },
-    { id: 'Europe/London', label: 'Londres, Dublin, Lisbonne (GMT / UTC+0)' },
-    { id: 'UTC', label: 'Temps Universel Coordonné (UTC)' },
-    { id: 'America/New_York', label: 'New York, Montréal, Toronto (EST / UTC-5)' },
-    { id: 'America/Chicago', label: 'Chicago, Mexico (CST / UTC-6)' },
-    { id: 'America/Denver', label: 'Denver, Edmonton (MST / UTC-7)' },
-    { id: 'America/Los_Angeles', label: 'Los Angeles, Vancouver (PST / UTC-8)' },
-    { id: 'America/Sao_Paulo', label: 'São Paulo, Buenos Aires (BRT / UTC-3)' },
-    { id: 'Asia/Dubai', label: 'Dubaï, Abu Dhabi (GST / UTC+4)' },
-    { id: 'Asia/Singapore', label: 'Singapour, Pékin, Hong Kong (SGT / UTC+8)' },
-    { id: 'Asia/Tokyo', label: 'Tokyo, Séoul (JST / UTC+9)' },
-    { id: 'Australia/Sydney', label: 'Sydney, Melbourne (AEDT / UTC+11)' },
-    { id: 'Pacific/Auckland', label: 'Auckland, Wellington (NZDT / UTC+13)' }
+    { id: 'Europe/Paris', labelKey: 'TZ_EUROPE_PARIS' },
+    { id: 'Europe/London', labelKey: 'TZ_EUROPE_LONDON' },
+    { id: 'UTC', labelKey: 'TZ_UTC' },
+    { id: 'America/New_York', labelKey: 'TZ_AMERICA_NEW_YORK' },
+    { id: 'America/Chicago', labelKey: 'TZ_AMERICA_CHICAGO' },
+    { id: 'America/Denver', labelKey: 'TZ_AMERICA_DENVER' },
+    { id: 'America/Los_Angeles', labelKey: 'TZ_AMERICA_LOS_ANGELES' },
+    { id: 'America/Sao_Paulo', labelKey: 'TZ_AMERICA_SAO_PAULO' },
+    { id: 'Asia/Dubai', labelKey: 'TZ_ASIA_DUBAI' },
+    { id: 'Asia/Singapore', labelKey: 'TZ_ASIA_SINGAPORE' },
+    { id: 'Asia/Tokyo', labelKey: 'TZ_ASIA_TOKYO' },
+    { id: 'Australia/Sydney', labelKey: 'TZ_AUSTRALIA_SYDNEY' },
+    { id: 'Pacific/Auckland', labelKey: 'TZ_PACIFIC_AUCKLAND' }
   ];
   botCount = 0;
   botMinPace = 165; // Loisir (2:45 / 500m)
@@ -656,7 +659,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
 
   private defaultRoomTitle(): string {
     const cleanName = (this.activeUserName || '').trim();
-    return cleanName ? `Salon ${cleanName}` : 'Régate Privée';
+    return cleanName ? this.i18n.t('PRIV_DEFAULT_ROOM_NAME', { name: cleanName }) : this.i18n.t('PRIV_DEFAULT_PRIVATE_REGATTA');
   }
 
   private syncDialogState(open: boolean): void {
@@ -813,7 +816,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     }
     if (cleanName) return cleanName;
     if (cleanLogin) return `@${cleanLogin}`;
-    if (cleanEmail) return `Invité : ${cleanEmail}`;
+    if (cleanEmail) return this.i18n.t('DUEL_GUEST_EMAIL', { email: cleanEmail });
     return 'Adversaire';
   }
 
@@ -964,7 +967,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   selectGameMode(mode: 'solo' | 'bot_duel' | 'duel_1v1' | 'multi'): void {
     this.selectedGameMode = mode;
     if (mode === 'solo') {
-      this.roomTitle = `Entraînement Solo (${this.activeUserName || 'Moi'})`;
+      this.roomTitle = this.i18n.t('PRIV_SOLO_DEFAULT_TITLE', { name: this.activeUserName || this.i18n.t('PRIV_ME_LABEL') });
       this.maxParticipants = 1;
       this.botCount = 0;
       this.startMode = 'manual';
@@ -1074,7 +1077,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   requestGuestBoardingTicket(roomIdentifier?: string): void {
     const identifier = (roomIdentifier || this.activeRoomCode || this.activeRoom?.race?.id || this.joinInput || '').trim();
     if (!identifier) {
-      this.guestTicketError = 'Veuillez saisir ou sélectionner un code salon.';
+      this.guestTicketError = this.i18n.t('PRIV_ERR_ENTER_CODE');
       this.cdr.markForCheck();
       return;
     }
@@ -1096,7 +1099,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
           this.guestTicketLane = res.lane || 1;
           this.guestTicketCountdownSeconds = res.expiresInSeconds || 600;
           this.startGuestTicketCountdown();
-          this.showFeedback(`✓ Code d'embarquement ${this.guestTicketPin} généré (Ligne ${this.guestTicketLane}) !`);
+          this.showFeedback(this.i18n.t('PRIV_BOARDING_GENERATED', { pin: this.guestTicketPin, lane: this.guestTicketLane }));
           if (!this.activeRoom && res.roomCode) {
             this.rowerService.getPrivateRace(res.roomCode).subscribe({
               next: (room) => {
@@ -1114,7 +1117,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         },
         error: (err) => {
           this.isGeneratingGuestTicket = false;
-          this.guestTicketError = err?.error?.error || err?.error?.message || "Impossible de générer le ticket invité.";
+          this.guestTicketError = err?.error?.error || err?.error?.message || this.i18n.t('PRIV_ERR_GUEST_TICKET');
           this.cdr.markForCheck();
         }
       });
@@ -1236,7 +1239,8 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       code: this.activeRoomCode,
       pinLabel: this.i18n.t('SHARE_SECTION_PIN'),
       pinCode: this.activeRoomPin,
-      scheduledInfo
+      scheduledInfo,
+      startLabel: this.i18n.t('INVITE_START_LABEL')
     });
   }
 
@@ -1282,7 +1286,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     const d = new Date(time);
     const ms = d.getTime() - Date.now();
     if (ms <= 0) {
-      return `📅 ${dateFormatted} (Départ imminent)`;
+      return this.i18n.t('PRIV_SCHED_IMMINENT', { date: dateFormatted });
     }
     const diffHours = Math.floor(ms / (1000 * 60 * 60));
     const diffMinutes = Math.floor((ms % (1000 * 60 * 60)) / (1000 * 60));
@@ -1385,13 +1389,13 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   get startLockTooltip(): string {
     if (!this.activeRoom) return '';
     if (!this.isWatchEngaged && !this.isUserAdmin) {
-      return `Saisie du code PIN (${this.activeRoomPin || '----'}) requise sur votre montre Garmin pour engager votre couloir avant de démarrer`;
+      return this.i18n.t('PRIV_LOCK_PIN_REQUIRED', { pin: this.activeRoomPin || '----' });
     }
     if (!this.hasEnoughEngagedKayaks) {
       if (this.isSoloRoom) {
-        return `Saisie du code PIN (${this.activeRoomPin || '----'}) requise sur votre montre Garmin pour engager votre kayak sur une ligne d'eau`;
+        return this.i18n.t('PRIV_LOCK_SOLO_PIN_REQUIRED', { pin: this.activeRoomPin || '----' });
       }
-      return `Au moins 2 kayaks doivent être engagés sur une ligne d'eau pour démarrer à 15s (actuellement ${this.engagedKayaksCount}/2)`;
+      return this.i18n.t('PRIV_LOCK_MIN_2_KAYAKS', { count: this.engagedKayaksCount });
     }
     if (this.isStartLocked) {
       const race = this.activeRoom.race || this.activeRoom;
@@ -1400,9 +1404,9 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         const d = new Date(scheduledTime);
         const unlockDate = new Date(d.getTime() - 5 * 60 * 1000);
         const timeStr = unlockDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        return `Salon programmé : démarrage déverrouillé 5 min avant l'horaire (à partir de ${timeStr})`;
+        return this.i18n.t('PRIV_LOCK_SCHED_5MIN_AT', { time: timeStr });
       }
-      return `Salon programmé : démarrage verrouillé jusqu'à 5 min avant l'horaire prévu`;
+      return this.i18n.t('PRIV_LOCK_SCHED_5MIN');
     }
     if (this.isScheduledDuelBeforeStart) {
       const scheduledTime = this.activeRoomScheduledStartTime;
@@ -1410,15 +1414,19 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         ? new Date(scheduledTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         : '';
       return timeStr
-        ? `Départ prévu à ${timeStr} — Cliquer pour démarrer le duel de manière anticipée (décompte de 15s)`
-        : 'Cliquer pour démarrer le duel de manière anticipée (décompte de 15s)';
+        ? this.i18n.t('PRIV_START_EARLY_DUEL_AT', { time: timeStr })
+        : this.i18n.t('PRIV_START_EARLY_DUEL');
     }
-    return 'Lancer le compte à rebours de 15s';
+    return this.i18n.t('PRIV_START_15S_TIP');
   }
 
   selectDistancePreset(dist: number): void {
     if (!this.isUserAdmin && dist > this.maxDistanceAllowed) {
-      this.createGeneralError = `Distance ${dist}m non autorisée avec votre offre (${this.quotaInfo?.tierName || 'Actuelle'} : max ${this.maxDistanceAllowed}m). Surclassez votre abonnement pour y accéder.`;
+      this.createGeneralError = this.i18n.t('PRIV_ERR_DIST_TIER', {
+        dist,
+        tier: this.quotaInfo?.tierName || this.i18n.t('PRIV_TIER_CURRENT_FALLBACK'),
+        max: this.maxDistanceAllowed
+      });
       this.cdr.markForCheck();
       return;
     }
@@ -1719,16 +1727,16 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   }
 
   get userOfferName(): string {
-    if (this.isUserAdmin) return 'Administrateur';
+    if (this.isUserAdmin) return this.i18n.t('PRIV_OFFER_ADMIN');
     if (this.quotaInfo?.tierName) return this.quotaInfo.tierName;
     const tier = String(this.userSubscriptionTier || '').toLowerCase().trim();
-    if (tier === 'pro' || tier === 'elite_pro' || tier === 'premium') return 'Offre Élite Pro';
-    if (tier === 'club' || tier === 'standard' || tier === 'intermediate' || this.isSubscriber) return 'Offre Club';
-    return 'Offre Gratuite';
+    if (tier === 'pro' || tier === 'elite_pro' || tier === 'premium') return this.i18n.t('PRIV_OFFER_PRO');
+    if (tier === 'club' || tier === 'standard' || tier === 'intermediate' || this.isSubscriber) return this.i18n.t('PRIV_OFFER_CLUB');
+    return this.i18n.t('PRIV_OFFER_FREE');
   }
 
   get concurrentRoomsAvailable(): string | number {
-    if (this.isUserAdmin) return 'Illimités';
+    if (this.isUserAdmin) return this.i18n.t('PRIV_UNLIMITED');
     if (this.quotaInfo?.concurrent) return this.quotaInfo.concurrent.remaining;
     const tier = String(this.userSubscriptionTier || '').toLowerCase().trim();
     if (tier === 'pro' || tier === 'elite_pro' || tier === 'premium') return 5;
@@ -1737,7 +1745,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   }
 
   get concurrentRoomsMax(): string | number {
-    if (this.isUserAdmin) return 'Illimités';
+    if (this.isUserAdmin) return this.i18n.t('PRIV_UNLIMITED');
     if (this.quotaInfo?.concurrent) return this.quotaInfo.concurrent.max;
     const tier = String(this.userSubscriptionTier || '').toLowerCase().trim();
     if (tier === 'pro' || tier === 'elite_pro' || tier === 'premium') return 5;
@@ -1746,7 +1754,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   }
 
   get weeklyRoomsAvailable(): string | number {
-    if (this.isUserAdmin) return 'Illimités';
+    if (this.isUserAdmin) return this.i18n.t('PRIV_UNLIMITED');
     if (this.quotaInfo?.weekly) return this.quotaInfo.weekly.remaining;
     const tier = String(this.userSubscriptionTier || '').toLowerCase().trim();
     if (tier === 'pro' || tier === 'elite_pro' || tier === 'premium') return 15;
@@ -1755,7 +1763,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   }
 
   get weeklyRoomsMax(): string | number {
-    if (this.isUserAdmin) return 'Illimités';
+    if (this.isUserAdmin) return this.i18n.t('PRIV_UNLIMITED');
     if (this.quotaInfo?.weekly) return this.quotaInfo.weekly.max;
     const tier = String(this.userSubscriptionTier || '').toLowerCase().trim();
     if (tier === 'pro' || tier === 'elite_pro' || tier === 'premium') return 15;
@@ -1793,15 +1801,15 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
 
   get submitButtonLabel(): string {
     if (this.selectedGameMode === 'duel_1v1') {
-      return this.isSendingDuelChallenge ? 'Envoi du défi...' : 'Envoyer le défi en duel';
+      return this.isSendingDuelChallenge ? this.i18n.t('PRIV_SUBMIT_DUEL_SENDING') : this.i18n.t('PRIV_SUBMIT_DUEL');
     }
     if (this.isCreating) {
       return this.i18n.t('CREATING_ROOM');
     }
     if (this.selectedGameMode === 'solo' || this.selectedGameMode === 'bot_duel') {
-      return 'Obtenir mon code PIN montre';
+      return this.i18n.t('PRIV_SUBMIT_GET_WATCH_PIN');
     }
-    return 'Lancer le salon privé';
+    return this.i18n.t('PRIV_SUBMIT_LAUNCH');
   }
 
   get isSubmitDisabled(): boolean {
@@ -1838,31 +1846,31 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     if (this.isUserAdmin) return '';
     if (this.selectedGameMode === 'duel_1v1') {
       if (!this.isRegisteredUser && !this.isUserAdmin) {
-        return "Compte gratuit requis pour défier un abonné en duel.";
+        return this.i18n.t('PRIV_DISABLED_DUEL_ACCOUNT');
       }
       if (!this.duelTargetLogin.trim()) {
-        return "Veuillez renseigner le login ou l'e-mail de l'adversaire à défier.";
+        return this.i18n.t('PRIV_DISABLED_DUEL_TARGET');
       }
       if (!this.computeDuelSlotIsoRange()) {
-        return "Veuillez choisir un créneau horaire valide dans le futur.";
+        return this.i18n.t('PRIV_DISABLED_DUEL_SLOT');
       }
       if (this.isConcurrentQuotaReached) {
-        return `Plafond atteint : vous avez déjà ${this.concurrentRoomsMax} salon(s) ouvert(s) à la fois.`;
+        return this.i18n.t('PRIV_DISABLED_CONCURRENT_SHORT', { max: this.concurrentRoomsMax });
       }
       if (this.isWeeklyQuotaReached) {
-        return `Quota hebdomadaire atteint (${this.weeklyRoomsMax} salons max cette semaine selon votre ${this.userOfferName}).`;
+        return this.i18n.t('PRIV_QUOTA_WARN_WEEKLY', { max: this.weeklyRoomsMax, offer: this.userOfferName });
       }
       return '';
     }
     const hasWatch = this.isWatchConnected || (this.quotaInfo ? this.quotaInfo.isWatchConnected : false);
     if (!hasWatch) {
-      return "Appairage requis : connectez votre montre Garmin pour créer un salon.";
+      return this.i18n.t('PRIV_DISABLED_WATCH_REQ');
     }
     if (this.isConcurrentQuotaReached) {
-      return `Plafond atteint : vous avez déjà ${this.concurrentRoomsMax} salon(s) ouvert(s) à la fois. Fermez un salon existant avant d'en créer un nouveau.`;
+      return this.i18n.t('PRIV_DISABLED_CONCURRENT_LONG', { max: this.concurrentRoomsMax });
     }
     if (this.isWeeklyQuotaReached) {
-      return `Quota hebdomadaire atteint (${this.weeklyRoomsMax} salons max cette semaine selon votre ${this.userOfferName}).`;
+      return this.i18n.t('PRIV_QUOTA_WARN_WEEKLY', { max: this.weeklyRoomsMax, offer: this.userOfferName });
     }
     return '';
   }
@@ -1876,13 +1884,13 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     }
 
     if (!this.canCreateRoom && !this.isUserAdmin) {
-      this.createGeneralError = this.createDisabledReason || "Impossible de créer le salon : conditions requises non remplies.";
+      this.createGeneralError = this.createDisabledReason || this.i18n.t('PRIV_ERR_CREATE_CONDITIONS');
       this.cdr.markForCheck();
       return;
     }
 
     if (this.selectedGameMode === 'multi' && !this.hasSubscriberRights) {
-      this.createGeneralError = "La création de salon multi-joueurs est réservée aux abonnés Club et Élite Pro. Connectez-vous avec votre compte ou découvrez nos offres.";
+      this.createGeneralError = this.i18n.t('PRIV_ERR_MULTI_SUB_REQUIRED');
       this.cdr.markForCheck();
       return;
     }
@@ -1890,13 +1898,16 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     if (!this.validateCreateTitle()) return;
 
     if (!this.isUserAdmin && Number(this.targetDistance) > this.maxDistanceAllowed) {
-      this.createGeneralError = `Distance de course maximale autorisée avec votre abonnement (${this.quotaInfo?.tierName || 'Actuel'}) : ${this.maxDistanceAllowed}m.`;
+      this.createGeneralError = this.i18n.t('PRIV_ERR_MAX_DIST_SUB', {
+        tier: this.quotaInfo?.tierName || this.i18n.t('PRIV_TIER_CURRENT_FALLBACK'),
+        max: this.maxDistanceAllowed
+      });
       this.cdr.markForCheck();
       return;
     }
 
     if (this.selectedGameMode === 'multi' && !this.isUserAdmin && Number(this.maxParticipants) > this.maxParticipantsAllowed) {
-      this.createGeneralError = `Votre forfait autorise au maximum ${this.maxParticipantsAllowed} participants par salon multi-joueurs.`;
+      this.createGeneralError = this.i18n.t('PRIV_ERR_MAX_PARTICIPANTS_TIER', { max: this.maxParticipantsAllowed });
       this.cdr.markForCheck();
       return;
     }
@@ -1912,12 +1923,12 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         return;
       }
       if (this.coachModeType === 'ghost' && !this.ghostPr?.found) {
-        this.createGeneralError = `Aucun record personnel terminé trouvé sur ${this.targetDistance}m pour le mode Fantôme.`;
+        this.createGeneralError = this.i18n.t('PRIV_ERR_GHOST_NO_PR', { dist: this.targetDistance });
         this.cdr.markForCheck();
         return;
       }
       if (this.coachModeType === 'plan' && !this.selectedCoachPlanId) {
-        this.createGeneralError = 'Veuillez sélectionner ou créer un plan d’entraînement Coach.';
+        this.createGeneralError = this.i18n.t('PRIV_ERR_COACH_SELECT_PLAN');
         this.cdr.markForCheck();
         return;
       }
@@ -1978,7 +1989,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         },
         error: (err) => {
           this.isCreating = false;
-          this.createGeneralError = err?.error?.error || err?.error?.message || 'Erreur lors de la création du salon.';
+          this.createGeneralError = err?.error?.error || err?.error?.message || this.i18n.t('PRIV_ERR_CREATE_GENERIC');
           this.refreshRoomLimits();
           this.cdr.markForCheck();
         }
@@ -2001,8 +2012,8 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
           this.roomUpdated.emit(updated);
           this.showFeedback(
             newReqVal
-              ? '✓ Validation manuelle des joueurs requise'
-              : '✓ Validation automatique : tous les joueurs acceptés'
+              ? this.i18n.t('PRIV_FEEDBACK_APPROVAL_MANUAL')
+              : this.i18n.t('PRIV_FEEDBACK_APPROVAL_AUTO')
           );
           this.cdr.markForCheck();
         },
@@ -2026,7 +2037,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         next: (updated) => {
           this.isActionBusy = false;
           this.roomUpdated.emit(updated);
-          this.showFeedback('✓ Joueur accepté dans la course !');
+          this.showFeedback(this.i18n.t('PRIV_FEEDBACK_PLAYER_APPROVED'));
           this.cdr.markForCheck();
         },
         error: (err) => {
@@ -2049,7 +2060,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         next: (updated) => {
           this.isActionBusy = false;
           this.roomUpdated.emit(updated);
-          this.showFeedback('Joueur refusé.');
+          this.showFeedback(this.i18n.t('PRIV_FEEDBACK_PLAYER_REJECTED'));
           this.cdr.markForCheck();
         },
         error: (err) => {
@@ -2098,7 +2109,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
             (room as any).lane = assignedLane;
             this.rememberSalon(room);
             this.roomSelected.emit({ payload: room, pushUrl: false, isPreview: true });
-            this.feedbackMessage = joinRes.message || (assignedLane > 0 ? `Entrée validée sur la ligne d'eau ${assignedLane}` : `Salon ouvert en consultation. Saisissez le PIN ${joinRes.pin || ''} sur votre montre.`);
+            this.feedbackMessage = joinRes.message || (assignedLane > 0 ? this.i18n.t('PRIV_JOIN_LANE_CONFIRMED', { lane: assignedLane }) : this.i18n.t('PRIV_JOIN_SPECTATE_PIN', { pin: joinRes.pin || '' }));
             this.activeTab = 'share';
             this.autoPushPinIfEligible(true);
             this.cdr.markForCheck();
@@ -2120,7 +2131,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
               }
             };
             this.roomSelected.emit({ payload: fallbackRoom, pushUrl: false, isPreview: true });
-            this.feedbackMessage = joinRes.message || (assignedLane > 0 ? `Entrée validée sur la ligne d'eau ${assignedLane}` : `Salon ouvert en consultation. Saisissez le PIN ${joinRes.pin || ''} sur votre montre.`);
+            this.feedbackMessage = joinRes.message || (assignedLane > 0 ? this.i18n.t('PRIV_JOIN_LANE_CONFIRMED', { lane: assignedLane }) : this.i18n.t('PRIV_JOIN_SPECTATE_PIN', { pin: joinRes.pin || '' }));
             this.activeTab = 'share';
             this.cdr.markForCheck();
           }
@@ -2131,7 +2142,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         if (err?.status === 409) {
           this.joinError = err?.error?.error || "Salon complet - quota atteint";
         } else if (err?.status === 403) {
-          this.joinError = err?.error?.error || "Accès refusé pour ce salon";
+          this.joinError = err?.error?.error || this.i18n.t('PRIV_ERR_ACCESS_DENIED');
         } else if (err?.status === 404) {
           this.joinError = this.i18n.t('JOIN_ERR_NOT_FOUND');
         } else {
@@ -2170,7 +2181,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         if (err?.status === 409) {
           this.joinError = err?.error?.error || "Salon complet - quota atteint";
         } else if (err?.status === 403) {
-          this.joinError = err?.error?.error || "Accès refusé pour ce salon";
+          this.joinError = err?.error?.error || this.i18n.t('PRIV_ERR_ACCESS_DENIED');
         } else if (err?.status === 404 || err?.status === 410) {
           this.removeSavedSalonLocal(salon.id);
           this.joinError = err?.error?.error || this.i18n.t('JOIN_ERR_NOT_FOUND');
@@ -2195,7 +2206,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         next: (updated) => {
           this.isActionBusy = false;
           this.roomUpdated.emit(updated);
-          this.showFeedback('✓ Couloir enregistré sur la ligne de départ !');
+          this.showFeedback(this.i18n.t('PRIV_FEEDBACK_LANE_REGISTERED'));
           this.cdr.markForCheck();
         },
         error: (err) => {
@@ -2236,7 +2247,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         },
         error: (err) => {
           this.isActionBusy = false;
-          this.actionError = err?.error?.error || 'Action refusée.';
+          this.actionError = err?.error?.error || this.i18n.t('PRIV_ERR_ACTION_DENIED');
           this.cdr.markForCheck();
         }
       });
@@ -2266,7 +2277,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         },
         error: (err) => {
           this.isActionBusy = false;
-          this.actionError = err?.error?.error || 'Action refusée.';
+          this.actionError = err?.error?.error || this.i18n.t('PRIV_ERR_ACTION_DENIED');
           this.cdr.markForCheck();
         }
       });
@@ -2312,12 +2323,12 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         next: (updated) => {
           this.isActionBusy = false;
           this.roomUpdated.emit(updated);
-          this.showFeedback('✓ Salon prêt pour une nouvelle manche !');
+          this.showFeedback(this.i18n.t('PRIV_FEEDBACK_ROOM_RESET'));
           this.cdr.markForCheck();
         },
         error: (err) => {
           this.isActionBusy = false;
-          this.actionError = err?.error?.error || 'Impossible de réinitialiser le salon.';
+          this.actionError = err?.error?.error || this.i18n.t('PRIV_ERR_ROOM_RESET');
           this.cdr.markForCheck();
         }
       });
@@ -2339,7 +2350,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       },
       error: (err) => {
         this.isActionBusy = false;
-        this.actionError = err?.error?.error || 'Erreur régénération PIN.';
+        this.actionError = err?.error?.error || this.i18n.t('PRIV_ERR_REGEN_PIN');
         this.cdr.markForCheck();
       }
     });
@@ -2361,7 +2372,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       },
       error: (err) => {
         this.isActionBusy = false;
-        this.actionError = err?.error?.error || 'Erreur régénération lien.';
+        this.actionError = err?.error?.error || this.i18n.t('PRIV_ERR_REGEN_LINK');
         this.cdr.markForCheck();
       }
     });
@@ -2375,10 +2386,10 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     if (isDuel && duelChallenge) {
       const slotStartStr = duelChallenge.slotStart || this.activeRoom.scheduledStartTime || this.activeRoom.race?.scheduledStartTime || '';
       const isLateAccepted = duelChallenge.status === 'ACCEPTED' && Boolean(slotStartStr) && this.isDuelWithin24h(String(slotStartStr));
-      const opponentLabel = this.activeDuelOpponentDisplay || 'votre adversaire';
+      const opponentLabel = this.activeDuelOpponentDisplay || this.i18n.t('DUEL_OPPONENT_FALLBACK');
       const confirmMsg = isLateAccepted
-        ? `⚠️ Attention : ce duel contre ${opponentLabel} est confirmé et a lieu dans moins de 24h.\nSon annulation entraînera un forfait (-10 points) et supprimera le duel pour les deux joueurs.\n\nVoulez-vous vraiment annuler et supprimer ce duel ?`
-        : `Voulez-vous vraiment supprimer ce duel contre ${opponentLabel} ?\nLe duel et son salon seront supprimés pour les deux joueurs et votre adversaire sera notifié.`;
+        ? this.i18n.t('PRIV_CONFIRM_DUEL_FORFEIT', { opponent: opponentLabel })
+        : this.i18n.t('PRIV_CONFIRM_DUEL_DELETE', { opponent: opponentLabel });
       const confirmed = typeof window !== 'undefined' ? window.confirm(confirmMsg) : true;
       if (!confirmed) return;
 
@@ -2406,30 +2417,30 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
 
       const onDuelClosedError = (err: any) => {
         this.isActionBusy = false;
-        this.actionError = err?.error?.message || err?.error?.error || 'Impossible de supprimer ce duel.';
+        this.actionError = err?.error?.message || err?.error?.error || this.i18n.t('PRIV_ERR_DELETE_DUEL');
         this.cdr.markForCheck();
       };
 
       if (duelChallenge.status === 'PENDING' && this.isChallengedPlayer) {
         this.rowerService.respondToDuelChallenge(duelChallenge.id, this.activeUserId, 'refuse').subscribe({
-          next: (res) => onDuelClosedSuccess(res?.message || 'Duel refusé et supprimé pour les deux joueurs.'),
+          next: (res) => onDuelClosedSuccess(res?.message || this.i18n.t('PRIV_DUEL_REFUSED_DELETED')),
           error: onDuelClosedError
         });
       } else if (duelChallenge.status === 'PENDING' || duelChallenge.status === 'ACCEPTED') {
         this.rowerService.cancelDuelChallenge(duelChallenge.id, this.activeUserId).subscribe({
-          next: (res) => onDuelClosedSuccess(res?.message || 'Duel supprimé pour les deux joueurs.'),
+          next: (res) => onDuelClosedSuccess(res?.message || this.i18n.t('PRIV_DUEL_DELETED_BOTH')),
           error: onDuelClosedError
         });
       } else {
         this.rowerService.deleteDuelChallenge(duelChallenge.id, this.activeUserId).subscribe({
-          next: (res) => onDuelClosedSuccess(res?.message || 'Duel supprimé avec succès.'),
+          next: (res) => onDuelClosedSuccess(res?.message || this.i18n.t('PRIV_DUEL_DELETED_OK')),
           error: onDuelClosedError
         });
       }
       return;
     }
 
-    const confirmed = typeof window !== 'undefined' ? window.confirm('Voulez-vous vraiment supprimer définitivement ce salon privé ?') : true;
+    const confirmed = typeof window !== 'undefined' ? window.confirm(this.i18n.t('PRIV_CONFIRM_DELETE_ROOM')) : true;
     if (!confirmed) return;
 
     const raceId = this.activeRoom.race.id;
@@ -2447,7 +2458,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       },
       error: (err) => {
         this.isActionBusy = false;
-        this.actionError = err?.error?.error || 'Impossible de fermer le salon.';
+        this.actionError = err?.error?.error || this.i18n.t('PRIV_ERR_CLOSE_ROOM');
         this.cdr.markForCheck();
       }
     });
@@ -2505,8 +2516,8 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       const opponentLabel = this.getDuelOpponentDisplay(matchedChallenge || salon);
 
       const confirmMsg = isLateAccepted
-        ? `⚠️ Attention : ce duel contre ${opponentLabel} est confirmé et a lieu dans moins de 24h.\nSon annulation entraînera un forfait (-10 points) et supprimera le duel pour les deux joueurs.\n\nVoulez-vous vraiment annuler et supprimer ce duel ?`
-        : `Voulez-vous vraiment supprimer le duel contre ${opponentLabel} ?\nLe duel et son salon seront supprimés pour les deux joueurs et votre adversaire sera notifié.`;
+        ? this.i18n.t('PRIV_CONFIRM_DUEL_FORFEIT', { opponent: opponentLabel })
+        : this.i18n.t('PRIV_CONFIRM_DUEL_DELETE', { opponent: opponentLabel });
 
       const confirmed = typeof window !== 'undefined' ? window.confirm(confirmMsg) : true;
       if (!confirmed) return;
@@ -2539,10 +2550,10 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       if (challengeId && this.activeUserId) {
         if (status === 'PENDING' && isChallenged) {
           this.rowerService.respondToDuelChallenge(challengeId, this.activeUserId, 'refuse').subscribe({
-            next: (res) => finalizeLocalDuelRemoval(res?.message || 'Duel refusé et supprimé pour les deux joueurs.'),
+            next: (res) => finalizeLocalDuelRemoval(res?.message || this.i18n.t('PRIV_DUEL_REFUSED_DELETED')),
             error: () => {
               this.rowerService.closePrivateRace(salon.code || salon.id, this.activeUserId).subscribe({
-                next: () => finalizeLocalDuelRemoval('Duel supprimé pour les deux joueurs.'),
+                next: () => finalizeLocalDuelRemoval(this.i18n.t('PRIV_DUEL_DELETED_BOTH')),
                 error: () => finalizeLocalDuelRemoval()
               });
             }
@@ -2552,10 +2563,10 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
 
         if (status === 'PENDING' || status === 'ACCEPTED') {
           this.rowerService.cancelDuelChallenge(challengeId, this.activeUserId).subscribe({
-            next: (res) => finalizeLocalDuelRemoval(res?.message || 'Duel annulé et supprimé pour les deux joueurs.'),
+            next: (res) => finalizeLocalDuelRemoval(res?.message || this.i18n.t('PRIV_DUEL_CANCELLED_DELETED')),
             error: () => {
               this.rowerService.closePrivateRace(salon.code || salon.id, this.activeUserId).subscribe({
-                next: () => finalizeLocalDuelRemoval('Duel supprimé pour les deux joueurs.'),
+                next: () => finalizeLocalDuelRemoval(this.i18n.t('PRIV_DUEL_DELETED_BOTH')),
                 error: () => finalizeLocalDuelRemoval()
               });
             }
@@ -2564,7 +2575,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         }
 
         this.rowerService.deleteDuelChallenge(challengeId, this.activeUserId).subscribe({
-          next: (res) => finalizeLocalDuelRemoval(res?.message || 'Duel supprimé avec succès.'),
+          next: (res) => finalizeLocalDuelRemoval(res?.message || this.i18n.t('PRIV_DUEL_DELETED_OK')),
           error: () => finalizeLocalDuelRemoval()
         });
         return;
@@ -2572,7 +2583,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
 
       // Fallback via closePrivateRace (qui résout et annule désormais aussi le duel côté serveur)
       this.rowerService.closePrivateRace(salon.code || salon.id, this.activeUserId).subscribe({
-        next: () => finalizeLocalDuelRemoval('Duel supprimé pour les deux joueurs.'),
+        next: () => finalizeLocalDuelRemoval(this.i18n.t('PRIV_DUEL_DELETED_BOTH')),
         error: () => finalizeLocalDuelRemoval()
       });
       return;
@@ -2580,7 +2591,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
 
     if (salon.isHost || this.isUserAdmin) {
       const confirmed = typeof window !== 'undefined'
-        ? window.confirm(`Voulez-vous vraiment supprimer définitivement le salon « ${salon.title} » ?`)
+        ? window.confirm(this.i18n.t('PRIV_CONFIRM_DELETE_NAMED_ROOM', { title: salon.title }))
         : true;
       if (!confirmed) return;
 
@@ -2743,7 +2754,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       next: (res) => {
         this.isSendingInvites = false;
         if (res.success) {
-          this.inviteSuccessMessage = `${this.i18n.t('INVITE_SUCCESS_MSG')} (${res.count} envoyée(s))`;
+          this.inviteSuccessMessage = `${this.i18n.t('INVITE_SUCCESS_MSG')} ${this.i18n.t('PRIV_INVITE_SENT_COUNT', { count: res.count })}`;
           if (this.isDuelRoom) {
             this.duelInviteEmail = '';
           } else {
@@ -2752,13 +2763,13 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
           }
           this.showFeedback(this.inviteSuccessMessage);
         } else {
-          this.inviteErrorMessage = res.error || 'Erreur lors de l\'envoi des invitations.';
+          this.inviteErrorMessage = res.error || this.i18n.t('PRIV_ERR_INVITE_SEND');
         }
         this.cdr.markForCheck();
       },
       error: (err) => {
         this.isSendingInvites = false;
-        this.inviteErrorMessage = err?.error?.error || err?.error?.message || 'Erreur lors de l\'envoi des invitations.';
+        this.inviteErrorMessage = err?.error?.error || err?.error?.message || this.i18n.t('PRIV_ERR_INVITE_SEND');
         this.cdr.markForCheck();
       }
     });
@@ -2775,7 +2786,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   }
 
   get mailtoShareUrl(): string {
-    const subject = encodeURIComponent(`Invitation Régate Rower Race : ${this.activeRoom?.race?.title || 'Course'}`);
+    const subject = encodeURIComponent(this.i18n.t('PRIV_MAILTO_SUBJECT', { title: this.activeRoom?.race?.title || this.i18n.t('RACE_SHORT_REGATTA') }));
     const body = encodeURIComponent(this.fullInviteMessage);
     return `mailto:?subject=${subject}&body=${body}`;
   }
@@ -3055,7 +3066,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   searchAvailableDuelPlayers(): void {
     const range = this.computeDuelSlotIsoRange();
     if (!range) {
-      this.duelChallengeError = 'Veuillez sélectionner une date et heure de créneau valide pour rechercher un joueur.';
+      this.duelChallengeError = this.i18n.t('PRIV_ERR_DUEL_SEARCH_SLOT');
       this.cdr.markForCheck();
       return;
     }
@@ -3079,7 +3090,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       error: (err) => {
         this.isSearchingAvailablePlayers = false;
         this.hasSearchedAvailablePlayers = true;
-        this.duelChallengeError = err?.error?.message || 'Erreur lors de la recherche de joueurs disponibles.';
+        this.duelChallengeError = err?.error?.message || this.i18n.t('PRIV_ERR_DUEL_SEARCH');
         this.cdr.markForCheck();
       }
     });
@@ -3094,29 +3105,32 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   onSendDuelChallenge(): void {
     if (this.isSendingDuelChallenge) return;
     if (!this.isRegisteredUser && !this.isUserAdmin) {
-      this.duelChallengeError = 'Vous devez être connecté avec un compte abonné pour envoyer un défi en duel.';
+      this.duelChallengeError = this.i18n.t('PRIV_ERR_DUEL_SUB_REQUIRED');
       this.cdr.markForCheck();
       return;
     }
     if (!this.isUserAdmin && !this.canCreateDuel1v1) {
-      this.duelChallengeError = 'Votre abonnement ne vous autorise pas à créer des duels 1v1.';
+      this.duelChallengeError = this.i18n.t('PRIV_ERR_DUEL_NOT_ALLOWED');
       this.cdr.markForCheck();
       return;
     }
     if (!this.isUserAdmin && Number(this.targetDistance) > this.maxDistanceAllowed) {
-      this.duelChallengeError = `Distance maximale autorisée pour votre duel : ${this.maxDistanceAllowed}m (votre offre : ${this.quotaInfo?.tierName || 'Gratuite'}).`;
+      this.duelChallengeError = this.i18n.t('PRIV_ERR_DUEL_MAX_DIST', {
+        max: this.maxDistanceAllowed,
+        tier: this.quotaInfo?.tierName || this.i18n.t('PRIV_TIER_FREE_FALLBACK')
+      });
       this.cdr.markForCheck();
       return;
     }
     const targetLogin = this.duelTargetLogin.trim();
     if (!targetLogin) {
-      this.duelChallengeError = 'Veuillez saisir le login ou l\'e-mail de l\'adversaire à défier.';
+      this.duelChallengeError = this.i18n.t('PRIV_DISABLED_DUEL_TARGET');
       this.cdr.markForCheck();
       return;
     }
     const range = this.computeDuelSlotIsoRange();
     if (!range) {
-      this.duelChallengeError = 'Veuillez choisir un créneau horaire valide dans le futur.';
+      this.duelChallengeError = this.i18n.t('PRIV_DISABLED_DUEL_SLOT');
       this.cdr.markForCheck();
       return;
     }
@@ -3138,20 +3152,20 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       next: (res) => {
         this.isSendingDuelChallenge = false;
         if (res?.success) {
-          this.duelChallengeSuccess = res.message || `Défi envoyé à ${targetLogin} ! Un e-mail a été transmis.`;
+          this.duelChallengeSuccess = res.message || this.i18n.t('PRIV_DUEL_SENT_SUCCESS', { target: targetLogin });
           this.duelTargetLogin = '';
           this.refreshMyDuels();
           this.refreshMyRooms();
           this.activeTab = 'duels';
-          this.showFeedback('⚔️ Défi en duel envoyé !');
+          this.showFeedback(this.i18n.t('PRIV_DUEL_SENT_TOAST'));
         } else {
-          this.duelChallengeError = res?.message || 'Impossible d\'envoyer le défi.';
+          this.duelChallengeError = res?.message || this.i18n.t('PRIV_ERR_DUEL_SEND');
         }
         this.cdr.markForCheck();
       },
       error: (err) => {
         this.isSendingDuelChallenge = false;
-        this.duelChallengeError = err?.error?.message || err?.error?.error || 'Ce joueur n\'est pas disponible sur ce créneau.';
+        this.duelChallengeError = err?.error?.message || err?.error?.error || this.i18n.t('PRIV_ERR_DUEL_UNAVAILABLE');
         this.cdr.markForCheck();
       }
     });
@@ -3290,7 +3304,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     this.rowerService.respondToDuelChallenge(challenge.id, this.activeUserId, action).subscribe({
       next: (res) => {
         this.duelActionBusyId = '';
-        this.duelManageMessage = res?.message || (action === 'accept' ? 'Défi accepté !' : 'Défi refusé.');
+        this.duelManageMessage = res?.message || (action === 'accept' ? this.i18n.t('PRIV_DUEL_ACCEPTED_MSG') : this.i18n.t('PRIV_DUEL_REFUSED_MSG'));
         if (this.activeRoom) {
           if (this.activeRoom.duelChallenge && this.activeRoom.duelChallenge.id === challenge.id) {
             this.activeRoom.duelChallenge.status = res.challenge?.status || (action === 'accept' ? 'ACCEPTED' : 'REFUSED');
@@ -3326,7 +3340,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       },
       error: (err) => {
         this.duelActionBusyId = '';
-        this.duelManageError = err?.error?.message || err?.error?.error || 'Impossible de répondre à ce défi.';
+        this.duelManageError = err?.error?.message || err?.error?.error || this.i18n.t('PRIV_ERR_DUEL_RESPOND');
         this.cdr.markForCheck();
       }
     });
@@ -3341,7 +3355,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     this.rowerService.cancelDuelChallenge(challenge.id, this.activeUserId).subscribe({
       next: (res) => {
         this.duelActionBusyId = '';
-        this.duelManageMessage = res?.message || 'Duel annulé et créneau libéré.';
+        this.duelManageMessage = res?.message || this.i18n.t('PRIV_DUEL_CANCELLED_FREE');
         this.removeSavedDuelSalonLocal({
           challengeId: challenge.id,
           roomId: challenge.roomId,
@@ -3375,7 +3389,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     this.rowerService.deleteDuelChallenge(challenge.id, this.activeUserId).subscribe({
       next: (res) => {
         this.duelActionBusyId = '';
-        this.duelManageMessage = res?.message || 'Défi supprimé avec succès.';
+        this.duelManageMessage = res?.message || this.i18n.t('PRIV_DUEL_DELETED_OK');
         this.removeSavedDuelSalonLocal({
           challengeId: challenge.id,
           roomId: challenge.roomId,
@@ -3403,8 +3417,8 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       next: (res) => {
         this.resendingDuelInviteId = '';
         if (res?.success) {
-          this.showFeedback('✅ Invitation renvoyée !');
-          this.duelManageMessage = res.message || 'Invitation renvoyée !';
+          this.showFeedback(this.i18n.t('PRIV_DUEL_INVITE_RESENT'));
+          this.duelManageMessage = res.message || this.i18n.t('PRIV_DUEL_INVITE_RESENT');
         } else {
           this.duelManageError = res?.message || 'Impossible de relancer l\'invitation.';
         }
@@ -3426,13 +3440,13 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
 
   getDuelStatusLabel(status: string): string {
     switch (status) {
-      case 'PENDING': return '⏳ En attente (exp. 72h)';
-      case 'ACCEPTED': return '🔒 Accepté (créneau bloqué)';
-      case 'REFUSED': return '❌ Refusé';
-      case 'CANCELLED': return '🚫 Annulé';
-      case 'EXPIRED': return '⌛ Expiré (72h)';
-      case 'FORFEIT': return '🏳️ Forfait (-10 pts)';
-      case 'COMPLETED': return '🏁 Terminé';
+      case 'PENDING': return this.i18n.t('PRIV_DUEL_STATUS_PENDING_72H');
+      case 'ACCEPTED': return this.i18n.t('PRIV_DUEL_STATUS_ACCEPTED_LOCKED');
+      case 'REFUSED': return this.i18n.t('PRIV_DUEL_STATUS_DECLINED');
+      case 'CANCELLED': return this.i18n.t('PRIV_DUEL_STATUS_CANCELLED');
+      case 'EXPIRED': return this.i18n.t('PRIV_DUEL_STATUS_EXPIRED_72H');
+      case 'FORFEIT': return this.i18n.t('PRIV_DUEL_STATUS_FORFEIT');
+      case 'COMPLETED': return this.i18n.t('PRIV_DUEL_STATUS_COMPLETED');
       default: return status;
     }
   }
@@ -3475,7 +3489,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
           },
           error: (err) => {
             this.isActionBusy = false;
-            this.duelManageError = err?.error?.message || err?.error?.error || 'Le salon associé à ce duel est inaccessible ou fermé.';
+            this.duelManageError = err?.error?.message || err?.error?.error || this.i18n.t('PRIV_ERR_DUEL_ROOM_CLOSED');
             this.cdr.markForCheck();
           }
         });
@@ -3492,7 +3506,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
           },
           error: (err) => {
             this.isActionBusy = false;
-            this.duelManageError = err?.error?.message || err?.error?.error || 'Le salon associé à ce duel est inaccessible ou fermé.';
+            this.duelManageError = err?.error?.message || err?.error?.error || this.i18n.t('PRIV_ERR_DUEL_ROOM_CLOSED');
             this.cdr.markForCheck();
           }
         });

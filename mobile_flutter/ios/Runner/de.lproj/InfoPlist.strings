@@ -1,0 +1,2 @@
+"NSBluetoothAlwaysUsageDescription" = "RowerRace verwendet Bluetooth, um eine Verbindung zu Ihrem Rudergerät (FTMS, Concept2 PM5, WaterRower) herzustellen und Watt, Schlagfrequenz und Tempo in Echtzeit zu erfassen.";
+"NSBluetoothPeripheralUsageDescription" = "RowerRace benötigt Bluetooth, um mit Ihrem Indoor-Rudergerät zu kommunizieren.";

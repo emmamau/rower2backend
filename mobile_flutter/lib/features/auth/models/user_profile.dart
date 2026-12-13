@@ -7,6 +7,19 @@ enum LeagueTier {
   gold,
   diamond;
 
+  String get i18nKey {
+    switch (this) {
+      case LeagueTier.bronze:
+        return 'league_bronze';
+      case LeagueTier.silver:
+        return 'league_silver';
+      case LeagueTier.gold:
+        return 'league_gold';
+      case LeagueTier.diamond:
+        return 'league_diamond';
+    }
+  }
+
   String get displayName {
     switch (this) {
       case LeagueTier.bronze:

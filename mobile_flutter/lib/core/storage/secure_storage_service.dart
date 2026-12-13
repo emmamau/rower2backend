@@ -1,8 +1,10 @@
 import 'dart:math';
+import 'dart:ui';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
+import '../localization/app_strings.dart';
 
 final secureStorageServiceProvider = Provider<SecureStorageService>((ref) {
   return SecureStorageService();
@@ -71,6 +73,11 @@ class SecureStorageService {
       'anonymous',
       'invité',
       'invite',
+      'guest',
+      'gast',
+      'invitado',
+      'ospite',
+      'convidado',
     };
     final existingGuest = (await _storage.read(key: _keyGuestPseudo))?.trim() ?? '';
     if (existingGuest.isNotEmpty && !legacyGenericNames.contains(existingGuest.toLowerCase())) {
@@ -86,8 +93,13 @@ class SecureStorageService {
       return savedDisplay;
     }
 
+    final savedLang = (await _storage.read(key: _keyLanguage))?.trim().toLowerCase();
+    final effectiveLang = (savedLang != null && savedLang.isNotEmpty)
+        ? savedLang
+        : PlatformDispatcher.instance.locale.languageCode.toLowerCase();
+    final prefix = AppStrings.get('guest_pseudo_prefix', effectiveLang);
     final suffix = 1000 + Random.secure().nextInt(9000);
-    final generated = 'Invité-$suffix';
+    final generated = '$prefix-$suffix';
     await _storage.write(key: _keyGuestPseudo, value: generated);
     return generated;
   }

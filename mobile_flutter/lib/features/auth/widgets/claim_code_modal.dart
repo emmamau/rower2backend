@@ -206,14 +206,14 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
     final i18n = ref.read(i18nProvider.notifier);
     switch (room.gameMode) {
       case 'solo':
-        return 'Solo';
+        return i18n.t('room_mode_solo');
       case 'bot_duel':
         return i18n.t('auth_claim_mode_bot_duel');
       case 'duel_1v1':
-        return 'Duel 1v1';
+        return i18n.t('room_mode_duel_1v1');
       case 'multi':
       default:
-        return 'Multi';
+        return i18n.t('room_mode_multi');
     }
   }
 

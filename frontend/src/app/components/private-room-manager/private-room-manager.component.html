@@ -36,7 +36,7 @@
               type="button"
               class="priv-btn-mini priv-btn-mini-gold"
               (click)="viewRankingRequest.emit(activeRoom.race.id)"
-              title="Voir le classement officiel">
+              [title]="i18n.t('PRIV_VIEW_OFFICIAL_RANKING_TIP')">
               🏆
             </button>
           } @else {
@@ -64,7 +64,7 @@
         <div class="priv-banner-identity">
           <span class="priv-pill-lock">🔒 {{ i18n.t('PRIVATE_ROOM_BADGE') }}</span>
           @if (isDuel1v1Room) {
-            <span class="priv-role-chip is-duel-chip">⚔️ Duel 1v1</span>
+            <span class="priv-role-chip is-duel-chip">{{ i18n.t('DUEL_1V1_BADGE') }}</span>
             <h2 class="priv-banner-title">{{ activeDuelBannerTitle }}</h2>
           } @else {
             <span class="priv-role-chip" [class.is-host]="canManageActiveRoom">
@@ -115,7 +115,7 @@
       @if (activeDuelChallenge) {
         <div class="priv-duel-salon-card" [class.is-pending]="activeDuelChallenge.status === 'PENDING'" [class.is-accepted]="activeDuelChallenge.status === 'ACCEPTED'">
           <div class="priv-duel-salon-top">
-            <span class="priv-duel-salon-tag">⚔️ Duel 1v1</span>
+            <span class="priv-duel-salon-tag">{{ i18n.t('DUEL_1V1_BADGE') }}</span>
             <span class="priv-duel-salon-status">{{ getDuelStatusLabel(activeDuelChallenge.status) }}</span>
             <span class="priv-duel-salon-dist">🏁 {{ activeDuelChallenge.targetDistance }}m</span>
           </div>
@@ -124,9 +124,9 @@
             @if (isChallengedPlayer) {
               <div class="priv-duel-salon-content">
                 <div class="priv-duel-salon-msg">
-                  <strong class="priv-duel-salon-headline">⚔️ Vous avez été pris en duel par {{ activeDuelChallenge.challengerName }} (&#64;{{ activeDuelChallenge.challengerLogin }}) !</strong>
+                  <strong class="priv-duel-salon-headline">{{ i18n.t('PRIV_DUEL_CHALLENGED_HEADLINE', { name: activeDuelChallenge.challengerName, login: activeDuelChallenge.challengerLogin }) }}</strong>
                   <p class="priv-duel-salon-sub">
-                    ⏱️ <strong>Délai de réponse : 72 heures</strong> (expire le {{ activeDuelChallenge.expiresAt | date:'short' }}). Acceptez pour valider le défi et verrouiller le créneau horaire.
+                    {{ i18n.t('PRIV_DUEL_DEADLINE_BEFORE', { date: (activeDuelChallenge.expiresAt | date:'short') || '' }) }}
                   </p>
                 </div>
                 <div class="priv-duel-salon-btn-row">
@@ -135,14 +135,14 @@
                     class="priv-btn priv-btn-launch"
                     [disabled]="duelActionBusyId === activeDuelChallenge.id"
                     (click)="acceptActiveDuel()">
-                    {{ duelActionBusyId === activeDuelChallenge.id ? 'Traitement...' : '✅ Accepter le duel' }}
+                    {{ duelActionBusyId === activeDuelChallenge.id ? i18n.t('PRIV_PROCESSING') : i18n.t('PRIV_DUEL_ACCEPT_BTN') }}
                   </button>
                   <button
                     type="button"
                     class="priv-btn priv-btn-danger"
                     [disabled]="duelActionBusyId === activeDuelChallenge.id"
                     (click)="refuseActiveDuel()">
-                    {{ duelActionBusyId === activeDuelChallenge.id ? 'Traitement...' : '❌ Refuser le duel' }}
+                    {{ duelActionBusyId === activeDuelChallenge.id ? i18n.t('PRIV_PROCESSING') : i18n.t('PRIV_DUEL_REFUSE_BTN') }}
                   </button>
                 </div>
               </div>
@@ -150,9 +150,9 @@
               <div class="priv-duel-salon-content">
                 <p class="priv-duel-salon-sub">
                   @if (activeDuelChallenge.challengedEmail && !activeDuelChallenge.challengedUserId) {
-                    ⏳ Votre défi a été envoyé à <strong>Invité : {{ activeDuelChallenge.challengedEmail }}</strong>. En attente de sa confirmation sous <strong>72 heures</strong>.
+                    {{ i18n.t('PRIV_DUEL_SENT_GUEST', { email: activeDuelChallenge.challengedEmail }) }}
                   } @else {
-                    ⏳ Votre défi a été envoyé à <strong>{{ activeDuelChallenge.challengedName }}</strong> (&#64;{{ activeDuelChallenge.challengedLogin }}). En attente de sa confirmation sous <strong>72 heures</strong>.
+                    {{ i18n.t('PRIV_DUEL_SENT_USER', { name: activeDuelChallenge.challengedName, login: activeDuelChallenge.challengedLogin }) }}
                   }
                 </p>
               </div>
@@ -160,9 +160,9 @@
               <div class="priv-duel-salon-content">
                 <p class="priv-duel-salon-sub">
                   @if (activeDuelChallenge.challengedEmail && !activeDuelChallenge.challengedUserId) {
-                    ⚔️ Ce duel 1v1 est adressé à <strong>Invité : {{ activeDuelChallenge.challengedEmail }}</strong>. Créez votre compte gratuit ou connectez-vous avec cet e-mail pour accepter ou refuser le défi.
+                    {{ i18n.t('PRIV_DUEL_UNAUTH_GUEST', { email: activeDuelChallenge.challengedEmail }) }}
                   } @else {
-                    ⚔️ Ce duel 1v1 est adressé à <strong>&#64;{{ activeDuelChallenge.challengedLogin }}</strong>. Connectez-vous avec ce compte pour accepter ou refuser le défi.
+                    {{ i18n.t('PRIV_DUEL_UNAUTH_USER', { login: activeDuelChallenge.challengedLogin }) }}
                   }
                 </p>
                 <div class="priv-duel-salon-btn-row">
@@ -171,14 +171,14 @@
                       type="button"
                       class="priv-btn priv-btn-launch"
                       (click)="requestAccountModal.emit('register')">
-                      📝 Créer mon compte gratuit pour accepter le défi
+                      {{ i18n.t('PRIV_DUEL_REGISTER_FREE_BTN') }}
                     </button>
                   }
                   <button
                     type="button"
                     class="priv-btn priv-btn-cyan"
                     (click)="requestAccountModal.emit('login')">
-                    🔑 Se connecter
+                    {{ i18n.t('PRIV_DUEL_LOGIN_BTN') }}
                   </button>
                 </div>
               </div>
@@ -186,19 +186,19 @@
           } @else if (activeDuelChallenge.status === 'ACCEPTED') {
             <div class="priv-duel-salon-content">
               <p class="priv-duel-salon-sub is-accepted-text">
-                🔒 <strong>Duel confirmé contre {{ activeDuelOpponentDisplay }} !</strong> Le créneau est verrouillé pour {{ activeDuelChallenge.challengerName }} et {{ activeDuelChallenge.challengedName }}. Donnez votre premier coup de rame ou connectez votre montre Garmin pour démarrer.
+                {{ i18n.t('PRIV_DUEL_CONFIRMED_DESC', { opponent: activeDuelOpponentDisplay, challenger: activeDuelChallenge.challengerName, challenged: activeDuelChallenge.challengedName }) }}
               </p>
             </div>
           } @else if (activeDuelChallenge.status === 'REFUSED') {
             <div class="priv-duel-salon-content">
               <p class="priv-duel-salon-sub is-refused-text">
-                ❌ <strong>Ce défi a été refusé.</strong> Le créneau a été libéré.
+                {{ i18n.t('PRIV_DUEL_REFUSED_DESC') }}
               </p>
             </div>
           } @else if (activeDuelChallenge.status === 'EXPIRED') {
             <div class="priv-duel-salon-content">
               <p class="priv-duel-salon-sub is-refused-text">
-                ⌛ <strong>Ce défi a expiré après 72h sans réponse.</strong> Le salon est clôturé.
+                {{ i18n.t('PRIV_DUEL_EXPIRED_DESC') }}
               </p>
             </div>
           }
@@ -208,8 +208,8 @@
       @if (isRoomCompleted) {
         <div class="priv-banner-completed-box">
           <div class="priv-completed-text-cluster">
-            <strong class="priv-completed-title">🏁 Cette course privée est terminée. Le salon est désormais définitivement fermé.</strong>
-            <span class="priv-completed-sub">Le classement officiel est conservé et consultable. Cliquez sur le logo Rower Race dans la bannière pour revenir sur la page des courses publiques.</span>
+            <strong class="priv-completed-title">{{ i18n.t('PRIV_ROOM_COMPLETED_TITLE') }}</strong>
+            <span class="priv-completed-sub">{{ i18n.t('PRIV_ROOM_COMPLETED_SUB') }}</span>
           </div>
           <div class="priv-completed-btn-row">
             <button
@@ -225,7 +225,7 @@
         <div class="priv-banner-codes">
           <div class="priv-code-box pin-highlight priv-pin-action-card">
             <div class="priv-pin-header-row">
-              <span class="priv-code-label">⌚ PIN Garmin</span>
+              <span class="priv-code-label">⌚ {{ i18n.t('PRIV_PIN_GARMIN_LABEL') }}</span>
               <strong class="priv-pin-inline">{{ activeRoomPin || '----' }}</strong>
             </div>
             <div class="priv-pin-btn-row">
@@ -398,7 +398,7 @@
     <div
       class="priv-tablist"
       role="tablist"
-      aria-label="Gestion des salons privés"
+      [attr.aria-label]="i18n.t('PRIV_TABLIST_ARIA')"
       (keydown)="onTabKeydown($event)">
       <button
         type="button"
@@ -480,15 +480,15 @@
         <form class="priv-form" (ngSubmit)="onCreateRoomSubmit()" novalidate>
 
           <!-- EN-TÊTE QUOTAS : NOMBRE DE SALONS POUVANT ENCORE ÊTRE CRÉÉS SELON L'OFFRE -->
-          <div class="priv-quota-summary-card" role="region" aria-label="Quotas de création de salons selon votre offre">
+          <div class="priv-quota-summary-card" role="region" [attr.aria-label]="i18n.t('PRIV_QUOTA_ARIA')">
             <div class="priv-quota-header-row">
               <div class="priv-quota-tier-badge">
                 <span class="tier-badge-icon">{{ isUserAdmin ? '👑' : (isSubscriber ? '⭐' : '🛶') }}</span>
-                <span class="tier-badge-label">Votre offre :</span>
+                <span class="tier-badge-label">{{ i18n.t('PRIV_QUOTA_OFFER_LABEL') }}</span>
                 <strong class="tier-badge-name">{{ userOfferName }}</strong>
               </div>
               <span class="priv-quota-status-tag" [class.is-ok]="!isConcurrentQuotaReached && !isWeeklyQuotaReached" [class.is-limit]="isConcurrentQuotaReached || isWeeklyQuotaReached">
-                {{ isUserAdmin ? 'Accès Illimité' : (isConcurrentQuotaReached || isWeeklyQuotaReached ? 'Quota atteint' : 'Création disponible') }}
+                {{ isUserAdmin ? i18n.t('PRIV_QUOTA_UNLIMITED_ACCESS') : (isConcurrentQuotaReached || isWeeklyQuotaReached ? i18n.t('PRIV_QUOTA_REACHED') : i18n.t('PRIV_QUOTA_AVAILABLE')) }}
               </span>
             </div>
 
@@ -497,11 +497,11 @@
               <div class="priv-quota-pill" [class.is-exhausted]="isConcurrentQuotaReached">
                 <span class="quota-icon">🔄</span>
                 <div class="quota-text">
-                  <span class="quota-label">Salons en parallèle disponibles :</span>
+                  <span class="quota-label">{{ i18n.t('PRIV_QUOTA_CONCURRENT_LABEL') }}</span>
                   <span class="quota-val">
                     <strong>{{ concurrentRoomsAvailable }}</strong>
                     @if (!isUserAdmin) {
-                      <span class="quota-sub"> restant{{ concurrentRoomsAvailable !== 1 ? 's' : '' }} (sur {{ concurrentRoomsMax }} max autorisés)</span>
+                      <span class="quota-sub"> {{ concurrentRoomsAvailable === 1 ? i18n.t('PRIV_QUOTA_REMAINING_SINGULAR', { max: concurrentRoomsMax }) : i18n.t('PRIV_QUOTA_REMAINING_PLURAL', { max: concurrentRoomsMax }) }}</span>
                     }
                   </span>
                 </div>
@@ -511,11 +511,11 @@
               <div class="priv-quota-pill" [class.is-exhausted]="isWeeklyQuotaReached">
                 <span class="quota-icon">📅</span>
                 <div class="quota-text">
-                  <span class="quota-label">Salons dans la semaine pouvant encore être ouverts :</span>
+                  <span class="quota-label">{{ i18n.t('PRIV_QUOTA_WEEKLY_LABEL') }}</span>
                   <span class="quota-val">
                     <strong>{{ weeklyRoomsAvailable }}</strong>
                     @if (!isUserAdmin) {
-                      <span class="quota-sub"> restant{{ weeklyRoomsAvailable !== 1 ? 's' : '' }} (sur {{ weeklyRoomsMax }} max autorisés)</span>
+                      <span class="quota-sub"> {{ weeklyRoomsAvailable === 1 ? i18n.t('PRIV_QUOTA_REMAINING_SINGULAR', { max: weeklyRoomsMax }) : i18n.t('PRIV_QUOTA_REMAINING_PLURAL', { max: weeklyRoomsMax }) }}</span>
                     }
                   </span>
                 </div>
@@ -526,16 +526,16 @@
             @if (!isUserAdmin && (isConcurrentQuotaReached || isWeeklyQuotaReached)) {
               <div class="priv-quota-warning-strip">
                 @if (isConcurrentQuotaReached) {
-                  <span>⚠️ Limite atteinte : vous avez déjà {{ concurrentRoomsMax }} salon(s) ouvert(s) à la fois. Fermez un salon existant avant d'en ouvrir un nouveau.</span>
+                  <span>{{ i18n.t('PRIV_QUOTA_WARN_CONCURRENT', { max: concurrentRoomsMax }) }}</span>
                 } @else if (isWeeklyQuotaReached) {
-                  <span>⚠️ Quota hebdomadaire atteint ({{ weeklyRoomsMax }} salons max cette semaine selon votre {{ userOfferName }}). Réinitialisation chaque lundi.</span>
+                  <span>{{ i18n.t('PRIV_QUOTA_WARN_WEEKLY', { max: weeklyRoomsMax, offer: userOfferName }) }}</span>
                 }
               </div>
             }
           </div>
 
           <!-- 1. SÉLECTION DIRECTE DES 4 MODES DE JEU -->
-          <div class="priv-mode-selection-grid" role="radiogroup" aria-label="Choisir le format de course">
+          <div class="priv-mode-selection-grid" role="radiogroup" [attr.aria-label]="i18n.t('PRIV_MODE_GRID_ARIA')">
             <!-- CARTE 1 : ENTRAÎNEMENT SOLO -->
             <div
               class="priv-mode-card"
@@ -543,12 +543,10 @@
               (click)="selectGameMode('solo')">
               <div class="priv-mode-header">
                 <span class="priv-mode-icon">🚣</span>
-                <span class="priv-mode-badge priv-badge-free">Gratuit • Sans compte</span>
+                <span class="priv-mode-badge priv-badge-free">{{ i18n.t('PRIV_BADGE_FREE_NO_ACCOUNT') }}</span>
               </div>
-              <h3 class="priv-mode-title">Entraînement Solo</h3>
-              <p class="priv-mode-desc">
-                Ramez seul avec votre montre. <strong>Génération immédiate du code PIN • Départ au 1er coup de rame.</strong>
-              </p>
+              <h3 class="priv-mode-title">{{ i18n.t('PRIV_MODE_SOLO_TITLE') }}</h3>
+              <p class="priv-mode-desc" [innerHTML]="i18n.t('PRIV_MODE_SOLO_DESC')"></p>
             </div>
 
             <!-- CARTE 2 : DUEL CONTRE UN BOT -->
@@ -558,7 +556,7 @@
               (click)="selectGameMode('bot_duel')">
               <div class="priv-mode-header">
                 <span class="priv-mode-icon">🤖</span>
-                <span class="priv-mode-badge priv-badge-free">Gratuit • Sans compte</span>
+                <span class="priv-mode-badge priv-badge-free">{{ i18n.t('PRIV_BADGE_FREE_NO_ACCOUNT') }}</span>
               </div>
               <h3 class="priv-mode-title">{{ i18n.t('PRIV_MODE_BOT_TITLE') }}</h3>
               <p class="priv-mode-desc" [innerHTML]="i18n.t('PRIV_MODE_BOT_DESC')"></p>
@@ -571,12 +569,10 @@
               (click)="selectGameMode('duel_1v1')">
               <div class="priv-mode-header">
                 <span class="priv-mode-icon">⚔️</span>
-                <span class="priv-mode-badge priv-badge-account">Compte Gratuit Requis</span>
+                <span class="priv-mode-badge priv-badge-account">{{ i18n.t('PRIV_BADGE_FREE_ACCOUNT') }}</span>
               </div>
-              <h3 class="priv-mode-title">Duel 1 vs 1 (Ami)</h3>
-              <p class="priv-mode-desc">
-                Face à face avec un autre rameur. <strong>Départ automatique 15s dès que vous êtes prêts.</strong>
-              </p>
+              <h3 class="priv-mode-title">{{ i18n.t('PRIV_MODE_DUEL_TITLE') }}</h3>
+              <p class="priv-mode-desc" [innerHTML]="i18n.t('PRIV_MODE_DUEL_DESC')"></p>
             </div>
 
             <!-- CARTE 4 : COURSE MULTI-JOUEURS -->
@@ -587,12 +583,10 @@
               (click)="selectGameMode('multi')">
               <div class="priv-mode-header">
                 <span class="priv-mode-icon">👥</span>
-                <span class="priv-mode-badge priv-badge-sub">Club & Élite Pro</span>
+                <span class="priv-mode-badge priv-badge-sub">{{ i18n.t('PRIV_BADGE_CLUB_PRO') }}</span>
               </div>
-              <h3 class="priv-mode-title">Course Multi-joueurs</h3>
-              <p class="priv-mode-desc">
-                Régate en peloton. <strong>Organisateur abonné • Invités 100% libres sans compte via code PIN.</strong>
-              </p>
+              <h3 class="priv-mode-title">{{ i18n.t('PRIV_MODE_MULTI_TITLE') }}</h3>
+              <p class="priv-mode-desc" [innerHTML]="i18n.t('PRIV_MODE_MULTI_DESC')"></p>
             </div>
           </div>
 
@@ -600,7 +594,7 @@
           <div class="priv-section-card">
             <div class="priv-field">
               <label for="priv-room-title" class="priv-label">
-                Titre du salon
+                {{ i18n.t('PRIV_FIELD_TITLE_LABEL') }}
               </label>
               <input
                 id="priv-room-title"
@@ -624,13 +618,13 @@
               <div class="priv-field">
                 <div class="priv-bots-header">
                   <label for="priv-room-dist" class="priv-label">
-                    Distance cible
+                    {{ i18n.t('PRIV_FIELD_DIST_LABEL') }}
                   </label>
                   <span class="priv-badge-tier-limit">
-                    Max {{ maxDistanceAllowed }}m ({{ quotaInfo?.tierName || 'Forfait' }})
+                    Max {{ maxDistanceAllowed }}m ({{ quotaInfo?.tierName || i18n.t('PRIV_PLAN_FALLBACK') }})
                   </span>
                 </div>
-                <div class="priv-preset-row" role="group" aria-label="Distances rapides">
+                <div class="priv-preset-row" role="group" [attr.aria-label]="i18n.t('PRIV_DIST_PRESETS_ARIA')">
                   @for (preset of distancePresets; track preset) {
                     <button
                       type="button"
@@ -638,7 +632,7 @@
                       [class.active]="targetDistance === preset"
                       [class.disabled-tier]="!isUserAdmin && preset > maxDistanceAllowed"
                       [disabled]="!isUserAdmin && preset > maxDistanceAllowed"
-                      [title]="(!isUserAdmin && preset > maxDistanceAllowed) ? ('Plafond de votre forfait : ' + maxDistanceAllowed + 'm') : ''"
+                      [title]="(!isUserAdmin && preset > maxDistanceAllowed) ? i18n.t('PRIV_DIST_LIMIT_TIP', { max: maxDistanceAllowed }) : ''"
                       (click)="selectDistancePreset(preset)">
                       {{ preset }}m
                       @if (!isUserAdmin && preset > maxDistanceAllowed) {
@@ -660,7 +654,7 @@
                   (ngModelChange)="onTargetDistanceChanged()" />
                 @if (!isUserAdmin && targetDistance > maxDistanceAllowed) {
                   <p class="priv-error-msg" role="alert">
-                    Votre forfait ({{ quotaInfo?.tierName || 'Gratuit' }}) limite la distance à {{ maxDistanceAllowed }}m.
+                    {{ i18n.t('PRIV_DIST_LIMIT_ERR', { tier: quotaInfo?.tierName || i18n.t('PRIV_TIER_FREE_FALLBACK'), max: maxDistanceAllowed }) }}
                   </p>
                 }
               </div>
@@ -671,9 +665,9 @@
               <div class="priv-field" style="background: rgba(0, 212, 255, 0.06); border: 1px solid rgba(0, 212, 255, 0.25); border-radius: 12px; padding: 12px; margin-bottom: 12px;">
                 <div class="priv-bots-header" style="margin-bottom: 8px; align-items: center;">
                   <span class="priv-label" style="margin: 0; display: flex; align-items: center; gap: 6px;">
-                    🎓 Mode Coach
+                    🎓 {{ i18n.t('PRIV_COACH_TITLE') }}
                     <span style="font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(255, 215, 0, 0.16); color: #ffd700; border: 1px solid rgba(255, 215, 0, 0.35);">
-                      Club / Élite
+                      {{ i18n.t('PRIV_COACH_BADGE') }}
                     </span>
                   </span>
                   @if (isClubEliteOrAdmin) {
@@ -682,7 +676,7 @@
                       class="priv-preset-chip"
                       [class.active]="coachModeEnabled"
                       (click)="toggleCoachMode(!coachModeEnabled)">
-                      {{ coachModeEnabled ? '✓ Activé' : 'Activer' }}
+                      {{ coachModeEnabled ? i18n.t('PRIV_COACH_ENABLED') : i18n.t('PRIV_COACH_ENABLE') }}
                     </button>
                   } @else {
                     <button
@@ -690,14 +684,14 @@
                       class="priv-preset-chip"
                       style="border-color: rgba(255,215,0,0.45); color: #ffd700;"
                       (click)="openSubscriptionModalRequest.emit()">
-                      🔒 Débloquer
+                      {{ i18n.t('PRIV_COACH_UNLOCK') }}
                     </button>
                   }
                 </div>
 
                 @if (!isClubEliteOrAdmin) {
                   <p class="priv-hint" style="margin: 0;">
-                    Affrontez votre meilleur fantôme (PR) ou suivez jusqu'à 10 plans d'entraînement structurés guidés en direct par le Bot Coach. Réservé à l'offre Club / Élite.
+                    {{ i18n.t('PRIV_COACH_LOCKED_HINT') }}
                   </p>
                 } @else if (coachModeEnabled) {
                   <div class="priv-preset-row" style="margin-bottom: 10px;">
@@ -706,58 +700,58 @@
                       class="priv-preset-chip"
                       [class.active]="coachModeType === 'ghost'"
                       (click)="setCoachModeType('ghost')">
-                      👻 Mon Fantôme (PR)
+                      {{ i18n.t('PRIV_COACH_GHOST_TAB') }}
                     </button>
                     <button
                       type="button"
                       class="priv-preset-chip"
                       [class.active]="coachModeType === 'plan'"
                       (click)="setCoachModeType('plan')">
-                      📋 Plan d'entraînement
+                      {{ i18n.t('PRIV_COACH_PLAN_TAB') }}
                     </button>
                   </div>
 
                   @if (coachModeType === 'ghost') {
                     @if (isLoadingGhostPr) {
-                      <div class="priv-hint">Recherche de votre meilleur temps sur {{ targetDistance }}m...</div>
+                      <div class="priv-hint">{{ i18n.t('PRIV_COACH_GHOST_LOADING', { dist: targetDistance }) }}</div>
                     } @else if (ghostPr?.found && ghostPr?.bestPaceSec) {
                       <div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 8px; padding: 10px; font-size: 13px;">
                         <div style="font-weight: 700; color: #34d399; margin-bottom: 4px;">
-                          🏆 Record personnel sur {{ targetDistance }}m trouvé
+                          {{ i18n.t('PRIV_COACH_GHOST_FOUND', { dist: targetDistance }) }}
                         </div>
                         <div>
-                          Allure Fantôme : <strong>{{ formatPace(ghostPr!.bestPaceSec!) }}/500m</strong>
+                          {{ i18n.t('PRIV_COACH_GHOST_PACE') }} <strong>{{ formatPace(ghostPr!.bestPaceSec!) }}/500m</strong>
                           @if (ghostPr?.bestTimeSec) {
-                            <span> · Chrono : <strong>{{ formatDurationShort(ghostPr!.bestTimeSec) }}</strong></span>
+                            <span> · {{ i18n.t('PRIV_COACH_GHOST_TIME') }} <strong>{{ formatDurationShort(ghostPr!.bestTimeSec) }}</strong></span>
                           }
                         </div>
                       </div>
                     } @else {
                       <div class="priv-error-msg" role="alert" style="margin: 0;">
-                        Aucun record personnel terminé trouvé sur {{ targetDistance }}m. Terminez d'abord une course sur cette distance pour débloquer votre Fantôme.
+                        {{ i18n.t('PRIV_COACH_GHOST_NOT_FOUND', { dist: targetDistance }) }}
                       </div>
                     }
                   } @else {
                     <div class="priv-hint" style="margin-bottom: 8px;">
-                      Distance libre : la séance se termine automatiquement à la fin du plan (0 pt de ligue, enregistré dans vos stats).
+                      {{ i18n.t('PRIV_COACH_PLAN_HINT') }}
                     </div>
 
                     @if (!showPlanEditor) {
                       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                        <span style="font-size: 12px; opacity: 0.85;">Mes plans ({{ coachPlans.length }}/10)</span>
+                        <span style="font-size: 12px; opacity: 0.85;">{{ i18n.t('PRIV_COACH_MY_PLANS', { count: coachPlans.length }) }}</span>
                         <button
                           type="button"
                           class="priv-preset-chip"
                           [disabled]="coachPlans.length >= 10"
                           (click)="openNewPlanEditor()">
-                          + Nouveau plan
+                          {{ i18n.t('PRIV_COACH_NEW_PLAN_BTN') }}
                         </button>
                       </div>
 
                       @if (isLoadingCoachPlans) {
-                        <div class="priv-hint">Chargement de vos plans...</div>
+                        <div class="priv-hint">{{ i18n.t('PRIV_COACH_PLANS_LOADING') }}</div>
                       } @else if (coachPlans.length === 0) {
-                        <div class="priv-hint">Aucun plan enregistré. Créez votre premier plan d'entraînement !</div>
+                        <div class="priv-hint">{{ i18n.t('PRIV_COACH_PLANS_EMPTY') }}</div>
                       } @else {
                         <div style="display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto;">
                           @for (plan of coachPlans; track plan.id) {
@@ -769,7 +763,7 @@
                               <div>
                                 <div style="font-weight: 700; font-size: 13px;">{{ plan.title }}</div>
                                 <div style="font-size: 11px; opacity: 0.8;">
-                                  ~{{ formatDurationShort(plan.estimatedDurationSec) }} · ~{{ plan.estimatedDistanceM }}m · {{ plan.blocks.length }} bloc(s)
+                                  ~{{ formatDurationShort(plan.estimatedDurationSec) }} · ~{{ plan.estimatedDistanceM }}m · {{ i18n.t('PRIV_COACH_BLOCKS_COUNT', { count: plan.blocks.length }) }}
                                 </div>
                               </div>
                               <div style="display: flex; gap: 6px;">
@@ -783,81 +777,81 @@
                     } @else {
                       <div style="background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px;">
                         <div style="font-weight: 700; font-size: 13px;">
-                          {{ editingPlan.id ? 'Modifier le plan' : 'Nouveau plan d’entraînement' }}
+                          {{ editingPlan.id ? i18n.t('PRIV_COACH_EDIT_PLAN_TITLE') : i18n.t('PRIV_COACH_NEW_PLAN_TITLE') }}
                         </div>
                         <input
                           type="text"
                           name="coachPlanTitle"
                           class="priv-input priv-input-sm"
-                          placeholder="Titre du plan (ex. Fractionné 30/30)"
+                          [placeholder]="i18n.t('PRIV_COACH_PLAN_TITLE_PH')"
                           maxlength="80"
                           [(ngModel)]="editingPlan.title" />
 
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                           <div>
-                            <label style="font-size: 11px; opacity: 0.8;">Échauffement (sec, 0=aucun)</label>
+                            <label style="font-size: 11px; opacity: 0.8;">{{ i18n.t('PRIV_COACH_WARMUP_LBL') }}</label>
                             <input type="number" name="coachWarmupSec" min="0" max="3600" class="priv-input priv-input-sm" [(ngModel)]="editingPlan.warmupDurationSec" />
                           </div>
                           <div>
-                            <label style="font-size: 11px; opacity: 0.8;">Récupération (sec, 0=aucun)</label>
+                            <label style="font-size: 11px; opacity: 0.8;">{{ i18n.t('PRIV_COACH_COOLDOWN_LBL') }}</label>
                             <input type="number" name="coachCooldownSec" min="0" max="3600" class="priv-input priv-input-sm" [(ngModel)]="editingPlan.cooldownDurationSec" />
                           </div>
                         </div>
 
                         <div style="display: flex; justify-content: space-between; align-items: center;">
-                          <span style="font-size: 12px; font-weight: 600;">Blocs d'effort</span>
-                          <button type="button" class="priv-preset-chip" style="padding: 3px 8px; font-size: 11px;" (click)="addPlanBlock()">+ Ajouter un bloc</button>
+                          <span style="font-size: 12px; font-weight: 600;">{{ i18n.t('PRIV_COACH_EFFORT_BLOCKS') }}</span>
+                          <button type="button" class="priv-preset-chip" style="padding: 3px 8px; font-size: 11px;" (click)="addPlanBlock()">{{ i18n.t('PRIV_COACH_ADD_BLOCK_BTN') }}</button>
                         </div>
 
                         @for (blk of editingPlan.blocks; track $index; let bIdx = $index) {
                           <div style="border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px;">
                             <div style="display: flex; justify-content: space-between; align-items: center;">
-                              <span style="font-size: 11px; font-weight: 700;">Bloc {{ bIdx + 1 }}</span>
+                              <span style="font-size: 11px; font-weight: 700;">{{ i18n.t('PRIV_COACH_BLOCK_N', { n: bIdx + 1 }) }}</span>
                               @if (editingPlan.blocks.length > 1) {
                                 <button type="button" class="priv-preset-chip" style="padding: 2px 6px; font-size: 11px;" (click)="removePlanBlock(bIdx)">✕</button>
                               }
                             </div>
                             <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 6px;">
                               <div>
-                                <label style="font-size: 10px; opacity: 0.8;">Critère</label>
+                                <label style="font-size: 10px; opacity: 0.8;">{{ i18n.t('PRIV_COACH_CRITERIA_LBL') }}</label>
                                 <select class="priv-input priv-input-sm" [name]="'blkType' + bIdx" [(ngModel)]="blk.effortType">
-                                  <option value="duration">Durée (s)</option>
-                                  <option value="strokes">Coups</option>
+                                  <option value="duration">{{ i18n.t('PRIV_COACH_DURATION_OPT') }}</option>
+                                  <option value="strokes">{{ i18n.t('PRIV_COACH_STROKES_OPT') }}</option>
                                 </select>
                               </div>
                               <div>
-                                <label style="font-size: 10px; opacity: 0.8;">{{ blk.effortType === 'strokes' ? 'Coups' : 'Durée (s)' }}</label>
+                                <label style="font-size: 10px; opacity: 0.8;">{{ blk.effortType === 'strokes' ? i18n.t('PRIV_COACH_STROKES_OPT') : i18n.t('PRIV_COACH_DURATION_OPT') }}</label>
                                 <input type="number" class="priv-input priv-input-sm" [name]="'blkVal' + bIdx" min="1" [(ngModel)]="blk.effortValue" />
                               </div>
                               <div>
-                                <label style="font-size: 10px; opacity: 0.8;">Repos (s)</label>
+                                <label style="font-size: 10px; opacity: 0.8;">{{ i18n.t('PRIV_COACH_REST_LBL') }}</label>
                                 <input type="number" class="priv-input priv-input-sm" [name]="'blkRest' + bIdx" min="0" [(ngModel)]="blk.restDurationSec" />
                               </div>
                               <div>
-                                <label style="font-size: 10px; opacity: 0.8;">Répét.</label>
+                                <label style="font-size: 10px; opacity: 0.8;">{{ i18n.t('PRIV_COACH_REPS_LBL') }}</label>
                                 <input type="number" class="priv-input priv-input-sm" [name]="'blkRep' + bIdx" min="1" max="50" [(ngModel)]="blk.repetitions" />
                               </div>
                             </div>
                             <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 6px;">
                               <div>
-                                <label style="font-size: 10px; opacity: 0.8;">Puiss. (W)</label>
+                                <label style="font-size: 10px; opacity: 0.8;">{{ i18n.t('PRIV_COACH_POWER_LBL') }}</label>
                                 <input type="number" class="priv-input priv-input-sm" [name]="'blkPow' + bIdx" placeholder="-" [(ngModel)]="blk.targetPowerW" />
                               </div>
                               <div>
-                                <label style="font-size: 10px; opacity: 0.8;">Cadence (spm)</label>
+                                <label style="font-size: 10px; opacity: 0.8;">{{ i18n.t('PRIV_COACH_CADENCE_LBL') }}</label>
                                 <input type="number" class="priv-input priv-input-sm" [name]="'blkSpm' + bIdx" placeholder="-" [(ngModel)]="blk.targetSpm" />
                               </div>
                               <div>
-                                <label style="font-size: 10px; opacity: 0.8;">Cardio (bpm)</label>
+                                <label style="font-size: 10px; opacity: 0.8;">{{ i18n.t('PRIV_COACH_HR_LBL') }}</label>
                                 <input type="number" class="priv-input priv-input-sm" [name]="'blkHr' + bIdx" placeholder="-" [(ngModel)]="blk.targetHrBpm" />
                               </div>
                               <div>
-                                <label style="font-size: 10px; opacity: 0.8;">Allure (m:ss)</label>
+                                <label style="font-size: 10px; opacity: 0.8;">{{ i18n.t('PRIV_COACH_PACE_LBL') }}</label>
                                 <input
                                   type="text"
                                   class="priv-input priv-input-sm"
                                   [name]="'blkPace' + bIdx"
-                                  placeholder="ex. 1:55"
+                                  [placeholder]="i18n.t('PRIV_COACH_PACE_PH')"
                                   maxlength="5"
                                   [ngModel]="blockPaceTexts[bIdx]"
                                   (ngModelChange)="onBlockPaceTextChange(bIdx, $event)" />
@@ -870,9 +864,9 @@
                           <div class="priv-error-msg">{{ planEditorError }}</div>
                         }
                         <div style="display: flex; gap: 8px; justify-content: flex-end;">
-                          <button type="button" class="priv-preset-chip" (click)="closePlanEditor()">Annuler</button>
+                          <button type="button" class="priv-preset-chip" (click)="closePlanEditor()">{{ i18n.t('BTN_CANCEL') }}</button>
                           <button type="button" class="priv-preset-chip active" [disabled]="isSavingPlan" (click)="saveCoachPlan()">
-                            {{ isSavingPlan ? 'Enregistrement...' : 'Enregistrer le plan' }}
+                            {{ isSavingPlan ? i18n.t('PRIV_COACH_SAVING') : i18n.t('PRIV_COACH_SAVE_BTN') }}
                           </button>
                         </div>
                       </div>
@@ -883,7 +877,7 @@
 
               @if (!coachModeEnabled) {
                 <div class="priv-field">
-                  <label class="priv-label">⚡ Allure &amp; Niveau du Bot (de 2:45 à 1:45 /500m)</label>
+                  <label class="priv-label">{{ i18n.t('PRIV_BOT_PACE_LABEL') }}</label>
                   <div class="priv-preset-row">
                     @for (lvl of botPacePresets; track lvl.pace) {
                       <button
@@ -891,7 +885,7 @@
                         class="priv-preset-chip"
                         [class.active]="!isCustomBotPace && botMaxPace === lvl.pace"
                         (click)="selectBotPreset(lvl.pace)">
-                        <strong>{{ lvl.label }}</strong> ({{ lvl.time }})
+                        <strong>{{ i18n.t(lvl.labelKey) }}</strong> ({{ lvl.time }})
                       </button>
                     }
                     <button
@@ -899,7 +893,7 @@
                       class="priv-preset-chip"
                       [class.active]="isCustomBotPace"
                       (click)="selectCustomBotPace()">
-                      <strong>✏️ Personnalisée</strong>
+                      <strong>{{ i18n.t('PRIV_BOT_CUSTOM_BTN') }}</strong>
                     </button>
                   </div>
                   @if (isCustomBotPace) {
@@ -908,14 +902,14 @@
                       name="customBotPace"
                       class="priv-input"
                       inputmode="numeric"
-                      placeholder="m:ss (ex. 2:05)"
+                      [placeholder]="i18n.t('PRIV_BOT_PACE_PH')"
                       maxlength="5"
                       [ngModel]="customBotPaceText"
                       (ngModelChange)="onCustomBotPaceChange($event)" />
                     @if (botPaceError) {
                       <div class="priv-error">{{ botPaceError }}</div>
                     } @else {
-                      <div class="priv-hint">Allure du bot : {{ formatPace(botMaxPace) }}/500m</div>
+                      <div class="priv-hint">{{ i18n.t('PRIV_BOT_PACE_HINT', { pace: formatPace(botMaxPace) }) }}</div>
                     }
                   }
                 </div>
@@ -926,28 +920,28 @@
             @if (selectedGameMode === 'duel_1v1') {
               <div class="priv-duel-challenge-box">
                 <div class="priv-duel-box-header">
-                  <strong>⚔️ Défier un joueur sur un créneau horaire</strong>
-                  <span class="priv-meta-chip">Expiration 72h • +10 pts victoire</span>
+                  <strong>{{ i18n.t('PRIV_DUEL_CHALLENGE_TITLE') }}</strong>
+                  <span class="priv-meta-chip">{{ i18n.t('PRIV_DUEL_CHALLENGE_BADGE') }}</span>
                 </div>
                 <p class="priv-hint">
-                  Saisissez le login d'un abonné, l'adresse e-mail d'un ami à inviter, ou recherchez un joueur disponible sur votre créneau. Un e-mail lui sera envoyé et le créneau sera bloqué dès acceptation.
+                  {{ i18n.t('PRIV_DUEL_CHALLENGE_HINT') }}
                 </p>
 
                 <div class="priv-field">
-                  <label for="priv-duel-login" class="priv-label">Adversaire : Login RowerRace ou E-mail d'un ami *</label>
+                  <label for="priv-duel-login" class="priv-label">{{ i18n.t('PRIV_DUEL_TARGET_LBL') }}</label>
                   <input
                     id="priv-duel-login"
                     name="duelTargetLogin"
                     type="text"
                     class="priv-input"
-                    placeholder="ex: EmmaRacer ou ami@email.com"
+                    [placeholder]="i18n.t('PRIV_DUEL_TARGET_PH')"
                     [(ngModel)]="duelTargetLogin"
                     (input)="duelChallengeError = ''" />
                 </div>
 
                 <div class="priv-duel-slot-grid">
                   <div class="priv-field">
-                    <label for="priv-duel-start" class="priv-label">Début du créneau *</label>
+                    <label for="priv-duel-start" class="priv-label">{{ i18n.t('PRIV_DUEL_SLOT_START_LBL') }}</label>
                     <input
                       id="priv-duel-start"
                       name="duelSlotStartLocal"
@@ -956,17 +950,17 @@
                       [(ngModel)]="duelSlotStartLocal" />
                   </div>
                   <div class="priv-field">
-                    <label for="priv-duel-duration" class="priv-label">Durée du créneau</label>
+                    <label for="priv-duel-duration" class="priv-label">{{ i18n.t('PRIV_DUEL_SLOT_DUR_LBL') }}</label>
                     <select
                       id="priv-duel-duration"
                       name="duelSlotDurationMinutes"
                       class="priv-select"
                       [(ngModel)]="duelSlotDurationMinutes">
-                      <option [ngValue]="30">30 minutes</option>
-                      <option [ngValue]="45">45 minutes</option>
-                      <option [ngValue]="60">1 heure</option>
-                      <option [ngValue]="90">1h30</option>
-                      <option [ngValue]="120">2 heures</option>
+                      <option [ngValue]="30">{{ i18n.t('PRIV_DUR_30M') }}</option>
+                      <option [ngValue]="45">{{ i18n.t('PRIV_DUR_45M') }}</option>
+                      <option [ngValue]="60">{{ i18n.t('PRIV_DUR_60M') }}</option>
+                      <option [ngValue]="90">{{ i18n.t('PRIV_DUR_90M') }}</option>
+                      <option [ngValue]="120">{{ i18n.t('PRIV_DUR_120M') }}</option>
                     </select>
                   </div>
                 </div>
@@ -977,7 +971,7 @@
                     class="priv-btn priv-btn-outline"
                     [disabled]="isSearchingAvailablePlayers"
                     (click)="searchAvailableDuelPlayers()">
-                    {{ isSearchingAvailablePlayers ? 'Recherche...' : '🔍 Trouver un joueur disponible sur ce créneau' }}
+                    {{ isSearchingAvailablePlayers ? i18n.t('PRIV_DUEL_SEARCHING') : i18n.t('PRIV_DUEL_FIND_PLAYER_BTN') }}
                   </button>
                 </div>
 
@@ -991,28 +985,28 @@
                 <!-- Outil de recherche de joueurs disponibles sur le créneau -->
                 <div class="priv-duel-finder-filters">
                   <select class="priv-select priv-select-compact" name="duelFindLeague" [(ngModel)]="duelFindLeague">
-                    <option value="all">Toutes ligues</option>
-                    <option value="GOLD">🥇 Or</option>
-                    <option value="SILVER">🥈 Argent</option>
-                    <option value="BRONZE">🥉 Bronze</option>
+                    <option value="all">{{ i18n.t('PRIV_FILTER_ALL_LEAGUES') }}</option>
+                    <option value="GOLD">🥇 {{ i18n.t('LEAGUE_NAME_GOLD') }}</option>
+                    <option value="SILVER">🥈 {{ i18n.t('LEAGUE_NAME_SILVER') }}</option>
+                    <option value="BRONZE">🥉 {{ i18n.t('LEAGUE_NAME_BRONZE') }}</option>
                   </select>
                   <select class="priv-select priv-select-compact" name="duelFindGender" [(ngModel)]="duelFindGender">
-                    <option value="all">Tous sexes</option>
-                    <option value="M">Hommes</option>
-                    <option value="F">Femmes</option>
+                    <option value="all">{{ i18n.t('PRIV_FILTER_ALL_GENDERS') }}</option>
+                    <option value="M">{{ i18n.t('PRIV_FILTER_MEN') }}</option>
+                    <option value="F">{{ i18n.t('PRIV_FILTER_WOMEN') }}</option>
                   </select>
                   <input
                     type="text"
                     name="duelFindCountry"
                     class="priv-input priv-input-compact"
-                    placeholder="Pays (ex: France)"
+                    [placeholder]="i18n.t('PRIV_FILTER_COUNTRY_PH')"
                     [(ngModel)]="duelFindCountry" />
                 </div>
 
                 @if (hasSearchedAvailablePlayers) {
                   <div class="priv-duel-available-list">
                     @if (availableDuelPlayers.length === 0) {
-                      <p class="priv-hint">Aucun joueur disponible trouvé sur ce créneau avec ces critères.</p>
+                      <p class="priv-hint">{{ i18n.t('PRIV_DUEL_NO_AVAILABLE') }}</p>
                     } @else {
                       @for (p of availableDuelPlayers; track p.id) {
                         <div class="priv-duel-player-row">
@@ -1029,7 +1023,7 @@
                             type="button"
                             class="priv-btn-mini priv-btn-mini-primary"
                             (click)="selectAvailableOpponent(p.login)">
-                            ⚔️ Choisir
+                            {{ i18n.t('PRIV_DUEL_CHOOSE_BTN') }}
                           </button>
                         </div>
                       }
@@ -1044,10 +1038,10 @@
               <div class="priv-field">
                 <div class="priv-bots-header">
                   <label for="priv-max-players" class="priv-label">
-                    Nombre maximum de participants
+                    {{ i18n.t('PRIV_MULTI_MAX_PLAYERS_LBL') }}
                   </label>
                   <span class="priv-badge-tier-limit">
-                    Max {{ maxParticipantsAllowed }} ({{ quotaInfo?.tierName || 'Forfait' }})
+                    Max {{ maxParticipantsAllowed }} ({{ quotaInfo?.tierName || i18n.t('PRIV_PLAN_FALLBACK') }})
                   </span>
                 </div>
                 <input
@@ -1065,10 +1059,10 @@
               <div class="priv-field priv-bots-config-box">
                 <div class="priv-bots-header">
                   <label class="priv-label">
-                    🤖 Rameurs virtuels (Bots)
+                    {{ i18n.t('PRIV_MULTI_BOTS_LBL') }}
                   </label>
                   <span class="priv-badge-tier-limit">
-                    Max {{ maxBotsAllowed }} bot{{ maxBotsAllowed > 1 ? 's' : '' }} ({{ quotaInfo?.tierName || 'Forfait' }})
+                    Max {{ maxBotsAllowed }} bot{{ maxBotsAllowed > 1 ? 's' : '' }} ({{ quotaInfo?.tierName || i18n.t('PRIV_PLAN_FALLBACK') }})
                   </span>
                 </div>
                 <div class="priv-field">
@@ -1079,7 +1073,7 @@
                     name="multiBotCount">
                     @for (countOpt of multiBotCountOptions; track countOpt) {
                       <option [ngValue]="countOpt">
-                        {{ countOpt === 0 ? 'Aucun bot' : countOpt + ' bot' + (countOpt > 1 ? 's' : '') }}
+                        {{ countOpt === 0 ? i18n.t('PRIV_MULTI_NO_BOT') : countOpt + ' bot' + (countOpt > 1 ? 's' : '') }}
                       </option>
                     }
                   </select>
@@ -1089,7 +1083,7 @@
                   <!-- NIVEAU MINI (ALLURE LA PLUS LENTE) -->
                   <div class="priv-field priv-subfield">
                     <label class="priv-label">
-                      🐢 Niveau minimum (allure la plus lente) : <strong>{{ formatPace(botMinPace) }}/500m</strong>
+                      {{ i18n.t('PRIV_MULTI_BOT_MIN_LBL') }} <strong>{{ formatPace(botMinPace) }}/500m</strong>
                     </label>
                     <div class="priv-preset-row">
                       @for (lvl of botPacePresets; track lvl.pace) {
@@ -1098,7 +1092,7 @@
                           class="priv-preset-chip"
                           [class.active]="!isCustomBotMinPace && botMinPace === lvl.pace"
                           (click)="selectMultiBotMinPreset(lvl.pace)">
-                          <strong>{{ lvl.label }}</strong> ({{ lvl.time }})
+                          <strong>{{ i18n.t(lvl.labelKey) }}</strong> ({{ lvl.time }})
                         </button>
                       }
                       <button
@@ -1106,7 +1100,7 @@
                         class="priv-preset-chip"
                         [class.active]="isCustomBotMinPace"
                         (click)="selectCustomBotMinPace()">
-                        <strong>✏️ Personnalisée</strong>
+                        <strong>{{ i18n.t('PRIV_BOT_CUSTOM_BTN') }}</strong>
                       </button>
                     </div>
                     @if (isCustomBotMinPace) {
@@ -1115,7 +1109,7 @@
                         name="customBotMinPace"
                         class="priv-input priv-input-sm"
                         inputmode="numeric"
-                        placeholder="m:ss (ex. 2:40)"
+                        [placeholder]="i18n.t('PRIV_BOT_PACE_MIN_PH')"
                         maxlength="5"
                         [ngModel]="customBotMinPaceText"
                         (ngModelChange)="onCustomBotMinPaceChange($event)" />
@@ -1128,7 +1122,7 @@
                   <!-- NIVEAU MAXI (ALLURE LA PLUS RAPIDE) -->
                   <div class="priv-field priv-subfield">
                     <label class="priv-label">
-                      ⚡ Niveau maximum (allure la plus rapide) : <strong>{{ formatPace(botMaxPace) }}/500m</strong>
+                      {{ i18n.t('PRIV_MULTI_BOT_MAX_LBL') }} <strong>{{ formatPace(botMaxPace) }}/500m</strong>
                     </label>
                     <div class="priv-preset-row">
                       @for (lvl of botPacePresets; track lvl.pace) {
@@ -1137,7 +1131,7 @@
                           class="priv-preset-chip"
                           [class.active]="!isCustomBotMaxPace && botMaxPace === lvl.pace"
                           (click)="selectMultiBotMaxPreset(lvl.pace)">
-                          <strong>{{ lvl.label }}</strong> ({{ lvl.time }})
+                          <strong>{{ i18n.t(lvl.labelKey) }}</strong> ({{ lvl.time }})
                         </button>
                       }
                       <button
@@ -1145,7 +1139,7 @@
                         class="priv-preset-chip"
                         [class.active]="isCustomBotMaxPace"
                         (click)="selectCustomBotMaxPace()">
-                        <strong>✏️ Personnalisée</strong>
+                        <strong>{{ i18n.t('PRIV_BOT_CUSTOM_BTN') }}</strong>
                       </button>
                     </div>
                     @if (isCustomBotMaxPace) {
@@ -1154,7 +1148,7 @@
                         name="customBotMaxPace"
                         class="priv-input priv-input-sm"
                         inputmode="numeric"
-                        placeholder="m:ss (ex. 1:55)"
+                        [placeholder]="i18n.t('PRIV_BOT_PACE_MAX_PH')"
                         maxlength="5"
                         [ngModel]="customBotMaxPaceText"
                         (ngModelChange)="onCustomBotMaxPaceChange($event)" />
@@ -1165,13 +1159,13 @@
                   </div>
 
                   <div class="priv-hint-bot-distribution">
-                    🎲 Chaque bot aura une allure tirée au sort de façon réaliste entre <strong>{{ formatPace(botMinPace) }}</strong> et <strong>{{ formatPace(botMaxPace) }}</strong> /500m.
+                    {{ i18n.t('PRIV_MULTI_BOT_DIST_HINT', { min: formatPace(botMinPace), max: formatPace(botMaxPace) }) }}
                   </div>
                 }
               </div>
 
               <fieldset class="priv-fieldset">
-                <legend class="priv-legend">Mode de départ de la course</legend>
+                <legend class="priv-legend">{{ i18n.t('PRIV_START_MODE_LEGEND') }}</legend>
                 <label class="priv-radio-card" [class.selected]="startMode === 'manual'">
                   <input
                     type="radio"
@@ -1179,8 +1173,8 @@
                     value="manual"
                     [(ngModel)]="startMode" />
                   <div>
-                    <strong>🚀 Top départ de l'organisateur</strong>
-                    <p class="priv-radio-desc">Décompte de 15 secondes pour tous les rameurs dès que vous donnez le signal.</p>
+                    <strong>{{ i18n.t('PRIV_START_MANUAL_TITLE') }}</strong>
+                    <p class="priv-radio-desc">{{ i18n.t('PRIV_START_MANUAL_DESC') }}</p>
                   </div>
                 </label>
                 <label class="priv-radio-card" [class.selected]="startMode === 'scheduled'">
@@ -1190,8 +1184,8 @@
                     value="scheduled"
                     [(ngModel)]="startMode" />
                   <div>
-                    <strong>⏰ Départ programmé à heure précise</strong>
-                    <p class="priv-radio-desc">Départ automatique à la date et heure choisie (avec décompte final de 15s).</p>
+                    <strong>{{ i18n.t('PRIV_START_SCHED_TITLE') }}</strong>
+                    <p class="priv-radio-desc">{{ i18n.t('PRIV_START_SCHED_DESC') }}</p>
                   </div>
                 </label>
               </fieldset>
@@ -1199,7 +1193,7 @@
               @if (startMode === 'scheduled') {
                 <div class="priv-field">
                   <label for="priv-scheduled-dt" class="priv-label">
-                    Date et heure du départ
+                    {{ i18n.t('PRIV_SCHED_DT_LBL') }}
                   </label>
                   <input
                     id="priv-scheduled-dt"
@@ -1210,7 +1204,7 @@
                 </div>
                 <div class="priv-field">
                   <label for="priv-scheduled-tz" class="priv-label">
-                    🌍 Fuseau horaire de référence
+                    {{ i18n.t('PRIV_SCHED_TZ_LBL') }}
                   </label>
                   <select
                     id="priv-scheduled-tz"
@@ -1218,13 +1212,13 @@
                     class="priv-select"
                     [(ngModel)]="selectedTimezone">
                     @for (tz of supportedTimezones; track tz.id) {
-                      <option [value]="tz.id">{{ tz.label }}</option>
+                      <option [value]="tz.id">{{ i18n.t(tz.labelKey) }}</option>
                     }
                   </select>
                 </div>
                 @if (scheduledUtcPreview) {
                   <div class="priv-tz-preview-chip">
-                    🌐 Heure universelle : <strong>{{ scheduledUtcPreview }}</strong>
+                    {{ i18n.t('PRIV_SCHED_UTC_LBL') }} <strong>{{ scheduledUtcPreview }}</strong>
                   </div>
                 }
               }
@@ -1234,9 +1228,9 @@
           <!-- AVERTISSEMENT APPAIRAGE MONTRE GARMIN REQUIS -->
           @if (!isWatchConnected && !isUserAdmin && !quotaInfo?.isWatchConnected) {
             <div class="priv-sub-alert-box priv-alert-warning">
-              <div class="priv-sub-alert-title">⌚ Montre Garmin requise pour créer un salon</div>
+              <div class="priv-sub-alert-title">{{ i18n.t('PRIV_WATCH_REQ_TITLE') }}</div>
               <p class="priv-sub-alert-desc">
-                Vous devez connecter et appairer votre montre Garmin avant de pouvoir ouvrir un salon de course. Le bouton de création reste grisé jusqu'à l'appairage.
+                {{ i18n.t('PRIV_WATCH_REQ_DESC') }}
               </p>
             </div>
           }
@@ -1248,16 +1242,16 @@
 
           @if (selectedGameMode === 'duel_1v1' && !isRegisteredUser && !isUserAdmin) {
             <div class="priv-sub-alert-box priv-alert-account">
-              <div class="priv-sub-alert-title">👤 Compte gratuit requis pour le 1 vs 1</div>
+              <div class="priv-sub-alert-title">{{ i18n.t('PRIV_DUEL_ACCT_REQ_TITLE') }}</div>
               <p class="priv-sub-alert-desc">
-                Pour défier un adversaire en face à face et enregistrer votre résultat, vous devez être connecté avec un compte (gratuit).
+                {{ i18n.t('PRIV_DUEL_ACCT_REQ_DESC') }}
               </p>
               <div class="priv-sub-alert-actions">
                 <button type="button" class="priv-btn priv-btn-cyan" (click)="requestAccountModal.emit('login')">
-                  Se connecter
+                  {{ i18n.t('PRIV_BTN_LOGIN') }}
                 </button>
                 <button type="button" class="priv-btn priv-btn-outline" (click)="requestAccountModal.emit('register')">
-                  Créer un compte gratuit
+                  {{ i18n.t('PRIV_BTN_REGISTER_FREE') }}
                 </button>
               </div>
             </div>
@@ -1265,16 +1259,14 @@
 
           @if (selectedGameMode === 'multi' && !hasSubscriberRights) {
             <div class="priv-sub-alert-box">
-              <div class="priv-sub-alert-title">⭐ Création réservée aux abonnés Club & Élite Pro</div>
-              <p class="priv-sub-alert-desc">
-                Seul l'organisateur créant le salon a besoin d'un abonnement. <strong>Vos invités pourront rejoindre la course gratuitement sans créer de compte</strong> en tapant simplement votre code PIN sur leur montre Garmin !
-              </p>
+              <div class="priv-sub-alert-title">{{ i18n.t('PRIV_MULTI_SUB_REQ_TITLE') }}</div>
+              <p class="priv-sub-alert-desc" [innerHTML]="i18n.t('PRIV_MULTI_SUB_REQ_DESC')"></p>
               <div class="priv-sub-alert-actions">
                 <button type="button" class="priv-btn priv-btn-cyan" (click)="requestAccountModal.emit('login')">
-                  Se connecter
+                  {{ i18n.t('PRIV_BTN_LOGIN') }}
                 </button>
                 <button type="button" class="priv-btn priv-btn-outline" (click)="requestAccountModal.emit('register')">
-                  Découvrir les offres
+                  {{ i18n.t('PRIV_BTN_DISCOVER_PLANS') }}
                 </button>
               </div>
             </div>
@@ -1402,7 +1394,7 @@
         <div class="priv-share-card priv-invite-card">
           <div class="priv-share-card-header">
             <span class="priv-label">{{ i18n.t('INVITE_CARD_TITLE') }}</span>
-            <span class="priv-salon-title-tag">{{ isDuelRoom ? '⚔️ Mode Duel' : '🚣 Multi-joueurs' }}</span>
+            <span class="priv-salon-title-tag">{{ isDuelRoom ? i18n.t('PRIV_TAG_DUEL_MODE') : i18n.t('PRIV_TAG_MULTI_MODE') }}</span>
           </div>
           <p class="priv-hint">
             {{ isDuelRoom ? i18n.t('INVITE_DUEL_SUBTITLE') : i18n.t('INVITE_MULTI_SUBTITLE') }}
@@ -1431,10 +1423,10 @@
             <div class="priv-quota-gauge-box">
               <div class="priv-quota-text-row">
                 <span class="priv-quota-label">
-                  👥 {{ multiInviteEmails.length }} / {{ maxAllowedInvitations }} {{ i18n.t('INVITE_QUOTA_REMAINING') }} ({{ quotaInfo?.tierName || 'Forfait' }})
+                  👥 {{ multiInviteEmails.length }} / {{ maxAllowedInvitations }} {{ i18n.t('INVITE_QUOTA_REMAINING') }} ({{ quotaInfo?.tierName || i18n.t('PRIV_PLAN_FALLBACK') }})
                 </span>
                 <span class="priv-quota-count" [class.quota-full]="remainingInvitationsCount === 0">
-                  {{ remainingInvitationsCount }} restante(s)
+                  {{ i18n.t('PRIV_INVITE_REMAINING', { count: remainingInvitationsCount }) }}
                 </span>
               </div>
               <div class="priv-gauge-bar-track">
@@ -1456,7 +1448,7 @@
                       type="button"
                       class="priv-chip-remove"
                       (click)="removeMultiEmail($index)"
-                      title="Supprimer">
+                      [title]="i18n.t('PRIV_BTN_DELETE_SHORT')">
                       &times;
                     </button>
                   </span>
@@ -1468,7 +1460,7 @@
               <input
                 type="text"
                 class="priv-input"
-                [placeholder]="i18n.t('INVITE_EMAIL_INPUT_LABEL') + ' (séparés par virgules ou Entrée)'"
+                [placeholder]="i18n.t('INVITE_EMAIL_INPUT_LABEL') + ' ' + i18n.t('PRIV_INVITE_SEP_HINT')"
                 [(ngModel)]="multiEmailInput"
                 (keydown)="onMultiEmailKeyDown($event)"
                 [disabled]="isSendingInvites || remainingInvitationsCount === 0" />
@@ -1525,16 +1517,11 @@
         } @else {
           <!-- Notice Salon Solo / Duel Bot / Duel 1v1 -->
           <div class="priv-share-card priv-solo-notice-card">
-            <div class="priv-label">⚔️ {{ isSoloRoom ? 'Entraînement Solo' : isBotDuelRoom ? 'Duel contre un Bot' : 'Duel 1v1' }}</div>
+            <div class="priv-label">⚔️ {{ isSoloRoom ? i18n.t('PRIV_MODE_SOLO_TITLE') : isBotDuelRoom ? i18n.t('PRIV_MODE_BOT_TITLE') : i18n.t('DUEL_1V1_BADGE') }}</div>
             <p class="priv-hint">
-              {{ (isSoloRoom || isBotDuelRoom)
-                ? 'Ce salon est configuré pour une session individuelle ou contre un bot. Le partage sur smartphone, réseaux sociaux et les invitations par email ne sont pas nécessaires pour ce mode.'
-                : 'L\'invitation à ce duel a déjà été transmise à votre adversaire. Les partages d\'invitations multiples ne sont pas nécessaires pour ce mode 1v1.'
-              }}
+              {{ (isSoloRoom || isBotDuelRoom) ? i18n.t('PRIV_SOLO_NOTICE_DESC') : i18n.t('PRIV_DUEL_NOTICE_DESC') }}
             </p>
-            <p class="priv-hint">
-              Pour connecter votre montre, utilisez le <strong>PIN Garmin</strong> ci-dessous.
-            </p>
+            <p class="priv-hint" [innerHTML]="i18n.t('PRIV_WATCH_USE_PIN_HINT')"></p>
           </div>
         }
 
@@ -1543,8 +1530,8 @@
           <!-- Garmin PIN Card -->
           <div class="priv-share-card priv-pin-card">
             <div class="priv-label">⌚ {{ i18n.t('SHARE_SECTION_PIN') }}</div>
-            <p class="priv-hint">Code à 5 caractères alphanumériques pour montre Garmin</p>
-            <div class="priv-pin-digits" aria-label="Code PIN de connexion">
+            <p class="priv-hint">{{ i18n.t('PRIV_PIN_5CHARS_HINT') }}</p>
+            <div class="priv-pin-digits" [attr.aria-label]="i18n.t('PRIV_PIN_ARIA')">
               @for (digit of activePinDigits; track $index) {
                 <span class="priv-pin-digit">{{ digit }}</span>
               }
@@ -1611,7 +1598,7 @@
         <!-- 3. Organizer Access Control & Player Validation -->
         @if (canManageActiveRoom) {
           <div class="priv-share-card priv-approval-card">
-            <div class="priv-label">🛡️ Contrôle d'accès des joueurs</div>
+            <div class="priv-label">{{ i18n.t('PRIV_ACCESS_TITLE') }}</div>
             <div class="priv-toggle-row">
               <label class="priv-checkbox-label">
                 <input
@@ -1619,28 +1606,26 @@
                   [checked]="isApprovalRequired"
                   [disabled]="isActionBusy"
                   (change)="onToggleApproval($event)" />
-                <span class="priv-approval-toggle-title">Validation des joueurs obligatoire</span>
+                <span class="priv-approval-toggle-title">{{ i18n.t('PRIV_ACCESS_TOGGLE_LBL') }}</span>
               </label>
               <span class="priv-status-pill" [class.priv-pill-good]="!isApprovalRequired" [class.priv-pill-warn]="isApprovalRequired">
-                {{ isApprovalRequired ? 'Validation manuelle requise' : 'Acceptation automatique' }}
+                {{ isApprovalRequired ? i18n.t('PRIV_ACCESS_MANUAL') : i18n.t('PRIV_ACCESS_AUTO') }}
               </span>
             </div>
             <p class="priv-hint">
-              {{ isApprovalRequired
-                ? 'Les athlètes restent en attente sur leur montre/navigateur jusqu\'à votre validation.'
-                : 'Tous les athlètes rejoignent directement la ligne de départ dès la saisie du PIN.' }}
+              {{ isApprovalRequired ? i18n.t('PRIV_ACCESS_MANUAL_HINT') : i18n.t('PRIV_ACCESS_AUTO_HINT') }}
             </p>
 
             @if (pendingParticipants.length > 0) {
               <div class="priv-pending-section">
                 <div class="priv-pending-title">
-                  ⏳ Joueurs en attente de validation ({{ pendingParticipants.length }})
+                  {{ i18n.t('PRIV_PENDING_TITLE', { count: pendingParticipants.length }) }}
                 </div>
                 <div class="priv-pending-list">
                   @for (p of pendingParticipants; track p.userId) {
                     <div class="priv-pending-row">
                       <div class="priv-pending-user">
-                        <span class="priv-pending-name">{{ p.userName || 'Rameur' }}</span>
+                        <span class="priv-pending-name">{{ p.userName || i18n.t('RACER') }}</span>
                         <span class="priv-pending-login">[{{ p.userId }}]</span>
                       </div>
                       <div class="priv-pending-btn-group">
@@ -1649,14 +1634,14 @@
                           class="priv-btn priv-btn-launch priv-btn-sm"
                           [disabled]="isActionBusy"
                           (click)="approvePlayer(p.userId)">
-                          ✓ Valider
+                          {{ i18n.t('PRIV_BTN_APPROVE') }}
                         </button>
                         <button
                           type="button"
                           class="priv-btn priv-btn-danger priv-btn-sm"
                           [disabled]="isActionBusy"
                           (click)="rejectPlayer(p.userId)">
-                          ✕ Refuser
+                          {{ i18n.t('PRIV_BTN_REJECT') }}
                         </button>
                       </div>
                     </div>
@@ -1704,9 +1689,9 @@
                     class="priv-btn priv-btn-launch"
                     [class.is-selected]="isFirstStrokeMode"
                     [disabled]="isActionBusy || isStartLocked"
-                    [title]="isStartLocked ? startLockTooltip : 'La course démarre quand vous commencez à ramer'"
+                    [title]="isStartLocked ? startLockTooltip : i18n.t('PRIV_FIRST_STROKE_TIP')"
                     (click)="triggerStartOnFirstStroke()">
-                    🚣 Au premier coup de rame{{ isFirstStrokeMode ? ' ✓' : '' }}
+                    {{ i18n.t('PRIV_BTN_FIRST_STROKE') }}{{ isFirstStrokeMode ? ' ✓' : '' }}
                   </button>
                 }
                 @if (!isBotDuelRoom && !isSoloRoom && !isDuel1v1Room && !isActiveRoomCountdownOrRunning) {
@@ -1714,9 +1699,9 @@
                     type="button"
                     class="priv-btn priv-btn-cyan"
                     [disabled]="isActionBusy || isActiveRoomCountdownOrRunning"
-                    title="Gérer les bots dans ce salon"
+                    [title]="i18n.t('PRIV_MANAGE_BOTS_TIP')"
                     (click)="activeRoomBotCount === 0 ? addQuickBots() : updateLobbyBots(0)">
-                    {{ activeRoomBotCount === 0 ? '🤖 + Ajouter des bots' : '🤖 Retirer les ' + activeRoomBotCount + ' bot(s)' }}
+                    {{ activeRoomBotCount === 0 ? i18n.t('PRIV_BTN_ADD_BOTS') : i18n.t('PRIV_BTN_REMOVE_BOTS', { count: activeRoomBotCount }) }}
                   </button>
                 }
               } @else if (isActiveRoomRunning) {
@@ -1724,9 +1709,9 @@
                   type="button"
                   class="priv-btn priv-btn-danger"
                   [disabled]="isActionBusy"
-                  title="Arrêter la course immédiatement"
+                  [title]="i18n.t('PRIV_STOP_RACE_TIP')"
                   (click)="stopActiveRace()">
-                  🛑 Arrêter la course
+                  {{ i18n.t('PRIV_STOP_RACE_BTN') }}
                 </button>
               }
 
@@ -1743,7 +1728,7 @@
                 class="priv-btn priv-btn-danger"
                 [disabled]="isActionBusy"
                 (click)="closeAndRevokeActiveRoom()">
-                🗑️ Supprimer le duel
+                {{ i18n.t('PRIV_BTN_DELETE_DUEL') }}
               </button>
             }
           </div>
@@ -1778,7 +1763,7 @@
                 autocorrect="off"
                 autocapitalize="off"
                 spellcheck="false"
-                placeholder="ex: krm-wzx-qpl, A7X9K, https://.../r/krm-wzx-qpl"
+                [placeholder]="i18n.t('PRIV_JOIN_INPUT_PH')"
                 class="priv-input"
                 [(ngModel)]="joinInput"
                 (blur)="onJoinInputBlur()"
@@ -1816,7 +1801,7 @@
                   <div class="priv-saved-info">
                     <div class="priv-saved-top">
                       @if (isSalonDuel(salon)) {
-                        <span class="priv-role-chip is-duel-chip">⚔️ Duel 1v1</span>
+                        <span class="priv-role-chip is-duel-chip">{{ i18n.t('DUEL_1V1_BADGE') }}</span>
                         <strong class="priv-saved-name">{{ getSalonDuelTitle(salon) }}</strong>
                         @if (getSalonDuelStatusChip(salon); as statusChip) {
                           <span class="priv-duel-status-pill" [class.is-accepted]="statusChip.isAccepted" [class.is-pending]="statusChip.isPending">
@@ -1832,9 +1817,9 @@
                       <span class="priv-meta-chip">{{ salon.targetDistance }}m</span>
                     </div>
                     <div class="priv-saved-codes">
-                      <span>Code: <code>{{ salon.code }}</code></span>
+                      <span>{{ i18n.t('PRIV_CODE_LABEL') }} <code>{{ salon.code }}</code></span>
                       @if (salon.pinCode) {
-                        <span>PIN Garmin: <strong>{{ salon.pinCode }}</strong></span>
+                        <span>{{ i18n.t('PRIV_PIN_GARMIN_LABEL') }}: <strong>{{ salon.pinCode }}</strong></span>
                       }
                       @if (isSalonScheduled(salon)) {
                         <span class="priv-schedule-chip">{{ getSalonScheduledDisplay(salon) }}</span>
@@ -1887,24 +1872,24 @@
         class="priv-panel">
         @if (!isRegisteredUser && !isUserAdmin) {
           <div class="priv-sub-alert-box priv-alert-account">
-            <div class="priv-sub-alert-title">👤 Compte gratuit requis pour le 1 vs 1</div>
+            <div class="priv-sub-alert-title">{{ i18n.t('PRIV_DUEL_ACCT_REQ_TITLE') }}</div>
             <p class="priv-sub-alert-desc">
-              Pour défier un adversaire en face à face et suivre vos défis, vous devez être connecté avec un compte (gratuit).
+              {{ i18n.t('PRIV_DUEL_ACCT_REQ_DESC_TAB') }}
             </p>
             <div class="priv-sub-alert-actions">
               <button type="button" class="priv-btn priv-btn-cyan" (click)="requestAccountModal.emit('login')">
-                Se connecter
+                {{ i18n.t('PRIV_BTN_LOGIN') }}
               </button>
               <button type="button" class="priv-btn priv-btn-outline" (click)="requestAccountModal.emit('register')">
-                Créer un compte gratuit
+                {{ i18n.t('PRIV_BTN_REGISTER_FREE') }}
               </button>
             </div>
           </div>
         } @else {
           <div class="priv-duels-section">
             <div class="priv-saved-header">
-              <h4 class="priv-saved-title">⚔️ Mes Défis en Duel 1v1</h4>
-              <button type="button" class="priv-btn-mini" (click)="refreshMyDuels()">↻ Actualiser</button>
+              <h4 class="priv-saved-title">{{ i18n.t('PRIV_MY_DUELS_TITLE') }}</h4>
+              <button type="button" class="priv-btn-mini" (click)="refreshMyDuels()">{{ i18n.t('PRIV_BTN_REFRESH') }}</button>
             </div>
 
             @if (duelManageMessage) {
@@ -1916,21 +1901,21 @@
 
             @if (pendingReceivedDuelChallenges.length > 0) {
               <div class="priv-duel-group">
-                <h5 class="priv-duel-subtitle">📥 Défis reçus nécessitant votre choix ({{ pendingReceivedDuelChallenges.length }})</h5>
+                <h5 class="priv-duel-subtitle">{{ i18n.t('PRIV_DUELS_RECEIVED_TITLE', { count: pendingReceivedDuelChallenges.length }) }}</h5>
                 @for (d of pendingReceivedDuelChallenges; track d.id) {
                   <div class="priv-saved-item priv-duel-item">
                     <div class="priv-saved-info">
                       <div class="priv-saved-top">
                         <span class="priv-role-chip is-host">{{ getDuelStatusLabel(d.status) }}</span>
-                        <strong>Défi de {{ d.challengerName }} (&#64;{{ d.challengerLogin }})</strong>
+                        <strong>{{ i18n.t('PRIV_DUEL_FROM', { name: d.challengerName, login: d.challengerLogin }) }}</strong>
                         <span class="priv-meta-chip">{{ d.targetDistance }}m</span>
                       </div>
                       <div class="priv-saved-codes">
                         <span>📅 {{ d.slotStart | date:'short' }} → {{ d.slotEnd | date:'shortTime' }}</span>
                         @if (d.roomCode) {
-                          <span>Salon: <code>{{ d.roomCode }}</code></span>
+                          <span>{{ i18n.t('PRIV_ROOM_LABEL') }} <code>{{ d.roomCode }}</code></span>
                         }
-                        <span>⏳ Expire le {{ d.expiresAt | date:'short' }}</span>
+                        <span>{{ i18n.t('PRIV_EXPIRES_ON', { date: (d.expiresAt | date:'short') || '' }) }}</span>
                       </div>
                     </div>
                     <div class="priv-saved-actions">
@@ -1939,14 +1924,14 @@
                         class="priv-btn-mini priv-btn-mini-primary"
                         [disabled]="duelActionBusyId === d.id"
                         (click)="respondToDuel(d, 'accept')">
-                        ✅ Accepter
+                        {{ i18n.t('PRIV_BTN_ACCEPT_SHORT') }}
                       </button>
                       <button
                         type="button"
                         class="priv-btn-mini priv-btn-mini-danger"
                         [disabled]="duelActionBusyId === d.id"
                         (click)="respondToDuel(d, 'refuse')">
-                        ❌ Refuser
+                        {{ i18n.t('PRIV_BTN_REFUSE_SHORT') }}
                       </button>
                       @if (d.roomCode) {
                         <button
@@ -1962,7 +1947,7 @@
               </div>
             } @else {
               <div class="priv-empty-rooms priv-duel-empty">
-                ✨ Aucun défi en attente d'un choix de votre part.
+                {{ i18n.t('PRIV_DUELS_EMPTY') }}
               </div>
             }
 
@@ -1970,11 +1955,11 @@
               <div class="priv-duel-notice-content">
                 <span class="priv-duel-notice-icon">ℹ️</span>
                 <div class="priv-duel-notice-text">
-                  <strong>Vos duels créés sont accessibles dans l'onglet « Mes salons »</strong>
+                  <strong>{{ i18n.t('PRIV_DUELS_CREATED_NOTICE_TITLE') }}</strong>
                   @if (activeCreatedDuelsCount > 0) {
-                    <p>Vous avez {{ activeCreatedDuelsCount }} duel{{ activeCreatedDuelsCount > 1 ? 's' : '' }} créé{{ activeCreatedDuelsCount > 1 ? 's' : '' }} en cours ou planifié{{ activeCreatedDuelsCount > 1 ? 's' : '' }}.</p>
+                    <p>{{ activeCreatedDuelsCount === 1 ? i18n.t('PRIV_DUELS_CREATED_COUNT_SINGULAR', { count: activeCreatedDuelsCount }) : i18n.t('PRIV_DUELS_CREATED_COUNT_PLURAL', { count: activeCreatedDuelsCount }) }}</p>
                   } @else {
-                    <p>Lorsque vous lancez un défi ci-dessus, son salon dédié y est automatiquement enregistré.</p>
+                    <p>{{ i18n.t('PRIV_DUELS_CREATED_EMPTY_DESC') }}</p>
                   }
                 </div>
               </div>
@@ -1982,7 +1967,7 @@
                 type="button"
                 class="priv-btn-mini priv-btn-mini-primary priv-duel-notice-btn"
                 (click)="switchTab('join')">
-                Voir Mes Salons →
+                {{ i18n.t('PRIV_BTN_VIEW_MY_ROOMS') }}
               </button>
             </div>
           </div>

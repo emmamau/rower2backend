@@ -1,0 +1,2 @@
+"NSBluetoothAlwaysUsageDescription" = "RowerRace utilise le Bluetooth pour se connecter à votre rameur (FTMS, Concept2 PM5, WaterRower) et acquérir vos watts, cadence et allure en temps réel.";
+"NSBluetoothPeripheralUsageDescription" = "RowerRace requiert le Bluetooth pour communiquer avec votre rameur d'intérieur.";

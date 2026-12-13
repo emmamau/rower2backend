@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../models/rowing_metrics.dart';
 
@@ -82,12 +83,12 @@ class BleHeartRateService {
     _statusController.add(BleConnectionStatus.disconnected);
   }
 
-  static String resolveScanResultName(ScanResult r) {
+  static String resolveScanResultName(ScanResult r, {String languageCode = 'en'}) {
     final pName = r.device.platformName.trim();
     final aName = r.advertisementData.advName.trim();
     if (pName.isNotEmpty) return pName;
     if (aName.isNotEmpty) return aName;
-    return 'Capteur Cardio BLE';
+    return AppStrings.get('ble_device_hr_fallback', languageCode);
   }
 
   /// Détecte si un résultat de scan expose le service Heart Rate (0x180D) ou un nom de capteur/montre cardio.
@@ -200,7 +201,7 @@ class BleHeartRateService {
       _connectedDevice = device;
       _deviceName = (knownName != null && knownName.trim().isNotEmpty)
           ? knownName.trim()
-          : (device.platformName.trim().isNotEmpty ? device.platformName.trim() : 'Capteur Cardio BLE');
+          : (device.platformName.trim().isNotEmpty ? device.platformName.trim() : AppStrings.get('ble_device_hr_fallback', 'en'));
 
       final services = await device.discoverServices();
       BluetoothCharacteristic? foundChar;

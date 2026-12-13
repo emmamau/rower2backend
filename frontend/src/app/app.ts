@@ -632,24 +632,28 @@ export class AppComponent implements OnInit, OnDestroy {
   isSavingKayak = false;
   isPostRegisterOnboarding = false;
 
-  readonly presetColors = [
-    { name: 'Cyan Néon', hex: '#00e5ff' },
-    { name: 'Bleu Royal', hex: '#0055ff' },
-    { name: 'Rouge Racing', hex: '#ff0055' },
-    { name: 'Orange Éclair', hex: '#ff6600' },
-    { name: 'Or Vainqueur', hex: '#ffe600' },
-    { name: 'Vert Émeraude', hex: '#39ff14' },
-    { name: 'Violet Pulsar', hex: '#b026ff' },
-    { name: 'Noir Carbone', hex: '#1a1f2c' },
-    { name: 'Blanc Pur', hex: '#ffffff' }
-  ];
+  get presetColors(): { name: string; hex: string }[] {
+    return [
+      { name: this.i18n.t('COLOR_CYAN_NEON'), hex: '#00e5ff' },
+      { name: this.i18n.t('COLOR_ROYAL_BLUE'), hex: '#0055ff' },
+      { name: this.i18n.t('COLOR_RACING_RED'), hex: '#ff0055' },
+      { name: this.i18n.t('COLOR_LIGHTNING_ORANGE'), hex: '#ff6600' },
+      { name: this.i18n.t('COLOR_WINNER_GOLD'), hex: '#ffe600' },
+      { name: this.i18n.t('COLOR_EMERALD_GREEN'), hex: '#39ff14' },
+      { name: this.i18n.t('COLOR_PULSAR_VIOLET'), hex: '#b026ff' },
+      { name: this.i18n.t('COLOR_CARBON_BLACK'), hex: '#1a1f2c' },
+      { name: this.i18n.t('COLOR_PURE_WHITE'), hex: '#ffffff' }
+    ];
+  }
 
-  readonly patternOptions: { id: KayakPattern; label: string; icon: string; desc: string }[] = [
-    { id: 'solid', label: 'Uni Épuré', icon: '🎨', desc: 'Finition classique monochrome' },
-    { id: 'racing-stripe', label: 'Bande Racing', icon: '⚡', desc: 'Double liseré central athlétique' },
-    { id: 'dual-tone', label: 'Bi-Colore', icon: '🌗', desc: 'Contraste marqué proue / poupe' },
-    { id: 'gradient', label: 'Dégradé', icon: '🌈', desc: 'Fusion fluide de teintes sportives' }
-  ];
+  get patternOptions(): { id: KayakPattern; label: string; icon: string; desc: string }[] {
+    return [
+      { id: 'solid', label: this.i18n.t('PATTERN_SOLID_LABEL'), icon: '🎨', desc: this.i18n.t('PATTERN_SOLID_DESC') },
+      { id: 'racing-stripe', label: this.i18n.t('PATTERN_STRIPE_LABEL'), icon: '⚡', desc: this.i18n.t('PATTERN_STRIPE_DESC') },
+      { id: 'dual-tone', label: this.i18n.t('PATTERN_DUAL_LABEL'), icon: '🌗', desc: this.i18n.t('PATTERN_DUAL_DESC') },
+      { id: 'gradient', label: this.i18n.t('PATTERN_GRADIENT_LABEL'), icon: '🌈', desc: this.i18n.t('PATTERN_GRADIENT_DESC') }
+    ];
+  }
 
   committedKayakCustomization: KayakCustomization = {
     ...DEFAULT_KAYAK_CUSTOMIZATION
@@ -677,7 +681,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   getPatternLabel(pattern: KayakPattern): string {
     const found = this.patternOptions.find(p => p.id === pattern);
-    return found ? `${found.icon} ${found.label}` : 'Uni Épuré';
+    return found ? `${found.icon} ${found.label}` : this.i18n.t('PATTERN_SOLID_LABEL');
   }
 
   getLocalKayakCustomization(): KayakCustomization | null {
@@ -716,7 +720,7 @@ export class AppComponent implements OnInit, OnDestroy {
     if (!targetUserId || !this.isRegisteredUser) {
       this.committedKayakCustomization = customization;
       this.isPostRegisterOnboarding = false;
-      this.accountAuthSuccess = 'Style de kayak sauvegardé en local !';
+      this.accountAuthSuccess = this.i18n.t('KAYAK_SAVED_LOCAL');
       this.accountModalTab = 'profile';
       this.cdr.markForCheck();
       return;
@@ -732,9 +736,9 @@ export class AppComponent implements OnInit, OnDestroy {
         this.committedKayakCustomization = customization;
         if (res.success && res.user) {
           this.currentUser = { ...this.currentUser, ...res.user, kayakCustomization: customization };
-          this.accountAuthSuccess = 'Votre kayak personnalisé a été enregistré avec succès !';
+          this.accountAuthSuccess = this.i18n.t('KAYAK_SAVED_PROFILE');
         } else {
-          this.accountAuthSuccess = 'Style de kayak sauvegardé !';
+          this.accountAuthSuccess = this.i18n.t('KAYAK_SAVED_SHORT');
         }
         this.isPostRegisterOnboarding = false;
         this.accountModalTab = 'profile';
@@ -853,7 +857,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.opponentNamePosition = DEFAULT_REGATTA_PREFERENCES.opponentNamePosition;
     this.watermarkMetric = DEFAULT_REGATTA_PREFERENCES.watermarkMetric;
     this.regattaPreferencesError = '';
-    this.regattaPreferencesFeedback = 'Paramètres par défaut restaurés.';
+    this.regattaPreferencesFeedback = this.i18n.t('REGATTA_PREFS_RESET');
     this.cdr.markForCheck();
   }
 
@@ -904,8 +908,8 @@ export class AppComponent implements OnInit, OnDestroy {
     const targetUserId = this.currentUser?.login || this.currentUser?.id || this.activeUserId;
     if (!targetUserId || !this.isRegisteredUser) {
       this.currentUser.regattaPreferences = prefs;
-      this.regattaPreferencesFeedback = 'Préférences d’affichage enregistrées sur cet appareil !';
-      this.accountAuthSuccess = 'Préférences de régate sauvegardées !';
+      this.regattaPreferencesFeedback = this.i18n.t('REGATTA_PREFS_SAVED_LOCAL');
+      this.accountAuthSuccess = this.i18n.t('REGATTA_PREFS_SAVED_SHORT');
       this.cdr.markForCheck();
       return;
     }
@@ -922,8 +926,8 @@ export class AppComponent implements OnInit, OnDestroy {
           ...(res.user || {}),
           regattaPreferences: prefs,
         };
-        this.regattaPreferencesFeedback = 'Vos préférences de régate et de zoom ont été enregistrées dans votre profil !';
-        this.accountAuthSuccess = 'Préférences de régate enregistrées avec succès !';
+        this.regattaPreferencesFeedback = this.i18n.t('REGATTA_PREFS_SAVED_PROFILE');
+        this.accountAuthSuccess = this.i18n.t('REGATTA_PREFS_SAVED_OK');
         this.cdr.markForCheck();
       },
       error: (err) => {
@@ -1001,7 +1005,7 @@ export class AppComponent implements OnInit, OnDestroy {
           ...(res.user || {}),
           duelPreferences: res.duelPreferences || prefs,
         };
-        this.duelPreferencesFeedback = res.message || 'Préférences de duel enregistrées !';
+        this.duelPreferencesFeedback = res.message || this.i18n.t('DUEL_PREFS_SAVED');
         this.cdr.markForCheck();
       },
       error: (err) => {
@@ -1070,7 +1074,7 @@ export class AppComponent implements OnInit, OnDestroy {
         this.regEmail = this.invitationEmail;
       }
       this.openAccountModal('login');
-      this.accountAuthSuccess = 'Connectez-vous à votre compte pour accéder à votre défi de duel 1v1.';
+      this.accountAuthSuccess = this.i18n.t('DUEL_LOGIN_REQUIRED');
       this.cdr.markForCheck();
       return;
     }
@@ -1078,7 +1082,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.rowerService.getDuelChallengeById(cleanId).subscribe({
       next: (res) => {
         if (!res?.success || !res.challenge) {
-          this.triggerFinishToast('⚠️ Défi de duel introuvable ou expiré.');
+          this.triggerFinishToast(this.i18n.t('DUEL_NOT_FOUND_OR_EXPIRED'));
           this.pendingDuelChallengeId = '';
           this.cdr.markForCheck();
           return;
@@ -1089,11 +1093,11 @@ export class AppComponent implements OnInit, OnDestroy {
 
         if (status === 'REFUSED' || status === 'CANCELLED' || status === 'EXPIRED') {
           const statusLabel = status === 'REFUSED'
-            ? 'refusé'
+            ? this.i18n.t('DUEL_STATUS_WORD_REFUSED')
             : status === 'CANCELLED'
-            ? 'annulé par son créateur'
-            : 'expiré';
-          this.triggerFinishToast(`⚠️ Ce défi de duel a été ${statusLabel}.`);
+            ? this.i18n.t('DUEL_STATUS_WORD_CANCELLED')
+            : this.i18n.t('DUEL_STATUS_WORD_EXPIRED');
+          this.triggerFinishToast(this.i18n.t('DUEL_ALREADY_STATUS_TOAST', { status: statusLabel }));
           this.pendingDuelChallengeId = '';
           this.isPrivateModalOpen = false;
           this.setSiteView('home');
@@ -1127,7 +1131,7 @@ export class AppComponent implements OnInit, OnDestroy {
         }
       },
       error: () => {
-        this.triggerFinishToast('⚠️ Erreur lors de la récupération du duel.');
+        this.triggerFinishToast(this.i18n.t('DUEL_FETCH_ERROR'));
         this.pendingDuelChallengeId = '';
       }
     });
@@ -1558,8 +1562,8 @@ export class AppComponent implements OnInit, OnDestroy {
           const subscriptionParam = urlParams.get('subscription');
           if (subscriptionParam === 'success') {
             const rawTier = (urlParams.get('tier') || 'Club').toLowerCase();
-            const tierLabel = rawTier === 'premium' ? 'Élite Pro' : 'Club';
-            this.subscriptionSuccessMessage = `Félicitations ! Votre abonnement ${tierLabel} est désormais actif. Profitez de vos nouveaux avantages !`;
+            const tierLabel = rawTier === 'premium' ? 'Elite Pro' : 'Club';
+            this.subscriptionSuccessMessage = this.i18n.t('SUB_ACTIVATED_CONGRATS', { tier: tierLabel });
             this.isSubscriptionModalOpen = true;
             this.loadUserProfile();
             const cleanUrl = window.location.pathname + (window.location.hash || '');
@@ -1618,15 +1622,15 @@ export class AppComponent implements OnInit, OnDestroy {
                         this.cdr.markForCheck();
                       });
                     } else {
-                      this.triggerFinishToast(`⚔️ Défi 1v1 de ${challengerLabel} (${res.challenge.targetDistance || 2000}m).`);
+                      this.triggerFinishToast(this.i18n.t('DUEL_INVITE_TOAST', { challenger: challengerLabel, dist: res.challenge.targetDistance || 2000 }));
                     }
                   } else {
-                    this.accountAuthSuccess = `⚔️ Défi 1v1 de ${challengerLabel} (${res.challenge.targetDistance || 2000}m) ! Créez votre compte gratuit pour le relever.`;
+                    this.accountAuthSuccess = this.i18n.t('DUEL_INVITE_REGISTER_HINT', { challenger: challengerLabel, dist: res.challenge.targetDistance || 2000 });
                     this.openAccountModal('register');
                   }
                 } else {
                   this.pendingDuelInviteToken = '';
-                  this.triggerFinishToast('⚠️ Invitation expirée ou introuvable');
+                  this.triggerFinishToast(this.i18n.t('INVITE_EXPIRED_TOAST'));
                   if (!this.isIdentified) {
                     this.setSiteView('home');
                     this.userExplicitlyNavigatedHome = true;
@@ -1638,7 +1642,7 @@ export class AppComponent implements OnInit, OnDestroy {
               },
               error: () => {
                 this.pendingDuelInviteToken = '';
-                this.triggerFinishToast('⚠️ Invitation expirée ou introuvable');
+                this.triggerFinishToast(this.i18n.t('INVITE_EXPIRED_TOAST'));
                 if (!this.isIdentified) {
                   this.setSiteView('home');
                   this.userExplicitlyNavigatedHome = true;
@@ -2415,38 +2419,38 @@ export class AppComponent implements OnInit, OnDestroy {
 
   getWeeklySummaryDetails(summary: WeeklyLeagueHistoryItem | null): { title: string; subtitle: string; icon: string; cls: string } {
     if (!summary) return { title: '', subtitle: '', icon: '', cls: '' };
-    const prevInfo = getLeagueByTier(summary.previous_league);
-    const newInfo = getLeagueByTier(summary.new_league);
+    const t = (k: string, p?: Record<string, string | number>) => this.i18n.t(k, p);
+    const newInfo = getLeagueByTier(summary.new_league, t);
 
     switch (summary.outcome) {
       case 'PROMOTED':
         return {
-          title: `Félicitations ! Vous montez en Ligue ${newInfo.name} !`,
-          subtitle: `Grâce à vos ${summary.final_points} points la semaine dernière, vous accédez à l'échelon supérieur.`,
+          title: this.i18n.t('WEEKLY_PROMOTED_FULL_TITLE', { league: newInfo.name }),
+          subtitle: this.i18n.t('WEEKLY_PROMOTED_SUB', { points: summary.final_points }),
           icon: '🚀',
           cls: 'outcome-promoted'
         };
       case 'RELEGATED':
         return {
-          title: `Descente en Ligue ${newInfo.name}`,
-          subtitle: `Vous évoluerez en Ligue ${newInfo.name} cette semaine. Donnez tout sur l'eau pour remonter !`,
+          title: this.i18n.t('WEEKLY_DEMOTED_TITLE', { league: newInfo.name }),
+          subtitle: this.i18n.t('WEEKLY_DEMOTED_SUB', { league: newInfo.name }),
           icon: '⚠️',
           cls: 'outcome-relegated'
         };
       case 'FROZEN':
         return {
-          title: `Ligue ${newInfo.name} Gelée`,
+          title: this.i18n.t('WEEKLY_FROZEN_TITLE', { league: newInfo.name }),
           subtitle: summary.final_points > 0
-            ? `Vous étiez en Mode Vacances : votre ligue a été conservée sans risque de relégation.`
-            : `Aucune course enregistrée : votre statut en Ligue ${newInfo.name} reste inchangé.`,
+            ? this.i18n.t('WEEKLY_FROZEN_VACATION_SUB')
+            : this.i18n.t('WEEKLY_FROZEN_NO_RACE_SUB', { league: newInfo.name }),
           icon: '🏖️',
           cls: 'outcome-frozen'
         };
       case 'MAINTAINED':
       default:
         return {
-          title: `Maintien en Ligue ${newInfo.name}`,
-          subtitle: `Vous conservez votre place en Ligue ${newInfo.name} avec ${summary.final_points} points accumulés.`,
+          title: this.i18n.t('WEEKLY_STAYED_TITLE', { league: newInfo.name }),
+          subtitle: this.i18n.t('WEEKLY_STAYED_SUB', { league: newInfo.name, points: summary.final_points }),
           icon: '🛡️',
           cls: 'outcome-maintained'
         };
@@ -2578,17 +2582,17 @@ export class AppComponent implements OnInit, OnDestroy {
   getAgeCategoryLabel(birthYear?: number): string {
     if (!birthYear) return '--';
     const age = new Date().getFullYear() - birthYear;
-    if (age < 19) return `U19 (${age} ans)`;
-    if (age <= 29) return `Senior (${age} ans)`;
-    if (age <= 39) return `Master A (${age} ans)`;
-    if (age <= 49) return `Master B (${age} ans)`;
-    if (age <= 59) return `Master C (${age} ans)`;
-    return `Master D+ (${age} ans)`;
+    if (age < 19) return this.i18n.t('AGE_CAT_U19', { age });
+    if (age <= 29) return this.i18n.t('AGE_CAT_SENIOR', { age });
+    if (age <= 39) return this.i18n.t('AGE_CAT_MASTER_A', { age });
+    if (age <= 49) return this.i18n.t('AGE_CAT_MASTER_B', { age });
+    if (age <= 59) return this.i18n.t('AGE_CAT_MASTER_C', { age });
+    return this.i18n.t('AGE_CAT_MASTER_D', { age });
   }
 
   openBotDuelModal(): void {
     if (!this.isPaired && !this.isWatchConfirmed) {
-      alert("Le mode Duel 1v1 Bot est réservé aux rameurs ayant appareillé leur montre Garmin.");
+      alert(this.i18n.t('BOT_DUEL_WATCH_REQUIRED'));
       return;
     }
     this.closeAllOverlayModals();
@@ -2614,7 +2618,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   setBotDuelPresetDistance(dist: number): void {
     if (!this.currentUser?.isAdmin && dist > this.maxDistanceAllowed) {
-      this.botDuelError = `Distance ${dist}m non autorisée avec votre offre (max ${this.maxDistanceAllowed}m). Surclassez votre abonnement pour y accéder.`;
+      this.botDuelError = this.i18n.t('BOT_DUEL_DIST_TIER_ERR', { dist, max: this.maxDistanceAllowed });
       this.cdr.markForCheck();
       return;
     }
@@ -2625,7 +2629,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   startBotDuel(): void {
     if (this.botDuelDistance < 100 || (!this.currentUser?.isAdmin && this.botDuelDistance > this.maxDistanceAllowed)) {
-      this.botDuelError = `Veuillez choisir une distance comprise entre 100m et ${this.maxDistanceAllowed}m autorisée par votre forfait.`;
+      this.botDuelError = this.i18n.t('BOT_DUEL_DIST_RANGE_ERR', { max: this.maxDistanceAllowed });
       return;
     }
 
@@ -2665,7 +2669,7 @@ export class AppComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isCreatingBotDuel = false;
-        this.botDuelError = err.error?.error || err.error?.message || 'Erreur lors de la création du duel bot.';
+        this.botDuelError = err.error?.error || err.error?.message || this.i18n.t('BOT_DUEL_CREATE_ERR');
         this.cdr.markForCheck();
       }
     });
@@ -2773,7 +2777,7 @@ export class AppComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         console.error('Erreur config course:', err);
-        alert(err.error?.message || 'Action non autorisée');
+        alert(err.error?.message || this.i18n.t('ERR_ACTION_UNAUTHORIZED'));
       }
     });
   }
@@ -3050,7 +3054,7 @@ export class AppComponent implements OnInit, OnDestroy {
             } catch {}
           }
 
-          this.accountAuthSuccess = 'Connexion réussie !';
+          this.accountAuthSuccess = this.i18n.t('AUTH_LOGIN_SUCCESS');
           this.pendingPrivateSalonsCount = 0;
           this.pendingDuelsCount = 0;
           this.refreshPendingPrivateAndDuels();
@@ -3200,9 +3204,9 @@ export class AppComponent implements OnInit, OnDestroy {
           }
 
           if (this.watchPairingRecovered) {
-            this.accountAuthSuccess = 'Compte créé avec succès ! Votre statut abonné est actif et votre liaison montre Garmin effectuée sur la page d\'accueil a été récupérée avec succès.';
+            this.accountAuthSuccess = this.i18n.t('AUTH_REGISTER_SUCCESS_SUB_LINKED');
           } else {
-            this.accountAuthSuccess = 'Compte créé avec succès ! Votre statut abonné est actif. Vous pouvez dès maintenant créer des salons privés ou associer votre montre Garmin.';
+            this.accountAuthSuccess = this.i18n.t('AUTH_REGISTER_SUCCESS_SUB');
           }
           this.loadUserProfile();
           this.loadGeneralLeaderboard();
@@ -3694,12 +3698,12 @@ export class AppComponent implements OnInit, OnDestroy {
             this.selectedRaceLeaderboard = res.ranking;
           }
           this.openRaceLeaderboard(raceId);
-          this.triggerFinishToast("🛑 Course arrêtée ! Le classement officiel est affiché.");
+          this.triggerFinishToast(this.i18n.t('RACE_STOPPED_OFFICIAL_TOAST'));
         }
         this.cdr.markForCheck();
       },
       error: (err) => {
-        alert(err?.error?.message || "Erreur lors de l'arrêt de la course.");
+        alert(err?.error?.message || this.i18n.t('RACE_STOP_ERR'));
       }
     });
   }
@@ -4586,7 +4590,7 @@ export class AppComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isLoadingStatistics = false;
-        this.statisticsError = err?.error?.message || "Impossible de charger vos analyses de course. Vérifiez votre compte.";
+        this.statisticsError = err?.error?.message || this.i18n.t('STATS_LOAD_ERR');
         this.cdr.markForCheck();
       }
     });
@@ -4597,12 +4601,10 @@ export class AppComponent implements OnInit, OnDestroy {
   // --------------------------------------------------------------------------
   unsubscribeUser(): void {
     if (this.isUserAdmin) {
-      alert("Le compte administratrice EmmaRacer ne peut pas résilier son accès.");
+      alert(this.i18n.t('ADMIN_CANNOT_UNSUB'));
       return;
     }
-    const confirmed = window.confirm(
-      "Voulez-vous vraiment résilier votre abonnement ? Vous conserverez votre compte et passerez en offre gratuite avec accès aux 10 derniers jours de statistiques."
-    );
+    const confirmed = window.confirm(this.i18n.t('CONFIRM_UNSUBSCRIBE'));
     if (!confirmed) return;
 
     this.isUnsubscribing = true;
@@ -4611,7 +4613,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.rowerService.unsubscribeUser(this.activeUserId).subscribe({
       next: (res) => {
         this.isUnsubscribing = false;
-        this.unsubscribeMessage = res.message || "Abonnement résilié avec succès.";
+        this.unsubscribeMessage = res.message || this.i18n.t('UNSUB_SUCCESS');
         if (res.user) {
           this.currentUser = { ...this.currentUser, ...res.user, isSubscriber: false };
         }
@@ -4623,7 +4625,7 @@ export class AppComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isUnsubscribing = false;
-        this.unsubscribeError = err?.error?.message || "Erreur lors de la résiliation de l'abonnement.";
+        this.unsubscribeError = err?.error?.message || this.i18n.t('UNSUB_ERR');
         this.cdr.markForCheck();
       }
     });
@@ -4631,12 +4633,10 @@ export class AppComponent implements OnInit, OnDestroy {
 
   deleteUserAccount(): void {
     if (this.isUserAdmin) {
-      alert("Le compte administratrice EmmaRacer ne peut pas être supprimé.");
+      alert(this.i18n.t('ADMIN_CANNOT_DELETE'));
       return;
     }
-    const confirmed = window.confirm(
-      "ATTENTION : Cette action est irréversible. Votre compte, vos identifiants et l'ensemble de vos données sportives seront définitivement supprimés (conformité RGPD Art. 17). Voulez-vous continuer ?"
-    );
+    const confirmed = window.confirm(this.i18n.t('CONFIRM_DELETE_ACCOUNT'));
     if (!confirmed) return;
 
     this.isDeletingAccount = true;
@@ -4644,7 +4644,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.rowerService.deleteUserAccount(this.activeUserId).subscribe({
       next: (res) => {
         this.isDeletingAccount = false;
-        alert(res.message || "Votre compte et vos données ont été définitivement supprimés.");
+        alert(res.message || this.i18n.t('DELETE_ACCOUNT_SUCCESS'));
         this.logoutUser();
         this.closeAccountModal();
         this.cdr.markForCheck();
@@ -5169,7 +5169,7 @@ export class AppComponent implements OnInit, OnDestroy {
   editGuestPseudo(): void {
     if (this.isIdentified) return;
     const current = this.currentUser.name || '';
-    const chosen = typeof window !== 'undefined' ? window.prompt("Choisissez votre pseudo invité temporaire :", current) : null;
+    const chosen = typeof window !== 'undefined' ? window.prompt(this.i18n.t('PROMPT_GUEST_PSEUDO'), current) : null;
     if (chosen !== null) {
       const clean = chosen.trim().slice(0, 32);
       if (clean) {
@@ -5304,7 +5304,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
         const last = finishedRaces[0];
         const r = Number(last.finalRank || this.currentUser?.lastRank || 0);
-        const rankDisplay = r === 1 ? '🥇 1ᵉʳ' : r === 2 ? '🥈 2ᵉ' : r === 3 ? '🥉 3ᵉ' : r > 0 ? `#${r}` : 'Terminée';
+        const rankDisplay = r === 1 ? `🥇 ${this.i18n.formatRankOrdinal(1)}` : r === 2 ? `🥈 ${this.i18n.formatRankOrdinal(2)}` : r === 3 ? `🥉 ${this.i18n.formatRankOrdinal(3)}` : r > 0 ? `#${r}` : this.i18n.t('LAST_RACE_FINISHED');
         const dist = Number(last.targetDistance || last.netDistance || 0);
         const time = last.elapsedTime ? this.formatTime(last.elapsedTime) : '';
 
@@ -5425,7 +5425,7 @@ export class AppComponent implements OnInit, OnDestroy {
         if (res.checkoutUrl) {
           window.location.href = res.checkoutUrl;
         } else if (res.success) {
-          this.subscriptionSuccessMessage = res.message || 'Abonnement activé avec succès !';
+          this.subscriptionSuccessMessage = res.message || this.i18n.t('SUB_ACTIVATED_OK');
           this.currentUser.isSubscriber = normalizedTier !== 'free';
           this.currentUser.subscriptionTier = normalizedTier;
           this.cdr.markForCheck();
@@ -5481,7 +5481,7 @@ export class AppComponent implements OnInit, OnDestroy {
       next: (res) => {
         this.isAdminConfigSubmitting = false;
         if (res.success) {
-          this.adminConfigMessage = '✓ Configuration publique enregistrée avec succès !';
+          this.adminConfigMessage = this.i18n.t('ADMIN_PUBLIC_CONFIG_SAVED');
           this.adminConfig = res.config;
         }
         this.cdr.markForCheck();
@@ -5496,9 +5496,9 @@ export class AppComponent implements OnInit, OnDestroy {
 
   get myPodiumMedal(): { icon: string; label: string; class: string } | null {
     if (!this.myRank || this.myRank > 3) return null;
-    if (this.myRank === 1) return { icon: '🥇', label: "Médaille d'Or", class: 'gold' };
-    if (this.myRank === 2) return { icon: '🥈', label: "Médaille d'Argent", class: 'silver' };
-    if (this.myRank === 3) return { icon: '🥉', label: "Médaille de Bronze", class: 'bronze' };
+    if (this.myRank === 1) return { icon: '🥇', label: this.i18n.t('MEDAL_GOLD'), class: 'gold' };
+    if (this.myRank === 2) return { icon: '🥈', label: this.i18n.t('MEDAL_SILVER'), class: 'silver' };
+    if (this.myRank === 3) return { icon: '🥉', label: this.i18n.t('MEDAL_BRONZE'), class: 'bronze' };
     return null;
   }
 
@@ -5608,7 +5608,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.isWatchConfirmed = true;
     this.isWatchGuidanceModalOpen = false;
     this.deviceToken = deviceToken;
-    this.pairingSuccessMessage = '✓ Montre Garmin connectée avec succès !';
+    this.pairingSuccessMessage = this.i18n.t('PAIRING_WATCH_CONNECTED');
     this.pairingErrorMessage = '';
 
     if (userId && !isConnectedAccount) {
@@ -5804,7 +5804,7 @@ export class AppComponent implements OnInit, OnDestroy {
     }
 
     // Toast de confirmation avec numéro de ligne attribuée
-    this.triggerFinishToast(`Kayak installé sur la ligne ${assigned} — Prêt pour le départ !`);
+    this.triggerFinishToast(this.i18n.t('KAYAK_LANE_READY_TOAST', { lane: assigned }));
 
     this.cdr.markForCheck();
   }
@@ -6812,7 +6812,7 @@ export class AppComponent implements OnInit, OnDestroy {
             const medal = pos === 1 ? '🥇 1er' : (pos === 2 ? '🥈 2e' : (pos === 3 ? '🥉 3e' : `${pos}e`));
             const elapsed = racer.elapsedTime || (this.gameMaxDurationSeconds - this.gameRemainingSeconds) || (this.focusedTelemetry || this.myActivity)?.elapsedTime || 0;
             const formattedChrono = this.formatTime(Math.max(0, elapsed));
-            const toastMsg = `${medal} : ${racer.name} - ${formattedChrono} - Ligne d'arrivée franchie !`;
+            const toastMsg = this.i18n.t('FINISH_LINE_TOAST_FMT', { medal, name: racer.name, chrono: formattedChrono });
             this.triggerFinishToast(toastMsg);
 
             // Célébration visuelle feux d'artifice + BRAVO spécifique pour le joueur connecté au franchissement de la ligne
@@ -7050,14 +7050,14 @@ export class AppComponent implements OnInit, OnDestroy {
             }
             this.isPostRaceRankingActive = true;
             const finishMsg = stopReason === 'organizer_stopped'
-              ? "🛑 Course arrêtée par l'organisateur. Le classement officiel est affiché."
-              : "🏁 Course terminée ! Le classement officiel est affiché.";
+              ? this.i18n.t('RACE_STOPPED_ORG_TOAST')
+              : this.i18n.t('RACE_FINISHED_OFFICIAL_TOAST');
             this.triggerFinishToast(finishMsg);
           } else if (update.status === 'CANCELLED' || update.status === 'ABANDONED') {
             const reasonMsg = update.details?.reason === 'all_players_left'
-              ? 'Tous les participants ont quitté le salon'
-              : 'Course annulée';
-            this.triggerFinishToast(`⚠️ Salon fermé : ${reasonMsg}`);
+              ? this.i18n.t('ROOM_CLOSED_ALL_LEFT')
+              : this.i18n.t('ROOM_CLOSED_CANCELLED');
+            this.triggerFinishToast(this.i18n.t('ROOM_CLOSED_TOAST', { reason: reasonMsg }));
             this.exitPrivateRoomToPublic(true);
           }
         } else if (isPublicTarget && (update.status === 'COMPLETED' || update.status === 'STOPPED')) {
@@ -7067,7 +7067,7 @@ export class AppComponent implements OnInit, OnDestroy {
             this.selectedRaceLeaderboard = [];
             this.resetPublicWaterForNextRace();
             this.triggerFinishToast(
-              update.details?.message || "🛑 Course arrêtée par l'administrateur. Aucun classement n'a été établi."
+              update.details?.message || this.i18n.t('RACE_STOPPED_BY_ADMIN_NO_RANK')
             );
             this.loadNextRaceInfo();
           } else {
@@ -7632,16 +7632,16 @@ export class AppComponent implements OnInit, OnDestroy {
       };
 
       if (ev.eventType === 'challenge_received' && involvesChallenged) {
-        this.triggerFinishToast(`⚔️ Nouveau défi en duel reçu de ${ev.challengerLogin || 'un abonné'} ! Consultez vos salons privés.`);
+        this.triggerFinishToast(this.i18n.t('DUEL_RECEIVED_TOAST', { challenger: ev.challengerLogin || this.i18n.t('DUEL_SUBSCRIBER_FALLBACK') }));
       } else if (ev.eventType === 'challenge_responded' && (involvesChallenger || involvesChallenged)) {
         if (ev.accepted) {
           if (involvesChallenger) {
-            this.triggerFinishToast(`✅ ${ev.challengedLogin || 'Votre adversaire'} a accepté votre défi ! Créneau bloqué (Salon ${ev.roomCode || ''}).`);
+            this.triggerFinishToast(this.i18n.t('DUEL_ACCEPTED_TOAST', { opponent: ev.challengedLogin || this.i18n.t('DUEL_OPPONENT_YOUR'), code: ev.roomCode || '' }));
           }
         } else {
           removeDuelFromLocalStorage();
           if (involvesChallenger) {
-            this.triggerFinishToast(`❌ ${ev.challengedLogin || 'Votre adversaire'} a refusé/supprimé votre défi en duel.`);
+            this.triggerFinishToast(this.i18n.t('DUEL_REFUSED_TOAST', { opponent: ev.challengedLogin || this.i18n.t('DUEL_OPPONENT_YOUR') }));
           }
           if (isCurrentActiveDuelRoom()) {
             this.exitPrivateRoomToPublic(true);
@@ -7652,9 +7652,9 @@ export class AppComponent implements OnInit, OnDestroy {
         const actorMatch = ev.cancelledByUserId && myIds.has(ev.cancelledByUserId.toLowerCase());
         if (!actorMatch) {
           if (ev.isForfeit) {
-            this.triggerFinishToast('🏆 Duel annulé par votre adversaire dans les 24h : victoire par forfait (+10 pts) !');
+            this.triggerFinishToast(this.i18n.t('DUEL_FORFEIT_WIN_TOAST'));
           } else {
-            this.triggerFinishToast('🚫 Duel supprimé / annulé par votre adversaire. Le créneau est libéré.');
+            this.triggerFinishToast(this.i18n.t('DUEL_CANCELLED_FREE_TOAST'));
           }
         }
         if (isCurrentActiveDuelRoom()) {
@@ -8296,7 +8296,7 @@ export class AppComponent implements OnInit, OnDestroy {
         if (err?.status === 409) {
           msg = err?.error?.error || "Salon complet - quota atteint";
         } else if (err?.status === 403) {
-          msg = err?.error?.error || "Accès refusé pour ce salon";
+          msg = err?.error?.error || this.i18n.t('PRIV_ERR_ACCESS_DENIED');
         }
         this.exitPrivateRoomToPublic(true, msg);
         this.initGameLoop();
@@ -8334,13 +8334,13 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     const status = this.nextRaceInfo?.status || race?.status;
     if (status === 'in_progress' || status === 'RUNNING') {
-      return this.formattedGameRemaining ? ('Fin dans : ' + this.formattedGameRemaining) : 'Course en cours';
+      return this.formattedGameRemaining ? this.i18n.t('WAIT_ENDS_IN', { time: this.formattedGameRemaining }) : this.i18n.t('WAIT_RACE_IN_PROGRESS');
     }
     if (status === 'finished' || status === 'completed' || status === 'COMPLETED') {
-      return 'Course terminée';
+      return this.i18n.t('WAIT_RACE_FINISHED');
     }
     if (this.isPreStartCountdown || this.is3sCountdown || status === 'countdown') {
-      return `Départ dans ${this.formattedPreRaceCountdown}`;
+      return this.i18n.t('WAIT_STARTS_IN', { time: this.formattedPreRaceCountdown });
     }
     const isScheduled = race?.startMode === 'scheduled' || (this.activePrivateRoom as any)?.startMode === 'scheduled';
     if (isScheduled) {
@@ -8348,17 +8348,18 @@ export class AppComponent implements OnInit, OnDestroy {
       if (scheduledTime) {
         const d = new Date(scheduledTime);
         const ms = d.getTime() - Date.now();
-        const localTimeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const locale = this.i18n.getIntlLocale();
+        const localTimeStr = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
         const isSameDay = new Date().toDateString() === d.toDateString();
-        const localDateStr = d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+        const localDateStr = d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
         if (ms <= 0) {
-          return `Départ imminent (prévu à ${localTimeStr})`;
+          return this.i18n.t('WAIT_START_IMMINENT', { time: localTimeStr });
         }
         const durationStr = this.formatDetailedCountdown(ms);
         if (isSameDay) {
-          return `Départ prévu à ${localTimeStr} (dans ${durationStr})`;
+          return this.i18n.t('WAIT_START_SCHEDULED_TODAY', { time: localTimeStr, duration: durationStr });
         } else {
-          return `Départ prévu ${localDateStr} à ${localTimeStr} (dans ${durationStr})`;
+          return this.i18n.t('WAIT_START_SCHEDULED_DATE', { date: localDateStr, time: localTimeStr, duration: durationStr });
         }
       }
     }
@@ -8367,7 +8368,7 @@ export class AppComponent implements OnInit, OnDestroy {
       const ms = new Date(lobbyEndsAt).getTime() - Date.now();
       if (ms > 0) {
         const durationStr = this.formatDetailedCountdown(ms);
-        return `Départ dans ${durationStr}`;
+        return this.i18n.t('WAIT_STARTS_IN', { time: durationStr });
       }
     }
     const serverMsg = (this.activePrivateRoom as any)?.waitingStatusMessage || race?.waitingStatusMessage;
@@ -8380,24 +8381,24 @@ export class AppComponent implements OnInit, OnDestroy {
     if (isDuel) {
       const pCount = parts.length || (this.activePrivateRoom as any)?.totalParticipants || 0;
       if (pCount < 2) {
-        return "En attente de l'adversaire...";
+        return this.i18n.t('WAIT_OPPONENT');
       }
       if (anyNotReady) {
-        return "Adversaire en cours de connexion au rameur...";
+        return this.i18n.t('WAIT_OPPONENT_CONNECTING');
       }
-      return "Rameur prêt - En attente du départ";
+      return this.i18n.t('WAIT_ROWER_READY');
     }
     const isBot = Boolean(race?.isBotDuel || (this.activePrivateRoom as any)?.isBotDuel);
     if (isBot) {
       if (anyNotReady) {
-        return `Ligne ${this.myAssignedLane || 1} attribuée - Donnez un coup de rame pour réveiller le rameur`;
+        return this.i18n.t('WAIT_LANE_WAKE_ROWER', { lane: this.myAssignedLane || 1 });
       }
-      return "Rameur prêt - En attente du départ";
+      return this.i18n.t('WAIT_ROWER_READY');
     }
     if (anyNotReady) {
-      return "En attente de connexion au rameur...";
+      return this.i18n.t('WAIT_CONNECTING_ROWER');
     }
-    return "En attente du signal de départ de l'organisateur...";
+    return this.i18n.t('WAIT_HOST_SIGNAL');
   }
 
   private activatePrivateRoom(room: PrivateRacePayload, pushHistory: boolean, isPreview: boolean = false): void {
@@ -8572,21 +8573,21 @@ export class AppComponent implements OnInit, OnDestroy {
     const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
 
     if (this.isLegalTermsPage) {
-      document.title = `${this.i18n.t('MODAL_LEGAL_TITLE')} — Rower Race`;
+      document.title = `${this.i18n.t('MODAL_LEGAL_TITLE')} — RowerRace`;
       document.documentElement.lang = this.i18n.getCurrentLang();
       setRobotsMetaTag('index, follow');
     } else if (this.activePrivateRoom || pathname.startsWith('/r/') || pathname.startsWith('/salon/')) {
       document.title = this.activePrivateRoom
-        ? `🔒 ${this.activePrivateRoom.race.title} — Rower Race`
-        : 'Salon privé — Rower Race';
+        ? `🔒 ${this.activePrivateRoom.race.title} — RowerRace`
+        : this.i18n.t('TITLE_PRIVATE_ROOM');
       setRobotsMetaTag('noindex, nofollow');
     } else if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-      document.title = 'Administration — Rower Race';
+      document.title = this.i18n.t('TITLE_ADMIN');
       setRobotsMetaTag('noindex, nofollow');
     } else if (pathname === '/login' || pathname === '/reset-password' || pathname.startsWith('/reset-password/')) {
       document.title = pathname.startsWith('/reset-password')
-        ? 'Réinitialisation mot de passe — Rower Race'
-        : 'Connexion — Rower Race';
+        ? this.i18n.t('TITLE_RESET_PWD')
+        : this.i18n.t('TITLE_LOGIN');
       setRobotsMetaTag('noindex, nofollow');
     } else {
       document.title = this.i18n.t('SEO_META_TITLE');
@@ -8862,7 +8863,7 @@ export class AppComponent implements OnInit, OnDestroy {
         const errCode = err?.error?.error;
         if (err?.status === 403 && (errCode === 'TEST_MODE_DISABLED' || errCode === 'NOT_A_TESTER')) {
           this.deactivateVirtualRower();
-          const msg = err?.error?.message || 'Le mode test a été désactivé par l’administrateur.';
+          const msg = err?.error?.message || this.i18n.t('TEST_MODE_DISABLED_BY_ADMIN');
           this.pairingErrorMessage = msg;
           if (typeof window !== 'undefined' && typeof window.alert === 'function') {
             window.alert(msg);

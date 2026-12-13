@@ -26,6 +26,45 @@ class MyRoomsTab extends ConsumerWidget {
     required this.onEnterRoom,
   });
 
+  String _localizedGameMode(String mode, I18nNotifier i18n) {
+    switch (mode.toLowerCase().trim()) {
+      case 'solo':
+        return i18n.t('room_mode_solo');
+      case 'bot_duel':
+        return i18n.t('auth_claim_mode_bot_duel');
+      case 'duel_1v1':
+        return i18n.t('room_mode_duel_1v1');
+      case 'multi':
+        return i18n.t('room_mode_multi');
+      default:
+        return mode;
+    }
+  }
+
+  String _localizedRoomStatus(String status, I18nNotifier i18n) {
+    switch (status.toLowerCase().trim()) {
+      case 'waiting':
+      case 'lobby':
+      case 'scheduled':
+      case 'open':
+        return i18n.t('room_status_waiting');
+      case 'countdown':
+        return i18n.t('room_status_countdown');
+      case 'running':
+      case 'active':
+      case 'in_progress':
+        return i18n.t('room_status_running');
+      case 'completed':
+      case 'finished':
+        return i18n.t('room_status_completed');
+      case 'cancelled':
+      case 'canceled':
+        return i18n.t('room_status_cancelled');
+      default:
+        return status;
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(i18nProvider);
@@ -77,7 +116,7 @@ class MyRoomsTab extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        room.title,
+                        room.title.isNotEmpty ? room.title : i18n.t('room_default_title'),
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
                       ),
                     ),
@@ -89,7 +128,7 @@ class MyRoomsTab extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'PIN: $pin · ${room.gameMode} · ${room.status}',
+                  '${i18n.t('race_pin_label', {'pin': pin})} · ${_localizedGameMode(room.gameMode, i18n)} · ${_localizedRoomStatus(room.status, i18n)}',
                   style: const TextStyle(color: Colors.white60, fontSize: 12),
                 ),
                 const SizedBox(height: 10),
@@ -172,6 +211,28 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
     }
   }
 
+  String _localizedDuelStatus(String status, I18nNotifier i18n) {
+    switch (status.toUpperCase().trim()) {
+      case 'PENDING':
+        return i18n.t('duel_status_pending');
+      case 'ACCEPTED':
+        return i18n.t('duel_status_accepted');
+      case 'DECLINED':
+      case 'REFUSED':
+        return i18n.t('duel_status_declined');
+      case 'CANCELLED':
+      case 'CANCELED':
+        return i18n.t('duel_status_cancelled');
+      case 'EXPIRED':
+        return i18n.t('duel_status_expired');
+      case 'COMPLETED':
+      case 'FINISHED':
+        return i18n.t('duel_status_completed');
+      default:
+        return status;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(i18nProvider);
@@ -231,7 +292,9 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
                   children: [
                     Expanded(
                       child: Text(
-                        isChallenger ? '⚔️ vs $opponent' : '⚔️ ${i18n.t('room_duel_from', {'opponent': opponent})}',
+                        isChallenger
+                            ? i18n.t('room_duel_vs', {'opponent': opponent})
+                            : '⚔️ ${i18n.t('room_duel_from', {'opponent': opponent})}',
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
                       ),
                     ),
@@ -246,7 +309,7 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        c.status,
+                        _localizedDuelStatus(c.status, i18n),
                         style: TextStyle(
                           color: c.status == 'ACCEPTED'
                               ? AppColors.green

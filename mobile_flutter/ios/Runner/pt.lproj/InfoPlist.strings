@@ -1,0 +1,2 @@
+"NSBluetoothAlwaysUsageDescription" = "O RowerRace utiliza Bluetooth para se ligar à sua máquina de remo (FTMS, Concept2 PM5, WaterRower) e ler os seus watts, cadência e ritmo em tempo real.";
+"NSBluetoothPeripheralUsageDescription" = "O RowerRace requer Bluetooth para comunicar com a sua máquina de remo interior.";

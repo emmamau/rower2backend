@@ -1369,7 +1369,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
 
   Widget _buildThreeSecCountdownOverlay(RaceSessionState state, I18nNotifier i18n) {
     final isGo = _showGoFlash || state.countdownSeconds <= 0;
-    final displayText = isGo ? 'GO !' : '${state.countdownSeconds}';
+    final displayText = isGo ? i18n.t('race_countdown_go') : '${state.countdownSeconds}';
     final mainColor = isGo ? AppColors.green : AppColors.cyan;
 
     return IgnorePointer(
@@ -1463,7 +1463,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               child: Text(
                 isGarmin
                     ? '${i18n.t('race_private_garmin_pin_hint')} $pin'
-                    : 'PIN : $pin',
+                    : i18n.t('race_pin_label', {'pin': pin}),
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 12,
@@ -1540,7 +1540,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               child: Text(
                 isGarmin && pin.isNotEmpty
                     ? i18n.t('race_private_garmin_pin_hint')
-                    : state.waitingStatusMessage,
+                    : (state.waitingStatusMessage.isNotEmpty
+                        ? state.waitingStatusMessage
+                        : i18n.t('race_default_waiting_msg')),
                 style: const TextStyle(color: Colors.white70, fontSize: 10.5),
                 overflow: TextOverflow.ellipsis,
               ),
@@ -1563,6 +1565,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   }
 
   Widget _buildSpectatorBanner(RaceSessionState state) {
+    final i18n = ref.read(i18nProvider.notifier);
     return Container(
       width: double.infinity,
       color: const Color(0xFF281D0A),
@@ -1573,7 +1576,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              state.waitingStatusMessage,
+              state.waitingStatusMessage.isNotEmpty
+                  ? state.waitingStatusMessage
+                  : i18n.t('race_default_waiting_msg'),
               style: const TextStyle(
                 color: AppColors.yellow,
                 fontSize: 11,

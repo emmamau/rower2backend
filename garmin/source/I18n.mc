@@ -995,7 +995,7 @@ module I18n {
 
         // --- WARNINGS & PENALTIES ---
         if (key.equals("WARN_FALSE_START")) {
-            if (_currentLang == LANG_FR) { return "ARRÊTEZ DE RAMER ! DÉPART ARRÊTÉ"; }
+            if (_currentLang == LANG_FR) { return "ARRETEZ DE RAMER ! DEPART ARRETE"; }
             if (_currentLang == LANG_DE) { return "NICHT RUDERN ! STEHENDER START"; }
             if (_currentLang == LANG_ES) { return "DEJE DE REMAR ! SALIDA PARADA"; }
             if (_currentLang == LANG_IT) { return "FERMATI ! PARTENZA DA FERMO"; }
@@ -1003,7 +1003,7 @@ module I18n {
             return "STOP ROWING ! STANDING START";
         }
         if (key.equals("WARN_MISSED_START")) {
-            if (_currentLang == LANG_FR) { return "DÉPART RATÉ - ARRÊTEZ LE RAMEUR POUR PARTIR"; }
+            if (_currentLang == LANG_FR) { return "DEPART RATE - ARRETEZ LE RAMEUR POUR PARTIR"; }
             if (_currentLang == LANG_DE) { return "FEHLSTART - STOPPEN ZUM STARTEN"; }
             if (_currentLang == LANG_ES) { return "SALIDA NULA - PARE EL REMO PARA SALIR"; }
             if (_currentLang == LANG_IT) { return "PARTENZA FALSA - FERMA IL REMO PER PARTIRE"; }
@@ -1690,7 +1690,6 @@ module I18n {
             return "1 (Solo)";
         }
         if (key.equals("LOBBY_RACERS_BOT")) {
-            if (_currentLang == LANG_IT) { return "2 (Bot)"; }
             return "2 (Bot)";
         }
 
@@ -1844,6 +1843,37 @@ module I18n {
             if (_currentLang == LANG_IT) { return "Errore stanza"; }
             if (_currentLang == LANG_PT) { return "Erro sala"; }
             return "Room error";
+        }
+
+        // --- PRIVATE ROOM DEFAULT, STATUS & ACTIVITY NAMES ---
+        if (key.equals("PRIVATE_ROOM_DEFAULT_NAME")) {
+            if (_currentLang == LANG_FR) { return "Salon prive"; }
+            if (_currentLang == LANG_DE) { return "Privatraum"; }
+            if (_currentLang == LANG_ES) { return "Sala privada"; }
+            if (_currentLang == LANG_IT) { return "Stanza priv."; }
+            if (_currentLang == LANG_PT) { return "Sala privada"; }
+            return "Private Room";
+        }
+        if (key.equals("STATUS_HR_PREFIX")) {
+            if (_currentLang == LANG_DE) { return "HF "; }
+            if (_currentLang == LANG_FR || _currentLang == LANG_ES || _currentLang == LANG_IT || _currentLang == LANG_PT) { return "FC "; }
+            return "HR ";
+        }
+        if (key.equals("ACTIVITY_NAME_RACE")) {
+            if (_currentLang == LANG_FR) { return "Rower Race - Course"; }
+            if (_currentLang == LANG_DE) { return "Rower Race - Rennen"; }
+            if (_currentLang == LANG_ES) { return "Rower Race - Carrera"; }
+            if (_currentLang == LANG_IT) { return "Rower Race - Gara"; }
+            if (_currentLang == LANG_PT) { return "Rower Race - Corrida"; }
+            return "Rower Race - Race";
+        }
+        if (key.equals("ACTIVITY_NAME_SOLO")) {
+            if (_currentLang == LANG_FR) { return "Rower Race - Solo"; }
+            if (_currentLang == LANG_DE) { return "Rower Race - Solo"; }
+            if (_currentLang == LANG_ES) { return "Rower Race - Solo"; }
+            if (_currentLang == LANG_IT) { return "Rower Race - Solo"; }
+            if (_currentLang == LANG_PT) { return "Rower Race - Solo"; }
+            return "Rower Race - Solo";
         }
 
         return key;

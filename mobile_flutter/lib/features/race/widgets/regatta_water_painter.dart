@@ -857,6 +857,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                       painter: _RegattaCustomPainter(
                       boats: visibleBoats,
                       dnfLabel: AppStrings.get('water_dnf', widget.languageCode),
+                      languageCode: widget.languageCode,
                       visibleLanePositions: Map<String, double>.from(_visibleLanePos),
                       targetDistance: targetDist,
                       myUserId: widget.myUserId,
@@ -1293,10 +1294,12 @@ class _RegattaCustomPainter extends CustomPainter {
   final KayakCustomization myKayakCustomization;
   final RegattaPreferences regattaPreferences;
   final String dnfLabel;
+  final String languageCode;
 
   _RegattaCustomPainter({
     required this.boats,
-    this.dnfLabel = 'Abandonné (DNF)',
+    this.dnfLabel = 'DNF',
+    this.languageCode = 'en',
     required this.visibleLanePositions,
     required this.targetDistance,
     required this.myUserId,
@@ -1834,11 +1837,14 @@ class _RegattaCustomPainter extends CustomPainter {
     final bannerText = isAbandoned
         ? '⛔ $shortName · $dnfLabel'
         : (isMe
-            ? '★ VOUS : $shortName · ${roundedDist}m'
+            ? AppStrings.get('race_water_you_banner', languageCode, {
+                'name': shortName,
+                'dist': roundedDist,
+              })
             : '$botPrefix$shortName · ${roundedDist}m');
 
     final tp = _cachedText(
-      'boat_${boat.userId}_${isMe}_${isAbandoned}_$roundedDist',
+      'boat_${languageCode}_${boat.userId}_${isMe}_${isAbandoned}_$roundedDist',
       bannerText,
       TextStyle(
         color: isAbandoned ? const Color(0xFFFECACA) : (isMe ? AppColors.cyan : Colors.white),

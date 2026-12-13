@@ -118,7 +118,7 @@
                     <div class="user-cell">
                       <span class="user-league-badge" *ngIf="entry.league" [title]="entry.league.name">{{ entry.league.badge }}</span>
                       <span class="bot-indicator" *ngIf="entry.isBot" [title]="i18n.t('RACE_BOT_TIP')">🤖</span>
-                      <span class="badge-test-mode" *ngIf="entry.isSimulated || entry.is_simulated" title="Rameur Virtuel (Mode Test)">TEST</span>
+                      <span class="badge-test-mode" *ngIf="entry.isSimulated || entry.is_simulated" [title]="i18n.t('VR_HISTORY_BADGE_TIP')">TEST</span>
                       <strong class="user-name">{{ entry.userName }}</strong>
                       <span class="badge-estimated" *ngIf="entry.isEstimated" [title]="i18n.t('RACE_ESTIMATED_TIP')">⏱️ {{ i18n.t('RACE_ESTIMATED_BADGE') }}</span>
                     </div>
@@ -268,7 +268,7 @@
       class="btn-cockpit-mobile-back"
       (click)="setSiteView('regatta')"
       [title]="i18n.t('COCKPIT_REGATTA_TIP')">
-      ◀ {{ activePrivateRoom ? 'Salon' : 'Régate' }}
+      ◀ {{ activePrivateRoom ? i18n.t('RACE_SHORT_ROOM') : i18n.t('RACE_SHORT_REGATTA') }}
     </button>
 
     <div class="cockpit-mobile-center">
@@ -325,7 +325,7 @@
           [title]="i18n.t('COCKPIT_REGATTA_TIP')"
           [attr.aria-label]="i18n.t('MODE_REGATTA')">
           <span class="btn-quick-icon">◀</span>
-          <span class="btn-quick-label">{{ activePrivateRoom ? 'Salon' : i18n.t('RACE_SHORT_REGATTA') }}</span>
+          <span class="btn-quick-label">{{ activePrivateRoom ? i18n.t('RACE_SHORT_ROOM') : i18n.t('RACE_SHORT_REGATTA') }}</span>
         </button>
 
         <!-- BOUTON DÉPART / ARRÊT DÉDIÉ ORGANISATEUR DANS LE COCKPIT QUICK NAV -->

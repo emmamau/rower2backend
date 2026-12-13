@@ -352,7 +352,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       );
     }
 
-    final league = comp['league']?.toString() ?? 'Open';
+    final league = comp['league']?.toString() ?? i18n.t('acct_stats_league_open');
     final sampleSize = _asInt(comp['sampleSizePlayers']);
     final percentiles = _asMap(comp['percentiles']);
     final userMetrics = _asMap(comp['userMetrics']);
@@ -432,7 +432,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
             children: [
               Expanded(
                 child: _PercentileCard(
-                  value: 'Top $topPower%',
+                  value: i18n.t('acct_stats_top_pct', {'pct': topPower}),
                   label: i18n.t('acct_stats_power'),
                   color: Colors.orangeAccent,
                 ),
@@ -440,7 +440,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: _PercentileCard(
-                  value: 'Top $topPace%',
+                  value: i18n.t('acct_stats_top_pct', {'pct': topPace}),
                   label: i18n.t('acct_stats_pace_500m'),
                   color: AppColors.cyan,
                 ),
@@ -448,7 +448,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: _PercentileCard(
-                  value: 'Top $topDist%',
+                  value: i18n.t('acct_stats_top_pct', {'pct': topDist}),
                   label: i18n.t('acct_stats_weekly_vol'),
                   color: Colors.greenAccent,
                 ),

@@ -1240,7 +1240,7 @@ class RowerView extends WatchUi.View {
 
         if (_model.heartRate > 0) {
             dc.setColor(COL_ALERT, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(w - ((w * 16) / 100), topY, Graphics.FONT_XTINY, "HR " + _model.heartRate, Graphics.TEXT_JUSTIFY_RIGHT);
+            dc.drawText(w - ((w * 16) / 100), topY, Graphics.FONT_XTINY, I18n.getText("STATUS_HR_PREFIX") + _model.heartRate, Graphics.TEXT_JUSTIFY_RIGHT);
         } else {
             dc.setColor(COL_GOOD, Graphics.COLOR_TRANSPARENT);
             dc.drawText(w - ((w * 16) / 100), topY, Graphics.FONT_XTINY, "BLE", Graphics.TEXT_JUSTIFY_RIGHT);

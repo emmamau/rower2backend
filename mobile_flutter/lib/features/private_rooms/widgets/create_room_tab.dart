@@ -238,14 +238,14 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     // 1. Contrôle des quotas de salons déjà créés (simultanés & hebdo) pour TOUS les modes
     if (widget.quota.isConcurrentReached) {
       _rejectWithOffer(i18n.t('room_create_concurrent_limit', {
-        'tier': widget.quota.tierName,
+        'tier': widget.quota.localizedTierName((k) => i18n.t(k)),
         'max': widget.quota.concurrent.max,
       }));
       return;
     }
     if (widget.quota.isWeeklyReached) {
       _rejectWithOffer(i18n.t('room_create_weekly_limit', {
-        'tier': widget.quota.tierName,
+        'tier': widget.quota.localizedTierName((k) => i18n.t(k)),
         'max': widget.quota.weekly.max,
       }));
       return;
@@ -262,7 +262,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     if (!widget.quota.isUserAdmin && _targetDistance > widget.quota.maxDistance) {
       _rejectWithOffer(i18n.t('room_create_distance_exceeded', {
         'distance': _targetDistance,
-        'tier': widget.quota.tierName,
+        'tier': widget.quota.localizedTierName((k) => i18n.t(k)),
         'maxDistance': widget.quota.maxDistance,
       }));
       return;
@@ -272,7 +272,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     if (_gameMode == PrivateGameMode.duel1v1) {
       if (!widget.quota.isUserAdmin && !widget.quota.canCreateDuel1v1) {
         _rejectWithOffer(i18n.t('room_create_duel_not_allowed', {
-          'tier': widget.quota.tierName,
+          'tier': widget.quota.localizedTierName((k) => i18n.t(k)),
         }));
         return;
       }
@@ -329,14 +329,14 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
       }
       if (!widget.quota.isUserAdmin && _maxParticipants > widget.quota.maxParticipants) {
         _rejectWithOffer(i18n.t('room_create_max_participants_exceeded', {
-          'tier': widget.quota.tierName,
+          'tier': widget.quota.localizedTierName((k) => i18n.t(k)),
           'max': widget.quota.maxParticipants,
         }));
         return;
       }
       if (!widget.quota.isUserAdmin && _multiBotCount > widget.quota.maxBots) {
         _rejectWithOffer(i18n.t('room_create_max_bots_exceeded', {
-          'tier': widget.quota.tierName,
+          'tier': widget.quota.localizedTierName((k) => i18n.t(k)),
           'max': widget.quota.maxBots,
         }));
         return;
@@ -347,9 +347,9 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     final title = rawTitle.isNotEmpty
         ? rawTitle
         : (_gameMode == PrivateGameMode.solo
-            ? 'Solo ${_targetDistance}m'
+            ? i18n.t('room_default_solo_dist', {'distance': _targetDistance})
             : _gameMode == PrivateGameMode.botDuel
-                ? 'Duel Bot ${_targetDistance}m'
+                ? i18n.t('room_default_bot_duel_dist', {'distance': _targetDistance})
                 : i18n.t('room_default_name_dist', {'distance': _targetDistance}));
 
     if (_gameMode == PrivateGameMode.botDuel && !_coachModeEnabled && _isCustomBotPace && _botPaceError != null) {
@@ -476,12 +476,12 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         ? i18n.t('room_create_quota_concurrent_alert', {
             'current': widget.quota.concurrent.current,
             'max': widget.quota.concurrent.max,
-            'tier': widget.quota.tierName,
+            'tier': widget.quota.localizedTierName((k) => i18n.t(k)),
           })
         : i18n.t('room_create_quota_weekly_alert', {
             'current': widget.quota.weekly.current,
             'max': widget.quota.weekly.max,
-            'tier': widget.quota.tierName,
+            'tier': widget.quota.localizedTierName((k) => i18n.t(k)),
           });
 
     return Container(
@@ -683,7 +683,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        q.isUserAdmin ? 'ADMIN' : q.tierName.toUpperCase(),
+                        q.isUserAdmin ? i18n.t('room_badge_admin') : q.localizedTierName((k) => i18n.t(k)).toUpperCase(),
                         style: const TextStyle(
                           color: AppColors.cyan,
                           fontSize: 10,
@@ -870,7 +870,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           ),
           const SizedBox(height: 6),
           Text(
-            i18n.t('room_create_multi_gate_desc', {'tier': widget.quota.tierName}),
+            i18n.t('room_create_multi_gate_desc', {'tier': widget.quota.localizedTierName((k) => i18n.t(k))}),
             style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
           const SizedBox(height: 8),
@@ -979,7 +979,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                 children: [
                   Text(
                     i18n.t('room_create_max_dist_plan', {
-                      'tier': widget.quota.tierName,
+                      'tier': widget.quota.localizedTierName((k) => i18n.t(k)),
                       'max': widget.quota.maxDistance,
                     }),
                     style: const TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w700),
@@ -1557,7 +1557,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                     child: Icon(Icons.person, size: 16, color: AppColors.cyan),
                   ),
                   title: Text('@${p.login}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                  subtitle: Text('${p.league} · ${p.duelPoints} pts', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                  subtitle: Text('${i18n.t(LeagueTier.fromString(p.league).i18nKey)} · ${p.duelPoints} pts', style: const TextStyle(color: Colors.white54, fontSize: 11)),
                   trailing: TextButton(
                     onPressed: () => setState(
                       () => _duelTargetController.text = p.login.isNotEmpty ? p.login : p.userId,
@@ -1668,7 +1668,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
               items: kSupportedTimezones
-                  .map((tz) => DropdownMenuItem(value: tz.id, child: Text(tz.label, overflow: TextOverflow.ellipsis)))
+                  .map((tz) => DropdownMenuItem(value: tz.id, child: Text(i18n.t(tz.i18nKey), overflow: TextOverflow.ellipsis)))
                   .toList(),
               onChanged: (v) => setState(() => _selectedTimezone = v ?? 'Europe/Paris'),
             ),
@@ -1721,7 +1721,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             const SizedBox(height: 6),
             Text(
               i18n.t('room_create_multi_upgrade_note', {
-                'tier': widget.quota.tierName,
+                'tier': widget.quota.localizedTierName((k) => i18n.t(k)),
                 'maxP': maxP,
                 'maxBots': maxBots,
               }),

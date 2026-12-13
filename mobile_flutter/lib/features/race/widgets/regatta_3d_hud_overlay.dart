@@ -325,7 +325,7 @@ class Regatta3DHudOverlay extends ConsumerWidget {
 
     switch (key) {
       case RegattaMetricKey.chrono:
-        label = 'CHRONO';
+        label = i18n.t('race_metric_chrono');
         final sec = sessionState.localElapsedSeconds;
         value = '${(sec ~/ 60).toString().padLeft(2, '0')}:${(sec % 60).toString().padLeft(2, '0')}';
         color = AppColors.cyan;
@@ -366,12 +366,12 @@ class Regatta3DHudOverlay extends ConsumerWidget {
         color = AppColors.yellow;
         break;
       case RegattaMetricKey.position:
-        label = 'POS';
+        label = i18n.t('race_3d_metric_pos');
         value = rankInfo.rank > 0 ? '${rankInfo.rank}/${rankInfo.total}' : '--';
         color = AppColors.yellow;
         break;
       case RegattaMetricKey.distCovered:
-        label = 'DIST.';
+        label = i18n.t('race_3d_metric_dist');
         value = '${covered}m';
         break;
       case RegattaMetricKey.distRemaining:
@@ -459,7 +459,7 @@ class Regatta3DHudOverlay extends ConsumerWidget {
       case Regatta3DCameraMode.firstPerson:
         return i18n.t('race_3d_cam_first_person');
       case Regatta3DCameraMode.broadcast:
-        return 'TV';
+        return i18n.t('race_3d_cam_broadcast');
     }
   }
 

@@ -74,7 +74,7 @@
         type="button"
         class="btn-dnf-exit-public"
         (click)="dismissDnfAndExitToPublic()">
-        Retour aux courses publiques
+        {{ i18n.t('BTN_RETURN_PUBLIC_RACES') }}
       </button>
     </div>
   </div>
@@ -691,7 +691,7 @@
     @if (isReadOnlyViewer) {
       <div class="fixed bottom-20 right-4 z-40 px-3 py-1.5 rounded-full bg-slate-900/90 border border-cyan-500/40 text-xs font-medium text-cyan-200 shadow-lg backdrop-blur flex items-center gap-2 pointer-events-none">
         <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-        <span>{{ activeTelemetrySource === 'garmin' ? 'Piloté par montre Garmin (Mode visualisation)' : 'Visualisation — autre appareil actif' }}</span>
+        <span>{{ activeTelemetrySource === 'garmin' ? i18n.t('VIEWER_GARMIN_MODE_BADGE') : i18n.t('VIEWER_OTHER_DEVICE_BADGE') }}</span>
       </div>
     }
 

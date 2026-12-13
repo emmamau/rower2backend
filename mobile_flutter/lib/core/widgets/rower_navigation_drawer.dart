@@ -94,7 +94,7 @@ class RowerNavigationDrawer extends ConsumerWidget {
                         const SizedBox(height: 2),
                         Text(
                           isMember && user != null
-                              ? '${user.league.displayName} · ${user.isSubscriber ? i18n.t('menu_sub_active') : 'Freemium'}'
+                              ? '${i18n.t(user.league.i18nKey)} · ${user.isSubscriber ? i18n.t('menu_sub_active') : i18n.t('menu_sub_freemium')}'
                               : i18n.t('menu_guest_hint'),
                           style: TextStyle(
                             color: isMember ? AppColors.cyan : Colors.white60,

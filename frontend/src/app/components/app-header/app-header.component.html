@@ -127,9 +127,9 @@
       class="btn-pure-nav btn-pure-test-mode"
       [class.is-active]="isVirtualRowerActive"
       (click)="toggleVirtualRowerRequest.emit()"
-      title="Activer ou désactiver le Rameur Virtuel (Mode Test)">
+      [title]="i18n.t('VR_TOGGLE_TIP')">
       <span class="pure-icon" aria-hidden="true">🧪</span>
-      <span class="pure-label">{{ isVirtualRowerActive ? 'Test ON' : 'Mode Test' }}</span>
+      <span class="pure-label">{{ isVirtualRowerActive ? i18n.t('TEST_MODE_ON_SHORT') : i18n.t('TEST_MODE_LABEL') }}</span>
     </button>
     <button
       *ngIf="isUserAdmin"
@@ -423,9 +423,9 @@
           class="btn-nav-mode btn-nav-test-mode"
           [class.active]="isVirtualRowerActive"
           (click)="toggleVirtualRowerRequest.emit()"
-          title="Activer ou désactiver le Rameur Virtuel (Mode Test)">
+          [title]="i18n.t('VR_TOGGLE_TIP')">
           <span class="mode-icon">🧪</span>
-          <span class="mode-txt">{{ isVirtualRowerActive ? 'Mode Test ON' : 'Mode Test' }}</span>
+          <span class="mode-txt">{{ isVirtualRowerActive ? i18n.t('TEST_MODE_ON_LABEL') : i18n.t('TEST_MODE_LABEL') }}</span>
         </button>
       </nav>
 

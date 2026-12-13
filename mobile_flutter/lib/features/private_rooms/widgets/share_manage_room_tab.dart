@@ -462,7 +462,10 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                     ...room.pendingParticipants.map((p) => ListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
-                          title: Text(p.userName, style: const TextStyle(color: Colors.white)),
+                          title: Text(
+                            p.userName.isNotEmpty ? p.userName : i18n.t('room_default_rower'),
+                            style: const TextStyle(color: Colors.white),
+                          ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [

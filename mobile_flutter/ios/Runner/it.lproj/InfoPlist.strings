@@ -1,0 +1,2 @@
+"NSBluetoothAlwaysUsageDescription" = "RowerRace utilizza il Bluetooth per connettersi al tuo vogatore (FTMS, Concept2 PM5, WaterRower) e acquisire watt, cadenza e passo in tempo reale.";
+"NSBluetoothPeripheralUsageDescription" = "RowerRace richiede il Bluetooth per comunicare con il tuo vogatore indoor.";

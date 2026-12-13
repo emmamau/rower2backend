@@ -188,7 +188,7 @@ export class RaceOverlaysComponent implements OnChanges {
   get duelLaunchTitle(): string {
     if (!this.isDuel1v1) return '';
     const ch = this.activeDuelChallenge;
-    if (!ch) return '⚔️ Duel 1v1';
+    if (!ch) return this.i18n.t('DUEL_1V1_BADGE');
 
     const uid = (this.currentUserId || '').trim().toLowerCase();
     const uname = (this.currentUserName || '').trim().toLowerCase();
@@ -210,17 +210,17 @@ export class RaceOverlaysComponent implements OnChanges {
 
     if (isChallenger) {
       const opp = this.formatPlayerDisplay(challengedName, challengedLogin, challengedEmail);
-      return `⚔️ Duel contre ${opp}`;
+      return this.i18n.t('DUEL_VS_OPPONENT_TITLE', { opponent: opp });
     } else if (isChallenged) {
       const opp = this.formatPlayerDisplay(challengerName, challengerLogin);
-      return `⚔️ Duel contre ${opp}`;
+      return this.i18n.t('DUEL_VS_OPPONENT_TITLE', { opponent: opp });
     } else if (challengerName || challengerLogin || challengedName || challengedLogin) {
       const p1 = this.formatPlayerDisplay(challengerName, challengerLogin);
       const p2 = this.formatPlayerDisplay(challengedName, challengedLogin, challengedEmail);
-      return `⚔️ Duel : ${p1} vs ${p2}`;
+      return this.i18n.t('DUEL_MATCHUP_TITLE', { p1, p2 });
     }
 
-    return '⚔️ Duel 1v1';
+    return this.i18n.t('DUEL_1V1_BADGE');
   }
 
   private formatPlayerDisplay(name?: string, login?: string, email?: string): string {
@@ -233,8 +233,8 @@ export class RaceOverlaysComponent implements OnChanges {
     }
     if (cleanName) return cleanName;
     if (cleanLogin) return `@${cleanLogin}`;
-    if (cleanEmail) return `Invité : ${cleanEmail}`;
-    return 'Adversaire';
+    if (cleanEmail) return this.i18n.t('DUEL_GUEST_EMAIL', { email: cleanEmail });
+    return this.i18n.t('DUEL_OPPONENT_FALLBACK');
   }
 
   onTimerPointerDown(event: PointerEvent): void {

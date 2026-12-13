@@ -219,7 +219,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               title: i18n.t('account_my_ranking'),
               subtitle: i18n.t('account_league_summary', {
                 'emoji': user.league.badgeEmoji,
-                'league': user.league.displayName,
+                'league': i18n.t(user.league.i18nKey),
                 'points': user.leaguePoints,
               }),
               onTap: () => Navigator.of(context).push(
@@ -512,7 +512,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                       runSpacing: 4,
                       children: [
                         _BadgePill(
-                          label: '${user.league.badgeEmoji} ${user.league.displayName}',
+                          label: '${user.league.badgeEmoji} ${i18n.t(user.league.i18nKey)}',
                           color: Colors.amberAccent,
                         ),
                         _BadgePill(

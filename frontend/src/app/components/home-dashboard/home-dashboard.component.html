@@ -47,7 +47,7 @@
       (click)="toggleVirtualRowerRequest.emit()"
       [title]="i18n.t('VR_TOGGLE_TIP')">
       <span aria-hidden="true">🧪</span>
-      <span>{{ isVirtualRowerActive ? 'Test ON' : 'Mode Test' }}</span>
+      <span>{{ isVirtualRowerActive ? i18n.t('TEST_MODE_ON_SHORT') : i18n.t('TEST_MODE_LABEL') }}</span>
     </button>
   </div>
 

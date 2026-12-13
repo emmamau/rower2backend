@@ -711,7 +711,7 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           controller: _regEmailController,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
-          decoration: _inputDeco('Email'),
+          decoration: _inputDeco(i18n.t('auth_field_email')),
         ),
         const SizedBox(height: 12),
 

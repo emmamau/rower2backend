@@ -179,7 +179,7 @@ export class AdminDashboardComponent implements OnInit {
 
   ngOnInit(): void {
     if (typeof document !== 'undefined' && typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
-      document.title = 'Administration — Rower Race';
+      document.title = this.i18n.t('TITLE_ADMIN');
       setRobotsMetaTag('noindex, nofollow');
     }
     this.loadPublicSettings();
@@ -228,7 +228,7 @@ export class AdminDashboardComponent implements OnInit {
     this.adminService.toggleAntiCheat(enabled).subscribe({
       next: (res) => {
         this.antiCheatStatus = res;
-        this.feedbackMessage = res.message || 'Statut anti-triche mis à jour.';
+        this.feedbackMessage = res.message || this.i18n.t('ADMIN_ANTICHEAT_UPDATED_OK');
         this.isTogglingAntiCheat = false;
       },
       error: (err) => {
@@ -243,7 +243,7 @@ export class AdminDashboardComponent implements OnInit {
     this.adminService.openLoadTest(this.loadTestDurationMinutes).subscribe({
       next: (res) => {
         this.antiCheatStatus = res;
-        this.feedbackMessage = res.message || 'Mode tests de charge ouvert avec succès.';
+        this.feedbackMessage = res.message || this.i18n.t('ADMIN_ANTICHEAT_LOADTEST_OPENED');
         this.isOpeningLoadTest = false;
       },
       error: (err) => {
@@ -257,7 +257,7 @@ export class AdminDashboardComponent implements OnInit {
     this.adminService.closeLoadTest().subscribe({
       next: (res) => {
         this.antiCheatStatus = res;
-        this.feedbackMessage = 'Mode tests de charge fermé. Bouclier anti-triche réarmé.';
+        this.feedbackMessage = this.i18n.t('ADMIN_ANTICHEAT_LOADTEST_CLOSED');
       },
       error: (err) => {
         this.errorMessage = this.formatAdminError(err, 'Erreur lors de la fermeture des tests de charge');
@@ -277,10 +277,10 @@ export class AdminDashboardComponent implements OnInit {
     this.adminService.resetAntiCheatStats().subscribe({
       next: (res) => {
         this.antiCheatStatus = res;
-        this.feedbackMessage = 'Statistiques et journal anti-triche réinitialisés.';
+        this.feedbackMessage = this.i18n.t('ADMIN_ANTICHEAT_RESET_OK');
       },
       error: (err) => {
-        this.errorMessage = this.formatAdminError(err, 'Erreur réinitialisation anti-triche');
+        this.errorMessage = this.formatAdminError(err, 'ADMIN_ANTICHEAT_RESET_ERR');
       }
     });
   }
@@ -341,7 +341,9 @@ export class AdminDashboardComponent implements OnInit {
           const saved = normalizeRaceCanvasMode(res.settings?.raceCanvasMode) ?? mode;
           this.publicSettings = { ...this.publicSettings, raceCanvasMode: saved };
           this.canvasModeService.set(saved);
-          this.feedbackMessage = `✓ Mode de rendu enregistré : ${saved === 'follow_camera' ? 'Caméra Suiveuse' : 'Vue Globale'}`;
+          this.feedbackMessage = this.i18n.t('ADMIN_CANVAS_MODE_SAVED', {
+            mode: saved === 'follow_camera' ? this.i18n.t('ADMIN_CANVAS_FOLLOW_SHORT') : this.i18n.t('ADMIN_CANVAS_GLOBAL_SHORT')
+          });
         }
         this.cdr.markForCheck();
       },
@@ -1092,7 +1094,7 @@ export class AdminDashboardComponent implements OnInit {
         this.isSavingTestMode = false;
         if (res.success && res.settings) {
           this.testModeEnabled = Boolean(res.settings.testModeEnabled);
-          this.feedbackMessage = res.message || (this.testModeEnabled ? 'Mode test activé.' : 'Mode test désactivé.');
+          this.feedbackMessage = res.message || (this.testModeEnabled ? this.i18n.t('ADMIN_TEST_MODE_SAVED_ON') : this.i18n.t('ADMIN_TEST_MODE_SAVED_OFF'));
         }
         this.cdr.markForCheck();
       },
@@ -1134,7 +1136,7 @@ export class AdminDashboardComponent implements OnInit {
         if (res.success && res.settings) {
           this.welcomeClubEnabled = Boolean(res.settings.welcomeClubEnabled);
           this.welcomeCompetEnabled = Boolean(res.settings.welcomeCompetEnabled);
-          this.feedbackMessage = res.message || 'Paramètres des codes promo mis à jour.';
+          this.feedbackMessage = res.message || this.i18n.t('ADMIN_PROMO_UPDATED_OK');
         }
         this.cdr.markForCheck();
       },
@@ -1234,16 +1236,16 @@ export class AdminDashboardComponent implements OnInit {
   exportStatsCsv(): void {
     if (!this.statsData || !this.statsData.timeline.length) return;
     const header = [
-      'Période',
-      'Date_Début',
-      'Date_Fin',
-      'Nouveaux_Utilisateurs',
-      'Nouveaux_Abonnés_Payants',
-      'Courses_Publiques',
-      'Salons_Privés',
-      'Duels_Terminés',
-      'Participants',
-      'Distance_Km'
+      this.i18n.t('ADMIN_CSV_PERIOD'),
+      this.i18n.t('ADMIN_CSV_START_DATE'),
+      this.i18n.t('ADMIN_CSV_END_DATE'),
+      this.i18n.t('ADMIN_CSV_NEW_USERS'),
+      this.i18n.t('ADMIN_CSV_NEW_SUBS'),
+      this.i18n.t('ADMIN_CSV_PUBLIC_RACES'),
+      this.i18n.t('ADMIN_CSV_PRIVATE_ROOMS'),
+      this.i18n.t('ADMIN_CSV_DUELS_COMPLETED'),
+      this.i18n.t('ADMIN_CSV_PARTICIPANTS'),
+      this.i18n.t('ADMIN_CSV_DISTANCE_KM')
     ].join(';');
 
     const rows = this.statsData.timeline.map((item) =>
