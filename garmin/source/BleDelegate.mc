@@ -111,7 +111,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _isWristMode as Boolean = false;
     private var _wristEstimator as WristRowerEstimator;
 
-    // FitContributor developer fields
+    // FitContributor developer fields (MESG_TYPE_SESSION: 16/16 max, 42/256 bytes)
     private var _fitFieldRaceRank as FitContributor.Field?;
     private var _fitFieldRacePoints as FitContributor.Field?;
     private var _fitFieldOfficialDist as FitContributor.Field?;
@@ -120,8 +120,16 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _fitFieldMaxPower as FitContributor.Field?;
     private var _fitFieldAvgCadence as FitContributor.Field?;
     private var _fitFieldMaxCadence as FitContributor.Field?;
+    private var _fitFieldTargetDist as FitContributor.Field?;
+    private var _fitFieldAvgForce as FitContributor.Field?;
+    private var _fitFieldMaxForce as FitContributor.Field?;
+    private var _fitFieldAvgWork as FitContributor.Field?;
+    private var _fitFieldTotalEnergy as FitContributor.Field?;
+    private var _fitFieldAvgHandleLen as FitContributor.Field?;
+    private var _fitFieldAvgQuality as FitContributor.Field?;
+    private var _fitFieldTotalStrokes as FitContributor.Field?;
 
-    // FitContributor developer record fields (continuous charts)
+    // FitContributor developer record fields (MESG_TYPE_RECORD: 10/16 max, 20/256 bytes)
     private var _fitFieldRecPower as FitContributor.Field?;
     private var _fitFieldRecCadence as FitContributor.Field?;
     private var _fitFieldRecPace as FitContributor.Field?;
@@ -130,6 +138,8 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _fitFieldRecForce as FitContributor.Field?;
     private var _fitFieldRecWork as FitContributor.Field?;
     private var _fitFieldRecHandleLength as FitContributor.Field?;
+    private var _fitFieldRecQuality as FitContributor.Field?;
+    private var _fitFieldRecRank as FitContributor.Field?;
 
     public function initialize(model as RowerDataModel) {
         BleDelegate.initialize();
@@ -1112,9 +1122,12 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
         // Update race progress if dead-reckoning advanced distance
         if (state == RowerView.STATE_RACING || state == RowerView.STATE_LATE_JOIN) {
-            // Write 1Hz continuous telemetry to .FIT activity file
+            // Write 1Hz continuous telemetry and 5s summary refresh to .FIT activity file
             if (_activityStatus.equals("in_progress") && _session != null && (_session as ActivityRecording.Session).isRecording()) {
                 populateFitRecordFields();
+                if ((_tickCounter % 5) == 0) {
+                    populateFitSessionFields();
+                }
             }
 
             // Hot-retry automatique au départ de course : si en STATE_RACING mais aucune donnée sur les 3 premières secondes
@@ -1362,7 +1375,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         }
         var sess = _session as ActivityRecording.Session;
         try {
-            // Session Summary Fields (IDs 0-7)
+            // Session Summary Fields (MESG_TYPE_SESSION: 16/16 max, 42/256 bytes)
             _fitFieldRaceRank = sess.createField("race_rank", 0, FitContributor.DATA_TYPE_UINT16, {
                 :mesgType => FitContributor.MESG_TYPE_SESSION,
                 :units => "pos"
@@ -1377,7 +1390,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             });
             _fitFieldAvgPace = sess.createField("avg_split_500m", 3, FitContributor.DATA_TYPE_STRING, {
                 :mesgType => FitContributor.MESG_TYPE_SESSION,
-                :count => 16,
+                :count => 8,
                 :units => ""
             });
             _fitFieldAvgPower = sess.createField("avg_power", 4, FitContributor.DATA_TYPE_UINT16, {
@@ -1388,16 +1401,48 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 :mesgType => FitContributor.MESG_TYPE_SESSION,
                 :units => "W"
             });
-            _fitFieldAvgCadence = sess.createField("avg_cadence", 6, FitContributor.DATA_TYPE_UINT16, {
+            _fitFieldAvgCadence = sess.createField("avg_cadence", 6, FitContributor.DATA_TYPE_UINT8, {
                 :mesgType => FitContributor.MESG_TYPE_SESSION,
                 :units => "spm"
             });
-            _fitFieldMaxCadence = sess.createField("max_cadence", 7, FitContributor.DATA_TYPE_UINT16, {
+            _fitFieldMaxCadence = sess.createField("max_cadence", 7, FitContributor.DATA_TYPE_UINT8, {
                 :mesgType => FitContributor.MESG_TYPE_SESSION,
                 :units => "spm"
+            });
+            _fitFieldTargetDist = sess.createField("target_distance", 18, FitContributor.DATA_TYPE_UINT32, {
+                :mesgType => FitContributor.MESG_TYPE_SESSION,
+                :units => "m"
+            });
+            _fitFieldAvgForce = sess.createField("avg_force", 19, FitContributor.DATA_TYPE_UINT16, {
+                :mesgType => FitContributor.MESG_TYPE_SESSION,
+                :units => "N"
+            });
+            _fitFieldMaxForce = sess.createField("max_force", 20, FitContributor.DATA_TYPE_UINT16, {
+                :mesgType => FitContributor.MESG_TYPE_SESSION,
+                :units => "N"
+            });
+            _fitFieldAvgWork = sess.createField("avg_work", 21, FitContributor.DATA_TYPE_FLOAT, {
+                :mesgType => FitContributor.MESG_TYPE_SESSION,
+                :units => "J"
+            });
+            _fitFieldTotalEnergy = sess.createField("total_energy", 22, FitContributor.DATA_TYPE_UINT16, {
+                :mesgType => FitContributor.MESG_TYPE_SESSION,
+                :units => "kJ"
+            });
+            _fitFieldAvgHandleLen = sess.createField("avg_handle_length", 23, FitContributor.DATA_TYPE_UINT8, {
+                :mesgType => FitContributor.MESG_TYPE_SESSION,
+                :units => "cm"
+            });
+            _fitFieldAvgQuality = sess.createField("avg_stroke_quality", 24, FitContributor.DATA_TYPE_UINT8, {
+                :mesgType => FitContributor.MESG_TYPE_SESSION,
+                :units => "%"
+            });
+            _fitFieldTotalStrokes = sess.createField("total_strokes", 25, FitContributor.DATA_TYPE_UINT16, {
+                :mesgType => FitContributor.MESG_TYPE_SESSION,
+                :units => "str"
             });
 
-            // Continuous Record Charts (IDs 8-15)
+            // Continuous Record Charts (MESG_TYPE_RECORD: 10/16 max, 20/256 bytes)
             _fitFieldRecPower = sess.createField("power", 8, FitContributor.DATA_TYPE_UINT16, {
                 :mesgType => FitContributor.MESG_TYPE_RECORD,
                 :units => "W"
@@ -1426,13 +1471,31 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 :mesgType => FitContributor.MESG_TYPE_RECORD,
                 :units => "J"
             });
-            _fitFieldRecHandleLength = sess.createField("handle_length", 15, FitContributor.DATA_TYPE_UINT16, {
+            _fitFieldRecHandleLength = sess.createField("handle_length", 15, FitContributor.DATA_TYPE_UINT8, {
                 :mesgType => FitContributor.MESG_TYPE_RECORD,
                 :units => "cm"
+            });
+            _fitFieldRecQuality = sess.createField("stroke_quality", 16, FitContributor.DATA_TYPE_UINT8, {
+                :mesgType => FitContributor.MESG_TYPE_RECORD,
+                :units => "%"
+            });
+            _fitFieldRecRank = sess.createField("live_rank", 17, FitContributor.DATA_TYPE_UINT8, {
+                :mesgType => FitContributor.MESG_TYPE_RECORD,
+                :units => "pos"
             });
         } catch (ex) {
             System.println("FitContributor createField error: " + ex.getErrorMessage());
         }
+    }
+
+    private function clampUint8(val as Number) as Number {
+        if (val < 0) { return 0; }
+        if (val > 255) { return 255; }
+        return val;
+    }
+
+    private function isOnlineRaceMode() as Boolean {
+        return !_raceMode.equals("solo");
     }
 
     private function populateFitRecordFields() as Void {
@@ -1444,7 +1507,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 (_fitFieldRecPower as FitContributor.Field).setData(_model.instantPower);
             }
             if (_fitFieldRecCadence != null) {
-                (_fitFieldRecCadence as FitContributor.Field).setData(Math.round(_model.strokeRate).toNumber());
+                (_fitFieldRecCadence as FitContributor.Field).setData(clampUint8(Math.round(_model.strokeRate).toNumber()));
             }
             if (_fitFieldRecPace != null) {
                 var p = _model.instantPace;
@@ -1468,27 +1531,45 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 (_fitFieldRecWork as FitContributor.Field).setData(_model.work);
             }
             if (_fitFieldRecHandleLength != null) {
-                (_fitFieldRecHandleLength as FitContributor.Field).setData(_model.handleLengthCm);
+                (_fitFieldRecHandleLength as FitContributor.Field).setData(clampUint8(_model.handleLengthCm));
+            }
+            if (_fitFieldRecQuality != null) {
+                (_fitFieldRecQuality as FitContributor.Field).setData(clampUint8(_model.strokeQuality));
+            }
+            if (_fitFieldRecRank != null && isOnlineRaceMode() && _view != null) {
+                var liveRank = (_view as RowerView).getCurrentRank();
+                if (liveRank > 0) {
+                    (_fitFieldRecRank as FitContributor.Field).setData(clampUint8(liveRank));
+                }
             }
         } catch (ex) {
             System.println("FitContributor record setData error: " + ex.getErrorMessage());
         }
     }
 
-    private function populateFitFieldsOnFinish(finalRank as Number, finalPoints as Number) as Void {
+    private function populateFitSessionFields() as Void {
         if (_session == null) {
             return;
         }
         try {
-            if (_fitFieldRaceRank != null) {
-                (_fitFieldRaceRank as FitContributor.Field).setData(finalRank);
-            }
-            if (_fitFieldRacePoints != null) {
-                (_fitFieldRacePoints as FitContributor.Field).setData(finalPoints);
+            var isOnline = isOnlineRaceMode();
+            if (isOnline && _view != null) {
+                var finalRank = (_view as RowerView).getCurrentRank();
+                if (finalRank > 0) {
+                    if (_fitFieldRaceRank != null) {
+                        (_fitFieldRaceRank as FitContributor.Field).setData(finalRank);
+                    }
+                    if (_fitFieldRacePoints != null) {
+                        (_fitFieldRacePoints as FitContributor.Field).setData(estimatePointsForRank(finalRank));
+                    }
+                }
             }
             if (_fitFieldOfficialDist != null) {
                 var dist = (_targetDistance > 0 && _model.totalDistance >= _targetDistance) ? _targetDistance : _model.totalDistance;
                 (_fitFieldOfficialDist as FitContributor.Field).setData(dist);
+            }
+            if (_fitFieldTargetDist != null && _targetDistance > 0) {
+                (_fitFieldTargetDist as FitContributor.Field).setData(_targetDistance);
             }
             if (_fitFieldAvgPace != null) {
                 var avgPaceSec = _model.getEffectiveAvgPace(_model.elapsedTime);
@@ -1506,16 +1587,39 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             if (_fitFieldMaxPower != null) {
                 (_fitFieldMaxPower as FitContributor.Field).setData(_model.maxPower);
             }
+            var avgSpmRounded = clampUint8(Math.round(_model.avgStrokeRate).toNumber());
             if (_fitFieldAvgCadence != null) {
-                (_fitFieldAvgCadence as FitContributor.Field).setData(Math.round(_model.avgStrokeRate).toNumber());
+                (_fitFieldAvgCadence as FitContributor.Field).setData(avgSpmRounded);
             }
             if (_fitFieldMaxCadence != null) {
-                var avgSpmRounded = Math.round(_model.avgStrokeRate).toNumber();
-                var maxSpm = Math.round(_model.maxStrokeRate).toNumber();
+                var maxSpm = clampUint8(Math.round(_model.maxStrokeRate).toNumber());
                 if (maxSpm < avgSpmRounded) {
                     maxSpm = avgSpmRounded;
                 }
                 (_fitFieldMaxCadence as FitContributor.Field).setData(maxSpm);
+            }
+            if (_fitFieldAvgForce != null) {
+                (_fitFieldAvgForce as FitContributor.Field).setData(_model.avgForce);
+            }
+            if (_fitFieldMaxForce != null) {
+                var maxF = (_model.maxForce >= _model.avgForce) ? _model.maxForce : _model.avgForce;
+                (_fitFieldMaxForce as FitContributor.Field).setData(maxF);
+            }
+            if (_fitFieldAvgWork != null) {
+                (_fitFieldAvgWork as FitContributor.Field).setData(_model.avgWork);
+            }
+            if (_fitFieldTotalEnergy != null) {
+                var totalKj = Math.round(_model.totalWorkJ / 1000.0f).toNumber();
+                (_fitFieldTotalEnergy as FitContributor.Field).setData(totalKj);
+            }
+            if (_fitFieldAvgHandleLen != null) {
+                (_fitFieldAvgHandleLen as FitContributor.Field).setData(clampUint8(_model.avgHandleLengthCm));
+            }
+            if (_fitFieldAvgQuality != null) {
+                (_fitFieldAvgQuality as FitContributor.Field).setData(clampUint8(_model.avgStrokeQuality));
+            }
+            if (_fitFieldTotalStrokes != null) {
+                (_fitFieldTotalStrokes as FitContributor.Field).setData(_model.strokeCount);
             }
         } catch (ex) {
             System.println("FitContributor setData error: " + ex.getErrorMessage());
@@ -2154,6 +2258,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
     public function pauseSession() as Void {
         if (_session != null && (_session as ActivityRecording.Session).isRecording()) {
+            populateFitSessionFields();
             (_session as ActivityRecording.Session).stop();
         }
         _model.isPaused = true;
@@ -2193,9 +2298,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function saveAndExitSession() as Void {
-        var rank = (_view != null) ? (_view as RowerView).getCurrentRank() : 1;
-        var points = estimatePointsForRank(rank);
-        populateFitFieldsOnFinish(rank, points);
+        populateFitSessionFields();
 
         if (_session != null) {
             try {

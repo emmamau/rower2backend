@@ -1955,3 +1955,60 @@ function testWristNoCoastingCliffAndSpikeFilter(logger as Logger) as Boolean {
     return true;
 }
 
+//! Regression test 61: Biomechanical FIT summary accumulators (maxForce, avgWork, totalWorkJ,
+//! avgHandleLengthCm) accumulate once per stroke in wrist mode and reset cleanly.
+(:test)
+function testBiomechStatsAccumulationAndReset(logger as Logger) as Boolean {
+    var model = new RowerDataModel();
+    model.setWristModeConnected();
+    model.startWorkout();
+
+    model.updateFromWristEstimation(200, 24.0f, 350.0f, 1.20f, 500.0f);
+    model.updateFromWristEstimation(250, 26.0f, 450.0f, 1.30f, 600.0f);
+
+    Test.assertEqual(2, model.strokeCount);
+    Test.assertEqual(450, model.maxForce);
+    Test.assertEqual(125, model.avgHandleLengthCm);
+    Test.assert(model.avgWork >= 549.0f && model.avgWork <= 551.0f);
+    Test.assert(model.totalWorkJ >= 1099.0f && model.totalWorkJ <= 1101.0f);
+    // Wrist mode has no native peak force sensor -> strokeQuality stays 0 (no fake constant %)
+    Test.assertEqual(0, model.strokeQuality);
+    Test.assertEqual(0, model.avgStrokeQuality);
+
+    model.resetMetrics();
+    Test.assertEqual(0, model.maxForce);
+    Test.assertEqual(0.0f, model.avgWork);
+    Test.assertEqual(0.0f, model.totalWorkJ);
+    Test.assertEqual(0, model.avgHandleLengthCm);
+    Test.assertEqual(0, model.strokeQuality);
+    Test.assertEqual(0, model.avgStrokeQuality);
+    return true;
+}
+
+//! Regression test 62: SmartRow native peak force frames compute biomechanical stroke quality %
+//! without double-counting totalWorkJ when multiple force frames arrive for the same stroke.
+(:test)
+function testSmartRowStrokeQualityCalculation(logger as Logger) as Boolean {
+    var model = new RowerDataModel();
+    model.connectionState = RowerDataModel.STATE_CONNECTED_SMARTROW;
+    model.onBleConnected();
+    model.startWorkout();
+
+    // Stroke 1: distance 10m, work = 300.0J (03000? no: 3000 => 300.0J), handle length = 120cm
+    // b + 5-digit dist + 1 char + 4-digit work (tenths of J) + 3-digit handle cm
+    model.parseSmartRowString("d000102400001");
+    model.parseSmartRowString("b0001003000120");
+    // Native peak force frame 'f': 400 N -> quality = 300 / (400 * 1.20) = 62.5% -> 63%
+    model.parseSmartRowString("f0001000400 ");
+    model.parseSmartRowString("f0001000420 "); // Same stroke: updates maxForce, must NOT double-count totalWorkJ!
+
+    logger.debug("T62 q=" + model.strokeQuality + " avgQ=" + model.avgStrokeQuality + " maxF=" + model.maxForce + " totalWorkJ=" + model.totalWorkJ);
+    Test.assertEqual(420, model.maxForce);
+    Test.assertEqual(120, model.avgHandleLengthCm);
+    Test.assert(model.strokeQuality >= 58 && model.strokeQuality <= 64);
+    Test.assert(model.avgStrokeQuality >= 58 && model.avgStrokeQuality <= 64);
+    Test.assert(model.totalWorkJ >= 299.0f && model.totalWorkJ <= 301.0f);
+    return true;
+}
+
+

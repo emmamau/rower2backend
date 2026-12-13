@@ -1,4 +1,4 @@
-﻿<resources>
+<resources>
     <string id="AppName">Rower Race</string>
     <string id="AppVersion">1.5.4</string>
     <string id="UserLoginTitle">Login / Handle</string>
@@ -26,8 +26,24 @@
     <string id="FitAvgCadenceUnits">spm</string>
     <string id="FitMaxCadenceLabel">Max Cadence</string>
     <string id="FitMaxCadenceUnits">spm</string>
+    <string id="FitTargetDistLabel">Target Distance</string>
+    <string id="FitTargetDistUnits">m</string>
+    <string id="FitAvgForceLabel">Avg Force</string>
+    <string id="FitAvgForceUnits">N</string>
+    <string id="FitMaxForceLabel">Max Force</string>
+    <string id="FitMaxForceUnits">N</string>
+    <string id="FitAvgWorkLabel">Avg Stroke Work</string>
+    <string id="FitAvgWorkUnits">J</string>
+    <string id="FitTotalEnergyLabel">Total Work</string>
+    <string id="FitTotalEnergyUnits">kJ</string>
+    <string id="FitAvgHandleLabel">Avg Drive Length</string>
+    <string id="FitAvgHandleUnits">cm</string>
+    <string id="FitAvgQualityLabel">Avg Stroke Quality</string>
+    <string id="FitAvgQualityUnits">%</string>
+    <string id="FitTotalStrokesLabel">Total Strokes</string>
+    <string id="FitTotalStrokesUnits">str</string>
 
-    <!-- FIT Contributions (Record Charts - IDs 8-15) -->
+    <!-- FIT Contributions (Record Charts - IDs 8-17) -->
     <string id="FitRecPowerLabel">Power</string>
     <string id="FitRecPowerUnits">W</string>
     <string id="FitRecCadenceLabel">Cadence</string>
@@ -44,6 +60,10 @@
     <string id="FitRecWorkUnits">J</string>
     <string id="FitRecHandleLabel">Drive Length</string>
     <string id="FitRecHandleUnits">cm</string>
+    <string id="FitRecQualityLabel">Stroke Quality</string>
+    <string id="FitRecQualityUnits">%</string>
+    <string id="FitRecRankLabel">Race Rank</string>
+    <string id="FitRecRankUnits">pos</string>
 
     <!-- Data Screens Settings -->
     <string id="P1TLTitle">Screen 1 - Top Left</string>

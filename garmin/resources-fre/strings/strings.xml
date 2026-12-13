@@ -1,4 +1,4 @@
-﻿<resources>
+<resources>
     <string id="AppName">Rower Race</string>
     <string id="AppVersion">1.5.4</string>
     <string id="UserLoginTitle">Login / Pseudo</string>
@@ -26,8 +26,24 @@
     <string id="FitAvgCadenceUnits">spm</string>
     <string id="FitMaxCadenceLabel">Cadence Max</string>
     <string id="FitMaxCadenceUnits">spm</string>
+    <string id="FitTargetDistLabel">Distance Cible</string>
+    <string id="FitTargetDistUnits">m</string>
+    <string id="FitAvgForceLabel">Force Moy</string>
+    <string id="FitAvgForceUnits">N</string>
+    <string id="FitMaxForceLabel">Force Max</string>
+    <string id="FitMaxForceUnits">N</string>
+    <string id="FitAvgWorkLabel">Travail Moy</string>
+    <string id="FitAvgWorkUnits">J</string>
+    <string id="FitTotalEnergyLabel">Energie Totale</string>
+    <string id="FitTotalEnergyUnits">kJ</string>
+    <string id="FitAvgHandleLabel">Tirage Moy</string>
+    <string id="FitAvgHandleUnits">cm</string>
+    <string id="FitAvgQualityLabel">Qualite Coup Moy</string>
+    <string id="FitAvgQualityUnits">%</string>
+    <string id="FitTotalStrokesLabel">Coups Totaux</string>
+    <string id="FitTotalStrokesUnits">str</string>
 
-    <!-- FIT Contributions (Record Charts - IDs 8-15) -->
+    <!-- FIT Contributions (Record Charts - IDs 8-17) -->
     <string id="FitRecPowerLabel">Puissance</string>
     <string id="FitRecPowerUnits">W</string>
     <string id="FitRecCadenceLabel">Cadence</string>
@@ -44,6 +60,10 @@
     <string id="FitRecWorkUnits">J</string>
     <string id="FitRecHandleLabel">Longueur Tirage</string>
     <string id="FitRecHandleUnits">cm</string>
+    <string id="FitRecQualityLabel">Qualite Coup</string>
+    <string id="FitRecQualityUnits">%</string>
+    <string id="FitRecRankLabel">Classement</string>
+    <string id="FitRecRankUnits">pos</string>
 
     <!-- Data Screens Settings -->
     <string id="P1TLTitle">Page 1 - Haut Gauche</string>

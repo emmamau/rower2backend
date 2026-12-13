@@ -29,7 +29,13 @@ class RowerDataModel {
     public var work as Float = 0.0f;             // Joules (J)
     public var force as Number = 0;              // Newtons (N)
     public var avgForce as Number = 0;           // Newtons (N)
+    public var maxForce as Number = 0;           // Newtons (N)
+    public var avgWork as Float = 0.0f;          // Joules (J)
+    public var totalWorkJ as Float = 0.0f;       // Cumulative mechanical work (J)
     public var handleLengthCm as Number = 0;     // cm
+    public var avgHandleLengthCm as Number = 0;  // cm
+    public var strokeQuality as Number = 0;      // Force-curve efficiency % (0-100, SmartRow peak force)
+    public var avgStrokeQuality as Number = 0;   // Average stroke quality % (0-100)
     public var resistanceLevel as Number = 0;
     public var totalEnergy as Number = 0;        // kcal
     public var energyPerHour as Number = 0;
@@ -84,6 +90,13 @@ class RowerDataModel {
     private var _spmSamples as Number = 0;
     private var _forceSum as Long = 0L;
     private var _forceSamples as Number = 0;
+    private var _workSum as Float = 0.0f;
+    private var _workSamples as Number = 0;
+    private var _lastWorkStrokeCount as Number = -1;
+    private var _handleLenSum as Long = 0L;
+    private var _handleLenSamples as Number = 0;
+    private var _qualitySum as Long = 0L;
+    private var _qualitySamples as Number = 0;
 
     public function initialize() {
         resetMetrics();
@@ -174,6 +187,7 @@ class RowerDataModel {
         }
 
         updateRunningAverages(false, false);
+        updateBiomechStats(false);
     }
 
     //! Adds strokes missed by the wrist detector (harmonic gaps) to the stroke counter only.
@@ -241,7 +255,13 @@ class RowerDataModel {
         work = 0.0f;
         force = 0;
         avgForce = 0;
+        maxForce = 0;
+        avgWork = 0.0f;
+        totalWorkJ = 0.0f;
         handleLengthCm = 0;
+        avgHandleLengthCm = 0;
+        strokeQuality = 0;
+        avgStrokeQuality = 0;
         resistanceLevel = 0;
         totalEnergy = 0;
         energyPerHour = 0;
@@ -286,6 +306,13 @@ class RowerDataModel {
         _spmSamples = 0;
         _forceSum = 0L;
         _forceSamples = 0;
+        _workSum = 0.0f;
+        _workSamples = 0;
+        _lastWorkStrokeCount = -1;
+        _handleLenSum = 0L;
+        _handleLenSamples = 0;
+        _qualitySum = 0L;
+        _qualitySamples = 0;
         _srRxFrameLen = 0;
         _srRxIsRecord = false;
     }
@@ -327,6 +354,12 @@ class RowerDataModel {
         work = 0.0f;
         force = 0;
         avgForce = 0;
+        maxForce = 0;
+        avgWork = 0.0f;
+        totalWorkJ = 0.0f;
+        avgHandleLengthCm = 0;
+        strokeQuality = 0;
+        avgStrokeQuality = 0;
         totalEnergy = 0;
 
         _wattsSum = 0L;
@@ -338,6 +371,13 @@ class RowerDataModel {
         _spmSamples = 0;
         _forceSum = 0L;
         _forceSamples = 0;
+        _workSum = 0.0f;
+        _workSamples = 0;
+        _lastWorkStrokeCount = -1;
+        _handleLenSum = 0L;
+        _handleLenSamples = 0;
+        _qualitySum = 0L;
+        _qualitySamples = 0;
         _srRxFrameLen = 0;
         _srRxIsRecord = false;
     }
@@ -981,6 +1021,51 @@ class RowerDataModel {
             }
 
             updateRunningAverages(hasPacketAvgPace, hasPacketAvgSpm);
+            updateBiomechStats(false);
+        }
+    }
+
+    private function updateBiomechStats(isNativePeakForce as Boolean) as Void {
+        if (force > maxForce) {
+            maxForce = force;
+        }
+        if (handleLengthCm > 0) {
+            _handleLenSum += handleLengthCm;
+            _handleLenSamples += 1;
+            avgHandleLengthCm = (_handleLenSum / _handleLenSamples).toNumber();
+        }
+        if (work > 0.0f) {
+            if (strokeCount > _lastWorkStrokeCount) {
+                var dStrokes = (_lastWorkStrokeCount < 0) ? 1 : (strokeCount - _lastWorkStrokeCount);
+                if (dStrokes > 0 && dStrokes <= 5) {
+                    totalWorkJ += work * dStrokes.toFloat();
+                } else {
+                    totalWorkJ += work;
+                }
+                _lastWorkStrokeCount = strokeCount;
+                _workSum += work;
+                _workSamples += 1;
+                avgWork = _workSum / _workSamples.toFloat();
+            } else if (_workSamples == 0) {
+                _workSum += work;
+                _workSamples += 1;
+                avgWork = work;
+            }
+        }
+        if (isNativePeakForce && work > 0.0f && force > 0 && handleLengthCm > 0) {
+            var effLenM = handleLengthCm.toFloat() / 100.0f;
+            var denom = force.toFloat() * effLenM;
+            if (denom > 0.0f) {
+                var q = Math.round((work / denom) * 100.0f).toNumber();
+                if (q < 0) { q = 0; }
+                if (q > 100) { q = 100; }
+                strokeQuality = q;
+                if (q > 0) {
+                    _qualitySum += q;
+                    _qualitySamples += 1;
+                    avgStrokeQuality = (_qualitySum / _qualitySamples).toNumber();
+                }
+            }
         }
     }
 
@@ -1188,6 +1273,9 @@ class RowerDataModel {
                     avgForce = (_forceSum / _forceSamples).toNumber();
                 }
             }
+            if (workoutStarted && hasStartedRowing) {
+                updateBiomechStats(false);
+            }
             if ((!isHalted || !workoutStarted) && !_hasNativeSmartRowWatts) {
                 deriveSmartRowFallbackPower(0.0f);
             }
@@ -1356,6 +1444,7 @@ class RowerDataModel {
                     _forceSum += force;
                     _forceSamples += 1;
                     avgForce = (_forceSum / _forceSamples).toNumber();
+                    updateBiomechStats(true);
                 }
             }
         }
