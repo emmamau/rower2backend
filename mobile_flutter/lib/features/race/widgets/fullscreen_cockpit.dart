@@ -205,7 +205,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                               ] else
                                 _buildWaveActionButton(
                                   icon: Icons.waves,
-                                  label: is3DReturn ? 'Vue 3D' : i18n.t('race_cockpit_2d_course'),
+                                  label: is3DReturn ? i18n.t('race_cockpit_3d_view') : i18n.t('race_cockpit_2d_course'),
                                   color: AppColors.cyan,
                                   onPressed: onToggleRegatta,
                                 ),
@@ -376,7 +376,7 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
 
       case CockpitMetricType.calories:
         return _buildBigMeter(
-          label: 'CALORIES',
+          label: i18n.t('race_cockpit_metric_calories').toUpperCase(),
           value: '${metrics.calories}',
           unit: 'KCAL',
           sub: i18n.t('race_cockpit_sub_estimated_burn'),

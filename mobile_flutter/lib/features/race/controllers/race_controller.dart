@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/clock_sync_utils.dart';
 import '../../../core/network/realtime_socket_service.dart';
@@ -68,8 +69,10 @@ final raceControllerProvider = StateNotifierProvider<RaceController, RaceSession
     socketService,
     bleService,
     storage,
-    ref.read(authControllerProvider).value?.displayPseudo ?? 'Invité',
+    ref.read(authControllerProvider).value?.displayPseudo ??
+        ref.read(i18nProvider.notifier).t('race_guest_fallback'),
     isGarminPaired: () => ref.read(garminPairingProvider).isPaired,
+    translate: (key, [params]) => ref.read(i18nProvider.notifier).t(key, params),
   );
 
   // Ne recree plus le controleur (et son etat) a chaque changement d'auth
@@ -88,6 +91,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   final BleFtmsService _bleService;
   final SecureStorageService _storage;
   final bool Function()? _isGarminPaired;
+  final String Function(String key, [Map<String, dynamic>? params])? _translate;
   String _userDisplayName;
 
   StreamSubscription? _bleMetricsSub;
@@ -122,9 +126,16 @@ class RaceController extends StateNotifier<RaceSessionState> {
     this._storage,
     this._userDisplayName, {
     bool Function()? isGarminPaired,
+    String Function(String key, [Map<String, dynamic>? params])? translate,
   })  : _isGarminPaired = isGarminPaired,
+        _translate = translate,
         super(RaceSessionState(myMetrics: _bleService.currentMetrics)) {
     _initSubscriptions();
+  }
+
+  String _tr(String key, [Map<String, dynamic>? params]) {
+    if (_translate != null) return _translate!(key, params);
+    return key;
   }
 
   void updateUserDisplayName(String name) {
@@ -365,7 +376,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
           distToNext: computeLiveRankAndGaps(initialRacers, canonicalUserId).distToNext,
           overtakeThresholdM: overtakeM,
           waitingStatusMessage: data['message']?.toString() ??
-              'Course en cours — Pré-inscrit pour le prochain départ',
+              _tr('race_status_wait_next'),
         );
 
         _socketService.connect(userId: canonicalUserId);
@@ -463,7 +474,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       _socketService.joinRace(raceId);
       _hydrateRacersFromLeaderboard(raceId);
     } else {
-      throw Exception('Impossible de rejoindre la course publique.');
+      throw Exception(_tr('race_err_join_public'));
     }
   }
 
@@ -545,8 +556,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
         (mode == 'solo' || mode == 'bot_duel') && resolvedBotStartMode == 'first_stroke';
     final waitMsg = data['waitingStatusMessage']?.toString() ??
         (isFirstStroke
-            ? 'Donnez votre 1er coup de rame pour démarrer'
-            : 'Ligne $lane attribuée - Donnez un coup de rame');
+            ? _tr('race_status_first_stroke')
+            : _tr('race_status_lane_assigned', {'lane': lane}));
     final isInProgress =
         data['isRaceInProgress'] == true || raceObj?['status'] == 'in_progress';
     final canonicalUserId = data['userId']?.toString() ?? '';
@@ -691,7 +702,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     state = state.copyWith(
       phase: RacePhase.solo,
       raceId: 'offline_solo',
-      title: 'Mode Hors-Ligne',
+      title: _tr('race_status_offline_title'),
       targetDistance: targetDistance,
       localElapsedSeconds: 0,
       myAssignedLane: 1,
@@ -944,7 +955,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     if (isRowingAwake && !state.isBleRowerReady && state.raceId.isNotEmpty) {
       state = state.copyWith(
         isBleRowerReady: true,
-        waitingStatusMessage: 'Rameur prêt - En attente du départ',
+        waitingStatusMessage: _tr('race_status_rower_ready'),
       );
       if (state.isPrivateSalon) {
         _notifyServerRowerReady(true);
@@ -1806,7 +1817,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         final msg = (data['error'] ?? data['message'])?.toString().trim();
         if (msg != null && msg.isNotEmpty) return msg;
       }
-      return e.message ?? 'Erreur lors du démarrage de la course.';
+      return e.message ?? _tr('race_err_start_race');
     } catch (e) {
       return e.toString();
     } finally {

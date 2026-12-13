@@ -147,7 +147,7 @@ export class CockpitViewComponent {
   }
 
   formatRacerGap(racer: LiveRacerMetric, leader: LiveRacerMetric): string {
-    const leaderLabel = this.i18n.t('CANVAS_LEADER') || 'Leader';
+    const leaderLabel = this.i18n.t('CANVAS_LEADER');
     if (!leader || racer.userId === leader.userId) return leaderLabel;
     const distDiff = Math.round((leader.dist || 0) - (racer.dist || 0));
     if (distDiff <= 0) return leaderLabel;
@@ -178,7 +178,7 @@ export class CockpitViewComponent {
 
   get mobileCompactTimer(): string {
     if (this.activePrivateRoom?.waitingForHost) {
-      return 'Hôte';
+      return this.i18n.t('LABEL_HOST');
     }
     if (this.nextRaceInfo?.status === 'in_progress') {
       return this.formattedGameRemaining || '0s';

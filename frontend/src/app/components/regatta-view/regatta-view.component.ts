@@ -156,14 +156,14 @@ export class RegattaViewComponent implements OnChanges {
   get coachPhaseTitle(): string {
     const s = this.coachLiveState;
     if (!s) return '';
-    if (s.mode === 'ghost') return '👻 Duel Fantôme (PR)';
+    if (s.mode === 'ghost') return this.i18n.t('COACH_PHASE_GHOST');
     switch (s.phaseType) {
-      case 'warmup': return '🔥 Échauffement';
-      case 'work': return `⚡ Effort ${s.repIndex}/${s.repTotal}`;
-      case 'rest': return `😮‍💨 Repos ${s.repIndex}/${s.repTotal}`;
-      case 'cooldown': return '🧘 Récupération';
-      case 'finished': return '🏁 Séance terminée';
-      default: return '🎓 Coach';
+      case 'warmup': return this.i18n.t('COACH_PHASE_WARMUP');
+      case 'work': return this.i18n.t('COACH_PHASE_WORK', { index: s.repIndex, total: s.repTotal });
+      case 'rest': return this.i18n.t('COACH_PHASE_REST', { index: s.repIndex, total: s.repTotal });
+      case 'cooldown': return this.i18n.t('COACH_PHASE_COOLDOWN');
+      case 'finished': return this.i18n.t('COACH_PHASE_FINISHED');
+      default: return this.i18n.t('COACH_PHASE_DEFAULT');
     }
   }
 
@@ -171,7 +171,7 @@ export class RegattaViewComponent implements OnChanges {
     const s = this.coachLiveState;
     if (!s || s.mode !== 'plan' || s.phaseType === 'finished') return '';
     if (s.criterion === 'strokes') {
-      return `${s.remainingValue} coups`;
+      return this.i18n.t('COACH_STROKES_UNIT', { count: s.remainingValue });
     }
     const sec = Math.max(0, Math.round(s.remainingValue));
     const m = Math.floor(sec / 60);
@@ -202,30 +202,30 @@ export class RegattaViewComponent implements OnChanges {
     if (s.targetPowerW && s.targetPowerW > 0) {
       const cur = Number(t.lastPower || 0);
       if (cur <= 0) return { status: 'neutral', label: '' };
-      if (cur < s.targetPowerW * 0.9) return { status: 'push', label: '▲ Accélérer' };
-      if (cur > s.targetPowerW * 1.1) return { status: 'ease', label: '▼ Ralentir' };
-      return { status: 'in_zone', label: '✓ Dans la zone' };
+      if (cur < s.targetPowerW * 0.9) return { status: 'push', label: this.i18n.t('COACH_ZONE_PUSH') };
+      if (cur > s.targetPowerW * 1.1) return { status: 'ease', label: this.i18n.t('COACH_ZONE_EASE') };
+      return { status: 'in_zone', label: this.i18n.t('COACH_ZONE_IN') };
     }
     if (s.targetSpm && s.targetSpm > 0) {
       const cur = Number(t.lastStrokeRate || 0);
       if (cur <= 0) return { status: 'neutral', label: '' };
-      if (cur < s.targetSpm - 2) return { status: 'push', label: '▲ Accélérer' };
-      if (cur > s.targetSpm + 2) return { status: 'ease', label: '▼ Ralentir' };
-      return { status: 'in_zone', label: '✓ Dans la zone' };
+      if (cur < s.targetSpm - 2) return { status: 'push', label: this.i18n.t('COACH_ZONE_PUSH') };
+      if (cur > s.targetSpm + 2) return { status: 'ease', label: this.i18n.t('COACH_ZONE_EASE') };
+      return { status: 'in_zone', label: this.i18n.t('COACH_ZONE_IN') };
     }
     if (s.targetHrBpm && s.targetHrBpm > 0) {
       const cur = Number(t.lastHeartRate || 0);
       if (cur <= 0) return { status: 'neutral', label: '' };
-      if (cur < s.targetHrBpm - 6) return { status: 'push', label: '▲ Monter cardio' };
-      if (cur > s.targetHrBpm + 6) return { status: 'ease', label: '▼ Baisser cardio' };
-      return { status: 'in_zone', label: '✓ Dans la zone' };
+      if (cur < s.targetHrBpm - 6) return { status: 'push', label: this.i18n.t('COACH_ZONE_HR_UP') };
+      if (cur > s.targetHrBpm + 6) return { status: 'ease', label: this.i18n.t('COACH_ZONE_HR_DOWN') };
+      return { status: 'in_zone', label: this.i18n.t('COACH_ZONE_IN') };
     }
     if (s.targetPaceSec && s.targetPaceSec > 0) {
       const cur = Number(t.lastPace || 0);
       if (cur <= 0) return { status: 'neutral', label: '' };
-      if (cur > s.targetPaceSec + 4) return { status: 'push', label: '▲ Accélérer' };
-      if (cur < s.targetPaceSec - 4) return { status: 'ease', label: '▼ Ralentir' };
-      return { status: 'in_zone', label: '✓ Dans la zone' };
+      if (cur > s.targetPaceSec + 4) return { status: 'push', label: this.i18n.t('COACH_ZONE_PUSH') };
+      if (cur < s.targetPaceSec - 4) return { status: 'ease', label: this.i18n.t('COACH_ZONE_EASE') };
+      return { status: 'in_zone', label: this.i18n.t('COACH_ZONE_IN') };
     }
     return { status: 'neutral', label: '' };
   }
@@ -234,16 +234,16 @@ export class RegattaViewComponent implements OnChanges {
     const n = this.coachLiveState?.nextPhase;
     if (!n) return '';
     const name = n.phaseType === 'work'
-      ? `Effort ${n.repIndex}/${n.repTotal}`
+      ? this.i18n.t('COACH_PHASE_WORK_PLAIN', { index: n.repIndex, total: n.repTotal })
       : n.phaseType === 'rest'
-      ? 'Repos'
+      ? this.i18n.t('COACH_PHASE_REST_PLAIN')
       : n.phaseType === 'cooldown'
-      ? 'Récupération'
-      : 'Fin';
+      ? this.i18n.t('COACH_PHASE_COOLDOWN_PLAIN')
+      : this.i18n.t('COACH_PHASE_FINISHED_PLAIN');
     const val = n.criterion === 'strokes'
-      ? `${n.targetValue} coups`
+      ? this.i18n.t('COACH_STROKES_UNIT', { count: n.targetValue })
       : (n.targetValue >= 60 ? `${Math.floor(n.targetValue / 60)}m${n.targetValue % 60 ? (n.targetValue % 60) + 's' : ''}` : `${n.targetValue}s`);
-    return `Suivant : ${name} (${val})`;
+    return this.i18n.t('COACH_NEXT_PHASE', { name, val });
   }
 
   @Output() openCurrentRaceLeaderboardRequest = new EventEmitter<void>();
@@ -310,7 +310,7 @@ export class RegattaViewComponent implements OnChanges {
       const d = new Date(time);
       if (!Number.isFinite(d.getTime())) return '';
       const tz = (this.currentUser as any)?.timezone || (this.activePrivateRoom?.race?.timezone) || 'Europe/Paris';
-      const dtf = new Intl.DateTimeFormat('fr-FR', {
+      const dtf = new Intl.DateTimeFormat(this.i18n.getIntlLocale(), {
         weekday: 'short',
         day: 'numeric',
         month: 'short',
@@ -360,64 +360,64 @@ export class RegattaViewComponent implements OnChanges {
   } {
     if (this.isPostRaceDisplayActive) {
       return {
-        label: 'CHRONO',
+        label: this.i18n.t('TIMER_LABEL_CHRONO'),
         value: this.myOfficialFinishTime || this.formatTime(this.raceElapsedTimeSeconds || 0),
-        sub: 'ARRIVÉE',
+        sub: this.i18n.t('TIMER_SUB_FINISHED'),
         state: 'finished',
       };
     }
     if (this.isRaceActive || this.nextRaceInfo?.status === 'in_progress') {
       return {
-        label: 'CHRONO',
+        label: this.i18n.t('TIMER_LABEL_CHRONO'),
         value: this.formatTime(this.raceElapsedTimeSeconds || 0),
-        sub: 'EN COURSE',
+        sub: this.i18n.t('TIMER_SUB_RUNNING'),
         state: 'running',
       };
     }
     if (this.nextRaceInfo?.status === 'post_race_pause' && this.formattedPreRaceCountdown) {
       return {
-        label: 'PAUSE',
+        label: this.i18n.t('TIMER_LABEL_PAUSE'),
         value: this.formattedPreRaceCountdown,
-        sub: 'AVANT DÉPART',
+        sub: this.i18n.t('TIMER_SUB_BEFORE_START'),
         state: 'countdown',
       };
     }
     if (this.isPreStartCountdown && this.formattedPreRaceCountdown) {
       return {
-        label: 'DÉPART',
+        label: this.i18n.t('TIMER_LABEL_START'),
         value: this.formattedPreRaceCountdown,
-        sub: 'IMMINENT',
+        sub: this.i18n.t('TIMER_SUB_IMMINENT'),
         state: 'countdown',
       };
     }
     if (this.activePrivateRoom?.waitingForHost) {
       return {
-        label: 'DÉPART',
+        label: this.i18n.t('TIMER_LABEL_START'),
         value: '--:--',
-        sub: 'ATTENTE HÔTE',
+        sub: this.i18n.t('TIMER_SUB_WAITING_HOST'),
         state: 'waiting',
       };
     }
     if (this.activePrivateRoom?.formattedCountdown) {
       return {
-        label: 'DÉPART',
+        label: this.i18n.t('TIMER_LABEL_START'),
         value: this.activePrivateRoom.formattedCountdown,
-        sub: 'SALON PRIVÉ',
+        sub: this.i18n.t('TIMER_SUB_PRIVATE_ROOM'),
         state: 'countdown',
       };
     }
     if (this.formattedPreRaceCountdown && this.formattedPreRaceCountdown !== '0m 00s' && this.formattedPreRaceCountdown !== '--') {
       return {
-        label: 'DÉPART',
+        label: this.i18n.t('TIMER_LABEL_START'),
         value: this.formattedPreRaceCountdown,
-        sub: 'AVANT COURSE',
+        sub: this.i18n.t('TIMER_SUB_BEFORE_RACE'),
         state: 'countdown',
       };
     }
     return {
-      label: 'CHRONO',
+      label: this.i18n.t('TIMER_LABEL_CHRONO'),
       value: '--:--',
-      sub: 'EN ATTENTE',
+      sub: this.i18n.t('TIMER_SUB_WAITING'),
       state: 'waiting',
     };
   }
@@ -477,7 +477,7 @@ export class RegattaViewComponent implements OnChanges {
   }
 
   formatRacerGap(racer: LiveRacerMetric, leader: LiveRacerMetric): string {
-    const leaderLabel = this.i18n.t('CANVAS_LEADER') || 'Leader';
+    const leaderLabel = this.i18n.t('CANVAS_LEADER');
     if (!leader || racer.userId === leader.userId) return leaderLabel;
     const distDiff = Math.round((leader.dist || 0) - (racer.dist || 0));
     if (distDiff <= 0) return leaderLabel;
@@ -557,7 +557,7 @@ export class RegattaViewComponent implements OnChanges {
     const localizedLabel = this.i18n.t(shortLabelKeyMap[key]) || opt.shortLabel;
     const avgPrefix = this.i18n.t('RACE_AVG_PREFIX');
     const instPrefix = this.i18n.t('RACE_INST_PREFIX');
-    const leaderLabel = this.i18n.t('CANVAS_LEADER') || 'Leader';
+    const leaderLabel = this.i18n.t('CANVAS_LEADER');
 
     switch (key) {
       case 'speed':
@@ -704,7 +704,7 @@ export class RegattaViewComponent implements OnChanges {
           icon: opt.icon,
           value: `${mins}:${secs < 10 ? '0' : ''}${secs}`,
           unit: '',
-          sub: this.i18n.t('REGATTA_METRIC_NAME_CHRONO') || 'Chrono',
+          sub: this.i18n.t('REGATTA_METRIC_NAME_CHRONO'),
           isHighlight: true,
         };
       }
@@ -715,7 +715,7 @@ export class RegattaViewComponent implements OnChanges {
           icon: opt.icon,
           value: String(Math.round(spm)),
           unit: 'spm',
-          sub: this.i18n.t('REGATTA_METRIC_NAME_SPM') || 'Cadence',
+          sub: this.i18n.t('REGATTA_METRIC_NAME_SPM'),
           isHighlight: false,
         };
       case 'heartRate': {
@@ -726,7 +726,7 @@ export class RegattaViewComponent implements OnChanges {
           icon: opt.icon,
           value: hr > 0 ? String(hr) : '--',
           unit: 'bpm',
-          sub: this.i18n.t('REGATTA_METRIC_NAME_HEARTRATE') || 'Cardio',
+          sub: this.i18n.t('REGATTA_METRIC_NAME_HEARTRATE'),
           isHighlight: false,
         };
       }
@@ -738,7 +738,7 @@ export class RegattaViewComponent implements OnChanges {
           icon: opt.icon,
           value: String(kcal),
           unit: 'kcal',
-          sub: this.i18n.t('REGATTA_METRIC_NAME_CALORIES') || 'Calories',
+          sub: this.i18n.t('REGATTA_METRIC_NAME_CALORIES'),
           isHighlight: false,
         };
       }

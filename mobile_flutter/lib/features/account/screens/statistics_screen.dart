@@ -39,7 +39,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     final user = ref.read(authControllerProvider).valueOrNull;
     if (user == null) {
       setState(() {
-        _error = 'Utilisateur non connecté.';
+        _error = ref.read(i18nProvider.notifier).t('acct_err_not_logged_in');
         _loading = false;
       });
       return;
@@ -64,7 +64,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
         }
         return;
       }
-      throw Exception('Erreur ${res.statusCode}');
+      throw Exception(ref.read(i18nProvider.notifier).t('acct_err_http', {'code': res.statusCode}));
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -1036,7 +1036,7 @@ class _CategoryMetricBar extends StatelessWidget {
           if (top10Value != null && top10Value! > 0) ...[
             const SizedBox(height: 6),
             _BarLine(
-              label: 'Top 10%',
+              label: AppStrings.get('acct_stats_top_10', lang),
               valueText: formatValue(top10Value!),
               ratio: (top10Value! / maxVal).clamp(0.0, 1.0),
               color: Colors.amberAccent,

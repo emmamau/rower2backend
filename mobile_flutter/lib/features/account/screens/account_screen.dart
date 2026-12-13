@@ -537,7 +537,13 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               _MiniStat(label: i18n.t('account_stat_points'), value: '${user.leaguePoints}'),
               _MiniStat(label: i18n.t('account_stat_races'), value: '${user.totalRaces}'),
               _MiniStat(label: i18n.t('account_stat_wins'), value: '${user.totalWins}'),
-              _MiniStat(label: i18n.t('account_stat_duels'), value: '${user.duelsWon}V-${user.duelsLost}D'),
+              _MiniStat(
+                label: i18n.t('account_stat_duels'),
+                value: i18n.t('acct_duel_record', {
+                  'won': user.duelsWon,
+                  'lost': user.duelsLost,
+                }),
+              ),
             ],
           ),
         ],

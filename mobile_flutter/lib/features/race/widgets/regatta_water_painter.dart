@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/live_racer_metric.dart';
 import '../models/regatta_preferences.dart';
@@ -29,6 +30,7 @@ class RegattaWaterView extends StatefulWidget {
   final String? followedUserId;
   final ValueChanged<String>? onFollowedUserChanged;
   final ValueChanged<double>? onZoomChanged;
+  final String languageCode;
 
   const RegattaWaterView({
     super.key,
@@ -45,6 +47,7 @@ class RegattaWaterView extends StatefulWidget {
     this.followedUserId,
     this.onFollowedUserChanged,
     this.onZoomChanged,
+    this.languageCode = 'fr',
   });
 
   @override
@@ -853,6 +856,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                       size: Size.infinite,
                       painter: _RegattaCustomPainter(
                       boats: visibleBoats,
+                      dnfLabel: AppStrings.get('water_dnf', widget.languageCode),
                       visibleLanePositions: Map<String, double>.from(_visibleLanePos),
                       targetDistance: targetDist,
                       myUserId: widget.myUserId,
@@ -916,7 +920,9 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                         children: [
                           _OverlayPillButton(
                             icon: isFollow ? '📹' : '🗺️',
-                            label: isFollow ? 'Caméra' : 'Globale',
+                            label: isFollow
+                                ? AppStrings.get('water_cam_follow', widget.languageCode)
+                                : AppStrings.get('water_cam_global', widget.languageCode),
                             active: isFollow,
                             onTap: () {
                               setState(() {
@@ -927,7 +933,9 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                           ),
                           _OverlayPillButton(
                             icon: _dynamicLaneMode ? '⚡' : '⚓',
-                            label: _dynamicLaneMode ? 'Dynamique' : 'Fixe',
+                            label: _dynamicLaneMode
+                                ? AppStrings.get('water_lanes_dynamic', widget.languageCode)
+                                : AppStrings.get('water_lanes_fixed', widget.languageCode),
                             active: _dynamicLaneMode,
                             onTap: () => setState(() => _dynamicLaneMode = !_dynamicLaneMode),
                           ),
@@ -941,7 +949,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                       if (showRecenter)
                         _OverlayPillButton(
                           icon: '🎯',
-                          label: 'Recentrer',
+                          label: AppStrings.get('water_recenter', widget.languageCode),
                           active: true,
                           highlightBorder: true,
                           onTap: _recenterOnMyBoat,
@@ -970,7 +978,13 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                         if (offscreen.hiddenLeft > 0)
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
-                            child: _OffscreenBadgeChip(label: '+${offscreen.hiddenLeft} autres'),
+                            child: _OffscreenBadgeChip(
+                              label: AppStrings.get(
+                                offscreen.hiddenLeft > 1 ? 'water_others_plural' : 'water_others_single',
+                                widget.languageCode,
+                                {'count': offscreen.hiddenLeft},
+                              ),
+                            ),
                           ),
                       ],
                     ),
@@ -996,7 +1010,13 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                         if (offscreen.hiddenRight > 0)
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
-                            child: _OffscreenBadgeChip(label: '+${offscreen.hiddenRight} autres'),
+                            child: _OffscreenBadgeChip(
+                              label: AppStrings.get(
+                                offscreen.hiddenRight > 1 ? 'water_others_plural' : 'water_others_single',
+                                widget.languageCode,
+                                {'count': offscreen.hiddenRight},
+                              ),
+                            ),
                           ),
                       ],
                     ),
@@ -1051,7 +1071,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                     right: 10,
                     child: IgnorePointer(
                       child: _OffscreenBadgeChip(
-                        label: '▲ +${window.hiddenAbove} ${window.hiddenAbove > 1 ? 'autres' : 'autre'}',
+                        label: '▲ ${AppStrings.get(window.hiddenAbove > 1 ? 'water_others_plural' : 'water_others_single', widget.languageCode, {'count': window.hiddenAbove})}',
                       ),
                     ),
                   ),
@@ -1063,7 +1083,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                     child: IgnorePointer(
                       child: Center(
                         child: _OffscreenBadgeChip(
-                          label: '▼ +${window.hiddenBelow} ${window.hiddenBelow > 1 ? 'autres' : 'autre'}',
+                          label: '▼ ${AppStrings.get(window.hiddenBelow > 1 ? 'water_others_plural' : 'water_others_single', widget.languageCode, {'count': window.hiddenBelow})}',
                         ),
                       ),
                     ),
@@ -1272,9 +1292,11 @@ class _RegattaCustomPainter extends CustomPainter {
   final List<Color> defaultColors;
   final KayakCustomization myKayakCustomization;
   final RegattaPreferences regattaPreferences;
+  final String dnfLabel;
 
   _RegattaCustomPainter({
     required this.boats,
+    this.dnfLabel = 'Abandonné (DNF)',
     required this.visibleLanePositions,
     required this.targetDistance,
     required this.myUserId,
@@ -1810,7 +1832,7 @@ class _RegattaCustomPainter extends CustomPainter {
     final botPrefix = boat.isBot ? '🤖 ' : '';
     final roundedDist = boat.currentDisplayDist.round();
     final bannerText = isAbandoned
-        ? '⛔ $shortName · Abandonné (DNF)'
+        ? '⛔ $shortName · $dnfLabel'
         : (isMe
             ? '★ VOUS : $shortName · ${roundedDist}m'
             : '$botPrefix$shortName · ${roundedDist}m');
@@ -2231,7 +2253,7 @@ class _RegattaCustomPainter extends CustomPainter {
       if (isAbandoned || isMe || isFollowed || isNearby) {
         final distM = boat.currentDisplayDist.round();
         final metricText = isAbandoned
-            ? 'Abandonné (DNF)'
+            ? dnfLabel
             : ((isMe || isFollowed) ? '${distM}m · ${boat.watts}W' : '${boat.watts}W');
         final tpMetric = _cachedText(
           'vm_${boat.userId}_${isAbandoned}_${distM}_${boat.watts}_${isMe || isFollowed}',

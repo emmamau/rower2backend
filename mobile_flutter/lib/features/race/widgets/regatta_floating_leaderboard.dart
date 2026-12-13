@@ -182,9 +182,9 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
                                     borderRadius: BorderRadius.circular(4),
                                     border: Border.all(color: const Color(0xFF34D399).withOpacity(0.6)),
                                   ),
-                                  child: const Text(
-                                    'TEST',
-                                    style: TextStyle(
+                                  child: Text(
+                                    i18n.t('race_badge_test'),
+                                    style: const TextStyle(
                                       color: Color(0xFF34D399),
                                       fontSize: 8.5,
                                       fontWeight: FontWeight.w800,

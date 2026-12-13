@@ -435,7 +435,7 @@ class RegattaSettingsSheet extends ConsumerWidget {
   String _posLabel(KayakNamePosition pos, I18nNotifier i18n) {
     switch (pos) {
       case KayakNamePosition.auto:
-        return 'Auto';
+        return i18n.t('race_settings_auto');
       case KayakNamePosition.above:
         return i18n.t('race_settings_pos_above');
       case KayakNamePosition.below:

@@ -261,7 +261,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   updateLobbyBots(count: number): void {
     if (!this.activeRoom || this.isActionBusy) return;
     if (this.isActiveRoomCountdownOrRunning) {
-      this.actionError = "Impossible d'ajouter ou de retirer des bots lorsqu'une course est lancée.";
+      this.actionError = this.i18n.t('PRIV_FEEDBACK_BOTS_LOCKED');
       this.cdr.markForCheck();
       return;
     }
@@ -281,7 +281,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       .subscribe({
         next: () => {
           this.isActionBusy = false;
-          this.showFeedback(count > 0 ? `${count} bot(s) engagé(s) !` : 'Bots retirés.');
+          this.showFeedback(count > 0 ? this.i18n.t('PRIV_FEEDBACK_BOTS_UPDATED', { count }) : this.i18n.t('PRIV_FEEDBACK_BOTS_REMOVED'));
           this.refreshActiveRoom();
           this.cdr.markForCheck();
         },
@@ -604,7 +604,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         this.isPushingPinToWatch = false;
         this.pinPushStatus = 'sent';
         this.lastAutoPushedRoomKey = this.getActiveRoomWatchKey();
-        const msg = this.i18n.t('PIN_SENT_TO_WATCH_FEEDBACK') || res?.message || 'PIN envoyé à la montre Garmin.';
+        const msg = this.i18n.t('PIN_SENT_TO_WATCH_FEEDBACK');
         this.pinPushFeedback = `✓ ${msg}`;
         this.showFeedback(`✓ ${msg}`);
         // Rafraîchir rapidement au cas où la montre valide dans la foulée
@@ -622,8 +622,8 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         const code = err?.error?.code;
         const msg =
           code === 'NO_WATCH_PAIRED'
-            ? (this.i18n.t('PIN_SEND_NO_WATCH_ERROR') || err?.error?.message || 'Aucune montre Garmin appairée à ce compte.')
-            : (err?.error?.message || err?.error?.error || 'Impossible d\'envoyer le PIN à la montre.');
+            ? this.i18n.t('PIN_SEND_NO_WATCH_ERROR')
+            : (err?.error?.message || err?.error?.error || this.i18n.t('PRIV_PIN_SEND_ERROR'));
         this.pinPushFeedback = `⚠️ ${msg}`;
         this.pinPushResetTimer = setTimeout(() => {
           this.pinPushStatus = 'idle';
@@ -904,16 +904,16 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     }
     if (!status) return null;
     if (status === 'ACCEPTED') {
-      return { label: '🔒 Confirmé', isAccepted: true, isPending: false };
+      return { label: this.i18n.t('PRIV_DUEL_STATUS_CONFIRMED'), isAccepted: true, isPending: false };
     }
     if (status === 'PENDING') {
       return { label: '⏳ En attente', isAccepted: false, isPending: true };
     }
     if (status === 'REFUSED') {
-      return { label: '❌ Refusé', isAccepted: false, isPending: false };
+      return { label: this.i18n.t('PRIV_DUEL_STATUS_DECLINED'), isAccepted: false, isPending: false };
     }
     if (status === 'EXPIRED') {
-      return { label: '⌛ Expiré', isAccepted: false, isPending: false };
+      return { label: this.i18n.t('PRIV_DUEL_STATUS_EXPIRED'), isAccepted: false, isPending: false };
     }
     return null;
   }
@@ -1353,9 +1353,9 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
 
   get startButtonLabel(): string {
     if (this.isScheduledDuelBeforeStart) {
-      return '🚀 Démarrer en avance (15s)';
+      return this.i18n.t('PRIV_BTN_START_EARLY');
     }
-    return '🚀 Démarrer (15s)';
+    return this.i18n.t('PRIV_BTN_START_15S');
   }
 
   get isStartLocked(): boolean {
@@ -2231,7 +2231,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         next: (updated) => {
           this.isActionBusy = false;
           this.roomUpdated.emit(updated);
-          this.showFeedback('✓ Départ au premier coup de rame activé');
+          this.showFeedback(this.i18n.t('PRIV_FEEDBACK_FIRST_STROKE'));
           this.cdr.markForCheck();
         },
         error: (err) => {
@@ -2276,7 +2276,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     if (!this.activeRoom || this.isActionBusy) return;
     const raceId = this.activeRoom.race?.id;
     if (!raceId) return;
-    const promptMsg = this.i18n.t('CONFIRM_STOP_RACE') || "Voulez-vous vraiment arrêter la course ? Le classement officiel sera immédiatement établi selon les positions actuelles.";
+    const promptMsg = this.i18n.t('CONFIRM_STOP_RACE');
     if (!confirm(promptMsg)) {
       return;
     }
@@ -2285,13 +2285,13 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     this.rowerService.stopRace(raceId, this.activeUserId).subscribe({
       next: (res) => {
         this.isActionBusy = false;
-        this.showFeedback(res.message || 'Course arrêtée.');
+        this.showFeedback(res.message || this.i18n.t('PRIV_FEEDBACK_RACE_STOPPED'));
         this.refreshActiveRoom();
         this.cdr.markForCheck();
       },
       error: (err) => {
         this.isActionBusy = false;
-        this.actionError = err?.error?.message || err?.error?.error || "Erreur lors de l'arrêt de la course.";
+        this.actionError = err?.error?.message || err?.error?.error || this.i18n.t('PRIV_FEEDBACK_STOP_ERROR');
         this.cdr.markForCheck();
       }
     });

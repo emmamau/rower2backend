@@ -946,12 +946,12 @@
 <!-- Bandeau de rappel mode aperçu course publique -->
 <div class="public-preview-banner" *ngIf="isPublicRacePreview && (hasActivePrivateRoom || !!activePrivateRoom)">
   <div class="public-preview-banner-content">
-    <span class="banner-preview-text">👁️ {{ i18n.t('BANNER_PUBLIC_PREVIEW_TEXT') || 'Aperçu de la course publique en mode spectateur' }}</span>
+    <span class="banner-preview-text">👁️ {{ i18n.t('BANNER_PUBLIC_PREVIEW_TEXT') }}</span>
     <button
       type="button"
       class="btn-banner-return-salon"
       (click)="togglePublicRacePreview()">
-      ↩️ {{ i18n.t('HEADER_RETURN_SALON_BTN') || 'Revenir à mon salon' }}
+      ↩️ {{ i18n.t('HEADER_RETURN_SALON_BTN') }}
     </button>
   </div>
 </div>

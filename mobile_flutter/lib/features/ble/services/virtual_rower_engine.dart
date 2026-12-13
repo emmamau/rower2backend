@@ -2,18 +2,20 @@ import 'dart:math' as math;
 import '../models/rowing_metrics.dart';
 
 enum AutoRowPace {
-  slow(spm: 18, targetWatts: 140, label: 'Lent'),
-  medium(spm: 24, targetWatts: 220, label: 'Moyen'),
-  fast(spm: 30, targetWatts: 310, label: 'Rapide');
+  slow(spm: 18, targetWatts: 140, label: 'Lent', i18nKey: 'virtual_pace_slow'),
+  medium(spm: 24, targetWatts: 220, label: 'Moyen', i18nKey: 'virtual_pace_medium'),
+  fast(spm: 30, targetWatts: 310, label: 'Rapide', i18nKey: 'virtual_pace_fast');
 
   final int spm;
   final int targetWatts;
   final String label;
+  final String i18nKey;
 
   const AutoRowPace({
     required this.spm,
     required this.targetWatts,
     required this.label,
+    required this.i18nKey,
   });
 
   Duration get strokeInterval => Duration(milliseconds: (60000 / spm).round());

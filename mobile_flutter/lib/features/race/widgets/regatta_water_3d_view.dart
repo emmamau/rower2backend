@@ -21,6 +21,7 @@ class RegattaWater3DView extends StatefulWidget {
   final int myStrokeCount;
   final double myInstantForce;
   final String finishLabel;
+  final String dnfLabel;
   final double zoomLevel;
   final ValueChanged<double>? onZoomChanged;
   final VoidCallback onWebGlUnsupported;
@@ -37,6 +38,7 @@ class RegattaWater3DView extends StatefulWidget {
     this.myStrokeCount = 0,
     this.myInstantForce = 0.0,
     this.finishLabel = 'FINISH',
+    this.dnfLabel = 'Abandonné (DNF)',
     this.zoomLevel = 1.0,
     this.onZoomChanged,
     required this.onWebGlUnsupported,
@@ -694,6 +696,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
                 widget.targetDistance > 0 ? widget.targetDistance : 2000,
             prefs: widget.regattaPreferences,
             finishLabel: widget.finishLabel,
+            dnfLabel: widget.dnfLabel,
             finishFxRemaining: _finishFxRemaining,
             zoomLevel: _zoomLevel,
             elapsed: _elapsed,
@@ -722,6 +725,7 @@ class _Regatta3DPainter extends CustomPainter {
   final int targetDistance;
   final RegattaPreferences prefs;
   final String finishLabel;
+  final String dnfLabel;
   final double finishFxRemaining;
   final double zoomLevel;
   final double elapsed;
@@ -753,6 +757,7 @@ class _Regatta3DPainter extends CustomPainter {
     required this.targetDistance,
     required this.prefs,
     required this.finishLabel,
+    this.dnfLabel = 'Abandonné (DNF)',
     required this.finishFxRemaining,
     this.zoomLevel = 1.0,
     required this.elapsed,
@@ -1481,7 +1486,7 @@ class _Regatta3DPainter extends CustomPainter {
         ? ''
         : ' ${delta > 0 ? '+' : ''}${delta}m';
     final label = isAbandoned
-        ? '⛔ L${b.lane} ${b.name} · Abandonné (DNF)'
+        ? '⛔ L${b.lane} ${b.name} · $dnfLabel'
         : 'L${b.lane} ${b.name}$gapStr';
 
     final tp = TextPainter(

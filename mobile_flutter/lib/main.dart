@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
+import 'core/localization/app_strings.dart';
 import 'core/localization/i18n_service.dart';
 import 'features/ble/services/ble_ftms_broadcaster_service.dart';
 import 'features/splash/screens/esport_splash_screen.dart';
@@ -44,7 +45,7 @@ class RowerRaceApp extends ConsumerWidget {
     ref.watch(bleFtmsBroadcasterProvider);
 
     return MaterialApp(
-      title: 'RowerRace Mobile',
+      title: AppStrings.get('app_title', lang),
       debugShowCheckedModeBanner: false,
       locale: Locale(lang),
       theme: AppTheme.darkTheme,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/realtime_socket_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
@@ -214,13 +215,13 @@ class GarminPairingNotifier extends StateNotifier<GarminPairingState> {
 
       state = state.copyWith(
         isGenerating: false,
-        errorMessage: 'Impossible de générer le code PIN Garmin.',
+        errorMessage: _ref.read(i18nProvider.notifier).t('garmin_pin_err_generate'),
       );
     } catch (e) {
       if (!mounted) return;
       state = state.copyWith(
         isGenerating: false,
-        errorMessage: 'Erreur serveur lors de la génération du code PIN.',
+        errorMessage: _ref.read(i18nProvider.notifier).t('garmin_pin_err_server'),
       );
     }
   }
@@ -246,7 +247,7 @@ class GarminPairingNotifier extends StateNotifier<GarminPairingState> {
         state = state.copyWith(
           clearPairingCode: true,
           expiresInSeconds: 0,
-          errorMessage: 'Code PIN expiré. Générez un nouveau code.',
+          errorMessage: _ref.read(i18nProvider.notifier).t('garmin_pin_err_expired'),
         );
       }
     });
@@ -278,7 +279,7 @@ class GarminPairingNotifier extends StateNotifier<GarminPairingState> {
             state = state.copyWith(
               clearPairingCode: true,
               expiresInSeconds: 0,
-              errorMessage: 'Code PIN expiré. Générez un nouveau code.',
+              errorMessage: _ref.read(i18nProvider.notifier).t('garmin_pin_err_expired'),
             );
           }
         }

@@ -207,7 +207,10 @@ class _EsportSplashScreenState extends ConsumerState<EsportSplashScreen>
                           SizedBox(height: isCompact ? 8 : 14),
 
                           // Badge ESPORT ROWING
-                          _EsportBadge(pulse: pulse),
+                          _EsportBadge(
+                            pulse: pulse,
+                            label: i18n.t('splash_esport_badge'),
+                          ),
 
                           const Spacer(flex: 2),
 
@@ -358,8 +361,9 @@ class _RowerraceDomainLogo extends StatelessWidget {
 
 class _EsportBadge extends StatelessWidget {
   final double pulse;
+  final String label;
 
-  const _EsportBadge({required this.pulse});
+  const _EsportBadge({required this.pulse, required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -397,9 +401,9 @@ class _EsportBadge extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          const Text(
-            'ESPORT ROWING',
-            style: TextStyle(
+          Text(
+            label,
+            style: const TextStyle(
               color: AppColors.textPrimary,
               fontSize: 13,
               fontWeight: FontWeight.w900,

@@ -75,7 +75,7 @@ class RaceSessionState {
   const RaceSessionState({
     this.phase = RacePhase.idle,
     this.raceId = '',
-    this.title = 'Régate RowerRace',
+    this.title = 'RowerRace',
     this.targetDistance = 2000,
     this.myAssignedLane = 1,
     this.countdownSeconds = 0,

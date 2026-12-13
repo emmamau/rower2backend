@@ -350,7 +350,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             ? 'Solo ${_targetDistance}m'
             : _gameMode == PrivateGameMode.botDuel
                 ? 'Duel Bot ${_targetDistance}m'
-                : 'Régate ${_targetDistance}m');
+                : i18n.t('room_default_name_dist', {'distance': _targetDistance}));
 
     if (_gameMode == PrivateGameMode.botDuel && !_coachModeEnabled && _isCustomBotPace && _botPaceError != null) {
       _rejectWithOffer(_botPaceError!, suggestUpgrade: false);
@@ -693,7 +693,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'Max ${q.maxDistance}m',
+                      i18n.t('room_max_distance', {'distance': q.maxDistance}),
                       style: const TextStyle(color: Colors.white70, fontSize: 12),
                     ),
                   ],
@@ -745,7 +745,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
       (
         mode: PrivateGameMode.duel1v1,
         icon: Icons.sports_mma,
-        label: 'Duel 1v1',
+        label: i18n.t('room_mode_duel_1v1'),
         sub: i18n.t('room_create_mode_duel_sub'),
         locked: !widget.quota.isUserAdmin && !widget.quota.canCreateDuel1v1,
       ),
@@ -1151,9 +1151,9 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(color: Colors.amberAccent.withOpacity(0.45)),
                     ),
-                    child: const Text(
-                      'Club / Élite',
-                      style: TextStyle(color: Colors.amberAccent, fontSize: 10, fontWeight: FontWeight.w800),
+                    child: Text(
+                      i18n.t('acct_sub_elite_title'),
+                      style: const TextStyle(color: Colors.amberAccent, fontSize: 10, fontWeight: FontWeight.w800),
                     ),
                   ),
                   const Spacer(),
@@ -1296,7 +1296,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                                   children: [
                                     Text(p.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
                                     Text(
-                                      '~${_formatDurationShort(p.estimatedDurationSec)} · ~${p.estimatedDistanceM}m · ${p.blocks.length} bloc(s)',
+                                      '~${_formatDurationShort(p.estimatedDurationSec)} · ~${p.estimatedDistanceM}m · ${i18n.t('room_blocks_count', {'count': p.blocks.length})}',
                                       style: const TextStyle(color: Colors.white60, fontSize: 11),
                                     ),
                                   ],
@@ -1498,7 +1498,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                   ),
                   items: [
                     DropdownMenuItem(value: 'all', child: Text(i18n.t('room_create_all_leagues'))),
-                    const DropdownMenuItem(value: 'BRONZE', child: Text('Bronze')),
+                    DropdownMenuItem(value: 'BRONZE', child: Text(i18n.t('league_bronze'))),
                     DropdownMenuItem(value: 'SILVER', child: Text(i18n.t('room_create_league_silver'))),
                     DropdownMenuItem(value: 'GOLD', child: Text(i18n.t('room_create_league_gold'))),
                     DropdownMenuItem(value: 'DIAMOND', child: Text(i18n.t('room_create_league_diamond'))),
@@ -1520,8 +1520,8 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                   ),
                   items: [
                     DropdownMenuItem(value: 'all', child: Text(i18n.t('room_create_all_genders'))),
-                    const DropdownMenuItem(value: 'M', child: Text('M')),
-                    const DropdownMenuItem(value: 'F', child: Text('F')),
+                    DropdownMenuItem(value: 'M', child: Text(i18n.t('gender_m'))),
+                    DropdownMenuItem(value: 'F', child: Text(i18n.t('gender_f'))),
                   ],
                   onChanged: (v) => setState(() => _duelFilterGender = v ?? 'all'),
                 ),

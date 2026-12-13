@@ -45,7 +45,7 @@
       class="dsb-btn-test"
       [class.is-active]="isVirtualRowerActive"
       (click)="toggleVirtualRowerRequest.emit()"
-      title="Activer ou désactiver le Rameur Virtuel (Mode Test)">
+      [title]="i18n.t('VR_TOGGLE_TIP')">
       <span aria-hidden="true">🧪</span>
       <span>{{ isVirtualRowerActive ? 'Test ON' : 'Mode Test' }}</span>
     </button>

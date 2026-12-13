@@ -266,11 +266,11 @@
                 [disabled]="isCanvasModeSaving"
                 (click)="selectCanvasMode('follow_camera')">
                 <span class="canvas-mode-title">
-                  🎥 Caméra Suiveuse – Échelle réelle
-                  <em class="canvas-mode-badge">Recommandé</em>
+                  {{ i18n.t('ADMIN_CANVAS_FOLLOW_TITLE') }}
+                  <em class="canvas-mode-badge">{{ i18n.t('ADMIN_CANVAS_RECOMMENDED') }}</em>
                 </span>
                 <span class="canvas-mode-desc">
-                  Défilement proportionnel à la distance (16 px/m), suivi du kayak du joueur ou d'un concurrent sélectionné, mini-map tactique et repères de distance.
+                  {{ i18n.t('ADMIN_CANVAS_FOLLOW_DESC') }}
                 </span>
               </button>
               <button
@@ -281,9 +281,9 @@
                 [attr.aria-checked]="currentCanvasMode === 'global_fit'"
                 [disabled]="isCanvasModeSaving"
                 (click)="selectCanvasMode('global_fit')">
-                <span class="canvas-mode-title">🗺️ Vue Globale – Bassin complet</span>
+                <span class="canvas-mode-title">{{ i18n.t('ADMIN_CANVAS_GLOBAL_TITLE') }}</span>
                 <span class="canvas-mode-desc">
-                  Vue d'ensemble fixe affichant 100 % de la distance de la course sur la largeur de l'écran.
+                  {{ i18n.t('ADMIN_CANVAS_GLOBAL_DESC') }}
                 </span>
               </button>
             </div>
@@ -387,7 +387,7 @@
                     [style.color]="u.isTester ? '#34d399' : '#94a3b8'"
                     [style.border]="u.isTester ? '1px solid rgba(52, 211, 153, 0.45)' : '1px solid rgba(148, 163, 184, 0.25)'"
                     style="font-size: 0.72rem; padding: 3px 8px; border-radius: 999px; cursor: pointer; font-weight: 600;"
-                    title="Autoriser ce compte à utiliser le rameur virtuel (Mode Test)"
+                    [title]="i18n.t('ADMIN_TESTER_TIP')"
                   >
                     🧪 {{ u.isTester ? 'Testeur actif' : 'Non testeur' }}
                   </button>
@@ -434,7 +434,7 @@
                   <button
                     class="btn-action btn-action-details"
                     (click)="openUserDetailsModal(u)"
-                    title="Voir la fiche détaillée du rameur"
+                    [title]="i18n.t('ADMIN_VIEW_USER_TIP')"
                   >
                     📇 {{ i18n.t('ADMIN_USERS_BTN_DETAILS') }}
                   </button>
@@ -461,7 +461,7 @@
                   <button
                     class="btn-action btn-action-delete"
                     (click)="openDeleteUserModal(u)"
-                    title="Supprimer définitivement ce compte"
+                    [title]="i18n.t('ADMIN_DELETE_USER_TIP')"
                   >
                     🗑️ {{ i18n.t('ADMIN_USERS_BTN_DELETE') }}
                   </button>
@@ -571,7 +571,7 @@
                     class="btn-action btn-action-revoke"
                     (click)="terminateRoom(room)"
                     [disabled]="isTerminatingRoom"
-                    title="Clôturer immédiatement ce salon"
+                    [title]="i18n.t('ADMIN_CLOSE_ROOM_TIP')"
                   >
                     ⛔ {{ i18n.t('ADMIN_ROOMS_BTN_TERMINATE') }}
                   </button>
@@ -1302,7 +1302,7 @@
               {{ antiCheatStatus?.loadTestKey }}
             </code>
             <button class="btn-action" style="padding: 8px 14px;" (click)="copyLoadTestKey()">
-              📋 {{ copiedKeyNotice ? 'Copié !' : 'Copier la clé' }}
+              📋 {{ copiedKeyNotice ? i18n.t('ADMIN_ANTICHEAT_COPIED') : i18n.t('ADMIN_ANTICHEAT_COPY_KEY') }}
             </button>
             <span style="font-size: 0.8rem; color: #94a3b8;">
               Transmettez cette clé dans l'en-tête <code>x-load-test-key</code> ou dans le dashboard web du simulateur.
@@ -1359,7 +1359,7 @@
             </span>
           </div>
           <button class="btn-action" style="font-size: 0.8rem; padding: 6px 12px;" (click)="resetAntiCheatStats()">
-            🧹 Réinitialiser le journal
+            {{ i18n.t('ADMIN_ANTICHEAT_RESET_LOG') }}
           </button>
         </div>
 
@@ -1384,7 +1384,7 @@
               </tr>
               <tr *ngIf="!antiCheatStatus?.recentBlocked?.length">
                 <td colspan="5" style="text-align: center; color: #94a3b8; padding: 24px;">
-                  Aucune tentative suspecte enregistrée. La plateforme est saine.
+                  {{ i18n.t('ADMIN_ANTICHEAT_EMPTY') }}
                 </td>
               </tr>
             </tbody>
@@ -1755,17 +1755,17 @@
               <span class="detail-val">{{ selectedUserDetail.subscriptionStatus || 'none' }}</span>
             </div>
             <div class="detail-item">
-              <span class="detail-label">Salons en parallèle (Max) :</span>
+              <span class="detail-label">{{ i18n.t('ADMIN_DETAIL_PARALLEL_ROOMS') }}</span>
               <span class="detail-val">
                 {{ selectedUserDetail.customConcurrentRooms !== null ? selectedUserDetail.customConcurrentRooms : getDefaultConcurrent(selectedUserDetail.subscriptionTier) }}
-                <small *ngIf="selectedUserDetail.customConcurrentRooms !== null" style="color: #38bdf8;">(personnalisé)</small>
+                <small *ngIf="selectedUserDetail.customConcurrentRooms !== null" style="color: #38bdf8;">{{ i18n.t('ADMIN_DETAIL_CUSTOM') }}</small>
               </span>
             </div>
             <div class="detail-item">
               <span class="detail-label">Salons par semaine (Max) :</span>
               <span class="detail-val">
                 {{ selectedUserDetail.customWeeklyRooms !== null ? selectedUserDetail.customWeeklyRooms : getDefaultWeekly(selectedUserDetail.subscriptionTier) }}
-                <small *ngIf="selectedUserDetail.customWeeklyRooms !== null" style="color: #38bdf8;">(personnalisé)</small>
+                <small *ngIf="selectedUserDetail.customWeeklyRooms !== null" style="color: #38bdf8;">{{ i18n.t('ADMIN_DETAIL_CUSTOM') }}</small>
               </span>
             </div>
             <div class="detail-item">

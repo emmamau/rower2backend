@@ -699,19 +699,19 @@
     @if (isLeaveChoiceModalOpen) {
       <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
         <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 shadow-2xl text-slate-100">
-          <h3 class="text-lg font-bold mb-2">Quitter cette course ?</h3>
+          <h3 class="text-lg font-bold mb-2">{{ i18n.t('LEAVE_MODAL_TITLE') }}</h3>
           <p class="text-sm text-slate-300 mb-5">
-            Vous pouvez fermer uniquement cet écran (votre kayak reste actif sur vos autres appareils ou votre montre Garmin) ou abandonner définitivement la course sur tous vos appareils.
+            {{ i18n.t('LEAVE_MODAL_DESC') }}
           </p>
           <div class="flex flex-col gap-2.5">
             <button type="button" (click)="confirmCloseViewOnly()" class="w-full py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold transition">
-              Fermer uniquement cette vue
+              {{ i18n.t('LEAVE_MODAL_CLOSE_VIEW_BTN') }}
             </button>
             <button type="button" (click)="confirmAbandonAllDevices()" class="w-full py-2.5 px-4 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white font-semibold transition">
-              Abandonner la course sur tous mes appareils
+              {{ i18n.t('LEAVE_MODAL_ABANDON_ALL_BTN') }}
             </button>
             <button type="button" (click)="cancelLeaveChoiceModal()" class="w-full py-2 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition">
-              Annuler
+              {{ i18n.t('BTN_CANCEL') }}
             </button>
           </div>
         </div>

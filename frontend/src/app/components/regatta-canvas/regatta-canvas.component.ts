@@ -1062,7 +1062,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       case 'distRemaining': {
         const displayDist = Math.max(0, Math.min(target, boat.currentDisplayDist));
         const remainingDist = Math.max(0, Math.round(target - displayDist));
-        return remainingDist > 0 ? `${remainingDist}m` : (this.i18n.t('FINISH_ARRIVED') || 'Arrivé !');
+        return remainingDist > 0 ? `${remainingDist}m` : this.i18n.t('FINISH_ARRIVED');
       }
       case 'distCovered': {
         const displayDist = Math.max(0, Math.min(target, boat.currentDisplayDist));
@@ -1070,11 +1070,11 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       }
       case 'distToLeader': {
         const leader = this.sortedLeaderboard[0];
-        if (!leader || leader.userId === boat.userId) return this.i18n.t('CANVAS_LEADER') || '1er';
+        if (!leader || leader.userId === boat.userId) return this.i18n.t('CANVAS_LEADER');
         const leaderBoat = this.boatsMap.get(leader.userId);
         const leaderDist = leaderBoat ? leaderBoat.currentDisplayDist : (leader.dist || 0);
         const gapM = Math.max(0, Math.round(leaderDist - boat.currentDisplayDist));
-        return gapM > 0 ? `-${gapM}m` : (this.i18n.t('CANVAS_LEADER') || '1er');
+        return gapM > 0 ? `-${gapM}m` : this.i18n.t('CANVAS_LEADER');
       }
       case 'distToPrev': {
         const rankIdx = this.sortedLeaderboard.findIndex((b) => b.userId === boat.userId);
@@ -3106,7 +3106,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
 
       const val1 = shouldShowDataBadge ? this.formatMetricValue(mKeys[0], boat) : '';
       const val2 = shouldShowDataBadge ? this.formatMetricValue(mKeys[1], boat) : '';
-      const abandonLabel = this.i18n.t('CANVAS_KAYAK_ABANDONED') || 'Kayak abandonné (DNF)';
+      const abandonLabel = this.i18n.t('CANVAS_KAYAK_ABANDONED');
       const badgeItems = isAbandoned ? [abandonLabel] : [val1, val2].filter(Boolean);
       const hasDataBadge = badgeItems.length > 0;
 
@@ -3812,7 +3812,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       // Métriques affichées uniquement pour mon kayak et les concurrents proches (±50 m), ou message d'abandon
       const isNearby = Math.abs(boat.currentDisplayDist - followedDist) <= 50;
       if (isAbandoned) {
-        const abandonLabel = this.i18n.t('CANVAS_KAYAK_ABANDONED') || 'Kayak abandonné (DNF)';
+        const abandonLabel = this.i18n.t('CANVAS_KAYAK_ABANDONED');
         const metricY = Math.min(h - 28, y + hullRx + 12);
         ctx.font = 'bold 9px sans-serif';
         const mw = Math.min(maxLabelW, ctx.measureText(abandonLabel).width + 8);

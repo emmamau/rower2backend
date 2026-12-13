@@ -5,6 +5,7 @@ import {
   AutoRowPace,
   VirtualRowerService,
 } from '../../services/virtual-rower.service';
+import { I18nService } from '../../services/i18n.service';
 
 @Component({
   selector: 'app-virtual-rower-bar',
@@ -15,10 +16,10 @@ import {
       class="virtual-rower-floating-bar"
       *ngIf="virtualRower.isActive()"
       role="region"
-      aria-label="Contrôle du rameur virtuel (Mode Test)">
+      [attr.aria-label]="i18n.t('VR_BAR_ARIA')">
       <div class="vr-top-row">
         <div class="vr-badge-group">
-          <span class="vr-mode-badge">🧪 MODE TEST</span>
+          <span class="vr-mode-badge">{{ i18n.t('VR_MODE_BADGE') }}</span>
           <span class="vr-live-stats">
             {{ virtualRower.metrics().totalDistance }} m ·
             {{ virtualRower.metrics().instantPower }} W ·
@@ -27,13 +28,13 @@ import {
         </div>
 
         <div class="vr-auto-row">
-          <span class="vr-auto-label">Auto-rame :</span>
+          <span class="vr-auto-label">{{ i18n.t('VR_AUTO_ROW_LABEL') }}</span>
           <button
             type="button"
             class="vr-pace-chip"
             [class.selected]="virtualRower.autoRowPace() === null"
             (click)="selectPace(null)">
-            Off
+            {{ i18n.t('VR_AUTO_ROW_OFF') }}
           </button>
           <button
             *ngFor="let pace of paces"
@@ -41,13 +42,13 @@ import {
             class="vr-pace-chip"
             [class.selected]="virtualRower.autoRowPace() === pace.key"
             (click)="selectPace(virtualRower.autoRowPace() === pace.key ? null : pace.key)">
-            {{ pace.label }} ({{ pace.spm }})
+            {{ getPaceLabel(pace.key) }} ({{ pace.spm }})
           </button>
           <button
             type="button"
             class="vr-close-btn"
             (click)="deactivateRequest.emit()"
-            title="Désactiver le Mode Test">
+            [title]="i18n.t('VR_DISABLE_TIP')">
             ✕
           </button>
         </div>
@@ -58,7 +59,7 @@ import {
         class="vr-stroke-btn"
         (click)="virtualRower.triggerManualStroke()">
         <span aria-hidden="true">🚣</span>
-        <span>COUP DE RAME (CLIQUER OU BARRE ESPACE)</span>
+        <span>{{ i18n.t('VR_STROKE_BTN') }}</span>
       </button>
     </div>
   `,
@@ -202,9 +203,16 @@ import {
 })
 export class VirtualRowerBarComponent {
   readonly virtualRower = inject(VirtualRowerService);
+  readonly i18n = inject(I18nService);
   readonly paces = AUTO_ROW_PACES;
 
   @Output() deactivateRequest = new EventEmitter<void>();
+
+  getPaceLabel(pace: AutoRowPace): string {
+    if (pace === 'slow') return this.i18n.t('VR_PACE_SLOW');
+    if (pace === 'medium') return this.i18n.t('VR_PACE_MEDIUM');
+    return this.i18n.t('VR_PACE_FAST');
+  }
 
   selectPace(pace: AutoRowPace | null): void {
     this.virtualRower.setAutoRowPace(pace);

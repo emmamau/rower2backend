@@ -18,7 +18,7 @@
     (click)="onCockpitLeaderboardHeaderClick($event)"
     [title]="i18n.t('COCKPIT_TOGGLE_LEAD_TIP')">
     <span class="mini-lead-title">
-      🏆 {{ isCockpitLeaderboardCollapsed ? myCockpitRankBadgeText : (i18n.t('LEADERBOARD') || 'Classement direct') }}
+      🏆 {{ isCockpitLeaderboardCollapsed ? myCockpitRankBadgeText : i18n.t('LEADERBOARD') }}
     </span>
     <span class="mini-lead-toggle">{{ isCockpitLeaderboardCollapsed ? '◀' : '▼' }}</span>
   </button>
@@ -82,7 +82,7 @@
     <!-- CLASSEMENT GÉNÉRAL COMPLET ET DÉTAILLÉ DE LA MANCHE DANS LE COCKPIT -->
     <div class="finish-ranking-section">
       <div class="finish-ranking-header">
-        <h3 class="finish-ranking-title">🏆 {{ i18n.t('LEADERBOARD') || 'Classement Général de la Régate' }}</h3>
+        <h3 class="finish-ranking-title">🏆 {{ i18n.t('LEADERBOARD') }}</h3>
         <button
           *ngIf="nextRaceInfo?.race?.id"
           type="button"
@@ -206,7 +206,7 @@
       class="btn-cockpit-pair-action"
       [disabled]="isGeneratingPairingCode"
       (click)="generateGarminPairingCode()">
-      ⚡ {{ pairingCode ? (i18n.t('COCKPIT_PIN_PREFIX') + ' ' + pairingCode + ' (' + formattedPairingCountdown + ')') : (i18n.t('COCKPIT_PAIR_BTN') || 'Lier ma montre Garmin (Code PIN)') }}
+      ⚡ {{ pairingCode ? (i18n.t('COCKPIT_PIN_PREFIX') + ' ' + pairingCode + ' (' + formattedPairingCountdown + ')') : i18n.t('COCKPIT_PAIR_BTN') }}
     </button>
   </div>
   <div class="cockpit-code-floating-box" *ngIf="pairingCode">
@@ -275,7 +275,7 @@
       <span
         class="cockpit-status-dot"
         [ngClass]="mobileConnectionStatusClass"
-        [title]="isSocketConnected ? 'Connecté' : 'Déconnecté'"
+        [title]="isSocketConnected ? i18n.t('COCKPIT_STATUS_CONNECTED') : i18n.t('COCKPIT_STATUS_DISCONNECTED')"
         aria-hidden="true">●</span>
       <span class="cockpit-mobile-timer">⏱ {{ mobileCompactTimer }}</span>
       <span class="cockpit-mobile-sep">·</span>
@@ -308,8 +308,8 @@
         type="button"
         class="btn-cockpit-mobile-quit"
         (click)="abandonRaceRequest.emit()"
-        title="Abandonner la course et quitter">
-        ✕ Quitter
+        [title]="i18n.t('COCKPIT_ABANDON_QUIT_TIP')">
+        {{ i18n.t('COCKPIT_QUIT_BTN') }}
       </button>
     </div>
   </div>
@@ -406,8 +406,8 @@
         type="button"
         class="btn-cockpit-desktop-quit"
         (click)="abandonRaceRequest.emit()"
-        title="Abandonner la course et quitter">
-        ✕ Quitter
+        [title]="i18n.t('COCKPIT_ABANDON_QUIT_TIP')">
+        {{ i18n.t('COCKPIT_QUIT_BTN') }}
       </button>
     </div>
   </div>
@@ -423,7 +423,7 @@
     <div class="rank-gap-header-row">
       <div class="hud-label">{{ i18n.t('LEADERBOARD').toUpperCase() }}</div>
       <div class="hud-value-huge rank-val">
-        <span class="rank-prefix">Rang :&nbsp;</span>{{ myRank ? myRank : '--' }} <span class="unit">/ {{ totalActiveRacers || 1 }}</span>
+        <span class="rank-prefix">{{ i18n.t('COCKPIT_RANK_PREFIX') }}&nbsp;</span>{{ myRank ? myRank : '--' }} <span class="unit">/ {{ totalActiveRacers || 1 }}</span>
       </div>
     </div>
     <div class="gap-metrics-grid">
@@ -452,7 +452,7 @@
       @if ((focusedTelemetry || myActivity)?.status === 'abandoned') {
         <span class="cockpit-abandoned-badge">{{ i18n.t('COCKPIT_RACE_ABANDONED') }}</span>
       } @else {
-        Reste : {{ remainingDistance }} m
+        {{ i18n.t('COCKPIT_REMAINING_LABEL') }} {{ remainingDistance }} m
       }
     </div>
   </div>

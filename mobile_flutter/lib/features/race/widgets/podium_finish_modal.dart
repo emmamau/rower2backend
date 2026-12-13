@@ -330,7 +330,7 @@ class PodiumFinishModal extends ConsumerWidget {
                     color: isDnf ? Colors.redAccent : Colors.cyanAccent,
                   ),
                   _MetricStat(
-                    label: 'CHRONO',
+                    label: i18n.t('race_metric_chrono'),
                     value: _formatDuration(sessionState.elapsedTimeSeconds),
                     color: Colors.white,
                   ),
@@ -341,7 +341,7 @@ class PodiumFinishModal extends ConsumerWidget {
                   ),
                   if (sessionState.pointsEarned > 0)
                     _MetricStat(
-                      label: 'POINTS',
+                      label: i18n.t('race_metric_points'),
                       value: '+${sessionState.pointsEarned}',
                       color: Colors.amberAccent,
                     ),

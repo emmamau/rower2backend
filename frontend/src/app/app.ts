@@ -310,7 +310,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
     this.activeDnfSummary = {
       distance: currentDistance,
-      formattedText: `Course abandonnée (DNF) · Distance: ${currentDistance} m`
+      formattedText: this.i18n.t('DNF_SUMMARY_TEXT', { distance: currentDistance })
     };
 
     if (this.virtualRowerService.isActive()) {
@@ -331,7 +331,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   confirmAbandonRace(): void {
     const confirmed = typeof window !== 'undefined'
-      ? window.confirm('Êtes-vous sûr de vouloir abandonner la course et libérer votre couloir ?')
+      ? window.confirm(this.i18n.t('CONFIRM_ABANDON_RACE'))
       : true;
     if (confirmed) {
       this.abandonActiveRace();
@@ -395,7 +395,7 @@ export class AppComponent implements OnInit, OnDestroy {
     const pin = this.activeRoomPin;
     if (pin && typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(pin).then(() => {
-        this.triggerFinishToast(`Code PIN ${pin} copié !`);
+        this.triggerFinishToast(this.i18n.t('TOAST_PIN_COPIED', { pin }));
       }).catch(() => {});
     }
   }
@@ -1198,9 +1198,9 @@ export class AppComponent implements OnInit, OnDestroy {
     if (/\d/.test(pwd)) score++;
     if (/[!@#$%^&*(),.?":{}|<>]/.test(pwd)) score++;
 
-    if (score <= 2) return { score, label: 'Faible', class: 'strength-weak', width: '33%' };
-    if (score <= 4) return { score, label: 'Moyen', class: 'strength-medium', width: '66%' };
-    return { score, label: 'Robuste', class: 'strength-strong', width: '100%' };
+    if (score <= 2) return { score, label: this.i18n.t('PWD_STRENGTH_WEAK'), class: 'strength-weak', width: '33%' };
+    if (score <= 4) return { score, label: this.i18n.t('PWD_STRENGTH_MEDIUM'), class: 'strength-medium', width: '66%' };
+    return { score, label: this.i18n.t('PWD_STRENGTH_STRONG'), class: 'strength-strong', width: '100%' };
   }
 
   isPasswordPolicySatisfied(pwd: string): boolean {

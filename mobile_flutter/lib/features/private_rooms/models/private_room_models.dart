@@ -37,12 +37,14 @@ enum PrivateGameMode {
 class BotPacePreset {
   final String labelFr;
   final String labelEn;
+  final String i18nKey;
   final int paceSeconds;
   final String timeLabel;
 
   const BotPacePreset({
     required this.labelFr,
     required this.labelEn,
+    required this.i18nKey,
     required this.paceSeconds,
     required this.timeLabel,
   });
@@ -52,11 +54,11 @@ const int kBotPaceMinSeconds = 105; // 1:45 / 500m
 const int kBotPaceMaxSeconds = 165; // 2:45 / 500m
 
 const List<BotPacePreset> kBotPacePresets = [
-  BotPacePreset(labelFr: 'Loisir', labelEn: 'Casual', paceSeconds: 165, timeLabel: '2:45/500m'),
-  BotPacePreset(labelFr: 'Régulier', labelEn: 'Regular', paceSeconds: 145, timeLabel: '2:25/500m'),
-  BotPacePreset(labelFr: 'Intermédiaire', labelEn: 'Intermediate', paceSeconds: 130, timeLabel: '2:10/500m'),
-  BotPacePreset(labelFr: 'Avancé', labelEn: 'Advanced', paceSeconds: 115, timeLabel: '1:55/500m'),
-  BotPacePreset(labelFr: 'Expert', labelEn: 'Expert', paceSeconds: 105, timeLabel: '1:45/500m'),
+  BotPacePreset(labelFr: 'Loisir', labelEn: 'Casual', i18nKey: 'room_bot_preset_casual', paceSeconds: 165, timeLabel: '2:45/500m'),
+  BotPacePreset(labelFr: 'Régulier', labelEn: 'Regular', i18nKey: 'room_bot_preset_regular', paceSeconds: 145, timeLabel: '2:25/500m'),
+  BotPacePreset(labelFr: 'Intermédiaire', labelEn: 'Intermediate', i18nKey: 'room_bot_preset_intermediate', paceSeconds: 130, timeLabel: '2:10/500m'),
+  BotPacePreset(labelFr: 'Avancé', labelEn: 'Advanced', i18nKey: 'room_bot_preset_advanced', paceSeconds: 115, timeLabel: '1:55/500m'),
+  BotPacePreset(labelFr: 'Expert', labelEn: 'Expert', i18nKey: 'room_bot_preset_expert', paceSeconds: 105, timeLabel: '1:45/500m'),
 ];
 
 class SupportedTimezone {
@@ -143,7 +145,7 @@ class RoomCreationQuotaInfo {
     this.isWatchConnected = false,
     this.isUserAdmin = false,
     this.tier = 'free',
-    this.tierName = 'Gratuit',
+    this.tierName = 'Free',
     this.maxBots = 1,
     this.maxParticipants = 2,
     this.maxDistance = 2000,
@@ -186,28 +188,28 @@ class RoomCreationQuotaInfo {
     int fallbackMaxBots = 1;
     int fallbackConcurrent = 1;
     int fallbackWeekly = 2;
-    String fallbackTierName = 'Découverte';
+    String fallbackTierName = 'Discovery';
     if (isAdmin) {
       fallbackDist = 100000;
       fallbackMaxP = 30;
       fallbackMaxBots = 20;
       fallbackConcurrent = 999;
       fallbackWeekly = 999;
-      fallbackTierName = 'Administrateur';
+      fallbackTierName = 'Admin';
     } else if (rawTier == 'pro' || rawTier == 'elite_pro' || rawTier == 'premium' || rawTier == 'club_elite') {
       fallbackDist = 10000;
       fallbackMaxP = 10;
       fallbackMaxBots = 5;
       fallbackConcurrent = 5;
       fallbackWeekly = 10;
-      fallbackTierName = 'Club / Élite';
+      fallbackTierName = 'Club / Elite';
     } else if (rawTier == 'club' || rawTier == 'standard' || rawTier == 'intermediate' || rawTier == 'competitor') {
       fallbackDist = 5000;
       fallbackMaxP = 5;
       fallbackMaxBots = 3;
       fallbackConcurrent = 3;
       fallbackWeekly = 5;
-      fallbackTierName = 'Compétiteur';
+      fallbackTierName = 'Competitor';
     }
 
     final rawTierName = (json['tierName'] ?? '').toString().trim();
@@ -319,7 +321,7 @@ class PrivateRoomSummary {
     final id = (json['raceId'] ?? race['id'] ?? json['id'] ?? '').toString();
     final code = (json['code'] ?? race['code'] ?? '').toString();
     final pin = (json['pinCode'] ?? race['pinCode'] ?? '').toString();
-    final title = (race['title'] ?? json['title'] ?? 'Salon privé').toString();
+    final title = (race['title'] ?? json['title'] ?? 'Private Room').toString();
     final dist = (race['targetDistance'] as num?)?.toInt() ??
         (json['targetDistance'] as num?)?.toInt() ??
         2000;

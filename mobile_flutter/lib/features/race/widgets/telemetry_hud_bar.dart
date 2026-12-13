@@ -240,7 +240,7 @@ class TelemetryHudBar extends ConsumerWidget {
   }) _resolvePortraitTimer(I18nNotifier i18n) {
     if (raceState.isFinished || raceState.isDnf) {
       return (
-        label: 'CHRONO',
+        label: i18n.t('race_metric_chrono'),
         sub: i18n.t('race_hud_timer_finished'),
         value: _formatMinSec(raceState.elapsedTimeSeconds),
         valueColor: AppColors.green,
@@ -250,7 +250,7 @@ class TelemetryHudBar extends ConsumerWidget {
     }
     if (raceState.isRacing) {
       return (
-        label: 'CHRONO',
+        label: i18n.t('race_metric_chrono'),
         sub: i18n.t('race_hud_timer_racing'),
         value: _formatMinSec(raceState.elapsedTimeSeconds),
         valueColor: AppColors.cyan,
@@ -319,7 +319,7 @@ class TelemetryHudBar extends ConsumerWidget {
         final m = sec ~/ 60;
         final s = sec % 60;
         return (
-          label: 'CHRONO',
+          label: i18n.t('race_metric_chrono'),
           value: '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}',
           unit: '',
           sub: i18n.t('race_hud_elapsed'),

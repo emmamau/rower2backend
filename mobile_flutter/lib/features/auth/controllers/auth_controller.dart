@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../ble/services/ble_ftms_service.dart';
@@ -89,7 +90,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       final res = await _apiClient.login(login, password, deviceId: deviceId);
 
       if (res.statusCode != 200 || res.data is! Map) {
-        throw Exception(res.data?['message'] ?? 'Erreur lors de la connexion');
+        throw Exception(res.data?['message'] ?? _ref.read(i18nProvider.notifier).t('auth_err_login'));
       }
 
       final data = Map<String, dynamic>.from(res.data as Map);
@@ -152,7 +153,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
     );
 
     if (res.statusCode != 200 || res.data is! Map) {
-      throw Exception(res.data?['message'] ?? res.data?['error'] ?? 'Code invalide ou expiré');
+      throw Exception(res.data?['message'] ?? res.data?['error'] ?? _ref.read(i18nProvider.notifier).t('auth_err_invalid_code'));
     }
 
     final data = Map<String, dynamic>.from(res.data as Map);
@@ -273,7 +274,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       final res = await _apiClient.registerUser(payload);
 
       if ((res.statusCode != 200 && res.statusCode != 201) || res.data is! Map) {
-        throw Exception(res.data?['message'] ?? 'Erreur lors de l\'inscription');
+        throw Exception(res.data?['message'] ?? _ref.read(i18nProvider.notifier).t('auth_err_register'));
       }
 
       final data = Map<String, dynamic>.from(res.data as Map);
@@ -309,7 +310,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
   Future<String> forgotPassword(String emailOrLogin, {String? language}) async {
     final res = await _apiClient.forgotPassword(emailOrLogin, language: language);
     if (res.statusCode != 200 || res.data is! Map) {
-      throw Exception(res.data?['message'] ?? 'Erreur lors de la demande');
+      throw Exception(res.data?['message'] ?? _ref.read(i18nProvider.notifier).t('auth_err_forgot'));
     }
     return res.data['message']?.toString() ?? '';
   }
@@ -321,7 +322,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
   }) async {
     final res = await _apiClient.resetPassword(token: token, newPassword: newPassword);
     if (res.statusCode != 200 || res.data is! Map) {
-      throw Exception(res.data?['message'] ?? 'Erreur lors de la réinitialisation');
+      throw Exception(res.data?['message'] ?? _ref.read(i18nProvider.notifier).t('auth_err_reset'));
     }
     return res.data['message']?.toString() ?? '';
   }
@@ -330,14 +331,14 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
   Future<KayakCustomization> updateKayakCustomization(KayakCustomization custom) async {
     final current = state.valueOrNull;
     if (current == null) {
-      throw Exception('Vous devez être connecté pour personnaliser votre kayak.');
+      throw Exception(_ref.read(i18nProvider.notifier).t('auth_err_kayak_auth'));
     }
     final res = await _apiClient.updateKayakCustomization(
       userId: current.id,
       kayakCustomization: custom.toMap(),
     );
     if (res.statusCode != 200 || res.data is! Map) {
-      throw Exception(res.data?['message'] ?? 'Erreur lors de la mise à jour du kayak');
+      throw Exception(res.data?['message'] ?? _ref.read(i18nProvider.notifier).t('auth_err_kayak_update'));
     }
     final data = Map<String, dynamic>.from(res.data as Map);
     final updatedUserMap = data['user'] is Map ? Map<String, dynamic>.from(data['user'] as Map) : null;
@@ -374,14 +375,14 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
   Future<DuelPreferences> updateDuelPreferences(DuelPreferences prefs) async {
     final current = state.valueOrNull;
     if (current == null) {
-      throw Exception('Vous devez être connecté pour configurer vos duels.');
+      throw Exception(_ref.read(i18nProvider.notifier).t('auth_err_duel_auth'));
     }
     final res = await _apiClient.updateDuelPreferences(
       userId: current.id,
       duelPreferences: prefs.toMap(),
     );
     if (res.statusCode != 200 || res.data is! Map) {
-      throw Exception(res.data?['message'] ?? 'Erreur lors de la sauvegarde des préférences duel');
+      throw Exception(res.data?['message'] ?? _ref.read(i18nProvider.notifier).t('auth_err_duel_update'));
     }
     final data = Map<String, dynamic>.from(res.data as Map);
     final updatedPrefs = data['duelPreferences'] is Map

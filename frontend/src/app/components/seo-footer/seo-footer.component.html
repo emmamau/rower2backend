@@ -1,5 +1,5 @@
 <!-- ESPACE DE CONTENU SEO MULTILINGUE & RÉFÉRENCEMENT INTERNATIONAL (MASQUÉ EN MODE SALON PRIVÉ / DUEL POUR ALLÉGER L'ÉCRAN) -->
-<section class="seo-hub-section" id="seo-guides" aria-label="Guide Aviron Indoor, Télémétrie et Régates Connectées" *ngIf="siteView === 'home' && !hasActivePrivateRoom">
+<section class="seo-hub-section" id="seo-guides" [attr.aria-label]="i18n.t('SEO_SECTION_ARIA')" *ngIf="siteView === 'home' && !hasActivePrivateRoom">
   <div class="seo-container">
     <!-- VERSION SMARTPHONE ET TABLETTE : LA PARTIE INFÉRIEURE ESPORT ROWING ET GUIDE CONNECTÉ EST REMPLACÉE PAR UN LIEN -->
     <div class="seo-mobile-link-wrapper" *ngIf="isMobileOrTablet">
@@ -32,7 +32,7 @@
           </p>
         </div>
         <!-- Sélecteur de langue SEO -->
-        <div class="seo-lang-tabs" role="tablist" aria-label="Langues de documentation SEO">
+        <div class="seo-lang-tabs" role="tablist" [attr.aria-label]="i18n.t('SEO_LANG_TABS_ARIA')">
           <button
             type="button"
             role="tab"

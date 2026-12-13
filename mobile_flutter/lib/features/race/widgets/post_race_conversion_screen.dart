@@ -157,12 +157,12 @@ class PostRaceConversionModal extends ConsumerWidget {
                           color: accent,
                         ),
                         _StatMini(
-                          label: 'CHRONO',
+                          label: i18n.t('race_metric_chrono'),
                           value: _formatDuration(sessionState.elapsedTimeSeconds),
                           color: Colors.white,
                         ),
                         _StatMini(
-                          label: 'DIST.',
+                          label: i18n.t('race_metric_dist_short'),
                           value: '${sessionState.targetDistance}m',
                           color: AppColors.cyan,
                         ),

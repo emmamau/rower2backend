@@ -91,6 +91,24 @@ class _LoginModalState extends ConsumerState<LoginModal> {
     'Autre',
   ];
 
+  static const Map<String, String> _countryKeys = {
+    'France': 'country_france',
+    'Suisse': 'country_switzerland',
+    'Belgique': 'country_belgium',
+    'Canada': 'country_canada',
+    'Royaume-Uni': 'country_uk',
+    'États-Unis': 'country_usa',
+    'Allemagne': 'country_germany',
+    'Espagne': 'country_spain',
+    'Italie': 'country_italy',
+    'Pays-Bas': 'country_netherlands',
+    'Portugal': 'country_portugal',
+    'Australie': 'country_australia',
+    'Nouvelle-Zélande': 'country_new_zealand',
+    'Irlande': 'country_ireland',
+    'Autre': 'country_other',
+  };
+
   static const List<({int id, String key})> _weekDays = [
     (id: 1, key: 'auth_login_day_mon'),
     (id: 2, key: 'auth_login_day_tue'),
@@ -664,7 +682,12 @@ class _LoginModalState extends ConsumerState<LoginModal> {
           value: _regCountry,
           dropdownColor: AppColors.surfaceLight,
           decoration: _inputDeco(i18n.t('auth_login_field_country')),
-          items: _countries.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+          items: _countries
+              .map((c) => DropdownMenuItem(
+                    value: c,
+                    child: Text(i18n.t(_countryKeys[c] ?? 'country_other')),
+                  ))
+              .toList(),
           onChanged: (v) => setState(() => _regCountry = v ?? 'France'),
         ),
         if (_regCountry == 'Autre') ...[

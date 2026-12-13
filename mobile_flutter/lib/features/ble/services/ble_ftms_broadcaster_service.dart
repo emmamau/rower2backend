@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/i18n_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../models/rowing_metrics.dart';
 import 'ble_ftms_encoder.dart';
@@ -42,7 +43,11 @@ final bleFtmsBroadcasterProvider =
     StateNotifierProvider<BleFtmsBroadcasterService, FtmsBroadcastState>((ref) {
   final storage = ref.watch(secureStorageServiceProvider);
   final bleService = ref.watch(bleFtmsServiceProvider);
-  final service = BleFtmsBroadcasterService(storage, bleService);
+  final service = BleFtmsBroadcasterService(
+    storage,
+    bleService,
+    translate: (key, [params]) => ref.read(i18nProvider.notifier).t(key, params),
+  );
   ref.onDispose(() => service.dispose());
   return service;
 });
@@ -57,6 +62,7 @@ class BleFtmsBroadcasterService extends StateNotifier<FtmsBroadcastState> {
 
   final SecureStorageService _storage;
   final BleFtmsService _bleService;
+  final String Function(String key, [Map<String, dynamic>? params])? _translate;
 
   StreamSubscription<dynamic>? _nativeEventsSub;
   StreamSubscription<RowingMetrics>? _metricsSub;
@@ -64,10 +70,19 @@ class BleFtmsBroadcasterService extends StateNotifier<FtmsBroadcastState> {
   DateTime _lastPacketSentAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _disposed = false;
 
-  BleFtmsBroadcasterService(this._storage, this._bleService)
-      : super(const FtmsBroadcastState()) {
+  BleFtmsBroadcasterService(
+    this._storage,
+    this._bleService, {
+    String Function(String key, [Map<String, dynamic>? params])? translate,
+  })  : _translate = translate,
+        super(const FtmsBroadcastState()) {
     _listenNativeEvents();
     _restorePersistedState();
+  }
+
+  String _tr(String key, [Map<String, dynamic>? params]) {
+    if (_translate != null) return _translate!(key, params);
+    return key;
   }
 
   void _listenNativeEvents() {
@@ -139,7 +154,7 @@ class BleFtmsBroadcasterService extends StateNotifier<FtmsBroadcastState> {
           state = state.copyWith(
             isEnabled: false,
             isAdvertising: false,
-            errorMessage: 'Impossible de démarrer le broadcast BLE FTMS.',
+            errorMessage: _tr('ble_broadcast_err_start'),
           );
           await _storage.saveFtmsBroadcastEnabled(false);
         }
@@ -156,7 +171,7 @@ class BleFtmsBroadcasterService extends StateNotifier<FtmsBroadcastState> {
         state = state.copyWith(
           isEnabled: false,
           isAdvertising: false,
-          errorMessage: e.message ?? 'Erreur Bluetooth (${e.code})',
+          errorMessage: e.message ?? _tr('ble_broadcast_err_code', {'code': e.code}),
         );
         await _storage.saveFtmsBroadcastEnabled(false);
       }
@@ -166,7 +181,7 @@ class BleFtmsBroadcasterService extends StateNotifier<FtmsBroadcastState> {
         state = state.copyWith(
           isEnabled: false,
           isAdvertising: false,
-          errorMessage: 'Broadcast BLE non disponible sur cet appareil.',
+          errorMessage: _tr('ble_broadcast_err_unavailable'),
         );
         await _storage.saveFtmsBroadcastEnabled(false);
       }

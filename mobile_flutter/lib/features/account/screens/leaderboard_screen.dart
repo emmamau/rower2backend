@@ -73,7 +73,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
         }
         return;
       }
-      throw Exception('Erreur ${res.statusCode}');
+      throw Exception(ref.read(i18nProvider.notifier).t('acct_err_http', {'code': res.statusCode}));
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -110,7 +110,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
         }
         return;
       }
-      throw Exception('Erreur ${res.statusCode}');
+      throw Exception(ref.read(i18nProvider.notifier).t('acct_err_http', {'code': res.statusCode}));
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -193,10 +193,10 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
   Widget _buildFiltersBar(I18nNotifier i18n) {
     final leagues = [
       ('all', i18n.t('acct_lb_all_leagues')),
-      ('DIAMOND', '💎 Diamant'),
-      ('GOLD', '🥇 Or'),
-      ('SILVER', '🥈 Argent'),
-      ('BRONZE', '🥉 Bronze'),
+      ('DIAMOND', '💎 ${i18n.t('league_diamond')}'),
+      ('GOLD', '🥇 ${i18n.t('league_gold')}'),
+      ('SILVER', '🥈 ${i18n.t('league_silver')}'),
+      ('BRONZE', '🥉 ${i18n.t('league_bronze')}'),
     ];
     final genders = [
       ('all', i18n.t('acct_lb_all_genders')),
@@ -415,7 +415,11 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
                       const SizedBox(height: 2),
                       Text(
                         isDuel
-                            ? '${p['duelsWon'] ?? 0}V • ${p['duelsLost'] ?? 0}D • ${p['duelsDrawn'] ?? 0}N'
+                            ? i18n.t('acct_duel_record_full', {
+                          'won': p['duelsWon'] ?? 0,
+                          'lost': p['duelsLost'] ?? 0,
+                          'drawn': p['duelsDrawn'] ?? 0,
+                        })
                             : i18n.t('acct_lb_races_wins', {
                                 'races': p['totalRaces'] ?? 0,
                                 'wins': p['totalWins'] ?? 0,

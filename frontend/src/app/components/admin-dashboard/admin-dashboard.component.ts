@@ -394,8 +394,7 @@ export class AdminDashboardComponent implements OnInit {
 
   abortAndResetPublicRace(): void {
     const confirmed = window.confirm(
-      this.i18n.t('ADMIN_PUBLIC_ABORT_CONFIRM') ||
-      "Voulez-vous vraiment arrêter la course publique en cours ? Tous les participants seront immédiatement arrêtés, aucun classement ne sera retenu et un nouveau cycle sera relancé."
+      this.i18n.t('ADMIN_PUBLIC_ABORT_CONFIRM')
     );
     if (!confirmed) return;
 

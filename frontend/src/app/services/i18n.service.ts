@@ -54,25 +54,11 @@ const ERROR_MESSAGE_RULES: ErrorMessageRule[] = [
   },
   {
     patterns: ['email déjà utilisé', 'email already', 'adresse email déjà'],
-    localized: {
-      fr: 'Cette adresse email est déjà utilisée.',
-      en: 'This email address is already in use.',
-      de: 'Diese E-Mail-Adresse wird bereits verwendet.',
-      es: 'Esta dirección de correo electrónico ya está en uso.',
-      it: 'Questo indirizzo email è già in uso.',
-      pt: 'Este endereço de e-mail já está em uso.'
-    }
+    key: 'ERR_EMAIL_ALREADY_USED'
   },
   {
     patterns: ['login déjà utilisé', 'identifiant déjà utilisé', 'username already', 'login already'],
-    localized: {
-      fr: 'Cet identifiant est déjà utilisé.',
-      en: 'This username is already taken.',
-      de: 'Dieser Benutzername ist bereits vergeben.',
-      es: 'Este nombre de usuario ya está en uso.',
-      it: 'Questo nome utente è già in uso.',
-      pt: 'Este nome de utilizador já está em uso.'
-    }
+    key: 'ERR_USERNAME_ALREADY_TAKEN'
   },
   {
     patterns: ['salon introuvable', 'salon privé introuvable', 'room not found', 'salon expiré'],
@@ -204,6 +190,19 @@ export class I18nService {
         this.currentLangSignal.set(browserLang);
       }
     }
+  }
+
+  /** Returns the BCP 47 locale tag matching the currently active language. */
+  getIntlLocale(): string {
+    const map: Record<SupportedLang, string> = {
+      fr: 'fr-FR',
+      en: 'en-US',
+      de: 'de-DE',
+      es: 'es-ES',
+      it: 'it-IT',
+      pt: 'pt-PT'
+    };
+    return map[this.currentLangSignal()] || 'en-US';
   }
 
   /** Returns the currently active language code. */

@@ -3,27 +3,27 @@
   <section
     class="priv-active-banner"
     [class.is-collapsed]="isBannerCollapsed"
-    aria-label="Salon privé actif">
+    [attr.aria-label]="i18n.t('PRIV_ACTIVE_BANNER_ARIA')">
     @if (isBannerCollapsed) {
       <!-- COMPACT MINIMALIST SINGLE-LINE STRIP (Smartphone / Regatta View) -->
       <div class="priv-collapsed-strip">
         <div class="priv-collapsed-left">
           <span class="priv-pill-lock priv-pill-lock-sm">🔒</span>
           @if (isDuel1v1Room && activeDuelOpponentDisplay) {
-            <span class="priv-collapsed-duel-tag" title="Duel en direct">
+            <span class="priv-collapsed-duel-tag" [title]="i18n.t('PRIV_LIVE_DUEL_TIP')">
               ⚔️ vs <strong>{{ activeDuelOpponentDisplay }}</strong>
             </span>
           }
-          <span class="priv-collapsed-pin" (click)="copyText(activeRoomPin)" title="Toucher pour copier le PIN">
+          <span class="priv-collapsed-pin" (click)="copyText(activeRoomPin)" [title]="i18n.t('REGATTA_PIN_TAP_COPY_TIP')">
             ⌚ PIN : <strong>{{ activeRoomPin || '----' }}</strong>
           </span>
           <span class="priv-status-chip priv-status-chip-sm" [class.in-progress]="activeRoom.status === 'in_progress'" [class.is-completed]="isRoomCompleted">
             @if (isRoomCompleted) {
-              🏁 {{ i18n.t('RACE_FINISHED_ROOM_CLOSED') || 'Course terminée' }}
+              🏁 {{ i18n.t('RACE_FINISHED_ROOM_CLOSED') }}
             } @else if (activeRoomScheduledStartTime) {
               📅 {{ activeRoomScheduledDateDisplay }} · ⏱️ {{ activeRoom.formattedCountdown }}
             } @else if (activeRoom.waitingForHost) {
-              ⏳ {{ (isSoloRoom || isBotDuelRoom) ? '1er coup de rame' : 'En attente' }}
+              ⏳ {{ (isSoloRoom || isBotDuelRoom) ? i18n.t('PRIV_FIRST_STROKE_SHORT') : i18n.t('PRIV_WAITING_SHORT') }}
             } @else {
               ⏱️ {{ activeRoom.formattedCountdown }}
             }
@@ -44,8 +44,8 @@
               type="button"
               class="priv-btn-mini priv-btn-mini-cyan"
               (click)="openModalRequest.emit('share')"
-              aria-label="Gérer le salon privé"
-              title="Gérer le salon privé">
+              [attr.aria-label]="i18n.t('PRIV_MANAGE_ROOM_ARIA')"
+              [title]="i18n.t('PRIV_MANAGE_ROOM_ARIA')">
               ⚙️
             </button>
           }
@@ -54,8 +54,8 @@
             class="priv-btn-collapse-toggle is-expand"
             (click)="toggleBannerCollapse()"
             [attr.aria-expanded]="false"
-            aria-label="Afficher les détails du salon privé">
-            {{ i18n.t('BTN_SHOW_DETAILS') || '▼ Détails' }}
+            [attr.aria-label]="i18n.t('PRIV_SHOW_DETAILS_ARIA')">
+            {{ i18n.t('BTN_SHOW_DETAILS') }}
           </button>
         </div>
       </div>
@@ -78,11 +78,11 @@
           </span>
           <span class="priv-status-chip" [class.in-progress]="activeRoom.status === 'in_progress'" [class.is-completed]="isRoomCompleted">
             @if (isRoomCompleted) {
-              🏁 {{ i18n.t('RACE_FINISHED_ROOM_CLOSED') || 'Course terminée (Salon fermé)' }}
+              🏁 {{ i18n.t('RACE_FINISHED_ROOM_CLOSED') }}
             } @else if (activeRoomScheduledStartTime) {
               📅 {{ activeRoomScheduledDateDisplay }} · ⏱️ {{ activeRoom.formattedCountdown }}
             } @else if (activeRoom.waitingForHost) {
-              ⏳ {{ (isSoloRoom || isBotDuelRoom) ? 'Donnez votre 1er coup de rame pour démarrer' : isDuel1v1Room ? 'En attente des 2 joueurs (départ auto 15s)' : i18n.t('STATUS_WAITING_HOST') }}
+              ⏳ {{ (isSoloRoom || isBotDuelRoom) ? i18n.t('PRIV_WAIT_FIRST_STROKE') : isDuel1v1Room ? i18n.t('PRIV_WAIT_TWO_PLAYERS') : i18n.t('STATUS_WAITING_HOST') }}
             } @else {
               ⏱️ {{ activeRoom.formattedCountdown }}
             }
@@ -105,9 +105,9 @@
             class="priv-btn-collapse-toggle"
             (click)="toggleBannerCollapse()"
             [attr.aria-expanded]="true"
-            aria-label="Masquer les détails du salon privé"
-            title="Masquer les détails pour libérer la vue régate">
-            {{ i18n.t('BTN_HIDE_DETAILS') || '▲ Réduire' }}
+            [attr.aria-label]="i18n.t('PRIV_HIDE_DETAILS_ARIA')"
+            [title]="i18n.t('PRIV_HIDE_DETAILS_TIP')">
+            {{ i18n.t('BTN_HIDE_DETAILS') }}
           </button>
         </div>
       </div>
@@ -216,7 +216,7 @@
               type="button"
               class="priv-btn priv-btn-gold"
               (click)="viewRankingRequest.emit(activeRoom.race.id)">
-              {{ i18n.t('BTN_VIEW_RANKING') || '🏆 Voir le classement officiel' }}
+              {{ i18n.t('BTN_VIEW_RANKING') }}
             </button>
           </div>
         </div>
@@ -237,11 +237,11 @@
                 [disabled]="isPushingPinToWatch || !activeRoomPin"
                 (click)="sendPinToWatch()">
                 @if (isPushingPinToWatch) {
-                  ⏳ {{ i18n.t('BTN_SENDING_TO_WATCH') || 'Envoi…' }}
+                  ⏳ {{ i18n.t('BTN_SENDING_TO_WATCH') }}
                 } @else if (pinPushStatus === 'sent') {
-                  {{ i18n.t('BTN_SENT_TO_WATCH') || '✓ Envoyé' }}
+                  {{ i18n.t('BTN_SENT_TO_WATCH') }}
                 } @else {
-                  {{ i18n.t('BTN_SEND_TO_WATCH') || '⌚ Envoyer à la montre' }}
+                  {{ i18n.t('BTN_SEND_TO_WATCH') }}
                 }
               </button>
               <button
@@ -249,7 +249,7 @@
                 class="priv-btn-mini priv-btn-copy-pin"
                 (click)="copyText(activeRoomPin)"
                 [attr.aria-label]="i18n.t('BTN_COPY_PIN')">
-                {{ i18n.t('BTN_COPY_SHORT') || '📋 Copier' }}
+                {{ i18n.t('BTN_COPY_SHORT') }}
               </button>
             </div>
             @if (pinPushFeedback) {
@@ -275,14 +275,14 @@
                 type="button"
                 class="priv-btn-mini priv-btn-mini-primary"
                 (click)="copyText(shareUrl)">
-                {{ i18n.t('BTN_COPY_SHORT') || '📋 Copier' }}
+                {{ i18n.t('BTN_COPY_SHORT') }}
               </button>
               @if (canShareOrInvite) {
                 <button
                   type="button"
                   class="priv-btn-mini"
                   (click)="canNativeShare ? shareRoomNative() : copyText(fullInviteMessage)">
-                  {{ canNativeShare ? (i18n.t('BTN_NATIVE_SHARE') || '📤 Partager') : (i18n.t('BTN_COPY_INVITE') || '✉️ Inviter') }}
+                  {{ canNativeShare ? i18n.t('BTN_NATIVE_SHARE') : i18n.t('BTN_COPY_INVITE') }}
                 </button>
               }
             </div>
@@ -291,9 +291,9 @@
 
       @if (!isWatchEngaged && !isRoomCompleted) {
         <div class="priv-watch-pending-alert" role="status">
-          <span class="priv-watch-alert-badge">{{ i18n.t('WATCH_PENDING_BADGE') || '⌚ EN ATTENTE MONTRE' }}</span>
+          <span class="priv-watch-alert-badge">{{ i18n.t('WATCH_PENDING_BADGE') }}</span>
           <span class="priv-watch-alert-text">
-            {{ i18n.t('WATCH_PENDING_AUTO_BEFORE') || 'Le PIN' }} <strong>{{ activeRoomPin || '----' }}</strong> {{ i18n.t('WATCH_PENDING_AUTO_AFTER') || 'est envoyé automatiquement à votre montre Garmin. Vous pouvez aussi le saisir manuellement ou cliquer sur Envoyer à la montre.' }}
+            {{ i18n.t('WATCH_PENDING_AUTO_BEFORE') }} <strong>{{ activeRoomPin || '----' }}</strong> {{ i18n.t('WATCH_PENDING_AUTO_AFTER') }}
           </span>
         </div>
       }
@@ -301,15 +301,15 @@
         <!-- Quick Action Controls (Host Start / Bots / Reset + BLE READY status) -->
       <div class="priv-banner-actions">
         @if (isBotDuelRoom || isSoloRoom) {
-          <span class="priv-meta-chip">{{ isSoloRoom ? '🚣 Ligne 1 (Entraînement Solo)' : '🚣 Ligne 1 (Vous) vs 🤖 Ligne 2 (Bot)' }} — {{ isFirstStrokeMode ? 'Départ au premier coup de rame' : 'Décompte manuel' }}</span>
+          <span class="priv-meta-chip">{{ isSoloRoom ? i18n.t('PRIV_LANE1_SOLO') : i18n.t('PRIV_LANE1_VS_BOT') }} — {{ isFirstStrokeMode ? i18n.t('PRIV_MODE_FIRST_STROKE') : i18n.t('PRIV_MODE_MANUAL_COUNTDOWN') }}</span>
           @if (canManageActiveRoom && !isFirstStrokeMode && (activeRoom.status === 'countdown' || activeRoom.status === 'waiting')) {
             <button
               type="button"
               class="priv-btn priv-btn-launch"
               [disabled]="isActionBusy || isStartLocked"
-              [title]="isStartLocked ? startLockTooltip : 'La course démarre quand vous commencez à ramer'"
+              [title]="isStartLocked ? startLockTooltip : i18n.t('PRIV_FIRST_STROKE_TIP')"
               (click)="triggerStartOnFirstStroke()">
-              🚣 Au premier coup de rame
+              {{ i18n.t('PRIV_BTN_FIRST_STROKE') }}
             </button>
           }
         }
@@ -329,9 +329,9 @@
               type="button"
               class="priv-btn priv-btn-danger"
               [disabled]="isActionBusy"
-              title="Arrêter la course immédiatement"
+              [title]="i18n.t('PRIV_STOP_RACE_TIP')"
               (click)="stopActiveRace()">
-              🛑 Arrêter la course
+              {{ i18n.t('PRIV_STOP_RACE_BTN') }}
             </button>
           }
         }
@@ -339,13 +339,13 @@
 
       <!-- MACHINE À ÉTATS BLE : VOYANT ORANGE ("En attente du rameur") / VERT ("Rameur prêt") PAR BATEAU -->
       @if (roomParticipants.length > 0) {
-        <div class="priv-ble-status-strip" aria-label="Statut matériel des rameurs">
+        <div class="priv-ble-status-strip" [attr.aria-label]="i18n.t('PRIV_BLE_STRIP_ARIA')">
           @for (p of roomParticipants; track p.userId) {
             <div class="priv-ble-racer-pill" [class.is-ready]="p.ready !== false && p.connectionState !== 'CONNECTED'" [class.is-waiting]="p.ready === false || p.connectionState === 'CONNECTED'">
               <span class="ble-status-dot" [class.dot-green]="p.ready !== false && p.connectionState !== 'CONNECTED'" [class.dot-orange]="p.ready === false || p.connectionState === 'CONNECTED'"></span>
               <span class="ble-racer-name">{{ p.userName || p.userId }} (L{{ p.lane || $index + 1 }}) :</span>
               <span class="ble-racer-state">
-                {{ (p.ready === false || p.connectionState === 'CONNECTED') ? 'En attente du rameur' : 'Rameur prêt' }}
+                {{ (p.ready === false || p.connectionState === 'CONNECTED') ? i18n.t('PRIV_BLE_WAITING') : i18n.t('PRIV_BLE_READY') }}
               </span>
             </div>
           }
@@ -1558,11 +1558,11 @@
                 [disabled]="isPushingPinToWatch || !activeRoomPin"
                 (click)="sendPinToWatch()">
                 @if (isPushingPinToWatch) {
-                  ⏳ {{ i18n.t('BTN_SENDING_TO_WATCH') || 'Envoi…' }}
+                  ⏳ {{ i18n.t('BTN_SENDING_TO_WATCH') }}
                 } @else if (pinPushStatus === 'sent') {
-                  {{ i18n.t('BTN_SENT_TO_WATCH') || '✓ Envoyé' }}
+                  {{ i18n.t('BTN_SENT_TO_WATCH') }}
                 } @else {
-                  {{ i18n.t('BTN_SEND_TO_WATCH') || '⌚ Envoyer à la montre' }}
+                  {{ i18n.t('BTN_SEND_TO_WATCH') }}
                 }
               </button>
               <button

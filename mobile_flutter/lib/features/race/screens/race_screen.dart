@@ -187,27 +187,28 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       return true;
     }
 
+    final i18n = ref.read(i18nProvider.notifier);
     final shouldQuit = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: const Color(0xFF1E2638),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'QUITTER CETTE COURSE ?',
-          style: TextStyle(
+        title: Text(
+          i18n.t('race_quit_title'),
+          style: const TextStyle(
             color: Colors.amberAccent,
             fontWeight: FontWeight.w900,
             letterSpacing: 1.0,
           ),
         ),
-        content: const Text(
-          'Voulez-vous vraiment abandonner la course en cours ?',
-          style: TextStyle(color: Colors.white70, fontSize: 14),
+        content: Text(
+          i18n.t('race_quit_msg'),
+          style: const TextStyle(color: Colors.white70, fontSize: 14),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('CONTINUER', style: TextStyle(color: Colors.white70)),
+            child: Text(i18n.t('race_quit_continue'), style: const TextStyle(color: Colors.white70)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -218,7 +219,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               ref.read(raceControllerProvider.notifier).abandonRace();
               Navigator.of(context).pop(true);
             },
-            child: const Text('ABANDONNER'),
+            child: Text(i18n.t('race_quit_abandon')),
           ),
         ],
       ),
@@ -677,7 +678,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                                     userId: myUserId,
                                     name: authState.value?.displayPseudo ??
                                         _effectiveStartupContext?.guestPseudo ??
-                                        'Invité',
+                                        i18n.t('race_guest_fallback'),
                                     dist: 0,
                                     exactDist: 0,
                                     split: 0,
@@ -697,6 +698,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       myStrokeCount: sessionState.myMetrics.strokeCount,
                       myInstantForce: sessionState.myMetrics.instantForce,
                       finishLabel: i18n.t('race_3d_finish_banner'),
+                      dnfLabel: i18n.t('water_dnf'),
                       zoomLevel: regattaPrefs.zoomLevel,
                       onZoomChanged: (z) {
                         ref.read(regattaPreferencesProvider.notifier).setZoomLevel(z);
@@ -821,8 +823,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           const SizedBox(width: 6),
                           Text(
                             sessionState.activeTelemetrySource == 'garmin'
-                                ? 'Piloté par montre Garmin (Mode visualisation)'
-                                : 'Mode visualisation — autre appareil actif',
+                                ? i18n.t('race_readonly_garmin')
+                                : i18n.t('race_readonly_other'),
                             style: const TextStyle(
                               color: Colors.cyanAccent,
                               fontSize: 11,
@@ -857,6 +859,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                                   myKayakCustomization: myKayak,
                                   regattaPreferences: regattaPrefs,
                                   followedUserId: _followedUserId,
+                                  languageCode: ref.watch(i18nProvider),
                                   onFollowedUserChanged: (uid) {
                                     setState(() {
                                       _followedUserId = uid.isEmpty ? null : uid;
@@ -1126,7 +1129,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     final goalDist = state.targetDistance > 0 ? state.targetDistance : widget.targetDistance.toInt();
     final roomLabel = widget.roomId.isNotEmpty
         ? '#${widget.roomId}'
-        : (state.raceId.isNotEmpty ? '#${state.raceId}' : 'RÉGATE');
+        : (state.raceId.isNotEmpty ? '#${state.raceId}' : i18n.t('race_fallback_title'));
 
     final timerText = state.isRacing
         ? _formatMinSec(state.gameRemainingSeconds)
@@ -1301,7 +1304,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                   color: Colors.cyanAccent,
                   size: 20,
                 ),
-                tooltip: _isCockpitView ? 'Vue Régate' : 'Vue Cockpit',
+                tooltip: _isCockpitView
+                    ? i18n.t('race_tooltip_view_regatta')
+                    : i18n.t('race_tooltip_view_cockpit'),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                 visualDensity: VisualDensity.compact,
@@ -1519,7 +1524,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                   border: Border.all(color: AppColors.cyan.withOpacity(0.55)),
                 ),
                 child: Text(
-                  _isPinCopied ? '✓ PIN copié' : '🔑 $pin',
+                  _isPinCopied ? i18n.t('race_pin_copied') : '🔑 $pin',
                   style: const TextStyle(
                     color: AppColors.cyan,
                     fontFamily: 'monospace',

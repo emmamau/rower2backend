@@ -385,7 +385,7 @@ class _PrivateRoomWaitingOverlayState
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                _pinCopied ? '✓ PIN COPIÉ' : '🔑 PIN : $pin',
+                                _pinCopied ? i18n.t('race_pin_copied_upper') : '🔑 PIN : $pin',
                                 style: const TextStyle(
                                   color: AppColors.cyan,
                                   fontFamily: 'monospace',

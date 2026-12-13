@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/i18n_service.dart';
 import '../../ble/services/ble_ftms_service.dart';
 
 /// Panneau de contrôle tactile affiché pendant la course lorsque le Rameur Virtuel (Mode Test) est actif.
@@ -10,6 +11,8 @@ class VirtualRowerControlBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final bleService = ref.watch(bleFtmsServiceProvider);
     if (!bleService.isVirtualRower) return const SizedBox.shrink();
 
@@ -42,9 +45,9 @@ class VirtualRowerControlBar extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(color: const Color(0xFF34D399).withOpacity(0.5)),
                       ),
-                      child: const Text(
-                        'MODE TEST',
-                        style: TextStyle(
+                      child: Text(
+                        i18n.t('virtual_mode_test'),
+                        style: const TextStyle(
                           color: Color(0xFF34D399),
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
@@ -53,9 +56,9 @@ class VirtualRowerControlBar extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const Text(
-                      'Auto-rame :',
-                      style: TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
+                    Text(
+                      i18n.t('virtual_auto_row_label'),
+                      style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -64,14 +67,14 @@ class VirtualRowerControlBar extends ConsumerWidget {
                         child: Row(
                           children: [
                             _PaceChip(
-                              label: 'Off',
+                              label: i18n.t('virtual_off'),
                               selected: activePace == null,
                               onTap: () => bleService.setVirtualAutoRowPace(null),
                             ),
                             const SizedBox(width: 6),
                             for (final pace in AutoRowPace.values) ...[
                               _PaceChip(
-                                label: '${pace.label} (${pace.spm})',
+                                label: '${i18n.t(pace.i18nKey)} (${pace.spm})',
                                 selected: activePace == pace,
                                 onTap: () => bleService.setVirtualAutoRowPace(
                                   activePace == pace ? null : pace,
@@ -97,9 +100,9 @@ class VirtualRowerControlBar extends ConsumerWidget {
                       elevation: 2,
                     ),
                     icon: const Icon(Icons.rowing, size: 22),
-                    label: const Text(
-                      'COUP DE RAME',
-                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.5),
+                    label: Text(
+                      i18n.t('virtual_stroke_btn'),
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.5),
                     ),
                     onPressed: () {
                       HapticFeedback.lightImpact();
@@ -131,6 +134,8 @@ class VirtualRower3DOverlay extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(i18nProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final bleService = ref.watch(bleFtmsServiceProvider);
     if (!bleService.isVirtualRower) return const SizedBox.shrink();
 
@@ -181,8 +186,8 @@ class VirtualRower3DOverlay extends ConsumerWidget {
                       const SizedBox(width: 5),
                       Text(
                         isAutoOn
-                            ? 'Auto : ${activePace.label} (${activePace.spm})'
-                            : 'Auto : Off',
+                            ? '${i18n.t('virtual_auto_short')} : ${i18n.t(activePace.i18nKey)} (${activePace.spm})'
+                            : '${i18n.t('virtual_auto_short')} : ${i18n.t('virtual_off')}',
                         style: TextStyle(
                           color: isAutoOn ? const Color(0xFF34D399) : Colors.white70,
                           fontSize: 11.5,
@@ -219,14 +224,14 @@ class VirtualRower3DOverlay extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.rowing, size: 18, color: Colors.black),
-                      SizedBox(width: 6),
+                      const Icon(Icons.rowing, size: 18, color: Colors.black),
+                      const SizedBox(width: 6),
                       Text(
-                        'COUP DE RAME',
-                        style: TextStyle(
+                        i18n.t('virtual_stroke_btn'),
+                        style: const TextStyle(
                           color: Colors.black,
                           fontSize: 12.5,
                           fontWeight: FontWeight.w900,

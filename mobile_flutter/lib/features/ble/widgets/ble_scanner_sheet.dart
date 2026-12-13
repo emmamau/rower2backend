@@ -99,9 +99,9 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     if (success) {
       setState(() => _savedDeviceName = bleService.deviceName ?? displayName);
     } else {
+      final i18n = ref.read(i18nProvider.notifier);
       setState(() {
-        _errorMessage =
-            'Échec de connexion à "$displayName". Vérifiez que la poulie SmartRow est réveillée (et déconnectée de l\'app SmartRow en mode direct) ou que le Broadcast EXR est actif.';
+        _errorMessage = i18n.t('ble_err_connect_rower', {'name': displayName});
       });
       await bleService.startScan();
     }
@@ -112,9 +112,11 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     final success = await bleService.reconnectLastDevice();
     if (!mounted) return;
     if (!success) {
+      final i18n = ref.read(i18nProvider.notifier);
       setState(() {
-        _errorMessage =
-            'Impossible de joindre "${_savedDeviceName ?? 'le dernier rameur'}". Sélectionnez votre rameur dans la liste ci-dessous.';
+        _errorMessage = i18n.t('ble_err_reconnect_rower', {
+          'name': _savedDeviceName ?? i18n.t('ble_last_rower_fallback'),
+        });
       });
       await bleService.startScan();
     }
@@ -132,9 +134,9 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     if (success) {
       setState(() => _savedHrDeviceName = displayName);
     } else {
+      final i18n = ref.read(i18nProvider.notifier);
       setState(() {
-        _errorMessage =
-            'Échec de connexion cardio à "$displayName". Vérifiez que la ceinture est portée ou que le broadcast cardio de la montre est actif.';
+        _errorMessage = i18n.t('ble_err_connect_hr', {'name': displayName});
       });
       await ref.read(bleFtmsServiceProvider).startScan();
     }
@@ -145,9 +147,11 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     final success = await hrService.reconnectLastDevice();
     if (!mounted) return;
     if (!success) {
+      final i18n = ref.read(i18nProvider.notifier);
       setState(() {
-        _errorMessage =
-            'Impossible de joindre "${_savedHrDeviceName ?? 'le dernier capteur cardio'}". Sélectionnez votre capteur dans la liste ci-dessous.';
+        _errorMessage = i18n.t('ble_err_reconnect_hr', {
+          'name': _savedHrDeviceName ?? i18n.t('ble_last_hr_fallback'),
+        });
       });
       await ref.read(bleFtmsServiceProvider).startScan();
     }
@@ -316,8 +320,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
             : (isGarminPaired
                 ? i18n.t('garmin_pin_badge_connected')
                 : (status == BleConnectionStatus.scanning
-                    ? 'Scan BLE...'
-                    : 'En attente')));
+                    ? i18n.t('ble_status_scanning')
+                    : i18n.t('ble_status_waiting'))));
 
     final Color badgeColor = isTestModeActive
         ? const Color(0xFF10B981)
@@ -392,7 +396,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           )
         else
           IconButton(
-            tooltip: 'Scanner',
+            tooltip: i18n.t('ble_tooltip_scan'),
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.refresh_rounded, color: AppColors.cyan, size: 20),
             onPressed: () {
@@ -401,7 +405,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
             },
           ),
         IconButton(
-          tooltip: 'Fermer',
+          tooltip: i18n.t('btn_close'),
           visualDensity: VisualDensity.compact,
           icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 22),
           onPressed: () => Navigator.of(context).pop(false),
@@ -605,10 +609,10 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                     Flexible(
                       child: Text(
                         rowerConnected
-                            ? (bleService.deviceName ?? 'Rameur connecté')
+                            ? (bleService.deviceName ?? i18n.t('ble_rower_connected_short'))
                             : (isGarminPaired
                                 ? i18n.t('garmin_pin_source_summary')
-                                : 'Rameur FTMS requis'),
+                                : i18n.t('ble_rower_ftms_required')),
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
@@ -629,8 +633,10 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                     Flexible(
                       child: Text(
                         hrConnected
-                            ? (hrBpm > 0 ? 'Cardio · $hrBpm BPM' : 'Cardio connecté')
-                            : 'Cardio optionnel',
+                            ? (hrBpm > 0
+                                ? i18n.t('ble_hr_bpm_status', {'bpm': hrBpm})
+                                : i18n.t('ble_hr_connected_short'))
+                            : i18n.t('ble_hr_optional'),
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
@@ -829,7 +835,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        bleService.deviceName ?? 'Rameur BLE',
+                        bleService.deviceName ?? i18n.t('ble_device_rower_fallback'),
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
@@ -897,7 +903,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
             child: OutlinedButton.icon(
               icon: const Icon(Icons.history, size: 15, color: AppColors.cyan),
               label: Text(
-                'Reconnecter $_savedDeviceName',
+                i18n.t('ble_reconnect_device', {'name': _savedDeviceName}),
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
@@ -950,13 +956,13 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 size: 18,
               ),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Sans rameur physique',
+                  i18n.t('ble_no_physical_rower'),
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
                     fontSize: 12,
@@ -1044,12 +1050,12 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               Expanded(
                 child: Text(
                   isTestModeActive
-                      ? 'Mode Test / Simulation prêt'
+                      ? i18n.t('ble_test_ready')
                       : (isPhysicalConnected
-                          ? (bleService.deviceName ?? 'Rameur connecté')
+                          ? (bleService.deviceName ?? i18n.t('ble_rower_connected_short'))
                           : (isGarminPaired
                               ? i18n.t('garmin_pin_source_summary')
-                              : 'Rameur non connecté')),
+                              : i18n.t('ble_rower_not_connected'))),
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
@@ -1150,6 +1156,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
   }
 
   Widget _buildPortraitTabSelector(WidgetRef ref) {
+    final i18n = ref.read(i18nProvider.notifier);
     final hrStatus = ref.watch(hrConnectionStatusProvider).valueOrNull ??
         ref.read(bleHeartRateServiceProvider).currentStatus;
     final hrBpm = ref.watch(hrBpmStreamProvider).valueOrNull ?? 0;
@@ -1177,18 +1184,18 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                       : AppColors.cardBorder,
                 ),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.rowing, size: 15, color: AppColors.cyan),
-                  SizedBox(width: 6),
+                  const Icon(Icons.rowing, size: 15, color: AppColors.cyan),
+                  const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      'Rameur',
+                      i18n.t('ble_tab_rower'),
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
@@ -1230,7 +1237,9 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      hrConnected && hrBpm > 0 ? 'Cardio · $hrBpm' : 'Cardio',
+                      hrConnected && hrBpm > 0
+                          ? i18n.t('ble_tab_hr_bpm', {'bpm': hrBpm})
+                          : i18n.t('ble_tab_hr'),
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
@@ -1254,22 +1263,23 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     BleFtmsService bleService,
     BleConnectionStatus status,
   ) {
+    final i18n = ref.read(i18nProvider.notifier);
     return StreamBuilder<List<ScanResult>>(
       stream: bleService.scanResultsStream,
       builder: (context, snap) {
         final results = snap.data ?? [];
 
         if (status == BleConnectionStatus.connecting) {
-          return const Center(
+          return Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                CircularProgressIndicator(color: AppColors.cyan),
-                SizedBox(height: 10),
+                const CircularProgressIndicator(color: AppColors.cyan),
+                const SizedBox(height: 10),
                 Text(
-                  'Connexion SmartRow / FTMS...',
+                  i18n.t('ble_connecting_rower'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12),
+                  style: const TextStyle(fontSize: 12),
                 ),
               ],
             ),
@@ -1280,8 +1290,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           return Center(
             child: Text(
               status == BleConnectionStatus.scanning
-                  ? 'Recherche WaterRower SmartRow / Concept2 / FTMS...'
-                  : 'Aucun rameur détecté.\nDonnez un coup de rame pour réveiller la poulie.',
+                  ? i18n.t('ble_scanning_rowers')
+                  : i18n.t('ble_no_rower_detected'),
               textAlign: TextAlign.center,
               style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
             ),
@@ -1298,8 +1308,10 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
             final isSmartRowPulley = BleFtmsService.isSmartRowDirectScanResult(r);
             final isFtmsExr = BleFtmsService.isFtmsOrExrScanResult(r);
             final String modeLabel = isSmartRowPulley
-                ? 'SmartRow Direct'
-                : (isFtmsExr ? 'FTMS / EXR' : 'Rameur BLE');
+                ? i18n.t('ble_mode_smartrow_direct')
+                : (isFtmsExr
+                    ? i18n.t('ble_mode_ftms_exr')
+                    : i18n.t('ble_mode_rower_ble'));
 
             return ListTile(
               dense: true,
@@ -1335,12 +1347,12 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 ),
                 onPressed: () => _connectToScanResult(bleService, r),
-                child: const Text(
-                  'Connecter',
+                child: Text(
+                  i18n.t('ble_btn_connect'),
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5),
+                  style: const TextStyle(fontSize: 10.5),
                 ),
               ),
             );
@@ -1400,7 +1412,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        hrService.deviceName ?? 'Capteur Cardio BLE',
+                        hrService.deviceName ?? i18n.t('ble_device_hr_fallback'),
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
@@ -1413,7 +1425,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      hrBpm > 0 ? '$hrBpm BPM' : 'Attente BPM',
+                      hrBpm > 0 ? '$hrBpm BPM' : i18n.t('ble_hr_waiting_bpm'),
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
@@ -1471,7 +1483,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
             child: OutlinedButton.icon(
               icon: const Icon(Icons.history, size: 15, color: Colors.pinkAccent),
               label: Text(
-                'Reconnecter $_savedHrDeviceName',
+                i18n.t('ble_reconnect_device', {'name': _savedHrDeviceName}),
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
@@ -1490,16 +1502,16 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
             stream: hrService.scanResultsStream,
             builder: (context, snap) {
               if (hrStatus == BleConnectionStatus.connecting) {
-                return const Center(
+                return Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      CircularProgressIndicator(color: Colors.pinkAccent),
-                      SizedBox(height: 10),
+                      const CircularProgressIndicator(color: Colors.pinkAccent),
+                      const SizedBox(height: 10),
                       Text(
-                        'Connexion capteur cardio (0x180D)...',
+                        i18n.t('ble_connecting_hr'),
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12),
+                        style: const TextStyle(fontSize: 12),
                       ),
                     ],
                   ),
@@ -1511,8 +1523,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 return Center(
                   child: Text(
                     scanStatus == BleConnectionStatus.scanning
-                        ? 'Recherche ceinture cardio (Polar, Garmin, Coospo)...'
-                        : 'Aucun capteur cardio détecté.\nPortez la ceinture ou activez la diffusion FC.',
+                        ? i18n.t('ble_scanning_hr')
+                        : i18n.t('ble_no_hr_detected'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: AppColors.textMuted,
@@ -1532,8 +1544,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                   final hasUuid = r.advertisementData.serviceUuids
                       .any((u) => u.toString().toLowerCase().contains('180d'));
                   final subtitle = hasUuid
-                      ? 'Cardio BLE (0x180D) · ${r.rssi} dBm'
-                      : 'Capteur / Montre · ${r.rssi} dBm';
+                      ? i18n.t('ble_hr_subtitle_uuid', {'rssi': r.rssi})
+                      : i18n.t('ble_hr_subtitle_watch', {'rssi': r.rssi});
 
                   return ListTile(
                     dense: true,
@@ -1580,12 +1592,12 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                         ),
                       ),
                       onPressed: () => _connectToHrScanResult(hrService, r),
-                      child: const Text(
-                        'Connecter',
+                      child: Text(
+                        i18n.t('ble_btn_connect'),
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 10.5),
+                        style: const TextStyle(fontSize: 10.5),
                       ),
                     ),
                   );
@@ -1911,6 +1923,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
   }
 
   Widget _buildGarminBroadcastCard(WidgetRef ref, {required bool compact}) {
+    final i18n = ref.read(i18nProvider.notifier);
     final broadcast = ref.watch(bleFtmsBroadcasterProvider);
     final notifier = ref.read(bleFtmsBroadcasterProvider.notifier);
 
@@ -1921,13 +1934,13 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
       statusText = broadcast.errorMessage!;
     } else if (!broadcast.isEnabled) {
       accentColor = AppColors.textMuted;
-      statusText = 'Rediffuser FTMS vers montre Garmin';
+      statusText = i18n.t('ble_broadcast_off');
     } else if (broadcast.hasConnectedWatch) {
       accentColor = AppColors.green;
-      statusText = 'Montre connectée (${broadcast.subscribedCount})';
+      statusText = i18n.t('ble_broadcast_connected', {'count': broadcast.subscribedCount});
     } else {
       accentColor = AppColors.cyan;
-      statusText = 'Actif (${BleFtmsBroadcasterService.advertisedDeviceName})';
+      statusText = i18n.t('ble_broadcast_active', {'name': BleFtmsBroadcasterService.advertisedDeviceName});
     }
 
     return Container(
@@ -1956,12 +1969,12 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Broadcast Garmin FTMS',
+                Text(
+                  i18n.t('ble_broadcast_title'),
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,

@@ -12,7 +12,7 @@
         type="button"
         class="rwb-pin-pill"
         (click)="copyPin(activePrivateRoomPin, $event)"
-        [title]="isPinCopied ? 'PIN copié !' : 'Toucher pour copier le PIN'">
+        [title]="isPinCopied ? i18n.t('REGATTA_PIN_COPIED_TIP') : i18n.t('REGATTA_PIN_TAP_COPY_TIP')">
         🔑 PIN : <strong>{{ activePrivateRoomPin || '----' }}</strong>
         <span class="rwb-copy-badge" *ngIf="isPinCopied">✓</span>
       </button>
@@ -27,9 +27,9 @@
       type="button"
       class="rwb-toggle-btn"
       (click)="toggleBannerCollapse(); $event.stopPropagation()"
-      title="Déplier les détails"
-      aria-label="Déplier les détails">
-      ▼ Détails
+      [title]="i18n.t('REGATTA_BANNER_EXPAND_TIP')"
+      [attr.aria-label]="i18n.t('REGATTA_BANNER_EXPAND_TIP')">
+      {{ i18n.t('BTN_SHOW_DETAILS') }}
     </button>
   </div>
 
@@ -37,16 +37,16 @@
   <div class="rwb-expanded-row" *ngIf="!isPrivateBannerCollapsed">
     <div class="rwb-main-info">
       <div class="rwb-badge-group">
-        <span class="rwb-pill-lock">🔒 Salon Privé</span>
+        <span class="rwb-pill-lock">🔒 {{ i18n.t('REGATTA_PRIVATE_ROOM_BADGE') }}</span>
         <button
           type="button"
           class="rwb-pin-chip-interactive"
           (click)="copyPin(activePrivateRoomPin, $event)"
-          [title]="isPinCopied ? 'PIN copié !' : 'Toucher pour copier le PIN'">
+          [title]="isPinCopied ? i18n.t('REGATTA_PIN_COPIED_TIP') : i18n.t('REGATTA_PIN_TAP_COPY_TIP')">
           <span class="rwb-key-icon">🔑</span>
           <span class="rwb-pin-lbl">PIN :</span>
           <strong class="rwb-pin-val">{{ activePrivateRoomPin || '----' }}</strong>
-          <span class="rwb-copy-toast" *ngIf="isPinCopied">✓ Copié !</span>
+          <span class="rwb-copy-toast" *ngIf="isPinCopied">{{ i18n.t('REGATTA_PIN_COPIED_BADGE') }}</span>
         </button>
       </div>
 
@@ -64,9 +64,9 @@
       type="button"
       class="rwb-toggle-btn is-fold"
       (click)="toggleBannerCollapse()"
-      title="Replier pour libérer l'eau"
-      aria-label="Replier pour libérer l'écran">
-      ▲ Replier
+      [title]="i18n.t('REGATTA_BANNER_FOLD_TIP')"
+      [attr.aria-label]="i18n.t('REGATTA_BANNER_FOLD_TIP')">
+      {{ i18n.t('REGATTA_BANNER_FOLD_BTN') }}
     </button>
   </div>
 </div>
@@ -114,7 +114,7 @@
     <!-- CLASSEMENT GÉNÉRAL COMPLET ET DÉTAILLÉ DE LA MANCHE (POSITIONS, PSEUDOS, CHRONOS, ÉCARTS, POINTS) -->
     <div class="finish-ranking-section">
       <div class="finish-ranking-header">
-        <h3 class="finish-ranking-title">🏆 {{ i18n.t('LEADERBOARD') || 'Classement Général de la Régate' }}</h3>
+        <h3 class="finish-ranking-title">🏆 {{ i18n.t('LEADERBOARD') }}</h3>
         <button
           *ngIf="nextRaceInfo?.race?.id"
           type="button"
@@ -266,7 +266,7 @@
     [title]="i18n.t('RACE_RETURN_HOME_TIP')"
     [attr.aria-label]="i18n.t('BTN_RETURN_HOME')">
     <span class="btn-quick-icon">🏠</span>
-    <span class="btn-quick-label">{{ i18n.t('BTN_RETURN_HOME') || 'Accueil' }}</span>
+    <span class="btn-quick-label">{{ i18n.t('BTN_RETURN_HOME') }}</span>
   </button>
   <button
     type="button"
@@ -456,7 +456,7 @@
         (pointerdown)="regattaLeaderboardPointerDown.emit($event)"
         [title]="i18n.t('REGATTA_DRAG_RANKING_TIP')">
         <span class="regatta-lead-title">
-          🏆 {{ i18n.t('LEADERBOARD') || 'Classement en direct' }} ({{ sortedLiveMetrics.length }})
+          🏆 {{ i18n.t('LEADERBOARD') }} ({{ sortedLiveMetrics.length }})
         </span>
         <button
           type="button"
