@@ -4,6 +4,7 @@ compare_rowing.py — Analyse comparative SmartRow (vérité terrain) vs Garmin 
 et simulation d'améliorations pour WristRowerEstimator.mc / RowerDataModel.mc.
 
 Usage:
+    python compare_rowing.py --smartrow data/smartRow.fit --garmin data/garmin.fit
     python compare_rowing.py --smartrow data/smartrow.csv --garmin data/garmin.csv
     python compare_rowing.py --smartrow data/smartrow.csv --garmin data/session.fit --json-out results.json
 """
@@ -92,11 +93,78 @@ def _find_col(df: pd.DataFrame, candidates: List[str]) -> Optional[str]:
     return None
 
 
+def _load_fit_records(
+    path: Path,
+    *,
+    prefer_dev_fields: bool = False,
+) -> Tuple[pd.DataFrame, Dict[str, Any]]:
+    """
+    Lit les messages 'record' et un résumé du message 'session' d'un fichier .fit.
+    Gère explicitement les collisions entre champs natifs FIT (Field) et champs
+    développeur Connect IQ (DevField), ex. 'distance' natif (=0.0) vs DevField.
+    """
+    if FitFile is None:
+        raise RuntimeError("Le paquet 'fitparse' est requis pour lire un fichier .fit.")
+    fitfile = FitFile(str(path))
+    rows: List[Dict[str, Any]] = []
+    for record in fitfile.get_messages("record"):
+        native_fields: Dict[str, Any] = {}
+        dev_fields: Dict[str, Any] = {}
+        for field in record:
+            if field.value is None:
+                continue
+            if type(field.field).__name__ == "DevField":
+                dev_fields[field.name] = field.value
+            else:
+                native_fields[field.name] = field.value
+        row = {**native_fields, **dev_fields} if prefer_dev_fields else {**dev_fields, **native_fields}
+        if "timestamp" in row:
+            rows.append(row)
+    if not rows:
+        raise ValueError(f"Aucun enregistrement 'record' trouvé dans {path}")
+
+    summary_keys = (
+        "total_distance",
+        "official_distance",
+        "total_elapsed_time",
+        "total_timer_time",
+        "total_strokes",
+        "total_work",
+        "avg_power",
+        "max_power",
+        "avg_cadence",
+        "max_cadence",
+        "avg_speed",
+    )
+    session_summary: Dict[str, Any] = {}
+    for sess in fitfile.get_messages("session"):
+        native_s: Dict[str, Any] = {}
+        dev_s: Dict[str, Any] = {}
+        for field in sess:
+            if field.value is None or field.name not in summary_keys:
+                continue
+            if type(field.field).__name__ == "DevField":
+                dev_s[field.name] = field.value
+            else:
+                native_s[field.name] = field.value
+        merged = {**native_s, **dev_s} if prefer_dev_fields else {**dev_s, **native_s}
+        session_summary.update(merged)
+
+    return pd.DataFrame(rows), session_summary
+
+
 def load_smartrow(path: Path) -> Tuple[pd.DataFrame, Dict[str, Any]]:
-    """Charge un export CSV SmartRow (vérité terrain) et harmonise les unités."""
-    sep, decimal = _detect_csv_format(path)
-    raw = pd.read_csv(path, sep=sep, decimal=decimal, encoding="utf-8-sig")
-    raw.columns = [c.strip() for c in raw.columns]
+    """Charge un export SmartRow (.csv ou .fit) et harmonise les unités."""
+    ext = path.suffix.lower()
+    session_summary: Dict[str, Any] = {}
+    if ext == ".fit":
+        raw, session_summary = _load_fit_records(path, prefer_dev_fields=False)
+        fmt = "FIT"
+    else:
+        sep, decimal = _detect_csv_format(path)
+        raw = pd.read_csv(path, sep=sep, decimal=decimal, encoding="utf-8-sig")
+        raw.columns = [c.strip() for c in raw.columns]
+        fmt = f"CSV(sep='{sep}', dec='{decimal}')"
 
     out = pd.DataFrame(index=raw.index)
 
@@ -127,10 +195,37 @@ def load_smartrow(path: Path) -> Tuple[pd.DataFrame, Dict[str, Any]]:
         if col is not None:
             vals = _to_numeric(raw[col])
             # Si longueur en mètres (< 3.0), convertir en cm
-            if canon == "stroke_length_cm" and vals.dropna().median() < 3.0:
+            if canon == "stroke_length_cm" and vals.dropna().gt(0).any() and vals[vals > 0].median() < 3.0:
                 vals = vals * 100.0
             out[canon] = vals
             present_cols[canon] = col
+
+    # Allure (/500m) depuis vitesse FIT ou formule standard SmartRow/Concept2 si absente
+    if "pace_s" not in out:
+        speed_col = _find_col(raw, ["enhanced_speed", "speed"])
+        if speed_col is not None:
+            spd = _to_numeric(raw[speed_col])
+            out["pace_s"] = np.where(spd > 0, 500.0 / spd, np.nan)
+            present_cols["pace_s"] = f"derived: 500/{speed_col}"
+        elif "power_w" in out:
+            pwr = out["power_w"].to_numpy(dtype=float)
+            out["pace_s"] = np.where(
+                pwr > 0,
+                500.0 * ((CURRENT_ALGO["ERG_DRAG_CONST"] / np.maximum(pwr, 1e-6)) ** (1.0 / 3.0)),
+                np.nan,
+            )
+            present_cols["pace_s"] = "derived: 500*(2.80/Power)^(1/3)"
+
+    # Travail par coup (J) dérivé de Puissance et Cadence si absent (ex. export FIT)
+    if "stroke_work_j" not in out and {"power_w", "spm"}.issubset(out.columns):
+        pwr = out["power_w"].to_numpy(dtype=float)
+        spm = out["spm"].to_numpy(dtype=float)
+        out["stroke_work_j"] = np.where(
+            (pwr > 0) & (spm > 0),
+            (pwr * 60.0) / np.maximum(spm, 1e-6),
+            np.nan,
+        )
+        present_cols["stroke_work_j"] = "derived: Power*60/SPM"
 
     # Force max depuis la courbe de force #0 (N) .. #24 (N)
     force_curve_cols = [c for c in raw.columns if c.startswith("#") and "(N)" in c]
@@ -157,41 +252,49 @@ def load_smartrow(path: Path) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     # Supprimer les éventuels doublons d'horodatage en gardant le dernier
     out = out.drop_duplicates(subset=["timestamp"], keep="last").reset_index(drop=True)
 
+    dt_series = out["timestamp"].diff().dt.total_seconds()
+    dt_med = float(dt_series.dropna().median()) if len(out) > 1 else np.nan
+
+    # Nombre de coups cumulés si absent (ex. export FIT SmartRow à 1 record/coup)
+    if "stroke_count" not in out and "spm" in out and len(out) > 1:
+        spm_pos = out["spm"][out["spm"] > 0]
+        spm_med = float(spm_pos.median()) if len(spm_pos) > 0 else np.nan
+        expected_stroke_dt = (60.0 / spm_med) if (np.isfinite(spm_med) and spm_med > 0) else np.nan
+        if (
+            np.isfinite(dt_med)
+            and np.isfinite(expected_stroke_dt)
+            and abs(dt_med - expected_stroke_dt) / expected_stroke_dt <= 0.25
+        ):
+            out["stroke_count"] = np.arange(1, len(out) + 1, dtype=float)
+            present_cols["stroke_count"] = "derived: 1_record_per_stroke"
+        else:
+            dt_fill = dt_series.fillna(0.0).clip(lower=0.0)
+            spm_clean = out["spm"].fillna(0.0).clip(lower=0.0)
+            out["stroke_count"] = (spm_clean * dt_fill / 60.0).cumsum()
+            present_cols["stroke_count"] = "derived: cumsum(SPM*dt/60)"
+
     meta = {
         "path": str(path),
-        "format": f"CSV(sep='{sep}', dec='{decimal}')",
+        "format": fmt,
         "rows": len(out),
+        "median_dt_s": dt_med,
         "start_utc": out["timestamp"].iloc[0].isoformat(),
         "end_utc": out["timestamp"].iloc[-1].isoformat(),
         "duration_s": float((out["timestamp"].iloc[-1] - out["timestamp"].iloc[0]).total_seconds()),
         "columns_mapped": present_cols,
         "raw_total_distance_m": float(out["distance_m"].iloc[-1]) if "distance_m" in out else None,
         "raw_total_strokes": float(out["stroke_count"].iloc[-1]) if "stroke_count" in out else None,
+        "fit_session": session_summary or None,
     }
     return out, meta
-
-
-def _load_garmin_fit(path: Path) -> pd.DataFrame:
-    if FitFile is None:
-        raise RuntimeError("Le paquet 'fitparse' est requis pour lire un fichier .fit.")
-    fitfile = FitFile(str(path))
-    rows: List[Dict[str, Any]] = []
-    for record in fitfile.get_messages("record"):
-        row: Dict[str, Any] = {}
-        for field in record:
-            row[field.name] = field.value
-        if "timestamp" in row:
-            rows.append(row)
-    if not rows:
-        raise ValueError(f"Aucun enregistrement 'record' trouvé dans {path}")
-    return pd.DataFrame(rows)
 
 
 def load_garmin(path: Path) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     """Charge un export Garmin (.csv ou .fit) et harmonise les unités."""
     ext = path.suffix.lower()
+    session_summary: Dict[str, Any] = {}
     if ext == ".fit":
-        raw = _load_garmin_fit(path)
+        raw, session_summary = _load_fit_records(path, prefer_dev_fields=True)
         fmt = "FIT"
     else:
         sep, decimal = _detect_csv_format(path)
@@ -243,6 +346,7 @@ def load_garmin(path: Path) -> Tuple[pd.DataFrame, Dict[str, Any]]:
         "columns_mapped": present_cols,
         "raw_total_distance_m": float(out["distance_m"].iloc[-1]) if "distance_m" in out else None,
         "raw_total_strokes": float(out["stroke_count"].iloc[-1]) if "stroke_count" in out else None,
+        "fit_session": session_summary or None,
     }
     return out, meta
 
@@ -266,27 +370,94 @@ def _resample_to_1hz(df: pd.DataFrame, grid: pd.DatetimeIndex, t0: pd.Timestamp)
     return res
 
 
+def _prepare_alignment_frames(
+    sr_df: pd.DataFrame,
+    gm_df: pd.DataFrame,
+    align_mode: str = "auto",
+    min_utc_overlap_s: float = 30.0,
+) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
+    """
+    Prépare les DataFrames SmartRow et Garmin selon le mode d'alignement :
+    - 'utc' : utilise les horodatages UTC bruts (erreur si aucun recouvrement).
+    - 'relative' : recale le début de Garmin sur le début de SmartRow (t_rel = 0).
+    - 'auto' : 'utc' si le recouvrement UTC >= min_utc_overlap_s, sinon bascule en 'relative'.
+    """
+    if align_mode not in ("auto", "utc", "relative"):
+        raise ValueError(f"Mode d'alignement invalide : {align_mode}")
+
+    sr_start, sr_end = sr_df["timestamp"].iloc[0], sr_df["timestamp"].iloc[-1]
+    gm_start, gm_end = gm_df["timestamp"].iloc[0], gm_df["timestamp"].iloc[-1]
+    start_offset_s = float((gm_start - sr_start).total_seconds())
+    utc_overlap_s = float((min(sr_end, gm_end) - max(sr_start, gm_start)).total_seconds())
+
+    if align_mode == "utc":
+        if utc_overlap_s <= 0:
+            raise ValueError(
+                "Aucun recouvrement temporel UTC entre SmartRow et Garmin "
+                "(utilisez --align-mode relative ou auto)."
+            )
+        return sr_df, gm_df, {
+            "align_mode_requested": align_mode,
+            "align_mode_used": "utc",
+            "utc_overlap_s": utc_overlap_s,
+            "relative_shift_s": 0.0,
+            "start_offset_gm_minus_sr_s": start_offset_s,
+        }
+
+    use_relative = align_mode == "relative" or utc_overlap_s < min_utc_overlap_s
+    if use_relative:
+        gm_rel = gm_df.copy()
+        gm_rel["timestamp"] = gm_rel["timestamp"] - pd.to_timedelta(start_offset_s, unit="s")
+        return sr_df, gm_rel, {
+            "align_mode_requested": align_mode,
+            "align_mode_used": "relative",
+            "utc_overlap_s": max(0.0, utc_overlap_s),
+            "relative_shift_s": start_offset_s,
+            "start_offset_gm_minus_sr_s": start_offset_s,
+        }
+
+    return sr_df, gm_df, {
+        "align_mode_requested": align_mode,
+        "align_mode_used": "utc",
+        "utc_overlap_s": utc_overlap_s,
+        "relative_shift_s": 0.0,
+        "start_offset_gm_minus_sr_s": start_offset_s,
+    }
+
+
 def estimate_optimal_lag(
     sr_df: pd.DataFrame,
     gm_df: pd.DataFrame,
     max_lag_s: int = 30,
     warmup_skip_s: int = 20,
+    align_mode: str = "auto",
 ) -> Dict[str, Any]:
     """
     Calcule le décalage optimal lag_s tel que gm(t + lag_s) s'aligne au mieux avec sr(t)
     par corrélation croisée normalisée (Pearson r) sur la cadence (fallback: puissance).
     Un lag > 0 signifie que la série Garmin est en retard par rapport à SmartRow.
     """
-    t0 = max(sr_df["timestamp"].iloc[0], gm_df["timestamp"].iloc[0])
-    t1 = min(sr_df["timestamp"].iloc[-1], gm_df["timestamp"].iloc[-1])
+    sr_prep, gm_prep, align_meta = _prepare_alignment_frames(sr_df, gm_df, align_mode=align_mode)
+
+    t0 = max(sr_prep["timestamp"].iloc[0], gm_prep["timestamp"].iloc[0])
+    t1 = min(sr_prep["timestamp"].iloc[-1], gm_prep["timestamp"].iloc[-1])
     if t1 <= t0:
         raise ValueError("Aucun recouvrement temporel entre SmartRow et Garmin.")
 
-    grid = pd.date_range(t0, t1, freq="1s", tz="UTC")
-    sr_1hz = _resample_to_1hz(sr_df, grid, t0)
-    gm_1hz = _resample_to_1hz(gm_df, grid, t0)
+    metric = "spm" if ("spm" in sr_prep and "spm" in gm_prep) else "power_w"
 
-    metric = "spm" if ("spm" in sr_1hz and "spm" in gm_1hz) else "power_w"
+    # Ignorer les zéros parasites (dropouts capteur / initialisation) lors de l'estimation du lag
+    sr_for_corr = sr_prep.copy()
+    gm_for_corr = gm_prep.copy()
+    if metric in sr_for_corr:
+        sr_for_corr.loc[sr_for_corr[metric] <= 0, metric] = np.nan
+    if metric in gm_for_corr:
+        gm_for_corr.loc[gm_for_corr[metric] <= 0, metric] = np.nan
+
+    grid = pd.date_range(t0, t1, freq="1s", tz="UTC")
+    sr_1hz = _resample_to_1hz(sr_for_corr, grid, t0)
+    gm_1hz = _resample_to_1hz(gm_for_corr, grid, t0)
+
     a = sr_1hz[metric].to_numpy(dtype=float)
     b = gm_1hz[metric].to_numpy(dtype=float)
 
@@ -310,21 +481,21 @@ def estimate_optimal_lag(
     r_zero_steady = _corr_at_lag(a_seg, b_seg, 0)
 
     best_lag = 0
-    best_r = -2.0
+    best_r = float("nan")
     lag_profile: List[Tuple[int, float]] = []
     for lag in range(-max_lag_s, max_lag_s + 1):
         r = _corr_at_lag(a_seg, b_seg, lag)
         lag_profile.append((lag, r))
-        if np.isfinite(r) and r > best_r:
+        if np.isfinite(r) and (not np.isfinite(best_r) or r > best_r):
             best_r = r
             best_lag = lag
 
     return {
+        **align_meta,
         "metric_used": metric,
         "raw_overlap_start": t0.isoformat(),
         "raw_overlap_end": t1.isoformat(),
         "raw_overlap_s": float((t1 - t0).total_seconds()),
-        "start_offset_gm_minus_sr_s": float((gm_df["timestamp"].iloc[0] - sr_df["timestamp"].iloc[0]).total_seconds()),
         "r_at_lag0_full": r_zero_full,
         "r_at_lag0_steady": r_zero_steady,
         "best_lag_s": int(best_lag),
@@ -337,19 +508,23 @@ def align_series(
     sr_df: pd.DataFrame,
     gm_df: pd.DataFrame,
     lag_s: int = 0,
+    align_mode: str = "auto",
 ) -> pd.DataFrame:
     """
     Aligne SmartRow et Garmin sur une grille commune 1 Hz après application
-    du décalage lag_s (gm_ts_aligned = gm_ts - lag_s).
+    du mode d'alignement (UTC ou relatif) et du décalage lag_s (gm_ts_aligned = gm_ts - lag_s).
     """
-    gm_shifted = gm_df.copy()
+    sr_prep, gm_prep, _ = _prepare_alignment_frames(sr_df, gm_df, align_mode=align_mode)
+    gm_shifted = gm_prep.copy()
     if lag_s != 0:
         gm_shifted["timestamp"] = gm_shifted["timestamp"] - pd.to_timedelta(lag_s, unit="s")
 
     # Exclure le coup 1 SmartRow s'il a une puissance/allure nulle (initialisation poulie)
-    sr_clean = sr_df.copy()
+    sr_clean = sr_prep.copy()
     if "power_w" in sr_clean.columns:
-        sr_clean.loc[sr_clean["power_w"] <= 0, ["power_w", "pace_s"]] = np.nan
+        cols_to_nan = [c for c in ("power_w", "pace_s") if c in sr_clean.columns]
+        if cols_to_nan:
+            sr_clean.loc[sr_clean["power_w"] <= 0, cols_to_nan] = np.nan
 
     t0 = max(sr_clean["timestamp"].iloc[0], gm_shifted["timestamp"].iloc[0])
     t1 = min(sr_clean["timestamp"].iloc[-1], gm_shifted["timestamp"].iloc[-1])
@@ -642,18 +817,20 @@ def _simulate_variant(
     work_j = (watts_int * 60.0) / spm
     peak_force_n = np.floor((work_j / (len_m * force_form_factor)) * force_gain + 0.5)
 
-    # Évaluation face à SmartRow
+    # Évaluation face à SmartRow (uniquement pour les colonnes présentes)
     metrics: Dict[str, Any] = {}
     pairs = [
-        ("power_w", aligned["sr_power_w"].to_numpy(dtype=float), watts_int, True),
-        ("pace_s", aligned["sr_pace_s"].to_numpy(dtype=float), pace_s, True),
-        ("distance_m", aligned["sr_distance_m_tared"].to_numpy(dtype=float), dist_tared, False),
-        ("stroke_work_j", aligned["sr_stroke_work_j"].to_numpy(dtype=float), work_j, True),
-        ("peak_force_n", aligned["sr_peak_force_n"].to_numpy(dtype=float), peak_force_n, True),
-        ("stroke_length_cm", aligned["sr_stroke_length_cm"].to_numpy(dtype=float), len_cm, True),
+        ("power_w", "sr_power_w", watts_int, True),
+        ("pace_s", "sr_pace_s", pace_s, True),
+        ("distance_m", "sr_distance_m_tared", dist_tared, False),
+        ("stroke_work_j", "sr_stroke_work_j", work_j, True),
+        ("peak_force_n", "sr_peak_force_n", peak_force_n, True),
+        ("stroke_length_cm", "sr_stroke_length_cm", len_cm, True),
     ]
-    for k, sr_v, sim_v, igz in pairs:
-        st = compute_pair_stats(sr_v, sim_v, ignore_zeros=igz)
+    for k, sr_col, sim_v, igz in pairs:
+        if sr_col not in aligned.columns:
+            continue
+        st = compute_pair_stats(aligned[sr_col].to_numpy(dtype=float), sim_v, ignore_zeros=igz)
         if st:
             metrics[k] = st
 
@@ -671,18 +848,32 @@ def _simulate_variant(
 
 def simulate_wrist_improvements(aligned: pd.DataFrame) -> Dict[str, Any]:
     """Exécute la batterie de simulations Avant / Après sur les données alignées."""
-    required = {"gm_spm", "gm_power_w", "sr_power_w", "sr_pace_s", "sr_distance_m_tared",
-                "sr_stroke_work_j", "sr_peak_force_n", "sr_stroke_length_cm"}
+    required = {"gm_spm", "gm_power_w", "sr_power_w", "sr_pace_s", "sr_distance_m_tared"}
     if not required.issubset(aligned.columns):
-        return {"status": "skipped", "reason": "Colonnes insuffisantes pour la simulation complète."}
+        return {"status": "skipped", "reason": "Colonnes insuffisantes pour la simulation."}
 
     aeff = reconstruct_aeff(aligned)
 
     # Diagnostic de la corrélation entre aEff et la vraie puissance SmartRow
-    mask = np.isfinite(aligned["sr_power_w"]) & (aligned["sr_power_w"] > 0)
-    r_aeff_sr_power = float(pearsonr(aeff[mask], aligned["sr_power_w"].to_numpy()[mask])[0])
-    r_aeff_gm_power = float(pearsonr(aeff[mask], aligned["gm_power_w"].to_numpy()[mask])[0])
-    r_spm_sr_power = float(pearsonr(aligned["gm_spm"].to_numpy()[mask], aligned["sr_power_w"].to_numpy()[mask])[0])
+    mask = (
+        np.isfinite(aligned["sr_power_w"])
+        & (aligned["sr_power_w"] > 0)
+        & np.isfinite(aligned["gm_power_w"])
+        & (aligned["gm_power_w"] > 0)
+        & np.isfinite(aligned["gm_spm"])
+        & (aligned["gm_spm"] > 0)
+    )
+    if int(mask.sum()) < 5:
+        return {"status": "skipped", "reason": "Points valides insuffisants pour la simulation."}
+
+    def _safe_r(x: np.ndarray, y: np.ndarray) -> float:
+        if len(x) < 3 or np.std(x) < 1e-9 or np.std(y) < 1e-9:
+            return float("nan")
+        return float(pearsonr(x, y)[0])
+
+    r_aeff_sr_power = _safe_r(aeff[mask], aligned["sr_power_w"].to_numpy()[mask])
+    r_aeff_gm_power = _safe_r(aeff[mask], aligned["gm_power_w"].to_numpy()[mask])
+    r_spm_sr_power = _safe_r(aligned["gm_spm"].to_numpy()[mask], aligned["sr_power_w"].to_numpy()[mask])
 
     # Facteur de calibration empirique optimal sur cette séance (à paramètres actuels)
     sr_p_mean = float(aligned["sr_power_w"][mask].mean())
@@ -697,11 +888,30 @@ def simulate_wrist_improvements(aligned: pd.DataFrame) -> Dict[str, Any]:
     opt_cal_spm_only = float(np.sum(raw_spm_model * aligned["sr_power_w"].to_numpy()[mask]) / np.sum(raw_spm_model ** 2))
 
     # Estimation exposant SPM optimal en log-log sur SmartRow (P ~ SPM^k => CAL_SPM_EXP = k/3)
-    sr_spm_arr = aligned["sr_spm"].to_numpy()[mask]
+    sr_spm_arr = aligned["sr_spm"].to_numpy()[mask] if "sr_spm" in aligned else spm_arr
     sr_pow_arr = aligned["sr_power_w"].to_numpy()[mask]
-    log_slope_sr, _ = np.polyfit(np.log(sr_spm_arr / 24.0), np.log(sr_pow_arr), 1)
-    sr_len_mean_m = float(aligned["sr_stroke_length_cm"][mask].mean()) / 100.0
-    sr_q_mean = float(aligned["sr_stroke_quality_pct"][mask].mean()) / 100.0 if "sr_stroke_quality_pct" in aligned else 0.617
+    spm_valid = np.isfinite(sr_spm_arr) & (sr_spm_arr > 0)
+    if int(spm_valid.sum()) >= 3 and np.std(sr_spm_arr[spm_valid]) > 1e-9:
+        log_slope_sr, _ = np.polyfit(np.log(sr_spm_arr[spm_valid] / 24.0), np.log(sr_pow_arr[spm_valid]), 1)
+    else:
+        log_slope_sr = float("nan")
+
+    sr_len_mean_m: Optional[float] = None
+    if "sr_stroke_length_cm" in aligned:
+        len_vals = aligned["sr_stroke_length_cm"][mask].dropna()
+        len_vals = len_vals[len_vals > 0]
+        if len(len_vals) > 0:
+            sr_len_mean_m = float(len_vals.mean()) / 100.0
+
+    sr_q_mean: Optional[float] = None
+    if "sr_stroke_quality_pct" in aligned:
+        q_vals = aligned["sr_stroke_quality_pct"][mask].dropna()
+        q_vals = q_vals[q_vals > 0]
+        if len(q_vals) > 0:
+            sr_q_mean = float(q_vals.mean()) / 100.0
+
+    eff_handle_base_m = round(sr_len_mean_m, 2) if sr_len_mean_m is not None else CURRENT_ALGO["HANDLE_LEN_BASE_M"]
+    eff_form_factor = round(sr_q_mean, 3) if sr_q_mean is not None else CURRENT_ALGO["FORCE_FORM_FACTOR"]
 
     variants = [
         _simulate_variant(
@@ -718,7 +928,7 @@ def simulate_wrist_improvements(aligned: pd.DataFrame) -> Dict[str, Any]:
         ),
         _simulate_variant(
             aligned, aeff,
-            name="1. Recalibration gain seul (POWER_CAL=0.550)",
+            name=f"1. Recalibration gain seul (POWER_CAL={scale_only:.3f})",
             power_cal_factor=round(scale_only, 3),
             ref_boat_speed=3.93,
             spm_exp=0.45,
@@ -743,7 +953,7 @@ def simulate_wrist_improvements(aligned: pd.DataFrame) -> Dict[str, Any]:
         ),
         _simulate_variant(
             aligned, aeff,
-            name="3. Ablation SPM pur (ACCEL_EXP=0.00, POWER_CAL=0.556)",
+            name=f"3. Ablation SPM pur (ACCEL_EXP=0.00, POWER_CAL={opt_cal_spm_only:.3f})",
             power_cal_factor=round(opt_cal_spm_only, 3),
             ref_boat_speed=3.93,
             spm_exp=0.45,
@@ -762,9 +972,9 @@ def simulate_wrist_improvements(aligned: pd.DataFrame) -> Dict[str, Any]:
             accel_exp=0.06,
             aeff_norm_mode="adaptive_ema",
             aeff_base_alpha=0.008,
-            handle_base_m=round(sr_len_mean_m, 2),
+            handle_base_m=eff_handle_base_m,
             handle_slope=0.008,
-            force_form_factor=round(sr_q_mean, 3),
+            force_form_factor=eff_form_factor,
         ),
     ]
 
@@ -813,15 +1023,28 @@ def print_report(
     print("=" * 88)
 
     print("\n[1] SOURCES DE DONNÉES")
-    print(f"  SmartRow : {sr_meta['path']} ({sr_meta['format']}, {sr_meta['rows']} lignes, {sr_meta['duration_s']:.0f}s)")
+    sr_dt_str = f", dt={sr_meta['median_dt_s']:.1f}s" if sr_meta.get("median_dt_s") is not None and np.isfinite(sr_meta["median_dt_s"]) else ""
+    print(f"  SmartRow : {sr_meta['path']} ({sr_meta['format']}, {sr_meta['rows']} lignes{sr_dt_str}, {sr_meta['duration_s']:.0f}s)")
     print(f"             {sr_meta['start_utc']} -> {sr_meta['end_utc']} | Dist={sr_meta['raw_total_distance_m']} m | Coups={sr_meta['raw_total_strokes']}")
+    derived_sr = [f"{k} ({v})" for k, v in sr_meta.get("columns_mapped", {}).items() if str(v).startswith("derived:")]
+    if derived_sr:
+        print(f"             Métriques dérivées : {', '.join(derived_sr)}")
     print(f"  Garmin   : {gm_meta['path']} ({gm_meta['format']}, {gm_meta['rows']} lignes, dt={gm_meta['median_dt_s']}s, {gm_meta['duration_s']:.0f}s)")
     print(f"             {gm_meta['start_utc']} -> {gm_meta['end_utc']} | Dist={gm_meta['raw_total_distance_m']} m | Coups={gm_meta['raw_total_strokes']}")
 
     print("\n[2] SYNCHRONISATION TEMPORELLE")
-    print(f"  Décalage de démarrage (Garmin - SmartRow) : {sync_info['start_offset_gm_minus_sr_s']:+.1f} s")
+    print(f"  Mode d'alignement : {sync_info.get('align_mode_used', 'utc')} (demandé : {sync_info.get('align_mode_requested', 'utc')})")
+    print(f"  Décalage de démarrage brut (Garmin - SmartRow) : {sync_info['start_offset_gm_minus_sr_s']:+.1f} s")
+    if sync_info.get("align_mode_used") == "relative":
+        print(
+            f"  [!] Recouvrement UTC insuffisant ({sync_info.get('utc_overlap_s', 0.0):.0f} s) : "
+            f"recalage relatif t=0 appliqué (shift={sync_info.get('relative_shift_s', 0.0):+.1f} s)."
+        )
     print(f"  Corrélation croisée sur '{sync_info['metric_used']}' (régime établi) :")
     print(f"    r(lag=0s) = {_fmt(sync_info['r_at_lag0_steady'], 4)} | best_lag = {sync_info['best_lag_s']:+d} s -> r = {_fmt(sync_info['r_at_best_lag_steady'], 4)}")
+    best_r_val = sync_info.get("r_at_best_lag_steady")
+    if best_r_val is None or not np.isfinite(best_r_val) or best_r_val < 0.25:
+        print("  [!] Corrélation faible entre les deux séries : vérifiez qu'il s'agit bien de la même séance.")
     print(f"  Décalage appliqué : {applied_lag_s:+d} s")
 
     print("\n[3] COMPARAISON GLOBALE PAR MÉTRIQUE (GRILLE 1 Hz ALIGNÉE)")
@@ -888,9 +1111,11 @@ def print_report(
             f"r(aEff, Power_GM) = {ae['r_aeff_vs_gm_power']:+.3f} | "
             f"r(SPM_GM, Power_SR) = {ae['r_spm_vs_sr_power']:+.3f}"
         )
+        len_str = f"{ae['sr_mean_length_m']*100:.1f} cm" if ae.get("sr_mean_length_m") is not None else "N/A"
+        ff_str = f"{ae['sr_mean_form_factor']:.3f}" if ae.get("sr_mean_form_factor") is not None else "N/A"
         print(
-            f"  Paramètres empiriques SmartRow : pente log(P)/log(SPM) = {ae['sr_log_power_vs_spm_slope']:.2f} | "
-            f"Longueur moy = {ae['sr_mean_length_m']*100:.1f} cm | Facteur de forme = {ae['sr_mean_form_factor']:.3f}"
+            f"  Paramètres empiriques SmartRow : pente log(P)/log(SPM) = {_fmt(ae['sr_log_power_vs_spm_slope'], 2)} | "
+            f"Longueur moy = {len_str} | Facteur de forme = {ff_str}"
         )
 
         print("\n[8] SIMULATION AVANT / APRÈS DES AMÉLIORATIONS PROPOSÉES")
@@ -899,31 +1124,64 @@ def print_report(
         print("  " + "-" * (len(sh) - 2))
         for v in sim["variants"]:
             m = v["metrics"]
+            p_bias = m["power_w"]["bias"]
+            p_bias_str = f"{p_bias:>+8.1f}" if np.isfinite(p_bias) else f"{'N/A':>8}"
             print(
                 f"  {v['name']:<56} "
-                f"{m['power_w']['bias']:>+8.1f} {m['power_w']['mae']:>7.1f} {m['power_w']['rmse']:>7.1f} "
-                f"{m['pace_s']['mae']:>8.2f} {v['final_dist_err_m']:>+8.1f}m "
-                f"{m['peak_force_n']['mae']:>7.1f} {m['stroke_work_j']['mae']:>7.1f} {m['stroke_length_cm']['mae']:>7.1f}"
+                f"{p_bias_str} {_fmt(m.get('power_w', {}).get('mae'), 1):>7} {_fmt(m.get('power_w', {}).get('rmse'), 1):>7} "
+                f"{_fmt(m.get('pace_s', {}).get('mae'), 2):>8} {v['final_dist_err_m']:>+8.1f}m "
+                f"{_fmt(m.get('peak_force_n', {}).get('mae'), 1):>7} {_fmt(m.get('stroke_work_j', {}).get('mae'), 1):>7} {_fmt(m.get('stroke_length_cm', {}).get('mae'), 1):>7}"
             )
+
+
+def _resolve_default_path(candidates: List[str]) -> Path:
+    for cand in candidates:
+        p = Path(cand)
+        if p.exists():
+            return p
+    return Path(candidates[0])
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Analyse comparative SmartRow (CSV) vs Garmin autonome (CSV ou FIT)."
+        description="Analyse comparative SmartRow (.csv ou .fit) vs Garmin autonome (.csv ou .fit)."
     )
-    parser.add_argument("--smartrow", type=Path, default=Path("data/smartrow.csv"), help="Chemin du CSV SmartRow")
-    parser.add_argument("--garmin", type=Path, default=Path("data/garmin.csv"), help="Chemin de l'export Garmin (.csv ou .fit)")
+    parser.add_argument(
+        "--smartrow",
+        type=Path,
+        default=None,
+        help="Chemin de l'export SmartRow (.csv ou .fit). Défaut : auto dans data/ (smartrow.csv / smartRow.fit).",
+    )
+    parser.add_argument(
+        "--garmin",
+        type=Path,
+        default=None,
+        help="Chemin de l'export Garmin (.csv ou .fit). Défaut : auto dans data/ (garmin.csv / garmin.fit).",
+    )
+    parser.add_argument(
+        "--align-mode",
+        choices=("auto", "utc", "relative"),
+        default="auto",
+        help="Mode d'alignement temporel : 'utc' (horodatage absolu), 'relative' (t=0 au début), 'auto' (UTC puis repli relatif).",
+    )
     parser.add_argument("--max-lag", type=int, default=30, help="Décalage maximal (s) testé par corrélation croisée")
     parser.add_argument("--no-lag-shift", action="store_true", help="Ne pas appliquer le décalage optimal détecté")
     parser.add_argument("--json-out", type=Path, default=None, help="Exporter tous les résultats chiffrés en JSON")
     args = parser.parse_args(argv)
 
-    sr_df, sr_meta = load_smartrow(args.smartrow)
-    gm_df, gm_meta = load_garmin(args.garmin)
+    sr_path = args.smartrow if args.smartrow is not None else _resolve_default_path(
+        ["data/smartrow.csv", "data/smartRow.fit", "data/smartrow.fit"]
+    )
+    gm_path = args.garmin if args.garmin is not None else _resolve_default_path(
+        ["data/garmin.csv", "data/garmin.fit"]
+    )
 
-    sync_info = estimate_optimal_lag(sr_df, gm_df, max_lag_s=args.max_lag)
+    sr_df, sr_meta = load_smartrow(sr_path)
+    gm_df, gm_meta = load_garmin(gm_path)
+
+    sync_info = estimate_optimal_lag(sr_df, gm_df, max_lag_s=args.max_lag, align_mode=args.align_mode)
     applied_lag = 0 if args.no_lag_shift else sync_info["best_lag_s"]
-    aligned = align_series(sr_df, gm_df, lag_s=applied_lag)
+    aligned = align_series(sr_df, gm_df, lag_s=applied_lag, align_mode=sync_info["align_mode_used"])
 
     metrics = compute_all_metrics(aligned)
     sim = simulate_wrist_improvements(aligned)

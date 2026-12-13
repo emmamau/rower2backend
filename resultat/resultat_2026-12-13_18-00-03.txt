@@ -1,0 +1,80 @@
+========================================================================================
+ANALYSE COMPARATIVE : SMARTROW (VÉRITÉ TERRAIN) vs GARMIN (MODE AUTONOME)
+========================================================================================
+
+[1] SOURCES DE DONNÉES
+  SmartRow : data\smartRow.fit (FIT, 252 lignes, dt=2.0s, 550s)
+             2026-12-13T16:01:50+00:00 -> 2026-12-13T16:11:00+00:00 | Dist=2000.0 m | Coups=252.0
+             Métriques dérivées : pace_s (derived: 500*(2.80/Power)^(1/3)), stroke_work_j (derived: Power*60/SPM), stroke_count (derived: 1_record_per_stroke)
+  Garmin   : data\garmin.fit (FIT, 527 lignes, dt=1.0s, 526s)
+             2026-12-13T16:20:21+00:00 -> 2026-12-13T16:29:07+00:00 | Dist=1997.0 m | Coups=243.0
+
+[2] SYNCHRONISATION TEMPORELLE
+  Mode d'alignement : relative (demandé : auto)
+  Décalage de démarrage brut (Garmin - SmartRow) : +1111.0 s
+  [!] Recouvrement UTC insuffisant (0 s) : recalage relatif t=0 appliqué (shift=+1111.0 s).
+  Corrélation croisée sur 'spm' (régime établi) :
+    r(lag=0s) = -0.0082 | best_lag = -26 s -> r = 0.1326
+  [!] Corrélation faible entre les deux séries : vérifiez qu'il s'agit bien de la même séance.
+  Décalage appliqué : -26 s
+
+[3] COMPARAISON GLOBALE PAR MÉTRIQUE (GRILLE 1 Hz ALIGNÉE)
+  Métrique                   SR moy   GM moy    Biais      MAE     RMSE    Err%       r   R²(NS)
+  ----------------------------------------------------------------------------------------------
+  Cadence (SPM)                27.3     28.0    +0.70     1.11     1.35    4.1%   0.093   -0.500
+  Coups (cumul recalé) (coups)    118.0    119.1    +1.17     2.08     2.48    1.8%   1.000    0.999
+  Puissance (W)               133.1    162.0   +28.91    29.48    34.18   22.1%   0.275   -4.128
+  Allure (/500m) (s)          138.4    129.1    -9.26     9.40    10.70    6.8%   0.304   -3.520
+  Distance (cumul recalé) (m)    931.4    983.2   +51.87    51.94    61.25    5.6%   1.000    0.987
+  Force max (N)            [absent]
+  Travail / coup (J)          291.7    347.2   +55.54    57.00    65.30   19.5%   0.310   -5.535
+  Longueur tirage (cm)     [absent]
+  Qualité du coup (%)      [absent]
+
+[4] DÉRIVE CUMULÉE DANS LE TEMPS (RECALÉE À t=0 DE LA FENÊTRE COMMUNE)
+  Distance (m) — Dérive finale : +83.0 (+4.36%), taux : +9.50/min
+     25% (t=  131s) : SR=  459.5 | GM=  488.0 | Écart=  +28.5 ( +6.20%)
+     50% (t=  262s) : SR=  920.0 | GM=  971.0 | Écart=  +51.0 ( +5.54%)
+     75% (t=  393s) : SR= 1402.0 | GM= 1487.0 | Écart=  +85.0 ( +6.06%)
+    100% (t=  524s) : SR= 1905.0 | GM= 1988.0 | Écart=  +83.0 ( +4.36%)
+  Coups de rame (#) — Dérive finale : +1.0 (+0.42%), taux : +0.11/min
+     25% (t=  131s) : SR=   59.5 | GM=   58.0 | Écart=   -1.5 ( -2.52%)
+     50% (t=  262s) : SR=  117.0 | GM=  119.0 | Écart=   +2.0 ( +1.71%)
+     75% (t=  393s) : SR=  176.0 | GM=  180.0 | Écart=   +4.0 ( +2.27%)
+    100% (t=  524s) : SR=  239.0 | GM=  240.0 | Écart=   +1.0 ( +0.42%)
+
+[5] ANALYSE PAR PLAGES DE CADENCE (SMARTROW)
+  Plage <20 SPM    (n=0 s) :
+    Données insuffisantes
+  Plage 20-26 SPM  (n=151 s) :
+    SPM       : SR=  26.0 | GM=  28.0 | Biais= +2.02 | MAE=  2.02 | RMSE=  2.03
+    Puiss(W)  : SR= 124.5 | GM= 165.2 | Biais=+40.68 | MAE= 40.68 | RMSE= 42.80
+    Allure(s) : SR= 141.2 | GM= 128.2 | Biais=-12.97 | MAE= 12.97 | RMSE= 13.46
+    Travail(J): SR= 287.8 | GM= 356.8 | Biais=+69.07 | MAE= 69.07 | RMSE= 75.60
+  Plage >26 SPM    (n=374 s) :
+    SPM       : SR=  27.9 | GM=  28.0 | Biais= +0.12 | MAE=  0.71 | RMSE=  0.90
+    Puiss(W)  : SR= 136.7 | GM= 160.7 | Biais=+23.98 | MAE= 24.79 | RMSE= 29.85
+    Allure(s) : SR= 137.2 | GM= 129.5 | Biais= -7.69 | MAE=  7.89 | RMSE=  9.30
+    Travail(J): SR= 293.3 | GM= 343.3 | Biais=+50.06 | MAE= 52.12 | RMSE= 60.64
+
+[6] ÉVOLUTION PAR QUARTILES TEMPORELS (DÉTECTION DE DÉRIVE NON STATIONNAIRE)
+  Q1 [  0s..130s] : SPM SR=27.3 GM=27.6 | Puiss SR=119.7 GM=148.4 (Biais=28.8) | Long SR=N/A GM=N/A
+  Q2 [131s..261s] : SPM SR=26.2 GM=28.1 | Puiss SR=122.1 GM=160.6 (Biais=38.5) | Long SR=N/A GM=N/A
+  Q3 [262s..392s] : SPM SR=27.0 GM=28.1 | Puiss SR=137.7 GM=173.3 (Biais=35.6) | Long SR=N/A GM=N/A
+  Q4 [393s..524s] : SPM SR=28.7 GM=28.1 | Puiss SR=152.4 GM=164.8 (Biais=12.4) | Long SR=N/A GM=N/A
+
+[7] DIAGNOSTIC DE L'ÉTAT INTERNE (_smoothedAEff RECONSTRUIT)
+  aEff (m/s²) : moy=7.19, std=2.84, min=1.50, p10=5.72, p50=7.08, p90=8.94, max=18.00
+  Corrélations : r(aEff, Power_SR) = +0.207 | r(aEff, Power_GM) = +0.973 | r(SPM_GM, Power_SR) = +0.239
+  Paramètres empiriques SmartRow : pente log(P)/log(SPM) = 1.91 | Longueur moy = N/A | Facteur de forme = N/A
+
+[8] SIMULATION AVANT / APRÈS DES AMÉLIORATIONS PROPOSÉES
+  Variante                                                  P.Biais   P.MAE  P.RMSE  All.MAE   DistErr   F.MAE   W.MAE   L.MAE
+  ----------------------------------------------------------------------------------------------------------------------------
+  0. Actuel (WristRowerEstimator.mc)                          +14.4    37.5    47.0    20.10    +20.0m     N/A    71.8     N/A
+  1. Recalibration gain seul (POWER_CAL=0.537)                -12.2    23.6    39.3    17.67   -102.7m     N/A    40.4     N/A
+  2. Anti-dérive aEff (EMA adaptative + ACCEL_EXP=0.06)        -7.6    24.3    36.2    13.23    -66.8m     N/A    32.0     N/A
+  3. Ablation SPM pur (ACCEL_EXP=0.00, POWER_CAL=0.637)       -10.4    21.8    35.2    12.44    -80.1m     N/A    28.5     N/A
+  4. Combinaison complète (EMA aEff + ACCEL_EXP=0.06 + Bioméca)     -7.6    24.3    36.2    13.23    -66.8m     N/A    32.0     N/A
+
+Résultats JSON exportés vers : C:\Users\Emma\repos\connectiq\rower2backend\resultat\resultat_2026-12-13_18-00-03.json
