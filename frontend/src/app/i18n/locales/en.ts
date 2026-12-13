@@ -1345,7 +1345,7 @@ export const en: Record<string, string> = {
   'LEGAL_S1_TITLE': '1. Purpose of the Service & Multi-Platform Ecosystem',
   'LEGAL_S1_INTRO': 'Rower Race is a connected indoor rowing esports and training platform supporting Bluetooth FTMS, Concept2 PM5, and WaterRower SmartRow ergometers.',
   'LEGAL_S1_WEB': 'Web App: Home, real-time 2D Regatta with dynamic lanes, immersive telemetry Cockpit, and landscape fullscreen.',
-  'LEGAL_S1_FLUTTER': 'Flutter Mobile App (Android & iOS): Direct Bluetooth FTMS connection, real-time regatta sync, false-start detection, and live telemetry.',
+  'LEGAL_S1_FLUTTER': 'Mobile App (Android & iOS): Direct Bluetooth FTMS connection, real-time regatta sync, false-start detection, and live telemetry.',
   'LEGAL_S1_GARMIN': 'Garmin Connect IQ Watch App: Secure 4-digit PIN pairing, direct BLE ergometer connection, and standalone offline rowing mode.',
   'LEGAL_S1_CONTACT': 'Official Support & Contact: contact@rowerrace.com',
   'LEGAL_S2_TITLE': '2. User Accounts, Subscriptions & Stripe Payments',

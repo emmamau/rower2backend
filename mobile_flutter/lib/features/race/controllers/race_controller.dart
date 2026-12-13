@@ -804,11 +804,13 @@ class RaceController extends StateNotifier<RaceSessionState> {
       final deviceToken = await _storage.getDeviceToken();
       final userId = (await _storage.getUserId()) ?? 'guest_${deviceId.substring(0, 8)}';
 
+      final bleReady = _bleService.isHardwareReady(allowTestMode: true);
       final res = await _apiClient.joinRoom(
         code: clean,
         userId: userId,
         userName: _userDisplayName,
-        deviceToken: deviceToken,
+        deviceToken: bleReady ? deviceToken : null,
+        openOnly: !bleReady,
       );
       if (res.statusCode == 200 && res.data is Map) {
         final payload = Map<String, dynamic>.from(res.data as Map);
@@ -1175,7 +1177,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'rowerModel': _bleService.isVirtualRower
             ? 'Virtual Rower (TEST)'
             : (_bleService.deviceName ?? 'Rameur BLE'),
-        'watchModel': 'RowerRace Mobile (Flutter)',
+        'watchModel': 'RowerRace Mobile',
         if (_bleService.isVirtualRower) 'isSimulated': true,
         'metrics': {
           'distanceM': dist,

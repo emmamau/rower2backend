@@ -89,11 +89,8 @@ export class RoomController {
       }
 
       const openOnly = Boolean(body.openOnly || query.openOnly);
-      const viaPin = !openOnly && Boolean(
-        body.pin ||
-        query.pin ||
-        /^[a-zA-Z0-9]{4,8}$/.test(rawCode)
-      );
+      const hasExplicitPin = Boolean(body.pin || query.pin);
+      const viaPin = !openOnly && (hasExplicitPin || isDeviceAuthenticated);
 
       // 2. Recherche du salon privé (avec réhydratation automatique si salon de duel persistant)
       let race = raceManager.findPrivateRace(rawCode);

@@ -4462,7 +4462,7 @@ export class RaceManager {
     const wasPinValidated = Boolean(existingBeforeSet?.pinValidated === true);
     const isPinValidated = options?.viaPin === true
       ? true
-      : (wasPinValidated ? true : (options?.viaPin !== undefined ? Boolean(options.viaPin) : true));
+      : wasPinValidated;
     const isReady = options?.ready !== undefined
       ? Boolean(options.ready)
       : (existingBeforeSet?.ready === true

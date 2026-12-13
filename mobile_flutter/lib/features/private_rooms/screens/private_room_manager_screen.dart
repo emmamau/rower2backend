@@ -190,9 +190,17 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
 
     final i18n = ref.read(i18nProvider.notifier);
     try {
-      final devToken = await ref.read(authControllerProvider.notifier).ensureDeviceToken(
-            guestName: user.displayPseudo,
-          );
+      final authNotifier = ref.read(authControllerProvider.notifier);
+      final canUseTestMode =
+          authNotifier.isAuthenticatedMember && (user.canUseVirtualRower);
+      final bleReady = ref
+          .read(bleFtmsServiceProvider)
+          .isHardwareReady(allowTestMode: canUseTestMode);
+      final devToken = bleReady
+          ? await authNotifier.ensureDeviceToken(
+              guestName: user.displayPseudo,
+            )
+          : '';
       final codeOrPin = room.code.isNotEmpty
           ? room.code
           : (room.pinCode.isNotEmpty ? room.pinCode : room.id);
@@ -201,7 +209,8 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
             code: codeOrPin,
             userId: user.id,
             userName: user.displayPseudo,
-            deviceToken: devToken.isNotEmpty ? devToken : user.deviceToken,
+            deviceToken: bleReady && devToken.isNotEmpty ? devToken : null,
+            openOnly: !bleReady,
             ready: false,
           );
 
@@ -256,14 +265,23 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     if (!mounted) return;
 
     try {
-      final devToken = await ref.read(authControllerProvider.notifier).ensureDeviceToken(
-            guestName: user.displayPseudo,
-          );
+      final authNotifier = ref.read(authControllerProvider.notifier);
+      final canUseTestMode =
+          authNotifier.isAuthenticatedMember && (user.canUseVirtualRower);
+      final bleReady = ref
+          .read(bleFtmsServiceProvider)
+          .isHardwareReady(allowTestMode: canUseTestMode);
+      final devToken = bleReady
+          ? await authNotifier.ensureDeviceToken(
+              guestName: user.displayPseudo,
+            )
+          : '';
       final res = await ref.read(apiClientProvider).joinRoom(
             code: identifier,
             userId: user.id,
             userName: user.displayPseudo,
-            deviceToken: devToken.isNotEmpty ? devToken : user.deviceToken,
+            deviceToken: bleReady && devToken.isNotEmpty ? devToken : null,
+            openOnly: !bleReady,
             ready: false,
           );
       if (!mounted) return;

@@ -506,18 +506,24 @@ class ApiClient {
     required String userId,
     required String userName,
     String? deviceToken,
+    String? pin,
+    bool openOnly = false,
     bool ready = false,
   }) async {
+    final cleanCode = code.trim();
+    final data = <String, dynamic>{
+      'code': cleanCode,
+      'userId': userId,
+      'userName': userName,
+      'ready': ready,
+      if (openOnly) 'openOnly': true,
+      if (!openOnly && pin != null && pin.trim().isNotEmpty) 'pin': pin.trim(),
+      if (!openOnly && deviceToken != null && deviceToken.trim().isNotEmpty)
+        'deviceToken': deviceToken.trim(),
+    };
     return _dio.post(
       '/api/rooms/join',
-      data: {
-        'code': code.trim(),
-        'pin': code.trim(),
-        'userId': userId,
-        'userName': userName,
-        'deviceToken': deviceToken,
-        'ready': ready,
-      },
+      data: data,
     );
   }
 

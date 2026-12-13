@@ -187,12 +187,12 @@ module I18n {
             return "PRIVATE RACE";
         }
         if (key.equals("PRIVATE_WAIT_MSG")) {
-            if (_currentLang == LANG_FR) { return "En attente de connexion sur app.rowerrace.com ou Flutter..."; }
-            if (_currentLang == LANG_DE) { return "Warte auf Verbindung auf app.rowerrace.com oder Flutter..."; }
-            if (_currentLang == LANG_ES) { return "Esperando conexion en app.rowerrace.com o Flutter..."; }
-            if (_currentLang == LANG_IT) { return "In attesa di connessione su app.rowerrace.com o Flutter..."; }
-            if (_currentLang == LANG_PT) { return "A aguardar ligacao em app.rowerrace.com ou Flutter..."; }
-            return "Waiting for connection on app.rowerrace.com or Flutter...";
+            if (_currentLang == LANG_FR) { return "En attente de connexion sur app.rowerrace.com ou l'application mobile..."; }
+            if (_currentLang == LANG_DE) { return "Warte auf Verbindung auf app.rowerrace.com oder in der Mobil-App..."; }
+            if (_currentLang == LANG_ES) { return "Esperando conexion en app.rowerrace.com o la app movil..."; }
+            if (_currentLang == LANG_IT) { return "In attesa di connessione su app.rowerrace.com o sull'app mobile..."; }
+            if (_currentLang == LANG_PT) { return "A aguardar ligacao em app.rowerrace.com ou na app movel..."; }
+            return "Waiting for connection on app.rowerrace.com or mobile app...";
         }
         if (key.equals("PRIVATE_WAIT_FOOTER")) {
             if (_currentLang == LANG_FR) { return "BACK : Annuler"; }

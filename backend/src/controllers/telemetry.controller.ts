@@ -2193,12 +2193,15 @@ export class TelemetryController {
         const user = await userStore.findUser(String(userId));
         const country = user?.country || user?.pays || (await IpGeoService.resolveCountryFromRequest(req));
 
-        const joined = raceManager.joinPrivateRace(identifier, String(userId), userName, country);
+        const joined = raceManager.joinPrivateRace(identifier, String(userId), userName, country, {
+          viaPin: false
+        });
         if ("error" in joined) {
           res.status(joined.statusCode).json({ error: joined.error });
           return;
         }
         assignedLane = joined.lane;
+        raceManager.setUserActivePrivateRoom([String(userId), user?.id, user?.login], race);
 
         // Best-effort DB registration on starting line
         const cleanUserId = String(userId).trim();

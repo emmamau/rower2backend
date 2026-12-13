@@ -606,7 +606,10 @@ export class GarminController {
             const watchEngaged =
               p.pinValidated === true &&
               p.connectionState !== "PENDING_PIN" &&
-              Boolean(p.deviceToken || p.isPaired);
+              Boolean(
+                (pairingToken && p.deviceToken && p.deviceToken === pairingToken) ||
+                (pairing.deviceId && p.deviceId && p.deviceId === pairing.deviceId)
+              );
             if (watchEngaged) {
               isWatchAlreadyEngaged = true;
               break;

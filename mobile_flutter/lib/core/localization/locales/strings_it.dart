@@ -134,7 +134,7 @@ const Map<String, String> stringsIt = {
   'LEGAL_S1_TITLE': '1. Oggetto del Servizio & Ecosistema Multipiattaforma',
   'LEGAL_S1_INTRO': 'Rower Race è una piattaforma connessa di canottaggio indoor ed esport compatibile con sensori Bluetooth FTMS, Concept2 PM5 e WaterRower SmartRow.',
   'LEGAL_S1_WEB': 'App Web: Home, Regata 2D in tempo reale con corsie dinamiche, Cockpit telemetrico e schermo intero orizzontale.',
-  'LEGAL_S1_FLUTTER': 'App Mobile Flutter (Android e iOS): Connessione Bluetooth FTMS diretta, sincronizzazione live, rilevamento false partenze e telemetria.',
+  'LEGAL_S1_FLUTTER': 'App Mobile (Android e iOS): Connessione Bluetooth FTMS diretta, sincronizzazione live, rilevamento false partenze e telemetria.',
   'LEGAL_S1_GARMIN': 'App Orologio Garmin Connect IQ: Abbinamento sicuro con PIN a 4 cifre, collegamento BLE diretto e modalità offline.',
   'LEGAL_S1_CONTACT': 'Supporto e Contatto ufficiale: contact@rowerrace.com',
   'LEGAL_S2_TITLE': '2. Account Utente, Abbonamenti & Pagamenti Stripe',

@@ -1789,7 +1789,7 @@ function testWristRealWorldImperfectStrokesNo128WLoop(logger as Logger) as Boole
 function testWristCooldown1650msAndStepCap25W(logger as Logger) as Boolean {
     Test.assertEqual(1650, WristRowerEstimator.MIN_STROKE_INTERVAL_MS);
     Test.assertEqual(36.0f, WristRowerEstimator.MAX_SPM);
-    Test.assertEqual(0.56f, WristRowerEstimator.POWER_CALIBRATION_FACTOR);
+    Test.assertEqual(0.574f, WristRowerEstimator.POWER_CALIBRATION_FACTOR);
 
     // 1. Feed rapid 42.8 SPM (1.40s period < 1.65s cooldown) strokes: must NOT count as 42 SPM
     var modelFast = newWristModel();
@@ -1908,5 +1908,50 @@ function wristSilence(est as WristRowerEstimator, rate as Number, sec as Float) 
     var sz = new [n] as Array<Number>;
     for (var i = 0; i < n; i++) { sx[i] = 0; sy[i] = 0; sz[i] = 1000; }
     est.processAccelSamples(sx, sy, sz);
+}
+
+//! Regression test 60: Pass 3 checks - no -42% cliff on 1st coasting tick,
+//! Work/(Force*Length) ratio aligned near 0.55, effective rate deterministic in tests,
+//! and isolated weak stroke does not drop power by >30%.
+(:test)
+function testWristNoCoastingCliffAndSpikeFilter(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.setRaceLocked(false);
+
+    Test.assert(est.getEffectiveSampleRateHz() == 25.0f);
+
+    wristFeed(est, 25, 8, 1.94f, 0.72f, 1.15f, null);
+    var refW = model.instantPower;
+    Test.assert(refW > 80);
+
+    // Work / (Force * Length_m) ratio should be close to 0.55 (0.60 / 1.09 = 0.5505)
+    var lenM = model.handleLengthCm.toFloat() / 100.0f;
+    var ratio = model.work / (model.force.toFloat() * lenM);
+    logger.debug("T60 refW=" + refW + " lenCm=" + model.handleLengthCm + " ratio=" + ratio);
+    Test.assert(ratio >= 0.53f && ratio <= 0.57f);
+
+    // 1. Isolated single weak stroke must not drop power by >30%
+    wristFeed(est, 25, 1, 1.94f, 0.36f, 0.45f, { :lead => false });
+    logger.debug("T60 after weak stroke: W=" + model.instantPower);
+    Test.assert(model.instantPower.toFloat() >= (refW.toFloat() * 0.75f));
+
+    // 2. Re-stabilize, then verify 1st coasting tick never drops by -42%
+    wristFeed(est, 25, 3, 1.94f, 0.72f, 1.15f, { :lead => false });
+    var preCoastW = model.instantPower;
+    // Start() is not called in unit tests, so force running flag via start() then re-feed
+    est.start();
+    est.setRaceLocked(false);
+    wristFeed(est, 25, 8, 1.94f, 0.72f, 1.15f, null);
+    preCoastW = model.instantPower;
+    // 3 immobile ticks -> first coasting tick at t=3s
+    est.onOneSecondTick();
+    est.onOneSecondTick();
+    est.onOneSecondTick();
+    var coastW = model.instantPower;
+    logger.debug("T60 preCoastW=" + preCoastW + " coastW=" + coastW);
+    est.stop();
+    Test.assert(coastW.toFloat() >= (preCoastW.toFloat() * 0.73f));
+    return true;
 }
 

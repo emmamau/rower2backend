@@ -164,6 +164,90 @@ test('GET /api/watch/active-private-room: detects open private room for paired w
     const dataAfterFinish = await resAfterFinish.json();
     assert.equal(resAfterFinish.status, 200);
     assert.equal(dataAfterFinish.hasPrivateRoom, false);
+
+    // 9. Short room code (4-8 chars) opened WITHOUT pin or openOnly (e.g. mobile/web)
+    //    must STILL be detectable by the paired watch (no false viaPin / watchEngaged).
+    const shortRoom = raceManager.createPrivateRace({
+      hostUserId: userId,
+      title: 'Salon Montre Seule',
+      targetDistance: 1000,
+      pinCode: '9876',
+      requireApproval: false,
+    });
+    assert.ok(shortRoom);
+
+    const mobileJoinRes = await fetch(`${baseUrl}/api/rooms/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: shortRoom.code,
+        userId,
+      }),
+    });
+    assert.equal(mobileJoinRes.status, 200);
+
+    const resShortDetected = await fetch(`${baseUrl}/api/watch/active-private-room`, {
+      headers: { Authorization: `Bearer ${deviceToken}` },
+    });
+    const dataShortDetected = await resShortDetected.json();
+    assert.equal(resShortDetected.status, 200);
+    assert.equal(dataShortDetected.hasPrivateRoom, true);
+    assert.equal(dataShortDetected.roomId, shortRoom.id);
+    assert.equal(dataShortDetected.pin, shortRoom.pinCode);
+
+    // 10. Web registerLane (POST /api/v1/races/private/:id/join with registerLane: true)
+    //     keeps room visible for paired watch until the watch itself joins with its deviceToken.
+    const webLaneRoom = raceManager.createPrivateRace({
+      hostUserId: userId,
+      title: 'Salon Web Ligne',
+      targetDistance: 2000,
+      pinCode: '5678',
+      requireApproval: false,
+    });
+    assert.ok(webLaneRoom);
+
+    const webLaneRes = await fetch(`${baseUrl}/api/v1/races/private/${webLaneRoom.code}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId,
+        userName: 'Emma Auto',
+        registerLane: true,
+      }),
+    });
+    assert.equal(webLaneRes.status, 200);
+
+    const resWebLaneDetected = await fetch(`${baseUrl}/api/watch/active-private-room`, {
+      headers: { Authorization: `Bearer ${deviceToken}` },
+    });
+    const dataWebLaneDetected = await resWebLaneDetected.json();
+    assert.equal(resWebLaneDetected.status, 200);
+    assert.equal(dataWebLaneDetected.hasPrivateRoom, true);
+    assert.equal(dataWebLaneDetected.roomId, webLaneRoom.id);
+    assert.equal(dataWebLaneDetected.pin, webLaneRoom.pinCode);
+
+    // Once the watch actually joins with its deviceToken, hasPrivateRoom turns false
+    const watchJoinWebLaneRes = await fetch(`${baseUrl}/api/rooms/join`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${deviceToken}`,
+      },
+      body: JSON.stringify({
+        pin: webLaneRoom.pinCode,
+        code: webLaneRoom.pinCode,
+        userId,
+        deviceToken,
+      }),
+    });
+    assert.equal(watchJoinWebLaneRes.status, 200);
+
+    const resAfterWebLaneWatchJoin = await fetch(`${baseUrl}/api/watch/active-private-room`, {
+      headers: { Authorization: `Bearer ${deviceToken}` },
+    });
+    const dataAfterWebLaneWatchJoin = await resAfterWebLaneWatchJoin.json();
+    assert.equal(resAfterWebLaneWatchJoin.status, 200);
+    assert.equal(dataAfterWebLaneWatchJoin.hasPrivateRoom, false);
   } finally {
     await close();
   }
