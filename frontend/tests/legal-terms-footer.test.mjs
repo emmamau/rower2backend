@@ -31,6 +31,12 @@ test('Footer has exactly one link/button opening the Legal Terms & CGU modal', (
     1,
     `Footer must have only one reference to CGU / MODAL_LEGAL_TITLE, found ${cguLabels.length}`
   );
+
+  // Ensure the third-party trademark non-affiliation disclaimer is rendered via i18n
+  assert.ok(
+    footerHtml.includes("i18n.t('FOOTER_TRADEMARK_DISCLAIMER')"),
+    'Footer must render the localized third-party trademark disclaimer (FOOTER_TRADEMARK_DISCLAIMER)'
+  );
 });
 
 test('Legal Terms modal contains updated platform evolutions (Flutter, Garmin off-line, Organizer powers, Solo first-stroke, Anti-cheat, RGPD)', () => {
@@ -66,4 +72,12 @@ test('Legal Terms modal contains updated platform evolutions (Flutter, Garmin of
   assert.match(modalHtml, /RGPD|Règlement Général sur la Protection des Données/i, 'Must mention GDPR / RGPD');
   assert.match(modalHtml, /Art\.?\s*17|droit [aà] l['’]effacement|droit [aà] l['’]oubli/i, 'Must mention right to erasure (Art. 17)');
   assert.match(modalHtml, /contact@rowerrace\.com/i, 'Must mention official contact email');
+
+  // 7. Intellectual property & third-party trademarks (Section 8 via i18n)
+  for (const key of ['LEGAL_S8_TITLE', 'LEGAL_S8_INTRO', 'LEGAL_S8_INDEPENDENCE', 'LEGAL_S8_OWNERSHIP']) {
+    assert.ok(
+      modalHtml.includes(`i18n.t('${key}')`),
+      `Legal modal must render i18n key ${key} for Section 8 (Intellectual Property & Third-Party Trademarks)`
+    );
+  }
 });

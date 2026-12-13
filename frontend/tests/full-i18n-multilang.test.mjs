@@ -652,6 +652,7 @@ test('Remaining modals (Account, UnifiedConfig, RaceHistory, Standings, Statisti
 
   const legalKeys = [
     'MODAL_LEGAL_TITLE', 'LEGAL_S1_TITLE', 'LEGAL_S6_TITLE',
+    'LEGAL_S8_TITLE', 'LEGAL_S8_INTRO', 'LEGAL_S8_INDEPENDENCE', 'LEGAL_S8_OWNERSHIP',
     'GUIDE_TITLE', 'GUIDE_WATCH_STEP1', 'BTN_SHOW_PIN',
     'WEEKLY_PROMOTED_TITLE', 'WEEKLY_BTN_CONTINUE'
   ];

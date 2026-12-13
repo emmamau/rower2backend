@@ -3730,6 +3730,15 @@ select:autofill:focus {
   color: #64748b;
 }
 
+.footer-trademark-disclaimer {
+  margin: 0;
+  max-width: 920px;
+  font-size: 0.7rem;
+  line-height: 1.45;
+  color: #64748b;
+  opacity: 0.9;
+}
+
 /* ==========================================================================
    TABLET & MOBILE RESPONSIVE TWEAKS (SPORT ESPORT POLISH)
    ========================================================================== */
