@@ -26,7 +26,7 @@ class UserManager {
         if (guestPseudo != null && guestPseudo instanceof String && (guestPseudo as String).length() > 0) {
             return guestPseudo as String;
         }
-        return "Rameur_42";
+        return I18n.getText("DEFAULT_ROWER_42");
     }
 
     static function isGuestSession() as Boolean {
@@ -70,9 +70,9 @@ class UserManager {
     static function getActiveProfileLabel() as String {
         var displayName = getDisplayPseudo();
         if (isPaired() && !isGuestSession()) {
-            return "Joueur : " + displayName + " (Compte Web)";
+            return I18n.getText("PLAYER_LABEL") + " " + displayName + " (" + I18n.getText("PROFILE_WEB_ACCOUNT") + ")";
         }
-        return "Joueur : " + displayName + " (Invite)";
+        return I18n.getText("PLAYER_LABEL") + " " + displayName + " (" + I18n.getText("PROFILE_GUEST_TAG") + ")";
     }
 
     // Identifiant matériel unique de la montre pour l'appairage sécurisé

@@ -1,0 +1,132 @@
+<resources>
+    <string id="AppName">Rower Race</string>
+    <string id="AppVersion">1.5.5</string>
+    <string id="UserLoginTitle">Login / Name</string>
+    <string id="UserLoginPrompt">Spielername oder Gast-ID</string>
+    <string id="WristDragTitle">Handgelenk-Modus - Luftwiderstand</string>
+    <string id="WristDragPrompt">Virtueller Schwungrad-Widerstand (60-250, Standard 120). In Rennen auf 120 festgelegt.</string>
+    <string id="StatusDisconnected">BLE: Getrennt</string>
+    <string id="StatusScanning">BLE: Suche...</string>
+    <string id="StatusConnected">BLE: Verbunden</string>
+
+    <!-- FIT Contributions (Session Summary) -->
+    <string id="FitRaceRankLabel">Rennrang</string>
+    <string id="FitRaceRankUnits">pos</string>
+    <string id="FitRacePointsLabel">Liga-Punkte</string>
+    <string id="FitRacePointsUnits">pts</string>
+    <string id="FitOfficialDistLabel">Renndistanz</string>
+    <string id="FitOfficialDistUnits">m</string>
+    <string id="FitAvgPaceLabel">Ø Split 500m</string>
+    <string id="FitAvgPaceUnits">mm:ss</string>
+    <string id="FitAvgPowerLabel">Ø Leistung</string>
+    <string id="FitAvgPowerUnits">W</string>
+    <string id="FitMaxPowerLabel">Max. Leistung</string>
+    <string id="FitMaxPowerUnits">W</string>
+    <string id="FitAvgCadenceLabel">Ø Schlagzahl</string>
+    <string id="FitAvgCadenceUnits">spm</string>
+    <string id="FitMaxCadenceLabel">Max. Schlagzahl</string>
+    <string id="FitMaxCadenceUnits">spm</string>
+    <string id="FitTargetDistLabel">Zieldistanz</string>
+    <string id="FitTargetDistUnits">m</string>
+    <string id="FitAvgForceLabel">Ø Kraft</string>
+    <string id="FitAvgForceUnits">N</string>
+    <string id="FitMaxForceLabel">Max. Kraft</string>
+    <string id="FitMaxForceUnits">N</string>
+    <string id="FitAvgWorkLabel">Ø Arbeit/Schlag</string>
+    <string id="FitAvgWorkUnits">J</string>
+    <string id="FitTotalEnergyLabel">Gesamtarbeit</string>
+    <string id="FitTotalEnergyUnits">kJ</string>
+    <string id="FitAvgHandleLabel">Ø Zuglange</string>
+    <string id="FitAvgHandleUnits">cm</string>
+    <string id="FitAvgQualityLabel">Ø Schlagqualitat</string>
+    <string id="FitAvgQualityUnits">%</string>
+    <string id="FitTotalStrokesLabel">Schlage gesamt</string>
+    <string id="FitTotalStrokesUnits">str</string>
+
+    <!-- FIT Contributions (Record Charts - IDs 8-17) -->
+    <string id="FitRecPowerLabel">Leistung</string>
+    <string id="FitRecPowerUnits">W</string>
+    <string id="FitRecCadenceLabel">Schlagzahl</string>
+    <string id="FitRecCadenceUnits">spm</string>
+    <string id="FitRecPaceLabel">Split 500m</string>
+    <string id="FitRecPaceUnits">s</string>
+    <string id="FitRecDistLabel">Distanz</string>
+    <string id="FitRecDistUnits">m</string>
+    <string id="FitRecStrokesLabel">Schlage</string>
+    <string id="FitRecStrokesUnits">str</string>
+    <string id="FitRecForceLabel">Spitzenkraft</string>
+    <string id="FitRecForceUnits">N</string>
+    <string id="FitRecWorkLabel">Arbeit/Schlag</string>
+    <string id="FitRecWorkUnits">J</string>
+    <string id="FitRecHandleLabel">Zuglange</string>
+    <string id="FitRecHandleUnits">cm</string>
+    <string id="FitRecQualityLabel">Schlagqualitat</string>
+    <string id="FitRecQualityUnits">%</string>
+    <string id="FitRecRankLabel">Rennrang</string>
+    <string id="FitRecRankUnits">pos</string>
+
+    <!-- Data Screens Settings -->
+    <string id="P1TLTitle">Seite 1 - Oben Links</string>
+    <string id="P1TLPrompt">Wert oben links auf Seite 1</string>
+    <string id="P1TRTitle">Seite 1 - Oben Rechts</string>
+    <string id="P1TRPrompt">Wert oben rechts auf Seite 1</string>
+    <string id="P1BLTitle">Seite 1 - Unten Links</string>
+    <string id="P1BLPrompt">Wert unten links auf Seite 1</string>
+    <string id="P1BRTitle">Seite 1 - Unten Rechts</string>
+    <string id="P1BRPrompt">Wert unten rechts auf Seite 1</string>
+    <string id="P1FootTitle">Seite 1 - Fusszeile</string>
+    <string id="P1FootPrompt">Untere Leiste auf Seite 1</string>
+
+    <string id="P2TLTitle">Seite 2 - Oben Links</string>
+    <string id="P2TLPrompt">Wert oben links auf Seite 2</string>
+    <string id="P2TRTitle">Seite 2 - Oben Rechts</string>
+    <string id="P2TRPrompt">Wert oben rechts auf Seite 2</string>
+    <string id="P2BLTitle">Seite 2 - Unten Links</string>
+    <string id="P2BLPrompt">Wert unten links auf Seite 2</string>
+    <string id="P2BRTitle">Seite 2 - Unten Rechts</string>
+    <string id="P2BRPrompt">Wert unten rechts auf Seite 2</string>
+    <string id="P2FootTitle">Seite 2 - Fusszeile</string>
+    <string id="P2FootPrompt">Untere Leiste auf Seite 2</string>
+
+    <!-- Field Options -->
+    <string id="OptPaceInstant">Akt. Pace (/500m)</string>
+    <string id="OptPaceAvg">Ø Pace (/500m)</string>
+    <string id="OptSpeedInstant">Akt. Geschw. (km/h)</string>
+    <string id="OptSpeedAvg">Ø Geschw. (km/h)</string>
+    <string id="OptDPS">Distanz pro Schlag (m)</string>
+    <string id="OptPowerInstant">Akt. Leistung (W)</string>
+    <string id="OptPowerAvg">Ø Leistung (W)</string>
+    <string id="OptPowerMax">Max. Leistung (W)</string>
+    <string id="OptCalories">Kalorien gesamt (kcal)</string>
+    <string id="OptCalPerHour">Energieverbrauch (kcal/h)</string>
+    <string id="OptSPMInstant">Akt. Schlagzahl (SPM)</string>
+    <string id="OptSPMAvg">Ø Schlagzahl (SPM)</string>
+    <string id="OptStrokeCount">Schlage gesamt</string>
+    <string id="OptPeakForce">Spitzenkraft (N)</string>
+    <string id="OptAvgForce">Ø Kraft (N)</string>
+    <string id="OptStrokeWork">Arbeit pro Schlag (J)</string>
+    <string id="OptDistance">Zuruckgelegte Distanz (m)</string>
+    <string id="OptRemDistance">Restdistanz (m)</string>
+    <string id="OptElapsedTime">Verstrichene Zeit (mm:ss)</string>
+    <string id="OptRemTimeEst">Geschatzte Restzeit (mm:ss)</string>
+    <string id="OptProjectedTime">Progn. Zielzeit (mm:ss)</string>
+    <string id="OptTimeOfDay">Uhrzeit (hh:mm)</string>
+    <string id="OptHRInstant">Herzfrequenz (bpm)</string>
+    <string id="OptHRAvg">Ø Herzfrequenz (bpm)</string>
+    <string id="OptHRMax">Max. Herzfrequenz (bpm)</string>
+    <string id="OptHRZone">HF-Zone (Z1-Z5)</string>
+    <string id="OptRank">Rang (Rennen) / Rest (Solo)</string>
+    <string id="OptGapPrev">Abstand nach vorne (m)</string>
+    <string id="OptGapNext">Abstand nach hinten (m)</string>
+    <string id="OptGapLeader">Abstand zum Leader (m)</string>
+    <string id="OptProgressPct">Fortschritt (%)</string>
+
+    <!-- Footer Options -->
+    <string id="OptFootDefault">Standard</string>
+    <string id="OptFootSPMHR">Schlagzahl &amp; HF</string>
+    <string id="OptFootKayakStrokes">Bahn &amp; Schlage</string>
+    <string id="OptFootTimeSpeed">Zeit &amp; Geschw.</string>
+    <string id="OptFootCaloriesWork">Kalorien &amp; Arbeit</string>
+    <string id="OptFootSplitProjection">Rest &amp; Zielzeit</string>
+    <string id="OptFootPowerHR">Leistung &amp; HF</string>
+</resources>

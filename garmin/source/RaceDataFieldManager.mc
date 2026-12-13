@@ -485,7 +485,7 @@ module RaceDataFieldManager {
                     valCol = Graphics.COLOR_WHITE;
                 } else {
                     lbl = I18n.getText("GRID_PREV");
-                    val = (view.getCurrentRank() > 1) ? ("-" + view.getDistToPrev().format("%d")) : "LEAD";
+                    val = (view.getCurrentRank() > 1) ? ("-" + view.getDistToPrev().format("%d")) : I18n.getText("GRID_VAL_LEAD");
                     lblCol = Graphics.COLOR_ORANGE;
                     valCol = Graphics.COLOR_WHITE;
                 }
@@ -499,7 +499,7 @@ module RaceDataFieldManager {
                     valCol = Graphics.COLOR_WHITE;
                 } else {
                     lbl = I18n.getText("GRID_NEXT");
-                    val = (view.getCurrentRank() < view.getTotalRacers()) ? ("+" + view.getDistToNext().format("%d")) : "DERN";
+                    val = (view.getCurrentRank() < view.getTotalRacers()) ? ("+" + view.getDistToNext().format("%d")) : I18n.getText("GRID_VAL_LAST");
                     lblCol = Graphics.COLOR_GREEN;
                     valCol = Graphics.COLOR_WHITE;
                 }
@@ -507,7 +507,7 @@ module RaceDataFieldManager {
 
             case FIELD_GAP_LEADER:
                 lbl = I18n.getText("GRID_LEADER");
-                val = (view.getCurrentRank() <= 1) ? "LEAD" : ("-" + view.getDistToLeader().format("%d"));
+                val = (view.getCurrentRank() <= 1) ? I18n.getText("GRID_VAL_LEAD") : ("-" + view.getDistToLeader().format("%d"));
                 lblCol = Graphics.COLOR_RED;
                 valCol = Graphics.COLOR_WHITE;
                 break;
@@ -543,8 +543,8 @@ module RaceDataFieldManager {
             } else {
                 var lane = view.getAssignedLane();
                 var kTag = (lane > 0)
-                    ? ("Kayak L." + lane + " (" + UserManager.getDisplayPseudo() + ")")
-                    : ("Kayak : " + UserManager.getDisplayPseudo());
+                    ? (I18n.getText("KAYAK_LANE_SHORT") + lane + " (" + UserManager.getDisplayPseudo() + ")")
+                    : (I18n.getText("KAYAK_LABEL") + UserManager.getDisplayPseudo());
                 return kTag + "  |  " + model.strokeCount.format("%d") + " " + I18n.getText("FOOT_STROKES");
             }
         } else if (footStyle == FOOTER_SPM_HR) {
@@ -554,8 +554,8 @@ module RaceDataFieldManager {
         } else if (footStyle == FOOTER_KAYAK_STROKES) {
             var l = view.getAssignedLane();
             var kt = (l > 0)
-                ? ("Kayak L." + l + " (" + UserManager.getDisplayPseudo() + ")")
-                : ("Kayak : " + UserManager.getDisplayPseudo());
+                ? (I18n.getText("KAYAK_LANE_SHORT") + l + " (" + UserManager.getDisplayPseudo() + ")")
+                : (I18n.getText("KAYAK_LABEL") + UserManager.getDisplayPseudo());
             return kt + "  |  " + model.strokeCount.format("%d") + " " + I18n.getText("FOOT_STROKES");
         } else if (footStyle == FOOTER_TIME_SPEED) {
             var tVal = model.formatTime(model.elapsedTime);

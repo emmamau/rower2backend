@@ -13,7 +13,7 @@ class RowerDataModel {
     public static const STATE_CONNECTED_WRIST    = 5;
 
     public var connectionState as Number = STATE_DISCONNECTED;
-    public var deviceName as String = "Scan BLE...";
+    public var deviceName as String = I18n.getText("BLE_SCAN_SHORT");
 
     // Unified real-time & session rowing metrics
     public var strokeRate as Float = 0.0f;       // strokes/min (SPM)
@@ -114,7 +114,7 @@ class RowerDataModel {
 
     public function setWristModeConnected() as Void {
         connectionState = STATE_CONNECTED_WRIST;
-        deviceName = "Garmin Wrist (Est.)";
+        deviceName = I18n.getText("WRIST_DEVICE_NAME");
         onBleConnected();
     }
 

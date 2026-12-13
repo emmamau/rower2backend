@@ -183,7 +183,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         _isManualDisconnect = false;
         if (_model.connectionState == RowerDataModel.STATE_CONNECTED_WRIST) {
             _model.connectionState = RowerDataModel.STATE_DISCONNECTED;
-            _model.deviceName = "Scan BLE...";
+            _model.deviceName = I18n.getText("BLE_SCAN_SHORT");
         }
         if (!_profilesRegistered) {
             registerProfiles();
@@ -341,7 +341,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     private function connectToScanResult(sr as BluetoothLowEnergy.ScanResult) as Void {
         stopScan();
         var name = sr.getDeviceName();
-        _model.deviceName = (name != null && name.length() > 0) ? name : "BLE Rower";
+        _model.deviceName = (name != null && name.length() > 0) ? name : I18n.getText("BLE_ROWER_DEFAULT");
         _lastPairedName = _model.deviceName;
         _model.connectionState = RowerDataModel.STATE_CONNECTING;
         _stateWatchdogTicks = 0;
@@ -629,14 +629,14 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 var v = _view as RowerView;
                 if (v.getAppState() == RowerView.STATE_SCANNING) {
                     if (_raceMode.equals("solo")) {
-                        v.showSuccess("Rameur connecte !", 2);
+                        v.showSuccess(I18n.getText("BLE_CONNECTED_TOAST"), 2);
                         launchSessionNow();
                     } else {
-                        v.showSuccess("Rameur connecte !", 2);
+                        v.showSuccess(I18n.getText("BLE_CONNECTED_TOAST"), 2);
                         v.setAppState(RowerView.STATE_MENU);
                     }
                 } else {
-                    v.showSuccess("Rameur connecte !", 2);
+                    v.showSuccess(I18n.getText("BLE_CONNECTED_TOAST"), 2);
                 }
             }
         } else {
@@ -1007,7 +1007,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                     _secondsWithoutData = 0;
                     System.println("SmartRow watchdog: 12s sans donnees, relance automatique du BLE...");
                     if (_view != null) {
-                        (_view as RowerView).showWarning("Reconnexion rameur...", 2);
+                        (_view as RowerView).showSuccess(I18n.getText("BLE_RECONNECTING_ROWER"), 2);
                     }
                     autoRecoverStalledBle();
                     return;
@@ -2417,13 +2417,13 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 startScan();
             }
         }
-        var welcomeMsg = "Bienvenue !";
+        var welcomeMsg = I18n.getText("WELCOME_TOAST");
         if (data != null && data.hasKey("message") && data.get("message") != null) {
             welcomeMsg = data.get("message").toString();
         } else {
             var pseudo = UserManager.getDisplayPseudo();
             if (pseudo.length() > 0) {
-                welcomeMsg = "Bienvenue " + pseudo + " !";
+                welcomeMsg = I18n.getText("WELCOME_TOAST_PREFIX") + pseudo + " !";
             }
         }
         if (_view != null) {
@@ -2850,11 +2850,11 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         if (data.hasKey("waitingStatusMessage") && data.get("waitingStatusMessage") != null) {
             waitingMsg = data.get("waitingStatusMessage").toString();
         }
-        var welcomeToast = "Kayak Ligne " + assignedLane + " (" + UserManager.getDisplayPseudo() + ")";
+        var welcomeToast = I18n.getText("KAYAK_LANE_FULL") + assignedLane + " (" + UserManager.getDisplayPseudo() + ")";
         if (data.hasKey("message") && data.get("message") != null) {
             welcomeToast = data.get("message").toString();
         } else if (data.hasKey("guestName") && data.get("guestName") != null) {
-            welcomeToast = "Bienvenue " + data.get("guestName").toString() + " ! Kayak Ligne " + assignedLane;
+            welcomeToast = I18n.getText("WELCOME_TOAST_PREFIX") + data.get("guestName").toString() + " ! " + I18n.getText("KAYAK_LANE_FULL") + assignedLane;
         }
         if (_userId.length() == 0 || _userId.equals("anonymous")) {
             _userId = UserManager.getUserId();
@@ -2863,7 +2863,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         // ne pas marquer READY ni déclencher d'envoi FTMS/télémétrie dès la validation du PIN.
         _isBleRowerReady = false;
         if (waitingMsg.length() == 0) {
-            waitingMsg = "Kayak Ligne " + assignedLane + " - " + I18n.getText("BLE_WAIT_WAKE");
+            waitingMsg = I18n.getText("KAYAK_LANE_FULL") + assignedLane + " - " + I18n.getText("BLE_WAIT_WAKE");
         }
 
         triggerApprovalVibe();
@@ -2883,7 +2883,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             if (waitingMsg.length() > 0) {
                 view.setWaitingStatusMessage(waitingMsg);
             }
-            view.showWarning(welcomeToast, 3);
+            view.showSuccess(welcomeToast, 3);
         }
 
         var isPending = false;
@@ -2944,7 +2944,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                     _targetDistance = dict.get("targetDistance") as Number;
                 }
                 triggerApprovalVibe();
-                (_view as RowerView).showWarning(I18n.getText("PENDING_APPROVED"), 2);
+                (_view as RowerView).showSuccess(I18n.getText("PENDING_APPROVED"), 2);
                 (_view as RowerView).setAppState(RowerView.STATE_WAITING_START);
                 _syncManager.fetchUserProfile(_userId);
             } else if (st != null && st.toString().equals("rejected")) {
@@ -2971,30 +2971,30 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         _privateRoomAutoJoining = false;
         triggerRejectVibe();
         if (_view != null) {
-            var msg = "Invalide";
+            var msg = I18n.getText("PIN_ERR_INVALID");
             if (responseCode == 409) {
-                msg = "Complet";
+                msg = I18n.getText("PIN_ERR_FULL");
             } else if (responseCode == 403) {
-                msg = "Acces refuse";
+                msg = I18n.getText("PIN_ERR_DENIED");
             } else if (responseCode == 410) {
-                msg = "Termine";
+                msg = I18n.getText("PIN_ERR_ENDED");
             } else if (responseCode == 401) {
-                msg = "Non appaire";
+                msg = I18n.getText("PIN_ERR_NOT_PAIRED");
             } else if (data != null && data instanceof Dictionary && (data as Dictionary).hasKey("error")) {
                 var errStr = (data as Dictionary).get("error").toString();
                 if (errStr.find("Complet") != null || errStr.find("quota") != null || errStr.find("Capacité") != null) {
-                    msg = "Complet";
+                    msg = I18n.getText("PIN_ERR_FULL");
                 } else if (errStr.find("terminé") != null || errStr.find("lancée") != null) {
-                    msg = "Termine";
+                    msg = I18n.getText("PIN_ERR_ENDED");
                 } else if (errStr.find("réservé") != null || errStr.find("refusé") != null || errStr.find("requis") != null) {
-                    msg = "Acces refuse";
+                    msg = I18n.getText("PIN_ERR_DENIED");
                 } else if (responseCode == 400 || responseCode == 404) {
-                    msg = "Code invalide";
+                    msg = I18n.getText("PIN_ERR_BAD_CODE");
                 } else {
-                    msg = "Erreur salon";
+                    msg = I18n.getText("PIN_ERR_ROOM");
                 }
             } else if (responseCode == 400 || responseCode == 404) {
-                msg = "Code invalide";
+                msg = I18n.getText("PIN_ERR_BAD_CODE");
             }
             (_view as RowerView).showWarning(msg, 3);
             if ((_view as RowerView).getAppState() == RowerView.STATE_PRIVATE_ROOM_WAIT) {

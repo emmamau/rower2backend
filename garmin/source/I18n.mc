@@ -860,6 +860,8 @@ module I18n {
             return "CLOCK";
         }
         if (key.equals("GRID_HR")) {
+            if (_currentLang == LANG_DE) { return "HF bpm"; }
+            if (_currentLang == LANG_EN) { return "HR bpm"; }
             return "FC bpm";
         }
         if (key.equals("GRID_AVG_HR")) {
@@ -1026,18 +1028,34 @@ module I18n {
         }
         if (key.equals("PROFILE_SYNCED_WEB")) {
             if (_currentLang == LANG_FR) { return "Pseudo synchronise avec votre compte web"; }
+            if (_currentLang == LANG_DE) { return "Spitzname mit Web-Konto synchronisiert"; }
+            if (_currentLang == LANG_ES) { return "Apodo sincronizado con tu cuenta web"; }
+            if (_currentLang == LANG_IT) { return "Nickname sincronizzato con account web"; }
+            if (_currentLang == LANG_PT) { return "Apelido sincronizado com conta web"; }
             return "Nickname synced with your web account";
         }
         if (key.equals("PROFILE_EDIT_PSEUDO")) {
             if (_currentLang == LANG_FR) { return "Modifier pseudo invite"; }
+            if (_currentLang == LANG_DE) { return "Gastname andern"; }
+            if (_currentLang == LANG_ES) { return "Editar apodo invitado"; }
+            if (_currentLang == LANG_IT) { return "Modifica nick ospite"; }
+            if (_currentLang == LANG_PT) { return "Editar apelido convidado"; }
             return "Edit guest nickname";
         }
         if (key.equals("BLE_WAIT_WAKE")) {
             if (_currentLang == LANG_FR) { return "Donnez un coup de rame pour reveiller le rameur"; }
+            if (_currentLang == LANG_DE) { return "Einmal ziehen zum Wecken"; }
+            if (_currentLang == LANG_ES) { return "Da una palada para activar el remo"; }
+            if (_currentLang == LANG_IT) { return "Fai una vogata per attivare il remo"; }
+            if (_currentLang == LANG_PT) { return "De uma remada para ativar o remo"; }
             return "Pull handle once to wake rower";
         }
         if (key.equals("BLE_READY_WAIT_START")) {
             if (_currentLang == LANG_FR) { return "Rameur pret - En attente du depart"; }
+            if (_currentLang == LANG_DE) { return "Ruderer bereit - Warte auf Start"; }
+            if (_currentLang == LANG_ES) { return "Remo listo - Esperando salida"; }
+            if (_currentLang == LANG_IT) { return "Vogatore pronto - Attesa partenza"; }
+            if (_currentLang == LANG_PT) { return "Remo pronto - Aguardando largada"; }
             return "Rower ready - Waiting for start";
         }
         if (key.equals("POST_RACE_PAUSE_LABEL")) {
@@ -1183,6 +1201,9 @@ module I18n {
         if (key.equals("HIST_FOOTER")) {
             if (_currentLang == LANG_FR) { return "START / BACK : Menu"; }
             if (_currentLang == LANG_DE) { return "START / BACK : Menu"; }
+            if (_currentLang == LANG_ES) { return "START / BACK : Menu"; }
+            if (_currentLang == LANG_IT) { return "START / BACK : Menu"; }
+            if (_currentLang == LANG_PT) { return "START / BACK : Menu"; }
             return "START / BACK : Menu";
         }
 
@@ -1375,6 +1396,454 @@ module I18n {
             if (_currentLang == LANG_IT) { return "Arr: "; }
             if (_currentLang == LANG_PT) { return "Cheg: "; }
             return "Fin: ";
+        }
+
+        // --- PICKERS & PROFILE ---
+        if (key.equals("PICKER_ENTER_CODE")) {
+            if (_currentLang == LANG_FR) { return "ENTRER UN CODE"; }
+            if (_currentLang == LANG_DE) { return "CODE EINGEBEN"; }
+            if (_currentLang == LANG_ES) { return "INTRODUCIR CODIGO"; }
+            if (_currentLang == LANG_IT) { return "INSERISCI CODICE"; }
+            if (_currentLang == LANG_PT) { return "INTRODUZIR CODIGO"; }
+            return "ENTER CODE";
+        }
+        if (key.equals("PICKER_MY_PSEUDO")) {
+            if (_currentLang == LANG_FR) { return "MON PSEUDO"; }
+            if (_currentLang == LANG_DE) { return "MEIN NAME"; }
+            if (_currentLang == LANG_ES) { return "MI APODO"; }
+            if (_currentLang == LANG_IT) { return "MIO NICK"; }
+            if (_currentLang == LANG_PT) { return "MEU APELIDO"; }
+            return "MY NICKNAME";
+        }
+        if (key.equals("PAIR_RESET_DONE")) {
+            if (_currentLang == LANG_FR) { return "Appairage reinitialise !"; }
+            if (_currentLang == LANG_DE) { return "Kopplung geloscht!"; }
+            if (_currentLang == LANG_ES) { return "Vinculacion reiniciada!"; }
+            if (_currentLang == LANG_IT) { return "Associazione reimpostata!"; }
+            if (_currentLang == LANG_PT) { return "Emparelhamento reiniciado!"; }
+            return "Pairing reset!";
+        }
+        if (key.equals("PAIR_WELCOME_TITLE")) {
+            if (_currentLang == LANG_FR) { return "BIENVENUE"; }
+            if (_currentLang == LANG_DE) { return "WILLKOMMEN"; }
+            if (_currentLang == LANG_ES) { return "BIENVENIDO"; }
+            if (_currentLang == LANG_IT) { return "BENVENUTO"; }
+            if (_currentLang == LANG_PT) { return "BEM-VINDO"; }
+            return "WELCOME";
+        }
+        if (key.equals("PROFILE_GUEST_MODE")) {
+            if (_currentLang == LANG_FR) { return "Mode Invite (modifiable)"; }
+            if (_currentLang == LANG_DE) { return "Gastmodus (anderbar)"; }
+            if (_currentLang == LANG_ES) { return "Modo Invitado (editable)"; }
+            if (_currentLang == LANG_IT) { return "Modo Ospite (modificabile)"; }
+            if (_currentLang == LANG_PT) { return "Modo Convidado (editavel)"; }
+            return "Guest Mode (editable)";
+        }
+        if (key.equals("PROFILE_RESET_UNLINK")) {
+            if (_currentLang == LANG_FR) { return "Reinitialiser / Dissocier"; }
+            if (_currentLang == LANG_DE) { return "Zurucksetzen / Trennen"; }
+            if (_currentLang == LANG_ES) { return "Restablecer / Desvincular"; }
+            if (_currentLang == LANG_IT) { return "Reimposta / Dissocia"; }
+            if (_currentLang == LANG_PT) { return "Redefinir / Desvincular"; }
+            return "Reset / Unlink";
+        }
+        if (key.equals("PROFILE_BACK_MENU")) {
+            if (_currentLang == LANG_FR) { return "< Retour au menu"; }
+            if (_currentLang == LANG_DE) { return "< Zuruck zum Menu"; }
+            if (_currentLang == LANG_ES) { return "< Volver al menu"; }
+            if (_currentLang == LANG_IT) { return "< Torna al menu"; }
+            if (_currentLang == LANG_PT) { return "< Voltar ao menu"; }
+            return "< Back to menu";
+        }
+        if (key.equals("PROFILE_WEB_ACCOUNT")) {
+            if (_currentLang == LANG_FR) { return "Compte Web"; }
+            if (_currentLang == LANG_DE) { return "Web-Konto"; }
+            if (_currentLang == LANG_ES) { return "Cuenta Web"; }
+            if (_currentLang == LANG_IT) { return "Account Web"; }
+            if (_currentLang == LANG_PT) { return "Conta Web"; }
+            return "Web Account";
+        }
+        if (key.equals("PROFILE_GUEST_TAG")) {
+            if (_currentLang == LANG_FR) { return "Invite"; }
+            if (_currentLang == LANG_DE) { return "Gast"; }
+            if (_currentLang == LANG_ES) { return "Invitado"; }
+            if (_currentLang == LANG_IT) { return "Ospite"; }
+            if (_currentLang == LANG_PT) { return "Convidado"; }
+            return "Guest";
+        }
+        if (key.equals("PROFILE_PSEUDO_SAVED")) {
+            if (_currentLang == LANG_FR) { return "Pseudo : "; }
+            if (_currentLang == LANG_DE) { return "Name : "; }
+            if (_currentLang == LANG_ES) { return "Apodo : "; }
+            if (_currentLang == LANG_IT) { return "Nick : "; }
+            if (_currentLang == LANG_PT) { return "Apelido : "; }
+            return "Name : ";
+        }
+        if (key.equals("DEFAULT_ROWER_NAME")) {
+            if (_currentLang == LANG_FR) { return "Rameur"; }
+            if (_currentLang == LANG_DE) { return "Ruderer"; }
+            if (_currentLang == LANG_ES) { return "Remero"; }
+            if (_currentLang == LANG_IT) { return "Vogatore"; }
+            if (_currentLang == LANG_PT) { return "Remador"; }
+            return "Rower";
+        }
+        if (key.equals("DEFAULT_ROWER_42")) {
+            if (_currentLang == LANG_FR) { return "Rameur_42"; }
+            if (_currentLang == LANG_DE) { return "Ruderer_42"; }
+            if (_currentLang == LANG_ES) { return "Remero_42"; }
+            if (_currentLang == LANG_IT) { return "Vogatore_42"; }
+            if (_currentLang == LANG_PT) { return "Remador_42"; }
+            return "Rower_42";
+        }
+
+        // --- BLE & KAYAK LABELS ---
+        if (key.equals("BLE_SCAN_SHORT")) {
+            if (_currentLang == LANG_FR) { return "Scan BLE..."; }
+            if (_currentLang == LANG_DE) { return "BLE Suche..."; }
+            if (_currentLang == LANG_ES) { return "Busc. BLE..."; }
+            if (_currentLang == LANG_IT) { return "Ric. BLE..."; }
+            if (_currentLang == LANG_PT) { return "Busc. BLE..."; }
+            return "BLE Scan...";
+        }
+        if (key.equals("BLE_ROWER_DEFAULT")) {
+            if (_currentLang == LANG_FR) { return "Rameur BLE"; }
+            if (_currentLang == LANG_DE) { return "BLE-Ruderer"; }
+            if (_currentLang == LANG_ES) { return "Remo BLE"; }
+            if (_currentLang == LANG_IT) { return "Vogatore BLE"; }
+            if (_currentLang == LANG_PT) { return "Remo BLE"; }
+            return "BLE Rower";
+        }
+        if (key.equals("BLE_CONNECTED_TOAST")) {
+            if (_currentLang == LANG_FR) { return "Rameur connecte !"; }
+            if (_currentLang == LANG_DE) { return "Ruderer verbunden!"; }
+            if (_currentLang == LANG_ES) { return "Remo conectado!"; }
+            if (_currentLang == LANG_IT) { return "Vogatore connesso!"; }
+            if (_currentLang == LANG_PT) { return "Remo conectado!"; }
+            return "Rower connected!";
+        }
+        if (key.equals("BLE_RECONNECTING_ROWER")) {
+            if (_currentLang == LANG_FR) { return "Reconnexion rameur..."; }
+            if (_currentLang == LANG_DE) { return "Verbinde Ruderer..."; }
+            if (_currentLang == LANG_ES) { return "Reconectando remo..."; }
+            if (_currentLang == LANG_IT) { return "Riconnessione remo..."; }
+            if (_currentLang == LANG_PT) { return "Reconectando remo..."; }
+            return "Reconnecting rower...";
+        }
+        if (key.equals("PROTO_WRIST_EST")) {
+            if (_currentLang == LANG_FR) { return "MONTRE (EST.)"; }
+            if (_currentLang == LANG_DE) { return "UHR (SCH.)"; }
+            if (_currentLang == LANG_ES) { return "RELOJ (EST.)"; }
+            if (_currentLang == LANG_IT) { return "OROLOGIO (EST.)"; }
+            if (_currentLang == LANG_PT) { return "RELOGIO (EST.)"; }
+            return "WATCH (EST.)";
+        }
+        if (key.equals("WRIST_DEVICE_NAME")) {
+            if (_currentLang == LANG_FR) { return "Montre Garmin (Est.)"; }
+            if (_currentLang == LANG_DE) { return "Garmin Uhr (Sch.)"; }
+            if (_currentLang == LANG_ES) { return "Reloj Garmin (Est.)"; }
+            if (_currentLang == LANG_IT) { return "Garmin Polso (Est.)"; }
+            if (_currentLang == LANG_PT) { return "Garmin Pulso (Est.)"; }
+            return "Garmin Wrist (Est.)";
+        }
+        if (key.equals("KAYAK_LABEL")) {
+            if (_currentLang == LANG_FR) { return "Kayak : "; }
+            if (_currentLang == LANG_DE) { return "Kajak : "; }
+            if (_currentLang == LANG_ES) { return "Kayak : "; }
+            if (_currentLang == LANG_IT) { return "Kayak : "; }
+            if (_currentLang == LANG_PT) { return "Caiaque : "; }
+            return "Kayak : ";
+        }
+        if (key.equals("KAYAK_LANE_SHORT")) {
+            if (_currentLang == LANG_FR) { return "Kayak L."; }
+            if (_currentLang == LANG_DE) { return "Kajak B."; }
+            if (_currentLang == LANG_ES) { return "Kayak C."; }
+            if (_currentLang == LANG_IT) { return "Kayak C."; }
+            if (_currentLang == LANG_PT) { return "Caiaq R."; }
+            return "Kayak L.";
+        }
+        if (key.equals("KAYAK_LANE_FULL")) {
+            if (_currentLang == LANG_FR) { return "Kayak Ligne "; }
+            if (_currentLang == LANG_DE) { return "Kajak Bahn "; }
+            if (_currentLang == LANG_ES) { return "Kayak Carril "; }
+            if (_currentLang == LANG_IT) { return "Kayak Corsia "; }
+            if (_currentLang == LANG_PT) { return "Caiaque Raia "; }
+            return "Kayak Lane ";
+        }
+        if (key.equals("PIN_LABEL_PREFIX")) {
+            return "PIN : ";
+        }
+
+        // --- G4 PRIVATE ROOM LOBBY HERO ---
+        if (key.equals("LOBBY_READY_TITLE")) {
+            if (_currentLang == LANG_FR) { return "PRET AU DEPART"; }
+            if (_currentLang == LANG_DE) { return "STARTBEREIT"; }
+            if (_currentLang == LANG_ES) { return "LISTO PARA SALIR"; }
+            if (_currentLang == LANG_IT) { return "PRONTO AL VIA"; }
+            if (_currentLang == LANG_PT) { return "PRONTO P/ LARGAR"; }
+            return "READY TO ROW";
+        }
+        if (key.equals("LOBBY_READY_SUB")) {
+            if (_currentLang == LANG_FR) { return "Donnez 1er coup de rame"; }
+            if (_currentLang == LANG_DE) { return "1. Zug startet Rennen"; }
+            if (_currentLang == LANG_ES) { return "Da la 1ra palada"; }
+            if (_currentLang == LANG_IT) { return "Fai la 1a vogata"; }
+            if (_currentLang == LANG_PT) { return "De a 1a remada"; }
+            return "Take 1st stroke to go";
+        }
+        if (key.equals("LOBBY_SOLO_TITLE")) {
+            if (_currentLang == LANG_FR) { return "ENTRAINEMENT SOLO"; }
+            if (_currentLang == LANG_DE) { return "SOLO-TRAINING"; }
+            if (_currentLang == LANG_ES) { return "ENTRENO SOLO"; }
+            if (_currentLang == LANG_IT) { return "ALLENAMENTO SOLO"; }
+            if (_currentLang == LANG_PT) { return "TREINO SOLO"; }
+            return "SOLO TRAINING";
+        }
+        if (key.equals("LOBBY_FIRST_STROKE_GO")) {
+            if (_currentLang == LANG_FR) { return "1er coup de rame = GO"; }
+            if (_currentLang == LANG_DE) { return "1. Zug = START"; }
+            if (_currentLang == LANG_ES) { return "1ra palada = YA"; }
+            if (_currentLang == LANG_IT) { return "1a vogata = VIA"; }
+            if (_currentLang == LANG_PT) { return "1a remada = VAI"; }
+            return "1st stroke = GO";
+        }
+        if (key.equals("LOBBY_BOT_DUEL_TITLE")) {
+            if (_currentLang == LANG_FR) { return "DUEL CONTRE BOT"; }
+            if (_currentLang == LANG_DE) { return "DUELL VS BOT"; }
+            if (_currentLang == LANG_ES) { return "DUELO VS BOT"; }
+            if (_currentLang == LANG_IT) { return "DUELLO VS BOT"; }
+            if (_currentLang == LANG_PT) { return "DUELO VS BOT"; }
+            return "DUEL VS BOT";
+        }
+        if (key.equals("LOBBY_DUEL_TITLE")) {
+            if (_currentLang == LANG_FR) { return "DUEL 1 VS 1"; }
+            if (_currentLang == LANG_DE) { return "DUELL 1 VS 1"; }
+            if (_currentLang == LANG_ES) { return "DUELO 1 VS 1"; }
+            if (_currentLang == LANG_IT) { return "DUELLO 1 VS 1"; }
+            if (_currentLang == LANG_PT) { return "DUELO 1 VS 1"; }
+            return "1 VS 1 DUEL";
+        }
+        if (key.equals("LOBBY_WAIT_OPPONENT")) {
+            if (_currentLang == LANG_FR) { return "En attente adversaire"; }
+            if (_currentLang == LANG_DE) { return "Warte auf Gegner"; }
+            if (_currentLang == LANG_ES) { return "Esperando rival"; }
+            if (_currentLang == LANG_IT) { return "Attesa avversario"; }
+            if (_currentLang == LANG_PT) { return "Aguardando rival"; }
+            return "Waiting opponent";
+        }
+        if (key.equals("LOBBY_OPP_READY")) {
+            if (_currentLang == LANG_FR) { return "ADVERSAIRE PRET"; }
+            if (_currentLang == LANG_DE) { return "GEGNER BEREIT"; }
+            if (_currentLang == LANG_ES) { return "RIVAL LISTO"; }
+            if (_currentLang == LANG_IT) { return "AVVERSARIO PRONTO"; }
+            if (_currentLang == LANG_PT) { return "RIVAL PRONTO"; }
+            return "OPPONENT READY";
+        }
+        if (key.equals("LOBBY_START_SOON")) {
+            if (_currentLang == LANG_FR) { return "Depart dans un instant"; }
+            if (_currentLang == LANG_DE) { return "Start in Kurze"; }
+            if (_currentLang == LANG_ES) { return "Salida en un instante"; }
+            if (_currentLang == LANG_IT) { return "Partenza a breve"; }
+            if (_currentLang == LANG_PT) { return "Largada em breve"; }
+            return "Starting shortly";
+        }
+        if (key.equals("LOBBY_SCHEDULED_TITLE")) {
+            if (_currentLang == LANG_FR) { return "DEPART PROGRAMME"; }
+            if (_currentLang == LANG_DE) { return "GEPLANTER START"; }
+            if (_currentLang == LANG_ES) { return "SALIDA PROGRAMADA"; }
+            if (_currentLang == LANG_IT) { return "PARTENZA PROGR."; }
+            if (_currentLang == LANG_PT) { return "LARGADA PROGR."; }
+            return "SCHEDULED START";
+        }
+        if (key.equals("LOBBY_IN_PREFIX")) {
+            if (_currentLang == LANG_FR) { return "Dans "; }
+            if (_currentLang == LANG_DE) { return "In "; }
+            if (_currentLang == LANG_ES) { return "En "; }
+            if (_currentLang == LANG_IT) { return "Tra "; }
+            if (_currentLang == LANG_PT) { return "Em "; }
+            return "In ";
+        }
+        if (key.equals("LOBBY_MIN_AUTO")) {
+            if (_currentLang == LANG_FR) { return " min (auto)"; }
+            if (_currentLang == LANG_DE) { return " Min (auto)"; }
+            if (_currentLang == LANG_ES) { return " min (auto)"; }
+            if (_currentLang == LANG_IT) { return " min (auto)"; }
+            if (_currentLang == LANG_PT) { return " min (auto)"; }
+            return " min (auto)";
+        }
+        if (key.equals("LOBBY_SALON_TITLE")) {
+            if (_currentLang == LANG_FR) { return "SALON"; }
+            if (_currentLang == LANG_DE) { return "RAUM"; }
+            if (_currentLang == LANG_ES) { return "SALA"; }
+            if (_currentLang == LANG_IT) { return "STANZA"; }
+            if (_currentLang == LANG_PT) { return "SALA"; }
+            return "ROOM";
+        }
+        if (key.equals("LOBBY_WAIT_HOST")) {
+            if (_currentLang == LANG_FR) { return "En attente organisateur"; }
+            if (_currentLang == LANG_DE) { return "Warte auf Host"; }
+            if (_currentLang == LANG_ES) { return "Esperando anfitrion"; }
+            if (_currentLang == LANG_IT) { return "In attesa host"; }
+            if (_currentLang == LANG_PT) { return "Aguardando host"; }
+            return "Waiting for host";
+        }
+        if (key.equals("LOBBY_RACERS_SOLO")) {
+            return "1 (Solo)";
+        }
+        if (key.equals("LOBBY_RACERS_BOT")) {
+            if (_currentLang == LANG_IT) { return "2 (Bot)"; }
+            return "2 (Bot)";
+        }
+
+        // --- RACING GRID ---
+        if (key.equals("RACE_LATE_PREFIX")) {
+            if (_currentLang == LANG_FR) { return "RET P"; }
+            if (_currentLang == LANG_DE) { return "SPAT P"; }
+            if (_currentLang == LANG_ES) { return "TARD P"; }
+            if (_currentLang == LANG_IT) { return "RIT P"; }
+            if (_currentLang == LANG_PT) { return "ATRA P"; }
+            return "LATE P";
+        }
+        if (key.equals("GRID_VAL_LEAD")) {
+            if (_currentLang == LANG_FR) { return "TETE"; }
+            if (_currentLang == LANG_DE) { return "LEAD"; }
+            if (_currentLang == LANG_ES) { return "LIDER"; }
+            if (_currentLang == LANG_IT) { return "LEAD"; }
+            if (_currentLang == LANG_PT) { return "LIDER"; }
+            return "LEAD";
+        }
+        if (key.equals("GRID_VAL_LAST")) {
+            if (_currentLang == LANG_FR) { return "DERN"; }
+            if (_currentLang == LANG_DE) { return "LETZ"; }
+            if (_currentLang == LANG_ES) { return "ULT."; }
+            if (_currentLang == LANG_IT) { return "ULT."; }
+            if (_currentLang == LANG_PT) { return "ULT."; }
+            return "LAST";
+        }
+
+        // --- FINISH & PODIUM ---
+        if (key.equals("MEDAL_GOLD")) {
+            if (_currentLang == LANG_FR) { return "[OR]"; }
+            if (_currentLang == LANG_DE) { return "[GOLD]"; }
+            if (_currentLang == LANG_ES) { return "[ORO]"; }
+            if (_currentLang == LANG_IT) { return "[ORO]"; }
+            if (_currentLang == LANG_PT) { return "[OURO]"; }
+            return "[GOLD]";
+        }
+        if (key.equals("MEDAL_SILVER")) {
+            if (_currentLang == LANG_FR) { return "[ARGENT]"; }
+            if (_currentLang == LANG_DE) { return "[SILBER]"; }
+            if (_currentLang == LANG_ES) { return "[PLATA]"; }
+            if (_currentLang == LANG_IT) { return "[ARGENTO]"; }
+            if (_currentLang == LANG_PT) { return "[PRATA]"; }
+            return "[SILVER]";
+        }
+        if (key.equals("MEDAL_BRONZE")) {
+            if (_currentLang == LANG_FR) { return "[BRONZE]"; }
+            if (_currentLang == LANG_DE) { return "[BRONZE]"; }
+            if (_currentLang == LANG_ES) { return "[BRONCE]"; }
+            if (_currentLang == LANG_IT) { return "[BRONZO]"; }
+            if (_currentLang == LANG_PT) { return "[BRONZE]"; }
+            return "[BRONZE]";
+        }
+        if (key.equals("FINISH_BRAVO")) {
+            if (_currentLang == LANG_FR) { return "BRAVO !"; }
+            if (_currentLang == LANG_DE) { return "SUPER !"; }
+            if (_currentLang == LANG_ES) { return "BRAVO !"; }
+            if (_currentLang == LANG_IT) { return "BRAVO !"; }
+            if (_currentLang == LANG_PT) { return "PARABENS !"; }
+            return "WELL DONE !";
+        }
+        if (key.equals("FINISH_ABANDONED")) {
+            if (_currentLang == LANG_FR) { return "A BIENTOT !"; }
+            if (_currentLang == LANG_DE) { return "BIS BALD !"; }
+            if (_currentLang == LANG_ES) { return "HASTA PRONTO !"; }
+            if (_currentLang == LANG_IT) { return "A PRESTO !"; }
+            if (_currentLang == LANG_PT) { return "ATE BREVE !"; }
+            return "SEE YOU SOON !";
+        }
+        if (key.equals("PODIUM_DEFAULT_RACER")) {
+            if (_currentLang == LANG_FR) { return "Rameur"; }
+            if (_currentLang == LANG_DE) { return "Ruderer"; }
+            if (_currentLang == LANG_ES) { return "Remero"; }
+            if (_currentLang == LANG_IT) { return "Vogatore"; }
+            if (_currentLang == LANG_PT) { return "Remador"; }
+            return "Racer";
+        }
+
+        // --- WELCOME TOAST ---
+        if (key.equals("WELCOME_TOAST")) {
+            if (_currentLang == LANG_FR) { return "Bienvenue !"; }
+            if (_currentLang == LANG_DE) { return "Willkommen!"; }
+            if (_currentLang == LANG_ES) { return "Bienvenido!"; }
+            if (_currentLang == LANG_IT) { return "Benvenuto!"; }
+            if (_currentLang == LANG_PT) { return "Bem-vindo!"; }
+            return "Welcome!";
+        }
+        if (key.equals("WELCOME_TOAST_PREFIX")) {
+            if (_currentLang == LANG_FR) { return "Bienvenue "; }
+            if (_currentLang == LANG_DE) { return "Willkommen "; }
+            if (_currentLang == LANG_ES) { return "Bienvenido "; }
+            if (_currentLang == LANG_IT) { return "Benvenuto "; }
+            if (_currentLang == LANG_PT) { return "Bem-vindo "; }
+            return "Welcome ";
+        }
+
+        // --- PIN JOIN ERRORS ---
+        if (key.equals("PIN_ERR_INVALID")) {
+            if (_currentLang == LANG_FR) { return "Invalide"; }
+            if (_currentLang == LANG_DE) { return "Ungultig"; }
+            if (_currentLang == LANG_ES) { return "Invalido"; }
+            if (_currentLang == LANG_IT) { return "Non valido"; }
+            if (_currentLang == LANG_PT) { return "Invalido"; }
+            return "Invalid";
+        }
+        if (key.equals("PIN_ERR_FULL")) {
+            if (_currentLang == LANG_FR) { return "Complet"; }
+            if (_currentLang == LANG_DE) { return "Voll"; }
+            if (_currentLang == LANG_ES) { return "Lleno"; }
+            if (_currentLang == LANG_IT) { return "Pieno"; }
+            if (_currentLang == LANG_PT) { return "Lotado"; }
+            return "Full";
+        }
+        if (key.equals("PIN_ERR_DENIED")) {
+            if (_currentLang == LANG_FR) { return "Acces refuse"; }
+            if (_currentLang == LANG_DE) { return "Zugriff verweigert"; }
+            if (_currentLang == LANG_ES) { return "Acceso denegado"; }
+            if (_currentLang == LANG_IT) { return "Accesso negato"; }
+            if (_currentLang == LANG_PT) { return "Acesso negado"; }
+            return "Access denied";
+        }
+        if (key.equals("PIN_ERR_ENDED")) {
+            if (_currentLang == LANG_FR) { return "Termine"; }
+            if (_currentLang == LANG_DE) { return "Beendet"; }
+            if (_currentLang == LANG_ES) { return "Terminado"; }
+            if (_currentLang == LANG_IT) { return "Terminato"; }
+            if (_currentLang == LANG_PT) { return "Encerrado"; }
+            return "Ended";
+        }
+        if (key.equals("PIN_ERR_NOT_PAIRED")) {
+            if (_currentLang == LANG_FR) { return "Non appaire"; }
+            if (_currentLang == LANG_DE) { return "Nicht gekoppelt"; }
+            if (_currentLang == LANG_ES) { return "No vinculado"; }
+            if (_currentLang == LANG_IT) { return "Non associato"; }
+            if (_currentLang == LANG_PT) { return "Nao associado"; }
+            return "Not paired";
+        }
+        if (key.equals("PIN_ERR_BAD_CODE")) {
+            if (_currentLang == LANG_FR) { return "Code invalide"; }
+            if (_currentLang == LANG_DE) { return "Ungultiger Code"; }
+            if (_currentLang == LANG_ES) { return "Codigo invalido"; }
+            if (_currentLang == LANG_IT) { return "Codice invalido"; }
+            if (_currentLang == LANG_PT) { return "Codigo invalido"; }
+            return "Invalid code";
+        }
+        if (key.equals("PIN_ERR_ROOM")) {
+            if (_currentLang == LANG_FR) { return "Erreur salon"; }
+            if (_currentLang == LANG_DE) { return "Raumfehler"; }
+            if (_currentLang == LANG_ES) { return "Error sala"; }
+            if (_currentLang == LANG_IT) { return "Errore stanza"; }
+            if (_currentLang == LANG_PT) { return "Erro sala"; }
+            return "Room error";
         }
 
         return key;

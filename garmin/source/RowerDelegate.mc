@@ -39,7 +39,7 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             len--;
         }
         if (len == 0) {
-            return "Rameur";
+            return I18n.getText("DEFAULT_ROWER_NAME");
         }
         return s.substring(0, len);
     }
@@ -50,7 +50,7 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         if (UserManager.isPaired()) {
             UserManager.setPairedUserId(trimmed);
         }
-        _view.showWarning("Pseudo : " + trimmed, 2);
+        _view.showSuccess(I18n.getText("PROFILE_PSEUDO_SAVED") + trimmed, 2);
         _view.setAppState(RowerView.STATE_SUBMENU_MORE);
     }
 

@@ -92,7 +92,11 @@ if (-not [string]::IsNullOrWhiteSpace($Version)) {
 
     $StringsPaths = @(
         (Join-Path $GarminDir "resources\strings\strings.xml"),
-        (Join-Path $GarminDir "resources-fre\strings\strings.xml")
+        (Join-Path $GarminDir "resources-fre\strings\strings.xml"),
+        (Join-Path $GarminDir "resources-deu\strings\strings.xml"),
+        (Join-Path $GarminDir "resources-ita\strings\strings.xml"),
+        (Join-Path $GarminDir "resources-por\strings\strings.xml"),
+        (Join-Path $GarminDir "resources-spa\strings\strings.xml")
     )
     foreach ($StringsPath in $StringsPaths) {
         if (Test-Path $StringsPath) {

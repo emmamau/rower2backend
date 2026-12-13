@@ -123,9 +123,9 @@ class RowerView extends WatchUi.View {
         _model = model;
         _userId = UserManager.getUserId();
         I18n.init();
-        _pairingPicker = new UnifiedCodePickerView(5, "ENTRER UN CODE", method(:onPairingCodeCompleted));
-        _roomPinPicker = new UnifiedCodePickerView(5, "ENTRER UN CODE", method(:onRoomPinCompleted));
-        _pseudoPicker = new UnifiedCodePickerView(6, "MON PSEUDO", method(:onPseudoCompleted));
+        _pairingPicker = new UnifiedCodePickerView(5, I18n.getText("PICKER_ENTER_CODE"), method(:onPairingCodeCompleted));
+        _roomPinPicker = new UnifiedCodePickerView(5, I18n.getText("PICKER_ENTER_CODE"), method(:onRoomPinCompleted));
+        _pseudoPicker = new UnifiedCodePickerView(6, I18n.getText("PICKER_MY_PSEUDO"), method(:onPseudoCompleted));
         _pseudoPicker.setAllowSpace(true);
         // Lancement direct sur l'ecran d'accueil rowerrace.com (G0)
         _currentState = STATE_WELCOME;
@@ -418,11 +418,36 @@ class RowerView extends WatchUi.View {
         var lower = text.toLower();
         return (lower.find("connecte") != null ||
                 lower.find("connecté") != null ||
+                lower.find("connected") != null ||
+                lower.find("conectado") != null ||
+                lower.find("connesso") != null ||
+                lower.find("verbunden") != null ||
                 lower.find("pret") != null ||
                 lower.find("prêt") != null ||
+                lower.find("ready") != null ||
+                lower.find("listo") != null ||
+                lower.find("pronto") != null ||
+                lower.find("bereit") != null ||
                 lower.find("reconnexion") != null ||
+                lower.find("reconnecting") != null ||
+                lower.find("reconectando") != null ||
+                lower.find("riconnessione") != null ||
                 lower.find("succes") != null ||
                 lower.find("succès") != null ||
+                lower.find("success") != null ||
+                lower.find("erfolg") != null ||
+                lower.find("approved") != null ||
+                lower.find("valide") != null ||
+                lower.find("validado") != null ||
+                lower.find("approvato") != null ||
+                lower.find("aprovado") != null ||
+                lower.find("freigegeben") != null ||
+                lower.find("bienvenue") != null ||
+                lower.find("welcome") != null ||
+                lower.find("willkommen") != null ||
+                lower.find("bienvenido") != null ||
+                lower.find("benvenuto") != null ||
+                lower.find("bem-vindo") != null ||
                 lower.find("ok") != null);
     }
 
@@ -650,7 +675,7 @@ class RowerView extends WatchUi.View {
 
     public function onPairingResetComplete() as Void {
         _pairingSuccess = true;
-        _pairingResultMessage = "Appairage reinitialise !";
+        _pairingResultMessage = I18n.getText("PAIR_RESET_DONE");
         _currentState = STATE_PAIRING_RESULT;
         WatchUi.requestUpdate();
     }
@@ -728,7 +753,7 @@ class RowerView extends WatchUi.View {
             var menuSub = getBleProtocolTag();
             _userId = UserManager.getDisplayPseudo();
             if (_userId.length() > 0) {
-                menuSub = menuSub + " | Kayak: " + _userId;
+                menuSub = menuSub + " | " + I18n.getText("KAYAK_LABEL") + _userId;
             }
             drawGarminMenuScreen(
                 dc,
@@ -741,7 +766,7 @@ class RowerView extends WatchUi.View {
             );
         } else if (_currentState == STATE_SUBMENU_MORE) {
             var subItems = [] as Array<String>;
-            subItems.add("Kayak : " + UserManager.getDisplayPseudo());
+            subItems.add(I18n.getText("KAYAK_LABEL") + UserManager.getDisplayPseudo());
             subItems.add(I18n.getText("MENU_DATA_SCREENS"));
             subItems.add(I18n.getText("MENU_HISTORY"));
             subItems.add(I18n.getText("MENU_RESET_ROWER_MODE"));
@@ -1109,7 +1134,7 @@ class RowerView extends WatchUi.View {
         } else if (_model.connectionState == RowerDataModel.STATE_CONNECTING) {
             return "BLE... " + _model.deviceName;
         } else if (_model.connectionState == RowerDataModel.STATE_SCANNING) {
-            return "BLE Scan...";
+            return I18n.getText("BLE_SCAN_SHORT");
         }
         return "BLE";
     }
@@ -1207,7 +1232,7 @@ class RowerView extends WatchUi.View {
         dc.setColor(COL_MUTED, Graphics.COLOR_TRANSPARENT);
         dc.drawText((w * 16) / 100, topY, Graphics.FONT_XTINY, clockStr, Graphics.TEXT_JUSTIFY_LEFT);
 
-        var playerTag = "Kayak: " + UserManager.getDisplayPseudo();
+        var playerTag = I18n.getText("KAYAK_LABEL") + UserManager.getDisplayPseudo();
         var tagMaxW = (w * 48) / 100;
         var tagFont = fitFontToBox(dc, playerTag, [Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontDefinition>, tagMaxW, 16);
         dc.setColor(COL_CYAN, Graphics.COLOR_TRANSPARENT);
@@ -1290,7 +1315,7 @@ class RowerView extends WatchUi.View {
 
             // Protocol + Ready Header (38..48% h)
             var protoTag = (_model.connectionState == RowerDataModel.STATE_CONNECTED_WRIST)
-                ? "MONTRE (EST.)"
+                ? I18n.getText("PROTO_WRIST_EST")
                 : ((_model.connectionState == RowerDataModel.STATE_CONNECTED_SMARTROW) ? "SMARTROW" : "FTMS");
             var protoStr = I18n.getText("PRE_READY_TITLE") + " (" + protoTag + ")";
             dc.setColor(COL_GOOD, Graphics.COLOR_TRANSPARENT);
@@ -1315,7 +1340,7 @@ class RowerView extends WatchUi.View {
                 dc.setColor(COL_GOOD, Graphics.COLOR_TRANSPARENT);
                 dc.drawText(cx, cardY + (cardH / 2), prevFont, truncateToWidth(dc, previewStr, prevFont, cardW - 10), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             } else {
-                var devName = (_model.deviceName.length() > 0) ? _model.deviceName : "BLE Rower";
+                var devName = (_model.deviceName.length() > 0) ? _model.deviceName : I18n.getText("BLE_ROWER_DEFAULT");
                 var nameFont = fitFontToBox(dc, devName, [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontDefinition>, cardW - 10, cardH - 4);
                 dc.setColor(COL_GOOD, Graphics.COLOR_TRANSPARENT);
                 dc.drawText(cx, cardY + (cardH / 2), nameFont, truncateToWidth(dc, devName, nameFont, cardW - 10), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -1460,7 +1485,7 @@ class RowerView extends WatchUi.View {
 
         // Code PIN bien lisible
         var pinY = (h * 23) / 100;
-        var pinLabel = "PIN : " + _detectedRoomPin;
+        var pinLabel = I18n.getText("PIN_LABEL_PREFIX") + _detectedRoomPin;
         dc.setColor(COL_GOOD, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, pinY, Graphics.FONT_MEDIUM, pinLabel, Graphics.TEXT_JUSTIFY_CENTER);
 
@@ -1584,7 +1609,7 @@ class RowerView extends WatchUi.View {
 
         // Athlete handle pill
         _userId = UserManager.getDisplayPseudo();
-        var userStr = "Kayak : " + _userId;
+        var userStr = I18n.getText("KAYAK_LABEL") + _userId;
         var pillTop = (h * 15) / 100;
         var pillH = (h * 8) / 100;
         var pillW = getSafeWidthAtY(w, h, pillTop, pillTop + pillH) - 16;
@@ -1677,7 +1702,7 @@ class RowerView extends WatchUi.View {
 
         // Athlete Login display (11..18% h)
         _userId = UserManager.getDisplayPseudo();
-        var userStr = "Kayak : " + _userId;
+        var userStr = I18n.getText("KAYAK_LABEL") + _userId;
         var pillTop = (h * 11) / 100;
         var pillH = (h * 8) / 100;
         var pillW = getSafeWidthAtY(w, h, pillTop, pillTop + pillH) - 10;
@@ -1756,8 +1781,8 @@ class RowerView extends WatchUi.View {
 
         _userId = UserManager.getDisplayPseudo();
         var playerText = (_assignedLane > 0)
-            ? ("KAYAK L." + _assignedLane + " : " + _userId)
-            : ("KAYAK : " + _userId);
+            ? (I18n.getText("KAYAK_LANE_SHORT") + _assignedLane + " : " + _userId)
+            : (I18n.getText("KAYAK_LABEL") + _userId);
         var pillTop = (h * 9) / 100;
         var pillH = (h * 8) / 100;
         var pillW = getSafeWidthAtY(w, h, pillTop, pillTop + pillH) - 10;
@@ -1790,43 +1815,43 @@ class RowerView extends WatchUi.View {
         // Lorsque le joueur est dans un salon privé, ne pas afficher le compte à rebours de course publique
         // mais afficher l'instruction de départ correspondante au mode de jeu (sauf si un compte à rebours de 15s est actif)
         if (_isPrivateSalon && (_nextRaceCountdown <= 0 || _nextRaceCountdown > 15)) {
-            var instructionTitle = "PRET AU DEPART";
-            var instructionSub = "Donnez 1er coup de rame";
+            var instructionTitle = I18n.getText("LOBBY_READY_TITLE");
+            var instructionSub = I18n.getText("LOBBY_READY_SUB");
             var titleCol = COL_GOOD;
 
             if (_privateGameMode.equals("solo")) {
-                instructionTitle = "ENTRAINEMENT SOLO";
-                instructionSub = "1er coup de rame = GO";
+                instructionTitle = I18n.getText("LOBBY_SOLO_TITLE");
+                instructionSub = I18n.getText("LOBBY_FIRST_STROKE_GO");
                 titleCol = COL_CYAN;
             } else if (_privateGameMode.equals("bot_duel")) {
-                instructionTitle = "DUEL CONTRE BOT";
-                instructionSub = "1er coup de rame = GO";
+                instructionTitle = I18n.getText("LOBBY_BOT_DUEL_TITLE");
+                instructionSub = I18n.getText("LOBBY_FIRST_STROKE_GO");
                 titleCol = COL_ACCENT;
             } else if (_privateGameMode.equals("duel_1v1")) {
                 if (_connectedPlayers < 2) {
-                    instructionTitle = "DUEL 1 VS 1";
-                    instructionSub = "En attente adversaire";
+                    instructionTitle = I18n.getText("LOBBY_DUEL_TITLE");
+                    instructionSub = I18n.getText("LOBBY_WAIT_OPPONENT");
                     titleCol = COL_WARN;
                 } else {
-                    instructionTitle = "ADVERSAIRE PRET";
-                    instructionSub = "Depart dans un instant";
+                    instructionTitle = I18n.getText("LOBBY_OPP_READY");
+                    instructionSub = I18n.getText("LOBBY_START_SOON");
                     titleCol = COL_GOOD;
                 }
             } else if (_privateGameMode.equals("multi")) {
                 if (_startMode.equals("scheduled") && _nextRaceCountdown > 0) {
-                    instructionTitle = "DEPART PROGRAMME";
+                    instructionTitle = I18n.getText("LOBBY_SCHEDULED_TITLE");
                     titleCol = COL_CYAN;
                     if (_nextRaceCountdown <= 3600) {
                         var min = Math.ceil(_nextRaceCountdown / 60.0).toNumber();
-                        instructionSub = "Dans " + min + " min (auto)";
+                        instructionSub = I18n.getText("LOBBY_IN_PREFIX") + min + I18n.getText("LOBBY_MIN_AUTO");
                     } else {
                         var hrs = (_nextRaceCountdown / 3600).toNumber();
                         var remM = ((_nextRaceCountdown % 3600) / 60).toNumber();
-                        instructionSub = "Dans " + hrs + "h" + (remM > 0 ? (" " + remM + "m") : "");
+                        instructionSub = I18n.getText("LOBBY_IN_PREFIX") + hrs + "h" + (remM > 0 ? (" " + remM + "m") : "");
                     }
                 } else {
-                    instructionTitle = "SALON";
-                    instructionSub = "En attente organisateur";
+                    instructionTitle = I18n.getText("LOBBY_SALON_TITLE");
+                    instructionSub = I18n.getText("LOBBY_WAIT_HOST");
                     titleCol = COL_WARN;
                 }
             }
@@ -1861,9 +1886,9 @@ class RowerView extends WatchUi.View {
         var racersStr = _hasBotsEnabled ? ("" + _connectedPlayers + "+B") : ("" + _connectedPlayers);
         if (_isPrivateSalon) {
             if (_privateGameMode.equals("solo")) {
-                racersStr = "1 (Solo)";
+                racersStr = I18n.getText("LOBBY_RACERS_SOLO");
             } else if (_privateGameMode.equals("bot_duel")) {
-                racersStr = "2 (Bot)";
+                racersStr = I18n.getText("LOBBY_RACERS_BOT");
             } else if (_privateGameMode.equals("duel_1v1")) {
                 racersStr = "" + _connectedPlayers + "/2";
             } else {
@@ -1954,7 +1979,7 @@ class RowerView extends WatchUi.View {
         if (_raceMode.equals("solo")) {
             modePrefix = "SOLO";
         } else if (_isLateJoiner) {
-            modePrefix = "LATE P" + _currentRank;
+            modePrefix = I18n.getText("RACE_LATE_PREFIX") + _currentRank;
         }
         var remSec = _gameRemainingSeconds;
         if (_model.elapsedTime > 0 && remSec > _model.elapsedTime) {
@@ -2022,22 +2047,22 @@ class RowerView extends WatchUi.View {
             var titleCol = COL_ACCENT;
             if (!_raceMode.equals("solo")) {
                 if (_finalRank == 1) {
-                    medalStr = "  [OR]";
+                    medalStr = "  " + I18n.getText("MEDAL_GOLD");
                     titleCol = COL_ACCENT;
                 } else if (_finalRank == 2) {
-                    medalStr = "  [ARGENT]";
+                    medalStr = "  " + I18n.getText("MEDAL_SILVER");
                     titleCol = COL_PRIMARY;
                 } else if (_finalRank == 3) {
-                    medalStr = "  [BRONZE]";
+                    medalStr = "  " + I18n.getText("MEDAL_BRONZE");
                     titleCol = COL_WARN;
                 }
             }
             var titleStr = "";
             if (_isAbandoned) {
-                titleStr = "A BIENTOT !";
+                titleStr = I18n.getText("FINISH_ABANDONED");
                 titleCol = COL_WARN;
             } else {
-                titleStr = "BRAVO ! " + rankTag + medalStr;
+                titleStr = I18n.getText("FINISH_BRAVO") + " " + rankTag + medalStr;
             }
             dc.setColor(titleCol, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, hdrY, Graphics.FONT_SMALL, truncateToWidth(dc, titleStr, Graphics.FONT_SMALL, getSafeWidthAtY(w, h, hdrY, hdrY + 22)), Graphics.TEXT_JUSTIFY_CENTER);
@@ -2085,9 +2110,9 @@ class RowerView extends WatchUi.View {
 
                     var pName = (entry.hasKey("userName") && entry.get("userName") != null)
                         ? entry.get("userName").toString()
-                        : ((entry.hasKey("name") && entry.get("name") != null) ? entry.get("name").toString() : "Racer");
+                        : ((entry.hasKey("name") && entry.get("name") != null) ? entry.get("name").toString() : I18n.getText("PODIUM_DEFAULT_RACER"));
                     var pCol = (i == 0) ? COL_ACCENT : ((i == 1) ? COL_PRIMARY : COL_WARN);
-                    var medalTag = (i == 0) ? " [OR]" : ((i == 1) ? " [ARGENT]" : " [BRONZE]");
+                    var medalTag = (i == 0) ? (" " + I18n.getText("MEDAL_GOLD")) : ((i == 1) ? (" " + I18n.getText("MEDAL_SILVER")) : (" " + I18n.getText("MEDAL_BRONZE")));
                     var rowLabel = "#" + (i + 1) + " " + pName + medalTag;
                     dc.setColor(pCol, Graphics.COLOR_TRANSPARENT);
                     dc.drawText(cx, rTop + ((rowH - 4) / 2), Graphics.FONT_SMALL, truncateToWidth(dc, rowLabel, Graphics.FONT_SMALL, rW - 12), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -2202,7 +2227,7 @@ class RowerView extends WatchUi.View {
         dc.setColor(isGuest ? COL_WARN : COL_GOOD, Graphics.COLOR_TRANSPARENT);
         dc.drawRoundedRectangle(cx - (cardW / 2), cardTop, cardW, cardH, 8);
 
-        var kayakLabel = "Kayak : " + UserManager.getDisplayPseudo();
+        var kayakLabel = I18n.getText("KAYAK_LABEL") + UserManager.getDisplayPseudo();
         var kFont = fitFontToBox(
             dc,
             kayakLabel,
@@ -2213,7 +2238,7 @@ class RowerView extends WatchUi.View {
         dc.setColor(COL_PRIMARY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, cardTop + ((cardH * 32) / 100), kFont, truncateToWidth(dc, kayakLabel, kFont, cardW - 12), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
-        var syncInfo = isGuest ? "Mode Invite (modifiable)" : I18n.getText("PROFILE_SYNCED_WEB");
+        var syncInfo = isGuest ? I18n.getText("PROFILE_GUEST_MODE") : I18n.getText("PROFILE_SYNCED_WEB");
         dc.setColor(COL_CYAN, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, cardTop + ((cardH * 75) / 100), Graphics.FONT_XTINY, truncateToWidth(dc, syncInfo, Graphics.FONT_XTINY, cardW - 12), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
@@ -2224,8 +2249,8 @@ class RowerView extends WatchUi.View {
         var editOpt = I18n.getText("PROFILE_EDIT_PSEUDO");
         var optItems = [
             editOpt,
-            "Reinitialiser / Dissocier",
-            "< Retour au menu"
+            I18n.getText("PROFILE_RESET_UNLINK"),
+            I18n.getText("PROFILE_BACK_MENU")
         ] as Array<String>;
 
         var optTop = (h * 44) / 100;
@@ -2252,7 +2277,7 @@ class RowerView extends WatchUi.View {
 
         var footY = (h * 86) / 100;
         dc.setColor(COL_MUTED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, footY, Graphics.FONT_XTINY, "UP/DN: Choix | START: OK", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, footY, Graphics.FONT_XTINY, truncateToWidth(dc, I18n.getText("MENU_FOOTER"), Graphics.FONT_XTINY, w - 30), Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     // =========================================================================
@@ -2266,7 +2291,7 @@ class RowerView extends WatchUi.View {
 
         var titleY = (h * 12) / 100;
         dc.setColor(titleCol, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, titleY, Graphics.FONT_XTINY, _pairingSuccess ? "BIENVENUE" : "ERREUR APPAIRAGE", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, titleY, Graphics.FONT_XTINY, _pairingSuccess ? I18n.getText("PAIR_WELCOME_TITLE") : I18n.getText("PAIR_ERROR"), Graphics.TEXT_JUSTIFY_CENTER);
 
         var cardTop = (h * 24) / 100;
         var cardH = (h * 44) / 100;
@@ -2291,7 +2316,7 @@ class RowerView extends WatchUi.View {
 
         var footY = (h * 84) / 100;
         dc.setColor(COL_MUTED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, footY, Graphics.FONT_XTINY, "START / BACK : Continuer", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, footY, Graphics.FONT_XTINY, truncateToWidth(dc, I18n.getText("NAV_CONTINUE"), Graphics.FONT_XTINY, w - 30), Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     // =========================================================================

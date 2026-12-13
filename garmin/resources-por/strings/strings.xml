@@ -1,0 +1,132 @@
+<resources>
+    <string id="AppName">Rower Race</string>
+    <string id="AppVersion">1.5.5</string>
+    <string id="UserLoginTitle">Login / Apelido</string>
+    <string id="UserLoginPrompt">Apelido do jogador ou ID convidado</string>
+    <string id="WristDragTitle">Modo pulso - fator de arrasto</string>
+    <string id="WristDragPrompt">Arrasto virtual do volante (60-250, padrao 120). Forcado a 120 em corrida.</string>
+    <string id="StatusDisconnected">BLE: Desconectado</string>
+    <string id="StatusScanning">BLE: Buscando...</string>
+    <string id="StatusConnected">BLE: Conectado</string>
+
+    <!-- FIT Contributions (Session Summary) -->
+    <string id="FitRaceRankLabel">Posicao Corrida</string>
+    <string id="FitRaceRankUnits">pos</string>
+    <string id="FitRacePointsLabel">Pontos Liga</string>
+    <string id="FitRacePointsUnits">pts</string>
+    <string id="FitOfficialDistLabel">Distancia Corrida</string>
+    <string id="FitOfficialDistUnits">m</string>
+    <string id="FitAvgPaceLabel">Ritmo Medio /500m</string>
+    <string id="FitAvgPaceUnits">mm:ss</string>
+    <string id="FitAvgPowerLabel">Potencia Media</string>
+    <string id="FitAvgPowerUnits">W</string>
+    <string id="FitMaxPowerLabel">Potencia Max</string>
+    <string id="FitMaxPowerUnits">W</string>
+    <string id="FitAvgCadenceLabel">Cadencia Media</string>
+    <string id="FitAvgCadenceUnits">spm</string>
+    <string id="FitMaxCadenceLabel">Cadencia Max</string>
+    <string id="FitMaxCadenceUnits">spm</string>
+    <string id="FitTargetDistLabel">Distancia Alvo</string>
+    <string id="FitTargetDistUnits">m</string>
+    <string id="FitAvgForceLabel">Forca Media</string>
+    <string id="FitAvgForceUnits">N</string>
+    <string id="FitMaxForceLabel">Forca Max</string>
+    <string id="FitMaxForceUnits">N</string>
+    <string id="FitAvgWorkLabel">Trabalho Medio</string>
+    <string id="FitAvgWorkUnits">J</string>
+    <string id="FitTotalEnergyLabel">Trabalho Total</string>
+    <string id="FitTotalEnergyUnits">kJ</string>
+    <string id="FitAvgHandleLabel">Comp. Medio Puxada</string>
+    <string id="FitAvgHandleUnits">cm</string>
+    <string id="FitAvgQualityLabel">Qualid. Media Remada</string>
+    <string id="FitAvgQualityUnits">%</string>
+    <string id="FitTotalStrokesLabel">Remadas Totais</string>
+    <string id="FitTotalStrokesUnits">str</string>
+
+    <!-- FIT Contributions (Record Charts - IDs 8-17) -->
+    <string id="FitRecPowerLabel">Potencia</string>
+    <string id="FitRecPowerUnits">W</string>
+    <string id="FitRecCadenceLabel">Cadencia</string>
+    <string id="FitRecCadenceUnits">spm</string>
+    <string id="FitRecPaceLabel">Ritmo /500m</string>
+    <string id="FitRecPaceUnits">s</string>
+    <string id="FitRecDistLabel">Distancia</string>
+    <string id="FitRecDistUnits">m</string>
+    <string id="FitRecStrokesLabel">Remadas</string>
+    <string id="FitRecStrokesUnits">str</string>
+    <string id="FitRecForceLabel">Forca Max</string>
+    <string id="FitRecForceUnits">N</string>
+    <string id="FitRecWorkLabel">Trabalho Remada</string>
+    <string id="FitRecWorkUnits">J</string>
+    <string id="FitRecHandleLabel">Comp. Puxada</string>
+    <string id="FitRecHandleUnits">cm</string>
+    <string id="FitRecQualityLabel">Qualidade Remada</string>
+    <string id="FitRecQualityUnits">%</string>
+    <string id="FitRecRankLabel">Posicao Corrida</string>
+    <string id="FitRecRankUnits">pos</string>
+
+    <!-- Data Screens Settings -->
+    <string id="P1TLTitle">Tela 1 - Superior Esq</string>
+    <string id="P1TLPrompt">Metrica exibida no topo esquerdo da Tela 1</string>
+    <string id="P1TRTitle">Tela 1 - Superior Dir</string>
+    <string id="P1TRPrompt">Metrica exibida no topo direito da Tela 1</string>
+    <string id="P1BLTitle">Tela 1 - Inferior Esq</string>
+    <string id="P1BLPrompt">Metrica exibida embaixo a esquerda da Tela 1</string>
+    <string id="P1BRTitle">Tela 1 - Inferior Dir</string>
+    <string id="P1BRPrompt">Metrica exibida embaixo a direita da Tela 1</string>
+    <string id="P1FootTitle">Tela 1 - Rodape</string>
+    <string id="P1FootPrompt">Barra inferior da Tela 1</string>
+
+    <string id="P2TLTitle">Tela 2 - Superior Esq</string>
+    <string id="P2TLPrompt">Metrica exibida no topo esquerdo da Tela 2</string>
+    <string id="P2TRTitle">Tela 2 - Superior Dir</string>
+    <string id="P2TRPrompt">Metrica exibida no topo direito da Tela 2</string>
+    <string id="P2BLTitle">Tela 2 - Inferior Esq</string>
+    <string id="P2BLPrompt">Metrica exibida embaixo a esquerda da Tela 2</string>
+    <string id="P2BRTitle">Tela 2 - Inferior Dir</string>
+    <string id="P2BRPrompt">Metrica exibida embaixo a direita da Tela 2</string>
+    <string id="P2FootTitle">Tela 2 - Rodape</string>
+    <string id="P2FootPrompt">Barra inferior da Tela 2</string>
+
+    <!-- Field Options -->
+    <string id="OptPaceInstant">Ritmo instantaneo (/500m)</string>
+    <string id="OptPaceAvg">Ritmo medio (/500m)</string>
+    <string id="OptSpeedInstant">Velocidade instantanea (km/h)</string>
+    <string id="OptSpeedAvg">Velocidade media (km/h)</string>
+    <string id="OptDPS">Distancia por remada (m/rem)</string>
+    <string id="OptPowerInstant">Potencia instantanea (W)</string>
+    <string id="OptPowerAvg">Potencia media (W)</string>
+    <string id="OptPowerMax">Potencia maxima (W)</string>
+    <string id="OptCalories">Calorias totais (kcal)</string>
+    <string id="OptCalPerHour">Gasto horario (kcal/h)</string>
+    <string id="OptSPMInstant">Cadencia instantanea (SPM)</string>
+    <string id="OptSPMAvg">Cadencia media (SPM)</string>
+    <string id="OptStrokeCount">Total de remadas</string>
+    <string id="OptPeakForce">Forca maxima (N)</string>
+    <string id="OptAvgForce">Forca media (N)</string>
+    <string id="OptStrokeWork">Trabalho por remada (J)</string>
+    <string id="OptDistance">Distancia percorrida (m)</string>
+    <string id="OptRemDistance">Distancia restante (m)</string>
+    <string id="OptElapsedTime">Tempo decorrido (mm:ss)</string>
+    <string id="OptRemTimeEst">Tempo restante est. (mm:ss)</string>
+    <string id="OptProjectedTime">Tempo final projetado (mm:ss)</string>
+    <string id="OptTimeOfDay">Relogio (hh:mm)</string>
+    <string id="OptHRInstant">Frequencia cardiaca (bpm)</string>
+    <string id="OptHRAvg">FC media (bpm)</string>
+    <string id="OptHRMax">FC maxima (bpm)</string>
+    <string id="OptHRZone">Zona FC (Z1-Z5)</string>
+    <string id="OptRank">Posicao (Corrida) / Restante (Solo)</string>
+    <string id="OptGapPrev">Diferenca ao anterior (m)</string>
+    <string id="OptGapNext">Diferenca ao seguinte (m)</string>
+    <string id="OptGapLeader">Diferenca ao lider (m)</string>
+    <string id="OptProgressPct">Progresso (%)</string>
+
+    <!-- Footer Options -->
+    <string id="OptFootDefault">Padrao</string>
+    <string id="OptFootSPMHR">Cadencia &amp; FC</string>
+    <string id="OptFootKayakStrokes">Raia &amp; Remadas</string>
+    <string id="OptFootTimeSpeed">Tempo &amp; Velocidade</string>
+    <string id="OptFootCaloriesWork">Calorias &amp; Trabalho</string>
+    <string id="OptFootSplitProjection">Restante &amp; Chegada est.</string>
+    <string id="OptFootPowerHR">Potencia &amp; FC</string>
+</resources>
