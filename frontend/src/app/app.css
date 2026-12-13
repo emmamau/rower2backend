@@ -10433,12 +10433,343 @@ app-cockpit-view {
 }
 
 /* Onglets Classement : Ligues vs Général */
+.standings-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.btn-standings-help {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(14, 165, 233, 0.14);
+  color: #38bdf8;
+  font-weight: 800;
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.btn-standings-help:hover,
+.btn-standings-help.active {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: #38bdf8;
+  color: #f8fafc;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+}
+
 .standings-mode-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 1rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   padding-bottom: 0.6rem;
+}
+
+/* Panneau Règles & Points */
+.standings-rules-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-height: 66vh;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.rules-user-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-left: 4px solid #38bdf8;
+}
+
+.rules-user-banner[data-tier="GOLD"] {
+  border-left-color: #ffd700;
+  border-color: rgba(255, 215, 0, 0.35);
+}
+
+.rules-user-banner[data-tier="SILVER"] {
+  border-left-color: #cbd5e1;
+  border-color: rgba(203, 213, 225, 0.35);
+}
+
+.rules-user-banner[data-tier="BRONZE"] {
+  border-left-color: #cd7f32;
+  border-color: rgba(205, 127, 50, 0.35);
+}
+
+.rules-user-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.rules-user-badge {
+  font-size: 1.5rem;
+}
+
+.rules-user-kicker {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+.rules-user-title {
+  font-size: 0.92rem;
+  color: #f8fafc;
+}
+
+.rules-user-sep {
+  margin: 0 0.4rem;
+  color: #64748b;
+}
+
+.btn-rules-my-league {
+  padding: 0.42rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(14, 165, 233, 0.18);
+  color: #38bdf8;
+  font-weight: 600;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-rules-my-league:hover {
+  background: rgba(56, 189, 248, 0.3);
+  color: #f8fafc;
+}
+
+.rules-intro {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.rules-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.rules-section-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.rules-section-sub {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+
+.rules-points-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.rules-rankings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.rules-card {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 10px;
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.rules-card h5 {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #f1f5f9;
+}
+
+.rules-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.rules-card-icon {
+  font-size: 1rem;
+}
+
+.rules-pts-chip {
+  margin-left: auto;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+.rules-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.rules-list li + li {
+  margin-top: 0.18rem;
+}
+
+.rules-card-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.rules-example {
+  margin: 0.2rem 0 0;
+  padding: 0.4rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.1);
+  border-left: 3px solid #38bdf8;
+  font-size: 0.76rem;
+  color: #e0f2fe;
+}
+
+.rules-leagues-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.rules-league-card {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-top: 3px solid #64748b;
+  border-radius: 10px;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.rules-league-card.tier-bronze { border-top-color: #cd7f32; }
+.rules-league-card.tier-silver { border-top-color: #cbd5e1; }
+.rules-league-card.tier-gold { border-top-color: #ffd700; }
+
+.rules-league-card.is-current-tier {
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.5), 0 0 14px rgba(56, 189, 248, 0.18);
+  background: rgba(14, 165, 233, 0.1);
+}
+
+.rules-league-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: #f8fafc;
+}
+
+.rules-current-pill {
+  padding: 0.12rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.24);
+  color: #7dd3fc;
+}
+
+.rules-league-card p {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #cbd5e1;
+}
+
+.rules-zones-box {
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 10px;
+  padding: 0.75rem 0.9rem;
+}
+
+.rules-zones-box h5 {
+  margin: 0 0 0.5rem;
+  font-size: 0.82rem;
+  color: #e2e8f0;
+}
+
+.rules-zones-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 0.9rem;
+}
+
+.rules-zone-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.77rem;
+  color: #cbd5e1;
+}
+
+.rules-key-note {
+  margin: 0;
+  padding: 0.55rem 0.8rem;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  font-size: 0.78rem;
+  color: #e2e8f0;
+}
+
+.is-clickable-badge {
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+}
+
+.is-clickable-badge:hover {
+  text-decoration: underline;
+  filter: brightness(1.15);
+}
+
+@media (max-width: 720px) {
+  .rules-points-grid,
+  .rules-leagues-grid,
+  .rules-rankings-grid,
+  .rules-zones-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .btn-standings-tab {

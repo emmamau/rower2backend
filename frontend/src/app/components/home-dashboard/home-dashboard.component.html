@@ -54,9 +54,13 @@
   <!-- Partie droite : Statut joueur & Matériel -->
   <div class="dsb-right">
     @if (isRegisteredUser || isSubscriber || isUserAdmin || isIdentified) {
-      <span class="dsb-league-badge" [title]="currentUserLeague.name">
+      <button
+        type="button"
+        class="dsb-league-badge is-clickable-badge"
+        (click)="openStandingsModal('rules')"
+        [title]="i18n.t('LEAGUE_BADGE_HELP_TIP')">
         {{ currentUserLeague.badge }} {{ i18n.t('LEAGUE_PREFIX') }} {{ currentUserLeague.name }}
-      </span>
+      </button>
       <span class="dsb-stats-summary">
         <strong>#{{ generalUserRank }}</strong> · {{ currentUser.points || 0 }} {{ i18n.t('POINTS') }} · {{ currentUser.totalRaces || 0 }} {{ i18n.t('RACES_COUNT') }}
       </span>
@@ -141,7 +145,13 @@
 
       <!-- Ligue & Points -->
       <div class="welcome-inline-league">
-        <span class="welcome-league-tag">{{ i18n.t('LEAGUE_PREFIX') }} {{ currentUserLeague.name }}</span>
+        <button
+          type="button"
+          class="welcome-league-tag is-clickable-badge"
+          (click)="openStandingsModal('rules')"
+          [title]="i18n.t('LEAGUE_BADGE_HELP_TIP')">
+          {{ i18n.t('LEAGUE_PREFIX') }} {{ currentUserLeague.name }}
+        </button>
         <span class="welcome-points-tag">({{ currentUser.points || 0 }} {{ i18n.t('POINTS') }})</span>
       </div>
 

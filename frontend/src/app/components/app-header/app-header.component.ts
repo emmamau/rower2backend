@@ -79,7 +79,7 @@ export class AppHeaderComponent {
   @Output() headerLogoClick = new EventEmitter<void>();
   @Output() openStatisticsModalRequest = new EventEmitter<void>();
   @Output() openSubscriptionModalRequest = new EventEmitter<void>();
-  @Output() openStandingsModalRequest = new EventEmitter<void>();
+  @Output() openStandingsModalRequest = new EventEmitter<'leagues' | 'general' | 'duels' | 'rules' | undefined>();
   @Output() openHistoryModalRequest = new EventEmitter<void>();
   @Output() openBotDuelModalRequest = new EventEmitter<void>();
   @Output() togglePublicRacePreviewRequest = new EventEmitter<void>();
@@ -181,6 +181,10 @@ export class AppHeaderComponent {
 
   openStatisticsModal(): void {
     this.openStatisticsModalRequest.emit();
+  }
+
+  openLeagueRules(): void {
+    this.openStandingsModalRequest.emit('rules');
   }
 
   openSubscriptionModal(): void {

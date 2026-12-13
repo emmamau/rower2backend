@@ -624,7 +624,13 @@
               } @else if (isSubscriber) {
                 <span class="badge-role-tag is-sub" [title]="i18n.t('HEADER_SUBSCRIBER_TAG')">★ {{ i18n.t('HEADER_SUBSCRIBER_TAG') }}</span>
               }
-              <span class="muuc-league-pill" [title]="currentUserLeague.name">{{ currentUserLeague.badge }} {{ currentUserLeague.name }}</span>
+              <button
+                type="button"
+                class="muuc-league-pill is-clickable-badge"
+                (click)="$event.stopPropagation(); openLeagueRules()"
+                [title]="i18n.t('LEAGUE_BADGE_HELP_TIP')">
+                {{ currentUserLeague.badge }} {{ currentUserLeague.name }}
+              </button>
             </div>
           </div>
 
@@ -712,7 +718,11 @@
           </div>
           <div class="player-info">
             <div class="player-name">
-              <span class="user-league-badge-tag" [title]="currentUserLeague.name">{{ currentUserLeague.badge }}</span>
+              <button
+                type="button"
+                class="user-league-badge-tag is-clickable-badge"
+                (click)="$event.stopPropagation(); openLeagueRules()"
+                [title]="i18n.t('LEAGUE_BADGE_HELP_TIP')">{{ currentUserLeague.badge }}</button>
               {{ currentUser.name }}
               @if (isUserAdmin) {
                 <span class="badge-role-tag is-admin" [title]="i18n.t('HEADER_ADMIN_ROLE_TITLE')">👑 {{ i18n.t('HEADER_ADMIN_SHORT') }}</span>

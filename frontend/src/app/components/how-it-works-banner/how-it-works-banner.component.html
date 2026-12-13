@@ -1,0 +1,74 @@
+<section
+  class="hiw-banner"
+  [class.is-collapsed]="isCollapsed"
+  [attr.aria-label]="i18n.t('INFOGRAPHIC_TITLE')">
+  <div class="hiw-header-bar" (click)="toggleCollapse()">
+    <div class="hiw-header-left">
+      <span class="hiw-icon" aria-hidden="true">ℹ️</span>
+      <span class="hiw-title">{{ i18n.t('INFOGRAPHIC_TITLE') }}</span>
+      <span class="hiw-sep" aria-hidden="true">—</span>
+      <span class="hiw-subtitle">{{ i18n.t('INFOGRAPHIC_SUBTITLE') }}</span>
+    </div>
+
+    <button
+      type="button"
+      class="hiw-toggle-btn"
+      [attr.aria-expanded]="!isCollapsed"
+      aria-controls="hiw-infographic-panel"
+      (click)="toggleCollapse(); $event.stopPropagation()">
+      <span>{{ isCollapsed ? i18n.t('INFOGRAPHIC_SHOW') : i18n.t('INFOGRAPHIC_HIDE') }}</span>
+      <span class="hiw-chevron" [class.is-open]="!isCollapsed" aria-hidden="true">▾</span>
+    </button>
+  </div>
+
+  <div
+    id="hiw-infographic-panel"
+    class="hiw-collapse-wrapper"
+    [class.is-open]="!isCollapsed"
+    [attr.aria-hidden]="isCollapsed">
+    <div class="hiw-collapse-inner">
+      <button
+        type="button"
+        class="hiw-image-trigger"
+        (click)="openLightbox()"
+        [title]="i18n.t('INFOGRAPHIC_ZOOM_HINT')"
+        [attr.aria-label]="i18n.t('INFOGRAPHIC_ZOOM_HINT')">
+        <img
+          class="hiw-image"
+          [src]="infographicSrc"
+          [alt]="i18n.t('INFOGRAPHIC_ALT')"
+          width="1024"
+          height="438"
+          decoding="async"
+          loading="eager" />
+        <span class="hiw-zoom-badge" aria-hidden="true">🔍</span>
+      </button>
+    </div>
+  </div>
+</section>
+
+@if (isLightboxOpen) {
+  <div
+    class="hiw-lightbox-backdrop"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="i18n.t('INFOGRAPHIC_ALT')"
+    (click)="closeLightbox()">
+    <button
+      type="button"
+      class="hiw-lightbox-close"
+      [attr.aria-label]="i18n.t('INFOGRAPHIC_CLOSE_ZOOM')"
+      (click)="closeLightbox(); $event.stopPropagation()">
+      ✕
+    </button>
+    <div class="hiw-lightbox-content" (click)="$event.stopPropagation()">
+      <img
+        class="hiw-lightbox-image"
+        [src]="infographicSrc"
+        [alt]="i18n.t('INFOGRAPHIC_ALT')"
+        width="1024"
+        height="438"
+        decoding="async" />
+    </div>
+  </div>
+}

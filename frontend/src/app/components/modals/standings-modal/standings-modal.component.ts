@@ -5,6 +5,8 @@ import { I18nService } from '../../../services/i18n.service';
 import { UserProfile, LeagueTier, LeagueStandingItem, DuelLeaderboardItem } from '../../../models/user.model';
 import { getLeagueByPoints } from '../../../utils/league.util';
 
+export type StandingsTab = 'leagues' | 'general' | 'duels' | 'rules';
+
 @Component({
   selector: 'app-standings-modal',
   standalone: true,
@@ -14,7 +16,8 @@ import { getLeagueByPoints } from '../../../utils/league.util';
 })
 export class StandingsModalComponent {
   @Input() isStandingsOpen = false;
-  @Input() standingsActiveTab: 'leagues' | 'general' | 'duels' = 'leagues';
+  @Input() standingsActiveTab: StandingsTab = 'leagues';
+  @Input() isIdentified = false;
   @Input() selectedLeagueTier: LeagueTier = 'BRONZE';
   @Input() leagueTotalActive = 0;
   @Input() isLoadingLeagueStandings = false;
@@ -35,7 +38,7 @@ export class StandingsModalComponent {
   @Input() duelExactAgeFilter = '';
 
   @Output() closeStandingsModalRequest = new EventEmitter<void>();
-  @Output() standingsActiveTabChange = new EventEmitter<'leagues' | 'general' | 'duels'>();
+  @Output() standingsActiveTabChange = new EventEmitter<StandingsTab>();
   @Output() loadLeagueStandingsRequest = new EventEmitter<LeagueTier>();
   @Output() loadGeneralLeaderboardRequest = new EventEmitter<void>();
   @Output() leaderboardCountryFilterChange = new EventEmitter<string>();
@@ -155,10 +158,32 @@ export class StandingsModalComponent {
     this.loadDuelLeaderboardRequest.emit();
   }
 
+  get currentUserLeagueTier(): LeagueTier {
+    if (this.currentUser?.currentLeague) {
+      const clean = String(this.currentUser.currentLeague).toUpperCase();
+      if (clean === 'GOLD' || clean === 'SILVER' || clean === 'BRONZE') {
+        return clean;
+      }
+    }
+    return getLeagueByPoints(this.currentUser?.points || 0).tier;
+  }
+
   getLeagueLabelFromTier(tier?: string): string {
     const clean = String(tier || 'BRONZE').toUpperCase();
     if (clean === 'GOLD') return this.i18n.t('LEAGUE_GOLD_SHORT');
     if (clean === 'SILVER') return this.i18n.t('LEAGUE_SILVER_SHORT');
     return this.i18n.t('LEAGUE_BRONZE_SHORT');
+  }
+
+  openRulesTab(): void {
+    this.standingsActiveTab = 'rules';
+    this.standingsActiveTabChange.emit('rules');
+  }
+
+  goToMyLeague(): void {
+    const tier = this.currentUserLeagueTier;
+    this.standingsActiveTab = 'leagues';
+    this.standingsActiveTabChange.emit('leagues');
+    this.loadLeagueStandingsRequest.emit(tier);
   }
 }

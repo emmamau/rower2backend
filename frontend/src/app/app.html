@@ -144,11 +144,19 @@
     (openPrivateModalRequest)="openPrivateModal($event)"
     (openStatisticsModalRequest)="openStatisticsModal()"
     (openSubscriptionModalRequest)="openSubscriptionModal()"
-    (openStandingsModalRequest)="openStandingsModal()"
+    (openStandingsModalRequest)="openStandingsModal($event)"
     (openHistoryModalRequest)="openHistoryModal()"
     (openBotDuelModalRequest)="openBotDuelModal()"
     (headerLogoClick)="onHeaderLogoClick()">
   </app-header>
+
+  <!-- 2b. INFOGRAPHIE RÉTRACTABLE « COMMENT ÇA MARCHE ? » (Accueil & Régate, hors course active) -->
+  @if ((siteView === 'home' || siteView === 'regatta') && !isRaceActive && !isPostRaceDisplayActive && !isMobileFullscreenOnly) {
+    <app-how-it-works-banner
+      [isPaired]="isPaired"
+      [isWatchConfirmed]="isWatchConfirmed">
+    </app-how-it-works-banner>
+  }
 
   <!-- 3. MODALES CHARGÉES À LA DEMANDE EN LAZY LOADING (@defer) -->
   @defer (when isAccountModalOpen || isLoginModalOpen; prefetch on idle) {
@@ -320,6 +328,7 @@
   @defer (when isStandingsOpen; prefetch on idle) {
     <app-standings-modal
       [isStandingsOpen]="isStandingsOpen"
+      [isIdentified]="isIdentified"
       [(standingsActiveTab)]="standingsActiveTab"
       [selectedLeagueTier]="selectedLeagueTier"
       [leagueTotalActive]="leagueTotalActive"
@@ -643,7 +652,7 @@
         (selectPublicKayak)="onSelectPublicKayak($event)"
         (spectatorSelect)="onSpectatorSelect($event)"
         (kayakClaimed)="onKayakClaimed($event)"
-        (openStandingsModalRequest)="openStandingsModal()"
+        (openStandingsModalRequest)="openStandingsModal($event)"
         (openHistoryModalRequest)="openHistoryModal()"
         (openRaceLeaderboardRequest)="openRaceLeaderboard($event)"
         (applyLeaderboardFiltersRequest)="applyLeaderboardFilters()"
@@ -673,7 +682,7 @@
         (openStatisticsModalRequest)="openStatisticsModal()"
         (openLegalTermsRequest)="openLegalTermsModal()"
         (switchViewModeRequest)="switchViewMode($event)"
-        (openStandingsModalRequest)="closeAllOverlayModals(); isStandingsOpen = true; loadGeneralLeaderboard()"
+        (openStandingsModalRequest)="openStandingsModal($event)"
         (openHistoryModalRequest)="closeAllOverlayModals(); isHistoryOpen = true; loadPastRaces()">
       </app-seo-footer>
     }

@@ -4,10 +4,21 @@
     <div class="modal-card modal-large" (click)="$event.stopPropagation()">
       <div class="modal-header-row">
         <h3 id="standings-modal-title">🏆 {{ i18n.t('STANDINGS_MODAL_TITLE') }}</h3>
-        <button type="button" class="btn-close" (click)="closeStandingsModalRequest.emit()" [attr.aria-label]="i18n.t('BTN_CLOSE')">✕</button>
+        <div class="standings-header-actions">
+          <button
+            type="button"
+            class="btn-standings-help"
+            [class.active]="standingsActiveTab === 'rules'"
+            (click)="openRulesTab()"
+            [title]="i18n.t('STANDINGS_HELP_BTN_TIP')"
+            [attr.aria-label]="i18n.t('STANDINGS_HELP_BTN_TIP')">
+            ?
+          </button>
+          <button type="button" class="btn-close" (click)="closeStandingsModalRequest.emit()" [attr.aria-label]="i18n.t('BTN_CLOSE')">✕</button>
+        </div>
       </div>
 
-      <!-- Onglets principaux : Ligues Hebdomadaires vs Classement Général vs Duels 1v1 -->
+      <!-- Onglets principaux : Ligues Hebdomadaires vs Classement Général vs Duels 1v1 vs Règles -->
       <div class="standings-mode-tabs">
         <button
           type="button"
@@ -29,6 +40,13 @@
           [class.active]="standingsActiveTab === 'duels'"
           (click)="standingsActiveTab = 'duels'; standingsActiveTabChange.emit('duels'); loadDuelLeaderboardRequest.emit()">
           ⚔️ {{ i18n.t('STANDINGS_TAB_DUELS') }}
+        </button>
+        <button
+          type="button"
+          class="btn-standings-tab btn-standings-tab-rules"
+          [class.active]="standingsActiveTab === 'rules'"
+          (click)="openRulesTab()">
+          📘 {{ i18n.t('STANDINGS_TAB_RULES') }}
         </button>
       </div>
 
@@ -269,6 +287,162 @@
               </tbody>
             </table>
           }
+        </div>
+      } @else if (standingsActiveTab === 'rules') {
+        <div class="standings-rules-panel" role="region" [attr.aria-label]="i18n.t('STANDINGS_TAB_RULES')">
+          @if (isIdentified && currentUser) {
+            <div class="rules-user-banner" [attr.data-tier]="currentUserLeagueTier">
+              <div class="rules-user-banner-left">
+                <span class="rules-user-badge">{{ currentUserLeagueTier === 'GOLD' ? '🥇' : (currentUserLeagueTier === 'SILVER' ? '🥈' : '🥉') }}</span>
+                <div>
+                  <div class="rules-user-kicker">{{ i18n.t('RULES_BANNER_CURRENT') }}</div>
+                  <div class="rules-user-title">
+                    <strong>{{ getLeagueTierLabel(currentUserLeagueTier) }}</strong>
+                    <span class="rules-user-sep">•</span>
+                    <span>{{ i18n.t('RULES_BANNER_CAREER_PTS', { points: currentUser.points || 0 }) }}</span>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="btn-rules-my-league" (click)="goToMyLeague()">
+                {{ i18n.t('RULES_BANNER_CTA') }} →
+              </button>
+            </div>
+          }
+
+          <p class="rules-intro">{{ i18n.t('RULES_INTRO') }}</p>
+
+          <!-- 1. Points par mode de course -->
+          <section class="rules-section">
+            <h4 class="rules-section-title">⚡ {{ i18n.t('RULES_SECTION_POINTS_TITLE') }}</h4>
+            <div class="rules-points-grid">
+              <article class="rules-card rules-card-multi">
+                <div class="rules-card-head">
+                  <span class="rules-card-icon">👥</span>
+                  <h5>{{ i18n.t('RULES_MODE_MULTI_TITLE') }}</h5>
+                </div>
+                <ul class="rules-list">
+                  <li>{{ i18n.t('RULES_MODE_MULTI_BASE') }}</li>
+                  <li>{{ i18n.t('RULES_MODE_MULTI_RANK') }}</li>
+                  <li>{{ i18n.t('RULES_MODE_MULTI_PODIUM') }}</li>
+                  <li>{{ i18n.t('RULES_MODE_MULTI_PELOTON') }}</li>
+                </ul>
+                <p class="rules-example">💡 {{ i18n.t('RULES_MODE_MULTI_EXAMPLE') }}</p>
+              </article>
+
+              <article class="rules-card rules-card-duel">
+                <div class="rules-card-head">
+                  <span class="rules-card-icon">⚔️</span>
+                  <h5>{{ i18n.t('RULES_MODE_DUEL_TITLE') }}</h5>
+                </div>
+                <ul class="rules-list">
+                  <li>{{ i18n.t('RULES_MODE_DUEL_WIN') }}</li>
+                  <li>{{ i18n.t('RULES_MODE_DUEL_LOSS') }}</li>
+                  <li>{{ i18n.t('RULES_MODE_DUEL_BONUS_LEAGUE') }}</li>
+                  <li>{{ i18n.t('RULES_MODE_DUEL_BONUS_WINS') }}</li>
+                </ul>
+                <p class="rules-example">💡 {{ i18n.t('RULES_MODE_DUEL_EXAMPLE') }}</p>
+              </article>
+
+              <article class="rules-card rules-card-bot">
+                <div class="rules-card-head">
+                  <span class="rules-card-icon">🤖</span>
+                  <h5>{{ i18n.t('RULES_MODE_BOT_TITLE') }}</h5>
+                </div>
+                <ul class="rules-list">
+                  <li>{{ i18n.t('RULES_MODE_BOT_WIN') }}</li>
+                  <li>{{ i18n.t('RULES_MODE_BOT_LOSS') }}</li>
+                  <li>{{ i18n.t('RULES_MODE_BOT_CAP') }}</li>
+                </ul>
+              </article>
+
+              <article class="rules-card rules-card-dnf">
+                <div class="rules-card-head">
+                  <span class="rules-card-icon">⛔</span>
+                  <h5>{{ i18n.t('RULES_MODE_DNF_TITLE') }}</h5>
+                  <span class="rules-pts-chip">{{ i18n.t('RULES_MODE_DNF_PTS') }}</span>
+                </div>
+                <p class="rules-card-desc">{{ i18n.t('RULES_MODE_DNF_DESC') }}</p>
+              </article>
+            </div>
+          </section>
+
+          <!-- 2. Ligues hebdomadaires -->
+          <section class="rules-section">
+            <h4 class="rules-section-title">🏆 {{ i18n.t('RULES_SECTION_LEAGUES_TITLE') }}</h4>
+            <p class="rules-section-sub">{{ i18n.t('RULES_LEAGUES_SUB') }}</p>
+
+            <div class="rules-leagues-grid">
+              <div class="rules-league-card tier-bronze" [class.is-current-tier]="isIdentified && currentUserLeagueTier === 'BRONZE'">
+                <div class="rules-league-head">
+                  <span>🥉 {{ i18n.t('LEAGUE_BRONZE_LABEL') }}</span>
+                  @if (isIdentified && currentUserLeagueTier === 'BRONZE') {
+                    <span class="rules-current-pill">{{ i18n.t('RULES_YOUR_LEAGUE_TAG') }}</span>
+                  }
+                </div>
+                <p>{{ i18n.t('RULES_LEAGUE_BRONZE_DESC') }}</p>
+              </div>
+              <div class="rules-league-card tier-silver" [class.is-current-tier]="isIdentified && currentUserLeagueTier === 'SILVER'">
+                <div class="rules-league-head">
+                  <span>🥈 {{ i18n.t('LEAGUE_SILVER_LABEL') }}</span>
+                  @if (isIdentified && currentUserLeagueTier === 'SILVER') {
+                    <span class="rules-current-pill">{{ i18n.t('RULES_YOUR_LEAGUE_TAG') }}</span>
+                  }
+                </div>
+                <p>{{ i18n.t('RULES_LEAGUE_SILVER_DESC') }}</p>
+              </div>
+              <div class="rules-league-card tier-gold" [class.is-current-tier]="isIdentified && currentUserLeagueTier === 'GOLD'">
+                <div class="rules-league-head">
+                  <span>🥇 {{ i18n.t('LEAGUE_GOLD_LABEL') }}</span>
+                  @if (isIdentified && currentUserLeagueTier === 'GOLD') {
+                    <span class="rules-current-pill">{{ i18n.t('RULES_YOUR_LEAGUE_TAG') }}</span>
+                  }
+                </div>
+                <p>{{ i18n.t('RULES_LEAGUE_GOLD_DESC') }}</p>
+              </div>
+            </div>
+
+            <div class="rules-zones-box">
+              <h5>{{ i18n.t('RULES_ZONES_TITLE') }}</h5>
+              <div class="rules-zones-grid">
+                <div class="rules-zone-item">
+                  <span class="zone-badge zone-promo">🚀 {{ i18n.t('STANDINGS_ZONE_PROMO') }}</span>
+                  <span>{{ i18n.t('RULES_ZONE_PROMO_DESC') }}</span>
+                </div>
+                <div class="rules-zone-item">
+                  <span class="zone-badge zone-maintain">🛡️ {{ i18n.t('STANDINGS_ZONE_MAINTAIN') }}</span>
+                  <span>{{ i18n.t('RULES_ZONE_MAINTAIN_DESC') }}</span>
+                </div>
+                <div class="rules-zone-item">
+                  <span class="zone-badge zone-relegate">⚠️ {{ i18n.t('STANDINGS_ZONE_RELEGATE') }}</span>
+                  <span>{{ i18n.t('RULES_ZONE_RELEGATE_DESC') }}</span>
+                </div>
+                <div class="rules-zone-item">
+                  <span class="zone-badge zone-frozen">🏖️ {{ i18n.t('STANDINGS_ZONE_FROZEN') }}</span>
+                  <span>{{ i18n.t('RULES_ZONE_FROZEN_DESC') }}</span>
+                </div>
+                <div class="rules-zone-item">
+                  <span class="tag-inactive-pill">💤 {{ i18n.t('STANDINGS_TAG_INACTIVE') }}</span>
+                  <span>{{ i18n.t('RULES_ZONE_INACTIVE_DESC') }}</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 3. Classement Général & Duels 1v1 -->
+          <section class="rules-section">
+            <h4 class="rules-section-title">🌍 {{ i18n.t('RULES_SECTION_RANKINGS_TITLE') }}</h4>
+            <div class="rules-rankings-grid">
+              <article class="rules-card">
+                <h5>🌍 {{ i18n.t('RULES_RANK_GENERAL_TITLE') }}</h5>
+                <p class="rules-card-desc">{{ i18n.t('RULES_RANK_GENERAL_DESC') }}</p>
+              </article>
+              <article class="rules-card">
+                <h5>⚔️ {{ i18n.t('RULES_RANK_DUELS_TITLE') }}</h5>
+                <p class="rules-card-desc">{{ i18n.t('RULES_RANK_DUELS_DESC') }}</p>
+              </article>
+            </div>
+            <p class="rules-key-note">ℹ️ {{ i18n.t('RULES_RANK_WEEKLY_NOTE') }}</p>
+          </section>
         </div>
       } @else {
         <p class="modal-desc">

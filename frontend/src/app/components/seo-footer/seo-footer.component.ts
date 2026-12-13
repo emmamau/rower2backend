@@ -30,7 +30,7 @@ export class SeoFooterComponent {
   @Output() openStatisticsModalRequest = new EventEmitter<void>();
   @Output() openLegalTermsRequest = new EventEmitter<void>();
   @Output() switchViewModeRequest = new EventEmitter<'canvas' | 'cockpit'>();
-  @Output() openStandingsModalRequest = new EventEmitter<void>();
+  @Output() openStandingsModalRequest = new EventEmitter<'leagues' | 'general' | 'duels' | 'rules' | undefined>();
   @Output() openHistoryModalRequest = new EventEmitter<void>();
 
   constructor(public i18n: I18nService) {}

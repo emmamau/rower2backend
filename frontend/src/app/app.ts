@@ -59,6 +59,7 @@ import { SubscriptionModalComponent } from './components/modals/subscription-mod
 import { UnifiedConfigModalComponent } from './components/modals/unified-config-modal/unified-config-modal.component';
 import { LegalTermsModalComponent } from './components/modals/legal-terms-modal/legal-terms-modal.component';
 import { VirtualRowerBarComponent } from './components/virtual-rower-bar/virtual-rower-bar.component';
+import { HowItWorksBannerComponent } from './components/how-it-works-banner/how-it-works-banner.component';
 
 @Component({
   selector: 'app-root',
@@ -81,7 +82,8 @@ import { VirtualRowerBarComponent } from './components/virtual-rower-bar/virtual
     LegalTermsModalComponent,
     PrivateRoomManagerComponent,
     AdminDashboardComponent,
-    VirtualRowerBarComponent
+    VirtualRowerBarComponent,
+    HowItWorksBannerComponent
   ],
   templateUrl: './app.html',
   styleUrls: ['./app.css'],
@@ -222,7 +224,7 @@ export class AppComponent implements OnInit, OnDestroy {
   leagueRelegateThreshold = 0;
   leagueTotalActive = 0;
   isTogglingRestingMode = false;
-  standingsActiveTab: 'leagues' | 'general' | 'duels' = 'leagues';
+  standingsActiveTab: 'leagues' | 'general' | 'duels' | 'rules' = 'leagues';
 
   // Duels 1v1 : Classement, préférences et défi direct
   duelLeaderboard: DuelLeaderboardItem[] = [];
@@ -5878,8 +5880,11 @@ export class AppComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  openStandingsModal(): void {
+  openStandingsModal(tab?: 'leagues' | 'general' | 'duels' | 'rules'): void {
     this.closeAllOverlayModals();
+    if (tab) {
+      this.standingsActiveTab = tab;
+    }
     this.isStandingsOpen = true;
     this.loadGeneralLeaderboard();
     this.loadDuelLeaderboard();

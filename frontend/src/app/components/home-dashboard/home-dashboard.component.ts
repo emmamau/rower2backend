@@ -79,7 +79,7 @@ export class HomeDashboardComponent {
   @Output() selectPublicKayak = new EventEmitter<string>();
   @Output() spectatorSelect = new EventEmitter<string>();
   @Output() kayakClaimed = new EventEmitter<string>();
-  @Output() openStandingsModalRequest = new EventEmitter<void>();
+  @Output() openStandingsModalRequest = new EventEmitter<'leagues' | 'general' | 'duels' | 'rules' | undefined>();
   @Output() openHistoryModalRequest = new EventEmitter<void>();
   @Output() openRaceLeaderboardRequest = new EventEmitter<string>();
   @Output() leaderboardCountryFilterChange = new EventEmitter<string>();
@@ -107,8 +107,8 @@ export class HomeDashboardComponent {
     this.generateGarminPairingCodeRequest.emit();
   }
 
-  openStandingsModal(): void {
-    this.openStandingsModalRequest.emit();
+  openStandingsModal(tab?: 'leagues' | 'general' | 'duels' | 'rules'): void {
+    this.openStandingsModalRequest.emit(tab);
   }
 
   openHistoryModal(): void {
