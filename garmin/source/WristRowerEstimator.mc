@@ -85,35 +85,35 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     //   - Increase/decrease CAL_REF_BOAT_SPEED_MS by +/-5% to shift all Watts by +/-15%.
     //   - Increase CAL_ACCEL_EXP to make Watts more sensitive to pull strength/amplitude.
     //   - Increase CAL_SPM_EXP to make Watts more sensitive to stroke rate (SPM).
-    public static const POWER_CALIBRATION_FACTOR   = 0.574f;   // Empirical WaterRower SmartRow alignment factor (+2.5% Pass 3)
+    public static const POWER_CALIBRATION_FACTOR   = 0.655f;   // Empirical WaterRower SmartRow alignment factor (10k calibration)
     private static const CAL_REF_BOAT_SPEED_MS     = 3.93f;    // Recalibrated (+14.2% Watts in Phase 1 vs 3.76f)
     private static const CAL_REF_SPM               = 24.0f;    // Reference endurance cadence (SPM)
-    private static const CAL_REF_ACCEL_MS2         = 6.30f;    // Reference drive kinetic intensity (m/s^2)
+    private static const CAL_REF_ACCEL_MS2         = 5.60f;    // Reference drive kinetic intensity (10k steady-state median)
     private static const CAL_SPM_EXP               = 0.45f;    // Boat-speed cadence exponent (P ~ SPM^1.35)
-    private static const CAL_ACCEL_EXP             = 0.16f;    // Boat-speed kinetic exponent (softened to damp wrist-tilt humps)
+    private static const CAL_ACCEL_EXP             = 0.22f;    // Boat-speed kinetic exponent (tracks pull length/force while damping humps)
     private static const ERG_DRAG_CONST            = 2.80f;    // Concept2 standard P = 2.80 * v^3
     private static const MIN_DRIVE_ACCEL_MS2       = 1.50f;
     private static const MAX_DRIVE_ACCEL_MS2       = 18.00f;
 
     // Drive intensity (a_eff) median + smoothing to prevent mid-session wrist-angle step jumps
     private static const AEFF_MEDIAN_WINDOW        = 3;        // 3-stroke median filter rejecting isolated accel spikes
-    private static const AEFF_EMA_ALPHA            = 0.30f;    // Steady EMA for drive intensity
+    private static const AEFF_EMA_ALPHA            = 0.20f;    // Steady EMA for drive intensity (damps wrist-tilt humps)
     private static const AEFF_STARTUP_EMA_ALPHA    = 0.55f;    // Faster tracking during first 5 strokes
-    private static const MAX_AEFF_STEP_MS2         = 0.90f;    // Max +/-0.90 m/s^2 jump per stroke
+    private static const MAX_AEFF_STEP_MS2         = 0.60f;    // Max +/-0.60 m/s^2 jump per stroke
 
     // Handle length (cm -> m) physiological bounds & EMA stabilization (85..125 cm)
     public static const MIN_HANDLE_LENGTH_M        = 0.85f;    // Physiological lower bound (85 cm)
     public static const MAX_HANDLE_LENGTH_M        = 1.25f;    // Physiological upper bound (125 cm)
-    private static const HANDLE_LEN_BASE_M         = 1.04f;    // Nominal handle length at CAL_REF_ACCEL_MS2 (SmartRow: ~103 cm @130 W)
-    private static const HANDLE_LEN_REF_AEFF       = 6.30f;    // Reference a_eff (m/s^2)
-    private static const HANDLE_LEN_SLOPE          = 0.020f;   // Halved sensitivity to wrist-angle accel variance
+    private static const HANDLE_LEN_BASE_M         = 1.13f;    // Nominal handle length at CAL_REF_ACCEL_MS2 (SmartRow 10k: 113.7 cm)
+    private static const HANDLE_LEN_REF_AEFF       = 5.60f;    // Reference a_eff (m/s^2, aligned with CAL_REF_ACCEL_MS2)
+    private static const HANDLE_LEN_SLOPE          = 0.025f;   // Tracks pull lengthening (~103->117 cm) without step jumps
     private static const HANDLE_LEN_EMA_ALPHA      = 0.10f;    // Slow EMA when cadence is steady (anti-drift)
     private static const HANDLE_LEN_EMA_FAST_ALPHA = 0.20f;    // More responsive EMA when cadence changes
     private static const MAX_HANDLE_LEN_STEP_M     = 0.03f;    // Max +/-3 cm change per stroke
 
-    // Force-curve form factor & peak force calibration (SmartRow empirical curve = 0.598)
-    public static const FORCE_FORM_FACTOR          = 0.60f;    // Work = 0.60 * PeakForce * HandleLength_m
-    private static const FORCE_CALIBRATION_GAIN    = 1.09f;    // Work / (Force * Length_m) = 0.60 / 1.09 = 0.5505
+    // Force-curve form factor & peak force calibration (SmartRow 10k empirical curve = 0.6122)
+    public static const FORCE_FORM_FACTOR          = 0.61f;    // Work = 0.61 * PeakForce * HandleLength_m
+    private static const FORCE_CALIBRATION_GAIN    = 1.00f;    // Effective Work/(Force*Length_m) = 0.610 (matches SmartRow 0.612)
 
     public static const MIN_WATTS                  = 0;
     public static const MAX_WATTS                  = 250;      // Realistic sprint ceiling (200-250 W max)
@@ -124,12 +124,12 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     private static const WATTS_DROP_CLAMP_RATIO    = 0.90f;    // Fallback ratio for a single isolated drop
     private static const WATTS_DROP_MIN_REF        = 40.0f;    // Only guard above 40 W steady rowing
 
-    // Inertia coasting & idle timeout (clean return to 0 W on stop)
-    private static const IMMOBILE_COAST_START_SEC  = 3;        // Start short coasting at 3s if wrist is immobile
-    private static const IMMOBILE_IDLE_TIMEOUT_SEC = 5;        // Halt to 0 W at 5s when wrist is immobile
-    private static const ACTIVE_IDLE_TIMEOUT_SEC   = 7;        // Extended grace when wrist is still moving slowly
-    private static const COAST_GRACE_TICKS_ACTIVE  = 1;        // Extra 1s hold while wrist moves to avoid 1-tick cliffs
-    private static const COAST_DRAG_COEFF          = 0.14f;    // Gentler decay (1st tick -23% instead of -42.6%)
+    // Inertia coasting & idle timeout (clean return to 0 W on stop, immune to single missed stroke)
+    private static const IMMOBILE_COAST_START_SEC  = 5;        // Avoid premature -23% drop on a single missed stroke (~4.3s @ 28 SPM)
+    private static const IMMOBILE_IDLE_TIMEOUT_SEC = 7;        // Halt to 0 W at 7s when wrist is immobile
+    private static const ACTIVE_IDLE_TIMEOUT_SEC   = 9;        // Extended grace when wrist is still moving slowly
+    private static const COAST_GRACE_TICKS_ACTIVE  = 2;        // Extra 2s hold while wrist moves to avoid 1-tick cliffs
+    private static const COAST_DRAG_COEFF          = 0.08f;    // Gentler decay (1st tick -14% instead of -23%)
 
     // =========================================================================
     // Instance State (pre-allocated primitives & fixed buffers)
@@ -978,7 +978,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         }
         var estLenM = _smoothedLenM;
 
-        // Work = Power * 60 / SPM_float; PeakForce = Work / (Length * 0.60) * gain
+        // Work = Power * 60 / SPM_float; PeakForce = Work / (Length * 0.61) * gain
         var strokeWorkJ = (_publishedWatts.toFloat() * 60.0f) / _publishedSpm;
         var peakForceN = (strokeWorkJ / (estLenM * FORCE_FORM_FACTOR)) * FORCE_CALIBRATION_GAIN;
         _model.updateFromWristEstimation(_publishedWatts, _publishedSpm, peakForceN, estLenM, strokeWorkJ);
@@ -1045,8 +1045,8 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         var coastStartSec = IMMOBILE_COAST_START_SEC;
         if (!wristImmobile) {
             coastStartSec = ((_lastStrokePeriodSec * 1.80f) + 0.99f).toNumber() + COAST_GRACE_TICKS_ACTIVE;
-            if (coastStartSec < 4) { coastStartSec = 4; }
-            if (coastStartSec > 7) { coastStartSec = 7; }
+            if (coastStartSec < 5) { coastStartSec = 5; }
+            if (coastStartSec > 8) { coastStartSec = 8; }
         }
 
         var refWatts = (_publishedWatts > 0) ? _publishedWatts.toFloat() : _smoothedWatts;
