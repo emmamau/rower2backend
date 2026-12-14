@@ -27,22 +27,32 @@
     [class.is-open]="!isCollapsed"
     [attr.aria-hidden]="isCollapsed">
     <div class="hiw-collapse-inner">
-      <button
-        type="button"
-        class="hiw-image-trigger"
-        (click)="openLightbox()"
-        [title]="i18n.t('INFOGRAPHIC_ZOOM_HINT')"
-        [attr.aria-label]="i18n.t('INFOGRAPHIC_ZOOM_HINT')">
-        <img
-          class="hiw-image"
-          [src]="infographicSrc"
-          [alt]="i18n.t('INFOGRAPHIC_ALT')"
-          width="1024"
-          height="438"
-          decoding="async"
-          loading="eager" />
-        <span class="hiw-zoom-badge" aria-hidden="true">🔍</span>
-      </button>
+      @if (hasBeenExpanded || !isCollapsed) {
+        <div class="hiw-stage">
+          <button
+            type="button"
+            class="hiw-card-trigger"
+            (click)="openLightbox()"
+            [title]="i18n.t('INFOGRAPHIC_ZOOM_HINT')"
+            [attr.aria-label]="i18n.t('INFOGRAPHIC_ZOOM_HINT')">
+            <picture class="hiw-picture">
+              <source [srcset]="infographicBannerWebpSrc" type="image/webp" />
+              <img
+                class="hiw-image"
+                [src]="infographicSrc"
+                [alt]="i18n.t('INFOGRAPHIC_ALT')"
+                width="1440"
+                height="810"
+                decoding="async"
+                loading="lazy" />
+            </picture>
+            <span class="hiw-zoom-pill" aria-hidden="true">
+              <span class="hiw-zoom-icon">🔍</span>
+              <span class="hiw-zoom-label">{{ i18n.t('INFOGRAPHIC_ZOOM_HINT') }}</span>
+            </span>
+          </button>
+        </div>
+      }
     </div>
   </div>
 </section>
@@ -54,21 +64,46 @@
     aria-modal="true"
     [attr.aria-label]="i18n.t('INFOGRAPHIC_ALT')"
     (click)="closeLightbox()">
-    <button
-      type="button"
-      class="hiw-lightbox-close"
-      [attr.aria-label]="i18n.t('INFOGRAPHIC_CLOSE_ZOOM')"
-      (click)="closeLightbox(); $event.stopPropagation()">
-      ✕
-    </button>
-    <div class="hiw-lightbox-content" (click)="$event.stopPropagation()">
-      <img
-        class="hiw-lightbox-image"
-        [src]="infographicSrc"
-        [alt]="i18n.t('INFOGRAPHIC_ALT')"
-        width="1024"
-        height="438"
-        decoding="async" />
+    <div class="hiw-lightbox-toolbar" (click)="$event.stopPropagation()">
+      <button
+        type="button"
+        class="hiw-lightbox-btn hiw-lightbox-zoom-btn"
+        [class.is-active]="isLightboxZoomed"
+        [attr.aria-pressed]="isLightboxZoomed"
+        (click)="toggleLightboxZoom()">
+        <span aria-hidden="true">{{ isLightboxZoomed ? '⊟' : '🔍' }}</span>
+        <span>{{ isLightboxZoomed ? i18n.t('INFOGRAPHIC_ZOOM_OUT') : i18n.t('INFOGRAPHIC_ZOOM_IN') }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="hiw-lightbox-btn hiw-lightbox-close"
+        [attr.aria-label]="i18n.t('INFOGRAPHIC_CLOSE_ZOOM')"
+        (click)="closeLightbox()">
+        ✕
+      </button>
+    </div>
+
+    <div
+      class="hiw-lightbox-stage"
+      [class.is-zoomed]="isLightboxZoomed"
+      (click)="closeLightbox()">
+      <div
+        class="hiw-lightbox-content"
+        [class.is-zoomed]="isLightboxZoomed"
+        (click)="toggleLightboxZoom(); $event.stopPropagation()">
+        <picture class="hiw-lightbox-picture">
+          <source [srcset]="infographicHdWebpSrc" type="image/webp" />
+          <img
+            class="hiw-lightbox-image"
+            [class.is-zoomed]="isLightboxZoomed"
+            [src]="infographicSrc"
+            [alt]="i18n.t('INFOGRAPHIC_ALT')"
+            width="2720"
+            height="1530"
+            decoding="async" />
+        </picture>
+      </div>
     </div>
   </div>
 }

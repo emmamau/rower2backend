@@ -2,6 +2,7 @@
     <properties>
         <property id="userLogin" type="string"></property>
         <property id="wristDragFactor" type="number">120</property>
+        <property id="wristCalibrationTrace" type="number">0</property>
 
         <!-- Page 1 Grid Slots & Footer -->
         <property id="dataField_p1_tl" type="number">0</property>
@@ -25,6 +26,14 @@
 
         <setting propertyKey="@Properties.wristDragFactor" title="@Strings.WristDragTitle" prompt="@Strings.WristDragPrompt">
             <settingConfig type="numeric" min="60" max="250" />
+        </setting>
+
+        <setting propertyKey="@Properties.wristCalibrationTrace" title="@Strings.WristTraceTitle" prompt="@Strings.WristTracePrompt">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.OptWristTraceOff</listEntry>
+                <listEntry value="1">@Strings.OptWristTrace1Hz</listEntry>
+                <listEntry value="2">@Strings.OptWristTrace25Hz</listEntry>
+            </settingConfig>
         </setting>
 
         <!-- ================= PAGE 1 ================= -->

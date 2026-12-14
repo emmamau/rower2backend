@@ -4,6 +4,7 @@
             <iq:uses-permission id="BluetoothLowEnergy"/>
             <iq:uses-permission id="Communications"/>
             <iq:uses-permission id="Sensor"/>
+            <iq:uses-permission id="SensorLogging"/>
             <iq:uses-permission id="Fit"/>
             <iq:uses-permission id="FitContributor"/>
         </iq:permissions>

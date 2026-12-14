@@ -832,13 +832,84 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   }
 
   Widget _buildActivityTile(Map<String, dynamic> act, I18nNotifier i18n) {
-    final title = act['raceName']?.toString() ?? act['title']?.toString() ?? i18n.t('acct_stats_race_fallback');
-    final dist = act['distanceMeters'] ?? act['distance'] ?? 0;
-    final dur = act['durationSeconds'] ?? act['duration'] ?? 0;
-    final avgPower = act['avgPower'] ?? act['avgPowerWatts'];
-    final rank = act['rank'] ?? act['position'];
-    final rawDate = act['date']?.toString() ?? act['createdAt']?.toString() ?? '';
+    return StatisticsActivityTile(
+      activity: act,
+      fallbackTitle: i18n.t('acct_stats_race_fallback'),
+      formatDuration: _formatDuration,
+      formatPace: _formatPace,
+    );
+  }
+}
+
+/// Tuile d'historique d'une course récente (compatible avec les clés canoniques backend
+/// `netDistance`, `elapsedTime`, `finalRank`, `avgPower`, `avgPace`, `createdAt`
+/// ainsi que les alias rétrocompatibles `distanceMeters`, `durationSeconds`, `rank`).
+class StatisticsActivityTile extends StatelessWidget {
+  final Map<String, dynamic> activity;
+  final String fallbackTitle;
+  final String Function(num? seconds) formatDuration;
+  final String Function(num? paceSec) formatPace;
+
+  const StatisticsActivityTile({
+    super.key,
+    required this.activity,
+    required this.fallbackTitle,
+    required this.formatDuration,
+    required this.formatPace,
+  });
+
+  static double _parseDouble(dynamic value) {
+    if (value is num && value.isFinite) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '') ?? 0.0;
+  }
+
+  static int _parseInt(dynamic value) {
+    if (value is num && value.isFinite) return value.round();
+    return int.tryParse(value?.toString() ?? '') ??
+        (double.tryParse(value?.toString() ?? '')?.round() ?? 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rawTitle = (activity['raceName'] ?? activity['title'])?.toString().trim() ?? '';
+    final targetDist = _parseInt(activity['targetDistance']);
+    final title = rawTitle.isNotEmpty
+        ? rawTitle
+        : (targetDist > 0 ? '$fallbackTitle • ${targetDist}m' : fallbackTitle);
+
+    final dist = _parseInt(
+      activity['netDistance'] ?? activity['distanceMeters'] ?? activity['distance'],
+    );
+    final durSec = _parseDouble(
+      activity['elapsedTime'] ?? activity['durationSeconds'] ?? activity['duration'],
+    ).round();
+    final avgPower = _parseInt(activity['avgPower'] ?? activity['avgPowerWatts']);
+    final rawPace = _parseDouble(activity['avgPace'] ?? activity['avgPaceSec']);
+    final avgPace = rawPace > 0
+        ? rawPace
+        : (dist > 0 && durSec > 0 ? (durSec * 500.0) / dist : 0.0);
+    final rank = _parseInt(
+      activity['finalRank'] ?? activity['rank'] ?? activity['position'],
+    );
+    final rawDate = (activity['date'] ?? activity['createdAt'])?.toString() ?? '';
     final dateShort = rawDate.length >= 10 ? rawDate.substring(0, 10) : rawDate;
+
+    final distLabel = dist > 0 ? '${dist}m' : '—';
+    final durLabel = durSec > 0 ? formatDuration(durSec) : '—';
+    final subtitleParts = <String>[
+      if (dateShort.isNotEmpty) dateShort,
+      distLabel,
+      durLabel,
+    ];
+
+    Color rankColor = AppColors.cyan;
+    if (rank == 1) {
+      rankColor = Colors.amberAccent;
+    } else if (rank == 2) {
+      rankColor = const Color(0xFFC0C0C0);
+    } else if (rank == 3) {
+      rankColor = const Color(0xFFCD7F32);
+    }
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -855,12 +926,16 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
             height: 38,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.cyan.withOpacity(0.15),
+              color: rankColor.withOpacity(0.15),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
-              rank != null ? '#$rank' : '🚣',
-              style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w900, fontSize: 13),
+              rank > 0 ? '#$rank' : '🚣',
+              style: TextStyle(
+                color: rankColor,
+                fontWeight: FontWeight.w900,
+                fontSize: 13,
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -875,17 +950,38 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '$dateShort • ${dist}m • ${_formatDuration(dur is num ? dur : null)}',
+                  subtitleParts.join(' • '),
                   style: const TextStyle(color: Colors.white54, fontSize: 11.5),
                 ),
               ],
             ),
           ),
-          if (avgPower != null)
-            Text(
-              '${avgPower}W',
-              style: const TextStyle(color: Colors.orangeAccent, fontWeight: FontWeight.w900, fontSize: 13),
+          if (avgPower > 0 || avgPace > 0) ...[
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (avgPower > 0)
+                  Text(
+                    '${avgPower}W',
+                    style: const TextStyle(
+                      color: Colors.orangeAccent,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 13,
+                    ),
+                  ),
+                if (avgPace > 0)
+                  Text(
+                    formatPace(avgPace),
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                    ),
+                  ),
+              ],
             ),
+          ],
         ],
       ),
     );

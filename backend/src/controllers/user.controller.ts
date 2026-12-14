@@ -1533,7 +1533,8 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
       const targetDist = Number(getActField(act, "targetDistance")) || 0;
       const elSec = Number(getActField(act, "elapsedTime")) || 0;
       const pwr = Number(getActField(act, "avgPower") || getActField(act, "lastPower")) || 0;
-      const pace = Number(getActField(act, "avgPace") || getActField(act, "lastPace")) || 0;
+      const rawPace = Number(getActField(act, "avgPace") || getActField(act, "lastPace")) || 0;
+      const pace = rawPace > 0 ? rawPace : (netDist > 0 && elSec > 0 ? Math.round((elSec * 500) / netDist) : 0);
       const spm = Number(getActField(act, "avgStrokeRate") || getActField(act, "lastStrokeRate")) || 0;
       const strokes = Number(getActField(act, "totalStrokes") || getActField(act, "lastStrokeCount")) || 0;
       const workKj = Number(getActField(act, "totalWorkKj")) || (pwr > 0 && elSec > 0 ? Number(((pwr * elSec) / 1000).toFixed(1)) : 0);
@@ -1544,6 +1545,7 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
       const rawRank = getActField(act, "finalRank");
       const rank = rawRank !== undefined && rawRank !== null ? Number(rawRank) : undefined;
       const status = String(getActField(act, "status") || "finished");
+      const raceMode = String(getActField(act, "raceMode") || "race");
 
       totalDist += netDist;
       totalSec += elSec;
@@ -1570,10 +1572,13 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
       return {
         id: getActField(act, "id"),
         activityId: getActField(act, "activityId"),
+        raceMode,
         createdAt: getActField(act, "createdAt"),
         netDistance: netDist,
+        distanceMeters: netDist,
         targetDistance: targetDist,
         elapsedTime: elSec,
+        durationSeconds: elSec,
         avgPower: pwr,
         avgPace: pace,
         avgSpeedKmh: speedKmh,
@@ -1584,6 +1589,7 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
         totalEnergy: energy,
         totalWorkKj: workKj,
         finalRank: rank,
+        rank,
         status,
         watchModel: getActField(act, "watchModel"),
         rowerModel: getActField(act, "rowerModel"),

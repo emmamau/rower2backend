@@ -1565,6 +1565,8 @@ export const fr: Record<string, string> = {
   'INFOGRAPHIC_ALT': 'Infographie RowerRace : comment connecter sa montre Garmin et ramer en 4 étapes',
   'INFOGRAPHIC_ZOOM_HINT': 'Agrandir l\'infographie',
   'INFOGRAPHIC_CLOSE_ZOOM': 'Fermer l\'aperçu plein écran',
+  'INFOGRAPHIC_ZOOM_IN': 'Zoom HD',
+  'INFOGRAPHIC_ZOOM_OUT': 'Ajuster',
 
   // Règles des points, classements et ligues
   'STANDINGS_TAB_RULES': 'Règles & Points',

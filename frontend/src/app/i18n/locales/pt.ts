@@ -1547,6 +1547,8 @@ export const pt: Record<string, string> = {
   'INFOGRAPHIC_ALT': 'Infográfico RowerRace: como emparelhar o relógio Garmin e remar em 4 passos',
   'INFOGRAPHIC_ZOOM_HINT': 'Ampliar infográfico',
   'INFOGRAPHIC_CLOSE_ZOOM': 'Fechar visualização em ecrã inteiro',
+  'INFOGRAPHIC_ZOOM_IN': 'Zoom HD',
+  'INFOGRAPHIC_ZOOM_OUT': 'Ajustar',
 
   // Regras de pontos, classificações e ligas
   'STANDINGS_TAB_RULES': 'Regras e Pontos',

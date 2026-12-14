@@ -8,9 +8,9 @@
 
 .hiw-banner {
   width: 100%;
-  background: linear-gradient(180deg, #071222 0%, #050b16 100%);
-  border-bottom: 1px solid rgba(56, 189, 248, 0.25);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  background: linear-gradient(180deg, #071222 0%, #040a16 100%);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.24);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.36);
 }
 
 .hiw-header-bar {
@@ -22,12 +22,12 @@
   min-height: 34px;
   cursor: pointer;
   user-select: none;
-  background: rgba(8, 22, 42, 0.85);
+  background: rgba(8, 22, 42, 0.88);
   transition: background-color 0.2s ease;
 }
 
 .hiw-header-bar:hover {
-  background: rgba(14, 34, 62, 0.95);
+  background: rgba(14, 34, 62, 0.96);
 }
 
 .hiw-header-left {
@@ -71,8 +71,8 @@
   flex-shrink: 0;
   padding: 3px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(56, 189, 248, 0.4);
-  background: rgba(14, 116, 144, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(14, 116, 144, 0.22);
   color: #e0f2fe;
   font-size: 0.76rem;
   font-weight: 600;
@@ -81,8 +81,8 @@
 }
 
 .hiw-toggle-btn:hover {
-  background: rgba(14, 116, 144, 0.4);
-  border-color: rgba(56, 189, 248, 0.75);
+  background: rgba(14, 116, 144, 0.42);
+  border-color: rgba(56, 189, 248, 0.78);
 }
 
 .hiw-chevron {
@@ -111,120 +111,215 @@
 
 .hiw-collapse-inner {
   overflow: hidden;
+  background:
+    radial-gradient(ellipse 68% 85% at 50% 100%, rgba(14, 165, 233, 0.14), transparent 72%),
+    linear-gradient(180deg, #061020 0%, #030812 100%);
+}
+
+.hiw-stage {
   display: flex;
   justify-content: center;
   align-items: center;
-  background: #050b16;
+  padding: 10px 16px 14px;
 }
 
-.hiw-image-trigger {
+/* Centered cyber-nautical card locked to exact 16:9 ratio with controlled desktop height (~380-438px max) */
+.hiw-card-trigger {
   position: relative;
   display: block;
-  width: 100%;
-  max-width: 1024px;
+  width: min(100%, 780px, calc(clamp(220px, 44vh, 438px) * 16 / 9));
+  aspect-ratio: 16 / 9;
   margin: 0 auto;
   padding: 0;
-  border: 0;
-  background: transparent;
+  border-radius: 14px;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  background: #030914;
+  overflow: hidden;
   cursor: zoom-in;
   line-height: 0;
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.55),
+    0 0 26px rgba(14, 165, 233, 0.14),
+    inset 0 1px 0 rgba(186, 230, 253, 0.14);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.hiw-image-trigger:focus-visible {
+.hiw-card-trigger:hover {
+  transform: translateY(-1px);
+  border-color: rgba(56, 189, 248, 0.72);
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.65),
+    0 0 32px rgba(56, 189, 248, 0.24),
+    inset 0 1px 0 rgba(186, 230, 253, 0.24);
+}
+
+.hiw-card-trigger:focus-visible {
   outline: 2px solid #38bdf8;
-  outline-offset: -2px;
+  outline-offset: 2px;
+}
+
+.hiw-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .hiw-image {
   display: block;
   width: 100%;
-  max-width: 1024px;
-  height: auto;
-  aspect-ratio: 1024 / 438;
-  object-fit: contain;
-  margin: 0 auto;
+  height: 100%;
+  object-fit: cover;
 }
 
-.hiw-zoom-badge {
+.hiw-zoom-pill {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
+  right: 12px;
+  bottom: 12px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
+  gap: 6px;
+  padding: 5px 11px;
   border-radius: 999px;
-  background: rgba(5, 11, 22, 0.72);
-  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(4, 11, 24, 0.82);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(56, 189, 248, 0.48);
   color: #e0f2fe;
-  font-size: 0.78rem;
-  opacity: 0.75;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.1;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  opacity: 0.82;
   pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
 }
 
-.hiw-image-trigger:hover .hiw-zoom-badge {
+.hiw-zoom-icon {
+  font-size: 0.82rem;
+  line-height: 1;
+}
+
+.hiw-card-trigger:hover .hiw-zoom-pill,
+.hiw-card-trigger:focus-visible .hiw-zoom-pill {
   opacity: 1;
-  transform: scale(1.06);
+  transform: scale(1.03);
+  background: rgba(8, 47, 73, 0.92);
+  border-color: rgba(56, 189, 248, 0.9);
 }
 
-/* Lightbox overlay for crisp fullscreen viewing on mobile/desktop */
+/* Fullscreen zoomable lightbox */
 .hiw-lightbox-backdrop {
   position: fixed;
   inset: 0;
   z-index: 2000;
   display: flex;
+  flex-direction: column;
+  background: rgba(2, 6, 14, 0.94);
+  backdrop-filter: blur(8px);
+  overscroll-behavior: contain;
+}
+
+.hiw-lightbox-toolbar {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 2002;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hiw-lightbox-btn {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
-  background: rgba(2, 6, 14, 0.92);
-  backdrop-filter: blur(6px);
+  gap: 6px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.hiw-lightbox-btn:hover {
+  background: rgba(30, 41, 59, 0.98);
+  border-color: rgba(56, 189, 248, 0.85);
+}
+
+.hiw-lightbox-zoom-btn {
+  padding: 0 14px;
+}
+
+.hiw-lightbox-zoom-btn.is-active {
+  background: rgba(14, 116, 144, 0.9);
+  border-color: rgba(56, 189, 248, 0.95);
+  color: #e0f2fe;
+}
+
+.hiw-lightbox-close {
+  width: 38px;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.hiw-lightbox-stage {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 16px 20px;
   overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hiw-lightbox-stage.is-zoomed {
+  align-items: flex-start;
+  justify-content: flex-start;
 }
 
 .hiw-lightbox-content {
   display: flex;
   align-items: center;
   justify-content: center;
+  margin: auto;
   max-width: 100%;
   max-height: 100%;
+}
+
+.hiw-lightbox-content.is-zoomed {
+  max-width: none;
+  max-height: none;
+}
+
+.hiw-lightbox-picture {
+  display: block;
+  line-height: 0;
 }
 
 .hiw-lightbox-image {
   display: block;
   width: auto;
   height: auto;
-  max-width: min(96vw, 1024px);
-  max-height: 92vh;
-  border-radius: 8px;
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
+  max-width: min(94vw, 1360px);
+  max-height: 86dvh;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  box-shadow: 0 22px 64px rgba(0, 0, 0, 0.78);
+  cursor: zoom-in;
 }
 
-.hiw-lightbox-close {
-  position: fixed;
-  top: 14px;
-  right: 14px;
-  z-index: 2001;
-  width: 38px;
-  height: 38px;
-  border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.45);
-  background: rgba(15, 23, 42, 0.9);
-  color: #f8fafc;
-  font-size: 1.05rem;
-  font-weight: 700;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color 0.18s ease, border-color 0.18s ease;
-}
-
-.hiw-lightbox-close:hover {
-  background: rgba(30, 41, 59, 1);
-  border-color: rgba(56, 189, 248, 0.8);
+.hiw-lightbox-image.is-zoomed {
+  width: min(2100px, 165vw);
+  height: auto;
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
 }
 
 @media (max-width: 640px) {
@@ -248,12 +343,35 @@
     font-size: 0.72rem;
   }
 
-  .hiw-zoom-badge {
-    width: 24px;
-    height: 24px;
-    right: 6px;
-    bottom: 6px;
+  .hiw-stage {
+    padding: 8px 10px 10px;
+  }
+
+  .hiw-card-trigger {
+    width: 100%;
+    border-radius: 10px;
+  }
+
+  .hiw-zoom-pill {
+    right: 8px;
+    bottom: 8px;
+    padding: 4px 8px;
     font-size: 0.7rem;
+  }
+
+  .hiw-lightbox-toolbar {
+    top: 10px;
+    right: 10px;
+  }
+
+  .hiw-lightbox-stage {
+    padding: 58px 10px 16px;
+  }
+
+  /* On mobile portrait, HD zoom expands height to 80dvh so each of the 4 steps is comfortably readable by swiping horizontally */
+  .hiw-lightbox-image.is-zoomed {
+    width: auto;
+    height: 80dvh;
   }
 }
 
@@ -262,7 +380,9 @@
   .hiw-chevron,
   .hiw-header-bar,
   .hiw-toggle-btn,
-  .hiw-zoom-badge {
+  .hiw-card-trigger,
+  .hiw-zoom-pill,
+  .hiw-lightbox-btn {
     transition: none;
   }
 }

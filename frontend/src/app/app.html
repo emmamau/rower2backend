@@ -150,8 +150,8 @@
     (headerLogoClick)="onHeaderLogoClick()">
   </app-header>
 
-  <!-- 2b. INFOGRAPHIE RÉTRACTABLE « COMMENT ÇA MARCHE ? » (Accueil & Régate, hors course active) -->
-  @if ((siteView === 'home' || siteView === 'regatta') && !isRaceActive && !isPostRaceDisplayActive && !isMobileFullscreenOnly) {
+  <!-- 2b. INFOGRAPHIE RÉTRACTABLE « COMMENT ÇA MARCHE ? » (Accueil uniquement, hors salon privé et hors course active) -->
+  @if (siteView === 'home' && !activePrivateRoom && !isRaceActive && !isPostRaceDisplayActive && !isMobileFullscreenOnly) {
     <app-how-it-works-banner
       [isRegisteredUser]="isRegisteredUser"
       [isPaired]="isPaired"

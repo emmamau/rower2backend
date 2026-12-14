@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,6 +17,7 @@ import compare_rowing as cr
 DATA_DIR = Path(__file__).parent / "data"
 SMARTROW_FIT = DATA_DIR / "smartRow.fit"
 GARMIN_FIT = DATA_DIR / "garmin.fit"
+ESTIMATOR_MC = Path(__file__).parent / "garmin" / "source" / "WristRowerEstimator.mc"
 
 
 class TestFitLoading(unittest.TestCase):
@@ -115,10 +117,44 @@ class TestCsvBackwardCompatibility(unittest.TestCase):
             self.assertGreater(sync["r_at_best_lag_steady"], 0.95)
             self.assertLessEqual(abs(sync["best_lag_s"]), 1)
 
-            aligned = cr.align_series(sr_df, gm_df, lag_s=sync["best_lag_s"], align_mode=sync["align_mode_used"])
+            aligned = cr.align_series(sr_df, gm_df, lag_s=sync["recommended_lag_s"], align_mode=sync["align_mode_used"])
             sim = cr.simulate_wrist_improvements(aligned)
             self.assertEqual(sim["status"], "ok")
-            self.assertEqual(len(sim["variants"]), 5)
+            self.assertEqual(len(sim["variants"]), 6)
+            self.assertIn("calibration", sim)
+            self.assertIn("recommended_constants", sim["calibration"])
+
+
+class TestEstimatorParsingAndApply(unittest.TestCase):
+    @unittest.skipUnless(ESTIMATOR_MC.exists(), "WristRowerEstimator.mc absent")
+    def test_load_estimator_constants_from_mc(self) -> None:
+        algo, meta = cr.load_estimator_constants(ESTIMATOR_MC)
+        self.assertEqual(meta["status"], "parsed_from_mc")
+        self.assertGreaterEqual(meta["parsed_count"], 15)
+        self.assertIn("POWER_CALIBRATION_FACTOR", meta["parsed_keys"])
+        self.assertIn("CAL_REF_BOAT_SPEED_MS", meta["parsed_keys"])
+        self.assertIn("AEFF_SESSION_BASE_ALPHA", meta["parsed_keys"])
+        self.assertGreater(algo["POWER_CALIBRATION_FACTOR"], 0.1)
+
+    @unittest.skipUnless(ESTIMATOR_MC.exists(), "WristRowerEstimator.mc absent")
+    def test_apply_calibration_to_mc_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            mc_copy = Path(tmpdir) / "WristRowerEstimator.mc"
+            shutil.copy2(ESTIMATOR_MC, mc_copy)
+            updates = {
+                "POWER_CALIBRATION_FACTOR": 0.612,
+                "CAL_REF_BOAT_SPEED_MS": 4.015,
+                "CAL_SPM_EXP": 0.480,
+                "CAL_ACCEL_EXP": 0.045,
+                "AEFF_SESSION_BASE_ALPHA": 0.0150,
+            }
+            changed = cr.apply_calibration_to_mc(mc_copy, updates)
+            self.assertEqual(set(changed.keys()), set(updates.keys()))
+
+            reloaded, meta = cr.load_estimator_constants(mc_copy)
+            self.assertEqual(meta["status"], "parsed_from_mc")
+            for k, v in updates.items():
+                self.assertAlmostEqual(reloaded[k], v, places=4)
 
 
 class TestAlignmentAndEndToEndFit(unittest.TestCase):
@@ -133,6 +169,9 @@ class TestAlignmentAndEndToEndFit(unittest.TestCase):
         sync = cr.estimate_optimal_lag(sr_df, gm_df, align_mode="auto")
         self.assertEqual(sync["align_mode_used"], "relative")
         self.assertEqual(sync["utc_overlap_s"], 0.0)
+        # Corrélation faible -> lag automatique rejeté (recommandé = 0 s)
+        self.assertTrue(sync["lag_rejected_low_corr"])
+        self.assertEqual(sync["recommended_lag_s"], 0)
 
     @unittest.skipUnless(SMARTROW_FIT.exists() and GARMIN_FIT.exists(), "Fichiers FIT de test absents")
     def test_main_end_to_end_fit_to_fit_json(self) -> None:
@@ -150,11 +189,23 @@ class TestAlignmentAndEndToEndFit(unittest.TestCase):
             self.assertEqual(payload["smartrow_meta"]["format"], "FIT")
             self.assertEqual(payload["garmin_meta"]["format"], "FIT")
             self.assertEqual(payload["sync_info"]["align_mode_used"], "relative")
+            self.assertEqual(payload["applied_lag_s"], 0)
             self.assertEqual(payload["metrics"]["global"]["power_w"]["status"], "ok")
             self.assertEqual(payload["metrics"]["global"]["distance_m"]["status"], "ok")
             self.assertEqual(payload["metrics"]["global"]["peak_force_n"]["status"], "absent")
             self.assertEqual(payload["simulations"]["status"], "ok")
-            self.assertEqual(len(payload["simulations"]["variants"]), 5)
+            self.assertEqual(len(payload["simulations"]["variants"]), 6)
+            cal = payload["simulations"]["calibration"]
+            self.assertLess(cal["optimizer_loss"], cal["raw_garmin_loss"])
+            self.assertLess(cal["optimizer_loss"], cal["current_mc_loss"])
+            for k in (
+                "POWER_CALIBRATION_FACTOR",
+                "CAL_REF_BOAT_SPEED_MS",
+                "CAL_SPM_EXP",
+                "CAL_ACCEL_EXP",
+                "AEFF_SESSION_BASE_ALPHA",
+            ):
+                self.assertIn(k, cal["recommended_constants"])
 
 
 if __name__ == "__main__":

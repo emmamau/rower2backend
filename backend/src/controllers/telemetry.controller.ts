@@ -933,6 +933,49 @@ export class TelemetryController {
         lastRaceTraceService.clearBuffer(raceId, userId);
       }
 
+      const persistedElapsed = (falseStartDetected || isPreStartWaiting)
+        ? 0
+        : Math.max(1, Math.round(nextExactElapsed > 0 ? nextExactElapsed : currentElapsed));
+
+      const prevAvgP = Number(
+        (activity && typeof activity.get === "function" ? activity.get("avgPower") : activity?.avgPower) ||
+        (memActivity && typeof memActivity.get === "function" ? memActivity.get("avgPower") : (memActivity as any)?.avgPower) ||
+        0
+      );
+      const resolvedAvgPower = actualPower > 0
+        ? (prevAvgP > 0 ? Math.round((prevAvgP + actualPower) / 2) : actualPower)
+        : prevAvgP;
+
+      const prevAvgSplit = Number(
+        (activity && typeof activity.get === "function" ? activity.get("avgPace") : activity?.avgPace) ||
+        (memActivity && typeof memActivity.get === "function" ? memActivity.get("avgPace") : (memActivity as any)?.avgPace) ||
+        0
+      );
+      let resolvedAvgPace = actualSplit > 0
+        ? (prevAvgSplit > 0 ? Math.round((prevAvgSplit + actualSplit) / 2) : actualSplit)
+        : prevAvgSplit;
+      if (isFinished && resolvedAvgPace <= 0 && effectiveDistance > 0 && persistedElapsed > 0) {
+        resolvedAvgPace = Math.round((persistedElapsed * 500) / effectiveDistance);
+      }
+
+      const prevAvgSpm = Number(
+        (activity && typeof activity.get === "function" ? activity.get("avgStrokeRate") : activity?.avgStrokeRate) ||
+        (memActivity && typeof memActivity.get === "function" ? memActivity.get("avgStrokeRate") : (memActivity as any)?.avgStrokeRate) ||
+        0
+      );
+      const resolvedAvgSpm = actualSpm > 0
+        ? (prevAvgSpm > 0 ? Number(((prevAvgSpm + actualSpm) / 2).toFixed(1)) : actualSpm)
+        : prevAvgSpm;
+
+      const resolvedSpeedKmh = computedSpeedKmh > 0
+        ? computedSpeedKmh
+        : (resolvedAvgPace > 0 ? Number(((500 / resolvedAvgPace) * 3.6).toFixed(1)) : 0);
+
+      const resolvedRaceMode =
+        String(body.raceMode || "").toLowerCase() === "solo"
+          ? "solo"
+          : "race";
+
       if (!activity) {
         try {
           activity = await Activities.create({
@@ -941,7 +984,7 @@ export class TelemetryController {
             userId,
             userName: effectiveUserName,
             country,
-            raceMode: "race",
+            raceMode: resolvedRaceMode,
             targetDistance: targetDist,
             status: activityStatus,
             initialDistance: 0,
@@ -952,18 +995,18 @@ export class TelemetryController {
             lastPower: actualPower,
             lastPace: actualSplit,
             lastHeartRate: heartRate,
-            avgPower: actualPower,
-            avgPace: actualSplit,
-            avgStrokeRate: actualSpm,
+            avgPower: resolvedAvgPower,
+            avgPace: resolvedAvgPace,
+            avgStrokeRate: resolvedAvgSpm,
             totalStrokes: Number(body.seq || 1),
-            elapsedTime: currentElapsed,
+            elapsedTime: persistedElapsed,
             lastStrokeCount: Number(body.seq || 1),
             lastResistance: 1,
             totalEnergy: traceStats.totalEnergy,
             totalWorkKj: traceStats.totalWorkKj,
             avgHeartRate: traceStats.avgHeartRate,
             maxHeartRate: traceStats.maxHeartRate,
-            avgSpeedKmh: computedSpeedKmh,
+            avgSpeedKmh: resolvedSpeedKmh,
             watchModel,
             rowerModel,
             isSimulated
@@ -977,13 +1020,8 @@ export class TelemetryController {
           if (!activity.get("country") && country) {
             await activity.update({ country } as any);
           }
-          const prevAvgP = (activity.get("avgPower") as number) || actualPower;
-          const newAvgP = actualPower > 0 ? Math.round((prevAvgP + actualPower) / 2) : prevAvgP;
           const prevLastP = (activity.get("lastPower") as number) || 0;
           const effectiveLastP = actualPower > 0 ? actualPower : (isFinished ? prevLastP : 0);
-
-          const prevAvgSplit = (activity.get("avgPace") as number) || actualSplit;
-          const newAvgSplit = actualSplit > 0 ? Math.round((prevAvgSplit + actualSplit) / 2) : prevAvgSplit;
 
           await activity.update({
             currentDistance: actualDistance,
@@ -994,15 +1032,16 @@ export class TelemetryController {
             lastPower: effectiveLastP,
             lastPace: actualSplit,
             lastHeartRate: heartRate,
-            avgPower: newAvgP,
-            avgPace: newAvgSplit,
+            avgPower: resolvedAvgPower,
+            avgPace: resolvedAvgPace,
+            avgStrokeRate: resolvedAvgSpm,
             totalStrokes: Number(body.seq || (activity.get("totalStrokes") as number) + 1),
-            elapsedTime: currentElapsed,
+            elapsedTime: persistedElapsed,
             totalEnergy: traceStats.totalEnergy || (activity.get("totalEnergy") as number) || 0,
             totalWorkKj: traceStats.totalWorkKj || (activity.get("totalWorkKj") as number) || 0,
             avgHeartRate: traceStats.avgHeartRate || (activity.get("avgHeartRate") as number) || 0,
             maxHeartRate: traceStats.maxHeartRate || (activity.get("maxHeartRate") as number) || 0,
-            avgSpeedKmh: computedSpeedKmh,
+            avgSpeedKmh: resolvedSpeedKmh,
             finishedAt: isFinished ? new Date() : (activity.get("finishedAt") as Date),
             watchModel,
             rowerModel,
@@ -1018,6 +1057,7 @@ export class TelemetryController {
           userId,
           userName: effectiveUserName,
           country,
+          raceMode: resolvedRaceMode,
           targetDistance: targetDist,
           currentDistance: actualDistance,
           netDistance: effectiveDistance,
@@ -1026,15 +1066,15 @@ export class TelemetryController {
           lastTelemetryAtMs: nowMs,
           lastRowedAtMs: isActivelyRowing ? nowMs : (memActivity?.lastRowedAtMs || 0),
           progressPercent: Math.min(100, Number(((effectiveDistance / targetDist) * 100).toFixed(1))),
-          elapsedTime: isPreStartWaiting ? 0 : Math.max(1, Math.round(nextExactElapsed)),
+          elapsedTime: persistedElapsed,
           lastPower: actualPower,
           lastPace: actualSplit,
           lastStrokeRate: actualSpm,
           lastHeartRate: heartRate,
-          avgPower: actualPower,
-          avgPace: actualSplit,
-          avgStrokeRate: actualSpm,
-          avgSpeedKmh: computedSpeedKmh,
+          avgPower: resolvedAvgPower,
+          avgPace: resolvedAvgPace,
+          avgStrokeRate: resolvedAvgSpm,
+          avgSpeedKmh: resolvedSpeedKmh,
           totalEnergy: traceStats.totalEnergy,
           totalWorkKj: traceStats.totalWorkKj,
           avgHeartRate: traceStats.avgHeartRate,
@@ -1055,11 +1095,11 @@ export class TelemetryController {
           canonicalUserIds: canonicalIds,
           targetDistance: targetDist,
           netDistance: effectiveDistance,
-          elapsedTime: Math.max(1, Math.round(nextExactElapsed)),
-          avgPower: actualPower,
-          avgPace: actualSplit,
-          avgSpeedKmh: computedSpeedKmh,
-          avgStrokeRate: actualSpm,
+          elapsedTime: persistedElapsed,
+          avgPower: resolvedAvgPower,
+          avgPace: resolvedAvgPace,
+          avgSpeedKmh: resolvedSpeedKmh,
+          avgStrokeRate: resolvedAvgSpm,
           finalRank: activity ? (activity.get("finalRank") as number | null) : null,
         }).catch(() => {});
       }

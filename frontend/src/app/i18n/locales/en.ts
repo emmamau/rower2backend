@@ -1565,6 +1565,8 @@ export const en: Record<string, string> = {
   'INFOGRAPHIC_ALT': 'RowerRace infographic: how to pair your Garmin watch and row in 4 steps',
   'INFOGRAPHIC_ZOOM_HINT': 'Enlarge infographic',
   'INFOGRAPHIC_CLOSE_ZOOM': 'Close fullscreen view',
+  'INFOGRAPHIC_ZOOM_IN': 'HD Zoom',
+  'INFOGRAPHIC_ZOOM_OUT': 'Fit screen',
 
   // Points, rankings & leagues rules
   'STANDINGS_TAB_RULES': 'Rules & Points',

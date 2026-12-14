@@ -1383,11 +1383,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'userName': _userDisplayName,
         'raceMode': state.gameMode == 'solo' ? 'solo' : 'race',
         'status': 'completed',
-        'targetDistance': state.targetDistance,
+        'targetDistance': targetDist,
         'seq': m.strokeCount,
         'timestamp': DateTime.now().millisecondsSinceEpoch,
         'elapsedTime': finalElapsed,
-        'currentDistance': state.targetDistance,
+        'currentDistance': targetDist,
         'instantPower': m.instantPower,
         'instantPace': m.instantPace,
         'strokeRate': m.strokeRate,
@@ -1395,7 +1395,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'deviceId': deviceId,
         if (_bleService.isVirtualRower) 'isSimulated': true,
         'metrics': {
-          'distanceM': state.targetDistance,
+          'distanceM': targetDist,
           'splitSec': m.instantPace,
           'powerWatts': m.instantPower,
           'strokeRate': m.strokeRate,
@@ -1455,6 +1455,16 @@ class RaceController extends StateNotifier<RaceSessionState> {
       final devToken = await _storage.getDeviceToken();
       final deviceId = await _storage.getOrCreateDeviceId();
 
+      final finalElapsed = _sessionChronometerSec > 0
+          ? _sessionChronometerSec
+          : (state.localElapsedSeconds > 0
+              ? state.localElapsedSeconds
+              : state.elapsedTimeSeconds);
+      final finalDistance = math.max(
+        _bleService.currentMetrics.totalDistance,
+        state.myMetrics.totalDistance,
+      );
+
       final payload = {
         'raceId': state.raceId,
         'userId': userId,
@@ -1462,8 +1472,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'raceMode': state.gameMode,
         'status': 'abandoned',
         'targetDistance': state.targetDistance,
-        'elapsedTime': _sessionChronometerSec,
-        'currentDistance': _bleService.currentMetrics.totalDistance,
+        'elapsedTime': finalElapsed,
+        'currentDistance': finalDistance,
         'deviceToken': devToken,
         'deviceId': deviceId,
         if (_bleService.isVirtualRower) 'isSimulated': true,

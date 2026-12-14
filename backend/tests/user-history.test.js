@@ -255,6 +255,26 @@ test("User history filters strictly by user (including watchUserId), excludes 0m
     assert.equal(statsRes.body.historyDaysLimit, 10);
     assert.equal(statsRes.body.olderRacesLocked, 1);
     assert.equal(statsRes.body.activities.length, 2);
+
+    // Verify canonical + backward-compatible fields and summary coherence
+    const [latestAct, prevAct] = statsRes.body.activities;
+    assert.equal(latestAct.netDistance, 850);
+    assert.equal(latestAct.distanceMeters, 850);
+    assert.equal(latestAct.elapsedTime, 210);
+    assert.equal(latestAct.durationSeconds, 210);
+    assert.equal(latestAct.raceMode, "solo");
+    assert.equal(latestAct.avgPace, Math.round((210 * 500) / 850));
+
+    assert.equal(prevAct.netDistance, 2000);
+    assert.equal(prevAct.distanceMeters, 2000);
+    assert.equal(prevAct.elapsedTime, 420);
+    assert.equal(prevAct.durationSeconds, 420);
+    assert.equal(prevAct.raceMode, "race");
+    assert.equal(prevAct.avgPace, 105);
+
+    assert.equal(statsRes.body.summary.totalDistanceMeters, 2850);
+    assert.equal(statsRes.body.summary.totalDurationSeconds, 630);
+    assert.equal(statsRes.body.summary.bestPaceSec, 105);
   } finally {
     db.activities.findAll = origActFindAll;
     db.races.findAll = origRaceFindAll;

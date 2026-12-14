@@ -1547,6 +1547,8 @@ export const de: Record<string, string> = {
   'INFOGRAPHIC_ALT': 'RowerRace-Infografik: Garmin-Uhr verbinden und in 4 Schritten rudern',
   'INFOGRAPHIC_ZOOM_HINT': 'Infografik vergrößern',
   'INFOGRAPHIC_CLOSE_ZOOM': 'Vollbildansicht schließen',
+  'INFOGRAPHIC_ZOOM_IN': 'HD-Zoom',
+  'INFOGRAPHIC_ZOOM_OUT': 'Anpassen',
 
   // Regeln für Punkte, Ranglisten und Ligen
   'STANDINGS_TAB_RULES': 'Regeln & Punkte',
