@@ -1,13 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rower_race_mobile/core/localization/i18n_service.dart';
+import 'package:rower_race_mobile/core/storage/secure_storage_service.dart';
 import 'package:rower_race_mobile/features/ble/models/rowing_metrics.dart';
 import 'package:rower_race_mobile/features/race/models/live_racer_metric.dart';
 import 'package:rower_race_mobile/features/race/models/race_session_state.dart';
 import 'package:rower_race_mobile/features/race/widgets/podium_finish_modal.dart';
 
+class _FakeSecureStorageService extends SecureStorageService {
+  @override
+  Future<String?> getLanguage() async => 'fr';
+
+  @override
+  Future<void> saveLanguage(String lang) async {}
+}
+
+class _FixedFrI18nNotifier extends I18nNotifier {
+  _FixedFrI18nNotifier() : super(_FakeSecureStorageService()) {
+    state = 'fr';
+  }
+}
+
 Widget _wrap(Widget child) {
   return ProviderScope(
+    overrides: [
+      secureStorageServiceProvider.overrideWithValue(_FakeSecureStorageService()),
+      i18nProvider.overrideWith((ref) => _FixedFrI18nNotifier()),
+    ],
     child: MaterialApp(
       home: Scaffold(
         body: child,
@@ -20,10 +40,8 @@ void main() {
   testWidgets('PodiumFinishModal aligns rank, chrono, avg pace with official leaderboard and does not truncate title on 360px width', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1.0;
-    tester.platformDispatcher.localeTestValue = const Locale('fr', 'FR');
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
     final state = RaceSessionState(
       phase: RacePhase.finished,
@@ -84,10 +102,8 @@ void main() {
   testWidgets('PodiumFinishModal handles solo finish and computes avg pace when hardware avgPace is 0', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1.0;
-    tester.platformDispatcher.localeTestValue = const Locale('fr', 'FR');
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
     final state = RaceSessionState(
       phase: RacePhase.finished,
@@ -135,10 +151,8 @@ void main() {
   testWidgets('PodiumFinishModal renders DNF title without overflow on narrow screen', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1.0;
-    tester.platformDispatcher.localeTestValue = const Locale('fr', 'FR');
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
     const state = RaceSessionState(
       phase: RacePhase.abandoned,
