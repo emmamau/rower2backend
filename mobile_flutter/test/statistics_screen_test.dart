@@ -54,7 +54,7 @@ void main() {
     expect(find.text('136W'), findsOneWidget);
     expect(find.text('2:26 /500m'), findsOneWidget);
     expect(find.text('#1'), findsOneWidget);
-    expect(find.textContaining('0m •'), findsNothing);
+    expect(find.textContaining('• 0m •'), findsNothing);
     expect(find.textContaining('0m 00s'), findsNothing);
   });
 

@@ -50,9 +50,13 @@ class PodiumFinishModal extends ConsumerWidget {
     int resolvedRank = sessionState.myRank > 0 ? sessionState.myRank : 1;
     int resolvedTotal = sessionState.totalRacers > 0 ? sessionState.totalRacers : 1;
     int resolvedElapsed = sessionState.elapsedTimeSeconds;
-    int resolvedDist = sessionState.targetDistance > 0
-        ? sessionState.targetDistance
-        : sessionState.myMetrics.totalDistance;
+    int resolvedDist = (isDnf || sessionState.isRaceStoppedByOrganizer)
+        ? (sessionState.myMetrics.totalDistance > 0
+            ? sessionState.myMetrics.totalDistance
+            : 0)
+        : (sessionState.targetDistance > 0
+            ? sessionState.targetDistance
+            : sessionState.myMetrics.totalDistance);
     int resolvedAvgPace = sessionState.myMetrics.avgPace;
     int resolvedPoints = sessionState.pointsEarned;
 
@@ -391,14 +395,18 @@ class PodiumFinishModal extends ConsumerWidget {
 
             // Bilan Joueur Local
             Container(
+              width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: const Color(0xFF141A28),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: Colors.white10),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
+              child: Wrap(
+                alignment: WrapAlignment.spaceEvenly,
+                runAlignment: WrapAlignment.center,
+                spacing: 12,
+                runSpacing: 10,
                 children: [
                   _MetricStat(
                     label: i18n.t('race_podium_rank_label'),

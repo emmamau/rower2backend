@@ -20,8 +20,10 @@ void main() {
   testWidgets('PodiumFinishModal aligns rank, chrono, avg pace with official leaderboard and does not truncate title on 360px width', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.localeTestValue = const Locale('fr', 'FR');
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
     final state = RaceSessionState(
       phase: RacePhase.finished,
@@ -82,8 +84,10 @@ void main() {
   testWidgets('PodiumFinishModal handles solo finish and computes avg pace when hardware avgPace is 0', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.localeTestValue = const Locale('fr', 'FR');
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
     final state = RaceSessionState(
       phase: RacePhase.finished,
@@ -131,8 +135,10 @@ void main() {
   testWidgets('PodiumFinishModal renders DNF title without overflow on narrow screen', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.localeTestValue = const Locale('fr', 'FR');
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
     const state = RaceSessionState(
       phase: RacePhase.abandoned,

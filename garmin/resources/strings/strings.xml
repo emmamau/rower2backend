@@ -1,6 +1,6 @@
-<resources>
+﻿<resources>
     <string id="AppName">Rower Race</string>
-    <string id="AppVersion">1.5.6</string>
+    <string id="AppVersion">1.5.7</string>
     <string id="UserLoginTitle">Login / Handle</string>
     <string id="UserLoginPrompt">Player handle or guest ID</string>
     <string id="WristDragTitle">Wrist mode - drag factor</string>
