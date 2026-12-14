@@ -412,11 +412,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
           }
         } catch (_) {}
 
-        _sessionChronometerSec = 0;
-        _lastSentDistance = -1;
-        _lastSentStrokeCount = -1;
-        _lastLeaderboardSeq = 0;
-        _lastLeaderboardServerTsMs = 0;
+        _resetPerRaceTransientState(
+          leavePreviousSocketRoom:
+              state.raceId.isNotEmpty && state.raceId != runningRaceId,
+        );
 
         state = state.copyWith(
           phase: isRunning ? RacePhase.racing : RacePhase.lobbyWaiting,
@@ -424,15 +423,29 @@ class RaceController extends StateNotifier<RaceSessionState> {
           myUserId: canonicalUserId,
           myAssignedLane: 1,
           countdownSeconds: cd,
+          clearStartAtServerMs: true,
           gameRemainingSeconds: remSec > 0 ? remSec : 3300,
           localElapsedSeconds: 0,
           targetDistance: target,
           isPrivateSalon: false,
+          privateRoomPin: '',
+          privateRoomCode: '',
+          isWatchConnectedInRoom: false,
+          clearScheduledStartTime: true,
           isSpectatorOnly: true,
           gameMode: 'multi',
           isBleRowerReady: false,
+          isFalseStartWarningActive: false,
+          isFalseStartPenaltyLocked: false,
           isAbandoned: false,
           isRaceStoppedByOrganizer: false,
+          isReadOnlyViewer: false,
+          clearActiveTelemetrySource: true,
+          clearCoachState: true,
+          finalLeaderboard: const [],
+          podiumTop3: const [],
+          pointsEarned: 0,
+          myMetrics: const RowingMetrics(),
           racers: initialRacers,
           myRank: computeLiveRankAndGaps(initialRacers, canonicalUserId).myRank,
           totalRacers: initialRacers.length,
@@ -498,11 +511,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
         ];
       }
 
+      _resetPerRaceTransientState(
+        leavePreviousSocketRoom: state.raceId.isNotEmpty && state.raceId != raceId,
+      );
       _sessionChronometerSec = elapsedSec;
-      _lastSentDistance = -1;
-      _lastSentStrokeCount = -1;
-      _lastLeaderboardSeq = 0;
-      _lastLeaderboardServerTsMs = 0;
 
       state = state.copyWith(
         phase: isInProgress
@@ -518,11 +530,24 @@ class RaceController extends StateNotifier<RaceSessionState> {
         localElapsedSeconds: elapsedSec,
         targetDistance: target,
         isPrivateSalon: false,
+        privateRoomPin: '',
+        privateRoomCode: '',
+        isWatchConnectedInRoom: false,
+        clearScheduledStartTime: true,
         isSpectatorOnly: false,
         gameMode: 'multi',
         isBleRowerReady: false,
+        isFalseStartWarningActive: false,
+        isFalseStartPenaltyLocked: false,
         isAbandoned: false,
         isRaceStoppedByOrganizer: false,
+        isReadOnlyViewer: false,
+        clearActiveTelemetrySource: true,
+        clearCoachState: true,
+        finalLeaderboard: const [],
+        podiumTop3: const [],
+        pointsEarned: 0,
+        myMetrics: isInProgress ? state.myMetrics : const RowingMetrics(),
         racers: initialRacers,
         myRank: computeLiveRankAndGaps(initialRacers, canonicalUserId).myRank,
         totalRacers: initialRacers.length,
@@ -651,6 +676,17 @@ class RaceController extends StateNotifier<RaceSessionState> {
         ? computeDeterministicCountdownSeconds(startAtMs, _socketService.getSyncedServerNowMs())
         : cd;
 
+    final isSwitchingOrRestarting =
+        state.raceId != raceId ||
+        state.phase == RacePhase.finished ||
+        state.phase == RacePhase.abandoned ||
+        state.phase == RacePhase.idle;
+    if (isSwitchingOrRestarting) {
+      _resetPerRaceTransientState(
+        leavePreviousSocketRoom: state.raceId.isNotEmpty && state.raceId != raceId,
+      );
+    }
+
     if (!isInProgress) {
       _bleService.reTareToZero();
     }
@@ -665,6 +701,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
       countdownSeconds: syncedCd,
       startAtServerMs: startAtMs,
       clearStartAtServerMs: startAtMs == null,
+      gameRemainingSeconds: _raceMaxDurationSeconds,
+      localElapsedSeconds: isSwitchingOrRestarting ? 0 : state.localElapsedSeconds,
       targetDistance: target,
       isPrivateSalon: true,
       isSpectatorOnly: false,
@@ -672,12 +710,25 @@ class RaceController extends StateNotifier<RaceSessionState> {
       botStartMode: resolvedBotStartMode,
       waitingStatusMessage: waitMsg,
       isBleRowerReady: false,
+      isFalseStartWarningActive: false,
+      isFalseStartPenaltyLocked: false,
+      isAbandoned: false,
       isRaceStoppedByOrganizer: false,
+      isReadOnlyViewer: isSwitchingOrRestarting ? false : state.isReadOnlyViewer,
+      clearActiveTelemetrySource: isSwitchingOrRestarting,
+      clearCoachState: isSwitchingOrRestarting,
+      finalLeaderboard: isSwitchingOrRestarting ? const [] : state.finalLeaderboard,
+      podiumTop3: isSwitchingOrRestarting ? const [] : state.podiumTop3,
+      pointsEarned: isSwitchingOrRestarting ? 0 : state.pointsEarned,
+      myMetrics: (isSwitchingOrRestarting && !isInProgress)
+          ? const RowingMetrics()
+          : state.myMetrics,
       privateRoomPin: pin,
       privateRoomCode: code,
       isWatchConnectedInRoom: data['isPinValidatedOnWatch'] == true || data['hasPlayerJoinedWaterLane'] == true,
       startMode: startMode,
       scheduledStartTime: sched,
+      clearScheduledStartTime: sched == null || sched.isEmpty,
       maxParticipants: maxP,
       isOrganizer: isOrg,
       isStartingPrivateRace: false,
@@ -940,12 +991,31 @@ class RaceController extends StateNotifier<RaceSessionState> {
     abandonRace();
   }
 
-  void reset() {
+  void _resetPerRaceTransientState({bool leavePreviousSocketRoom = false}) {
+    final prevRaceId = state.raceId;
+    if (leavePreviousSocketRoom &&
+        prevRaceId.isNotEmpty &&
+        prevRaceId != 'offline_solo') {
+      _socketService.leaveRace(prevRaceId);
+    }
     _sessionChronometerSec = 0;
+    _lobbyHydrateTick = 0;
     _offlinePausedDistanceOffset = 0;
     _offlinePausedStrokesOffset = 0;
     _lastSentDistance = -1;
     _lastSentStrokeCount = -1;
+    _isSendingBoost = false;
+    _isHydratingLeaderboard = false;
+    _lastLeaderboardUpdateMs = 0;
+    _lastLeaderboardSeq = 0;
+    _lastLeaderboardServerTsMs = 0;
+    _lastGarminMetricMs = 0;
+    _garminStrokeAccumulator = 0.0;
+    _garminSyntheticStrokeCount = 0;
+  }
+
+  void reset() {
+    _resetPerRaceTransientState(leavePreviousSocketRoom: true);
     state = RaceSessionState(myMetrics: _bleService.currentMetrics);
   }
 
@@ -2097,6 +2167,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   void _onPrivateUpdateReceived(Map<String, dynamic> data) {
     if (!mounted) return;
+    final incomingRaceId =
+        (data['raceId'] ?? data['roomId'] ?? '').toString().trim().toLowerCase();
+    final currentRaceId = state.raceId.trim().toLowerCase();
+    if (incomingRaceId.isNotEmpty &&
+        currentRaceId.isNotEmpty &&
+        incomingRaceId != currentRaceId) {
+      return;
+    }
     final incomingBotStartMode = data['botStartMode']?.toString();
     if (incomingBotStartMode == 'countdown' || incomingBotStartMode == 'first_stroke') {
       state = state.copyWith(botStartMode: incomingBotStartMode);

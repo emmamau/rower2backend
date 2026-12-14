@@ -236,6 +236,12 @@ class RealtimeSocketService with WidgetsBindingObserver {
 
   /// Rejoint une salle de course spécifique (room race:raceId)
   void joinRace(String raceId) {
+    final prevRaceId = _currentRaceId;
+    if (prevRaceId != null && prevRaceId.isNotEmpty && prevRaceId != raceId) {
+      if (_socket != null && _socket!.connected) {
+        _socket!.emit('leave_race', prevRaceId);
+      }
+    }
     _currentRaceId = raceId;
     if (_socket != null && _socket!.connected) {
       syncClock(pingCount: 3);
@@ -287,6 +293,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
     _privateUpdateController.close();
     _publicParticipantJoinedController.close();
     _garminPairedController.close();
+    _playerFinishedController.close();
   }
 }
 

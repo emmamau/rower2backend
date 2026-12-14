@@ -185,6 +185,7 @@ class RaceSessionState {
     bool? isWatchConnectedInRoom,
     String? startMode,
     String? scheduledStartTime,
+    bool clearScheduledStartTime = false,
     int? maxParticipants,
     bool? isOrganizer,
     bool? isStartingPrivateRace,
@@ -198,6 +199,7 @@ class RaceSessionState {
     bool clearCoachState = false,
     bool? isReadOnlyViewer,
     String? activeTelemetrySource,
+    bool clearActiveTelemetrySource = false,
   }) {
     return RaceSessionState(
       phase: phase ?? this.phase,
@@ -232,7 +234,7 @@ class RaceSessionState {
       privateRoomCode: privateRoomCode ?? this.privateRoomCode,
       isWatchConnectedInRoom: isWatchConnectedInRoom ?? this.isWatchConnectedInRoom,
       startMode: startMode ?? this.startMode,
-      scheduledStartTime: scheduledStartTime ?? this.scheduledStartTime,
+      scheduledStartTime: clearScheduledStartTime ? null : (scheduledStartTime ?? this.scheduledStartTime),
       maxParticipants: maxParticipants ?? this.maxParticipants,
       isOrganizer: isOrganizer ?? this.isOrganizer,
       isStartingPrivateRace: isStartingPrivateRace ?? this.isStartingPrivateRace,
@@ -244,7 +246,7 @@ class RaceSessionState {
       offlineStartedAt: offlineStartedAt ?? this.offlineStartedAt,
       coachState: clearCoachState ? null : (coachState ?? this.coachState),
       isReadOnlyViewer: isReadOnlyViewer ?? this.isReadOnlyViewer,
-      activeTelemetrySource: activeTelemetrySource ?? this.activeTelemetrySource,
+      activeTelemetrySource: clearActiveTelemetrySource ? null : (activeTelemetrySource ?? this.activeTelemetrySource),
     );
   }
 }

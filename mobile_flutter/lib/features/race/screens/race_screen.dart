@@ -777,23 +777,47 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           },
                         ),
                       ),
-                    if (sessionState.phase == RacePhase.lobbyWaiting &&
-                        sessionState.isFirstStrokeMode &&
-                        !sessionState.isSpectatorOnly)
-                      _buildFirstStrokeWaitingBanner(i18n),
-                    if (sessionState.isPrivateSalon &&
-                        !sessionState.isRacing &&
-                        !sessionState.isFinished &&
-                        (sessionState.isFirstStrokeMode ||
-                            ref.watch(garminPairingProvider).isPaired) &&
-                        (sessionState.privateRoomPin.isNotEmpty ||
-                            sessionState.privateRoomCode.isNotEmpty))
+                    if ((sessionState.phase == RacePhase.lobbyWaiting &&
+                            sessionState.isFirstStrokeMode &&
+                            !sessionState.isSpectatorOnly) ||
+                        (sessionState.isPrivateSalon &&
+                            !sessionState.isRacing &&
+                            !sessionState.isFinished &&
+                            (sessionState.isFirstStrokeMode ||
+                                ref.watch(garminPairingProvider).isPaired) &&
+                            (sessionState.privateRoomPin.isNotEmpty ||
+                                sessionState.privateRoomCode.isNotEmpty)))
                       Positioned(
-                        top: MediaQuery.of(context).padding.top + 52,
+                        top: MediaQuery.of(context).padding.top + 56,
                         left: 16,
                         right: 16,
-                        child: Center(
-                          child: _buildGarminPrivatePinPill(sessionState, i18n),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (sessionState.isPrivateSalon &&
+                                !sessionState.isRacing &&
+                                !sessionState.isFinished &&
+                                (sessionState.isFirstStrokeMode ||
+                                    ref.watch(garminPairingProvider).isPaired) &&
+                                (sessionState.privateRoomPin.isNotEmpty ||
+                                    sessionState.privateRoomCode.isNotEmpty))
+                              _buildGarminPrivatePinPill(sessionState, i18n),
+                            if (sessionState.isPrivateSalon &&
+                                !sessionState.isRacing &&
+                                !sessionState.isFinished &&
+                                (sessionState.isFirstStrokeMode ||
+                                    ref.watch(garminPairingProvider).isPaired) &&
+                                (sessionState.privateRoomPin.isNotEmpty ||
+                                    sessionState.privateRoomCode.isNotEmpty) &&
+                                sessionState.phase == RacePhase.lobbyWaiting &&
+                                sessionState.isFirstStrokeMode &&
+                                !sessionState.isSpectatorOnly)
+                              const SizedBox(height: 8),
+                            if (sessionState.phase == RacePhase.lobbyWaiting &&
+                                sessionState.isFirstStrokeMode &&
+                                !sessionState.isSpectatorOnly)
+                              _buildFirstStrokeWaitingPill(i18n),
+                          ],
                         ),
                       ),
                     if (_isLeaderboardOpen)
@@ -1349,42 +1373,44 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       top: 14,
       left: 16,
       right: 16,
-      child: IgnorePointer(
-        child: Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0F1B2E).withOpacity(0.9),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.cyan.withOpacity(0.65), width: 1.5),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.cyan.withOpacity(0.22),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+      child: Center(child: _buildFirstStrokeWaitingPill(i18n)),
+    );
+  }
+
+  Widget _buildFirstStrokeWaitingPill(I18nNotifier i18n) {
+    return IgnorePointer(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0F1B2E).withOpacity(0.9),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.cyan.withOpacity(0.65), width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.cyan.withOpacity(0.22),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('🚣', style: TextStyle(fontSize: 18)),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    i18n.t('race_screen_first_stroke_banner'),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.3,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('🚣', style: TextStyle(fontSize: 18)),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                i18n.t('race_screen_first_stroke_banner'),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.3,
                 ),
-              ],
+                textAlign: TextAlign.center,
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -1485,14 +1511,16 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             Flexible(
               child: Text(
                 isGarmin
-                    ? '${i18n.t('race_private_garmin_pin_hint')} $pin'
+                    ? i18n.t('race_private_garmin_pin_hint')
                     : i18n.t('race_pin_label', {'pin': pin}),
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
-                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                softWrap: true,
+                maxLines: 2,
               ),
             ),
             const SizedBox(width: 8),
