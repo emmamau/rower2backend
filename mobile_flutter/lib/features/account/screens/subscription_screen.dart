@@ -322,11 +322,13 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
       i18n.t('acct_sub_free_f3'),
       i18n.t('acct_sub_free_f4'),
       i18n.t('acct_sub_free_f5'),
+      i18n.t('acct_sub_free_f_3d'),
       i18n.t('acct_sub_free_f6'),
       i18n.t('acct_sub_free_f7'),
     ];
 
     final competitorFeatures = [
+      i18n.t('acct_sub_comp_f_3d'),
       i18n.t('acct_sub_comp_f1'),
       i18n.t('acct_sub_comp_f2'),
       i18n.t('acct_sub_comp_f3'),

@@ -45,6 +45,7 @@ export const SUBSCRIPTION_TIERS: Record<string, SubscriptionTierConfig> = {
       "Courses jusqu'à 2 000 m (2 km)",
       "1 bot d'entraînement virtuel (allure fixe)",
       "Historique des courses limité aux 10 derniers jours",
+      "Décor 3D Nature par défaut (courses publiques et salons privés)",
       "Cockpit en direct et classements publics",
     ],
   },
@@ -63,6 +64,7 @@ export const SUBSCRIPTION_TIERS: Record<string, SubscriptionTierConfig> = {
     customPrefixAllowed: true,
     features: [
       "Accès complet aux Ligues Argent & Or + défis 1v1 illimités",
+      "Choix de la ville / décor 3D en salon privé et duel (Paris, New York, Venise, Le Caire, Londres, Istanbul, Budapest, Phnom Penh, Delft)",
       "Jusqu'à 3 salons privés ouverts à la fois (5 salons max par semaine)",
       "Jusqu'à 5 joueurs max par salon privé",
       "Courses jusqu'à 5 000 m (5 km)",
@@ -86,6 +88,7 @@ export const SUBSCRIPTION_TIERS: Record<string, SubscriptionTierConfig> = {
     customPrefixAllowed: true,
     features: [
       "Tout l'accès Compétiteur (Ligues Argent & Or, défis 1v1 illimités)",
+      "Choix de la ville / décor 3D en salon privé et duel (tous les décors : Nature, Paris, New York, Venise, Le Caire, Londres, Istanbul, Budapest, Phnom Penh, Delft)",
       "Jusqu'à 5 salons privés ouverts à la fois (10 salons max par semaine)",
       "Jusqu'à 10 joueurs max par salon privé",
       "Courses longues jusqu'à 10 000 m (ou marathon)",
