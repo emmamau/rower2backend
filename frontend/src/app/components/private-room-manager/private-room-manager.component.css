@@ -354,9 +354,10 @@
 }
 
 .priv-banner-codes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.55rem;
+  display: grid;
+  grid-template-columns: minmax(260px, 360px) minmax(0, 1fr);
+  gap: 0.65rem;
+  align-items: stretch;
 }
 
 .priv-code-box {
@@ -1110,8 +1111,8 @@
 
 @media (max-width: 767px) {
   .priv-active-banner {
-    padding: 0.65rem 0.75rem;
-    gap: 0.45rem;
+    padding: 0.5rem 0.6rem;
+    gap: 0.35rem;
   }
 
   .priv-banner-top {
@@ -1135,8 +1136,13 @@
   }
 
   .priv-banner-codes {
-    flex-direction: column;
-    gap: 0.45rem;
+    grid-template-columns: 1fr;
+    gap: 0.38rem;
+  }
+
+  .priv-code-box {
+    padding: 0.38rem 0.6rem;
+    gap: 0.35rem;
   }
 
   .priv-pin-action-card {
@@ -1152,9 +1158,9 @@
   .priv-watch-pending-alert {
     flex-direction: column;
     align-items: stretch;
-    gap: 0.45rem;
-    padding: 0.6rem 0.75rem;
-    margin: 0.15rem 0 0.25rem 0;
+    gap: 0.35rem;
+    padding: 0.45rem 0.6rem;
+    margin: 0.1rem 0 0.15rem 0;
   }
 
   .priv-watch-alert-badge {
@@ -2265,12 +2271,18 @@
 
 /* Duel 1v1 Salon Decision Card */
 .priv-duel-salon-card {
-  margin: 0.75rem 1rem 0.5rem 1rem;
-  padding: 0.9rem 1.1rem;
+  margin: 0;
+  padding: 0.85rem 1rem;
   background: linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(12, 26, 56, 0.92) 100%);
   border: 1px solid rgba(0, 240, 255, 0.4);
   border-radius: 10px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4), inset 0 0 12px rgba(0, 240, 255, 0.08);
+}
+
+@media (max-width: 767px) {
+  .priv-duel-salon-card {
+    padding: 0.65rem 0.75rem;
+  }
 }
 
 .priv-duel-salon-card.is-pending {

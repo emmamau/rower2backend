@@ -186,7 +186,7 @@
           } @else if (activeDuelChallenge.status === 'ACCEPTED') {
             <div class="priv-duel-salon-content">
               <p class="priv-duel-salon-sub is-accepted-text">
-                {{ i18n.t('PRIV_DUEL_CONFIRMED_DESC', { opponent: activeDuelOpponentDisplay, challenger: activeDuelChallenge.challengerName, challenged: activeDuelChallenge.challengedName }) }}
+                {{ i18n.t('PRIV_DUEL_CONFIRMED_DESC', { opponent: activeDuelOpponentDisplay }) }}
               </p>
             </div>
           } @else if (activeDuelChallenge.status === 'REFUSED') {

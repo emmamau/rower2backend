@@ -1754,7 +1754,8 @@ export const de: Record<string, string> = {
   'ADMIN_ANTICHEAT_COPY_KEY': 'Schlüssel kopieren',
   'ADMIN_ANTICHEAT_COPIED': 'Kopiert!',
   'ADMIN_ANTICHEAT_RESET_LOG': '🧹 Protokoll leeren',
-  'ADMIN_ANTICHEAT_EMPTY': 'Keine verdächtigen Versuche verzeichnet. Die Plattform ist sauber.',
+  'ADMIN_ANTICHEAT_EMPTY': 'Keine verdächtigen Versuche verzeichnet. Die Plattform ist sauber.'
+,
 
   // Final i18n completion (Private Rooms, Duels, Coach, App, Canvas, Admin)
   'BTN_RETURN_PUBLIC_RACES': 'Zurück zu öffentlichen Rennen',
@@ -1813,7 +1814,9 @@ export const de: Record<string, string> = {
   'PRIV_DUEL_UNAUTH_USER': '⚔️ Dieses 1v1-Duell richtet sich an @{{login}}. Melde dich mit diesem Konto an, um anzunehmen oder abzulehnen.',
   'PRIV_DUEL_REGISTER_FREE_BTN': '📝 Kostenloses Konto erstellen, um anzunehmen',
   'PRIV_DUEL_LOGIN_BTN': '🔑 Anmelden',
-  'PRIV_DUEL_CONFIRMED_DESC': '🔒 Duell gegen {{opponent}} bestätigt! Das Zeitfenster ist für {{challenger}} und {{challenged}} gesperrt. Mache deinen ersten Schlag oder verbinde deine Garmin-Uhr zum Starten.',
+  'PRIV_DUEL_CONFIRMED_DESC': '🔒 Duell gegen {{opponent}} bestätigt! Das Zeitfenster ist gesperrt. Mache deinen ersten Schlag oder verbinde deine Garmin-Uhr zum Starten.',
+  'PRIV_DUEL_TITLE_VS': '⚔️ Duell: {{match}}',
+  'PRIV_DUEL_TITLE_AGAINST': '⚔️ Duell gegen {{opponent}}',
   'PRIV_DUEL_REFUSED_DESC': '❌ Diese Herausforderung wurde abgelehnt. Das Zeitfenster wurde freigegeben.',
   'PRIV_DUEL_EXPIRED_DESC': '⌛ Diese Herausforderung ist nach 72 Std. ohne Antwort abgelaufen. Der Raum ist geschlossen.',
   'PRIV_ROOM_COMPLETED_TITLE': '🏁 Dieses private Rennen ist beendet. Der Raum ist nun dauerhaft geschlossen.',

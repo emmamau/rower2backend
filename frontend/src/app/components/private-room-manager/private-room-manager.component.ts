@@ -817,7 +817,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     if (cleanName) return cleanName;
     if (cleanLogin) return `@${cleanLogin}`;
     if (cleanEmail) return this.i18n.t('DUEL_GUEST_EMAIL', { email: cleanEmail });
-    return 'Adversaire';
+    return this.i18n.t('DUEL_OPPONENT_FALLBACK');
   }
 
   getDuelOpponentDisplay(source: any): string {
@@ -857,7 +857,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       return this.formatPlayerDisplay(source.opponentName, source.opponentLogin, source.opponentEmail);
     }
 
-    return 'Adversaire';
+    return this.i18n.t('DUEL_OPPONENT_FALLBACK');
   }
 
   get activeDuelOpponentDisplay(): string {
@@ -869,9 +869,9 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     if (!this.activeRoom) return '';
     const opp = this.activeDuelOpponentDisplay;
     if (opp.includes(' vs ')) {
-      return `⚔️ Duel : ${opp}`;
+      return this.i18n.t('PRIV_DUEL_TITLE_VS', { match: opp });
     }
-    return `⚔️ Duel contre ${opp}`;
+    return this.i18n.t('PRIV_DUEL_TITLE_AGAINST', { opponent: opp });
   }
 
   isSalonDuel(salon: SavedPrivateSalon): boolean {

@@ -147,7 +147,7 @@
 </header>
 
 <!-- HUD Header (Page d'accueil) -->
-<header class="hud-header" *ngIf="!isMobileFullscreenOnly">
+<header class="hud-header" [class.is-private-room-view]="hasActivePrivateRoom" *ngIf="!isMobileFullscreenOnly">
   <!-- EN-TÊTE DESKTOP UNIFIÉ SUR UNE LIGNE (min-width: 769px et min-height: 501px) -->
   <div class="desktop-unified-header">
     <!-- Gauche : Logo + Titre + Badge eSport -->
@@ -233,7 +233,7 @@
     <!-- Droite : Actions rapides & Compte -->
     <div class="duh-right">
       <button
-        *ngIf="isUserAdmin"
+        *ngIf="isUserAdmin && !hasActivePrivateRoom"
         type="button"
         class="duh-pill-admin"
         [class.active]="isAdminDashboardOpen"
@@ -344,7 +344,7 @@
 
       <!-- Actions compactes à droite du Header (Mobile Portrait <= 768px uniquement) -->
       <div class="mobile-portrait-header-actions">
-        @if (isUserAdmin) {
+        @if (isUserAdmin && !hasActivePrivateRoom) {
           <button
             type="button"
             class="btn-mobile-header-admin"
@@ -408,7 +408,7 @@
           <span class="mode-txt">{{ i18n.t('MODE_COCKPIT') }}</span>
         </button>
         <button
-          *ngIf="isUserAdmin"
+          *ngIf="isUserAdmin && !hasActivePrivateRoom"
           type="button"
           class="btn-nav-mode btn-nav-admin"
           [class.active]="isAdminDashboardOpen"
@@ -606,7 +606,7 @@
       <!-- GAUCHE 2EME LIGNE : Appareillage Montre Garmin OU Joueur identifié -->
       @if (isIdentified) {
         <!-- Carte utilisateur unifiée Mobile Portrait (<= 768px portrait) -->
-        <div class="mobile-unified-user-card" *ngIf="!hasActivePrivateRoom">
+        <div class="mobile-unified-user-card" [class.is-salon-compact]="hasActivePrivateRoom">
           <!-- Ligne 1 : Avatar + Pseudo + Badges alignés -->
           <div class="muuc-row-identity">
             <button
@@ -634,8 +634,8 @@
             </div>
           </div>
 
-          <!-- Ligne 2 : Stats sur une ligne -->
-          <div class="muuc-row-stats">
+          <!-- Ligne 2 : Stats sur une ligne (masquée en consultation de salon privé pour gagner en hauteur) -->
+          <div class="muuc-row-stats" *ngIf="!hasActivePrivateRoom">
             <span class="muuc-stat-item"><strong class="highlight">#{{ generalUserRank }}</strong> {{ i18n.t('GENERAL_RANK') }}</span>
             <span class="muuc-stat-dot" aria-hidden="true">•</span>
             <span class="muuc-stat-item"><strong>{{ currentUser.points || 0 }}</strong> {{ i18n.t('POINTS') }}</span>
@@ -650,8 +650,8 @@
           </div>
 
           <!-- Ligne 3 : Bannière contextuelle 1er départ + Statut montre Garmin -->
-          <div class="muuc-row-context">
-            @if (!lastRaceSummary?.hasRaced) {
+          <div class="muuc-row-context" [class.is-compact]="hasActivePrivateRoom">
+            @if (!hasActivePrivateRoom && !lastRaceSummary?.hasRaced) {
               <button
                 type="button"
                 class="muuc-first-race-cta"
@@ -745,7 +745,7 @@
         </div>
       } @else {
         <!-- Carte Invité unifiée Mode Paysage (max-height: 500px, orientation: landscape) -->
-        <div class="landscape-unified-guest-card" *ngIf="!hasActivePrivateRoom">
+        <div class="landscape-unified-guest-card" [class.is-salon-compact]="hasActivePrivateRoom">
           <div class="lugc-row-top">
             <span class="lugc-avatar" aria-hidden="true">👤</span>
             <div class="lugc-pseudo-box is-clickable" (click)="editGuestPseudoRequest.emit()" [title]="i18n.t('HEADER_GUEST_EDIT_TIP')">
@@ -819,7 +819,7 @@
 
       <!-- Bouton Administration Plateforme (Back-Office Complet & Configuration des courses publiques) -->
       <button
-        *ngIf="isUserAdmin"
+        *ngIf="isUserAdmin && !hasActivePrivateRoom"
         type="button"
         class="btn-hud btn-admin-backoffice is-admin"
         (click)="openAdminDashboardRequest.emit()"
