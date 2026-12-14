@@ -443,6 +443,7 @@ class DuelChallengeModel {
   final String status;
   final String slotStart;
   final String? slotEnd;
+  final String? expiresAt;
   final int targetDistance;
   final String? title;
   final String? raceId;
@@ -461,6 +462,7 @@ class DuelChallengeModel {
     required this.status,
     required this.slotStart,
     this.slotEnd,
+    this.expiresAt,
     required this.targetDistance,
     this.title,
     this.raceId,
@@ -468,10 +470,24 @@ class DuelChallengeModel {
     this.pinCode,
   });
 
+  String get normalizedStatus => status.toUpperCase().trim();
+
+  /// Aligné avec le frontend web : seul un défi au statut PENDING est en attente de réponse.
+  bool get isPending => normalizedStatus == 'PENDING' || normalizedStatus == 'WAITING';
+
+  /// Aligné avec le frontend web : un défi actif a le statut PENDING ou ACCEPTED.
+  bool get isActiveDuel => isPending || normalizedStatus == 'ACCEPTED';
+
+  static List<DuelChallengeModel> filterPending(Iterable<DuelChallengeModel> duels) =>
+      duels.where((d) => d.isPending).toList(growable: false);
+
+  static List<DuelChallengeModel> filterActive(Iterable<DuelChallengeModel> duels) =>
+      duels.where((d) => d.isActiveDuel).toList(growable: false);
+
   factory DuelChallengeModel.fromJson(Map<String, dynamic> json) {
     return DuelChallengeModel(
       id: (json['id'] ?? '').toString(),
-      challengerId: (json['challengerId'] ?? '').toString(),
+      challengerId: (json['challengerUserId'] ?? json['challengerId'] ?? '').toString(),
       challengerLogin: (json['challengerLogin'] ?? '').toString(),
       challengerName: (json['challengerName'] ?? json['challengerLogin'] ?? '').toString(),
       challengedUserId: (json['challengedUserId'] ?? '').toString(),
@@ -481,11 +497,12 @@ class DuelChallengeModel {
       status: (json['status'] ?? 'PENDING').toString().toUpperCase(),
       slotStart: (json['slotStart'] ?? '').toString(),
       slotEnd: json['slotEnd']?.toString(),
+      expiresAt: json['expiresAt']?.toString(),
       targetDistance: (json['targetDistance'] as num?)?.toInt() ?? 2000,
       title: json['title']?.toString(),
-      raceId: json['raceId']?.toString(),
+      raceId: (json['raceId'] ?? json['roomId'])?.toString(),
       roomCode: json['roomCode']?.toString(),
-      pinCode: json['pinCode']?.toString(),
+      pinCode: (json['roomPin'] ?? json['pinCode'])?.toString(),
     );
   }
 }

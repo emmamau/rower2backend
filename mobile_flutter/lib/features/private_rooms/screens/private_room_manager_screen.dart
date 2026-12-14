@@ -43,7 +43,8 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
   List<PrivateRoomSummary> _myRooms = [];
   bool _isLoadingRooms = false;
 
-  List<DuelChallengeModel> _duels = [];
+  List<DuelChallengeModel> _receivedDuels = [];
+  List<DuelChallengeModel> _sentDuels = [];
   bool _isLoadingDuels = false;
 
   @override
@@ -138,24 +139,52 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     setState(() => _isLoadingDuels = true);
     try {
       final res = await ref.read(apiClientProvider).getMyDuelChallenges(user.id);
-      final list = <DuelChallengeModel>[];
+      final received = <DuelChallengeModel>[];
+      final sent = <DuelChallengeModel>[];
       if (res.data is Map) {
         final data = res.data as Map;
-        for (final key in ['received', 'sent', 'history', 'challenges']) {
-          if (data[key] is List) {
-            for (final item in data[key] as List) {
-              if (item is Map) {
-                final model = DuelChallengeModel.fromJson(Map<String, dynamic>.from(item));
-                if (!list.any((e) => e.id == model.id)) {
-                  list.add(model);
-                }
+        if (data['received'] is List) {
+          for (final item in data['received'] as List) {
+            if (item is Map) {
+              final model = DuelChallengeModel.fromJson(Map<String, dynamic>.from(item));
+              if (!received.any((e) => e.id == model.id)) {
+                received.add(model);
+              }
+            }
+          }
+        }
+        if (data['sent'] is List) {
+          for (final item in data['sent'] as List) {
+            if (item is Map) {
+              final model = DuelChallengeModel.fromJson(Map<String, dynamic>.from(item));
+              if (!sent.any((e) => e.id == model.id)) {
+                sent.add(model);
+              }
+            }
+          }
+        }
+        // Fallback compatibilité si un endpoint legacy renvoie une liste globale "challenges"
+        if (received.isEmpty && sent.isEmpty && data['challenges'] is List) {
+          final uid = user.id.trim().toLowerCase();
+          final login = user.login.trim().toLowerCase();
+          for (final item in data['challenges'] as List) {
+            if (item is Map) {
+              final model = DuelChallengeModel.fromJson(Map<String, dynamic>.from(item));
+              final isChallenger = (model.challengerId.isNotEmpty && model.challengerId.toLowerCase() == uid) ||
+                  (model.challengerLogin.isNotEmpty && login.isNotEmpty && model.challengerLogin.toLowerCase() == login);
+              final target = isChallenger ? sent : received;
+              if (!target.any((e) => e.id == model.id)) {
+                target.add(model);
               }
             }
           }
         }
       }
       if (mounted) {
-        setState(() => _duels = list);
+        setState(() {
+          _receivedDuels = received;
+          _sentDuels = sent;
+        });
       }
     } catch (_) {
     } finally {
@@ -379,13 +408,36 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
       );
     }
 
+    final pendingReceivedDuels = DuelChallengeModel.filterPending(_receivedDuels);
+    final activeCreatedDuelsCount = DuelChallengeModel.filterActive(_sentDuels).length;
+
     final isCompactLandscape = MediaQuery.of(context).size.height < 520;
     final tabDefs = [
-      (Icons.add_circle_outline, i18n.t('room_mgr_tab_create')),
-      (Icons.share, i18n.t('room_mgr_tab_share')),
-      (Icons.list_alt, i18n.t('room_mgr_tab_my_rooms', {'count': _myRooms.length})),
-      (Icons.sports_mma, i18n.t('room_mgr_tab_duels', {'count': _duels.length})),
+      (Icons.add_circle_outline, i18n.t('room_mgr_tab_create'), 0),
+      (Icons.share, i18n.t('room_mgr_tab_share'), 0),
+      (Icons.list_alt, i18n.t('room_mgr_tab_my_rooms', {'count': _myRooms.length}), 0),
+      (Icons.sports_mma, i18n.t('room_mgr_tab_duels_label'), pendingReceivedDuels.length),
     ];
+
+    Widget buildTabBadge(int count) {
+      if (count <= 0) return const SizedBox.shrink();
+      return Container(
+        margin: const EdgeInsets.only(left: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        decoration: BoxDecoration(
+          color: AppColors.red,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          '$count',
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xFF0F141E),
@@ -436,6 +488,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
                                 Icon(t.$1, size: 16),
                                 const SizedBox(width: 6),
                                 Text(t.$2, style: const TextStyle(fontSize: 12.5)),
+                                buildTabBadge(t.$3),
                               ],
                             ),
                           ),
@@ -470,7 +523,17 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
                 labelColor: AppColors.cyan,
                 unselectedLabelColor: Colors.white60,
                 tabs: [
-                  for (final t in tabDefs) Tab(icon: Icon(t.$1, size: 18), text: t.$2),
+                  for (final t in tabDefs)
+                    Tab(
+                      icon: Icon(t.$1, size: 18),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(t.$2),
+                          buildTabBadge(t.$3),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -529,10 +592,14 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
           ),
           DuelsTab(
             user: user,
-            challenges: _duels,
+            pendingReceivedChallenges: pendingReceivedDuels,
+            activeCreatedDuelsCount: activeCreatedDuelsCount,
             isLoading: _isLoadingDuels,
-            onRefresh: _loadMyDuels,
+            onRefresh: () async {
+              await Future.wait([_loadMyDuels(), _loadMyRooms()]);
+            },
             onEnterDuel: (c) => _enterDuelChallenge(c, user),
+            onViewMyRooms: () => _tabController.animateTo(2),
           ),
         ],
       ),

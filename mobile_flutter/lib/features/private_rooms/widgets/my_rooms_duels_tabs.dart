@@ -195,18 +195,22 @@ class MyRoomsTab extends ConsumerWidget {
 
 class DuelsTab extends ConsumerStatefulWidget {
   final UserProfile user;
-  final List<DuelChallengeModel> challenges;
+  final List<DuelChallengeModel> pendingReceivedChallenges;
+  final int activeCreatedDuelsCount;
   final bool isLoading;
   final Future<void> Function() onRefresh;
   final void Function(DuelChallengeModel challenge) onEnterDuel;
+  final VoidCallback? onViewMyRooms;
 
   const DuelsTab({
     super.key,
     required this.user,
-    required this.challenges,
+    required this.pendingReceivedChallenges,
+    this.activeCreatedDuelsCount = 0,
     required this.isLoading,
     required this.onRefresh,
     required this.onEnterDuel,
+    this.onViewMyRooms,
   });
 
   @override
@@ -231,23 +235,10 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
     }
   }
 
-  Future<void> _cancel(String challengeId) async {
-    setState(() => _busyId = challengeId);
-    try {
-      await ref.read(apiClientProvider).cancelDuelChallenge(
-            challengeId,
-            userId: widget.user.id,
-          );
-      await widget.onRefresh();
-    } catch (_) {
-    } finally {
-      if (mounted) setState(() => _busyId = null);
-    }
-  }
-
   String _localizedDuelStatus(String status, I18nNotifier i18n) {
     switch (status.toUpperCase().trim()) {
       case 'PENDING':
+      case 'WAITING':
         return i18n.t('duel_status_pending');
       case 'ACCEPTED':
         return i18n.t('duel_status_accepted');
@@ -272,137 +263,207 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
     final df = DateFormat('dd/MM HH:mm');
+    final tf = DateFormat('HH:mm');
+    final pendingList = DuelChallengeModel.filterPending(widget.pendingReceivedChallenges);
+    final createdCount = widget.activeCreatedDuelsCount;
 
-    if (widget.isLoading && widget.challenges.isEmpty) {
+    if (widget.isLoading && pendingList.isEmpty && createdCount == 0) {
       return const Center(child: CircularProgressIndicator(color: AppColors.cyan));
     }
 
-    if (widget.challenges.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: widget.onRefresh,
-        child: ListView(
-          children: [
-            const SizedBox(height: 80),
-            Center(
-              child: Text(
-                i18n.t('room_duel_empty'),
-                style: const TextStyle(color: Colors.white54, fontSize: 14),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
     final isCompactLandscape = MediaQuery.of(context).size.height < 520;
+    final createdDesc = createdCount > 0
+        ? i18n.t(
+            createdCount == 1
+                ? 'room_duels_created_count_singular'
+                : 'room_duels_created_count_plural',
+            {'count': createdCount},
+          )
+        : i18n.t('room_duels_created_empty_desc');
 
     return RefreshIndicator(
       onRefresh: widget.onRefresh,
-      child: ListView.separated(
+      child: ListView(
         padding: EdgeInsets.symmetric(horizontal: 16, vertical: isCompactLandscape ? 8 : 16),
-        itemCount: widget.challenges.length,
-        separatorBuilder: (_, __) => SizedBox(height: isCompactLandscape ? 8 : 10),
-        itemBuilder: (ctx, i) {
-          final c = widget.challenges[i];
-          final isChallenger = c.challengerId == widget.user.id;
-          final opponent = isChallenger
-              ? (c.challengedLogin.isNotEmpty ? '@${c.challengedLogin}' : (c.challengedEmail ?? c.challengedName))
-              : '@${c.challengerLogin}';
-          final dt = DateTime.tryParse(c.slotStart)?.toLocal();
-          final slotLabel = dt != null ? df.format(dt) : c.slotStart;
-          final isBusy = _busyId == c.id;
+        children: [
+          if (pendingList.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                i18n.t('room_duels_received_title', {'count': pendingList.length}),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                ),
+              ),
+            ),
+            for (var i = 0; i < pendingList.length; i++) ...[
+              if (i > 0) SizedBox(height: isCompactLandscape ? 8 : 10),
+              Builder(
+                builder: (_) {
+                  final c = pendingList[i];
+                  final opponent = c.challengerLogin.isNotEmpty
+                      ? '@${c.challengerLogin}'
+                      : c.challengerName;
+                  final dtStart = DateTime.tryParse(c.slotStart)?.toLocal();
+                  final dtEnd = c.slotEnd != null ? DateTime.tryParse(c.slotEnd!)?.toLocal() : null;
+                  final slotLabel = dtStart != null
+                      ? (dtEnd != null ? '${df.format(dtStart)} → ${tf.format(dtEnd)}' : df.format(dtStart))
+                      : c.slotStart;
+                  final dtExp = c.expiresAt != null ? DateTime.tryParse(c.expiresAt!)?.toLocal() : null;
+                  final isBusy = _busyId == c.id;
 
-          return Container(
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: isCompactLandscape ? 10 : 14),
+                  return Container(
+                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: isCompactLandscape ? 10 : 14),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.amber.withOpacity(0.35)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '⚔️ ${i18n.t('room_duel_from', {'opponent': opponent})}',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.amber.withOpacity(0.2),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                _localizedDuelStatus(c.status, i18n),
+                                style: const TextStyle(
+                                  color: Colors.amberAccent,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '${c.targetDistance}m · 📅 $slotLabel',
+                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                        if (dtExp != null) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            i18n.t('room_duels_expires_on', {'date': df.format(dtExp)}),
+                            style: const TextStyle(color: Colors.white54, fontSize: 11.5),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.green,
+                                  foregroundColor: Colors.black,
+                                ),
+                                onPressed: isBusy ? null : () => _respond(c.id, 'accept'),
+                                child: Text(i18n.t('room_duel_accept'), style: const TextStyle(fontSize: 12)),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.red,
+                                  side: const BorderSide(color: AppColors.red),
+                                ),
+                                onPressed: isBusy ? null : () => _respond(c.id, 'refuse'),
+                                child: Text(i18n.t('room_duel_refuse'), style: const TextStyle(fontSize: 12)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+          ] else
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
+              alignment: Alignment.center,
+              child: Text(
+                i18n.t('room_duels_pending_empty'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white54, fontSize: 14),
+              ),
+            ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: AppColors.surface,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.white12),
+              border: Border.all(color: AppColors.cyan.withOpacity(0.35)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const Icon(Icons.info_outline_rounded, color: AppColors.cyan, size: 18),
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        isChallenger
-                            ? i18n.t('room_duel_vs', {'opponent': opponent})
-                            : '⚔️ ${i18n.t('room_duel_from', {'opponent': opponent})}',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: c.status == 'ACCEPTED'
-                            ? AppColors.green.withOpacity(0.2)
-                            : c.status == 'PENDING'
-                                ? Colors.amber.withOpacity(0.2)
-                                : Colors.white10,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        _localizedDuelStatus(c.status, i18n),
-                        style: TextStyle(
-                          color: c.status == 'ACCEPTED'
-                              ? AppColors.green
-                              : c.status == 'PENDING'
-                                  ? Colors.amberAccent
-                                  : Colors.white54,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            i18n.t('room_duels_created_notice_title'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            createdDesc,
+                            style: const TextStyle(color: Colors.white70, fontSize: 12),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  '${c.targetDistance}m · 📅 $slotLabel',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-                const SizedBox(height: 10),
-                if (c.status == 'PENDING' && !isChallenger)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(backgroundColor: AppColors.green, foregroundColor: Colors.black),
-                          onPressed: isBusy ? null : () => _respond(c.id, 'accept'),
-                          child: Text(i18n.t('room_duel_accept'), style: const TextStyle(fontSize: 12)),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(foregroundColor: AppColors.red, side: const BorderSide(color: AppColors.red)),
-                          onPressed: isBusy ? null : () => _respond(c.id, 'refuse'),
-                          child: Text(i18n.t('room_duel_refuse'), style: const TextStyle(fontSize: 12)),
-                        ),
-                      ),
-                    ],
-                  )
-                else if (c.status == 'PENDING' && isChallenger)
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(foregroundColor: AppColors.red, side: const BorderSide(color: AppColors.red)),
-                    onPressed: isBusy ? null : () => _cancel(c.id),
-                    child: Text(i18n.t('room_duel_cancel'), style: const TextStyle(fontSize: 12)),
-                  )
-                else if (c.status == 'ACCEPTED' && (c.raceId != null || c.roomCode != null))
-                  SizedBox(
-                    width: double.infinity,
+                if (widget.onViewMyRooms != null) ...[
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerRight,
                     child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.cyan, foregroundColor: Colors.black),
-                      onPressed: () => widget.onEnterDuel(c),
-                      icon: const Icon(Icons.rowing, size: 16),
-                      label: Text(i18n.t('room_duel_enter')),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.cyan,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      ),
+                      onPressed: widget.onViewMyRooms,
+                      icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                      label: Text(
+                        i18n.t('room_duels_view_my_rooms'),
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
+                ],
               ],
             ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }
