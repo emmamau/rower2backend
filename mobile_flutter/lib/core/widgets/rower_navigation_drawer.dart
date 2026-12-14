@@ -7,6 +7,7 @@ import '../../features/account/screens/leaderboard_screen.dart';
 import '../../features/account/screens/statistics_screen.dart';
 import '../../features/account/screens/subscription_screen.dart';
 import '../../features/auth/controllers/auth_controller.dart';
+import '../../features/auth/widgets/claim_code_modal.dart';
 import '../../features/auth/widgets/kayak_customizer_modal.dart';
 import '../../features/auth/widgets/login_modal.dart';
 import '../../features/ble/models/rowing_metrics.dart';
@@ -14,6 +15,7 @@ import '../../features/ble/services/ble_ftms_service.dart';
 import '../../features/ble/widgets/ble_scanner_sheet.dart';
 import '../../features/private_rooms/screens/private_room_manager_screen.dart';
 import '../../features/race/controllers/race_controller.dart';
+import '../../features/race/screens/race_screen.dart';
 import '../../features/race/widgets/offline_history_sheet.dart';
 import '../../features/race/widgets/regatta_settings_sheet.dart';
 import '../config/app_config.dart';
@@ -188,6 +190,52 @@ class RowerNavigationDrawer extends ConsumerWidget {
                     onTap: () {
                       Navigator.of(context).pop();
                       showOfflineHistorySheet(context);
+                    },
+                  ),
+                  _DrawerItem(
+                    icon: Icons.pin_rounded,
+                    iconColor: AppColors.cyan,
+                    title: i18n.t('menu_join_with_pin'),
+                    onTap: () async {
+                      final navigator = Navigator.of(context);
+                      final scaffoldMessenger = ScaffoldMessenger.of(context);
+                      navigator.pop();
+                      if (!isMember) {
+                        await LoginModal.show(navigator.context);
+                        if (!ref.read(authControllerProvider.notifier).isAuthenticatedMember) {
+                          return;
+                        }
+                      }
+                      if (!navigator.context.mounted) return;
+                      final result = await ClaimCodeModal.showWithResult(navigator.context);
+                      if (result == null || !navigator.context.mounted) return;
+                      if (!result.isImmediate || result.openWaitingList) {
+                        scaffoldMessenger.showSnackBar(
+                          SnackBar(
+                            content: Text(i18n.t('auth_claim_scheduled_added_title')),
+                            backgroundColor: AppColors.cyan,
+                          ),
+                        );
+                        navigator.push(
+                          MaterialPageRoute(
+                            builder: (_) => const PrivateRoomManagerScreen(
+                              initialTabIndex: 2,
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      ref.read(raceControllerProvider.notifier).setupFromPrivateRoom(result.payload);
+                      final target = result.targetDistance > 0 ? result.targetDistance.toDouble() : 2000.0;
+                      navigator.push(
+                        MaterialPageRoute(
+                          builder: (_) => RaceScreen(
+                            mode: RaceEntryMode.privateRoom,
+                            roomId: result.roomId.isNotEmpty ? result.roomId : 'salon',
+                            targetDistance: target,
+                          ),
+                        ),
+                      );
                     },
                   ),
                   _DrawerItem(

@@ -213,26 +213,41 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Future<void> _showPrivateRoomPin() async {
     if (!await _ensureAuthenticated()) return;
+    if (!mounted) return;
+
+    final result = await ClaimCodeModal.showWithResult(context);
+    if (result == null || !mounted) return;
+
+    if (!result.isImmediate || result.openWaitingList) {
+      final i18n = ref.read(i18nProvider.notifier);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(i18n.t('auth_claim_scheduled_added_title')),
+          backgroundColor: AppColors.cyan,
+        ),
+      );
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => const PrivateRoomManagerScreen(initialTabIndex: 2),
+        ),
+      );
+      return;
+    }
+
     if (!await _ensureBleConnected()) return;
     if (!mounted) return;
 
-    final result = await ClaimCodeModal.show(context);
-    if (result != null && mounted) {
-      ref.read(raceControllerProvider.notifier).setupFromPrivateRoom(result);
-      final roomId = result['raceId']?.toString() ?? result['id']?.toString() ?? 'salon';
-      final target = result['targetDistance'] is num
-          ? (result['targetDistance'] as num).toDouble()
-          : 2000.0;
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => RaceScreen(
-            mode: RaceEntryMode.privateRoom,
-            roomId: roomId,
-            targetDistance: target,
-          ),
+    ref.read(raceControllerProvider.notifier).setupFromPrivateRoom(result.payload);
+    final target = result.targetDistance > 0 ? result.targetDistance.toDouble() : 2000.0;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => RaceScreen(
+          mode: RaceEntryMode.privateRoom,
+          roomId: result.roomId.isNotEmpty ? result.roomId : 'salon',
+          targetDistance: target,
         ),
-      );
-    }
+      ),
+    );
   }
 
   Future<void> _joinPublicRace() async {

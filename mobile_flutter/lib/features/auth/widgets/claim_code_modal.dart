@@ -7,19 +7,27 @@ import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/web_platform_link_banner.dart';
+import '../../private_rooms/models/pin_join_helper.dart';
 import '../../private_rooms/models/private_room_models.dart';
 import '../controllers/auth_controller.dart';
 
 class ClaimCodeModal extends ConsumerStatefulWidget {
   const ClaimCodeModal({super.key});
 
-  static Future<Map<String, dynamic>?> show(BuildContext context) {
-    return showModalBottomSheet<Map<String, dynamic>>(
+  /// Ouvre la modale et retourne un [PinJoinResult] complet (imminent vs programmé vs déjà rejoint).
+  static Future<PinJoinResult?> showWithResult(BuildContext context) {
+    return showModalBottomSheet<PinJoinResult>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => const ClaimCodeModal(),
     );
+  }
+
+  /// Méthode rétrocompatible retournant uniquement les données JSON du salon rejoint.
+  static Future<Map<String, dynamic>?> show(BuildContext context) async {
+    final result = await showWithResult(context);
+    return result?.payload;
   }
 
   @override
@@ -33,6 +41,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
   bool _isLoadingRooms = false;
   String? _joiningRoomId;
   String? _errorMessage;
+  PinJoinResult? _pendingResult;
   List<PrivateRoomSummary> _associatedRooms = [];
 
   @override
@@ -79,16 +88,33 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
   String _extractErrorMessage(Object e) {
     final i18n = ref.read(i18nProvider.notifier);
     if (e is DioException) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.connectionError) {
+        return i18n.t('auth_claim_err_network');
+      }
+      final statusCode = e.response?.statusCode;
       final data = e.response?.data;
+      String? errorCode;
+      String? serverMsg;
       if (data is Map) {
+        errorCode = data['errorCode']?.toString();
         final msg = data['message'] ?? data['error'];
         if (msg != null && msg.toString().trim().isNotEmpty) {
-          return msg.toString().trim();
+          serverMsg = msg.toString().trim();
         }
+      }
+      final mappedKey = pinErrorCodeToI18nKey(errorCode, statusCode: statusCode);
+      if (mappedKey != null) {
+        return i18n.t(mappedKey);
+      }
+      if (serverMsg != null) {
+        return serverMsg;
       }
       return i18n.t('auth_claim_err_join_failed');
     }
-    return e.toString().replaceAll('Exception:', '').trim();
+    return i18n.t('auth_claim_err_join_failed');
   }
 
   Future<void> _joinWithCode(String code, {PrivateRoomSummary? room}) async {
@@ -103,6 +129,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
       _isLoading = true;
       _joiningRoomId = room?.id;
       _errorMessage = null;
+      _pendingResult = null;
     });
 
     try {
@@ -133,9 +160,28 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
       if (res.statusCode == 200 && res.data is Map) {
         final data = Map<String, dynamic>.from(res.data as Map);
         data['userId'] = data['userId'] ?? user.id;
-        if (mounted) Navigator.of(context).pop(data);
+        final result = parsePinJoinResult(data);
+
+        // Si le salon est programmé ultérieurement ou déjà rejoint, afficher une confirmation claire
+        if (!result.isImmediate || result.alreadyJoined) {
+          _loadAssociatedRooms();
+          if (mounted) {
+            setState(() {
+              _isLoading = false;
+              _joiningRoomId = null;
+              _pendingResult = result;
+            });
+          }
+          return;
+        }
+
+        if (mounted) Navigator.of(context).pop(result);
       } else {
-        throw Exception(i18n.t('auth_claim_err_invalid_pin'));
+        throw DioException(
+          requestOptions: res.requestOptions,
+          response: res,
+          type: DioExceptionType.badResponse,
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -149,12 +195,19 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
   }
 
   Future<void> _submit() async {
-    final code = _codeController.text.trim().toUpperCase();
+    final code = normalizePinCode(_codeController.text);
     final i18n = ref.read(i18nProvider.notifier);
 
     if (code.length < 4) {
       setState(() => _errorMessage = i18n.t('auth_claim_err_pin_length'));
       return;
+    }
+
+    if (_codeController.text != code) {
+      _codeController.value = TextEditingValue(
+        text: code,
+        selection: TextSelection.collapsed(offset: code.length),
+      );
     }
 
     await _joinWithCode(code);
@@ -215,6 +268,137 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
       default:
         return i18n.t('room_mode_multi');
     }
+  }
+
+  Widget _buildPendingResultCard(PinJoinResult result, I18nNotifier i18n) {
+    final isScheduledFuture = !result.isImmediate;
+    final accentColor = isScheduledFuture ? AppColors.cyan : AppColors.green;
+    final formattedDate = result.scheduledStartTime != null
+        ? DateFormat('dd/MM/yyyy HH:mm').format(result.scheduledStartTime!)
+        : '';
+    final countdown = result.scheduledStartTime != null
+        ? formatPinCountdown(result.scheduledStartTime!.difference(DateTime.now()))
+        : '';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: accentColor.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accentColor.withOpacity(0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isScheduledFuture ? Icons.schedule_rounded : Icons.check_circle_outline_rounded,
+                color: accentColor,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isScheduledFuture
+                      ? i18n.t('auth_claim_scheduled_added_title')
+                      : i18n.t('auth_claim_already_joined_banner'),
+                  style: TextStyle(
+                    color: accentColor,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (result.roomTitle.isNotEmpty || result.targetDistance > 0) ...[
+            const SizedBox(height: 6),
+            Text(
+              '${result.roomTitle.isNotEmpty ? result.roomTitle : i18n.t('room_default_title')} · ${result.targetDistance}m',
+              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+            ),
+          ],
+          if (isScheduledFuture && formattedDate.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              i18n.t('auth_claim_scheduled_added_desc', {'date': formattedDate}),
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            if (countdown.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                i18n.t('auth_claim_countdown_label', {'time': countdown}),
+                style: const TextStyle(color: AppColors.yellow, fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ],
+          ] else if (isScheduledFuture == false && result.alreadyJoined) ...[
+            const SizedBox(height: 4),
+            Text(
+              i18n.t('auth_claim_already_joined_banner'),
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (isScheduledFuture)
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.cyan,
+                      foregroundColor: Colors.black,
+                      minimumSize: const Size(0, 40),
+                    ),
+                    onPressed: () {
+                      Navigator.of(context).pop(result.copyWith(openWaitingList: true));
+                    },
+                    child: Text(
+                      i18n.t('auth_claim_btn_view_waiting_rooms'),
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white70,
+                    side: const BorderSide(color: Colors.white24),
+                    minimumSize: const Size(0, 40),
+                  ),
+                  onPressed: () {
+                    Navigator.of(context).pop(result.copyWith(isImmediate: true, openWaitingList: false));
+                  },
+                  child: Text(
+                    i18n.t('auth_claim_btn_enter_water_line'),
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                ),
+              ],
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.green,
+                  foregroundColor: Colors.black,
+                  minimumSize: const Size(double.infinity, 40),
+                ),
+                onPressed: () {
+                  Navigator.of(context).pop(result.copyWith(isImmediate: true, openWaitingList: false));
+                },
+                child: Text(
+                  i18n.t('auth_claim_already_joined_open'),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   String _statusLabel(PrivateRoomSummary room) {
@@ -306,14 +490,42 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
                 ),
               ),
             ),
+            const SizedBox(height: 6),
+            Center(
+              child: Text(
+                i18n.t('auth_claim_pin_hint'),
+                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+              ),
+            ),
             const SizedBox(height: 16),
 
+            if (_pendingResult != null) ...[
+              _buildPendingResultCard(_pendingResult!, i18n),
+              const SizedBox(height: 16),
+            ],
+
             if (_errorMessage != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  _errorMessage!,
-                  style: const TextStyle(color: AppColors.red, fontSize: 13),
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.red.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.red.withOpacity(0.4)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.error_outline_rounded, color: AppColors.red, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _errorMessage!,
+                        style: const TextStyle(color: AppColors.red, fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
                 ),
               ),
 

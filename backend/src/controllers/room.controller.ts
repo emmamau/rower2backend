@@ -103,6 +103,7 @@ export class RoomController {
       if (!race) {
         res.status(404).json({
           success: false,
+          errorCode: "ROOM_NOT_FOUND",
           error: "Salon introuvable ou expiré",
           message: "Salon introuvable ou expiré"
         });
@@ -141,6 +142,7 @@ export class RoomController {
       if (race.status === "COMPLETED" || race.status === "ABANDONED" || race.status === "STOPPED" || race.status === "CANCELLED") {
         res.status(410).json({
           success: false,
+          errorCode: "ROOM_CLOSED",
           error: "Ce salon est déjà terminé.",
           message: "Ce salon est déjà terminé."
         });
@@ -193,6 +195,7 @@ export class RoomController {
       if (!alreadyApproved && !isHost && !race.isSolo && !race.isBotDuel && !race.isDuel1v1 && engagedHumans >= organizerCapacity && engagedHumans < (race.maxParticipants || 100)) {
         res.status(409).json({
           success: false,
+          errorCode: "ROOM_FULL",
           error: "Capacité maximale atteinte pour ce salon",
           message: "Capacité maximale atteinte pour ce salon"
         });
@@ -202,6 +205,7 @@ export class RoomController {
       if (race.status === "RUNNING" && !alreadyApproved && !isHost) {
         res.status(410).json({
           success: false,
+          errorCode: "RACE_ALREADY_STARTED",
           error: "Cette course a déjà été lancée.",
           message: "Cette course a déjà été lancée."
         });
@@ -226,16 +230,56 @@ export class RoomController {
       if (race.isBotDuel && !isHost && !alreadyApproved && !viaPin && !isDeviceAuthenticated) {
         res.status(403).json({
           success: false,
+          errorCode: "BOT_DUEL_HOST_ONLY",
           error: "Ce duel contre un bot est réservé à son créateur",
           message: "Ce duel contre un bot est réservé à son créateur"
         });
         return;
       }
 
+      // 1b. Contrôle strict des participants autorisés pour un duel 1v1
+      if (race.isDuel1v1 && duelChallengeInfo && !isAdmin && !isHost && !alreadyApproved) {
+        const candidateIds = new Set<string>(
+          [
+            String(userId || "").trim().toLowerCase(),
+            bodyUserId.toLowerCase(),
+            String(user?.id || "").trim().toLowerCase(),
+            String(user?.login || "").trim().toLowerCase(),
+          ].filter(Boolean)
+        );
+        const candidateEmail = String(user?.email || "").trim().toLowerCase();
+
+        const allowedIds = new Set<string>(
+          [
+            duelChallengeInfo.challengerUserId,
+            duelChallengeInfo.challengerLogin,
+            duelChallengeInfo.challengedUserId,
+            duelChallengeInfo.challengedLogin,
+          ]
+            .map((v: any) => String(v || "").trim().toLowerCase())
+            .filter(Boolean)
+        );
+        const allowedEmail = String(duelChallengeInfo.challengedEmail || "").trim().toLowerCase();
+
+        const isIdAuthorized = Array.from(candidateIds).some((cid) => allowedIds.has(cid));
+        const isEmailAuthorized = Boolean(candidateEmail && allowedEmail && candidateEmail === allowedEmail);
+
+        if (!isIdAuthorized && !isEmailAuthorized) {
+          res.status(403).json({
+            success: false,
+            errorCode: "DUEL_NOT_AUTHORIZED",
+            error: "Ce duel est réservé aux participants prévus.",
+            message: "Ce duel est réservé aux participants prévus."
+          });
+          return;
+        }
+      }
+
       // 2. Contrôle de prérequis d'abonnement
       if (race.requiresSubscription && !isSubscriber && !isHost && !isAdmin) {
         res.status(403).json({
           success: false,
+          errorCode: "SUBSCRIPTION_REQUIRED",
           error: "Abonnement requis pour ce salon",
           message: "Abonnement requis pour ce salon"
         });
@@ -248,6 +292,7 @@ export class RoomController {
         if (!eligible) {
           res.status(403).json({
             success: false,
+            errorCode: "LEAGUE_REQUIRED",
             error: `Niveau de ligue insuffisant pour ce salon (requis : ${race.requiredLeague})`,
             message: `Niveau de ligue insuffisant pour ce salon (requis : ${race.requiredLeague})`
           });
@@ -327,8 +372,31 @@ export class RoomController {
       );
 
       if ("error" in joinResult) {
+        const errText = String(joinResult.error || "");
+        let errorCode = "JOIN_FAILED";
+        if (joinResult.statusCode === 404) {
+          errorCode = "ROOM_NOT_FOUND";
+        } else if (joinResult.statusCode === 409) {
+          errorCode = "ROOM_FULL";
+        } else if (joinResult.statusCode === 410) {
+          errorCode = errText.toLowerCase().includes("lancée") ? "RACE_ALREADY_STARTED" : "ROOM_CLOSED";
+        } else if (joinResult.statusCode === 403) {
+          const lower = errText.toLowerCase();
+          if (lower.includes("refusée")) {
+            errorCode = "REJECTED_BY_HOST";
+          } else if (lower.includes("bot")) {
+            errorCode = "BOT_DUEL_HOST_ONLY";
+          } else if (lower.includes("solo")) {
+            errorCode = "SOLO_HOST_ONLY";
+          } else if (lower.includes("abonnement")) {
+            errorCode = "SUBSCRIPTION_REQUIRED";
+          } else if (lower.includes("ligue")) {
+            errorCode = "LEAGUE_REQUIRED";
+          }
+        }
         res.status(joinResult.statusCode).json({
           success: false,
+          errorCode,
           error: joinResult.error,
           message: joinResult.error
         });
@@ -496,6 +564,7 @@ export class RoomController {
         targetDistance: race.targetDistance,
         status: race.status === "RUNNING" ? "in_progress" : "waiting",
         internalStatus: race.status,
+        alreadyJoined: Boolean(alreadyApproved || joinResult.alreadyJoined),
         ready: joinResult.ready !== false,
         connectionState: joinResult.connectionState || (joinResult.ready === false ? "CONNECTED" : "READY"),
         isBotDuel: Boolean(race.isBotDuel),

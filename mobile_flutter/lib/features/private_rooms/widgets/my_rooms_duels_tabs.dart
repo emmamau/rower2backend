@@ -15,6 +15,7 @@ class MyRoomsTab extends ConsumerWidget {
   final Future<void> Function() onRefresh;
   final void Function(PrivateRoomSummary room) onSelectRoom;
   final void Function(PrivateRoomSummary room) onEnterRoom;
+  final VoidCallback? onJoinWithPin;
 
   const MyRoomsTab({
     super.key,
@@ -24,6 +25,7 @@ class MyRoomsTab extends ConsumerWidget {
     required this.onRefresh,
     required this.onSelectRoom,
     required this.onEnterRoom,
+    this.onJoinWithPin,
   });
 
   String _localizedGameMode(String mode, I18nNotifier i18n) {
@@ -86,6 +88,22 @@ class MyRoomsTab extends ConsumerWidget {
                 style: const TextStyle(color: Colors.white54, fontSize: 14),
               ),
             ),
+            if (onJoinWithPin != null) ...[
+              const SizedBox(height: 16),
+              Center(
+                child: OutlinedButton.icon(
+                  onPressed: onJoinWithPin,
+                  icon: const Icon(Icons.pin_rounded, size: 18, color: AppColors.cyan),
+                  label: Text(
+                    i18n.t('room_list_join_with_pin_btn'),
+                    style: const TextStyle(color: AppColors.cyan),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppColors.cyan),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       );
@@ -131,6 +149,22 @@ class MyRoomsTab extends ConsumerWidget {
                   '${i18n.t('race_pin_label', {'pin': pin})} · ${_localizedGameMode(room.gameMode, i18n)} · ${_localizedRoomStatus(room.status, i18n)}',
                   style: const TextStyle(color: Colors.white60, fontSize: 12),
                 ),
+                if (room.scheduledStartTime != null && room.scheduledStartTime!.isNotEmpty) ...[
+                  Builder(
+                    builder: (_) {
+                      final dt = DateTime.tryParse(room.scheduledStartTime!)?.toLocal();
+                      if (dt == null) return const SizedBox.shrink();
+                      final formatted = DateFormat('dd/MM/yyyy HH:mm').format(dt);
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          i18n.t('room_scheduled_label', {'date': formatted}),
+                          style: const TextStyle(color: AppColors.cyan, fontSize: 11.5, fontWeight: FontWeight.w600),
+                        ),
+                      );
+                    },
+                  ),
+                ],
                 const SizedBox(height: 10),
                 Row(
                   children: [

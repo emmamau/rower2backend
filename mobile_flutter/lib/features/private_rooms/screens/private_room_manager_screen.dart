@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
+import '../../auth/widgets/claim_code_modal.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
 import '../../ble/services/garmin_pairing_service.dart';
@@ -110,7 +111,10 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     if (user == null) return;
     setState(() => _isLoadingRooms = true);
     try {
-      final res = await ref.read(apiClientProvider).listPrivateRaces(hostUserId: user.id);
+      final res = await ref.read(apiClientProvider).listPrivateRaces(
+            userId: user.id,
+            activeOnly: true,
+          );
       final list = <PrivateRoomSummary>[];
       if (res.data is Map && res.data['races'] is List) {
         for (final item in res.data['races'] as List) {
@@ -182,6 +186,42 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     return confirmed == true &&
         (bleService.isHardwareReady(allowTestMode: canUseTestMode) ||
             ref.read(garminPairingProvider).isPaired);
+  }
+
+  Future<void> _openJoinWithPin(UserProfile user) async {
+    final result = await ClaimCodeModal.showWithResult(context);
+    if (result == null || !mounted) return;
+
+    await _loadMyRooms();
+    await _loadMyDuels();
+    if (!mounted) return;
+
+    if (!result.isImmediate || result.openWaitingList) {
+      _tabController.animateTo(2);
+      final i18n = ref.read(i18nProvider.notifier);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(i18n.t('auth_claim_scheduled_added_title')),
+          backgroundColor: AppColors.cyan,
+        ),
+      );
+      return;
+    }
+
+    if (!await _ensureBleConnected()) return;
+    if (!mounted) return;
+
+    ref.read(raceControllerProvider.notifier).setupFromPrivateRoom(result.payload);
+    final target = result.targetDistance > 0 ? result.targetDistance.toDouble() : 2000.0;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RaceScreen(
+          mode: RaceEntryMode.privateRoom,
+          roomId: result.roomId.isNotEmpty ? result.roomId : 'salon',
+          targetDistance: target,
+        ),
+      ),
+    );
   }
 
   Future<void> _enterRoom(PrivateRoomSummary room, UserProfile user) async {
@@ -354,8 +394,13 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
               backgroundColor: const Color(0xFF141A28),
               toolbarHeight: 48,
               titleSpacing: 0,
-              actions: const [
-                Padding(
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.pin_rounded, color: AppColors.cyan),
+                  tooltip: i18n.t('room_mgr_join_pin_tooltip'),
+                  onPressed: () => _openJoinWithPin(user),
+                ),
+                const Padding(
                   padding: EdgeInsets.only(right: 8),
                   child: Center(
                     child: BleStatusButton(
@@ -403,8 +448,13 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
           : AppBar(
               backgroundColor: const Color(0xFF141A28),
               title: Text(i18n.t('room_mgr_title')),
-              actions: const [
-                Padding(
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.pin_rounded, color: AppColors.cyan),
+                  tooltip: i18n.t('room_mgr_join_pin_tooltip'),
+                  onPressed: () => _openJoinWithPin(user),
+                ),
+                const Padding(
                   padding: EdgeInsets.only(right: 8),
                   child: Center(
                     child: BleStatusButton(
@@ -475,6 +525,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
               _tabController.animateTo(1);
             },
             onEnterRoom: (room) => _enterRoom(room, user),
+            onJoinWithPin: () => _openJoinWithPin(user),
           ),
           DuelsTab(
             user: user,
