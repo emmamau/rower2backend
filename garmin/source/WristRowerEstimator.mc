@@ -91,6 +91,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     private static const CAL_REF_ACCEL_MS2         = 5.60f;    // Reference drive kinetic intensity (steady-state median)
     private static const CAL_SPM_EXP               = 0.45f;    // Boat-speed cadence exponent (P ~ SPM^1.35)
     private static const CAL_ACCEL_EXP             = 0.06f;    // Damped kinetic exponent (preserves effort modulation, rejects wrist-angle spikes)
+    private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.55f;    // Weight on (effImpulse / driveSec) in aEff; peak weight = 1 - weight
     private static const ERG_DRAG_CONST            = 2.80f;    // Concept2 standard P = 2.80 * v^3
     private static const MIN_DRIVE_ACCEL_MS2       = 1.50f;
     private static const MAX_DRIVE_ACCEL_MS2       = 18.00f;
@@ -207,6 +208,13 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     private var _activeMotionBudgetSec as Number = 0;
     private var _strokeDetectedThisBatch as Boolean = false;
 
+    // Last validated stroke telemetry (pre-allocated primitives for optional FIT calibration trace)
+    private var _lastRawAEff as Float = 0.0f;
+    private var _lastDrivePeakMs2 as Float = 0.0f;
+    private var _lastDriveImpulseMs as Float = 0.0f;
+    private var _lastDriveMs as Number = 0;
+    private var _lastTiltDeg as Float = 0.0f;
+
     // Shadow mode statistics (BLE rower connected): 3 power bands (<100, 100-200, >200 W)
     private var _shadowN as Array<Number> = [0, 0, 0] as Array<Number>;
     private var _shadowDiff as Array<Float> = [0.0f, 0.0f, 0.0f] as Array<Float>;
@@ -245,7 +253,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
             return 0.0f;
         }
         var meanAccel = effImpulse / driveSec;
-        var aEff = (0.55f * meanAccel) + (0.45f * drivePeakMs2);
+        var aEff = (DRIVE_MEAN_ACCEL_WEIGHT * meanAccel) + ((1.0f - DRIVE_MEAN_ACCEL_WEIGHT) * drivePeakMs2);
         if (aEff < MIN_DRIVE_ACCEL_MS2) { aEff = MIN_DRIVE_ACCEL_MS2; }
         if (aEff > MAX_DRIVE_ACCEL_MS2) { aEff = MAX_DRIVE_ACCEL_MS2; }
         return aEff;
@@ -464,6 +472,11 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         _activeMotionBudgetSec = 0;
         _strokeDetectedThisBatch = false;
         _lastBatchTimerMs = 0;
+        _lastRawAEff = 0.0f;
+        _lastDrivePeakMs2 = 0.0f;
+        _lastDriveImpulseMs = 0.0f;
+        _lastDriveMs = 0;
+        _lastTiltDeg = 0.0f;
     }
 
     private function clearRhythmState() as Void {
@@ -485,6 +498,11 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         _periodCount = 0;
         _aEffIdx = 0;
         _aEffCount = 0;
+        _lastRawAEff = 0.0f;
+        _lastDrivePeakMs2 = 0.0f;
+        _lastDriveImpulseMs = 0.0f;
+        _lastDriveMs = 0;
+        _lastTiltDeg = 0.0f;
     }
 
     // =========================================================================
@@ -906,6 +924,19 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
             _smoothedAEff = emaAEff;
         }
 
+        // Capture last validated stroke sensor telemetry (both standalone and Shadow BLE modes)
+        _lastRawAEff = rawAEff;
+        _lastDrivePeakMs2 = _drivePeakMs2;
+        _lastDriveImpulseMs = effImpulse;
+        _lastDriveMs = ((driveSec * 1000.0f) + 0.5f).toNumber();
+        var gNormTilt = Math.sqrt((_gx * _gx) + (_gy * _gy) + (_gz * _gz)).toFloat();
+        if (gNormTilt > 200.0f) {
+            var cosTilt = _gz / gNormTilt;
+            if (cosTilt > 1.0f) { cosTilt = 1.0f; }
+            if (cosTilt < -1.0f) { cosTilt = -1.0f; }
+            _lastTiltDeg = Math.acos(cosTilt).toFloat() * (180.0f / PI_F);
+        }
+
         // Slow session baseline EMA on _smoothedAEff to cancel mid-session wrist-angle / grip drift
         if (_consecutiveStrokes <= 2 || _aEffSessionBase <= 0.0f) {
             _aEffSessionBase = _smoothedAEff;
@@ -1088,6 +1119,39 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
 
     public function getConsecutiveStrokes() as Number {
         return _consecutiveStrokes;
+    }
+
+    // Lightweight calibration telemetry getters (accessible in standalone & Shadow modes)
+    public function getSmoothedSpm() as Float {
+        return _smoothedSpm;
+    }
+
+    public function getSmoothedSpmX10() as Number {
+        return ((_smoothedSpm * 10.0f) + 0.5f).toNumber();
+    }
+
+    public function getLastRawAEff() as Float {
+        return _lastRawAEff;
+    }
+
+    public function getSmoothedAEff() as Float {
+        return _smoothedAEff;
+    }
+
+    public function getLastDrivePeakMs2() as Float {
+        return _lastDrivePeakMs2;
+    }
+
+    public function getLastDriveImpulseMs() as Float {
+        return _lastDriveImpulseMs;
+    }
+
+    public function getLastDriveMs() as Number {
+        return _lastDriveMs;
+    }
+
+    public function getLastTiltDeg() as Float {
+        return _lastTiltDeg;
     }
 
     // =========================================================================

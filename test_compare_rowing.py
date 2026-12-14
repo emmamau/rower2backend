@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -206,6 +207,121 @@ class TestAlignmentAndEndToEndFit(unittest.TestCase):
                 "AEFF_SESSION_BASE_ALPHA",
             ):
                 self.assertIn(k, cal["recommended_constants"])
+
+
+class TestWristTraceAndShadowMode(unittest.TestCase):
+    def test_load_garmin_with_wrist_trace_csv(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "garmin_trace.csv"
+            ts = pd.date_range("2026-06-01T10:00:00Z", periods=20, freq="1s")
+            df = pd.DataFrame({
+                "timestamp": ts,
+                "power": np.full(20, 145),
+                "stroke_rate": np.full(20, 25),
+                "distance": np.arange(20) * 3.8,
+                "wrist_spm_x10": np.full(20, 253),
+                "wrist_aeff": np.full(20, 580),
+                "wrist_drive_impulse": np.full(20, 210),
+                "wrist_drive_peak": np.full(20, 690),
+                "wrist_drive_ms": np.full(20, 420),
+                "wrist_tilt_deg": np.full(20, 35),
+            })
+            df.to_csv(p, index=False)
+
+            gm_df, meta = cr.load_garmin(p)
+            self.assertTrue(meta["has_wrist_trace"])
+            self.assertEqual(len(meta["wrist_trace_columns"]), 6)
+            self.assertAlmostEqual(float(gm_df["wrist_spm"].iloc[0]), 25.3, places=2)
+            self.assertAlmostEqual(float(gm_df["wrist_aeff"].iloc[0]), 5.80, places=2)
+            self.assertAlmostEqual(float(gm_df["wrist_drive_impulse"].iloc[0]), 2.10, places=2)
+            self.assertAlmostEqual(float(gm_df["wrist_drive_peak"].iloc[0]), 6.90, places=2)
+            self.assertAlmostEqual(float(gm_df["wrist_drive_ms"].iloc[0]), 420.0, places=1)
+            self.assertAlmostEqual(float(gm_df["wrist_tilt_deg"].iloc[0]), 35.0, places=1)
+
+    def test_shadow_fit_direct_sensors_6param_opt_and_ab(self) -> None:
+        n = 120
+        ts = pd.date_range("2026-06-01T12:00:00Z", periods=n, freq="1s")
+        # 3 zones: 20 SPM (40s), 25 SPM (40s), 30 SPM (40s)
+        spm_true = np.concatenate([np.full(40, 20.5), np.full(40, 25.4), np.full(40, 30.2)])
+        drive_ms = np.concatenate([np.full(40, 480.0), np.full(40, 420.0), np.full(40, 360.0)])
+        impulse = np.concatenate([np.full(40, 2.00), np.full(40, 2.35), np.full(40, 2.70)])
+        peak = np.concatenate([np.full(40, 5.20), np.full(40, 6.40), np.full(40, 7.80)])
+        tilt = np.concatenate([np.full(40, 28.0), np.full(40, 34.0), np.full(40, 40.0)])
+        aeff_true = 0.55 * (impulse / (drive_ms / 1000.0)) + 0.45 * peak
+        sr_power = np.round(115.0 * ((spm_true / 24.0) ** 1.65) * ((aeff_true / 5.60) ** 0.30))
+        sr_pace = np.round(500.0 * ((2.80 / sr_power) ** (1.0 / 3.0)))
+        sr_speed = (sr_power / 2.80) ** (1.0 / 3.0)
+        sr_dist = np.cumsum(sr_speed)
+
+        raw_fit_df = pd.DataFrame({
+            "timestamp": ts,
+            "power": sr_power,
+            "stroke_rate": np.round(spm_true),
+            "instant_pace": sr_pace,
+            "distance": sr_dist,
+            "stroke_count": np.cumsum(spm_true / 60.0),
+            "wrist_spm_x10": np.round(spm_true * 10.0),
+            "wrist_aeff": np.round(aeff_true * 100.0),
+            "wrist_drive_impulse": np.round(impulse * 100.0),
+            "wrist_drive_peak": np.round(peak * 100.0),
+            "wrist_drive_ms": drive_ms,
+            "wrist_tilt_deg": tilt,
+        })
+
+        algo, _ = cr.load_estimator_constants(ESTIMATOR_MC)
+        with mock.patch.object(cr, "_load_fit_records", return_value=(raw_fit_df, {})):
+            sr_df, sr_meta, gm_df, gm_meta = cr.load_shadow_fit(Path("fake_shadow.fit"), algo=algo)
+
+        self.assertIn("SHADOW", sr_meta["format"])
+        self.assertTrue(gm_meta["has_wrist_trace"])
+        aligned = cr.align_series(sr_df, gm_df, lag_s=0, align_mode="utc")
+        sim = cr.simulate_wrist_improvements(aligned, algo=algo)
+
+        self.assertEqual(sim["status"], "ok")
+        self.assertEqual(sim["aeff_stats"]["aeff_source"], "direct_wrist_sensor")
+        corrs = sim["aeff_stats"]["sensor_correlations"]
+        for s_key in ("wrist_spm", "wrist_aeff", "wrist_drive_impulse", "wrist_drive_peak", "wrist_mean_accel", "wrist_drive_ms", "wrist_tilt_deg"):
+            self.assertIn(s_key, corrs)
+        # 6 base variants (0..5) + Variant 6 A/B candidate
+        self.assertEqual(len(sim["variants"]), 7)
+        cal = sim["calibration"]
+        self.assertIn("DRIVE_MEAN_ACCEL_WEIGHT", cal["recommended_constants"])
+        self.assertLess(cal["optimizer_loss"], cal["current_mc_loss"])
+
+        # Verify --apply also updates DRIVE_MEAN_ACCEL_WEIGHT cleanly
+        with tempfile.TemporaryDirectory() as tmp:
+            mc_copy = Path(tmp) / "WristRowerEstimator.mc"
+            mc_copy.write_text(ESTIMATOR_MC.read_text(encoding="utf-8"), encoding="utf-8")
+            changed = cr.apply_calibration_to_mc(mc_copy, cal["recommended_constants"])
+            self.assertIn("DRIVE_MEAN_ACCEL_WEIGHT", changed)
+            reloaded, _ = cr.load_estimator_constants(mc_copy)
+            self.assertAlmostEqual(
+                reloaded["DRIVE_MEAN_ACCEL_WEIGHT"],
+                cal["recommended_constants"]["DRIVE_MEAN_ACCEL_WEIGHT"],
+                places=3,
+            )
+
+    def test_replay_wrist_estimator_25hz(self) -> None:
+        # 10 synthetic rowing strokes at 24 SPM (period = 2.50 s, drive = 0.60 s) at 25 Hz
+        rate = 25.0
+        n = int(26.0 * rate)
+        t = np.arange(n) / rate
+        x = np.zeros(n, dtype=float)
+        y = np.zeros(n, dtype=float)
+        z = np.full(n, 1000.0, dtype=float)  # 1g gravity on Z
+        for k in range(10):
+            t_start = 1.0 + k * 2.5
+            mask = (t >= t_start) & (t < t_start + 0.60)
+            phase = (t[mask] - t_start) / 0.60
+            # ~7 m/s^2 peak dynamic pull along X -> ~715 mG
+            x[mask] = 750.0 * np.sin(np.pi * phase)
+
+        accel_df = pd.DataFrame({"t_s": t, "x_mg": x, "y_mg": y, "z_mg": z})
+        res = cr.replay_wrist_estimator_25hz(accel_df)
+        self.assertEqual(res["status"], "ok")
+        self.assertGreaterEqual(res["strokes_detected"], 8)
+        self.assertAlmostEqual(res["mean_spm"], 24.0, delta=2.0)
+        self.assertGreater(res["mean_aeff"], 2.0)
 
 
 if __name__ == "__main__":

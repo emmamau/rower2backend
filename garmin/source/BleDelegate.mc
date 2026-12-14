@@ -3,6 +3,7 @@ import Toybox.Attention;
 import Toybox.BluetoothLowEnergy;
 import Toybox.FitContributor;
 import Toybox.Lang;
+import Toybox.SensorLogging;
 import Toybox.StringUtil;
 import Toybox.System;
 import Toybox.ActivityRecording;
@@ -87,6 +88,8 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
     // Race & FIT Session State
     private var _session as ActivityRecording.Session?;
+    private var _sensorLogger as SensorLogging.SensorLogger?;
+    private var _wristTraceLevel as Number = 0;
     private var _userId as String = "";
     private var _activityId as String = "";
     private var _raceMode as String = "race"; // "race" or "solo"
@@ -140,6 +143,14 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _fitFieldRecHandleLength as FitContributor.Field?;
     private var _fitFieldRecQuality as FitContributor.Field?;
     private var _fitFieldRecRank as FitContributor.Field?;
+
+    // Optional Wrist Calibration Trace record fields (IDs 26-31, created only when wristCalibrationTrace >= 1)
+    private var _fitFieldRecWristSpm as FitContributor.Field?;
+    private var _fitFieldRecWristAEff as FitContributor.Field?;
+    private var _fitFieldRecWristImpulse as FitContributor.Field?;
+    private var _fitFieldRecWristPeak as FitContributor.Field?;
+    private var _fitFieldRecWristDriveMs as FitContributor.Field?;
+    private var _fitFieldRecWristTilt as FitContributor.Field?;
 
     public function initialize(model as RowerDataModel) {
         BleDelegate.initialize();
@@ -1483,14 +1494,71 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 :mesgType => FitContributor.MESG_TYPE_RECORD,
                 :units => "pos"
             });
+
+            clearWristFitFields();
+            if (_wristTraceLevel >= 1) {
+                _fitFieldRecWristSpm = sess.createField("wrist_spm_x10", 26, FitContributor.DATA_TYPE_UINT16, {
+                    :mesgType => FitContributor.MESG_TYPE_RECORD,
+                    :units => "0.1spm"
+                });
+                _fitFieldRecWristAEff = sess.createField("wrist_aeff", 27, FitContributor.DATA_TYPE_UINT16, {
+                    :mesgType => FitContributor.MESG_TYPE_RECORD,
+                    :units => "cm/s2"
+                });
+                _fitFieldRecWristImpulse = sess.createField("wrist_drive_impulse", 28, FitContributor.DATA_TYPE_UINT16, {
+                    :mesgType => FitContributor.MESG_TYPE_RECORD,
+                    :units => "cm/s"
+                });
+                _fitFieldRecWristPeak = sess.createField("wrist_drive_peak", 29, FitContributor.DATA_TYPE_UINT16, {
+                    :mesgType => FitContributor.MESG_TYPE_RECORD,
+                    :units => "cm/s2"
+                });
+                _fitFieldRecWristDriveMs = sess.createField("wrist_drive_ms", 30, FitContributor.DATA_TYPE_UINT16, {
+                    :mesgType => FitContributor.MESG_TYPE_RECORD,
+                    :units => "ms"
+                });
+                _fitFieldRecWristTilt = sess.createField("wrist_tilt_deg", 31, FitContributor.DATA_TYPE_UINT8, {
+                    :mesgType => FitContributor.MESG_TYPE_RECORD,
+                    :units => "deg"
+                });
+            }
         } catch (ex) {
             System.println("FitContributor createField error: " + ex.getErrorMessage());
         }
     }
 
+    private function clearWristFitFields() as Void {
+        _fitFieldRecWristSpm = null;
+        _fitFieldRecWristAEff = null;
+        _fitFieldRecWristImpulse = null;
+        _fitFieldRecWristPeak = null;
+        _fitFieldRecWristDriveMs = null;
+        _fitFieldRecWristTilt = null;
+    }
+
+    private function readWristCalibrationTraceLevel() as Number {
+        try {
+            var v = Properties.getValue("wristCalibrationTrace");
+            if (v instanceof Number) {
+                var n = v as Number;
+                if (n >= 0 && n <= 2) {
+                    return n;
+                }
+            }
+        } catch (ex) {
+        }
+        return 0;
+    }
+
     private function clampUint8(val as Number) as Number {
         if (val < 0) { return 0; }
         if (val > 255) { return 255; }
+        return val;
+    }
+
+    private function clampUint16(val as Number) as Number {
+        if (val < 0) { return 0; }
+        if (val > 65535) { return 65535; }
         return val;
     }
 
@@ -1540,6 +1608,26 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 var liveRank = (_view as RowerView).getCurrentRank();
                 if (liveRank > 0) {
                     (_fitFieldRecRank as FitContributor.Field).setData(clampUint8(liveRank));
+                }
+            }
+            if (_wristTraceLevel >= 1 && _wristEstimator.isRunning()) {
+                if (_fitFieldRecWristSpm != null) {
+                    (_fitFieldRecWristSpm as FitContributor.Field).setData(clampUint16(_wristEstimator.getSmoothedSpmX10()));
+                }
+                if (_fitFieldRecWristAEff != null) {
+                    (_fitFieldRecWristAEff as FitContributor.Field).setData(clampUint16(((_wristEstimator.getSmoothedAEff() * 100.0f) + 0.5f).toNumber()));
+                }
+                if (_fitFieldRecWristImpulse != null) {
+                    (_fitFieldRecWristImpulse as FitContributor.Field).setData(clampUint16(((_wristEstimator.getLastDriveImpulseMs() * 100.0f) + 0.5f).toNumber()));
+                }
+                if (_fitFieldRecWristPeak != null) {
+                    (_fitFieldRecWristPeak as FitContributor.Field).setData(clampUint16(((_wristEstimator.getLastDrivePeakMs2() * 100.0f) + 0.5f).toNumber()));
+                }
+                if (_fitFieldRecWristDriveMs != null) {
+                    (_fitFieldRecWristDriveMs as FitContributor.Field).setData(clampUint16(_wristEstimator.getLastDriveMs()));
+                }
+                if (_fitFieldRecWristTilt != null) {
+                    (_fitFieldRecWristTilt as FitContributor.Field).setData(clampUint8((_wristEstimator.getLastTiltDeg() + 0.5f).toNumber()));
                 }
             }
         } catch (ex) {
@@ -2224,11 +2312,25 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         }
 
         try {
-            _session = ActivityRecording.createSession({
+            _wristTraceLevel = readWristCalibrationTraceLevel();
+            _sensorLogger = null;
+            var sessionOpts = {
                 :name => I18n.getText(_raceMode.equals("solo") ? "ACTIVITY_NAME_SOLO" : "ACTIVITY_NAME_RACE"),
                 :sport => Activity.SPORT_ROWING,
                 :subSport => Activity.SUB_SPORT_INDOOR_ROWING
-            });
+            } as Dictionary<Symbol, Object>;
+            if (_wristTraceLevel >= 2 && (Toybox has :SensorLogging)) {
+                try {
+                    _sensorLogger = new SensorLogging.SensorLogger({
+                        :accelerometer => { :enabled => true }
+                    });
+                    sessionOpts.put(:sensorLogger, _sensorLogger);
+                } catch (logEx) {
+                    System.println("SensorLogger init error: " + logEx.getErrorMessage());
+                    _sensorLogger = null;
+                }
+            }
+            _session = ActivityRecording.createSession(sessionOpts as Dictionary);
             createFitFields();
             (_session as ActivityRecording.Session).start();
         } catch (ex) {
@@ -2309,6 +2411,8 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             } catch (e) {
             }
             _session = null;
+            _sensorLogger = null;
+            clearWristFitFields();
         }
         _model.workoutStarted = false;
         _model.isPaused = false;
@@ -2340,6 +2444,8 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             } catch (e) {
             }
             _session = null;
+            _sensorLogger = null;
+            clearWristFitFields();
         }
         _model.resetMetrics();
         _activityStatus = "abandoned";
@@ -2366,6 +2472,8 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             } catch (e) {
             }
             _session = null;
+            _sensorLogger = null;
+            clearWristFitFields();
         }
         _model.resetMetrics();
         _activityStatus = "abandoned";

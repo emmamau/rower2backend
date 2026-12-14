@@ -1,10 +1,15 @@
-﻿<resources>
+<resources>
     <string id="AppName">Rower Race</string>
     <string id="AppVersion">1.5.6</string>
     <string id="UserLoginTitle">Login / Handle</string>
     <string id="UserLoginPrompt">Player handle or guest ID</string>
     <string id="WristDragTitle">Wrist mode - drag factor</string>
     <string id="WristDragPrompt">Virtual flywheel drag (60-250, default 120). Forced to 120 in races.</string>
+    <string id="WristTraceTitle">Wrist calibration trace (.fit)</string>
+    <string id="WristTracePrompt">Log internal wrist sensor telemetry into the .fit file for offline calibration.</string>
+    <string id="OptWristTraceOff">Off (default)</string>
+    <string id="OptWristTrace1Hz">1 Hz sensor trace (6 fields)</string>
+    <string id="OptWristTrace25Hz">1 Hz + Raw 25 Hz accelerometer</string>
     <string id="StatusDisconnected">BLE: Disconnected</string>
     <string id="StatusScanning">BLE: Scanning...</string>
     <string id="StatusConnected">BLE: Connected</string>
@@ -64,6 +69,20 @@
     <string id="FitRecQualityUnits">%</string>
     <string id="FitRecRankLabel">Race Rank</string>
     <string id="FitRecRankUnits">pos</string>
+
+    <!-- FIT Contributions (Optional Wrist Calibration Trace - IDs 26-31) -->
+    <string id="FitRecWristSpmLabel">Wrist Cadence x10</string>
+    <string id="FitRecWristSpmUnits">0.1spm</string>
+    <string id="FitRecWristAEffLabel">Wrist aEff x100</string>
+    <string id="FitRecWristAEffUnits">cm/s2</string>
+    <string id="FitRecWristImpulseLabel">Wrist Impulse x100</string>
+    <string id="FitRecWristImpulseUnits">cm/s</string>
+    <string id="FitRecWristPeakLabel">Wrist Peak x100</string>
+    <string id="FitRecWristPeakUnits">cm/s2</string>
+    <string id="FitRecWristDriveMsLabel">Wrist Drive Time</string>
+    <string id="FitRecWristDriveMsUnits">ms</string>
+    <string id="FitRecWristTiltLabel">Wrist Tilt</string>
+    <string id="FitRecWristTiltUnits">deg</string>
 
     <!-- Data Screens Settings -->
     <string id="P1TLTitle">Screen 1 - Top Left</string>

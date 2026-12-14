@@ -205,5 +205,49 @@
                   displayInActivitySummary="false"
                   dataLabel="@Strings.FitRecRankLabel"
                   unitLabel="@Strings.FitRecRankUnits" />
+
+        <!-- Optional Wrist Calibration Trace Fields (IDs 26-31: 16/16 fields, 31/256 bytes, hidden from Garmin Connect UI) -->
+        <fitField id="26"
+                  displayInChart="false"
+                  sortOrder="26"
+                  precision="0"
+                  displayInActivitySummary="false"
+                  dataLabel="@Strings.FitRecWristSpmLabel"
+                  unitLabel="@Strings.FitRecWristSpmUnits" />
+        <fitField id="27"
+                  displayInChart="false"
+                  sortOrder="27"
+                  precision="0"
+                  displayInActivitySummary="false"
+                  dataLabel="@Strings.FitRecWristAEffLabel"
+                  unitLabel="@Strings.FitRecWristAEffUnits" />
+        <fitField id="28"
+                  displayInChart="false"
+                  sortOrder="28"
+                  precision="0"
+                  displayInActivitySummary="false"
+                  dataLabel="@Strings.FitRecWristImpulseLabel"
+                  unitLabel="@Strings.FitRecWristImpulseUnits" />
+        <fitField id="29"
+                  displayInChart="false"
+                  sortOrder="29"
+                  precision="0"
+                  displayInActivitySummary="false"
+                  dataLabel="@Strings.FitRecWristPeakLabel"
+                  unitLabel="@Strings.FitRecWristPeakUnits" />
+        <fitField id="30"
+                  displayInChart="false"
+                  sortOrder="30"
+                  precision="0"
+                  displayInActivitySummary="false"
+                  dataLabel="@Strings.FitRecWristDriveMsLabel"
+                  unitLabel="@Strings.FitRecWristDriveMsUnits" />
+        <fitField id="31"
+                  displayInChart="false"
+                  sortOrder="31"
+                  precision="0"
+                  displayInActivitySummary="false"
+                  dataLabel="@Strings.FitRecWristTiltLabel"
+                  unitLabel="@Strings.FitRecWristTiltUnits" />
     </fitContributions>
 </resources>

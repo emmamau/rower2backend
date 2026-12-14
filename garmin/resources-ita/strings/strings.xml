@@ -1,10 +1,15 @@
-﻿<resources>
+<resources>
     <string id="AppName">Rower Race</string>
     <string id="AppVersion">1.5.6</string>
     <string id="UserLoginTitle">Login / Nickname</string>
     <string id="UserLoginPrompt">Nickname giocatore o ID ospite</string>
     <string id="WristDragTitle">Modalita polso - drag factor</string>
     <string id="WristDragPrompt">Resistenza volano virtuale (60-250, default 120). Forzata a 120 in gara.</string>
+    <string id="WristTraceTitle">Traccia calibrazione polso (.fit)</string>
+    <string id="WristTracePrompt">Registra i segnali del sensore polso nel file .fit per calibrazione offline.</string>
+    <string id="OptWristTraceOff">Disattivato (default)</string>
+    <string id="OptWristTrace1Hz">Traccia 1 Hz (6 campi)</string>
+    <string id="OptWristTrace25Hz">Traccia 1 Hz + Accelerometro 25 Hz</string>
     <string id="StatusDisconnected">BLE: Disconnesso</string>
     <string id="StatusScanning">BLE: Ricerca...</string>
     <string id="StatusConnected">BLE: Connesso</string>
@@ -64,6 +69,20 @@
     <string id="FitRecQualityUnits">%</string>
     <string id="FitRecRankLabel">Posizione Gara</string>
     <string id="FitRecRankUnits">pos</string>
+
+    <!-- FIT Contributions (Optional Wrist Calibration Trace - IDs 26-31) -->
+    <string id="FitRecWristSpmLabel">Cadenza Polso x10</string>
+    <string id="FitRecWristSpmUnits">0.1spm</string>
+    <string id="FitRecWristAEffLabel">Polso aEff x100</string>
+    <string id="FitRecWristAEffUnits">cm/s2</string>
+    <string id="FitRecWristImpulseLabel">Impulso Polso x100</string>
+    <string id="FitRecWristImpulseUnits">cm/s</string>
+    <string id="FitRecWristPeakLabel">Picco Polso x100</string>
+    <string id="FitRecWristPeakUnits">cm/s2</string>
+    <string id="FitRecWristDriveMsLabel">Durata Passata Polso</string>
+    <string id="FitRecWristDriveMsUnits">ms</string>
+    <string id="FitRecWristTiltLabel">Inclinazione Polso</string>
+    <string id="FitRecWristTiltUnits">deg</string>
 
     <!-- Data Screens Settings -->
     <string id="P1TLTitle">Pagina 1 - Alto Sinistra</string>

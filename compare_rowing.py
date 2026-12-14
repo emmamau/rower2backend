@@ -50,6 +50,7 @@ DEFAULT_ALGO: Dict[str, float] = {
     "CAL_REF_ACCEL_MS2": 5.60,
     "CAL_SPM_EXP": 0.45,
     "CAL_ACCEL_EXP": 0.06,
+    "DRIVE_MEAN_ACCEL_WEIGHT": 0.55,
     "ERG_DRAG_CONST": 2.80,
     "MIN_SPM": 10.0,
     "MAX_SPM": 36.0,
@@ -126,6 +127,7 @@ def apply_calibration_to_mc(
         "CAL_REF_BOAT_SPEED_MS": 3,
         "CAL_SPM_EXP": 3,
         "CAL_ACCEL_EXP": 3,
+        "DRIVE_MEAN_ACCEL_WEIGHT": 3,
         "AEFF_SESSION_BASE_ALPHA": 4,
         "HANDLE_LEN_BASE_M": 2,
         "HANDLE_LEN_SLOPE": 3,
@@ -421,6 +423,13 @@ def load_garmin(path: Path) -> Tuple[pd.DataFrame, Dict[str, Any]]:
         "stroke_length_cm": ["x_handle_length_0_15", "handle_length", "stroke_length"],
         "stroke_quality_pct": ["x_stroke_quality_0_16", "stroke_quality", "quality"],
         "heart_rate_bpm": ["heart_rate", "wrist_heart_rate", "hr"],
+        # Trace calibration poignet optionnelle (IDs FIT 26..31)
+        "wrist_spm": ["x_wrist_spm_x10_0_26", "wrist_spm_x10", "wrist_spm"],
+        "wrist_aeff": ["x_wrist_aeff_0_27", "wrist_aeff"],
+        "wrist_drive_impulse": ["x_wrist_drive_impulse_0_28", "wrist_drive_impulse"],
+        "wrist_drive_peak": ["x_wrist_drive_peak_0_29", "wrist_drive_peak"],
+        "wrist_drive_ms": ["x_wrist_drive_ms_0_30", "wrist_drive_ms"],
+        "wrist_tilt_deg": ["x_wrist_tilt_deg_0_31", "wrist_tilt_deg"],
     }
 
     present_cols: Dict[str, str] = {}
@@ -428,14 +437,29 @@ def load_garmin(path: Path) -> Tuple[pd.DataFrame, Dict[str, Any]]:
         col = _find_col(raw, cands)
         if col is not None:
             vals = _to_numeric(raw[col])
-            if canon == "stroke_length_cm" and vals.dropna().gt(0).any() and vals[vals > 0].median() < 3.0:
+            col_l = col.strip().lower()
+            pos_vals = vals[vals > 0].dropna()
+            if canon == "stroke_length_cm" and len(pos_vals) > 0 and pos_vals.median() < 3.0:
                 vals = vals * 100.0
+            elif canon == "wrist_spm":
+                if "x10" in col_l or fmt == "FIT" or (len(pos_vals) > 0 and pos_vals.median() > 60.0):
+                    vals = vals / 10.0
+            elif canon in ("wrist_aeff", "wrist_drive_peak"):
+                if fmt == "FIT" or col_l.startswith("x_wrist_") or (len(pos_vals) > 0 and pos_vals.median() > 25.0):
+                    vals = vals / 100.0
+            elif canon == "wrist_drive_impulse":
+                if fmt == "FIT" or col_l.startswith("x_wrist_") or (len(pos_vals) > 0 and pos_vals.median() > 15.0):
+                    vals = vals / 100.0
             out[canon] = vals
             present_cols[canon] = col
 
     out = out.dropna(subset=["timestamp"]).sort_values("timestamp").reset_index(drop=True)
     out = out.drop_duplicates(subset=["timestamp"], keep="last").reset_index(drop=True)
 
+    wrist_trace_cols = [
+        c for c in ("wrist_spm", "wrist_aeff", "wrist_drive_impulse", "wrist_drive_peak", "wrist_drive_ms", "wrist_tilt_deg")
+        if c in out.columns and out[c].dropna().gt(0).any()
+    ]
     dt_med = float(out["timestamp"].diff().dt.total_seconds().dropna().median()) if len(out) > 1 else np.nan
     meta = {
         "path": str(path),
@@ -446,11 +470,336 @@ def load_garmin(path: Path) -> Tuple[pd.DataFrame, Dict[str, Any]]:
         "end_utc": out["timestamp"].iloc[-1].isoformat(),
         "duration_s": float((out["timestamp"].iloc[-1] - out["timestamp"].iloc[0]).total_seconds()),
         "columns_mapped": present_cols,
+        "has_wrist_trace": len(wrist_trace_cols) > 0,
+        "wrist_trace_columns": wrist_trace_cols,
         "raw_total_distance_m": float(out["distance_m"].iloc[-1]) if "distance_m" in out else None,
         "raw_total_strokes": float(out["stroke_count"].iloc[-1]) if "stroke_count" in out else None,
         "fit_session": session_summary or None,
     }
     return out, meta
+
+
+def load_shadow_fit(
+    path: Path,
+    algo: Optional[Dict[str, float]] = None,
+) -> Tuple[pd.DataFrame, Dict[str, Any], pd.DataFrame, Dict[str, Any]]:
+    """
+    Charge un fichier .fit unique enregistré en mode Shadow (montre connectée en BLE au SmartRow
+    avec wristCalibrationTrace >= 1).
+    Extrait :
+      - sr_df : vérité terrain SmartRow (champs power, stroke_rate, instant_pace, distance, ...)
+      - gm_df : signaux poignet Garmin (champs wrist_spm_x10, wrist_aeff, wrist_drive_*, wrist_tilt_deg)
+                sur les exactement mêmes horodatages (lag = 0 s garanti).
+    """
+    c = algo if algo is not None else CURRENT_ALGO
+    raw, session_summary = _load_fit_records(path, prefer_dev_fields=True)
+
+    ts_col = _find_col(raw, ["timestamp", "Timestamp (UTC)", "time", "datetime"])
+    if ts_col is None:
+        raise ValueError(f"Aucune colonne d'horodatage trouvée dans {path}")
+    ts = pd.to_datetime(raw[ts_col], utc=True, errors="coerce")
+
+    sr_mapping = {
+        "spm": ["x_stroke_rate_0_9", "stroke_rate", "spm", "cadence"],
+        "stroke_count": ["x_stroke_count_0_12", "stroke_count", "total_strokes", "strokes"],
+        "power_w": ["x_power_0_8", "power", "instant_power", "watts"],
+        "pace_s": ["x_instant_pace_0_10", "instant_pace", "pace", "pace_s"],
+        "distance_m": ["x_distance_0_11", "distance_m", "distance"],
+        "peak_force_n": ["x_stroke_force_0_13", "stroke_force", "peak_force", "force"],
+        "stroke_work_j": ["x_stroke_work_0_14", "stroke_work", "work"],
+        "stroke_length_cm": ["x_handle_length_0_15", "handle_length", "stroke_length"],
+        "stroke_quality_pct": ["x_stroke_quality_0_16", "stroke_quality", "quality"],
+    }
+    sr_out = pd.DataFrame({"timestamp": ts})
+    sr_cols: Dict[str, str] = {}
+    for canon, cands in sr_mapping.items():
+        col = _find_col(raw, cands)
+        if col is not None:
+            vals = _to_numeric(raw[col])
+            pos_vals = vals[vals > 0].dropna()
+            if canon == "stroke_length_cm" and len(pos_vals) > 0 and pos_vals.median() < 3.0:
+                vals = vals * 100.0
+            sr_out[canon] = vals
+            sr_cols[canon] = col
+
+    gm_mapping = {
+        "wrist_spm": ["x_wrist_spm_x10_0_26", "wrist_spm_x10", "wrist_spm"],
+        "wrist_aeff": ["x_wrist_aeff_0_27", "wrist_aeff"],
+        "wrist_drive_impulse": ["x_wrist_drive_impulse_0_28", "wrist_drive_impulse"],
+        "wrist_drive_peak": ["x_wrist_drive_peak_0_29", "wrist_drive_peak"],
+        "wrist_drive_ms": ["x_wrist_drive_ms_0_30", "wrist_drive_ms"],
+        "wrist_tilt_deg": ["x_wrist_tilt_deg_0_31", "wrist_tilt_deg"],
+    }
+    gm_out = pd.DataFrame({"timestamp": ts})
+    gm_cols: Dict[str, str] = {}
+    for canon, cands in gm_mapping.items():
+        col = _find_col(raw, cands)
+        if col is not None:
+            vals = _to_numeric(raw[col])
+            if canon == "wrist_spm":
+                vals = vals / 10.0
+            elif canon in ("wrist_aeff", "wrist_drive_impulse", "wrist_drive_peak"):
+                vals = vals / 100.0
+            gm_out[canon] = vals
+            gm_cols[canon] = col
+
+    wrist_present = [k for k in gm_mapping if k in gm_out.columns and gm_out[k].dropna().gt(0).any()]
+    if not wrist_present:
+        raise ValueError(
+            f"Le fichier Shadow {path} ne contient aucun champ wrist_* (IDs 26..31). "
+            "Activez wristCalibrationTrace = 1 ou 2 dans les réglages Connect IQ avant d'enregistrer la séance."
+        )
+
+    sr_out = sr_out.dropna(subset=["timestamp"]).sort_values("timestamp").drop_duplicates(subset=["timestamp"], keep="last").reset_index(drop=True)
+    gm_out = gm_out.dropna(subset=["timestamp"]).sort_values("timestamp").drop_duplicates(subset=["timestamp"], keep="last").reset_index(drop=True)
+
+    # Synthétiser les sorties FTMS montre actuelles (.mc) à partir des capteurs wrist_* pour les tableaux [3]..[8]
+    spm_w = gm_out["wrist_spm"].to_numpy(dtype=float) if "wrist_spm" in gm_out else np.zeros(len(gm_out))
+    gm_out["spm"] = spm_w
+    aeff_w = gm_out["wrist_aeff"].to_numpy(dtype=float) if "wrist_aeff" in gm_out else np.full(len(gm_out), c["CAL_REF_ACCEL_MS2"])
+    aeff_pos = aeff_w[np.isfinite(aeff_w) & (aeff_w > 0)]
+    aeff_fill = float(np.median(aeff_pos)) if len(aeff_pos) > 0 else float(c["CAL_REF_ACCEL_MS2"])
+    aeff_clean = np.where(np.isfinite(aeff_w) & (aeff_w > 0), aeff_w, aeff_fill)
+
+    active = np.isfinite(spm_w) & (spm_w >= c["MIN_SPM"])
+    spm_clip = np.clip(np.where(active, spm_w, c["MIN_SPM"]), c["MIN_SPM"], c["MAX_SPM"])
+    base = np.empty(len(gm_out), dtype=float)
+    b = float(aeff_clean[0])
+    for i in range(len(gm_out)):
+        if active[i]:
+            alpha_1hz = min(0.5, max(1e-4, float(c["AEFF_SESSION_BASE_ALPHA"]) * (float(spm_clip[i]) / 60.0)))
+            b = (1.0 - alpha_1hz) * b + alpha_1hz * float(aeff_clean[i])
+        base[i] = max(b, float(c["AEFF_SESSION_BASE_MIN"]))
+    ratio = np.clip(aeff_clean / base, float(c["AEFF_RATIO_MIN"]), float(c["AEFF_RATIO_MAX"]))
+    v_boat = (
+        float(c["CAL_REF_BOAT_SPEED_MS"])
+        * ((spm_clip / float(c["CAL_REF_SPM"])) ** float(c["CAL_SPM_EXP"]))
+        * (ratio ** float(c["CAL_ACCEL_EXP"]))
+    )
+    watts = np.where(active, np.clip(float(c["ERG_DRAG_CONST"]) * (v_boat ** 3) * float(c["POWER_CALIBRATION_FACTOR"]), 0.0, float(c["MAX_WATTS"])), 0.0)
+    watts_int = np.floor(watts + 0.5)
+    pace_s = np.where(watts_int > 0, np.floor(500.0 * ((float(c["ERG_DRAG_CONST"]) / np.maximum(watts_int, 1.0)) ** (1.0 / 3.0)) + 0.5), np.nan)
+    dt_s = gm_out["timestamp"].diff().dt.total_seconds().fillna(1.0).clip(lower=0.0, upper=10.0).to_numpy(dtype=float)
+    speed = np.minimum(np.where(watts_int > 0, (watts_int / float(c["ERG_DRAG_CONST"])) ** (1.0 / 3.0), 0.0), 8.33)
+    dist_m = np.cumsum(speed * dt_s)
+
+    gm_out["power_w"] = watts_int
+    gm_out["pace_s"] = pace_s
+    gm_out["distance_m"] = dist_m
+    gm_out["stroke_count"] = np.cumsum(np.where(active, spm_w * dt_s / 60.0, 0.0))
+
+    dt_med = float(sr_out["timestamp"].diff().dt.total_seconds().dropna().median()) if len(sr_out) > 1 else np.nan
+    sr_meta = {
+        "path": str(path),
+        "format": "FIT-SHADOW (SmartRow BLE)",
+        "rows": len(sr_out),
+        "median_dt_s": dt_med,
+        "start_utc": sr_out["timestamp"].iloc[0].isoformat(),
+        "end_utc": sr_out["timestamp"].iloc[-1].isoformat(),
+        "duration_s": float((sr_out["timestamp"].iloc[-1] - sr_out["timestamp"].iloc[0]).total_seconds()),
+        "columns_mapped": sr_cols,
+        "raw_total_distance_m": float(sr_out["distance_m"].iloc[-1]) if "distance_m" in sr_out else None,
+        "raw_total_strokes": float(sr_out["stroke_count"].iloc[-1]) if "stroke_count" in sr_out else None,
+        "fit_session": session_summary or None,
+    }
+    gm_meta = {
+        "path": str(path),
+        "format": "FIT-SHADOW (Capteurs Poignet)",
+        "rows": len(gm_out),
+        "median_dt_s": dt_med,
+        "start_utc": gm_out["timestamp"].iloc[0].isoformat(),
+        "end_utc": gm_out["timestamp"].iloc[-1].isoformat(),
+        "duration_s": float((gm_out["timestamp"].iloc[-1] - gm_out["timestamp"].iloc[0]).total_seconds()),
+        "columns_mapped": gm_cols,
+        "has_wrist_trace": True,
+        "wrist_trace_columns": wrist_present,
+        "raw_total_distance_m": float(gm_out["distance_m"].iloc[-1]) if "distance_m" in gm_out else None,
+        "raw_total_strokes": float(gm_out["stroke_count"].iloc[-1]) if "stroke_count" in gm_out else None,
+        "fit_session": session_summary or None,
+    }
+    return sr_out, sr_meta, gm_out, gm_meta
+
+
+def load_fit_accelerometer_25hz(path: Path) -> Optional[pd.DataFrame]:
+    """
+    Lit les messages FIT 'accelerometer_data' (enregistrés par SensorLogger en Mode 2).
+    Retourne un DataFrame (t_s, x_mg, y_mg, z_mg) ou None s'il n'y a pas de données 25 Hz.
+    """
+    if FitFile is None or path.suffix.lower() != ".fit":
+        return None
+    fitfile = FitFile(str(path))
+    rows: List[Tuple[float, float, float, float]] = []
+    t0_s: Optional[float] = None
+    for msg in fitfile.get_messages("accelerometer_data"):
+        vals = {f.name: f.value for f in msg if f.value is not None}
+        ts = vals.get("timestamp")
+        xs = vals.get("calibrated_accel_x") or vals.get("accel_x")
+        ys = vals.get("calibrated_accel_y") or vals.get("accel_y")
+        zs = vals.get("calibrated_accel_z") or vals.get("accel_z")
+        if ts is None or xs is None or ys is None or zs is None:
+            continue
+        if not isinstance(xs, (list, tuple)):
+            xs, ys, zs = [xs], [ys], [zs]
+        ts_ms = float(vals.get("timestamp_ms", 0.0))
+        base_s = pd.Timestamp(ts, tz="UTC").timestamp() + ts_ms / 1000.0
+        if t0_s is None:
+            t0_s = base_s
+        offsets = vals.get("sample_time_offset")
+        if not isinstance(offsets, (list, tuple)):
+            offsets = [i * 40.0 for i in range(len(xs))]
+        # calibrated_accel_* est parfois en g (<= 20) tandis que accel_* est en mG (~1000)
+        scale = 1000.0 if ("calibrated_accel_x" in vals and np.median(np.abs(xs)) < 20.0) else 1.0
+        n_s = min(len(xs), len(ys), len(zs), len(offsets))
+        for i in range(n_s):
+            t_rel = (base_s - t0_s) + float(offsets[i]) / 1000.0
+            rows.append((t_rel, float(xs[i]) * scale, float(ys[i]) * scale, float(zs[i]) * scale))
+    if not rows:
+        return None
+    return pd.DataFrame(rows, columns=["t_s", "x_mg", "y_mg", "z_mg"]).sort_values("t_s").reset_index(drop=True)
+
+
+def replay_wrist_estimator_25hz(
+    accel_df: pd.DataFrame,
+    algo: Optional[Dict[str, float]] = None,
+) -> Dict[str, Any]:
+    """
+    Rejoue fidèlement en Python la détection de coups de WristRowerEstimator.processAccelSamples()
+    sur un flux accéléromètre 25 Hz (Mode 2 SensorLogger).
+    """
+    c = algo if algo is not None else CURRENT_ALGO
+    if accel_df is None or len(accel_df) < 25:
+        return {"status": "empty", "n_samples": 0}
+
+    t = accel_df["t_s"].to_numpy(dtype=float)
+    x = accel_df["x_mg"].to_numpy(dtype=float)
+    y = accel_df["y_mg"].to_numpy(dtype=float)
+    z = accel_df["z_mg"].to_numpy(dtype=float)
+    duration_s = float(t[-1] - t[0]) if len(t) > 1 else 0.0
+    rate = float((len(t) - 1) / duration_s) if duration_s > 0.5 else 25.0
+    rate = float(np.clip(rate, 20.0, 32.0))
+    dt = 1.0 / rate
+
+    mg_to_ms2 = 0.00980665
+    w_mean = float(c.get("DRIVE_MEAN_ACCEL_WEIGHT", 0.55))
+    min_aeff = float(c.get("MIN_DRIVE_ACCEL_MS2", 1.50))
+    max_aeff = float(c.get("MAX_DRIVE_ACCEL_MS2", 18.00))
+
+    gx, gy, gz = float(x[0]), float(y[0]), float(z[0])
+    smooth_buf = [0.0] * 4
+    smooth_idx = 0
+    smooth_count = 0
+    smooth_sum = 0.0
+
+    in_drive = False
+    drive_samples = 0
+    raw_active = 0
+    drive_start = 0
+    drive_impulse = 0.0
+    drive_peak = 0.0
+    w_sample_sum = 0.0
+    w_sum = 0.0
+    below_end = 0
+    below_imp = 0.0
+    last_center = 0.0
+    strokes: List[Dict[str, float]] = []
+
+    for idx in range(len(t)):
+        fx, fy, fz = float(x[idx]), float(y[idx]), float(z[idx])
+        raw_mag = math.sqrt(fx * fx + fy * fy + fz * fz)
+        mag_err = abs(raw_mag - 1000.0)
+        tau_g = 0.65
+        if in_drive or mag_err > 180.0:
+            tau_g = 2.00
+        elif mag_err <= 140.0 and raw_mag > 200.0:
+            gn = math.sqrt(gx * gx + gy * gy + gz * gz)
+            if gn > 200.0 and ((fx * gx + fy * gy + fz * gz) / (raw_mag * gn)) < 0.94:
+                tau_g = 0.35
+        alpha_g = min(0.45, dt / tau_g)
+        gx += (fx - gx) * alpha_g
+        gy += (fy - gy) * alpha_g
+        gz += (fz - gz) * alpha_g
+
+        dyn = math.sqrt(((fx - gx) * mg_to_ms2) ** 2 + ((fy - gy) * mg_to_ms2) ** 2 + ((fz - gz) * mg_to_ms2) ** 2)
+        smooth_sum -= smooth_buf[smooth_idx]
+        smooth_buf[smooth_idx] = dyn
+        smooth_sum += dyn
+        smooth_idx = (smooth_idx + 1) % 4
+        if smooth_count < 4:
+            smooth_count += 1
+        a_sm = smooth_sum / float(smooth_count)
+
+        if not in_drive:
+            if a_sm >= 2.00:
+                in_drive = True
+                drive_start = idx + 1
+                drive_samples = 1
+                raw_active = 1 if dyn >= 1.80 else 0
+                drive_impulse = a_sm * dt
+                drive_peak = a_sm
+                w0 = a_sm * a_sm
+                w_sample_sum = float(idx + 1) * w0
+                w_sum = w0
+                below_end = 0
+                below_imp = 0.0
+        else:
+            drive_samples += 1
+            if dyn >= 1.80:
+                raw_active += 1
+            drive_impulse += a_sm * dt
+            if a_sm > drive_peak:
+                drive_peak = a_sm
+            end_thresh = max(1.15, drive_peak * 0.38)
+            if a_sm < end_thresh:
+                below_end += 1
+                below_imp += a_sm * dt
+                if below_end >= 2:
+                    eff_samples = max(1, drive_samples - below_end)
+                    eff_imp = drive_impulse - below_imp
+                    if eff_imp < 0.05:
+                        eff_imp = drive_impulse
+                    drive_s = eff_samples * dt
+                    raw_act_s = raw_active * dt
+                    center = (w_sample_sum / w_sum) if w_sum > 0 else (drive_start + eff_samples * 0.5)
+                    if 0.24 <= drive_s <= 1.80 and raw_act_s >= 0.16 and drive_peak >= 3.00 and eff_imp >= 0.50:
+                        cycle_s = ((center - last_center) / rate) if last_center > 0 else 0.0
+                        if last_center == 0.0 or cycle_s >= 1.65:
+                            mean_acc = eff_imp / drive_s
+                            aeff_val = float(np.clip(w_mean * mean_acc + (1.0 - w_mean) * drive_peak, min_aeff, max_aeff))
+                            gn = math.sqrt(gx * gx + gy * gy + gz * gz)
+                            tilt_deg = math.degrees(math.acos(max(-1.0, min(1.0, gz / gn)))) if gn > 200.0 else 0.0
+                            spm_val = (60.0 / cycle_s) if (1.65 <= cycle_s <= 6.00) else float("nan")
+                            strokes.append({
+                                "t_s": float(t[idx]),
+                                "spm": spm_val,
+                                "aeff": aeff_val,
+                                "impulse": eff_imp,
+                                "peak": drive_peak,
+                                "drive_ms": drive_s * 1000.0,
+                                "tilt_deg": tilt_deg,
+                            })
+                            last_center = center
+                    in_drive = False
+            else:
+                below_end = 0
+                below_imp = 0.0
+                w = a_sm * a_sm
+                w_sample_sum += float(idx + 1) * w
+                w_sum += w
+                if drive_samples > int(1.80 * rate + 0.5):
+                    in_drive = False
+
+    spms = [s["spm"] for s in strokes if np.isfinite(s["spm"])]
+    return {
+        "status": "ok",
+        "n_samples": int(len(t)),
+        "duration_s": duration_s,
+        "est_rate_hz": round(rate, 2),
+        "strokes_detected": len(strokes),
+        "mean_spm": float(np.mean(spms)) if spms else float("nan"),
+        "mean_aeff": float(np.mean([s["aeff"] for s in strokes])) if strokes else float("nan"),
+        "mean_drive_ms": float(np.mean([s["drive_ms"] for s in strokes])) if strokes else float("nan"),
+        "mean_tilt_deg": float(np.mean([s["tilt_deg"] for s in strokes])) if strokes else float("nan"),
+    }
 
 
 # =============================================================================
@@ -957,14 +1306,17 @@ def _extract_effective_spm(
 ) -> Tuple[np.ndarray, np.ndarray]:
     """
     Extrait la cadence effective (SPM) et le masque d'activité réelle sur la grille 1 Hz.
-    Dans certains fichiers garmin.fit, le champ FIT 'stroke_rate' présente des dropouts
-    ponctuels à 0 alors que le rameur reste actif (puissance > 0 ou distance en hausse).
-    On propage alors la dernière cadence valide (ffill/bfill) afin de refléter fidèlement
-    l'intégration de distance sur la montre, tout en gardant 0 W lors des vrais arrêts.
+    Préfère gm_wrist_spm (précision 0.1 SPM issu de wrist_spm_x10) lorsqu'il est présent,
+    sinon utilise gm_spm. Propage la dernière cadence valide sur les dropouts isolés à 0
+    tout en gardant 0 W lors des vrais arrêts.
     """
-    spm_series = pd.Series(aligned["gm_spm"].to_numpy(dtype=float))
     min_spm = float(algo["MIN_SPM"])
     max_spm = float(algo["MAX_SPM"])
+
+    if "gm_wrist_spm" in aligned.columns and int((aligned["gm_wrist_spm"] >= min_spm).sum()) >= 5:
+        spm_series = pd.Series(aligned["gm_wrist_spm"].to_numpy(dtype=float))
+    else:
+        spm_series = pd.Series(aligned["gm_spm"].to_numpy(dtype=float))
 
     pwr_raw = aligned["gm_power_w"].to_numpy(dtype=float) if "gm_power_w" in aligned else np.zeros(len(aligned))
     if "gm_distance_m_tared" in aligned:
@@ -983,6 +1335,99 @@ def _extract_effective_spm(
     filled_spm = valid_spm.ffill().bfill().fillna(float(algo["CAL_REF_SPM"])).to_numpy(dtype=float)
     spm_eff = np.clip(filled_spm, min_spm, max_spm)
     return spm_eff, active_mask
+
+
+def _extract_direct_or_reconstructed_aeff(
+    aligned: pd.DataFrame,
+    algo: Dict[str, float],
+) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """
+    Utilise directement le capteur réel gm_wrist_aeff s'il est présent dans la trace FIT,
+    sinon retombe sur reconstruct_aeff_detailed() par inversion de gm_power_w.
+    """
+    if "gm_wrist_aeff" in aligned.columns:
+        raw = aligned["gm_wrist_aeff"].to_numpy(dtype=float)
+        valid = np.isfinite(raw) & (raw > 0)
+        if int(valid.sum()) >= 5:
+            med = float(np.median(raw[valid]))
+            s = pd.Series(np.where(valid, raw, np.nan)).ffill().bfill().fillna(med)
+            aeff = np.clip(s.to_numpy(dtype=float), float(algo["MIN_DRIVE_ACCEL_MS2"]), float(algo["MAX_DRIVE_ACCEL_MS2"]))
+            return aeff, {
+                "aeff_source": "direct_wrist_sensor",
+                "recentered_for_firmware_mismatch": False,
+                "direct_saturation_pct": 0.0,
+            }
+    aeff, info = reconstruct_aeff_detailed(aligned, algo=algo)
+    info["aeff_source"] = "reconstructed_from_power"
+    return aeff, info
+
+
+def _has_drive_components(aligned: pd.DataFrame) -> bool:
+    req = ("gm_wrist_drive_impulse", "gm_wrist_drive_peak", "gm_wrist_drive_ms")
+    if not all(col in aligned.columns for col in req):
+        return False
+    imp = aligned["gm_wrist_drive_impulse"].to_numpy(dtype=float)
+    pk = aligned["gm_wrist_drive_peak"].to_numpy(dtype=float)
+    ms = aligned["gm_wrist_drive_ms"].to_numpy(dtype=float)
+    valid = np.isfinite(imp) & (imp > 0) & np.isfinite(pk) & (pk > 0) & np.isfinite(ms) & (ms > 0)
+    return int(valid.sum()) >= 10
+
+
+def _compute_aeff_from_components(
+    aligned: pd.DataFrame,
+    w_mean: float,
+    algo: Dict[str, float],
+) -> np.ndarray:
+    imp = aligned["gm_wrist_drive_impulse"].to_numpy(dtype=float)
+    pk = aligned["gm_wrist_drive_peak"].to_numpy(dtype=float)
+    drive_s = aligned["gm_wrist_drive_ms"].to_numpy(dtype=float) / 1000.0
+    valid = np.isfinite(imp) & (imp > 0) & np.isfinite(pk) & (pk > 0) & np.isfinite(drive_s) & (drive_s > 0.05)
+    mean_acc = np.where(valid, imp / np.maximum(drive_s, 0.05), np.nan)
+    aeff_raw = np.where(valid, w_mean * mean_acc + (1.0 - w_mean) * pk, np.nan)
+    med = float(np.nanmedian(aeff_raw)) if np.isfinite(aeff_raw).any() else float(algo["CAL_REF_ACCEL_MS2"])
+    aeff_fill = pd.Series(aeff_raw).ffill().bfill().fillna(med).to_numpy(dtype=float)
+    return np.clip(aeff_fill, float(algo["MIN_DRIVE_ACCEL_MS2"]), float(algo["MAX_DRIVE_ACCEL_MS2"]))
+
+
+def _compute_sensor_correlations(
+    aligned: pd.DataFrame,
+    mask: np.ndarray,
+) -> Dict[str, Dict[str, float]]:
+    """
+    Calcule la matrice de corrélation (Pearson r) entre chaque signal capteur poignet
+    et la vraie puissance SmartRow sr_power_w.
+    """
+    sr_p = aligned["sr_power_w"].to_numpy(dtype=float)
+    sensors: Dict[str, np.ndarray] = {}
+    for col, label in [
+        ("gm_wrist_spm", "wrist_spm"),
+        ("gm_wrist_aeff", "wrist_aeff"),
+        ("gm_wrist_drive_impulse", "wrist_drive_impulse"),
+        ("gm_wrist_drive_peak", "wrist_drive_peak"),
+        ("gm_wrist_drive_ms", "wrist_drive_ms"),
+        ("gm_wrist_tilt_deg", "wrist_tilt_deg"),
+    ]:
+        if col in aligned.columns:
+            sensors[label] = aligned[col].to_numpy(dtype=float)
+    if "gm_wrist_drive_impulse" in aligned.columns and "gm_wrist_drive_ms" in aligned.columns:
+        imp = aligned["gm_wrist_drive_impulse"].to_numpy(dtype=float)
+        ds = aligned["gm_wrist_drive_ms"].to_numpy(dtype=float) / 1000.0
+        sensors["wrist_mean_accel"] = np.where((ds > 0.05) & (imp > 0), imp / np.maximum(ds, 0.05), np.nan)
+
+    out: Dict[str, Dict[str, float]] = {}
+    for name, arr in sensors.items():
+        m = mask & np.isfinite(arr) & (arr > 0 if name != "wrist_tilt_deg" else np.isfinite(arr))
+        if int(m.sum()) < 5:
+            continue
+        x, y = arr[m], sr_p[m]
+        r_val = float(pearsonr(x, y)[0]) if (np.std(x) > 1e-9 and np.std(y) > 1e-9) else float("nan")
+        out[name] = {
+            "r_vs_sr_power": r_val,
+            "mean": float(np.mean(x)),
+            "std": float(np.std(x)),
+            "n": int(m.sum()),
+        }
+    return out
 
 
 def _simulate_variant(
@@ -1122,6 +1567,127 @@ def _simulate_variant(
     }
 
 
+def _optimize_ab_drive_tilt_candidate(
+    aligned: pd.DataFrame,
+    aeff: np.ndarray,
+    base_params: Dict[str, float],
+    algo: Dict[str, float],
+    *,
+    handle_base_m: float,
+    handle_slope: float,
+    force_form_factor: float,
+) -> Optional[Dict[str, Any]]:
+    """
+    Modèle candidat A/B intégrant la durée/explosivité du tirage (drive_ratio = drive_s * spm / 60)
+    et la compensation d'inclinaison poignet (wrist_tilt_deg) sur le même coût rowerrace.com.
+    """
+    has_drv = "gm_wrist_drive_ms" in aligned.columns and int((aligned["gm_wrist_drive_ms"] > 50).sum()) >= 10
+    has_tilt = "gm_wrist_tilt_deg" in aligned.columns and int(np.isfinite(aligned["gm_wrist_tilt_deg"]).sum()) >= 10
+    if not (has_drv or has_tilt):
+        return None
+
+    spm, active_mask = _extract_effective_spm(aligned, algo)
+    sr_power = aligned["sr_power_w"].to_numpy(dtype=float)
+    sr_pace = aligned["sr_pace_s"].to_numpy(dtype=float)
+    sr_final_dist = float(aligned["sr_distance_m_tared"].iloc[-1])
+
+    n = len(spm)
+    drag = float(algo["ERG_DRAG_CONST"])
+    ref_spm = float(algo["CAL_REF_SPM"])
+    max_w = float(algo["MAX_WATTS"])
+    ratio_min = float(algo.get("AEFF_RATIO_MIN", 0.80))
+    ratio_max = float(algo.get("AEFF_RATIO_MAX", 1.25))
+    base_min = float(algo.get("AEFF_SESSION_BASE_MIN", 2.00))
+
+    p_cal = float(base_params["POWER_CALIBRATION_FACTOR"])
+    v_ref = float(base_params["CAL_REF_BOAT_SPEED_MS"])
+    spm_exp = float(base_params["CAL_SPM_EXP"])
+    acc_exp = float(base_params["CAL_ACCEL_EXP"])
+    base_alpha = float(base_params["AEFF_SESSION_BASE_ALPHA"])
+
+    base = np.empty(n, dtype=float)
+    b = float(aeff[0])
+    for i in range(n):
+        if active_mask[i]:
+            alpha_1hz = min(0.5, max(1e-4, base_alpha * (float(spm[i]) / 60.0)))
+            b = (1.0 - alpha_1hz) * b + alpha_1hz * float(aeff[i])
+        base[i] = max(b, base_min)
+    aeff_ratio = np.clip(aeff / base, ratio_min, ratio_max)
+    v_base = v_ref * ((spm / ref_spm) ** spm_exp) * (aeff_ratio ** acc_exp)
+
+    if has_drv:
+        drv_raw = aligned["gm_wrist_drive_ms"].to_numpy(dtype=float) / 1000.0
+        drv_valid = np.isfinite(drv_raw) & (drv_raw > 0.05)
+        drv_med = float(np.median(drv_raw[drv_valid]))
+        drv_s = pd.Series(np.where(drv_valid, drv_raw, np.nan)).ffill().bfill().fillna(drv_med).to_numpy(dtype=float)
+        drv_ratio = np.clip((drv_s * spm) / 60.0, 0.05, 0.85)
+        drv_ref = float(np.median(drv_ratio[active_mask])) if active_mask.any() else 0.25
+        drv_norm = np.clip(drv_ratio / max(drv_ref, 0.05), 0.5, 2.0)
+    else:
+        drv_norm = np.ones(n, dtype=float)
+
+    if has_tilt:
+        tilt_raw = aligned["gm_wrist_tilt_deg"].to_numpy(dtype=float)
+        tilt_valid = np.isfinite(tilt_raw)
+        tilt_ref = float(np.median(tilt_raw[tilt_valid]))
+        tilt_delta = (pd.Series(np.where(tilt_valid, tilt_raw, np.nan)).ffill().bfill().fillna(tilt_ref).to_numpy(dtype=float) - tilt_ref) / 45.0
+    else:
+        tilt_delta = np.zeros(n, dtype=float)
+
+    bounds = [
+        (0.5, 1.5),    # gain scale
+        (-0.35, 0.35), # drive_ratio exponent
+        (-0.25, 0.25), # tilt_deg linear sensitivity per 45 deg
+    ]
+
+    def _eval_vec(x: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+        g_scale, drv_exp, tilt_k = [float(v) for v in x]
+        tilt_fac = np.clip(1.0 + tilt_k * tilt_delta, 0.75, 1.25)
+        v_boat = v_base * (drv_norm ** drv_exp) * tilt_fac
+        watts = np.where(active_mask, np.clip(drag * (v_boat ** 3) * (p_cal * g_scale), 0.0, max_w), 0.0)
+        watts_int = np.floor(watts + 0.5)
+        pace_s = np.where(watts_int > 0, np.floor(500.0 * ((drag / np.maximum(watts_int, 1.0)) ** (1.0 / 3.0)) + 0.5), np.nan)
+        speed = np.minimum(np.where(watts_int > 0, (watts_int / drag) ** (1.0 / 3.0), 0.0), 8.33)
+        dist_tared = np.cumsum(speed) - speed[0]
+        return watts_int, pace_s, dist_tared, float(dist_tared[-1])
+
+    def _obj(x: np.ndarray) -> float:
+        w, p, _, fd = _eval_vec(x)
+        return _compute_rowerrace_loss(sr_power, sr_pace, sr_final_dist, w, p, fd)["total_loss"]
+
+    res = minimize(_obj, np.array([1.0, 0.0, 0.0], dtype=float), method="Powell", bounds=bounds, options={"maxiter": 400})
+    g_scale, drv_exp, tilt_k = [round(float(v), 3) for v in res.x]
+    watts_int, pace_s, dist_tared, final_dist_sim = _eval_vec(np.array([g_scale, drv_exp, tilt_k]))
+
+    metrics: Dict[str, Any] = {}
+    for k, sr_col, sim_v, igz in [
+        ("power_w", "sr_power_w", watts_int, True),
+        ("pace_s", "sr_pace_s", pace_s, True),
+        ("distance_m", "sr_distance_m_tared", dist_tared, False),
+    ]:
+        if sr_col in aligned.columns:
+            st = compute_pair_stats(aligned[sr_col].to_numpy(dtype=float), sim_v, ignore_zeros=igz)
+            if st:
+                metrics[k] = st
+
+    loss_info = _compute_rowerrace_loss(sr_power, sr_pace, sr_final_dist, watts_int, pace_s, final_dist_sim)
+    return {
+        "name": f"6. Candidat A/B (+ drive_ms={drv_exp:+.2f}, tilt={tilt_k:+.2f})",
+        "params": {
+            **base_params,
+            "AB_GAIN_SCALE": g_scale,
+            "AB_DRIVE_RATIO_EXP": drv_exp,
+            "AB_TILT_PER_45DEG": tilt_k,
+        },
+        "loss": loss_info,
+        "metrics": metrics,
+        "final_dist_sr_m": sr_final_dist,
+        "final_dist_sim_m": final_dist_sim,
+        "final_dist_err_m": final_dist_sim - sr_final_dist,
+        "final_dist_err_pct": (final_dist_sim - sr_final_dist) / sr_final_dist * 100.0 if sr_final_dist > 0 else float("nan"),
+    }
+
+
 def optimize_ftms_calibration(
     aligned: pd.DataFrame,
     aeff: np.ndarray,
@@ -1132,12 +1698,13 @@ def optimize_ftms_calibration(
     force_form_factor: float,
 ) -> Dict[str, Any]:
     """
-    Optimisation libre des 5 paramètres FTMS de WristRowerEstimator.mc :
+    Optimisation libre des paramètres FTMS de WristRowerEstimator.mc :
       - POWER_CALIBRATION_FACTOR
       - CAL_REF_BOAT_SPEED_MS
       - CAL_SPM_EXP
       - CAL_ACCEL_EXP
       - AEFF_SESSION_BASE_ALPHA
+      - + DRIVE_MEAN_ACCEL_WEIGHT (si wrist_drive_impulse / peak / drive_ms sont présents)
     pour minimiser la fonction de coût pondérée rowerrace.com face à la référence SmartRow.
     """
     spm, active_mask = _extract_effective_spm(aligned, algo)
@@ -1152,6 +1719,7 @@ def optimize_ftms_calibration(
     ref_spm = float(algo["CAL_REF_SPM"])
     max_w = float(algo["MAX_WATTS"])
     n = len(spm)
+    optimize_w_mean = _has_drive_components(aligned)
 
     bounds = [
         (0.25, 1.50),    # POWER_CALIBRATION_FACTOR
@@ -1160,17 +1728,20 @@ def optimize_ftms_calibration(
         (0.00, 0.35),    # CAL_ACCEL_EXP
         (0.002, 0.150),  # AEFF_SESSION_BASE_ALPHA
     ]
+    if optimize_w_mean:
+        bounds.append((0.00, 1.00))  # DRIVE_MEAN_ACCEL_WEIGHT
 
     def _objective(x: np.ndarray) -> float:
-        p_cal, v_ref, spm_exp, acc_exp, base_alpha = [float(v) for v in x]
+        p_cal, v_ref, spm_exp, acc_exp, base_alpha = [float(v) for v in x[:5]]
+        aeff_cur = _compute_aeff_from_components(aligned, float(x[5]), algo) if optimize_w_mean else aeff
         base = np.empty(n, dtype=float)
-        b = float(aeff[0])
+        b = float(aeff_cur[0])
         for i in range(n):
             if active_mask[i]:
                 alpha_1hz = min(0.5, max(1e-4, base_alpha * (float(spm[i]) / 60.0)))
-                b = (1.0 - alpha_1hz) * b + alpha_1hz * float(aeff[i])
+                b = (1.0 - alpha_1hz) * b + alpha_1hz * float(aeff_cur[i])
             base[i] = max(b, base_min)
-        aeff_ratio = np.clip(aeff / base, ratio_min, ratio_max)
+        aeff_ratio = np.clip(aeff_cur / base, ratio_min, ratio_max)
 
         v_boat = v_ref * ((spm / ref_spm) ** spm_exp) * (aeff_ratio ** acc_exp)
         watts = np.where(active_mask, np.clip(drag * (v_boat ** 3) * p_cal, 0.0, max_w), 0.0)
@@ -1182,25 +1753,31 @@ def optimize_ftms_calibration(
         return loss["total_loss"]
 
     # Point de départ 1 : constantes actuelles du .mc
-    x0_curr = np.array([
+    x0_curr_list = [
         np.clip(algo["POWER_CALIBRATION_FACTOR"], bounds[0][0], bounds[0][1]),
         np.clip(algo["CAL_REF_BOAT_SPEED_MS"], bounds[1][0], bounds[1][1]),
         np.clip(algo["CAL_SPM_EXP"], bounds[2][0], bounds[2][1]),
         np.clip(algo["CAL_ACCEL_EXP"], bounds[3][0], bounds[3][1]),
         np.clip(algo["AEFF_SESSION_BASE_ALPHA"], bounds[4][0], bounds[4][1]),
-    ], dtype=float)
+    ]
+    if optimize_w_mean:
+        x0_curr_list.append(np.clip(algo.get("DRIVE_MEAN_ACCEL_WEIGHT", 0.55), 0.0, 1.0))
+    x0_curr = np.array(x0_curr_list, dtype=float)
 
     # Point de départ 2 : gain recalé sur puissance moyenne SmartRow + exposant SPM empirique
     p_mask = active_mask & np.isfinite(sr_power) & (sr_power > 0)
     raw_spm_p = drag * ((algo["CAL_REF_BOAT_SPEED_MS"] * ((spm[p_mask] / ref_spm) ** algo["CAL_SPM_EXP"])) ** 3)
     opt_gain_init = float(np.sum(raw_spm_p * sr_power[p_mask]) / max(float(np.sum(raw_spm_p ** 2)), 1e-6))
-    x0_emp = np.array([
+    x0_emp_list = [
         np.clip(opt_gain_init, bounds[0][0], bounds[0][1]),
         np.clip(algo["CAL_REF_BOAT_SPEED_MS"], bounds[1][0], bounds[1][1]),
         0.55,
         0.04,
         0.02,
-    ], dtype=float)
+    ]
+    if optimize_w_mean:
+        x0_emp_list.append(0.55)
+    x0_emp = np.array(x0_emp_list, dtype=float)
 
     best_res = None
     for x0 in (x0_curr, x0_emp):
@@ -1210,7 +1787,8 @@ def optimize_ftms_calibration(
         if best_res is None or cand.fun < best_res.fun:
             best_res = cand
 
-    opt_p_cal, opt_v_ref, opt_spm_exp, opt_acc_exp, opt_alpha = [float(v) for v in best_res.x]
+    opt_p_cal, opt_v_ref, opt_spm_exp, opt_acc_exp, opt_alpha = [float(v) for v in best_res.x[:5]]
+    opt_w_mean = round(float(best_res.x[5]), 3) if optimize_w_mean else None
 
     # Arrondir aux précisions Monkey C puis évaluer la variante exacte telle qu'exécutée sur la montre
     opt_p_cal = round(opt_p_cal, 3)
@@ -1219,9 +1797,11 @@ def optimize_ftms_calibration(
     opt_acc_exp = round(opt_acc_exp, 3)
     opt_alpha = round(opt_alpha, 4)
 
+    aeff_for_opt = _compute_aeff_from_components(aligned, opt_w_mean, algo) if opt_w_mean is not None else aeff
+
     opt_variant = _simulate_variant(
         aligned,
-        aeff,
+        aeff_for_opt,
         name="5. Recalibration FTMS optimisée (rowerrace.com)",
         power_cal_factor=opt_p_cal,
         ref_boat_speed=opt_v_ref,
@@ -1242,17 +1822,31 @@ def optimize_ftms_calibration(
         "CAL_ACCEL_EXP": opt_acc_exp,
         "AEFF_SESSION_BASE_ALPHA": opt_alpha,
     }
+    if opt_w_mean is not None:
+        recommended_constants["DRIVE_MEAN_ACCEL_WEIGHT"] = opt_w_mean
+        opt_variant["params"]["DRIVE_MEAN_ACCEL_WEIGHT"] = opt_w_mean
     if "sr_stroke_length_cm" in aligned.columns:
         recommended_constants["HANDLE_LEN_BASE_M"] = round(handle_base_m, 2)
         recommended_constants["HANDLE_LEN_SLOPE"] = round(handle_slope, 3)
     if "sr_stroke_quality_pct" in aligned.columns:
         recommended_constants["FORCE_FORM_FACTOR"] = round(force_form_factor, 3)
 
+    ab_variant = _optimize_ab_drive_tilt_candidate(
+        aligned,
+        aeff_for_opt,
+        recommended_constants,
+        algo,
+        handle_base_m=handle_base_m,
+        handle_slope=handle_slope,
+        force_form_factor=force_form_factor,
+    )
+
     return {
         "converged": bool(best_res.success),
         "optimizer_loss": float(best_res.fun),
         "recommended_constants": recommended_constants,
         "variant": opt_variant,
+        "ab_variant": ab_variant,
     }
 
 
@@ -1269,16 +1863,17 @@ def simulate_wrist_improvements(
     if not required.issubset(aligned.columns):
         return {"status": "skipped", "reason": "Colonnes insuffisantes pour la simulation."}
 
-    aeff, aeff_reconstruct_info = reconstruct_aeff_detailed(aligned, algo=c)
+    aeff, aeff_reconstruct_info = _extract_direct_or_reconstructed_aeff(aligned, algo=c)
 
     # Diagnostic de la corrélation entre aEff et la vraie puissance SmartRow
+    spm_col = "gm_wrist_spm" if ("gm_wrist_spm" in aligned.columns and int((aligned["gm_wrist_spm"] >= c["MIN_SPM"]).sum()) >= 5) else "gm_spm"
     mask = (
         np.isfinite(aligned["sr_power_w"])
         & (aligned["sr_power_w"] > 0)
         & np.isfinite(aligned["gm_power_w"])
         & (aligned["gm_power_w"] > 0)
-        & np.isfinite(aligned["gm_spm"])
-        & (aligned["gm_spm"] >= c["MIN_SPM"])
+        & np.isfinite(aligned[spm_col])
+        & (aligned[spm_col] >= c["MIN_SPM"])
     )
     if int(mask.sum()) < 5:
         return {"status": "skipped", "reason": "Points valides insuffisants pour la simulation."}
@@ -1290,7 +1885,8 @@ def simulate_wrist_improvements(
 
     r_aeff_sr_power = _safe_r(aeff[mask], aligned["sr_power_w"].to_numpy()[mask])
     r_aeff_gm_power = _safe_r(aeff[mask], aligned["gm_power_w"].to_numpy()[mask])
-    r_spm_sr_power = _safe_r(aligned["gm_spm"].to_numpy()[mask], aligned["sr_power_w"].to_numpy()[mask])
+    r_spm_sr_power = _safe_r(aligned[spm_col].to_numpy()[mask], aligned["sr_power_w"].to_numpy()[mask])
+    sensor_correlations = _compute_sensor_correlations(aligned, mask)
 
     # Facteur de calibration empirique optimal sur cette séance (à paramètres actuels)
     sr_p_mean = float(aligned["sr_power_w"][mask].mean())
@@ -1450,6 +2046,8 @@ def simulate_wrist_improvements(
         ),
         opt_result["variant"],
     ]
+    if opt_result.get("ab_variant") is not None:
+        variants.append(opt_result["ab_variant"])
 
     return {
         "status": "ok",
@@ -1465,6 +2063,7 @@ def simulate_wrist_improvements(
             "r_aeff_vs_sr_power": r_aeff_sr_power,
             "r_aeff_vs_gm_power": r_aeff_gm_power,
             "r_spm_vs_sr_power": r_spm_sr_power,
+            "sensor_correlations": sensor_correlations,
             "sr_log_power_vs_spm_slope": float(log_slope_sr),
             "sr_mean_length_m": sr_len_mean_m,
             "sr_mean_form_factor": sr_q_mean,
@@ -1502,6 +2101,7 @@ def print_report(
     sim: Dict[str, Any],
     estimator_meta: Optional[Dict[str, Any]] = None,
     applied_changes: Optional[Dict[str, Tuple[float, float]]] = None,
+    replay_25hz: Optional[Dict[str, Any]] = None,
 ) -> None:
     print("=" * 94)
     print("RECALIBRATION FTMS GARMIN AUTONOME (rowerrace.com) SUR RÉFÉRENCE SMARTROW")
@@ -1604,7 +2204,9 @@ def print_report(
 
     if sim.get("status") == "ok":
         ae = sim["aeff_stats"]
-        print("\n[7] DIAGNOSTIC DE L'ÉTAT INTERNE (_smoothedAEff RECONSTRUIT)")
+        aeff_src = ae.get("aeff_source", "reconstructed_from_power")
+        src_title = "CAPTEURS POIGNET RÉELS" if aeff_src == "direct_wrist_sensor" else "_smoothedAEff RECONSTRUIT"
+        print(f"\n[7] DIAGNOSTIC DE L'ÉTAT INTERNE ({src_title})")
         print(
             f"  aEff (m/s²) : moy={ae['mean']:.2f}, std={ae['std']:.2f}, "
             f"min={ae['min']:.2f}, p10={ae['p10']:.2f}, p50={ae['p50']:.2f}, p90={ae['p90']:.2f}, max={ae['max']:.2f}"
@@ -1619,6 +2221,25 @@ def print_report(
             f"r(aEff, Power_GM) = {ae['r_aeff_vs_gm_power']:+.3f} | "
             f"r(SPM_GM, Power_SR) = {ae['r_spm_vs_sr_power']:+.3f}"
         )
+        sensor_corrs = ae.get("sensor_correlations") or {}
+        if sensor_corrs:
+            print("  Matrice de corrélation capteurs poignet vs puissance SmartRow (sr_power_w) :")
+            print(f"    {'Capteur':<22} {'r(vs SR_W)':>10} {'Moy':>10} {'Std':>10} {'N':>6}")
+            print("    " + "-" * 62)
+            for sname, sdata in sensor_corrs.items():
+                print(
+                    f"    {sname:<22} {_fmt(sdata.get('r_vs_sr_power'), 3):>10} "
+                    f"{_fmt(sdata.get('mean'), 2):>10} {_fmt(sdata.get('std'), 2):>10} {int(sdata.get('n', 0)):>6}"
+                )
+        if replay_25hz and replay_25hz.get("status") == "ok":
+            print(
+                f"  Replay 25 Hz (SensorLogger) : {replay_25hz['n_samples']} éch. "
+                f"({replay_25hz['est_rate_hz']:.1f} Hz, {replay_25hz['duration_s']:.0f}s) | "
+                f"Coups={replay_25hz['strokes_detected']} | "
+                f"SPM moy={_fmt(replay_25hz.get('mean_spm'), 1)} | "
+                f"aEff moy={_fmt(replay_25hz.get('mean_aeff'), 2)} m/s² | "
+                f"Drive moy={_fmt(replay_25hz.get('mean_drive_ms'), 0)} ms"
+            )
         len_str = f"{ae['sr_mean_length_m']*100:.1f} cm" if ae.get("sr_mean_length_m") is not None else "N/A"
         ff_str = f"{ae['sr_mean_form_factor']:.3f}" if ae.get("sr_mean_form_factor") is not None else "N/A"
         print(
@@ -1693,6 +2314,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
     )
     parser.add_argument(
+        "--shadow-fit",
+        type=Path,
+        default=None,
+        help="Fichier .fit unique enregistré en mode Shadow (SmartRow BLE + trace capteurs wrist_* IDs 26..31, lag=0s).",
+    )
+    parser.add_argument(
         "--smartrow",
         type=Path,
         default=None,
@@ -1732,27 +2359,58 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--json-out", type=Path, default=None, help="Exporter tous les résultats chiffrés en JSON")
     args = parser.parse_args(argv)
 
-    sr_path = args.smartrow if args.smartrow is not None else _resolve_default_path(
-        ["data/smartRow.fit", "data/smartrow.fit", "data/smartrow.csv"]
-    )
-    gm_path = args.garmin if args.garmin is not None else _resolve_default_path(
-        ["data/garmin.fit", "data/garmin.csv"]
-    )
-
     algo, estimator_meta = load_estimator_constants(args.estimator_mc)
+    replay_25hz: Optional[Dict[str, Any]] = None
 
-    sr_df, sr_meta = load_smartrow(sr_path)
-    gm_df, gm_meta = load_garmin(gm_path)
+    if args.shadow_fit is not None:
+        sr_df, sr_meta, gm_df, gm_meta = load_shadow_fit(args.shadow_fit, algo=algo)
+        sync_info = {
+            "align_mode_requested": "shadow",
+            "align_mode_used": "shadow",
+            "utc_overlap_s": sr_meta["duration_s"],
+            "relative_shift_s": 0.0,
+            "start_offset_gm_minus_sr_s": 0.0,
+            "metric_used": "wrist_spm",
+            "raw_overlap_start": sr_meta["start_utc"],
+            "raw_overlap_end": sr_meta["end_utc"],
+            "raw_overlap_s": sr_meta["duration_s"],
+            "r_at_lag0_full": float("nan"),
+            "r_at_lag0_steady": float("nan"),
+            "best_lag_s": 0,
+            "recommended_lag_s": 0,
+            "min_corr_for_lag": float(args.min_corr_for_lag),
+            "lag_rejected_low_corr": False,
+            "r_at_best_lag_steady": float("nan"),
+            "r_at_best_lag_full": float("nan"),
+        }
+        applied_lag = 0
+        aligned = align_series(sr_df, gm_df, lag_s=0, align_mode="utc")
+        accel_df = load_fit_accelerometer_25hz(args.shadow_fit)
+        if accel_df is not None:
+            replay_25hz = replay_wrist_estimator_25hz(accel_df, algo=algo)
+    else:
+        sr_path = args.smartrow if args.smartrow is not None else _resolve_default_path(
+            ["data/smartRow.fit", "data/smartrow.fit", "data/smartrow.csv"]
+        )
+        gm_path = args.garmin if args.garmin is not None else _resolve_default_path(
+            ["data/garmin.fit", "data/garmin.csv"]
+        )
+        sr_df, sr_meta = load_smartrow(sr_path)
+        gm_df, gm_meta = load_garmin(gm_path)
 
-    sync_info = estimate_optimal_lag(
-        sr_df,
-        gm_df,
-        max_lag_s=args.max_lag,
-        align_mode=args.align_mode,
-        min_corr_for_lag=args.min_corr_for_lag,
-    )
-    applied_lag = 0 if args.no_lag_shift else sync_info["recommended_lag_s"]
-    aligned = align_series(sr_df, gm_df, lag_s=applied_lag, align_mode=sync_info["align_mode_used"])
+        sync_info = estimate_optimal_lag(
+            sr_df,
+            gm_df,
+            max_lag_s=args.max_lag,
+            align_mode=args.align_mode,
+            min_corr_for_lag=args.min_corr_for_lag,
+        )
+        applied_lag = 0 if args.no_lag_shift else sync_info["recommended_lag_s"]
+        aligned = align_series(sr_df, gm_df, lag_s=applied_lag, align_mode=sync_info["align_mode_used"])
+        if gm_path.suffix.lower() == ".fit":
+            accel_df = load_fit_accelerometer_25hz(gm_path)
+            if accel_df is not None:
+                replay_25hz = replay_wrist_estimator_25hz(accel_df, algo=algo)
 
     metrics = compute_all_metrics(aligned)
     sim = simulate_wrist_improvements(aligned, algo=algo)
@@ -1775,6 +2433,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         sim,
         estimator_meta=estimator_meta,
         applied_changes=applied_changes,
+        replay_25hz=replay_25hz,
     )
 
     if args.json_out is not None:
@@ -1786,6 +2445,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "applied_lag_s": applied_lag,
             "metrics": metrics,
             "simulations": sim,
+            "replay_25hz": replay_25hz,
             "applied_changes": (
                 {k: {"old": v[0], "new": v[1]} for k, v in applied_changes.items()}
                 if applied_changes is not None

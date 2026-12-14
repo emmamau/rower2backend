@@ -1,10 +1,15 @@
-﻿<resources>
+<resources>
     <string id="AppName">Rower Race</string>
     <string id="AppVersion">1.5.6</string>
     <string id="UserLoginTitle">Login / Pseudo</string>
     <string id="UserLoginPrompt">Pseudo ou login invite</string>
     <string id="WristDragTitle">Mode poignet - facteur de traînée</string>
     <string id="WristDragPrompt">Traînée du volant virtuel (60-250, défaut 120). Forcée à 120 en course.</string>
+    <string id="WristTraceTitle">Trace calibration poignet (.fit)</string>
+    <string id="WristTracePrompt">Enregistre les signaux capteurs poignet dans le .fit pour la calibration offline.</string>
+    <string id="OptWristTraceOff">Desactive (defaut)</string>
+    <string id="OptWristTrace1Hz">Trace calibration 1 Hz (6 champs)</string>
+    <string id="OptWristTrace25Hz">Trace 1 Hz + Accelerometre 25 Hz</string>
     <string id="StatusDisconnected">BLE : Deconnecte</string>
     <string id="StatusScanning">BLE : Recherche...</string>
     <string id="StatusConnected">BLE : Connecte</string>
@@ -64,6 +69,20 @@
     <string id="FitRecQualityUnits">%</string>
     <string id="FitRecRankLabel">Classement</string>
     <string id="FitRecRankUnits">pos</string>
+
+    <!-- FIT Contributions (Optional Wrist Calibration Trace - IDs 26-31) -->
+    <string id="FitRecWristSpmLabel">Cadence Poignet x10</string>
+    <string id="FitRecWristSpmUnits">0.1spm</string>
+    <string id="FitRecWristAEffLabel">Poignet aEff x100</string>
+    <string id="FitRecWristAEffUnits">cm/s2</string>
+    <string id="FitRecWristImpulseLabel">Impulsion Poignet x100</string>
+    <string id="FitRecWristImpulseUnits">cm/s</string>
+    <string id="FitRecWristPeakLabel">Pic Poignet x100</string>
+    <string id="FitRecWristPeakUnits">cm/s2</string>
+    <string id="FitRecWristDriveMsLabel">Duree Tirage Poignet</string>
+    <string id="FitRecWristDriveMsUnits">ms</string>
+    <string id="FitRecWristTiltLabel">Inclinaison Poignet</string>
+    <string id="FitRecWristTiltUnits">deg</string>
 
     <!-- Data Screens Settings -->
     <string id="P1TLTitle">Page 1 - Haut Gauche</string>

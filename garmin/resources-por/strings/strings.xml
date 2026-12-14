@@ -1,10 +1,15 @@
-﻿<resources>
+<resources>
     <string id="AppName">Rower Race</string>
     <string id="AppVersion">1.5.6</string>
     <string id="UserLoginTitle">Login / Apelido</string>
     <string id="UserLoginPrompt">Apelido do jogador ou ID convidado</string>
     <string id="WristDragTitle">Modo pulso - fator de arrasto</string>
     <string id="WristDragPrompt">Arrasto virtual do volante (60-250, padrao 120). Forcado a 120 em corrida.</string>
+    <string id="WristTraceTitle">Traco calibracao pulso (.fit)</string>
+    <string id="WristTracePrompt">Registra sinais internos do sensor no .fit para calibracao offline.</string>
+    <string id="OptWristTraceOff">Desativado (padrao)</string>
+    <string id="OptWristTrace1Hz">Traco 1 Hz (6 campos)</string>
+    <string id="OptWristTrace25Hz">Traco 1 Hz + Acelerometro 25 Hz</string>
     <string id="StatusDisconnected">BLE: Desconectado</string>
     <string id="StatusScanning">BLE: Buscando...</string>
     <string id="StatusConnected">BLE: Conectado</string>
@@ -64,6 +69,20 @@
     <string id="FitRecQualityUnits">%</string>
     <string id="FitRecRankLabel">Posicao Corrida</string>
     <string id="FitRecRankUnits">pos</string>
+
+    <!-- FIT Contributions (Optional Wrist Calibration Trace - IDs 26-31) -->
+    <string id="FitRecWristSpmLabel">Cadencia Pulso x10</string>
+    <string id="FitRecWristSpmUnits">0.1spm</string>
+    <string id="FitRecWristAEffLabel">Pulso aEff x100</string>
+    <string id="FitRecWristAEffUnits">cm/s2</string>
+    <string id="FitRecWristImpulseLabel">Impulso Pulso x100</string>
+    <string id="FitRecWristImpulseUnits">cm/s</string>
+    <string id="FitRecWristPeakLabel">Pico Pulso x100</string>
+    <string id="FitRecWristPeakUnits">cm/s2</string>
+    <string id="FitRecWristDriveMsLabel">Duracao Puxada Pulso</string>
+    <string id="FitRecWristDriveMsUnits">ms</string>
+    <string id="FitRecWristTiltLabel">Inclinacao Pulso</string>
+    <string id="FitRecWristTiltUnits">deg</string>
 
     <!-- Data Screens Settings -->
     <string id="P1TLTitle">Tela 1 - Superior Esq</string>

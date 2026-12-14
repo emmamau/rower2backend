@@ -2049,4 +2049,54 @@ function testWristAdaptiveAEffBaselineRejectsWristAngleDrift(logger as Logger) a
     return true;
 }
 
+//! Regression test 64: Calibration telemetry getters populate on validated strokes
+//! in both standalone wrist mode and BLE Shadow mode, and reset cleanly.
+(:test)
+function testWristCalibrationTelemetryGettersAndShadowMode(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.setRaceLocked(false);
+
+    // 1. Standalone wrist mode
+    wristFeed(est, 25, 6, 2.40f, 0.80f, 1.20f, null);
+    logger.debug("T64 standalone: spmX10=" + est.getSmoothedSpmX10()
+        + " aEff=" + est.getSmoothedAEff() + " rawA=" + est.getLastRawAEff()
+        + " peak=" + est.getLastDrivePeakMs2() + " imp=" + est.getLastDriveImpulseMs()
+        + " drvMs=" + est.getLastDriveMs() + " tilt=" + est.getLastTiltDeg());
+    Test.assert(est.getSmoothedSpm() >= 22.0f && est.getSmoothedSpm() <= 28.0f);
+    Test.assert(est.getSmoothedSpmX10() >= 220 && est.getSmoothedSpmX10() <= 280);
+    Test.assert(est.getLastRawAEff() >= 1.5f);
+    Test.assert(est.getSmoothedAEff() >= 1.5f);
+    Test.assert(est.getLastDrivePeakMs2() >= 3.0f);
+    Test.assert(est.getLastDriveImpulseMs() >= 0.5f);
+    Test.assert(est.getLastDriveMs() >= 240 && est.getLastDriveMs() <= 1800);
+    Test.assert(est.getLastTiltDeg() >= 0.0f && est.getLastTiltDeg() <= 180.0f);
+
+    // 2. Shadow mode (BLE rower connected): must NOT overwrite model, MUST populate telemetry getters
+    var bleModel = new RowerDataModel();
+    bleModel.connectionState = RowerDataModel.STATE_CONNECTED_SMARTROW;
+    bleModel.onBleConnected();
+    bleModel.startWorkout();
+    bleModel.instantPower = 180;
+    var shadowEst = new WristRowerEstimator(bleModel, null);
+    shadowEst.startShadow();
+    wristFeed(shadowEst, 25, 6, 2.50f, 0.80f, 1.20f, null);
+    Test.assertEqual(180, bleModel.instantPower);
+    Test.assert(shadowEst.getSmoothedSpmX10() >= 210 && shadowEst.getSmoothedSpmX10() <= 270);
+    Test.assert(shadowEst.getSmoothedAEff() >= 1.5f);
+    Test.assert(shadowEst.getLastDrivePeakMs2() >= 3.0f);
+    Test.assert(shadowEst.getLastDriveImpulseMs() >= 0.5f);
+    Test.assert(shadowEst.getLastDriveMs() >= 240);
+
+    // 3. Clean reset
+    shadowEst.resetState();
+    Test.assertEqual(0, shadowEst.getSmoothedSpmX10());
+    Test.assertEqual(0.0f, shadowEst.getLastRawAEff());
+    Test.assertEqual(0.0f, shadowEst.getLastDrivePeakMs2());
+    Test.assertEqual(0.0f, shadowEst.getLastDriveImpulseMs());
+    Test.assertEqual(0, shadowEst.getLastDriveMs());
+    Test.assertEqual(0.0f, shadowEst.getLastTiltDeg());
+    return true;
+}
+
 

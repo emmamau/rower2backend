@@ -1,10 +1,15 @@
-﻿<resources>
+<resources>
     <string id="AppName">Rower Race</string>
     <string id="AppVersion">1.5.6</string>
     <string id="UserLoginTitle">Login / Name</string>
     <string id="UserLoginPrompt">Spielername oder Gast-ID</string>
     <string id="WristDragTitle">Handgelenk-Modus - Luftwiderstand</string>
     <string id="WristDragPrompt">Virtueller Schwungrad-Widerstand (60-250, Standard 120). In Rennen auf 120 festgelegt.</string>
+    <string id="WristTraceTitle">Kalibrierungs-Trace (.fit)</string>
+    <string id="WristTracePrompt">Speichert interne Handgelenk-Sensordaten in der .fit-Datei zur Kalibrierung.</string>
+    <string id="OptWristTraceOff">Aus (Standard)</string>
+    <string id="OptWristTrace1Hz">1-Hz-Sensortrace (6 Felder)</string>
+    <string id="OptWristTrace25Hz">1 Hz + Roh-Beschleunigung 25 Hz</string>
     <string id="StatusDisconnected">BLE: Getrennt</string>
     <string id="StatusScanning">BLE: Suche...</string>
     <string id="StatusConnected">BLE: Verbunden</string>
@@ -64,6 +69,20 @@
     <string id="FitRecQualityUnits">%</string>
     <string id="FitRecRankLabel">Rennrang</string>
     <string id="FitRecRankUnits">pos</string>
+
+    <!-- FIT Contributions (Optional Wrist Calibration Trace - IDs 26-31) -->
+    <string id="FitRecWristSpmLabel">Handgelenk SPM x10</string>
+    <string id="FitRecWristSpmUnits">0.1spm</string>
+    <string id="FitRecWristAEffLabel">Handgelenk aEff x100</string>
+    <string id="FitRecWristAEffUnits">cm/s2</string>
+    <string id="FitRecWristImpulseLabel">Handgelenk Impuls x100</string>
+    <string id="FitRecWristImpulseUnits">cm/s</string>
+    <string id="FitRecWristPeakLabel">Handgelenk Peak x100</string>
+    <string id="FitRecWristPeakUnits">cm/s2</string>
+    <string id="FitRecWristDriveMsLabel">Handgelenk Zugdauer</string>
+    <string id="FitRecWristDriveMsUnits">ms</string>
+    <string id="FitRecWristTiltLabel">Handgelenk Neigung</string>
+    <string id="FitRecWristTiltUnits">deg</string>
 
     <!-- Data Screens Settings -->
     <string id="P1TLTitle">Seite 1 - Oben Links</string>

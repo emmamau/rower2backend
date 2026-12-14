@@ -1,10 +1,15 @@
-﻿<resources>
+<resources>
     <string id="AppName">Rower Race</string>
     <string id="AppVersion">1.5.6</string>
     <string id="UserLoginTitle">Login / Apodo</string>
     <string id="UserLoginPrompt">Apodo de jugador o ID invitado</string>
     <string id="WristDragTitle">Modo muneca - factor de arrastre</string>
     <string id="WristDragPrompt">Arrastre virtual del volante (60-250, defecto 120). Forzado a 120 en carrera.</string>
+    <string id="WristTraceTitle">Traza calibracion muneca (.fit)</string>
+    <string id="WristTracePrompt">Registra senales internas del sensor en el .fit para calibracion offline.</string>
+    <string id="OptWristTraceOff">Desactivado (defecto)</string>
+    <string id="OptWristTrace1Hz">Traza 1 Hz (6 campos)</string>
+    <string id="OptWristTrace25Hz">Traza 1 Hz + Acelerometro 25 Hz</string>
     <string id="StatusDisconnected">BLE: Desconectado</string>
     <string id="StatusScanning">BLE: Buscando...</string>
     <string id="StatusConnected">BLE: Conectado</string>
@@ -64,6 +69,20 @@
     <string id="FitRecQualityUnits">%</string>
     <string id="FitRecRankLabel">Puesto Carrera</string>
     <string id="FitRecRankUnits">pos</string>
+
+    <!-- FIT Contributions (Optional Wrist Calibration Trace - IDs 26-31) -->
+    <string id="FitRecWristSpmLabel">Cadencia Muneca x10</string>
+    <string id="FitRecWristSpmUnits">0.1spm</string>
+    <string id="FitRecWristAEffLabel">Muneca aEff x100</string>
+    <string id="FitRecWristAEffUnits">cm/s2</string>
+    <string id="FitRecWristImpulseLabel">Impulso Muneca x100</string>
+    <string id="FitRecWristImpulseUnits">cm/s</string>
+    <string id="FitRecWristPeakLabel">Pico Muneca x100</string>
+    <string id="FitRecWristPeakUnits">cm/s2</string>
+    <string id="FitRecWristDriveMsLabel">Duracion Tirada Muneca</string>
+    <string id="FitRecWristDriveMsUnits">ms</string>
+    <string id="FitRecWristTiltLabel">Inclinacion Muneca</string>
+    <string id="FitRecWristTiltUnits">deg</string>
 
     <!-- Data Screens Settings -->
     <string id="P1TLTitle">Pantalla 1 - Arriba Izq</string>
