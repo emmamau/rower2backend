@@ -11,6 +11,18 @@ import 'package:rower_race_mobile/core/widgets/orientation_lock_button.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      return null;
+    });
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null);
+  });
+
   group('OrientationHelper', () {
     test('defaults to locked portrait and ignores automatic 3D/modal overrides',
         () async {
