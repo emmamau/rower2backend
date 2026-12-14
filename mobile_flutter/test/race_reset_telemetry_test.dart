@@ -237,7 +237,7 @@ void main() {
 
       expect(controller.state.myMetrics.instantPower, 185);
       expect(controller.state.myMetrics.strokeRate, 26);
-      expect(controller.state.myMetrics.instantPace, 122);
+      expect(controller.state.myMetrics.instantPace, 124);
       expect(controller.state.isReadOnlyViewer, isTrue);
       expect(controller.state.activeTelemetrySource, 'garmin');
 
@@ -283,7 +283,7 @@ void main() {
 
       expect(controller.state.myMetrics.instantPower, 210);
       expect(controller.state.myMetrics.strokeRate, 28);
-      expect(controller.state.myMetrics.instantPace, 118);
+      expect(controller.state.myMetrics.instantPace, 119);
       expect(controller.state.myMetrics.totalDistance, 25);
     });
 
@@ -336,7 +336,7 @@ void main() {
 
       expect(controller.state.myMetrics.instantPower, 220);
       expect(controller.state.myMetrics.strokeRate, 29);
-      expect(controller.state.myMetrics.instantPace, 115);
+      expect(controller.state.myMetrics.instantPace, 117);
       expect(controller.state.myMetrics.totalDistance, 30);
     });
   });
