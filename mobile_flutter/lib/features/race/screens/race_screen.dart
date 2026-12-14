@@ -425,16 +425,20 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     }
   }
 
-  void _resetToLobbyOrPop() {
-    ref.read(raceControllerProvider.notifier).reset();
-    if (Navigator.of(context).canPop()) {
-      Navigator.of(context).pop();
-    } else if (mounted) {
+  void _resetToLobbyOrPop({bool returnToHome = false}) {
+    if (mounted) {
       setState(() {
         _showPodiumModal = false;
         _podiumTriggerScheduled = false;
         _activeConversionType = null;
       });
+    }
+    ref.read(raceControllerProvider.notifier).reset();
+    final nav = Navigator.of(context);
+    if (returnToHome && nav.canPop()) {
+      nav.popUntil((route) => route.isFirst);
+    } else if (nav.canPop()) {
+      nav.pop();
     }
   }
 
@@ -479,12 +483,23 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       return;
     }
 
-    _resetToLobbyOrPop();
+    _resetToLobbyOrPop(returnToHome: true);
   }
 
   @override
   Widget build(BuildContext context) {
     ref.listen<RaceSessionState>(raceControllerProvider, (prev, next) {
+      if (!next.isFinished && !next.isDnf && (_showPodiumModal || _podiumTriggerScheduled)) {
+        if (mounted) {
+          setState(() {
+            _showPodiumModal = false;
+            _podiumTriggerScheduled = false;
+          });
+        } else {
+          _showPodiumModal = false;
+          _podiumTriggerScheduled = false;
+        }
+      }
       if (prev?.phase == RacePhase.countdown15s && next.phase == RacePhase.racing) {
         _goFlashTimer?.cancel();
         if (mounted) {
@@ -583,13 +598,21 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       if (mounted) _syncOrientationFor3D(wantsLandscape3D);
     });
 
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
     if (!_isOffline &&
+        isCurrentRoute &&
         (sessionState.isFinished || sessionState.isDnf) &&
         !_showPodiumModal &&
         !_podiumTriggerScheduled) {
       _podiumTriggerScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        final stillCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+        final latest = ref.read(raceControllerProvider);
+        if (!stillCurrent || (!latest.isFinished && !latest.isDnf)) {
+          _podiumTriggerScheduled = false;
+          return;
+        }
         ref.read(raceControllerProvider.notifier).fetchFullLeaderboard();
         setState(() => _showPodiumModal = true);
       });
@@ -1042,8 +1065,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 ),
               ),
 
-            // Modal Podium & Classement complet
-            if (_showPodiumModal)
+            // Modal Podium & Classement complet (uniquement sur état terminé/DNF)
+            if (_showPodiumModal && (sessionState.isFinished || sessionState.isDnf))
               Container(
                 color: Colors.black54,
                 child: PodiumFinishModal(
@@ -1057,7 +1080,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               PostRaceConversionModal(
                 type: _activeConversionType!,
                 sessionState: sessionState,
-                onDismiss: _resetToLobbyOrPop,
+                onDismiss: () => _resetToLobbyOrPop(returnToHome: true),
                 onConverted: () {
                   final user = ref.read(authControllerProvider).valueOrNull;
                   if (mounted && user != null) {

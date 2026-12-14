@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
+import '../controllers/race_controller.dart';
 import '../models/race_session_state.dart';
 import '../models/live_racer_metric.dart';
 
@@ -39,18 +40,89 @@ class PodiumFinishModal extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
-    final racers = List<LiveRacerMetric>.from(sessionState.leaderboard);
-    // Trier par rang croissant ou distance décroissante
-    racers.sort((a, b) {
-      if (a.isFinished && !b.isFinished) return -1;
-      if (!a.isFinished && b.isFinished) return 1;
-      return b.distance.compareTo(a.distance);
-    });
+    final racers = List<LiveRacerMetric>.from(sessionState.leaderboard)
+      ..sort(compareRacersForRanking);
 
-    final myRank = sessionState.myRank;
-    final totalRacers = sessionState.totalRacers;
     final isDnf = sessionState.isDnf;
     final hasOfficialBoard = sessionState.finalLeaderboard.isNotEmpty;
+    final normalizedMyId = sessionState.myUserId.trim().toLowerCase();
+
+    int resolvedRank = sessionState.myRank > 0 ? sessionState.myRank : 1;
+    int resolvedTotal = sessionState.totalRacers > 0 ? sessionState.totalRacers : 1;
+    int resolvedElapsed = sessionState.elapsedTimeSeconds;
+    int resolvedDist = sessionState.targetDistance > 0
+        ? sessionState.targetDistance
+        : sessionState.myMetrics.totalDistance;
+    int resolvedAvgPace = sessionState.myMetrics.avgPace;
+    int resolvedPoints = sessionState.pointsEarned;
+
+    if (hasOfficialBoard) {
+      resolvedTotal = sessionState.finalLeaderboard.length;
+      final myIdx = normalizedMyId.isEmpty
+          ? -1
+          : sessionState.finalLeaderboard.indexWhere(
+              (e) => (e['userId']?.toString().trim().toLowerCase() ?? '') == normalizedMyId,
+            );
+      if (myIdx >= 0) {
+        final entry = sessionState.finalLeaderboard[myIdx];
+        final pos = _safeInt(entry['position']);
+        resolvedRank = pos > 0 ? pos : myIdx + 1;
+
+        final entryElapsed = _safeInt(entry['elapsedTime']);
+        final parsedChrono = entryElapsed > 0
+            ? entryElapsed
+            : parseDurationStringToSeconds(
+                entry['formattedDuration']?.toString() ?? entry['chrono']?.toString(),
+              );
+        if (parsedChrono > 0) {
+          resolvedElapsed = parsedChrono;
+        }
+
+        final entryDist = _safeInt(entry['netDistance'] ?? entry['distance']);
+        if (entryDist > 0) {
+          resolvedDist = entryDist;
+        }
+
+        final entryPace = _safeInt(entry['avgPaceSec']);
+        final parsedPace = entryPace > 0
+            ? entryPace
+            : parseDurationStringToSeconds(
+                entry['avgPace']?.toString().replaceAll('/500m', ''),
+              );
+        if (parsedPace > 0 && parsedPace < 1800) {
+          resolvedAvgPace = parsedPace;
+        }
+
+        final entryPts = _safeInt(entry['points']);
+        if (entryPts > 0) {
+          resolvedPoints = entryPts;
+        }
+      }
+    } else if (racers.isNotEmpty) {
+      resolvedTotal = racers.length;
+      final myIdx = racers.indexWhere(
+        (r) =>
+            (normalizedMyId.isNotEmpty &&
+                r.userId.trim().toLowerCase() == normalizedMyId) ||
+            r.isMe,
+      );
+      if (myIdx >= 0) {
+        resolvedRank = myIdx + 1;
+        final me = racers[myIdx];
+        if ((me.finishTimeSeconds ?? 0) > 0) {
+          resolvedElapsed = me.finishTimeSeconds!;
+        }
+        if (resolvedDist <= 0 && me.distance > 0) {
+          resolvedDist = me.distance;
+        }
+      }
+    }
+
+    resolvedAvgPace = computeEffectiveAvgPaceSeconds(
+      elapsedSeconds: resolvedElapsed,
+      distanceMeters: resolvedDist,
+      fallbackAvgPace: resolvedAvgPace,
+    );
 
     final titleText = isDnf
         ? i18n.t('race_podium_dnf')
@@ -79,41 +151,45 @@ class PodiumFinishModal extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // En-tête fixe : Titre & Badge + Croix de fermeture
+            // En-tête fixe : Titre & Badge + Croix de fermeture (sans troncature)
             Row(
               children: [
-                const SizedBox(width: 36),
                 Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        isDnf ? Icons.flag_outlined : Icons.emoji_events,
-                        color: isDnf ? Colors.redAccent : Colors.amberAccent,
-                        size: 28,
-                      ),
-                      const SizedBox(width: 10),
-                      Flexible(
-                        child: Text(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.center,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          isDnf ? Icons.flag_outlined : Icons.emoji_events,
+                          color: isDnf ? Colors.redAccent : Colors.amberAccent,
+                          size: 24,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
                           titleText,
+                          maxLines: 1,
+                          softWrap: false,
                           style: TextStyle(
                             color: isDnf ? Colors.redAccent : Colors.white,
-                            fontSize: 20,
+                            fontSize: 18,
                             fontWeight: FontWeight.w900,
-                            letterSpacing: 1.2,
+                            letterSpacing: 0.8,
                           ),
-                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
+                const SizedBox(width: 4),
                 IconButton(
                   onPressed: onQuit,
                   icon: const Icon(Icons.close, color: Colors.white70),
                   tooltip: i18n.t('race_podium_return_home'),
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                 ),
               ],
             ),
@@ -326,23 +402,23 @@ class PodiumFinishModal extends ConsumerWidget {
                 children: [
                   _MetricStat(
                     label: i18n.t('race_podium_rank_label'),
-                    value: isDnf ? 'DNF' : (totalRacers > 0 ? '$myRank / $totalRacers' : '$myRank'),
+                    value: isDnf ? 'DNF' : (resolvedTotal > 0 ? '$resolvedRank / $resolvedTotal' : '$resolvedRank'),
                     color: isDnf ? Colors.redAccent : Colors.cyanAccent,
                   ),
                   _MetricStat(
                     label: i18n.t('race_metric_chrono'),
-                    value: _formatDuration(sessionState.elapsedTimeSeconds),
+                    value: _formatDuration(resolvedElapsed),
                     color: Colors.white,
                   ),
                   _MetricStat(
                     label: i18n.t('race_podium_avg_pace_label'),
-                    value: _formatPace(sessionState.myMetrics.avgPace),
+                    value: _formatPace(resolvedAvgPace),
                     color: Colors.white,
                   ),
-                  if (sessionState.pointsEarned > 0)
+                  if (resolvedPoints > 0)
                     _MetricStat(
                       label: i18n.t('race_metric_points'),
-                      value: '+${sessionState.pointsEarned}',
+                      value: '+$resolvedPoints',
                       color: Colors.amberAccent,
                     ),
                 ],

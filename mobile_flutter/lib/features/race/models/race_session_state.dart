@@ -131,7 +131,12 @@ class RaceSessionState {
   bool get isCountingDownWarning => isFalseStartWarningActive;
   bool get isStartBlockedWarning => isFalseStartPenaltyLocked;
   List<LiveRacerMetric> get leaderboard => racers;
-  int get elapsedTimeSeconds => localElapsedSeconds > 0 ? localElapsedSeconds : (3300 - gameRemainingSeconds);
+  int get elapsedTimeSeconds {
+    if (localElapsedSeconds > 0) return localElapsedSeconds;
+    if (myMetrics.elapsedTime > 0) return myMetrics.elapsedTime;
+    final derived = 3300 - gameRemainingSeconds;
+    return derived > 0 ? derived : 0;
+  }
   double get myDistance => myMetrics.distanceMeters;
 
   // Gaps calculés

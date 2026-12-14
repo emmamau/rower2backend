@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
 """
-compare_rowing.py — Analyse comparative SmartRow (vérité terrain) vs Garmin autonome
-et simulation d'améliorations pour WristRowerEstimator.mc / RowerDataModel.mc.
+compare_rowing.py — Recalibration de l'estimation FTMS Garmin autonome (mode sans rameur)
+à partir de la vérité terrain SmartRow (.fit / .csv) pour les courses rowerrace.com.
+
+Principe :
+  - smartRow.fit / smartrow.csv = données de référence (vérité terrain).
+  - garmin.fit / garmin.csv     = données FTMS estimées par la montre en mode autonome
+                                  (sans rameur connecté), à ajuster.
+  - Les constantes actuelles sont lues automatiquement depuis garmin/source/WristRowerEstimator.mc
+    et optimisées pour aligner puissance, allure (/500m) et distance finale sur SmartRow.
 
 Usage:
     python compare_rowing.py --smartrow data/smartRow.fit --garmin data/garmin.fit
-    python compare_rowing.py --smartrow data/smartrow.csv --garmin data/garmin.csv
-    python compare_rowing.py --smartrow data/smartrow.csv --garmin data/session.fit --json-out results.json
+    python compare_rowing.py --smartrow data/smartRow.fit --garmin data/garmin.fit --apply
+    python compare_rowing.py --smartrow data/smartrow.csv --garmin data/garmin.csv --json-out results.json
 """
 
 from __future__ import annotations
@@ -15,12 +22,14 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
+from scipy.optimize import minimize
 from scipy.stats import pearsonr
 
 try:
@@ -30,27 +39,120 @@ except ImportError:
 
 
 # =============================================================================
-# Constantes actuelles de WristRowerEstimator.mc (audit & reconstruction)
+# Constantes de WristRowerEstimator.mc (repli par défaut + lecture dynamique .mc)
 # =============================================================================
-CURRENT_ALGO = {
-    "POWER_CALIBRATION_FACTOR": 0.655,
+DEFAULT_ESTIMATOR_MC = Path(__file__).resolve().parent / "garmin" / "source" / "WristRowerEstimator.mc"
+
+DEFAULT_ALGO: Dict[str, float] = {
+    "POWER_CALIBRATION_FACTOR": 0.556,
     "CAL_REF_BOAT_SPEED_MS": 3.93,
     "CAL_REF_SPM": 24.0,
     "CAL_REF_ACCEL_MS2": 5.60,
     "CAL_SPM_EXP": 0.45,
-    "CAL_ACCEL_EXP": 0.22,
+    "CAL_ACCEL_EXP": 0.06,
     "ERG_DRAG_CONST": 2.80,
     "MIN_SPM": 10.0,
     "MAX_SPM": 36.0,
     "MAX_WATTS": 250.0,
-    "HANDLE_LEN_BASE_M": 1.13,
+    "MIN_DRIVE_ACCEL_MS2": 1.50,
+    "MAX_DRIVE_ACCEL_MS2": 18.00,
+    "AEFF_SESSION_BASE_ALPHA": 0.02,
+    "AEFF_SESSION_BASE_MIN": 2.00,
+    "AEFF_RATIO_MIN": 0.80,
+    "AEFF_RATIO_MAX": 1.25,
+    "HANDLE_LEN_BASE_M": 1.05,
     "HANDLE_LEN_REF_AEFF": 5.60,
-    "HANDLE_LEN_SLOPE": 0.025,
+    "HANDLE_LEN_SLOPE": 0.008,
     "MIN_HANDLE_LENGTH_M": 0.85,
     "MAX_HANDLE_LENGTH_M": 1.25,
-    "FORCE_FORM_FACTOR": 0.61,
+    "FORCE_FORM_FACTOR": 0.618,
     "FORCE_CALIBRATION_GAIN": 1.00,
 }
+
+# Alias rétro-compatible pour les appelants externes / tests
+CURRENT_ALGO: Dict[str, float] = dict(DEFAULT_ALGO)
+
+_MC_CONST_RE = re.compile(
+    r"^[ \t]*(?:public|private)[ \t]+static[ \t]+const[ \t]+([A-Z0-9_]+)[ \t]*=[ \t]*([-+]?\d+(?:\.\d+)?)f?[ \t]*;"
+)
+
+
+def load_estimator_constants(mc_path: Optional[Path] = None) -> Tuple[Dict[str, float], Dict[str, Any]]:
+    """
+    Lit les constantes numériques directement depuis garmin/source/WristRowerEstimator.mc.
+    Complète avec DEFAULT_ALGO si le fichier est absent ou si une constante manque.
+    """
+    algo = dict(DEFAULT_ALGO)
+    resolved = mc_path if mc_path is not None else DEFAULT_ESTIMATOR_MC
+    parsed_keys: List[str] = []
+    source_status = "default_fallback"
+
+    if resolved.exists():
+        text = resolved.read_text(encoding="utf-8", errors="replace")
+        for line in text.splitlines():
+            m = _MC_CONST_RE.match(line)
+            if not m:
+                continue
+            key, val_str = m.group(1), m.group(2)
+            if key in algo:
+                algo[key] = float(val_str)
+                parsed_keys.append(key)
+        source_status = "parsed_from_mc"
+
+    meta = {
+        "path": str(resolved),
+        "status": source_status,
+        "parsed_count": len(parsed_keys),
+        "parsed_keys": sorted(parsed_keys),
+        "constants": dict(algo),
+    }
+    return algo, meta
+
+
+def apply_calibration_to_mc(
+    mc_path: Path,
+    updates: Dict[str, float],
+) -> Dict[str, Tuple[float, float]]:
+    """
+    Met à jour les constantes calibrées dans WristRowerEstimator.mc en préservant
+    strictement la mise en forme Monkey C (suffixe 'f', indentation et commentaires).
+    Retourne {const_name: (old_val, new_val)} pour les constantes modifiées.
+    """
+    if not mc_path.exists():
+        raise FileNotFoundError(f"Fichier introuvable : {mc_path}")
+
+    decimals_map = {
+        "POWER_CALIBRATION_FACTOR": 3,
+        "CAL_REF_BOAT_SPEED_MS": 3,
+        "CAL_SPM_EXP": 3,
+        "CAL_ACCEL_EXP": 3,
+        "AEFF_SESSION_BASE_ALPHA": 4,
+        "HANDLE_LEN_BASE_M": 2,
+        "HANDLE_LEN_SLOPE": 3,
+        "FORCE_FORM_FACTOR": 3,
+    }
+
+    lines = mc_path.read_text(encoding="utf-8").splitlines(keepends=True)
+    changed: Dict[str, Tuple[float, float]] = {}
+
+    for i, line in enumerate(lines):
+        for key, new_val in updates.items():
+            pat = re.compile(
+                rf"^([ \t]*(?:public|private)[ \t]+static[ \t]+const[ \t]+{re.escape(key)}[ \t]*=[ \t]*)"
+                rf"([-+]?\d+(?:\.\d+)?)(f?)([ \t]*;.*\r?\n?)$"
+            )
+            m = pat.match(line)
+            if m:
+                old_val = float(m.group(2))
+                dec = decimals_map.get(key, 3)
+                formatted = f"{new_val:.{dec}f}"
+                suffix = m.group(3) or "f"
+                lines[i] = f"{m.group(1)}{formatted}{suffix}{m.group(4)}"
+                changed[key] = (old_val, float(formatted))
+                break
+
+    mc_path.write_text("".join(lines), encoding="utf-8")
+    return changed
 
 CANONICAL_METRICS = [
     ("spm", "Cadence", "SPM", False),
@@ -431,11 +533,14 @@ def estimate_optimal_lag(
     max_lag_s: int = 30,
     warmup_skip_s: int = 20,
     align_mode: str = "auto",
+    min_corr_for_lag: float = 0.30,
 ) -> Dict[str, Any]:
     """
     Calcule le décalage optimal lag_s tel que gm(t + lag_s) s'aligne au mieux avec sr(t)
     par corrélation croisée normalisée (Pearson r) sur la cadence (fallback: puissance).
     Un lag > 0 signifie que la série Garmin est en retard par rapport à SmartRow.
+    Si la corrélation maximale reste inférieure à min_corr_for_lag, recommended_lag_s vaut 0
+    afin de ne pas appliquer un décalage aléatoire bruité.
     """
     sr_prep, gm_prep, align_meta = _prepare_alignment_frames(sr_df, gm_df, align_mode=align_mode)
 
@@ -490,6 +595,9 @@ def estimate_optimal_lag(
             best_r = r
             best_lag = lag
 
+    lag_rejected = (not np.isfinite(best_r)) or (best_r < min_corr_for_lag)
+    recommended_lag = 0 if lag_rejected else int(best_lag)
+
     return {
         **align_meta,
         "metric_used": metric,
@@ -499,6 +607,9 @@ def estimate_optimal_lag(
         "r_at_lag0_full": r_zero_full,
         "r_at_lag0_steady": r_zero_steady,
         "best_lag_s": int(best_lag),
+        "recommended_lag_s": int(recommended_lag),
+        "min_corr_for_lag": float(min_corr_for_lag),
+        "lag_rejected_low_corr": bool(lag_rejected),
         "r_at_best_lag_steady": float(best_r),
         "r_at_best_lag_full": _corr_at_lag(a, b, best_lag),
     }

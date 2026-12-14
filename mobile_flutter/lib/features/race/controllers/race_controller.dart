@@ -23,14 +23,79 @@ enum RaceEntryMode {
   privateRoom,
 }
 
+/// Comparateur canonique de classement :
+/// 1. Non-abandonnés avant abandonnés (DNF)
+/// 2. Arrivés avant en course
+/// 3. Parmi les arrivés : temps d'arrivée croissant (les temps connus > 0 d'abord)
+/// 4. Sinon : distance exacte décroissante
+int compareRacersForRanking(LiveRacerMetric a, LiveRacerMetric b) {
+  if (a.isAbandoned != b.isAbandoned) {
+    return a.isAbandoned ? 1 : -1;
+  }
+  if (a.isFinished != b.isFinished) {
+    return a.isFinished ? -1 : 1;
+  }
+  if (a.isFinished && b.isFinished) {
+    final ta = a.finishTimeSeconds;
+    final tb = b.finishTimeSeconds;
+    final hasTa = ta != null && ta > 0;
+    final hasTb = tb != null && tb > 0;
+    if (hasTa && hasTb && ta != tb) {
+      return ta.compareTo(tb);
+    }
+    if (hasTa != hasTb) {
+      return hasTa ? -1 : 1;
+    }
+  }
+  return b.exactDist.compareTo(a.exactDist);
+}
+
+/// Calcule l'allure moyenne (/500m en secondes) depuis la distance réelle et le temps écoulé,
+/// avec repli sur l'allure moyenne matérielle si disponible.
+int computeEffectiveAvgPaceSeconds({
+  required int elapsedSeconds,
+  required int distanceMeters,
+  int fallbackAvgPace = 0,
+}) {
+  if (distanceMeters > 0 && elapsedSeconds > 0) {
+    return ((elapsedSeconds * 500) / distanceMeters).round().clamp(60, 1800);
+  }
+  if (fallbackAvgPace > 0 && fallbackAvgPace < 1800) {
+    return fallbackAvgPace;
+  }
+  return 0;
+}
+
+/// Parse une durée formatée `mm:ss` ou `hh:mm:ss` en secondes (0 si invalide).
+int parseDurationStringToSeconds(String? raw) {
+  if (raw == null) return 0;
+  final cleaned = raw.trim();
+  if (cleaned.isEmpty || cleaned == '--' || cleaned == '--:--') return 0;
+  final parts = cleaned.split(':');
+  if (parts.length == 2) {
+    final m = int.tryParse(parts[0]);
+    final s = int.tryParse(parts[1].split('.').first);
+    if (m != null && s != null && m >= 0 && s >= 0) {
+      return m * 60 + s;
+    }
+  } else if (parts.length == 3) {
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    final s = int.tryParse(parts[2].split('.').first);
+    if (h != null && m != null && s != null && h >= 0 && m >= 0 && s >= 0) {
+      return h * 3600 + m * 60 + s;
+    }
+  }
+  return 0;
+}
+
 /// Calcule le rang et les écarts (leader, bateau devant, bateau derrière) depuis la liste des coureurs.
 ({int myRank, int totalRacers, int distToLeader, int distToPrev, int distToNext})
 computeLiveRankAndGaps(List<LiveRacerMetric> racers, String myUserId) {
   if (racers.isEmpty) {
     return (myRank: 1, totalRacers: 1, distToLeader: 0, distToPrev: 0, distToNext: 0);
   }
-  final sorted = List<LiveRacerMetric>.from(racers)
-    ..sort((a, b) => b.exactDist.compareTo(a.exactDist));
+  final sorted = List<LiveRacerMetric>.from(racers)..sort(compareRacersForRanking);
   final targetId = myUserId.trim().toLowerCase();
   final idx = targetId.isEmpty
       ? -1
@@ -1262,7 +1327,47 @@ class RaceController extends StateNotifier<RaceSessionState> {
   /// Finalise la course et envoie le paquet final
   Future<void> _finishRace(RowingMetrics m) async {
     if (!mounted) return;
-    state = state.copyWith(phase: RacePhase.finished);
+    final targetDist = state.targetDistance > 0 ? state.targetDistance : m.totalDistance;
+    final finalElapsed = _sessionChronometerSec > 0
+        ? _sessionChronometerSec
+        : (state.localElapsedSeconds > 0
+            ? state.localElapsedSeconds
+            : (m.elapsedTime > 0 ? m.elapsedTime : state.elapsedTimeSeconds));
+    final computedAvgPace = computeEffectiveAvgPaceSeconds(
+      elapsedSeconds: finalElapsed,
+      distanceMeters: targetDist,
+      fallbackAvgPace: m.avgPace > 0 ? m.avgPace : state.myMetrics.avgPace,
+    );
+    final updatedRacers = state.racers.map((r) {
+      if (_isSameUserId(r.userId, state.myUserId)) {
+        return r.copyWith(
+          dist: targetDist,
+          exactDist: targetDist.toDouble(),
+          status: 'finished',
+          elapsedTime: finalElapsed > 0 ? finalElapsed : r.elapsedTime,
+          clearInactivity: true,
+        );
+      }
+      return r;
+    }).toList();
+    final rankData = updatedRacers.isNotEmpty
+        ? computeLiveRankAndGaps(updatedRacers, state.myUserId)
+        : null;
+
+    state = state.copyWith(
+      phase: RacePhase.finished,
+      isAbandoned: false,
+      localElapsedSeconds: finalElapsed > 0 ? finalElapsed : state.localElapsedSeconds,
+      racers: updatedRacers,
+      myRank: rankData?.myRank ?? state.myRank,
+      totalRacers: rankData?.totalRacers ?? state.totalRacers,
+      myMetrics: m.copyWith(
+        totalDistance: targetDist,
+        elapsedTime: finalElapsed > 0 ? finalElapsed : m.elapsedTime,
+        avgPace: computedAvgPace,
+        isMoving: false,
+      ),
+    );
     try {
       HapticFeedback.vibrate();
     } catch (_) {}
@@ -1281,7 +1386,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'targetDistance': state.targetDistance,
         'seq': m.strokeCount,
         'timestamp': DateTime.now().millisecondsSinceEpoch,
-        'elapsedTime': _sessionChronometerSec,
+        'elapsedTime': finalElapsed,
         'currentDistance': state.targetDistance,
         'instantPower': m.instantPower,
         'instantPace': m.instantPace,
@@ -1310,15 +1415,18 @@ class RaceController extends StateNotifier<RaceSessionState> {
         final rawPts = d['pointsEarned'];
         final pts = (rawPts is num && rawPts.isFinite) ? rawPts.toInt() : 0;
         final rawRank = d['finalRank'];
-        final finalRank = (rawRank is num && rawRank.isFinite) ? rawRank.toInt() : state.myRank;
+        final finalRank = (rawRank is num && rawRank.isFinite && rawRank > 0)
+            ? rawRank.toInt()
+            : state.myRank;
 
         state = state.copyWith(
           podiumTop3: top3,
-          pointsEarned: pts,
+          pointsEarned: pts > 0 ? pts : state.pointsEarned,
           myRank: finalRank,
         );
       }
     } catch (_) {}
+    await fetchFullLeaderboard();
   }
 
   /// Abandon de la course (DNF - 0 point de ligue)
@@ -1563,6 +1671,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     String? nextSource = state.activeTelemetrySource;
     RowingMetrics? nextMyMetrics;
     RacePhase nextPhase = state.phase;
+    int? frozenElapsed;
     bool newlyFinishedByServer = false;
     final myClientId = _socketService.socketId ?? '';
     final garminPairedLocal = _isGarminPaired?.call() ?? false;
@@ -1602,9 +1711,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
           final effectiveDist = (playerReachedFinish && state.targetDistance > 0)
               ? state.targetDistance
               : r.dist;
-          final computedAvgPace = (effectiveDist > 0 && effectiveElapsed > 0)
-              ? ((effectiveElapsed * 500) / effectiveDist).round().clamp(60, 600)
-              : (r.split > 0 ? r.split : state.myMetrics.avgPace);
+          final computedAvgPace = computeEffectiveAvgPaceSeconds(
+            elapsedSeconds: effectiveElapsed,
+            distanceMeters: effectiveDist,
+            fallbackAvgPace: r.split > 0 ? r.split : state.myMetrics.avgPace,
+          );
 
           nextMyMetrics = state.myMetrics.copyWith(
             instantPower: r.watts,
@@ -1633,17 +1744,44 @@ class RaceController extends StateNotifier<RaceSessionState> {
             !state.isAbandoned) {
           nextPhase = RacePhase.finished;
           newlyFinishedByServer = true;
+          final resolvedElapsed = (r.elapsedTime != null && r.elapsedTime! > 0)
+              ? r.elapsedTime!
+              : (_sessionChronometerSec > 0
+                  ? _sessionChronometerSec
+                  : state.elapsedTimeSeconds);
+          final resolvedDist = state.targetDistance > 0
+              ? state.targetDistance
+              : (r.dist > 0 ? r.dist : state.myMetrics.totalDistance);
+          final baseMetrics = nextMyMetrics ?? state.myMetrics;
+          final resolvedAvgPace = computeEffectiveAvgPaceSeconds(
+            elapsedSeconds: resolvedElapsed,
+            distanceMeters: resolvedDist,
+            fallbackAvgPace: baseMetrics.avgPace,
+          );
+          if (resolvedElapsed > 0) {
+            frozenElapsed = resolvedElapsed;
+          }
+          nextMyMetrics = baseMetrics.copyWith(
+            totalDistance: resolvedDist,
+            elapsedTime: resolvedElapsed > 0 ? resolvedElapsed : baseMetrics.elapsedTime,
+            avgPace: resolvedAvgPace,
+            isMoving: false,
+          );
         }
         break;
       }
     }
 
+    final preserveOfficialRanking =
+        state.phase == RacePhase.finished && state.finalLeaderboard.isNotEmpty;
+
     state = state.copyWith(
       phase: nextPhase,
       isAbandoned: nextPhase == RacePhase.finished ? false : state.isAbandoned,
+      localElapsedSeconds: frozenElapsed ?? state.localElapsedSeconds,
       racers: merged,
-      myRank: rankData.myRank,
-      totalRacers: rankData.totalRacers,
+      myRank: preserveOfficialRanking ? state.myRank : rankData.myRank,
+      totalRacers: preserveOfficialRanking ? state.totalRacers : rankData.totalRacers,
       distToLeader: rankData.distToLeader,
       distToPrev: rankData.distToPrev,
       distToNext: rankData.distToNext,
@@ -1769,9 +1907,26 @@ class RaceController extends StateNotifier<RaceSessionState> {
         state = state.copyWith(startAtServerMs: startAtMs);
       }
     } else if (newStatus == 'finished' || newStatus == 'completed' || newStatus == 'stopped') {
+      final frozenElapsed = _sessionChronometerSec > 0
+          ? _sessionChronometerSec
+          : state.elapsedTimeSeconds;
+      final frozenDist = state.myMetrics.totalDistance > 0
+          ? state.myMetrics.totalDistance
+          : state.targetDistance;
+      final computedAvgPace = computeEffectiveAvgPaceSeconds(
+        elapsedSeconds: frozenElapsed,
+        distanceMeters: frozenDist,
+        fallbackAvgPace: state.myMetrics.avgPace,
+      );
       state = state.copyWith(
         phase: RacePhase.finished,
         isRaceStoppedByOrganizer: newStatus == 'stopped',
+        localElapsedSeconds: frozenElapsed > 0 ? frozenElapsed : state.localElapsedSeconds,
+        myMetrics: state.myMetrics.copyWith(
+          elapsedTime: frozenElapsed > 0 ? frozenElapsed : state.myMetrics.elapsedTime,
+          avgPace: computedAvgPace,
+          isMoving: false,
+        ),
       );
       fetchFullLeaderboard();
     }
@@ -1839,7 +1994,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     await fetchFullLeaderboard();
   }
 
-  /// Récupère le classement général complet de la manche
+  /// Récupère le classement général complet de la manche et synchronise les métriques finales officielles
   Future<void> fetchFullLeaderboard() async {
     if (!mounted || state.raceId.isEmpty || state.raceId == 'offline_solo') return;
     try {
@@ -1853,7 +2008,78 @@ class RaceController extends StateNotifier<RaceSessionState> {
               .whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e))
               .toList();
-          state = state.copyWith(finalLeaderboard: parsed);
+
+          int nextRank = state.myRank;
+          int nextTotal = parsed.isNotEmpty ? parsed.length : state.totalRacers;
+          int nextElapsed = state.localElapsedSeconds;
+          int nextPoints = state.pointsEarned;
+          RowingMetrics nextMetrics = state.myMetrics;
+
+          if (parsed.isNotEmpty && state.myUserId.isNotEmpty) {
+            final myIdx = parsed.indexWhere(
+              (entry) => _isSameUserId(entry['userId']?.toString() ?? '', state.myUserId),
+            );
+            if (myIdx >= 0) {
+              final entry = parsed[myIdx];
+              final rawPos = entry['position'];
+              nextRank = (rawPos is num && rawPos.isFinite && rawPos > 0)
+                  ? rawPos.toInt()
+                  : myIdx + 1;
+
+              final rawElapsed = entry['elapsedTime'];
+              int officialElapsed = (rawElapsed is num && rawElapsed.isFinite && rawElapsed > 0)
+                  ? rawElapsed.toInt()
+                  : parseDurationStringToSeconds(
+                      entry['formattedDuration']?.toString() ?? entry['chrono']?.toString(),
+                    );
+              if (officialElapsed > 0) {
+                nextElapsed = officialElapsed;
+              } else {
+                officialElapsed = state.elapsedTimeSeconds;
+              }
+
+              final rawDist = entry['netDistance'] ?? entry['distance'];
+              final officialDist = (rawDist is num && rawDist.isFinite && rawDist > 0)
+                  ? rawDist.toInt()
+                  : (state.targetDistance > 0
+                      ? state.targetDistance
+                      : state.myMetrics.totalDistance);
+
+              final rawPaceSec = entry['avgPaceSec'];
+              int officialAvgPace = (rawPaceSec is num && rawPaceSec.isFinite && rawPaceSec > 0)
+                  ? rawPaceSec.round()
+                  : parseDurationStringToSeconds(
+                      entry['avgPace']?.toString().replaceAll('/500m', ''),
+                    );
+              if (officialAvgPace <= 0 || officialAvgPace >= 1800) {
+                officialAvgPace = computeEffectiveAvgPaceSeconds(
+                  elapsedSeconds: officialElapsed,
+                  distanceMeters: officialDist,
+                  fallbackAvgPace: state.myMetrics.avgPace,
+                );
+              }
+
+              final rawPts = entry['points'];
+              if (rawPts is num && rawPts.isFinite && rawPts > 0) {
+                nextPoints = rawPts.toInt();
+              }
+
+              nextMetrics = state.myMetrics.copyWith(
+                totalDistance: officialDist > 0 ? officialDist : state.myMetrics.totalDistance,
+                elapsedTime: officialElapsed > 0 ? officialElapsed : state.myMetrics.elapsedTime,
+                avgPace: officialAvgPace > 0 ? officialAvgPace : state.myMetrics.avgPace,
+              );
+            }
+          }
+
+          state = state.copyWith(
+            finalLeaderboard: parsed,
+            myRank: nextRank,
+            totalRacers: nextTotal,
+            localElapsedSeconds: nextElapsed,
+            pointsEarned: nextPoints,
+            myMetrics: nextMetrics,
+          );
         }
       }
     } catch (_) {}
@@ -1921,7 +2147,16 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final evRank = data['rank'] is num ? (data['rank'] as num).toInt() : state.myRank;
     final evElapsed = data['elapsedTime'] is num && (data['elapsedTime'] as num) > 0
         ? (data['elapsedTime'] as num).toInt()
-        : state.myMetrics.elapsedTime;
+        : (_sessionChronometerSec > 0
+            ? _sessionChronometerSec
+            : (state.elapsedTimeSeconds > 0
+                ? state.elapsedTimeSeconds
+                : state.myMetrics.elapsedTime));
+    final computedAvgPace = computeEffectiveAvgPaceSeconds(
+      elapsedSeconds: evElapsed,
+      distanceMeters: targetDist,
+      fallbackAvgPace: state.myMetrics.avgPace,
+    );
 
     final updatedRacers = state.racers.map((r) {
       if (_isSameUserId(r.userId, state.myUserId)) {
@@ -1929,21 +2164,30 @@ class RaceController extends StateNotifier<RaceSessionState> {
           dist: targetDist,
           exactDist: targetDist.toDouble(),
           status: 'finished',
+          elapsedTime: evElapsed > 0 ? evElapsed : r.elapsedTime,
           clearInactivity: true,
         );
       }
       return r;
     }).toList();
 
+    final rankData = updatedRacers.isNotEmpty
+        ? computeLiveRankAndGaps(updatedRacers, state.myUserId)
+        : null;
+    final resolvedRank = evRank > 0 ? evRank : (rankData?.myRank ?? state.myRank);
+
     final wasFinished = state.phase == RacePhase.finished;
     state = state.copyWith(
       phase: RacePhase.finished,
       isAbandoned: false,
-      myRank: evRank > 0 ? evRank : state.myRank,
+      localElapsedSeconds: evElapsed > 0 ? evElapsed : state.localElapsedSeconds,
+      myRank: resolvedRank,
+      totalRacers: rankData?.totalRacers ?? state.totalRacers,
       racers: updatedRacers,
       myMetrics: state.myMetrics.copyWith(
         totalDistance: targetDist,
         elapsedTime: evElapsed,
+        avgPace: computedAvgPace,
         isMoving: false,
       ),
     );

@@ -7,6 +7,7 @@ import '../../../core/widgets/tactile_hud_button.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
 import '../../ble/widgets/ble_status_button.dart';
+import '../controllers/race_controller.dart';
 import '../models/live_racer_metric.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
@@ -194,8 +195,8 @@ class Regatta3DHudOverlay extends ConsumerWidget {
   }
 
   Widget _buildTopLeftBadge(({int rank, int total}) rankInfo) {
-    final timerSec = sessionState.isRacing
-        ? sessionState.localElapsedSeconds
+    final timerSec = (sessionState.isRacing || sessionState.isFinished || sessionState.isDnf)
+        ? sessionState.elapsedTimeSeconds
         : sessionState.countdownSeconds;
     final m = (timerSec < 0 ? 0 : timerSec) ~/ 60;
     final s = (timerSec < 0 ? 0 : timerSec) % 60;
@@ -308,10 +309,14 @@ class Regatta3DHudOverlay extends ConsumerWidget {
   }
 
   ({int rank, int total}) _computeMyRank() {
+    if (sessionState.isFinished && sessionState.totalRacers > 0 && sessionState.myRank > 0) {
+      return (rank: sessionState.myRank, total: sessionState.totalRacers);
+    }
     if (sessionState.racers.isEmpty) return (rank: 0, total: 0);
     final sorted = List<LiveRacerMetric>.from(sessionState.racers)
-      ..sort((a, b) => b.exactDist.compareTo(a.exactDist));
-    final idx = sorted.indexWhere((r) => r.userId == myUserId);
+      ..sort(compareRacersForRanking);
+    final normalizedMyId = myUserId.trim().toLowerCase();
+    final idx = sorted.indexWhere((r) => r.userId.trim().toLowerCase() == normalizedMyId);
     return (rank: idx >= 0 ? idx + 1 : 0, total: sorted.length);
   }
 
