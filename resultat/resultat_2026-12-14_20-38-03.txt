@@ -1,0 +1,119 @@
+==============================================================================================
+RECALIBRATION FTMS GARMIN AUTONOME (rowerrace.com) SUR RÉFÉRENCE SMARTROW
+  Référence (vérité terrain juste) : SmartRow
+  Données à ajuster (sans rameur)  : Garmin (WristRowerEstimator.mc)
+==============================================================================================
+
+[1] SOURCES DE DONNÉES & CONSTANTES MONTRE
+  SmartRow (réf.) : data\smartRow.fit (FIT, 250 lignes, dt=2.0s, 566s)
+                    2026-12-14T18:39:32+00:00 -> 2026-12-14T18:48:58+00:00 | Dist=2000.0 m | Coups=250.0
+                    Métriques dérivées : pace_s (derived: 500*(2.80/Power)^(1/3)), stroke_work_j (derived: Power*60/SPM), stroke_count (derived: 1_record_per_stroke)
+  Garmin (à cal.) : data\garmin.fit (FIT, 591 lignes, dt=1.0s, 590s)
+                    2026-12-14T18:39:36+00:00 -> 2026-12-14T18:49:26+00:00 | Dist=1997.0 m | Coups=255.0
+  Estimateur .mc  : C:\Users\Emma\repos\connectiq\rower2backend\garmin\source\WristRowerEstimator.mc (parsed_from_mc, 24 constantes lues)
+                    POWER_CAL=0.556 | V_REF=3.930 m/s | SPM_EXP=0.450 | ACCEL_EXP=0.060 | EMA_ALPHA=0.0200
+
+[2] SYNCHRONISATION TEMPORELLE
+  Mode d'alignement : utc (demandé : auto)
+  Décalage de démarrage brut (Garmin - SmartRow) : +4.0 s
+  Corrélation croisée sur 'spm' (régime établi) :
+    r(lag=0s) = 0.3755 | best_lag = +28 s -> r = 0.5150
+  Décalage appliqué : +28 s
+
+[3] COMPARAISON GLOBALE PAR MÉTRIQUE (GRILLE 1 Hz ALIGNÉE)
+  Métrique                   SR moy   GM moy    Biais      MAE     RMSE    Err%       r   R²(NS)
+  ----------------------------------------------------------------------------------------------
+  Cadence (SPM)                26.9     27.0    +0.06     1.07     1.94    4.0%   0.453    0.054
+  Coups (cumul recalé) (coups)    123.4    122.5    -0.93     2.76     3.19    2.2%   1.000    0.998
+  Puissance (W)               123.8    108.0   -15.77    17.51    23.20   14.1%   0.535   -0.328
+  Allure (/500m) (s)          142.3    148.2    +5.95     6.99     9.07    4.9%   0.490   -0.376
+  Distance (cumul recalé) (m)    993.5    958.0   -35.52    39.46    48.14    4.0%   1.000    0.993
+  Force max (N)            [absent]
+  Travail / coup (J)          277.8    240.9   -36.89    41.63    57.14   15.0%   0.282   -0.590
+  Longueur tirage (cm)     [absent]
+  Qualité du coup (%)      [absent]
+
+[4] DÉRIVE CUMULÉE DANS LE TEMPS (RECALÉE À t=0 DE LA FENÊTRE COMMUNE)
+  Distance (m) — Dérive finale : -84.0 (-4.22%), taux : -8.90/min
+     25% (t=  142s) : SR=  475.5 | GM=  478.0 | Écart=   +2.5 ( +0.53%)
+     50% (t=  283s) : SR= 1000.7 | GM=  961.0 | Écart=  -39.7 ( -3.96%)
+     75% (t=  424s) : SR= 1502.0 | GM= 1436.0 | Écart=  -66.0 ( -4.39%)
+    100% (t=  566s) : SR= 1991.0 | GM= 1907.0 | Écart=  -84.0 ( -4.22%)
+  Coups de rame (#) — Dérive finale : -6.0 (-2.41%), taux : -0.64/min
+     25% (t=  142s) : SR=   57.5 | GM=   61.0 | Écart=   +3.5 ( +6.09%)
+     50% (t=  283s) : SR=  124.3 | GM=  122.0 | Écart=   -2.3 ( -1.88%)
+     75% (t=  424s) : SR=  187.0 | GM=  183.0 | Écart=   -4.0 ( -2.14%)
+    100% (t=  566s) : SR=  249.0 | GM=  243.0 | Écart=   -6.0 ( -2.41%)
+
+[5] ANALYSE PAR PLAGES DE CADENCE (SMARTROW)
+  Plage <20 SPM    (n=6 s) :
+    SPM       : SR=  15.5 | GM=  24.5 | Biais= +9.00 | MAE=  9.00 | RMSE=  9.27
+    Puiss(W)  : SR= 119.4 | GM=  99.8 | Biais=-19.58 | MAE= 19.69 | RMSE= 29.75
+    Allure(s) : SR= 143.2 | GM= 154.7 | Biais=+11.46 | MAE= 11.55 | RMSE= 18.33
+    Travail(J): SR= 533.8 | GM= 241.2 | Biais=-292.67 | MAE=292.67 | RMSE=311.30
+  Plage 20-26 SPM  (n=239 s) :
+    SPM       : SR=  25.8 | GM=  26.3 | Biais= +0.55 | MAE=  0.68 | RMSE=  1.32
+    Puiss(W)  : SR= 112.9 | GM= 104.3 | Biais= -8.58 | MAE=  9.15 | RMSE= 11.04
+    Allure(s) : SR= 146.0 | GM= 149.7 | Biais= +3.73 | MAE=  4.05 | RMSE=  4.94
+    Travail(J): SR= 263.9 | GM= 237.6 | Biais=-26.31 | MAE= 26.80 | RMSE= 32.96
+  Plage >26 SPM    (n=322 s) :
+    SPM       : SR=  27.9 | GM=  27.5 | Biais= -0.47 | MAE=  1.21 | RMSE=  1.93
+    Puiss(W)  : SR= 132.0 | GM= 110.9 | Biais=-21.02 | MAE= 23.68 | RMSE= 29.00
+    Allure(s) : SR= 139.5 | GM= 147.0 | Biais= +7.50 | MAE=  9.08 | RMSE= 10.98
+    Travail(J): SR= 283.3 | GM= 243.3 | Biais=-39.98 | MAE= 47.96 | RMSE= 56.01
+
+[6] ÉVOLUTION PAR QUARTILES TEMPORELS (DÉTECTION DE DÉRIVE NON STATIONNAIRE)
+  Q1 [  0s..140s] : SPM SR=26.5 GM=26.8 | Puiss SR=113.5 GM=106.2 (Biais=-7.2) | Long SR=N/A GM=N/A
+  Q2 [141s..282s] : SPM SR=28.4 GM=28.1 | Puiss SR=144.5 GM=116.6 (Biais=-27.9) | Long SR=N/A GM=N/A
+  Q3 [283s..424s] : SPM SR=26.7 GM=27.0 | Puiss SR=124.5 GM=107.4 (Biais=-17.1) | Long SR=N/A GM=N/A
+  Q4 [425s..566s] : SPM SR=26.0 GM=25.9 | Puiss SR=112.9 GM=102.0 (Biais=-10.9) | Long SR=N/A GM=N/A
+
+[7] DIAGNOSTIC DE L'ÉTAT INTERNE (CAPTEURS POIGNET RÉELS)
+  aEff (m/s²) : moy=6.32, std=1.41, min=4.71, p10=4.99, p50=5.95, p90=8.44, max=10.43
+  Corrélations : r(aEff, Power_SR) = +0.025 | r(aEff, Power_GM) = +0.120 | r(SPM_GM, Power_SR) = +0.530
+  Matrice de corrélation capteurs poignet vs puissance SmartRow (sr_power_w) :
+    Capteur                r(vs SR_W)        Moy        Std      N
+    --------------------------------------------------------------
+    wrist_spm                   0.530      26.99       1.62    565
+    wrist_aeff                  0.025       6.31       1.41    565
+    wrist_drive_impulse         0.250       5.65       0.84    565
+    wrist_drive_peak           -0.036       7.46       2.77    565
+    wrist_drive_ms              0.024    1098.03     195.69    565
+    wrist_tilt_deg              0.104     169.01       2.51    565
+    wrist_mean_accel            0.141       5.28       1.04    565
+  Paramètres empiriques SmartRow : pente log(P)/log(SPM) = 0.66 | Longueur moy = N/A | Facteur de forme = N/A
+
+[8] SIMULATION AVANT / APRÈS DES VARIANTES FTMS (CIBLE : SMARTROW)
+  Variante                                                  P.Biais   P.MAE  P.RMSE  All.MAE   DistErr    Loss
+  ------------------------------------------------------------------------------------------------------------
+  Brut garmin.fit (enregistré par la montre)                  -15.8    17.5    23.2     6.99    -84.0m   0.533
+  0. Actuel (WristRowerEstimator.mc)                          -13.0    15.7    21.6     6.17    -70.7m   0.463
+  1. Gain seul recalé (POWER_CAL=0.622)                        +0.2    12.7    17.3     4.79     +2.2m   0.178
+  2. Anti-dérive aEff (EMA adaptative + ACCEL_EXP=0.06)        +0.2    12.7    17.3     4.79     +2.2m   0.178
+  3. Ablation SPM pur (ACCEL_EXP=0.00, POWER_CAL=0.622)        +0.1    12.4    17.0     4.74     +2.5m   0.175
+  4. Combinaison complète (EMA aEff + ACCEL_EXP=0.06 + Bioméca)     +0.2    12.7    17.3     4.79     +2.2m   0.178
+  5. Recalibration FTMS optimisée (rowerrace.com)              +0.1    12.1    17.0     4.64     +1.3m   0.173
+  6. Candidat A/B (+ drive_ms=+0.03, tilt=-0.00)               -0.0    12.1    16.8     4.61     +0.4m   0.169
+
+[9] RECALIBRATION FTMS RECOMMANDÉE POUR WristRowerEstimator.mc (rowerrace.com)
+  Coût rowerrace.com : brut garmin.fit = 0.533 | .mc actuel = 0.463 -> optimisé = 0.172
+  Constante                      Actuel (.mc)      Recalibré        Écart
+  ------------------------------------------------------------------------
+  POWER_CALIBRATION_FACTOR              0.556          0.603       +0.047
+  CAL_REF_BOAT_SPEED_MS                 3.930          3.926       -0.004
+  CAL_SPM_EXP                           0.450          0.551       +0.101
+  CAL_ACCEL_EXP                         0.060          0.019       -0.041
+  AEFF_SESSION_BASE_ALPHA              0.0200         0.0020      -0.0180
+  DRIVE_MEAN_ACCEL_WEIGHT               0.550          0.505       -0.045
+
+  Bloc Monkey C prêt à appliquer (garmin/source/WristRowerEstimator.mc) :
+    public static const POWER_CALIBRATION_FACTOR  = 0.603f;
+    private static const CAL_REF_BOAT_SPEED_MS     = 3.926f;
+    private static const CAL_SPM_EXP               = 0.551f;
+    private static const CAL_ACCEL_EXP             = 0.019f;
+    private static const AEFF_SESSION_BASE_ALPHA   = 0.0020f;
+    private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.505f;
+
+  [i] Exécutez avec --apply pour écrire automatiquement ces constantes dans WristRowerEstimator.mc.
+
+Résultats JSON exportés vers : C:\Users\Emma\repos\connectiq\rower2backend\resultat\resultat_2026-12-14_20-38-03.json

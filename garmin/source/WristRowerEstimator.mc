@@ -85,13 +85,13 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     //   - Increase/decrease CAL_REF_BOAT_SPEED_MS by +/-5% to shift all Watts by +/-15%.
     //   - Increase CAL_ACCEL_EXP to make Watts more sensitive to pull strength/amplitude.
     //   - Increase CAL_SPM_EXP to make Watts more sensitive to stroke rate (SPM).
-    public static const POWER_CALIBRATION_FACTOR   = 0.556f;   // Empirical WaterRower SmartRow alignment factor (recalibrated vs SmartRow)
-    private static const CAL_REF_BOAT_SPEED_MS     = 3.93f;    // Reference boat speed at CAL_REF_SPM
+    public static const POWER_CALIBRATION_FACTOR   = 0.603f;   // Empirical WaterRower SmartRow alignment factor (recalibrated vs SmartRow)
+    private static const CAL_REF_BOAT_SPEED_MS     = 3.926f;    // Reference boat speed at CAL_REF_SPM
     private static const CAL_REF_SPM               = 24.0f;    // Reference endurance cadence (SPM)
     private static const CAL_REF_ACCEL_MS2         = 5.60f;    // Reference drive kinetic intensity (steady-state median)
-    private static const CAL_SPM_EXP               = 0.45f;    // Boat-speed cadence exponent (P ~ SPM^1.35)
-    private static const CAL_ACCEL_EXP             = 0.06f;    // Damped kinetic exponent (preserves effort modulation, rejects wrist-angle spikes)
-    private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.55f;    // Weight on (effImpulse / driveSec) in aEff; peak weight = 1 - weight
+    private static const CAL_SPM_EXP               = 0.551f;    // Boat-speed cadence exponent (P ~ SPM^1.35)
+    private static const CAL_ACCEL_EXP             = 0.019f;    // Damped kinetic exponent (preserves effort modulation, rejects wrist-angle spikes)
+    private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.505f;    // Weight on (effImpulse / driveSec) in aEff; peak weight = 1 - weight
     private static const ERG_DRAG_CONST            = 2.80f;    // Concept2 standard P = 2.80 * v^3
     private static const MIN_DRIVE_ACCEL_MS2       = 1.50f;
     private static const MAX_DRIVE_ACCEL_MS2       = 18.00f;
@@ -101,7 +101,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     private static const AEFF_EMA_ALPHA            = 0.20f;    // Steady EMA for drive intensity (damps wrist-tilt humps)
     private static const AEFF_STARTUP_EMA_ALPHA    = 0.55f;    // Faster tracking during first 5 strokes
     private static const MAX_AEFF_STEP_MS2         = 0.60f;    // Max +/-0.60 m/s^2 jump per stroke
-    private static const AEFF_SESSION_BASE_ALPHA   = 0.02f;    // Slow per-stroke EMA (~125s @ 25 SPM) tracking wrist-angle baseline
+    private static const AEFF_SESSION_BASE_ALPHA   = 0.0020f;    // Slow per-stroke EMA (~125s @ 25 SPM) tracking wrist-angle baseline
     private static const AEFF_SESSION_BASE_MIN     = 2.00f;    // Floor preventing division instability
     private static const AEFF_RATIO_MIN            = 0.80f;    // Lower clamp on normalized a_eff ratio
     private static const AEFF_RATIO_MAX            = 1.25f;    // Upper clamp on normalized a_eff ratio
