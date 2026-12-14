@@ -15,6 +15,7 @@ import '../../ble/services/garmin_pairing_service.dart';
 import '../models/live_racer_metric.dart';
 import '../models/offline_activity.dart';
 import '../models/race_session_state.dart';
+import '../models/regatta_preferences.dart';
 
 enum RaceEntryMode {
   hotStartLobby,
@@ -428,6 +429,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
           localElapsedSeconds: 0,
           targetDistance: target,
           isPrivateSalon: false,
+          scenery: Regatta3DScenery.nature,
           privateRoomPin: '',
           privateRoomCode: '',
           isWatchConnectedInRoom: false,
@@ -530,6 +532,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         localElapsedSeconds: elapsedSec,
         targetDistance: target,
         isPrivateSalon: false,
+        scenery: Regatta3DScenery.nature,
         privateRoomPin: '',
         privateRoomCode: '',
         isWatchConnectedInRoom: false,
@@ -642,6 +645,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
         data['botStartMode']?.toString() ?? raceObj?['botStartMode']?.toString();
     final resolvedBotStartMode = rawBotStartMode ??
         ((mode == 'solo' || mode == 'bot_duel') ? 'first_stroke' : 'countdown');
+    final resolvedScenery = Regatta3DScenery.fromString(
+      data['scenery']?.toString() ?? raceObj?['scenery']?.toString(),
+    );
     final isFirstStroke =
         (mode == 'solo' || mode == 'bot_duel') && resolvedBotStartMode == 'first_stroke';
     final waitMsg = data['waitingStatusMessage']?.toString() ??
@@ -708,6 +714,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       isSpectatorOnly: false,
       gameMode: mode,
       botStartMode: resolvedBotStartMode,
+      scenery: resolvedScenery,
       waitingStatusMessage: waitMsg,
       isBleRowerReady: false,
       isFalseStartWarningActive: false,
@@ -824,6 +831,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       myAssignedLane: 1,
       gameMode: 'solo',
       isPrivateSalon: false,
+      scenery: Regatta3DScenery.nature,
       isBleRowerReady: true,
       isFalseStartWarningActive: false,
       isFalseStartPenaltyLocked: false,

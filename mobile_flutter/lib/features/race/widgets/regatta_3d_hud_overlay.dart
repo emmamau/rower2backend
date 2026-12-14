@@ -26,7 +26,6 @@ class Regatta3DHudOverlay extends ConsumerWidget {
   final VoidCallback onExit3D;
   final VoidCallback onToggleCockpit;
   final VoidCallback onCycleCamera;
-  final VoidCallback onCycleScenery;
   final ValueChanged<double>? onZoomChanged;
   final VoidCallback onToggleLeaderboard;
   final VoidCallback onSelectFollow;
@@ -44,7 +43,6 @@ class Regatta3DHudOverlay extends ConsumerWidget {
     required this.onExit3D,
     required this.onToggleCockpit,
     required this.onCycleCamera,
-    required this.onCycleScenery,
     this.onZoomChanged,
     required this.onToggleLeaderboard,
     required this.onSelectFollow,
@@ -257,13 +255,6 @@ class Regatta3DHudOverlay extends ConsumerWidget {
         ),
         const SizedBox(width: 8),
         TactileHudButton(
-          iconText: _sceneryIcon(prefs.scenery3D),
-          label: _sceneryShortLabel(prefs.scenery3D, i18n),
-          active: prefs.scenery3D != Regatta3DScenery.nature,
-          onTap: onCycleScenery,
-        ),
-        const SizedBox(width: 8),
-        TactileHudButton(
           iconText: '🏆',
           label: '${sessionState.racers.length}',
           active: isLeaderboardOpen,
@@ -471,56 +462,6 @@ class Regatta3DHudOverlay extends ConsumerWidget {
         return i18n.t('race_3d_cam_first_person');
       case Regatta3DCameraMode.broadcast:
         return i18n.t('race_3d_cam_broadcast');
-    }
-  }
-
-  String _sceneryIcon(Regatta3DScenery scenery) {
-    switch (scenery) {
-      case Regatta3DScenery.nature:
-        return '🌲';
-      case Regatta3DScenery.paris:
-        return '🗼';
-      case Regatta3DScenery.newYork:
-        return '🗽';
-      case Regatta3DScenery.venice:
-        return '🏛️';
-      case Regatta3DScenery.cairo:
-        return '🏜️';
-      case Regatta3DScenery.london:
-        return '🎡';
-      case Regatta3DScenery.istanbul:
-        return '🕌';
-      case Regatta3DScenery.budapest:
-        return '🌉';
-      case Regatta3DScenery.phnomPenh:
-        return '🛕';
-      case Regatta3DScenery.delft:
-        return '🌷';
-    }
-  }
-
-  String _sceneryShortLabel(Regatta3DScenery scenery, I18nNotifier i18n) {
-    switch (scenery) {
-      case Regatta3DScenery.nature:
-        return i18n.t('race_3d_scenery_nature');
-      case Regatta3DScenery.paris:
-        return i18n.t('race_3d_scenery_paris');
-      case Regatta3DScenery.newYork:
-        return i18n.t('race_3d_scenery_new_york');
-      case Regatta3DScenery.venice:
-        return i18n.t('race_3d_scenery_venice');
-      case Regatta3DScenery.cairo:
-        return i18n.t('race_3d_scenery_cairo');
-      case Regatta3DScenery.london:
-        return i18n.t('race_3d_scenery_london');
-      case Regatta3DScenery.istanbul:
-        return i18n.t('race_3d_scenery_istanbul');
-      case Regatta3DScenery.budapest:
-        return i18n.t('race_3d_scenery_budapest');
-      case Regatta3DScenery.phnomPenh:
-        return i18n.t('race_3d_scenery_phnom_penh');
-      case Regatta3DScenery.delft:
-        return i18n.t('race_3d_scenery_delft');
     }
   }
 }

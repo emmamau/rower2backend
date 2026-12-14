@@ -9,6 +9,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/web_launcher.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
+import '../../account/screens/subscription_screen.dart';
+import '../../race/models/regatta_preferences.dart';
 import '../models/private_room_models.dart';
 import '../models/coach_models.dart';
 import 'coach_plan_editor_dialog.dart';
@@ -57,6 +59,12 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
   List<CoachPlan> _coachPlans = [];
   String? _selectedCoachPlanId;
   bool _loadingCoachPlans = false;
+
+  // Décor 3D / ville du salon (réservé Compète / Club Elite / admin)
+  Regatta3DScenery _selectedScenery = Regatta3DScenery.nature;
+
+  bool get _canSelectScenery =>
+      widget.user.canChooseEnvironment || widget.quota.canSelectCity;
 
   bool get _isClubEliteOrAdmin {
     if (widget.quota.isUserAdmin) return true;
@@ -302,6 +310,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           'durationMinutes': _duelDurationMinutes,
           'targetDistance': _targetDistance,
           'timezone': _selectedTimezone,
+          'scenery': _canSelectScenery ? _selectedScenery.name : Regatta3DScenery.nature.name,
           if (_titleController.text.trim().isNotEmpty) 'title': _titleController.text.trim(),
         });
         if (!mounted) return;
@@ -434,6 +443,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         'isSolo': isSolo,
         'gameMode': _gameMode.apiValue,
         'mode': _gameMode.apiValue,
+        'scenery': _canSelectScenery ? _selectedScenery.name : Regatta3DScenery.nature.name,
       };
 
       final res = await ref.read(apiClientProvider).createPrivateRace(payload);
@@ -576,6 +586,9 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                   ),
                   const SizedBox(height: 8),
                   _buildCommonFields(lang, i18n),
+                  const SizedBox(height: 12),
+
+                  _buildScenerySelector(i18n),
                   const SizedBox(height: 12),
 
                   if (_gameMode == PrivateGameMode.solo) _buildSoloOptions(i18n),
@@ -1733,5 +1746,140 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         ],
       ),
     );
+  }
+
+  Widget _buildScenerySelector(I18nNotifier i18n) {
+    final canSelect = _canSelectScenery;
+    final effectiveScenery = canSelect ? _selectedScenery : Regatta3DScenery.nature;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF141A28),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: canSelect ? AppColors.cyan.withOpacity(0.35) : Colors.white12,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                canSelect ? Icons.landscape_rounded : Icons.lock_outline_rounded,
+                size: 16,
+                color: canSelect ? AppColors.cyan : Colors.amberAccent,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  i18n.t('room_create_scenery_title'),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (!canSelect)
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withOpacity(0.16),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.amberAccent.withOpacity(0.6)),
+                    ),
+                    child: Text(
+                      i18n.t('room_create_scenery_badge'),
+                      style: const TextStyle(
+                        color: Colors.amberAccent,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            canSelect
+                ? i18n.t('room_create_scenery_desc')
+                : i18n.t('room_create_scenery_locked_desc'),
+            style: const TextStyle(color: Colors.white60, fontSize: 11.5),
+          ),
+          const SizedBox(height: 8),
+          if (canSelect)
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final scenery in Regatta3DScenery.values)
+                  ChoiceChip(
+                    selected: effectiveScenery == scenery,
+                    label: Text(_sceneryLabel(scenery, i18n)),
+                    labelStyle: TextStyle(
+                      color: effectiveScenery == scenery
+                          ? const Color(0xFF060D1D)
+                          : Colors.white70,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    selectedColor: AppColors.cyan,
+                    backgroundColor: const Color(0xFF1E2638),
+                    onSelected: (_) => setState(() => _selectedScenery = scenery),
+                  ),
+              ],
+            )
+          else
+            Chip(
+              avatar: const Icon(Icons.lock_rounded, size: 14, color: Colors.white54),
+              label: Text(
+                _sceneryLabel(Regatta3DScenery.nature, i18n),
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              backgroundColor: const Color(0xFF1E2638),
+              side: const BorderSide(color: Colors.white12),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _sceneryLabel(Regatta3DScenery scenery, I18nNotifier i18n) {
+    switch (scenery) {
+      case Regatta3DScenery.nature:
+        return i18n.t('race_settings_scenery_nature');
+      case Regatta3DScenery.paris:
+        return i18n.t('race_settings_scenery_paris');
+      case Regatta3DScenery.newYork:
+        return i18n.t('race_settings_scenery_new_york');
+      case Regatta3DScenery.venice:
+        return i18n.t('race_settings_scenery_venice');
+      case Regatta3DScenery.cairo:
+        return i18n.t('race_settings_scenery_cairo');
+      case Regatta3DScenery.london:
+        return i18n.t('race_settings_scenery_london');
+      case Regatta3DScenery.istanbul:
+        return i18n.t('race_settings_scenery_istanbul');
+      case Regatta3DScenery.budapest:
+        return i18n.t('race_settings_scenery_budapest');
+      case Regatta3DScenery.phnomPenh:
+        return i18n.t('race_settings_scenery_phnom_penh');
+      case Regatta3DScenery.delft:
+        return i18n.t('race_settings_scenery_delft');
+    }
   }
 }

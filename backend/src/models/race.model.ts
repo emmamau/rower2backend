@@ -13,6 +13,7 @@ export interface RaceSessionAttributes {
   winnerUserId?: string;
   winnerTimeSeconds?: number;
   hostUserId?: string;      // ID du créateur pour les salons privés
+  scenery?: string;         // Décor 3D du salon privé ('nature' par défaut)
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -70,6 +71,11 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Rac
       hostUserId: {
         type: DataTypes.STRING(64),
         allowNull: true,
+      },
+      scenery: {
+        type: DataTypes.STRING(32),
+        allowNull: false,
+        defaultValue: "nature",
       },
     },
     {

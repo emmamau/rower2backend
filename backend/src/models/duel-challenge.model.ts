@@ -24,6 +24,7 @@ export interface DuelChallengeAttributes {
   timezone: string;
   targetDistance: number;
   title?: string;
+  scenery?: string;
   roomId?: string;
   roomCode?: string;
   roomPin?: string;
@@ -104,6 +105,11 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Due
       title: {
         type: DataTypes.STRING(255),
         allowNull: true,
+      },
+      scenery: {
+        type: DataTypes.STRING(32),
+        allowNull: false,
+        defaultValue: "nature",
       },
       roomId: {
         type: DataTypes.STRING(64),

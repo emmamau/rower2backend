@@ -174,6 +174,9 @@ class RoomCreationQuotaInfo {
     return t == 'pro' || t == 'elite_pro' || t == 'premium' || t == 'club_elite';
   }
 
+  /// Vrai si l'offre (Compète / Club Elite) ou le statut admin autorise le choix de la ville / du décor 3D.
+  bool get canSelectCity => hasSubscriberRights;
+
   bool get canUpgrade => !isUserAdmin && !isClubElite;
 
   bool get isConcurrentReached => !isUserAdmin && concurrent.max > 0 && concurrent.remaining <= 0;
@@ -292,6 +295,7 @@ class PrivateRoomSummary {
   final bool isSolo;
   final bool isBotDuel;
   final bool isDuel1v1;
+  final String scenery;
   final String myRole;
   final bool isPendingDuelInvite;
   final String? duelChallengeId;
@@ -316,6 +320,7 @@ class PrivateRoomSummary {
     required this.isSolo,
     required this.isBotDuel,
     required this.isDuel1v1,
+    this.scenery = 'nature',
     this.myRole = '',
     this.isPendingDuelInvite = false,
     this.duelChallengeId,
@@ -393,6 +398,7 @@ class PrivateRoomSummary {
       isSolo: isSolo,
       isBotDuel: isBotDuel,
       isDuel1v1: isDuel1v1,
+      scenery: (json['scenery'] ?? race['scenery'] ?? 'nature').toString(),
       myRole: (json['myRole'] ?? '').toString(),
       isPendingDuelInvite: json['isPendingDuelInvite'] == true,
       duelChallengeId: json['duelChallengeId']?.toString(),
@@ -446,6 +452,7 @@ class DuelChallengeModel {
   final String? expiresAt;
   final int targetDistance;
   final String? title;
+  final String scenery;
   final String? raceId;
   final String? roomCode;
   final String? pinCode;
@@ -465,6 +472,7 @@ class DuelChallengeModel {
     this.expiresAt,
     required this.targetDistance,
     this.title,
+    this.scenery = 'nature',
     this.raceId,
     this.roomCode,
     this.pinCode,
@@ -500,6 +508,7 @@ class DuelChallengeModel {
       expiresAt: json['expiresAt']?.toString(),
       targetDistance: (json['targetDistance'] as num?)?.toInt() ?? 2000,
       title: json['title']?.toString(),
+      scenery: (json['scenery'] ?? 'nature').toString(),
       raceId: (json['raceId'] ?? json['roomId'])?.toString(),
       roomCode: json['roomCode']?.toString(),
       pinCode: (json['roomPin'] ?? json['pinCode'])?.toString(),

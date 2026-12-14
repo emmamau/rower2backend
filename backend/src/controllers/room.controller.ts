@@ -13,6 +13,7 @@ import subscriptionPlanService from "../services/subscription-plan.service";
 import emailService, { getEmailConfig } from "../services/email.service";
 import duelService from "../services/duel.service";
 import { buildShareableRoomUrl } from "../utils/room-link.util";
+import { normalizeScenery } from "../utils/scenery.util";
 import {
   CalendarEventParams,
   generateIcsCalendar,
@@ -342,6 +343,7 @@ export class RoomController {
           duelChallenge: duelChallengeInfo,
           isSolo: race.isSolo,
           botStartMode: race.botStartMode,
+          scenery: normalizeScenery(race.scenery),
           scheduledStartTime: race.scheduledStartTime,
           startMode: race.startMode,
           participants: Array.from(race.participants?.values() || []),
@@ -527,6 +529,7 @@ export class RoomController {
         isSolo: Boolean(race.isSolo),
         gameMode: race.gameMode || (race.isSolo ? "solo" : race.isBotDuel ? "bot_duel" : race.isDuel1v1 ? "duel_1v1" : "multi"),
         botStartMode: race.botStartMode || ((race.isSolo || race.isBotDuel) ? "first_stroke" : "countdown"),
+        scenery: normalizeScenery(race.scenery),
         startMode: race.startMode || "manual",
         scheduledStartTime: race.scheduledStartTime ? race.scheduledStartTime.toISOString() : undefined,
         scheduledStartTimeEpoch: race.scheduledStartTime ? Math.floor(race.scheduledStartTime.getTime() / 1000) : undefined,
@@ -577,6 +580,7 @@ export class RoomController {
         isSolo: Boolean(race.isSolo),
         gameMode: race.gameMode || (race.isSolo ? "solo" : race.isBotDuel ? "bot_duel" : race.isDuel1v1 ? "duel_1v1" : "multi"),
         botStartMode: race.botStartMode || ((race.isSolo || race.isBotDuel) ? "first_stroke" : "countdown"),
+        scenery: normalizeScenery(race.scenery),
         hasBots: Boolean(race.hasBots || race.isBotDuel),
         totalParticipants,
         secondsRemaining,

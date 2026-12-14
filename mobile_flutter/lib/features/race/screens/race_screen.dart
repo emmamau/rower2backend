@@ -732,6 +732,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       isRaceActive: sessionState.isRacing,
                       myKayakCustomization: myKayak,
                       regattaPreferences: regattaPrefs,
+                      scenery: sessionState.isPrivateSalon
+                          ? sessionState.scenery
+                          : Regatta3DScenery.nature,
                       myStrokeCount: sessionState.myMetrics.strokeCount,
                       myInstantForce: sessionState.myMetrics.instantForce,
                       finishLabel: i18n.t('race_3d_finish_banner'),
@@ -763,7 +766,6 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       onExit3D: () => ref.read(regattaPreferencesProvider.notifier).setEnable3DView(false),
                       onToggleCockpit: () => setState(() => _isCockpitView = true),
                       onCycleCamera: () => ref.read(regattaPreferencesProvider.notifier).cycleCameraMode3D(),
-                      onCycleScenery: () => ref.read(regattaPreferencesProvider.notifier).cycleScenery3D(),
                       onZoomChanged: (z) {
                         ref.read(regattaPreferencesProvider.notifier).setZoomLevel(z);
                       },

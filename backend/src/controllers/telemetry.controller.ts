@@ -16,6 +16,7 @@ import { ensureCurrentWeek, getTodayRewardedBotRaces } from "../services/league-
 import duelService from "../services/duel.service";
 import lastRaceTraceService from "../services/last-race-trace.service";
 import platformSettingsService from "../services/platform-settings.service";
+import { normalizeScenery, resolveRoomScenery } from "../utils/scenery.util";
 
 const Activities = db.activities;
 const Races = db.races;
@@ -217,6 +218,7 @@ async function buildPrivateRacePayload(race: RaceState, options?: { compact?: bo
     duelChallenge: duelChallengeInfo,
     isSolo: Boolean(race.isSolo),
     gameMode: race.gameMode || (race.isSolo ? "solo" : race.isBotDuel ? "bot_duel" : race.isDuel1v1 ? "duel_1v1" : "multi"),
+    scenery: normalizeScenery(race.scenery),
     adminAsSpectator: Boolean(race.adminAsSpectator),
     hostParticipates: race.hostParticipates !== false,
     waitingStatusMessage: getWaitingStatusMessage(race, new Date(nowMs)),
@@ -248,6 +250,7 @@ async function buildPrivateRacePayload(race: RaceState, options?: { compact?: bo
     duelChallenge: duelChallengeInfo,
     isSolo: Boolean(race.isSolo),
     gameMode: race.gameMode || (race.isSolo ? "solo" : race.isBotDuel ? "bot_duel" : race.isDuel1v1 ? "duel_1v1" : "multi"),
+    scenery: normalizeScenery(race.scenery),
     adminAsSpectator: Boolean(race.adminAsSpectator),
     hostParticipates: race.hostParticipates !== false,
     startMode: race.startMode || "manual",
@@ -1666,6 +1669,7 @@ export class TelemetryController {
       }
 
       const hostParticipates = Boolean(req.body?.hostParticipates !== undefined ? req.body?.hostParticipates : !allowAdminSpectator);
+      const resolvedScenery = resolveRoomScenery(req.body?.scenery, user, isUserAdmin);
 
       const race = raceManager.createPrivateRace({
         title: title || (isBotDuel ? "Duel 1v1 contre un Bot" : "Régate Privée"),
@@ -1693,6 +1697,7 @@ export class TelemetryController {
         hostParticipates,
         requiresSubscription: Boolean(requiresSubscription),
         requiredLeague: requiredLeague ? String(requiredLeague) : undefined,
+        scenery: resolvedScenery,
         coachMode,
         coachPlanId,
         coachPlanTitle: resolvedCoachPlanTitle,
@@ -1713,7 +1718,8 @@ export class TelemetryController {
           maxDurationMinutes: race.maxDurationMinutes || 55,
           status: "waiting",
           hasBots: false,
-          totalParticipants: 0
+          totalParticipants: 0,
+          scenery: race.scenery || "nature",
         });
       } catch {
         // Non-blocking if DB is offline during standalone/local execution

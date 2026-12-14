@@ -1,4 +1,5 @@
 import 'live_racer_metric.dart';
+import 'regatta_preferences.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../private_rooms/models/coach_models.dart';
 
@@ -39,6 +40,7 @@ class RaceSessionState {
   final bool isPrivateSalon;
   final String gameMode; // 'multi' | 'solo' | 'bot_duel' | 'duel_1v1'
   final String botStartMode; // 'first_stroke' | 'countdown'
+  final Regatta3DScenery scenery;
   final bool isBleRowerReady;
   final bool isFalseStartWarningActive; // Alerte rouge clignotante pendant cd <= 15s
   final bool isFalseStartPenaltyLocked; // Bloqué à 0m au départ T=0 tant que pas arrêté
@@ -86,6 +88,7 @@ class RaceSessionState {
     this.isPrivateSalon = false,
     this.gameMode = 'multi',
     this.botStartMode = 'countdown',
+    this.scenery = Regatta3DScenery.nature,
     this.isBleRowerReady = false,
     this.isFalseStartWarningActive = false,
     this.isFalseStartPenaltyLocked = false,
@@ -165,6 +168,7 @@ class RaceSessionState {
     bool? isPrivateSalon,
     String? gameMode,
     String? botStartMode,
+    Regatta3DScenery? scenery,
     bool? isBleRowerReady,
     bool? isFalseStartWarningActive,
     bool? isFalseStartPenaltyLocked,
@@ -215,6 +219,7 @@ class RaceSessionState {
       isPrivateSalon: isPrivateSalon ?? this.isPrivateSalon,
       gameMode: gameMode ?? this.gameMode,
       botStartMode: botStartMode ?? this.botStartMode,
+      scenery: scenery ?? this.scenery,
       isBleRowerReady: isBleRowerReady ?? this.isBleRowerReady,
       isFalseStartWarningActive: isFalseStartWarningActive ?? this.isFalseStartWarningActive,
       isFalseStartPenaltyLocked: isFalseStartPenaltyLocked ?? this.isFalseStartPenaltyLocked,

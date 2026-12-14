@@ -262,31 +262,6 @@ class RegattaSettingsSheet extends ConsumerWidget {
                       if (prefs.enable3DView) ...[
                         const SizedBox(height: 10),
                         Text(
-                          i18n.t('race_settings_3d_scenery'),
-                          style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final scenery in Regatta3DScenery.values)
-                              ChoiceChip(
-                                selected: prefs.scenery3D == scenery,
-                                label: Text(_sceneryLabel(scenery, i18n)),
-                                labelStyle: TextStyle(
-                                  color: prefs.scenery3D == scenery ? const Color(0xFF060D1D) : Colors.white70,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                                selectedColor: AppColors.cyan,
-                                backgroundColor: const Color(0xFF141A28),
-                                onSelected: (_) => notifier.setScenery3D(scenery),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
                           i18n.t('race_settings_3d_camera'),
                           style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
                         ),
@@ -457,31 +432,6 @@ class RegattaSettingsSheet extends ConsumerWidget {
         return i18n.t('race_settings_cam_first_person');
       case Regatta3DCameraMode.broadcast:
         return i18n.t('race_settings_cam_broadcast');
-    }
-  }
-
-  String _sceneryLabel(Regatta3DScenery scenery, I18nNotifier i18n) {
-    switch (scenery) {
-      case Regatta3DScenery.nature:
-        return i18n.t('race_settings_scenery_nature');
-      case Regatta3DScenery.paris:
-        return i18n.t('race_settings_scenery_paris');
-      case Regatta3DScenery.newYork:
-        return i18n.t('race_settings_scenery_new_york');
-      case Regatta3DScenery.venice:
-        return i18n.t('race_settings_scenery_venice');
-      case Regatta3DScenery.cairo:
-        return i18n.t('race_settings_scenery_cairo');
-      case Regatta3DScenery.london:
-        return i18n.t('race_settings_scenery_london');
-      case Regatta3DScenery.istanbul:
-        return i18n.t('race_settings_scenery_istanbul');
-      case Regatta3DScenery.budapest:
-        return i18n.t('race_settings_scenery_budapest');
-      case Regatta3DScenery.phnomPenh:
-        return i18n.t('race_settings_scenery_phnom_penh');
-      case Regatta3DScenery.delft:
-        return i18n.t('race_settings_scenery_delft');
     }
   }
 

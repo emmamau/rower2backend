@@ -8,6 +8,7 @@ import { isEmmaAdminUser } from "./auth.service";
 import { calculateRacePoints, calculateRacePointsEarned, getLeagueByPoints, generateRealisticBotPace, calculateBotPhysics, isLeagueEligible } from "../utils/league.util";
 import { CoachLiveState, CoachSequenceStep } from "./coach-plan.service";
 import { ensureCurrentWeek, getTodayRewardedBotRaces } from "./league-db.service";
+import { normalizeScenery, SceneryId } from "../utils/scenery.util";
 
 const Races = db.races;
 const Activities = db.activities;
@@ -117,6 +118,7 @@ export interface RaceState {
   botDuelSeatClaimed?: boolean;
   requiredLeague?: string;
   requiresSubscription?: boolean;
+  scenery?: SceneryId;
   organizerCapacity?: number;
   totalParticipants?: number;
   createdAt?: Date;
@@ -2956,6 +2958,7 @@ export class RaceManager {
     hostParticipates?: boolean;
     requiredLeague?: string;
     requiresSubscription?: boolean;
+    scenery?: string;
     botCustomName?: string;
     coachMode?: "none" | "ghost" | "plan";
     coachPlanId?: string;
@@ -3160,6 +3163,7 @@ export class RaceManager {
       hostParticipates,
       requiredLeague: options.requiredLeague,
       requiresSubscription: options.requiresSubscription,
+      scenery: normalizeScenery(options.scenery),
       organizerCapacity,
       totalParticipants: participants.size,
       createdAt: now,
@@ -3271,6 +3275,7 @@ export class RaceManager {
     slotEnd: Date | string;
     targetDistance: number;
     title?: string;
+    scenery?: string;
     challengerUserId: string;
     challengerName?: string;
     challengerLogin?: string;
@@ -3320,6 +3325,7 @@ export class RaceManager {
       endedAt: undefined,
       title: challenge.title || `Duel 1v1`,
       targetDistance: challenge.targetDistance || 2000,
+      scenery: normalizeScenery(challenge.scenery),
       maxParticipants: 2,
       maxDurationMinutes: 55,
       hostUserId: challenge.challengerUserId,

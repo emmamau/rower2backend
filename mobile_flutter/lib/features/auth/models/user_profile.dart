@@ -125,6 +125,36 @@ class UserProfile {
   /// Vue 3D ouverte à tous en Hot Start (monétisation sur décors, stats, salons et duels)
   bool get canAccess3DView => true;
 
+  /// Identifiants d'offres éligibles au choix de la ville / du décor 3D
+  static const Set<String> _sceneryEligibleTiers = {
+    'competitor',
+    'intermediate',
+    'standard',
+    'club',
+    'club_elite',
+    'premium',
+    'pro',
+    'elite_pro',
+  };
+
+  /// Règle centralisée : l'utilisateur peut choisir la ville / le décor 3D
+  /// lors de la création d'un salon privé ou d'un duel s'il dispose de
+  /// l'offre Compète ou Club Elite (ou essai actif sur l'une de ces offres),
+  /// ou s'il est administrateur.
+  bool get canChooseEnvironment {
+    if (isAdmin) return true;
+    final tier = subscriptionTier.trim().toLowerCase();
+    if (_sceneryEligibleTiers.contains(tier)) return true;
+    final trial = (trialTier ?? '').trim().toLowerCase();
+    final trialValid = isTrialActive ||
+        (trialExpiresAt != null && trialExpiresAt!.isAfter(DateTime.now()));
+    if (trialValid && _sceneryEligibleTiers.contains(trial)) return true;
+    return isSubscriber;
+  }
+
+  /// Alias lisible de [canChooseEnvironment].
+  bool get canSelectCity => canChooseEnvironment;
+
   UserProfile copyWith({
     String? id,
     String? login,

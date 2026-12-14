@@ -8,6 +8,7 @@ import raceManager from "./race-manager.service";
 import socketGateway from "../websocket/socket.gateway";
 import subscriptionPlanService from "./subscription-plan.service";
 import { isEmmaAdminUser } from "./auth.service";
+import { resolveRoomScenery } from "../utils/scenery.util";
 
 const DuelChallenges = db.duelChallenges;
 
@@ -737,6 +738,7 @@ export class DuelService {
     targetDistance?: number;
     timezone?: string;
     title?: string;
+    scenery?: string;
     now?: Date;
   }): Promise<{ challenge: StoredDuelChallenge } | { error: string; statusCode: number }> {
     const now = params.now || new Date();
@@ -855,10 +857,12 @@ export class DuelService {
     const challengedLogin = challenged ? challenged.login || challenged.id : targetEmail!;
     const challengedName = challenged ? challenged.name || challengedLogin : targetEmail!;
     const title = (params.title?.trim() || `Duel 1v1 : ${challengerLogin} vs ${challengedLogin}`).slice(0, 255);
+    const resolvedScenery = resolveRoomScenery(params.scenery, challenger, isChallengerAdmin);
 
     const race = raceManager.createPrivateRace({
       title,
       targetDistance,
+      scenery: resolvedScenery,
       maxParticipants: 2,
       hostUserId: challenger.id,
       hostUserName: challenger.name || challengerLogin,
@@ -891,6 +895,7 @@ export class DuelService {
       timezone,
       targetDistance,
       title,
+      scenery: resolvedScenery,
       roomId: race.id,
       roomCode: race.code,
       roomPin: race.pinCode,

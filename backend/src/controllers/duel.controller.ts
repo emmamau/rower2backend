@@ -169,6 +169,7 @@ export class DuelController {
         targetDistance: body.targetDistance ? Number(body.targetDistance) : 2000,
         timezone: body.timezone ? String(body.timezone) : undefined,
         title: body.title ? String(body.title) : undefined,
+        scenery: body.scenery ? String(body.scenery) : undefined,
       });
 
       if ("error" in outcome) {

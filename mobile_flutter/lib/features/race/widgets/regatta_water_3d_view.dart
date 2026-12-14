@@ -18,6 +18,7 @@ class RegattaWater3DView extends StatefulWidget {
   final bool isRaceActive;
   final KayakCustomization myKayakCustomization;
   final RegattaPreferences regattaPreferences;
+  final Regatta3DScenery scenery;
   final int myStrokeCount;
   final double myInstantForce;
   final String finishLabel;
@@ -35,6 +36,7 @@ class RegattaWater3DView extends StatefulWidget {
     required this.isRaceActive,
     required this.myKayakCustomization,
     required this.regattaPreferences,
+    this.scenery = Regatta3DScenery.nature,
     this.myStrokeCount = 0,
     this.myInstantForce = 0.0,
     this.finishLabel = 'FINISH',
@@ -695,6 +697,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
             targetDistance:
                 widget.targetDistance > 0 ? widget.targetDistance : 2000,
             prefs: widget.regattaPreferences,
+            scenery: widget.scenery,
             finishLabel: widget.finishLabel,
             dnfLabel: widget.dnfLabel,
             finishFxRemaining: _finishFxRemaining,
@@ -724,6 +727,7 @@ class _Regatta3DPainter extends CustomPainter {
   final String followedUserId;
   final int targetDistance;
   final RegattaPreferences prefs;
+  final Regatta3DScenery scenery;
   final String finishLabel;
   final String dnfLabel;
   final double finishFxRemaining;
@@ -756,6 +760,7 @@ class _Regatta3DPainter extends CustomPainter {
     required this.followedUserId,
     required this.targetDistance,
     required this.prefs,
+    this.scenery = Regatta3DScenery.nature,
     required this.finishLabel,
     this.dnfLabel = 'DNF',
     required this.finishFxRemaining,
@@ -790,9 +795,9 @@ class _Regatta3DPainter extends CustomPainter {
     const fovRad = 58.0 * math.pi / 180.0;
     _focal = ((size.height * 0.5) / math.tan(fovRad * 0.5)) * (1.0 + (zoomLevel - 1.0) * 0.6);
 
-    final theme = _LightingTheme.from(prefs.lighting3D, prefs.scenery3D);
+    final theme = _LightingTheme.from(prefs.lighting3D, scenery);
     final sceneryRenderer = Regatta3DSceneryRenderer(
-      scenery: prefs.scenery3D,
+      scenery: scenery,
       quality: prefs.quality3D,
       theme: theme,
       project: _project,
@@ -1000,8 +1005,8 @@ class _Regatta3DPainter extends CustomPainter {
       final reflSteps = prefs.quality3D == Regatta3DQuality.ultra ? 16 : 10;
       final baseReflX = (camPos.x / 18.0).floor() * 18.0;
       final bankTone = theme.isNight
-          ? (prefs.scenery3D == Regatta3DScenery.london ||
-                  prefs.scenery3D == Regatta3DScenery.delft
+          ? (scenery == Regatta3DScenery.london ||
+                  scenery == Regatta3DScenery.delft
               ? const Color(0xFFFFD180)
               : const Color(0xFF80D8FF))
           : Color.lerp(theme.waterDeep, theme.mountainColor, 0.55)!;
