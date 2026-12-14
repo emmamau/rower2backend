@@ -8,6 +8,8 @@ import '../../../core/localization/i18n_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
+import '../../../core/widgets/exit_app_dialog.dart';
+import '../../../core/widgets/orientation_lock_button.dart';
 import '../../../core/widgets/rower_navigation_drawer.dart';
 import '../../account/screens/account_screen.dart';
 import '../../account/screens/leaderboard_screen.dart';
@@ -669,6 +671,18 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
+        final currentState = ref.read(raceControllerProvider);
+        if (!Navigator.of(context).canPop() &&
+            currentState.phase == RacePhase.idle) {
+          final shouldExit = await showExitAppConfirmationDialog(
+            context,
+            ref.read(i18nProvider.notifier),
+          );
+          if (shouldExit && context.mounted) {
+            SystemNavigator.pop();
+          }
+          return;
+        }
         final allow = await _onWillPop();
         if (allow && context.mounted) {
           _resetToLobbyOrPop();
@@ -1343,6 +1357,10 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               BleStatusButton(
                 variant: BleStatusButtonVariant.compactBar,
                 isInActiveSession: state.phase != RacePhase.idle,
+              ),
+              const SizedBox(width: 2),
+              const OrientationLockButton(
+                variant: OrientationLockButtonVariant.compactBar,
               ),
               const SizedBox(width: 2),
               IconButton(

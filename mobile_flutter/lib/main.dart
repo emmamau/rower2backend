@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
 import 'core/localization/app_strings.dart';
 import 'core/localization/i18n_service.dart';
+import 'core/utils/orientation_helper.dart';
 import 'features/ble/services/ble_ftms_broadcaster_service.dart';
 import 'features/splash/screens/esport_splash_screen.dart';
 
@@ -21,13 +22,9 @@ void main() async {
     ),
   );
 
-  // Autoriser l'orientation Portrait et Paysage (idéal pour le support téléphone sur rameur)
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-    DeviceOrientation.landscapeLeft,
-    DeviceOrientation.landscapeRight,
-  ]);
+  // Verrouiller l'orientation courante par défaut au démarrage
+  // (l'utilisateur peut déverrouiller la rotation via l'icône dédiée).
+  await OrientationHelper.initializeLocked();
 
   runApp(
     const ProviderScope(

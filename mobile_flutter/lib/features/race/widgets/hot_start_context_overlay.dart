@@ -8,6 +8,8 @@ import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/exit_app_dialog.dart';
+import '../../../core/widgets/orientation_lock_button.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../ble/widgets/ble_status_button.dart';
 import '../../splash/controllers/startup_bootstrap_service.dart';
@@ -298,11 +300,20 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                       variant: BleStatusButtonVariant.overlayIcon,
                     ),
                     const SizedBox(width: 8),
+                    const OrientationLockButton(
+                      variant: OrientationLockButtonVariant.overlayIcon,
+                    ),
+                    const SizedBox(width: 8),
                     Tooltip(
                       message: i18n.t('hotstart_quit_app_tooltip'),
                       child: InkWell(
-                        onTap: () {
+                        onTap: () async {
                           HapticFeedback.lightImpact();
+                          final confirmed = await showExitAppConfirmationDialog(
+                            context,
+                            i18n,
+                          );
+                          if (!confirmed || !mounted) return;
                           _countdownTimer?.cancel();
                           _countdownTimer = null;
                           SystemNavigator.pop();
