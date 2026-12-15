@@ -24,28 +24,45 @@ void main() {
   });
 
   group('OrientationHelper', () {
-    test('defaults to locked portrait and ignores automatic 3D/modal overrides',
+    test('defaults to locked landscape and ignores automatic 3D/modal overrides',
         () async {
+      await OrientationHelper.initializeLocked();
+      expect(OrientationHelper.isLocked, isTrue);
+      expect(
+        OrientationHelper.computePreferredOrientations(),
+        [
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ],
+      );
+
+      OrientationHelper.set3DLandscapeDesired(false);
+      expect(
+        OrientationHelper.computePreferredOrientations(),
+        [
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ],
+      );
+
+      OrientationHelper.enterFlexibleModal();
+      expect(
+        OrientationHelper.computePreferredOrientations(),
+        [
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ],
+      );
+      OrientationHelper.exitFlexibleModal();
+    });
+
+    test('locks to portrait when explicitly requested', () async {
       await OrientationHelper.initializeLocked(Orientation.portrait);
       expect(OrientationHelper.isLocked, isTrue);
       expect(
         OrientationHelper.computePreferredOrientations(),
         [DeviceOrientation.portraitUp],
       );
-
-      OrientationHelper.set3DLandscapeDesired(true);
-      expect(
-        OrientationHelper.computePreferredOrientations(),
-        [DeviceOrientation.portraitUp],
-      );
-
-      OrientationHelper.enterFlexibleModal();
-      expect(
-        OrientationHelper.computePreferredOrientations(),
-        [DeviceOrientation.portraitUp],
-      );
-      OrientationHelper.exitFlexibleModal();
-      OrientationHelper.set3DLandscapeDesired(false);
     });
 
     test('unlocking allows all orientations and re-locking keeps landscape',

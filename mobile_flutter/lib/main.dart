@@ -22,7 +22,7 @@ void main() async {
     ),
   );
 
-  // Verrouiller l'orientation courante par défaut au démarrage
+  // Verrouiller l'application en paysage par défaut au démarrage
   // (l'utilisateur peut déverrouiller la rotation via l'icône dédiée).
   await OrientationHelper.initializeLocked();
 

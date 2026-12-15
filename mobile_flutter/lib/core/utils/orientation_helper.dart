@@ -36,24 +36,26 @@ class OrientationHelper {
 
   static Orientation? get lockedMediaOrientation => _lockedMediaOrientation;
 
-  /// Initialise l'orientation au démarrage en mode verrouillé sur l'orientation courante.
-  static Future<void> initializeLocked([Orientation? initialOrientation]) async {
+  /// Initialise l'orientation au démarrage en mode paysage verrouillé.
+  static Future<void> initializeLocked([
+    Orientation initialOrientation = Orientation.landscape,
+  ]) async {
     _isLocked = true;
     isLockedNotifier.value = true;
-    _lockedMediaOrientation = initialOrientation ?? _detectInitialOrientation();
+    _lockedMediaOrientation = initialOrientation;
     await _apply();
   }
 
   static Orientation _detectInitialOrientation() {
     try {
       final view = WidgetsBinding.instance.platformDispatcher.implicitView;
-      if (view != null && view.physicalSize.width > view.physicalSize.height) {
-        return Orientation.landscape;
+      if (view != null && view.physicalSize.height > view.physicalSize.width) {
+        return Orientation.portrait;
       }
     } catch (_) {
-      // Fallback portrait si la vue plateforme n'est pas encore disponible.
+      // Fallback paysage si la vue plateforme n'est pas encore disponible.
     }
-    return Orientation.portrait;
+    return Orientation.landscape;
   }
 
   /// Active ou désactive le verrouillage explicite d'orientation.
