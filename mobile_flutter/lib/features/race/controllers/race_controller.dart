@@ -356,6 +356,34 @@ class RaceController extends StateNotifier<RaceSessionState> {
   // ACTIONS D'ENTRÉE EN COURSE
   // ==========================================
 
+  List<LiveRacerMetric> _deduplicateRacers(List<LiveRacerMetric> list) {
+    final dedupMap = <String, LiveRacerMetric>{};
+    for (final metric in list) {
+      final key = metric.userId.trim().toLowerCase();
+      if (key.isEmpty) continue;
+      final existing = dedupMap[key];
+      if (existing == null) {
+        dedupMap[key] = metric;
+        continue;
+      }
+      final existingActive = existing.watts > 0 || existing.spm > 0 || (existing.speedMs ?? 0) > 0;
+      final nextActive = metric.watts > 0 || metric.spm > 0 || (metric.speedMs ?? 0) > 0;
+      final existingFin = existing.isFinished ? 1 : 0;
+      final nextFin = metric.isFinished ? 1 : 0;
+      final shouldReplace =
+          nextFin > existingFin ||
+          (nextFin == existingFin && metric.exactDist > existing.exactDist) ||
+          (nextFin == existingFin && metric.exactDist == existing.exactDist && nextActive && !existingActive);
+      final keptLane = existing.lane > 0 ? existing.lane : metric.lane;
+      if (shouldReplace) {
+        dedupMap[key] = metric.copyWith(lane: keptLane);
+      } else if (existing.lane <= 0 && metric.lane > 0) {
+        dedupMap[key] = existing.copyWith(lane: metric.lane);
+      }
+    }
+    return dedupMap.values.toList();
+  }
+
   List<LiveRacerMetric> _parseParticipantsList(dynamic rawList) {
     if (rawList is! List) return [];
     final result = <LiveRacerMetric>[];
@@ -367,7 +395,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         }
       }
     }
-    return result;
+    return _deduplicateRacers(result);
   }
 
   /// Rejoint la course publique (ou passe en spectateur pré-inscrit si une course est déjà RUNNING)
@@ -673,10 +701,13 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final maxP = (data['maxParticipants'] as num?)?.toInt() ??
         (raceObj?['maxParticipants'] as num?)?.toInt() ??
         0;
-    final hostUid = (data['hostUserId'] ?? raceObj?['hostUserId'] ?? '').toString();
-    final isOrg = data['isOrganizer'] == true ||
-        data['isHost'] == true ||
-        (hostUid.isNotEmpty && canonicalUserId.isNotEmpty && _isSameUserId(hostUid, canonicalUserId));
+    final hostUid = (data['hostUserId'] ?? raceObj?['hostUserId'] ?? '').toString().trim();
+    final origHostUid = (data['originalHostUserId'] ?? raceObj?['originalHostUserId'] ?? '').toString().trim();
+    final isOrg = (hostUid.isNotEmpty || origHostUid.isNotEmpty)
+        ? (canonicalUserId.isNotEmpty &&
+            ((hostUid.isNotEmpty && _isSameUserId(hostUid, canonicalUserId)) ||
+                (origHostUid.isNotEmpty && _isSameUserId(origHostUid, canonicalUserId))))
+        : (data['isOrganizer'] == true || data['isHost'] == true);
     final overtakeM = raceObj?['overtakeThresholdM'] is num
         ? (raceObj!['overtakeThresholdM'] as num).toInt()
         : 5;
@@ -1305,6 +1336,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
 
     if (state.isReadOnlyViewer) return;
+    if (state.raceId.isEmpty ||
+        state.phase == RacePhase.idle ||
+        state.phase == RacePhase.finished ||
+        state.phase == RacePhase.abandoned) {
+      return;
+    }
     final hasProgressed = dist != _lastSentDistance || strokes != _lastSentStrokeCount;
     if (!hasProgressed || _isSendingBoost) return;
 
@@ -1662,12 +1699,13 @@ class RaceController extends StateNotifier<RaceSessionState> {
   /// Normalise et fusionne les paquets leaderboard sur le modèle exact du front web (app.ts)
   List<LiveRacerMetric> _mergeWithExistingRacers(List<LiveRacerMetric> incoming) {
     final targetDist = state.targetDistance > 0 ? state.targetDistance.toDouble() : 2000.0;
+    final dedupedIncoming = _deduplicateRacers(incoming);
     final existingById = <String, LiveRacerMetric>{
-      for (final r in state.racers) r.userId.trim().toLowerCase(): r,
+      for (final r in _deduplicateRacers(state.racers)) r.userId.trim().toLowerCase(): r,
     };
 
     final usedLanes = <int>{};
-    final merged = incoming.map((m) {
+    final merged = dedupedIncoming.map((m) {
       final key = m.userId.trim().toLowerCase();
       final existing = existingById[key];
       final rawDist = m.exactDist;
@@ -2101,6 +2139,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   /// Démarre un salon privé (organisateur) et retourne un éventuel message d'erreur
   Future<String?> startPrivateRace() async {
+    if (!state.isOrganizer) return null;
     if (state.raceId.isEmpty || state.isStartingPrivateRace) return null;
     state = state.copyWith(isStartingPrivateRace: true);
     try {

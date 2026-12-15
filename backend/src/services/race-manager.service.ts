@@ -984,7 +984,7 @@ export class RaceManager {
       return true;
     });
 
-    return filteredRows.map((r: any, idx: number) => {
+    const metrics = filteredRows.map((r: any, idx: number) => {
       const getVal = (f: string) => (typeof r.get === "function" ? r.get(f) : r[f]);
       const rawUserId = getVal("userId");
       const participantInfo = findParticipantInfo(rawUserId);
@@ -1128,6 +1128,36 @@ export class RaceManager {
         activeTelemetryClientId: participantInfo?.activeTelemetryClientId,
       };
     });
+
+    // Dédoublonnage strict par userId canonique (insensible à la casse) :
+    // garantit qu'un même utilisateur n'apparaît jamais avec deux kayaks sur le même plan d'eau.
+    const dedupMap = new Map<string, LiveRacerMetric>();
+    for (const metric of metrics) {
+      const key = String(metric.userId || "").trim().toLowerCase();
+      if (!key) continue;
+      const existing = dedupMap.get(key);
+      if (!existing) {
+        dedupMap.set(key, metric);
+        continue;
+      }
+      const existingDist = Number(existing.exactDist ?? existing.dist ?? 0);
+      const nextDist = Number(metric.exactDist ?? metric.dist ?? 0);
+      const existingActive = (existing.watts || 0) > 0 || (existing.spm || 0) > 0 || (existing.speedMs || 0) > 0;
+      const nextActive = (metric.watts || 0) > 0 || (metric.spm || 0) > 0 || (metric.speedMs || 0) > 0;
+      const existingFin = existing.status === "finished" ? 1 : 0;
+      const nextFin = metric.status === "finished" ? 1 : 0;
+      const shouldReplace =
+        nextFin > existingFin ||
+        (nextFin === existingFin && nextDist > existingDist) ||
+        (nextFin === existingFin && nextDist === existingDist && nextActive && !existingActive);
+      const keptLane = existing.lane > 0 ? existing.lane : metric.lane;
+      if (shouldReplace) {
+        dedupMap.set(key, { ...metric, lane: keptLane });
+      } else if ((!existing.lane || existing.lane <= 0) && metric.lane > 0) {
+        dedupMap.set(key, { ...existing, lane: metric.lane });
+      }
+    }
+    return Array.from(dedupMap.values());
   }
 
   /**
@@ -1272,52 +1302,76 @@ export class RaceManager {
   }
 
   private async loadRaceActivities(raceId: string): Promise<any[]> {
+    const managed = this.getRaceById(raceId) || this.findPrivateRace(raceId);
+    const resolveCanonicalKey = (rawUid?: string): string => {
+      const uid = String(rawUid || "").trim();
+      if (!uid) return "";
+      const lower = uid.toLowerCase();
+      if (managed?.participants) {
+        for (const [k, p] of managed.participants.entries()) {
+          if (k.toLowerCase() === lower || (p.userId && p.userId.toLowerCase() === lower)) {
+            return String(p.userId || k).trim().toLowerCase();
+          }
+        }
+      }
+      return lower;
+    };
+    const statusRank = (st: any): number => {
+      const s = String(st || "");
+      if (s === "finished") return 4;
+      if (s === "abandoned") return 3;
+      if (s === "in_progress" || s === "paused") return 2;
+      if (s === "waiting") return 1;
+      return 0;
+    };
+    const shouldReplaceRow = (existing: any | undefined, candidate: any): boolean => {
+      if (!existing) return true;
+      const getVal = (obj: any, f: string) => (typeof obj.get === "function" ? obj.get(f) : obj[f]);
+      const cDist = Number(getVal(candidate, "netDistance") || 0);
+      const eDist = Number(getVal(existing, "netDistance") || 0);
+      if (cDist > eDist) return true;
+      if (cDist < eDist) return false;
+      const cRank = statusRank(getVal(candidate, "status"));
+      const eRank = statusRank(getVal(existing, "status"));
+      if (cRank > eRank) return true;
+      if (cRank < eRank) return false;
+      const cPower = Number(getVal(candidate, "lastPower") || 0) + Number(getVal(candidate, "lastStrokeRate") || 0);
+      const ePower = Number(getVal(existing, "lastPower") || 0) + Number(getVal(existing, "lastStrokeRate") || 0);
+      return cPower >= ePower;
+    };
+
     const mergedMap = new Map<string, any>();
     const memRows = userStore.findActivitiesByRaceId(raceId);
     for (const m of memRows) {
       const uid = String(typeof m.get === "function" ? m.get("userId") : m.userId);
-      if (uid) mergedMap.set(uid, m);
+      const key = resolveCanonicalKey(uid);
+      if (key && shouldReplaceRow(mergedMap.get(key), m)) {
+        mergedMap.set(key, m);
+      }
     }
     try {
       const rows = (await Activities.findAll({ where: { activityId: raceId } })) as any[];
       if (rows && rows.length > 0) {
         for (const r of rows) {
           const uid = String(typeof r.get === "function" ? r.get("userId") : r.userId);
-          if (uid) {
-            const mem = mergedMap.get(uid);
-            const rDist = Number((typeof r.get === "function" ? r.get("netDistance") : r.netDistance) || 0);
-            const memDist = mem ? Number((typeof mem.get === "function" ? mem.get("netDistance") : mem.netDistance) || 0) : 0;
-            const statusRank = (st: any): number => {
-              const s = String(st || "");
-              if (s === "finished") return 4;
-              if (s === "abandoned") return 3;
-              if (s === "in_progress" || s === "paused") return 2;
-              if (s === "waiting") return 1;
-              return 0;
-            };
-            const rStatus = typeof r.get === "function" ? r.get("status") : r.status;
-            const memStatus = mem ? (typeof mem.get === "function" ? mem.get("status") : mem.status) : "";
-            const rRank = statusRank(rStatus);
-            const memRank = statusRank(memStatus);
-            if (!mem || rDist > memDist || (rDist === memDist && rRank >= memRank)) {
-              mergedMap.set(uid, r);
-            }
+          const key = resolveCanonicalKey(uid);
+          if (key && shouldReplaceRow(mergedMap.get(key), r)) {
+            mergedMap.set(key, r);
           }
         }
       }
     } catch {
       // Tolérance DB hors ligne
     }
-    const managed = this.getRaceById(raceId) || this.findPrivateRace(raceId);
     if (managed && managed.participants) {
-      const existingLowerIds = new Set(Array.from(mergedMap.keys()).map((k) => k.toLowerCase()));
       for (const p of managed.participants.values()) {
         if (!p.userId || p.hasLeft || p.status === "abandoned") continue;
         const isBot = RaceManager.isBotParticipant(p.userId, p);
         if (!isBot && managed.type === "PRIVATE_INVITE" && (p.connectionState === "PENDING_PIN" || p.pinValidated === false)) {
           continue;
         }
-        if (!mergedMap.has(p.userId) && !existingLowerIds.has(p.userId.toLowerCase())) {
+        const key = resolveCanonicalKey(p.userId);
+        if (key && !mergedMap.has(key)) {
           const fallbackAct: Record<string, any> = {
             id: `${raceId}_${p.userId}`,
             activityId: raceId,
@@ -1339,8 +1393,7 @@ export class RaceManager {
             isBot,
           };
           fallbackAct.get = (k: string) => fallbackAct[k];
-          mergedMap.set(p.userId, fallbackAct);
-          existingLowerIds.add(p.userId.toLowerCase());
+          mergedMap.set(key, fallbackAct);
         }
       }
     }
@@ -5118,7 +5171,7 @@ export class RaceManager {
       return { error: "Salon privé introuvable ou expiré.", statusCode: 404 };
     }
 
-    if (!this.canManagePrivateRace(race, options.hostUserId, options.isAdmin)) {
+    if (!this.canManagePrivateRace(race, options.hostUserId, options.isAdmin, { strictOrganizerOnly: !options.reset })) {
       return { error: "Seul le créateur du salon peut contrôler le départ.", statusCode: 403 };
     }
 
@@ -5717,11 +5770,19 @@ export class RaceManager {
     return null;
   }
 
-  public canManagePrivateRace(race: RaceState, hostUserId?: string, isAdmin?: boolean): boolean {
-    if (isAdmin) return true;
-    if (!race.hostUserId || race.hostUserId === "anonymous") return true;
+  public canManagePrivateRace(
+    race: RaceState,
+    hostUserId?: string,
+    isAdmin?: boolean,
+    options?: { strictOrganizerOnly?: boolean }
+  ): boolean {
+    const strict = Boolean(options?.strictOrganizerOnly);
+    if (!strict && isAdmin) return true;
+    if (!race.hostUserId || race.hostUserId === "anonymous") {
+      return !strict;
+    }
     const clean = hostUserId ? hostUserId.trim() : "";
-    if (!clean) return false;
+    if (!clean || clean === "anonymous") return false;
     if (clean === race.hostUserId || (race.originalHostUserId && clean === race.originalHostUserId)) {
       return true;
     }
@@ -5729,16 +5790,18 @@ export class RaceManager {
     if (race.hostUserId.toLowerCase() === cleanLower || (race.originalHostUserId && race.originalHostUserId.toLowerCase() === cleanLower)) {
       return true;
     }
-    if (race.hostUserName && race.hostUserName.toLowerCase() === cleanLower) {
+    if (!strict && race.hostUserName && race.hostUserName.toLowerCase() === cleanLower) {
       return true;
     }
     const user = userStore.findUserSync(clean);
-    if (user && (user.id === race.hostUserId || user.login?.toLowerCase() === race.hostUserId.toLowerCase())) {
+    if (user && (user.id === race.hostUserId || user.login?.toLowerCase() === race.hostUserId.toLowerCase() || (race.originalHostUserId && (user.id === race.originalHostUserId || user.login?.toLowerCase() === race.originalHostUserId.toLowerCase())))) {
       return true;
     }
-    const hostUser = userStore.findUserSync(race.hostUserId);
-    if (hostUser && (hostUser.login?.toLowerCase() === cleanLower || hostUser.name?.toLowerCase() === cleanLower)) {
-      return true;
+    if (!strict) {
+      const hostUser = userStore.findUserSync(race.hostUserId);
+      if (hostUser && (hostUser.login?.toLowerCase() === cleanLower || hostUser.name?.toLowerCase() === cleanLower)) {
+        return true;
+      }
     }
     return false;
   }

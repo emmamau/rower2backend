@@ -19,6 +19,7 @@ import lastRaceTraceService from "../services/last-race-trace.service";
 import platformSettingsService from "../services/platform-settings.service";
 import { normalizeScenery, resolveRoomScenery } from "../utils/scenery.util";
 import { detectRequestPlatform } from "../utils/client-platform.util";
+import JwtService from "../services/jwt.service";
 
 const Activities = db.activities;
 const Races = db.races;
@@ -289,11 +290,19 @@ export class TelemetryController {
     try {
       const body = req.body;
       const rawRaceId = body.raceId ? String(body.raceId).trim() : "";
-      const isPublicTarget = !rawRaceId || rawRaceId.toUpperCase() === "PUBLIC";
+      if (!rawRaceId) {
+        res.status(400).json({
+          success: false,
+          error: "Missing explicit raceId",
+          message: "Identifiant de course explicite requis (aucun basculement par défaut vers la course publique)."
+        });
+        return;
+      }
+      const isPublicTarget = rawRaceId.toUpperCase() === "PUBLIC";
       const matchedRaceForUser = isPublicTarget
         ? raceManager.getCurrentPublicRace()
         : (raceManager.getRaceById(rawRaceId) || raceManager.findPrivateRace(rawRaceId));
-      const raceId = matchedRaceForUser?.id || rawRaceId || raceManager.getCurrentPublicRace()?.id;
+      const raceId = matchedRaceForUser?.id || rawRaceId;
       let userId = body.userId || "anonymous";
       let resolvedUserName = body.userName ? String(body.userName) : "";
 
@@ -2325,11 +2334,24 @@ export class TelemetryController {
   public static async startPrivateRace(req: Request, res: Response): Promise<void> {
     try {
       const identifier = String(req.params.identifier || "");
-      const { hostUserId, countdownSeconds, reset, targetDistance } = req.body || {};
-      const isAdmin = await isUserAdminHelper(hostUserId);
+      const { hostUserId: bodyHostUserId, countdownSeconds, reset, targetDistance } = req.body || {};
+      const authHeader = String(req.headers.authorization || "");
+      const bearerToken = authHeader.startsWith("Bearer ")
+        ? authHeader.slice(7).trim()
+        : (req.headers["x-access-token"] ? String(req.headers["x-access-token"]).trim() : "");
+      let jwtUserId = "";
+      if (bearerToken) {
+        const jwtCheck = JwtService.verify(bearerToken);
+        if (jwtCheck.valid && jwtCheck.payload?.userId) {
+          jwtUserId = String(jwtCheck.payload.userId).trim();
+        }
+      }
+      // Si un JWT valide est fourni, son identité fait foi (empêche toute usurpation de hostUserId par un invité).
+      const actorUserId = jwtUserId || (bodyHostUserId ? String(bodyHostUserId).trim() : "");
+      const isAdmin = await isUserAdminHelper(actorUserId);
 
       const outcome = raceManager.startOrResetPrivateRace(identifier, {
-        hostUserId,
+        hostUserId: actorUserId,
         isAdmin,
         countdownSeconds: countdownSeconds !== undefined ? Number(countdownSeconds) : 15,
         reset: Boolean(reset),

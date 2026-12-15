@@ -2104,7 +2104,7 @@ export class AppComponent implements OnInit, OnDestroy {
             }
             const combinedMetricsList = [...activeList, ...abandonedList];
             const usedPollLanes = new Set<number>();
-            this.liveMetricsList = combinedMetricsList.map((r, idx) => {
+            this.liveMetricsList = this.deduplicateLiveMetrics(combinedMetricsList.map((r, idx) => {
               const rLower = String(r.userId || '').trim().toLowerCase();
               const isMe = Boolean(myActiveLower && rLower === myActiveLower);
               const partInfo = findRoomParticipant(r.userId);
@@ -2147,7 +2147,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 isPaired: this.isPairedRacer(r) || Boolean(partInfo?.isPaired),
                 kayak,
               };
-            });
+            }));
 
             // Liaison automatique du kayak si le joueur est connecté à un compte ou a une montre appairée
             this.autoResolveMyPublicKayak();
@@ -3505,14 +3505,16 @@ export class AppComponent implements OnInit, OnDestroy {
 
   get isOrganizerOfActiveRoom(): boolean {
     if (!this.activePrivateRoom) return false;
-    const hostId = (this.activePrivateRoom.race?.hostUserId || '').trim();
-    const origHostId = ((this.activePrivateRoom.race as any)?.originalHostUserId || '').trim();
-    const uid = (this.activeUserId || '').trim();
-    if (!uid || uid === 'anonymous' || (!hostId && !origHostId)) return false;
-    return (
-      (Boolean(hostId) && hostId !== 'anonymous' && hostId.toLowerCase() === uid.toLowerCase()) ||
-      (Boolean(origHostId) && origHostId !== 'anonymous' && origHostId.toLowerCase() === uid.toLowerCase())
+    const hostId = (this.activePrivateRoom.race?.hostUserId || '').trim().toLowerCase();
+    const origHostId = ((this.activePrivateRoom.race as any)?.originalHostUserId || '').trim().toLowerCase();
+    const validHosts = new Set<string>(
+      [hostId, origHostId].filter((id) => Boolean(id) && id !== 'anonymous')
     );
+    if (validHosts.size === 0) return false;
+    const myIds = [this.activeUserId, this.currentUser?.id, this.currentUser?.login]
+      .map((id) => String(id || '').trim().toLowerCase())
+      .filter((id) => Boolean(id) && id !== 'anonymous');
+    return myIds.some((id) => validHosts.has(id));
   }
 
   get isRaceActive(): boolean {
@@ -3629,12 +3631,13 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.isPreStartCountdown || this.is3sCountdown) return false;
     if (!this.activePrivateRoom) return false;
     if (this.isPrivateRoomStartLocked) return false;
-    if (!this.isOrganizerOfActiveRoom && !this.isUserAdmin) return false;
+    // Seul l'organisateur strict du salon privé peut déclencher le démarrage anticipé
+    if (!this.isOrganizerOfActiveRoom) return false;
     const race: any = this.activePrivateRoom.race || this.activePrivateRoom;
     const isSolo = Boolean(race?.isSolo || (this.activePrivateRoom as any)?.isSolo);
     const minRequiredKayaks = isSolo ? 1 : 2;
     if (this.engagedKayaksCountInActiveRoom < minRequiredKayaks) return false;
-    if (!this.isWatchEngaged && !this.isUserAdmin) return false;
+    if (!this.isWatchEngaged) return false;
     const st = String(this.activePrivateRoom.status || this.activePrivateRoom.race?.status || '').toLowerCase();
     return st === 'waiting' || st === 'countdown' || st === 'lobby';
   }
@@ -3642,8 +3645,9 @@ export class AppComponent implements OnInit, OnDestroy {
   get canShowLockedPrivateStartHint(): boolean {
     if (this.isRaceActive || this.isPreStartCountdown || this.is3sCountdown) return false;
     if (!this.activePrivateRoom || !this.isPrivateRoomStartLocked) return false;
-    if (!this.isOrganizerOfActiveRoom && !this.isUserAdmin) return false;
-    if (!this.isWatchEngaged && !this.isUserAdmin) return false;
+    // Seul l'organisateur strict du salon privé voit l'indication de démarrage verrouillé
+    if (!this.isOrganizerOfActiveRoom) return false;
+    if (!this.isWatchEngaged) return false;
     const st = String(this.activePrivateRoom.status || this.activePrivateRoom.race?.status || '').toLowerCase();
     return st === 'waiting' || st === 'countdown' || st === 'lobby';
   }
@@ -5014,6 +5018,36 @@ export class AppComponent implements OnInit, OnDestroy {
    * Fait automatiquement le lien entre la montre appairée, le compte utilisateur et le kayak
    * présent dans la course publique lorsque le joueur est connecté à un compte ou a une montre appairée.
    */
+  private deduplicateLiveMetrics(list: LiveRacerMetric[]): LiveRacerMetric[] {
+    const dedupMap = new Map<string, LiveRacerMetric>();
+    for (const metric of list) {
+      const key = String(metric?.userId || '').trim().toLowerCase();
+      if (!key) continue;
+      const existing = dedupMap.get(key);
+      if (!existing) {
+        dedupMap.set(key, metric);
+        continue;
+      }
+      const existingDist = Number(existing.exactDist ?? existing.dist ?? 0);
+      const nextDist = Number(metric.exactDist ?? metric.dist ?? 0);
+      const existingActive = (existing.watts || 0) > 0 || (existing.spm || 0) > 0 || (existing.speedMs || 0) > 0;
+      const nextActive = (metric.watts || 0) > 0 || (metric.spm || 0) > 0 || (metric.speedMs || 0) > 0;
+      const existingFin = existing.status === 'finished' ? 1 : 0;
+      const nextFin = metric.status === 'finished' ? 1 : 0;
+      const shouldReplace =
+        nextFin > existingFin ||
+        (nextFin === existingFin && nextDist > existingDist) ||
+        (nextFin === existingFin && nextDist === existingDist && nextActive && !existingActive);
+      const keptLane = existing.lane > 0 ? existing.lane : metric.lane;
+      if (shouldReplace) {
+        dedupMap.set(key, { ...metric, lane: keptLane });
+      } else if ((!existing.lane || existing.lane <= 0) && metric.lane > 0) {
+        dedupMap.set(key, { ...existing, lane: metric.lane });
+      }
+    }
+    return Array.from(dedupMap.values());
+  }
+
   private autoResolveMyPublicKayak(): void {
     const isConnectedToAccount = this.isRegisteredUser || this.isSubscriber || this.isUserAdmin;
     const hasPairedWatch = this.isPaired || this.isWatchConfirmed;
@@ -6625,10 +6659,13 @@ export class AppComponent implements OnInit, OnDestroy {
         }
         const isCoachPlanMode = this.activeCoachState?.mode === 'plan' || this.nextRaceInfo?.race?.coachMode === 'plan';
         const targetDist = this.activeTargetDistance || 2000;
+        const myUidLower = String(this.activeUserId || '').trim().toLowerCase();
         const usedSocketLanes = new Set<number>();
-        this.liveMetricsList = update.leaderboard.map((m) => {
-          const existing = this.liveMetricsList.find(x => x.userId === m.userId);
-          const existingRacer = this.racers.find(x => x.userId === m.userId && x.activityId === update.raceId);
+        const dedupedLeaderboard = this.deduplicateLiveMetrics(update.leaderboard);
+        this.liveMetricsList = dedupedLeaderboard.map((m) => {
+          const mLower = String(m.userId || '').trim().toLowerCase();
+          const existing = this.liveMetricsList.find(x => String(x.userId || '').trim().toLowerCase() === mLower);
+          const existingRacer = this.racers.find(x => String(x.userId || '').trim().toLowerCase() === mLower && x.activityId === update.raceId);
           const rawDist = Number(m.exactDist ?? m.dist ?? 0);
           const wasAlreadyFin = existing?.status === 'finished' || existingRacer?.status === 'finished';
           let safeDist = targetDist > 0 && !isCoachPlanMode ? Math.min(targetDist, rawDist) : rawDist;
@@ -6662,7 +6699,7 @@ export class AppComponent implements OnInit, OnDestroy {
             isBot: isBotVal,
             isPaired: m.isPaired !== undefined ? m.isPaired : this.isPairedRacer(m),
           };
-          if (m.userId === this.activeUserId) {
+          if (myUidLower && mLower === myUidLower) {
             if (m.lane && m.lane > 0) {
               this.myAssignedLane = m.lane;
             } else if (this.myAssignedLane) {
@@ -8162,7 +8199,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 currentDistance: r.netDistance || 0,
               }));
               const usedInitLanes = new Set<number>();
-              this.liveMetricsList = activeRows.map((r: any, idx: number) => {
+              this.liveMetricsList = this.deduplicateLiveMetrics(activeRows.map((r: any, idx: number) => {
                 let lane = Number(r.lane) || 0;
                 if (lane <= 0 || usedInitLanes.has(lane)) {
                   lane = 1;
@@ -8186,7 +8223,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 isPaired: Boolean(r.isPaired),
                 kayak: r.kayak,
               };
-              });
+              }));
               this.totalActiveRacers = this.liveMetricsList.length;
               this.activeRacersCount = this.liveMetricsList.length;
               this.cdr.markForCheck();
@@ -8635,6 +8672,16 @@ export class AppComponent implements OnInit, OnDestroy {
     this.isPublicRacePreview = false;
     this.isReadOnlyViewer = false;
     this.activeTelemetrySource = null;
+    // Étanchéité stricte : arrêter immédiatement toute boucle de télémétrie virtuelle et quitter la room socket privée
+    this.stopVirtualRowerTelemetryLoop();
+    this.virtualRowerService.deactivate();
+    this.virtualRowerRaceId = '';
+    this.virtualRowerWasRunning = false;
+    this.virtualRowerFinished = false;
+    if (this.joinedSocketRaceId) {
+      this.socketService.leaveRaceRoom(this.joinedSocketRaceId);
+      this.joinedSocketRaceId = '';
+    }
     if (this.activePrivateRoom && !skipServerLeave) {
       const roomIdent = this.activePrivateRoom.race?.id || this.activePrivateRoom.code;
       if (roomIdent && this.activeUserId) {
@@ -8855,13 +8902,15 @@ export class AppComponent implements OnInit, OnDestroy {
 
       const isRunning = this.isActiveVirtualRaceRunning();
 
-      // Changement de course -> réengagement + remise à zéro à 0m
+      // Changement de course -> étanchéité stricte : ne JAMAIS auto-engager dans une autre course (ex: course publique après salon privé)
       if (currentRaceId !== this.virtualRowerRaceId) {
-        this.virtualRowerRaceId = currentRaceId;
+        this.virtualRowerRaceId = '';
         this.virtualRowerFinished = false;
         this.virtualRowerWasRunning = false;
-        this.virtualRowerService.resetToZero();
-        this.engageVirtualRowerInActiveRace();
+        this.virtualRowerService.deactivate();
+        this.stopVirtualRowerTelemetryLoop();
+        this.cdr.markForCheck();
+        return;
       }
 
       // Transition vers le départ de la course -> remise à zéro à 0m
