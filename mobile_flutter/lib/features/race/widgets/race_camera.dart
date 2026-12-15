@@ -31,14 +31,18 @@ bool isSameRaceUserId(String? a, String? b) {
 /// 1. Si `hasManualSelection` est `true`, le kayak explicitement choisi (`followedUserId`)
 ///    s'il est présent dans `availableKeys`
 /// 2. Sinon, le kayak du joueur courant (`myUserId`) s'il est présent dans `availableKeys`
-/// 3. Si `myUserId` est connu (non vide), ne jamais verrouiller la caméra sur un autre joueur
+/// 3. Sinon, si `myAssignedLane` (> 0) et `boatLanesByKey` sont fournis et qu'un unique
+///    kayak occupe ce couloir, retourne cette clé (fallback fiable en cas d'écart d'ID serveur)
+/// 4. Si `myUserId` est connu (non vide), ne jamais verrouiller la caméra sur un autre joueur
 ///    (retourne `''` en attendant que le kayak `isMe` soit présent)
-/// 4. Repli leader / première clé valide uniquement en mode spectateur pur (`myUserId` vide)
+/// 5. Repli leader / première clé valide uniquement en mode spectateur pur (`myUserId` vide)
 ///    ou si `availableKeys` est vide (`''`).
 String resolveFollowedBoatKey({
   required Iterable<String> availableKeys,
   String? followedUserId,
   String? myUserId,
+  int? myAssignedLane,
+  Map<String, int>? boatLanesByKey,
   String? fallbackLeaderKey,
   bool hasManualSelection = false,
 }) {
@@ -61,7 +65,34 @@ String resolveFollowedBoatKey({
 
   final myNorm = normalizeRaceUserId(myUserId);
   if (myNorm.isNotEmpty) {
-    return normalizedMap[myNorm] ?? '';
+    final exactMatch = normalizedMap[myNorm];
+    if (exactMatch != null) return exactMatch;
+  }
+
+  if (myAssignedLane != null && myAssignedLane > 0 && boatLanesByKey != null) {
+    final normalizedLaneMap = <String, int>{};
+    for (final entry in boatLanesByKey.entries) {
+      final norm = normalizeRaceUserId(entry.key);
+      if (norm.isNotEmpty) {
+        normalizedLaneMap[norm] = entry.value;
+      }
+    }
+    String? laneMatchKey;
+    var laneMatchCount = 0;
+    for (final entry in normalizedMap.entries) {
+      if (normalizedLaneMap[entry.key] == myAssignedLane) {
+        laneMatchKey = entry.value;
+        laneMatchCount++;
+        if (laneMatchCount > 1) break;
+      }
+    }
+    if (laneMatchCount == 1 && laneMatchKey != null) {
+      return laneMatchKey;
+    }
+  }
+
+  if (myNorm.isNotEmpty) {
+    return '';
   }
 
   final leaderNorm = normalizeRaceUserId(fallbackLeaderKey);

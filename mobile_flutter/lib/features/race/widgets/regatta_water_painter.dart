@@ -16,6 +16,7 @@ class RegattaWaterView extends StatefulWidget {
   final List<LiveRacerMetric> racers;
   final int targetDistance;
   final String myUserId;
+  final int myAssignedLane;
   final bool isRaceActive;
   final int overtakeThresholdM;
   final bool dynamicLaneMode;
@@ -34,6 +35,7 @@ class RegattaWaterView extends StatefulWidget {
     required this.racers,
     required this.targetDistance,
     required this.myUserId,
+    this.myAssignedLane = 0,
     this.isRaceActive = false,
     this.overtakeThresholdM = 5,
     this.dynamicLaneMode = true,
@@ -169,6 +171,10 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
       availableKeys: _boatsMap.keys,
       followedUserId: _followedUserId,
       myUserId: widget.myUserId,
+      myAssignedLane: widget.myAssignedLane,
+      boatLanesByKey: {
+        for (final entry in _boatsMap.entries) entry.key: entry.value.lane,
+      },
       fallbackLeaderKey: leader?.userId,
       hasManualSelection: _hasManualSelection,
     );

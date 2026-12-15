@@ -15,6 +15,7 @@ class RegattaWater3DView extends StatefulWidget {
   final List<LiveRacerMetric> racers;
   final int targetDistance;
   final String myUserId;
+  final int myAssignedLane;
   final String? followedUserId;
   final bool hasManualCameraSelection;
   final bool isRaceActive;
@@ -34,6 +35,7 @@ class RegattaWater3DView extends StatefulWidget {
     required this.racers,
     required this.targetDistance,
     required this.myUserId,
+    this.myAssignedLane = 0,
     this.followedUserId,
     this.hasManualCameraSelection = false,
     required this.isRaceActive,
@@ -137,6 +139,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
   double _lookY = 0.9;
   double _lookZ = 0.0;
   bool _camInitialized = false;
+  bool _hadFollowedBoat = false;
   double _finishFxRemaining = 0.0;
   bool _finishFxTriggered = false;
   double _prevFollowedDist = 0.0;
@@ -263,6 +266,10 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       availableKeys: _boats.keys,
       followedUserId: widget.followedUserId,
       myUserId: widget.myUserId,
+      myAssignedLane: widget.myAssignedLane,
+      boatLanesByKey: {
+        for (final entry in _boats.entries) entry.key: entry.value.lane,
+      },
       fallbackLeaderKey: leader?.userId,
       hasManualSelection: widget.hasManualCameraSelection,
     );
@@ -572,8 +579,16 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       _finishFxRemaining = math.max(0.0, _finishFxRemaining - dt);
     }
 
+    final hasFollowBoat = followBoat != null;
+    final justResolvedFollowBoat = hasFollowBoat && !_hadFollowedBoat;
+    _hadFollowedBoat = hasFollowBoat;
+
     final targetX = followBoat?.displayDist ?? 0.0;
-    final targetZ = followBoat != null ? _laneToZ(followBoat.lane, _maxLanes) : 0.0;
+    final targetZ = followBoat != null
+        ? _laneToZ(followBoat.lane, _maxLanes)
+        : (widget.myAssignedLane > 0
+            ? _laneToZ(widget.myAssignedLane, _maxLanes)
+            : 0.0);
 
     late double desiredCamX, desiredCamY, desiredCamZ;
     late double desiredLookX, desiredLookY, desiredLookZ;
@@ -605,7 +620,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
         break;
     }
 
-    if (!_camInitialized) {
+    if (!_camInitialized || justResolvedFollowBoat) {
       _camX = desiredCamX;
       _camY = desiredCamY;
       _camZ = desiredCamZ;

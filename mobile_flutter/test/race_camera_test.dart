@@ -122,5 +122,69 @@ void main() {
       );
       expect(key, '');
     });
+
+    test('resolveFollowedBoatKey falls back to unique myAssignedLane on ID mismatch', () {
+      final key = resolveFollowedBoatKey(
+        availableKeys: ['server_org_alias', 'guest_xyz'],
+        followedUserId: null,
+        myUserId: 'local_org_id',
+        myAssignedLane: 1,
+        boatLanesByKey: const {
+          'SERVER_ORG_ALIAS': 1,
+          'guest_xyz': 2,
+        },
+        fallbackLeaderKey: 'guest_xyz',
+        hasManualSelection: false,
+      );
+      expect(key, 'server_org_alias');
+    });
+
+    test('resolveFollowedBoatKey returns empty string when myAssignedLane is ambiguous', () {
+      final key = resolveFollowedBoatKey(
+        availableKeys: ['server_org_alias', 'guest_xyz'],
+        followedUserId: null,
+        myUserId: 'local_org_id',
+        myAssignedLane: 1,
+        boatLanesByKey: const {
+          'server_org_alias': 1,
+          'guest_xyz': 1,
+        },
+        fallbackLeaderKey: 'guest_xyz',
+        hasManualSelection: false,
+      );
+      expect(key, '');
+    });
+
+    test('resolveFollowedBoatKey returns empty string when myAssignedLane is missing or invalid', () {
+      final key = resolveFollowedBoatKey(
+        availableKeys: ['server_org_alias', 'guest_xyz'],
+        followedUserId: null,
+        myUserId: 'local_org_id',
+        myAssignedLane: 0,
+        boatLanesByKey: const {
+          'server_org_alias': 1,
+          'guest_xyz': 2,
+        },
+        fallbackLeaderKey: 'guest_xyz',
+        hasManualSelection: false,
+      );
+      expect(key, '');
+    });
+
+    test('resolveFollowedBoatKey manual selection still overrides myAssignedLane fallback', () {
+      final key = resolveFollowedBoatKey(
+        availableKeys: ['server_org_alias', 'guest_xyz'],
+        followedUserId: 'guest_xyz',
+        myUserId: 'local_org_id',
+        myAssignedLane: 1,
+        boatLanesByKey: const {
+          'server_org_alias': 1,
+          'guest_xyz': 2,
+        },
+        fallbackLeaderKey: 'server_org_alias',
+        hasManualSelection: true,
+      );
+      expect(key, 'guest_xyz');
+    });
   });
 }
