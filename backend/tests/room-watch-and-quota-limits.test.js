@@ -34,7 +34,7 @@ test("Room Watch Pairing Requirement & Quotas (Concurrent + Weekly)", async (t) 
     subscriptionTier: "free",
   });
 
-  await t.test("1. Reject room creation if no watch is paired", async () => {
+  await t.test("1. Reject room creation on Web if no watch is paired", async () => {
     const res = await fetch(`${baseUrl}/api/v1/races/private`, {
       method: "POST",
       headers: {
@@ -51,6 +51,33 @@ test("Room Watch Pairing Requirement & Quotas (Concurrent + Weekly)", async (t) 
     assert.equal(res.status, 403);
     const body = await res.json();
     assert.equal(body.code, "WATCH_PAIRING_REQUIRED");
+  });
+
+  await t.test("1b. Allow room creation from Flutter mobile app without paired watch", async () => {
+    const res = await fetch(`${baseUrl}/api/v1/races/private`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-enforce-watch-pairing": "true",
+        "x-client-platform": "mobile",
+      },
+      body: JSON.stringify({
+        title: "Test Mobile FTMS Sans Montre",
+        hostUserId: testUser.id,
+        isSolo: true,
+      }),
+    });
+
+    assert.ok(res.status === 200 || res.status === 201, `Expected 200/201, got ${res.status}`);
+    const body = await res.json();
+    const raceId = body.id || body.race?.id;
+    assert.ok(raceId);
+
+    // Libérer le quota simultané pour la suite des tests
+    const raceObj = raceManager.getRaceById(raceId);
+    if (raceObj) {
+      raceObj.status = "COMPLETED";
+    }
   });
 
   // Appairage de la montre pour le testUser

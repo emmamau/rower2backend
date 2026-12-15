@@ -443,7 +443,7 @@
 <!-- SMARTPHONE FULLSCREEN PIN OVERLAY (AFFICHE LE CODE PIN EN GROS AU MILIEU DE L'ÉCRAN TANT QUE NON CONNECTÉ À UNE LIGNE D'EAU) -->
 <aside
   class="smartphone-fullscreen-pin-overlay"
-  *ngIf="shouldShowSmartphonePinOverlay && activeFullscreenPinCode && !shouldShowWatchPinInvitationOverlay"
+  *ngIf="shouldShowSmartphonePinOverlay && !isSmartphonePinDismissed && activeFullscreenPinCode && !shouldShowWatchPinInvitationOverlay"
   role="dialog"
   aria-modal="true"
   [attr.aria-label]="i18n.t('OVERLAY_PIN_ARIA')">
@@ -462,6 +462,14 @@
       <span>⏱️ {{ i18n.t('OVERLAY_WATCH_PIN_AUTO_HIDE') }}</span>
       <span *ngIf="formattedPairingCountdown && formattedPairingCountdown !== '00:00'"> · {{ formattedPairingCountdown }}</span>
     </div>
+    <button
+      type="button"
+      class="btn-go-to-water-line"
+      (click)="goToWaterLineFromWaiting()"
+      [title]="i18n.t('OVERLAY_GO_TO_WATER_LINE_TIP')">
+      <span aria-hidden="true">🚣</span>
+      <span>{{ i18n.t('OVERLAY_GO_TO_WATER_LINE_BTN') }}</span>
+    </button>
   </div>
 </aside>
 
@@ -514,5 +522,14 @@
         <span class="pulse-dot"></span> {{ i18n.t('OVERLAY_WATCH_PIN_AUTO_HIDE') }}
       </span>
     </div>
+
+    <button
+      type="button"
+      class="btn-go-to-water-line"
+      (click)="goToWaterLineFromWaiting()"
+      [title]="i18n.t('OVERLAY_GO_TO_WATER_LINE_TIP')">
+      <span aria-hidden="true">🚣</span>
+      <span>{{ i18n.t('OVERLAY_GO_TO_WATER_LINE_BTN') }}</span>
+    </button>
   </div>
 </aside>

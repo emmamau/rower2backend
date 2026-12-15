@@ -74,6 +74,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   bool _isLeaderboardOpen = false;
   Offset _coachHudOffset = Offset.zero;
   bool _isPrivateBannerCollapsed = false;
+  bool _waitingOverlayDismissed = false;
   bool _isPinCopied = false;
   String? _followedUserId;
   bool _showGoFlash = false;
@@ -590,6 +591,17 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen<RaceSessionState>(raceControllerProvider, (prev, next) {
+      if (prev?.raceId != next.raceId ||
+          (prev?.phase == RacePhase.lobbyWaiting &&
+              next.phase != RacePhase.lobbyWaiting)) {
+        if (_waitingOverlayDismissed) {
+          if (mounted) {
+            setState(() => _waitingOverlayDismissed = false);
+          } else {
+            _waitingOverlayDismissed = false;
+          }
+        }
+      }
       if (!next.isFinished && !next.isDnf && (_showPodiumModal || _podiumTriggerScheduled)) {
         if (mounted) {
           setState(() {
@@ -1074,12 +1086,16 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 sessionState.isPrivateSalon &&
                 !sessionState.isSpectatorOnly &&
                 !sessionState.isFirstStrokeMode &&
-                (sessionState.phase == RacePhase.lobbyWaiting ||
+                ((sessionState.phase == RacePhase.lobbyWaiting &&
+                        !_waitingOverlayDismissed) ||
                     (sessionState.phase == RacePhase.countdown15s &&
                         sessionState.countdownSeconds >= 4)))
               PrivateRoomWaitingOverlay(
                 sessionState: sessionState,
                 onStartRace: _handleStartPrivateRace,
+                onGoToWaterLine: () {
+                  setState(() => _waitingOverlayDismissed = true);
+                },
               ),
 
             // Décompte géant 3 - 2 - 1 - GO ! au centre de l'écran (comme sur le front web)

@@ -18,6 +18,7 @@ import pushNotificationService from "../services/push-notification.service";
 import lastRaceTraceService from "../services/last-race-trace.service";
 import platformSettingsService from "../services/platform-settings.service";
 import { normalizeScenery, resolveRoomScenery } from "../utils/scenery.util";
+import { detectRequestPlatform } from "../utils/client-platform.util";
 
 const Activities = db.activities;
 const Races = db.races;
@@ -1444,10 +1445,13 @@ export class TelemetryController {
         }
       }
 
+      // Détection de la plateforme : l'app mobile Flutter (BLE FTMS / SmartRow) ne requiert pas de montre Garmin liée.
+      // La garde WATCH_PAIRING_REQUIRED est conservée uniquement pour les requêtes Web.
+      const isMobileRequest = detectRequestPlatform(req) === "mobile";
       // Détection des tests d'intégration automatisés exécutés via le harness node:test
       const isTestProcess = (process.env.NODE_ENV === "test") || Boolean(process.env.NODE_TEST_CONTEXT) || process.argv.some(arg => arg.includes("tests/") || arg.includes("tests\\"));
       const isTestEnv = isTestProcess && req.headers["x-enforce-watch-pairing"] !== "true";
-      if (!hasPairedWatch && !isUserAdmin && !isTestEnv) {
+      if (!hasPairedWatch && !isUserAdmin && !isMobileRequest && !isTestEnv) {
         res.status(403).json({
           success: false,
           error: "Création de salon impossible : aucune montre Garmin n'est appairée ou connectée. Veuillez d'abord appairer votre montre Garmin.",

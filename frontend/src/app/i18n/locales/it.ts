@@ -797,6 +797,8 @@ export const it: Record<string, string> = {
   'OVERLAY_WATCH_PIN_DESC': 'Inserisci questo codice sull\'orologio per entrare nella tua corsia.',
   'OVERLAY_WATCH_AUTO_READY_DESC': 'Stanza pronta (PIN: {pin}) — Apri RowerRace sul tuo orologio Garmin per connetterti automaticamente.',
   'OVERLAY_WATCH_PIN_AUTO_HIDE': 'Scompare alla connessione o all\'inizio della gara',
+  'OVERLAY_GO_TO_WATER_LINE_BTN': 'Vai alla linea di partenza',
+  'OVERLAY_GO_TO_WATER_LINE_TIP': 'Salta l\'attesa e raggiungi la linea d\'acqua per il riscaldamento o una partenza anticipata',
   'RACE_FINISH_ARIA': 'Congratulazioni di fine gara',
   'RACE_STOPPED_OFFICIAL_TITLE': 'GARA FERMATA - CLASSIFICA UFFICIALE',
   'RACE_FINISHED_BRAVO_TITLE': 'BRAVO! GARA TERMINATA!',

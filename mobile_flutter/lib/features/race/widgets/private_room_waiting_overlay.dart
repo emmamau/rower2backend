@@ -16,11 +16,13 @@ import '../models/race_session_state.dart';
 class PrivateRoomWaitingOverlay extends ConsumerStatefulWidget {
   final RaceSessionState sessionState;
   final VoidCallback onStartRace;
+  final VoidCallback? onGoToWaterLine;
 
   const PrivateRoomWaitingOverlay({
     super.key,
     required this.sessionState,
     required this.onStartRace,
+    this.onGoToWaterLine,
   });
 
   @override
@@ -491,6 +493,39 @@ class _PrivateRoomWaitingOverlayState
                       ),
                     ),
                   ],
+                ],
+
+                // Bouton discret d'accès anticipé à la ligne d'eau (en attente uniquement)
+                if (!isPreCountdown && widget.onGoToWaterLine != null) ...[
+                  const SizedBox(height: 8),
+                  Tooltip(
+                    message: i18n.t('race_wait_go_to_water_line_tip'),
+                    child: TextButton.icon(
+                      onPressed: widget.onGoToWaterLine,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white70,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 6),
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: BorderSide(
+                              color: Colors.white.withOpacity(0.18)),
+                        ),
+                      ),
+                      icon: const Icon(Icons.rowing_rounded, size: 15),
+                      label: Text(
+                        i18n.t('race_wait_go_to_water_line_btn'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ],
             ),

@@ -790,6 +790,8 @@ const Map<String, String> stringsIt = {
   'race_screen_webgl_fallback': 'Grafica 3D non disponibile su questo dispositivo: ritorno automatico alla vista 2D.',
   'race_wait_bots_included': 'di cui {count} bot',
   'race_wait_dont_row': 'Non remare prima del GO!',
+  'race_wait_go_to_water_line_btn': 'Vai alla linea di partenza',
+  'race_wait_go_to_water_line_tip': 'Salta l\'attesa e raggiungi la linea d\'acqua per il riscaldamento o una partenza anticipata',
   'race_wait_host_soon': 'L\'organizzatore avvierà presto la gara',
   'race_wait_locked_5min': 'Sbloccato 5 min prima della partenza',
   'race_wait_organizer_hint': 'Puoi avviare la gara appena tutti sono pronti',

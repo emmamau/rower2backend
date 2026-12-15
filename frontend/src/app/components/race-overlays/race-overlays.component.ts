@@ -45,6 +45,7 @@ export class RaceOverlaysComponent implements OnChanges {
   @Output() copyActivePin = new EventEmitter<void>();
   @Output() dismissWatchPinOverlay = new EventEmitter<void>();
   isWatchPinDismissed = false;
+  isSmartphonePinDismissed = false;
   isPinCopied = false;
 
   // Nouveaux états d'authentification et d'invitation mobile-first
@@ -89,6 +90,16 @@ export class RaceOverlaysComponent implements OnChanges {
   constructor(public i18n: I18nService) {}
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['activePrivateRoom']) {
+      const prevRoom = changes['activePrivateRoom'].previousValue;
+      const currRoom = changes['activePrivateRoom'].currentValue;
+      const prevKey = prevRoom?.race?.id || prevRoom?.raceId || prevRoom?.roomCode || '';
+      const currKey = currRoom?.race?.id || currRoom?.raceId || currRoom?.roomCode || '';
+      if (prevKey !== currKey) {
+        this.isSmartphonePinDismissed = false;
+        this.isWatchPinDismissed = false;
+      }
+    }
     if (changes['isAwaitingWatchPin']) {
       if (changes['isAwaitingWatchPin'].currentValue) {
         this.isWatchPinDismissed = false;
@@ -127,6 +138,12 @@ export class RaceOverlaysComponent implements OnChanges {
   }
 
   dismissWatchPinPrompt(): void {
+    this.isWatchPinDismissed = true;
+    this.dismissWatchPinOverlay.emit();
+  }
+
+  goToWaterLineFromWaiting(): void {
+    this.isSmartphonePinDismissed = true;
     this.isWatchPinDismissed = true;
     this.dismissWatchPinOverlay.emit();
   }

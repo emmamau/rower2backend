@@ -173,6 +173,36 @@
   animation: pulseDot 1.6s infinite ease-in-out;
 }
 
+.btn-go-to-water-line {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-top: 0.35rem;
+  padding: 0.42rem 0.9rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(241, 245, 249, 0.82);
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+
+.btn-go-to-water-line:hover,
+.btn-go-to-water-line:focus-visible {
+  color: #00f0ff;
+  border-color: rgba(0, 240, 255, 0.55);
+  background: rgba(0, 240, 255, 0.08);
+  outline: none;
+}
+
+.btn-go-to-water-line:active {
+  transform: scale(0.97);
+}
+
 @keyframes pulseDot {
   0% { transform: scale(0.9); opacity: 0.5; box-shadow: 0 0 0 0 rgba(0, 240, 255, 0.7); }
   70% { transform: scale(1.2); opacity: 1; box-shadow: 0 0 0 6px rgba(0, 240, 255, 0); }
