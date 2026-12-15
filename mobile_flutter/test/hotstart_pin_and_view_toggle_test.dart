@@ -40,15 +40,19 @@ class _FakeAuthController extends AuthController {
   final bool _authenticatedMember;
 
   _FakeAuthController({
-    required SecureStorageService storage,
     required ApiClient apiClient,
+    required SecureStorageService storage,
+    required Ref ref,
     UserProfile? user,
     bool isAuthenticatedMember = true,
   })  : _initialUser = user,
         _authenticatedMember = isAuthenticatedMember,
-        super(storage, apiClient) {
+        super(apiClient, storage, ref) {
     state = AsyncValue.data(user);
   }
+
+  @override
+  Future<void> init() async {}
 
   @override
   bool get isAuthenticatedMember => _authenticatedMember && _initialUser != null;
@@ -142,8 +146,9 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           authControllerProvider.overrideWith(
             (ref) => _FakeAuthController(
-              storage: storage,
               apiClient: api,
+              storage: storage,
+              ref: ref,
               user: _memberUser(),
             ),
           ),
@@ -187,8 +192,9 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           authControllerProvider.overrideWith(
             (ref) => _FakeAuthController(
-              storage: storage,
               apiClient: api,
+              storage: storage,
+              ref: ref,
               user: null,
               isAuthenticatedMember: false,
             ),
@@ -227,8 +233,9 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           authControllerProvider.overrideWith(
             (ref) => _FakeAuthController(
-              storage: storage,
               apiClient: api,
+              storage: storage,
+              ref: ref,
               user: _memberUser(),
             ),
           ),
@@ -291,8 +298,9 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           authControllerProvider.overrideWith(
             (ref) => _FakeAuthController(
-              storage: storage,
               apiClient: api,
+              storage: storage,
+              ref: ref,
               user: _memberUser(),
             ),
           ),
@@ -341,8 +349,9 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           authControllerProvider.overrideWith(
             (ref) => _FakeAuthController(
-              storage: storage,
               apiClient: api,
+              storage: storage,
+              ref: ref,
               user: _memberUser(),
             ),
           ),

@@ -459,5 +459,127 @@ class TestMultiPairDiscoveryAndAggregation(unittest.TestCase):
             self.assertIn("POWER_CALIBRATION_FACTOR", cal["recommended_constants"])
 
 
+class TestHeartRateSupport(unittest.TestCase):
+    def test_resolve_hr_profile_auto_and_overrides(self) -> None:
+        df = pd.DataFrame({"gm_heart_rate_bpm": [110.0, 145.0, 172.0]})
+        meta = {"fit_session": {"resting_heart_rate": 61.0, "max_heart_rate": 172.0}}
+        prof = cr.resolve_hr_profile([meta], [df])
+        self.assertEqual(prof["hr_rest_bpm"], 61.0)
+        self.assertEqual(prof["hr_rest_source"], "fit_user_profile")
+        self.assertEqual(prof["hr_max_bpm"], 190.0)
+        self.assertEqual(prof["hr_max_source"], "default")
+
+        # Observed max > 190 bumps hr_max automatically
+        df_hi = pd.DataFrame({"gm_heart_rate_bpm": [120.0, 196.0]})
+        prof_hi = cr.resolve_hr_profile([], [df_hi])
+        self.assertEqual(prof_hi["hr_rest_bpm"], 60.0)
+        self.assertEqual(prof_hi["hr_max_bpm"], 196.0)
+        self.assertEqual(prof_hi["hr_max_source"], "observed_max")
+
+        # Explicit CLI overrides win
+        prof_ov = cr.resolve_hr_profile([meta], [df], hr_rest_override=52.0, hr_max_override=182.0)
+        self.assertEqual(prof_ov["hr_rest_bpm"], 52.0)
+        self.assertEqual(prof_ov["hr_rest_source"], "cli_override")
+        self.assertEqual(prof_ov["hr_max_bpm"], 182.0)
+        self.assertEqual(prof_ov["hr_max_source"], "cli_override")
+
+    def test_hr_modulation_guardrails_and_fallback(self) -> None:
+        n = 120
+        hr = np.full(n, 165.0, dtype=float)
+        hr[70:75] = 0.0      # dropout
+        hr[80:85] = np.nan   # missing
+        hr[90:92] = 250.0    # out of physiological range
+        aligned = pd.DataFrame({"gm_heart_rate_bpm": hr})
+        active = np.ones(n, dtype=bool)
+        prof = {"hr_rest_bpm": 60.0, "hr_max_bpm": 190.0}
+
+        fac = cr._compute_hr_modulation_factor(
+            aligned, active, prof, hr_ref_hrr=0.50, hr_k=0.80, drift_k=0.0
+        )
+        # Warmup ramp starts near 1.0 at t=0 and grows by t=60
+        self.assertAlmostEqual(fac[0], 1.0, delta=0.02)
+        self.assertGreater(fac[60], fac[5])
+        # Bounded within [0.80, 1.20]
+        self.assertTrue(np.all((fac >= 0.80) & (fac <= 1.20)))
+        # Dropouts / invalid HR fall back cleanly to 1.0
+        self.assertTrue(np.all(fac[70:75] == 1.0))
+        self.assertTrue(np.all(fac[80:85] == 1.0))
+        self.assertTrue(np.all(fac[90:92] == 1.0))
+
+        # Absent HR column -> all 1.0
+        fac_none = cr._compute_hr_modulation_factor(
+            pd.DataFrame({"gm_spm": np.full(n, 24.0)}), active, prof, hr_ref_hrr=0.50, hr_k=0.40, drift_k=0.0
+        )
+        self.assertTrue(np.all(fac_none == 1.0))
+
+    def test_hr_diagnostics_and_mixed_multi_session_ab_candidate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            # Session 1: with HR strongly correlated with power (effort varies at constant SPM)
+            n1 = 180
+            t1 = pd.date_range("2026-12-15T08:00:00Z", periods=n1, freq="1s")
+            spm1 = np.full(n1, 24.0)
+            effort1 = np.linspace(0.85, 1.18, n1)
+            power1 = 120.0 * effort1
+            speed1 = (power1 / 2.80) ** (1.0 / 3.0)
+            hr1 = 115.0 + 45.0 * (effort1 - 0.85) / (1.18 - 0.85)
+            pd.DataFrame({
+                "Timestamp (UTC)": [t.isoformat() for t in t1],
+                "Stroke rate (SPM)": spm1,
+                "Stroke (#)": np.cumsum(spm1 / 60.0),
+                "Actual power (W)": np.round(power1, 1),
+                "Actual split (s)": np.round(500.0 / speed1, 2),
+                "Distance (m)": np.round(np.cumsum(speed1), 1),
+                "Heart rate (bpm)": np.round(hr1 + 1.0, 1),
+            }).to_csv(tmp / "smartRow-20261215-0800.csv", sep=";", decimal=",", index=False)
+            gm_p1 = np.full(n1, 120.0)
+            gm_s1 = (gm_p1 / 2.80) ** (1.0 / 3.0)
+            pd.DataFrame({
+                "timestamp": [t.isoformat() for t in t1],
+                "x_stroke_rate_0_9": spm1,
+                "x_stroke_count_0_12": np.round(np.cumsum(spm1 / 60.0), 0),
+                "x_power_0_8": gm_p1,
+                "x_instant_pace_0_10": np.round(500.0 / gm_s1, 1),
+                "x_distance_0_11": np.round(np.cumsum(gm_s1), 1),
+                "heart_rate": np.round(hr1, 0),
+            }).to_csv(tmp / "garmin-20261215-0800.csv", sep=",", decimal=".", index=False)
+
+            # Session 2: WITHOUT HR column (verifies mixed-session fallback)
+            TestMultiPairDiscoveryAndAggregation._write_synthetic_pair(
+                tmp,
+                "smartRow-20261215-0900.csv",
+                "garmin-20261215-0900.csv",
+                "2026-12-15T09:00:00Z",
+                n_strokes=60,
+                base_spm=24.0,
+                base_power=120.0,
+                gm_power_scale=1.05,
+                gm_start_delay_s=2,
+            )
+
+            out_json = tmp / "hr_multi.json"
+            rc = cr.main(["--data-dir", str(tmp), "--hr-rest", "58", "--hr-max", "188", "--json-out", str(out_json)])
+            self.assertEqual(rc, 0)
+            payload = json.loads(out_json.read_text(encoding="utf-8"))
+
+            s1_diag = payload["sessions"][0]["simulations"]["hr_diagnostics"]
+            s2_diag = payload["sessions"][1]["simulations"]["hr_diagnostics"]
+            self.assertTrue(s1_diag["present"])
+            self.assertGreater(s1_diag["r_hr_vs_sr_power"], 0.90)
+            self.assertIsNotNone(s1_diag["sr_vs_gm_hr"])
+            self.assertFalse(s2_diag["present"])
+
+            gsim = payload["global_simulation"]
+            self.assertEqual(gsim["hr_sessions_count"], 1)
+            self.assertEqual(gsim["hr_profile"]["hr_rest_bpm"], 58.0)
+            self.assertEqual(gsim["hr_profile"]["hr_max_bpm"], 188.0)
+            variant_names = [v["name"] for v in gsim["variants"]]
+            hr_variants = [v for v in gsim["variants"] if "Cardio" in v["name"]]
+            self.assertEqual(len(hr_variants), 1, f"Expected global HR A/B variant in {variant_names}")
+            # HR A/B candidate improves or matches global optimized loss without altering --apply constants
+            self.assertLessEqual(hr_variants[0]["loss"]["total_loss"], gsim["calibration"]["optimizer_loss"] + 1e-3)
+            self.assertNotIn("AB_HR_HRR_K", gsim["calibration"]["recommended_constants"])
+
+
 if __name__ == "__main__":
     unittest.main()

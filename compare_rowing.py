@@ -239,6 +239,8 @@ def _load_fit_records(
         "avg_cadence",
         "max_cadence",
         "avg_speed",
+        "avg_heart_rate",
+        "max_heart_rate",
     )
     session_summary: Dict[str, Any] = {}
     for sess in fitfile.get_messages("session"):
@@ -253,6 +255,11 @@ def _load_fit_records(
                 native_s[field.name] = field.value
         merged = {**native_s, **dev_s} if prefer_dev_fields else {**dev_s, **native_s}
         session_summary.update(merged)
+
+    for prof in fitfile.get_messages("user_profile"):
+        for field in prof:
+            if field.value is not None and field.name == "resting_heart_rate":
+                session_summary["resting_heart_rate"] = float(field.value)
 
     return pd.DataFrame(rows), session_summary
 
@@ -529,6 +536,7 @@ def load_shadow_fit(
         "wrist_drive_peak": ["x_wrist_drive_peak_0_29", "wrist_drive_peak"],
         "wrist_drive_ms": ["x_wrist_drive_ms_0_30", "wrist_drive_ms"],
         "wrist_tilt_deg": ["x_wrist_tilt_deg_0_31", "wrist_tilt_deg"],
+        "heart_rate_bpm": ["heart_rate", "wrist_heart_rate", "hr"],
     }
     gm_out = pd.DataFrame({"timestamp": ts})
     gm_cols: Dict[str, str] = {}
@@ -543,7 +551,10 @@ def load_shadow_fit(
             gm_out[canon] = vals
             gm_cols[canon] = col
 
-    wrist_present = [k for k in gm_mapping if k in gm_out.columns and gm_out[k].dropna().gt(0).any()]
+    wrist_present = [
+        k for k in ("wrist_spm", "wrist_aeff", "wrist_drive_impulse", "wrist_drive_peak", "wrist_drive_ms", "wrist_tilt_deg")
+        if k in gm_out.columns and gm_out[k].dropna().gt(0).any()
+    ]
     if not wrist_present:
         raise ValueError(
             f"Le fichier Shadow {path} ne contient aucun champ wrist_* (IDs 26..31). "
@@ -1406,6 +1417,7 @@ def _compute_sensor_correlations(
         ("gm_wrist_drive_peak", "wrist_drive_peak"),
         ("gm_wrist_drive_ms", "wrist_drive_ms"),
         ("gm_wrist_tilt_deg", "wrist_tilt_deg"),
+        ("gm_heart_rate_bpm", "heart_rate_bpm"),
     ]:
         if col in aligned.columns:
             sensors[label] = aligned[col].to_numpy(dtype=float)
@@ -1688,6 +1700,511 @@ def _optimize_ab_drive_tilt_candidate(
     }
 
 
+HR_MIN_VALID_BPM = 40.0
+HR_MAX_VALID_BPM = 230.0
+HR_WARMUP_ACTIVE_SEC = 60.0
+HR_MOD_MIN = 0.80
+HR_MOD_MAX = 1.20
+HR_DEFAULT_REST_BPM = 60.0
+HR_DEFAULT_MAX_BPM = 190.0
+
+
+def resolve_hr_profile(
+    gm_metas: List[Optional[Dict[str, Any]]],
+    aligned_frames: List[pd.DataFrame],
+    *,
+    hr_rest_override: Optional[float] = None,
+    hr_max_override: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    Détermine (hr_rest_bpm, hr_max_bpm) pour la normalisation en %FC de réserve :
+      - hr_rest : override CLI > user_profile.resting_heart_rate (.fit) > 60 bpm
+      - hr_max  : override CLI > max(190 bpm, max FC observée dans les données)
+    """
+    fit_rest_vals: List[float] = []
+    obs_max_vals: List[float] = []
+    for meta in gm_metas:
+        if not meta:
+            continue
+        fs = meta.get("fit_session") or {}
+        rhr = fs.get("resting_heart_rate")
+        if rhr is not None and np.isfinite(rhr) and HR_MIN_VALID_BPM <= float(rhr) <= 120.0:
+            fit_rest_vals.append(float(rhr))
+        mhr = fs.get("max_heart_rate")
+        if mhr is not None and np.isfinite(mhr) and HR_MIN_VALID_BPM <= float(mhr) <= HR_MAX_VALID_BPM:
+            obs_max_vals.append(float(mhr))
+
+    for df in aligned_frames:
+        if "gm_heart_rate_bpm" in df.columns:
+            arr = df["gm_heart_rate_bpm"].to_numpy(dtype=float)
+            valid = arr[np.isfinite(arr) & (arr >= HR_MIN_VALID_BPM) & (arr <= HR_MAX_VALID_BPM)]
+            if len(valid) > 0:
+                obs_max_vals.append(float(np.max(valid)))
+
+    if hr_rest_override is not None:
+        hr_rest = float(hr_rest_override)
+        rest_src = "cli_override"
+    elif fit_rest_vals:
+        hr_rest = float(np.median(fit_rest_vals))
+        rest_src = "fit_user_profile"
+    else:
+        hr_rest = HR_DEFAULT_REST_BPM
+        rest_src = "default"
+
+    obs_max = max(obs_max_vals) if obs_max_vals else 0.0
+    if hr_max_override is not None:
+        hr_max = float(hr_max_override)
+        max_src = "cli_override"
+    elif obs_max > HR_DEFAULT_MAX_BPM:
+        hr_max = float(obs_max)
+        max_src = "observed_max"
+    else:
+        hr_max = HR_DEFAULT_MAX_BPM
+        max_src = "default"
+
+    if hr_max < hr_rest + 40.0:
+        hr_max = hr_rest + 40.0
+
+    return {
+        "hr_rest_bpm": round(hr_rest, 1),
+        "hr_max_bpm": round(hr_max, 1),
+        "hr_rest_source": rest_src,
+        "hr_max_source": max_src,
+    }
+
+
+def _extract_valid_hr_series(aligned: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray]:
+    """Retourne (hr_arr, valid_mask) pour gm_heart_rate_bpm sur [40..230] bpm."""
+    n = len(aligned)
+    if "gm_heart_rate_bpm" not in aligned.columns:
+        return np.full(n, np.nan, dtype=float), np.zeros(n, dtype=bool)
+    hr = aligned["gm_heart_rate_bpm"].to_numpy(dtype=float)
+    valid = np.isfinite(hr) & (hr >= HR_MIN_VALID_BPM) & (hr <= HR_MAX_VALID_BPM)
+    return hr, valid
+
+
+def compute_heart_rate_diagnostics(
+    aligned: pd.DataFrame,
+    active_mask: np.ndarray,
+    hr_profile: Dict[str, Any],
+) -> Dict[str, Any]:
+    """
+    Diagnostic cardio complet pour une séance :
+      - couverture %, stats bpm et %FC réserve
+      - corrélation r(FC, Puissance SmartRow) à lag=0 et lag physiologique optimal (0..60 s)
+      - dérive cardiaque (1er tiers post-échauffement vs dernier tiers)
+      - comparaison FC Garmin vs FC SmartRow si présente des deux côtés
+    """
+    hr, valid = _extract_valid_hr_series(aligned)
+    act = active_mask & valid
+    n_act_total = int(active_mask.sum())
+    n_act_valid = int(act.sum())
+    if n_act_valid < 10:
+        return {
+            "present": False,
+            "n_active_valid": n_act_valid,
+            "coverage_pct": (100.0 * n_act_valid / n_act_total) if n_act_total > 0 else 0.0,
+            "hr_profile": dict(hr_profile),
+        }
+
+    hr_rest = float(hr_profile["hr_rest_bpm"])
+    hr_max = float(hr_profile["hr_max_bpm"])
+    hr_span = max(hr_max - hr_rest, 40.0)
+    hr_act = hr[act]
+    hrr_act = np.clip((hr_act - hr_rest) / hr_span, 0.0, 1.10) * 100.0
+
+    r_lag0 = float("nan")
+    best_lag_s = 0
+    r_best_lag = float("nan")
+    if "sr_power_w" in aligned.columns:
+        sr_p = aligned["sr_power_w"].to_numpy(dtype=float)
+        m0 = act & np.isfinite(sr_p) & (sr_p > 0)
+        if int(m0.sum()) >= 10 and np.std(hr[m0]) > 1e-9 and np.std(sr_p[m0]) > 1e-9:
+            r_lag0 = float(pearsonr(hr[m0], sr_p[m0])[0])
+            r_best_lag = r_lag0
+        # Lag physiologique : HR(t + lag) corrélée à Power_SR(t) pour lag in 0..60 s
+        n = len(hr)
+        for lag in range(0, min(61, max(1, n // 4))):
+            if lag == 0:
+                h_s, p_s, m_s = hr, sr_p, act
+            else:
+                h_s = hr[lag:]
+                p_s = sr_p[:-lag]
+                m_s = valid[lag:] & active_mask[:-lag]
+            m_l = m_s & np.isfinite(p_s) & (p_s > 0)
+            if int(m_l.sum()) < 15:
+                continue
+            if np.std(h_s[m_l]) > 1e-9 and np.std(p_s[m_l]) > 1e-9:
+                r_l = float(pearsonr(h_s[m_l], p_s[m_l])[0])
+                if not np.isfinite(r_best_lag) or r_l > r_best_lag:
+                    r_best_lag = r_l
+                    best_lag_s = lag
+
+    # Dérive cardiaque : 1er tiers post-échauffement (après 60 s actives) vs dernier tiers
+    cum_act = np.cumsum(active_mask.astype(float))
+    post_warm = act & (cum_act >= HR_WARMUP_ACTIVE_SEC)
+    idx_pw = np.flatnonzero(post_warm)
+    drift_bpm = float("nan")
+    eff_drift_pct = float("nan")
+    if len(idx_pw) >= 30:
+        k = len(idx_pw) // 3
+        first_idx = idx_pw[:k]
+        last_idx = idx_pw[-k:]
+        hr_first = float(np.mean(hr[first_idx]))
+        hr_last = float(np.mean(hr[last_idx]))
+        drift_bpm = hr_last - hr_first
+        if "sr_power_w" in aligned.columns:
+            sr_p = aligned["sr_power_w"].to_numpy(dtype=float)
+            p1 = sr_p[first_idx]
+            p2 = sr_p[last_idx]
+            p1_v = p1[np.isfinite(p1) & (p1 > 0)]
+            p2_v = p2[np.isfinite(p2) & (p2 > 0)]
+            if len(p1_v) >= 5 and len(p2_v) >= 5 and hr_first > 0 and hr_last > 0:
+                eff1 = float(np.mean(p1_v)) / hr_first
+                eff2 = float(np.mean(p2_v)) / hr_last
+                if eff1 > 1e-6:
+                    eff_drift_pct = (eff2 - eff1) / eff1 * 100.0
+
+    sr_vs_gm_hr: Optional[Dict[str, float]] = None
+    if "sr_heart_rate_bpm" in aligned.columns:
+        sr_hr = aligned["sr_heart_rate_bpm"].to_numpy(dtype=float)
+        st = compute_pair_stats(sr_hr, hr, ignore_zeros=True)
+        if st:
+            sr_vs_gm_hr = st
+
+    return {
+        "present": True,
+        "n_active_valid": n_act_valid,
+        "coverage_pct": (100.0 * n_act_valid / n_act_total) if n_act_total > 0 else 0.0,
+        "min_bpm": float(np.min(hr_act)),
+        "p10_bpm": float(np.percentile(hr_act, 10)),
+        "p50_bpm": float(np.percentile(hr_act, 50)),
+        "mean_bpm": float(np.mean(hr_act)),
+        "p90_bpm": float(np.percentile(hr_act, 90)),
+        "max_bpm": float(np.max(hr_act)),
+        "mean_hrr_pct": float(np.mean(hrr_act)),
+        "p50_hrr_pct": float(np.percentile(hrr_act, 50)),
+        "r_hr_vs_sr_power": r_lag0,
+        "best_hr_lag_s": int(best_lag_s),
+        "r_hr_vs_sr_power_best_lag": r_best_lag,
+        "cardiac_drift_bpm": drift_bpm,
+        "efficiency_w_per_bpm_drift_pct": eff_drift_pct,
+        "sr_vs_gm_hr": sr_vs_gm_hr,
+        "hr_profile": dict(hr_profile),
+    }
+
+
+def _compute_hr_modulation_factor(
+    aligned: pd.DataFrame,
+    active_mask: np.ndarray,
+    hr_profile: Dict[str, Any],
+    *,
+    hr_ref_hrr: float,
+    hr_k: float,
+    drift_k: float,
+) -> np.ndarray:
+    """
+    Calcule le facteur multiplicatif borné [0.80..1.20] sur v_boat à partir du %FC réserve :
+      - Rampe douce sur les 60 premières secondes actives (échauffement).
+      - Compensation linéaire lente de la dérive cardiaque (drift_k par 30 min actives).
+      - Fallback transparent (= 1.0) dès que la FC est absente ou invalide (<40 ou >230 bpm).
+    """
+    n = len(aligned)
+    hr, valid = _extract_valid_hr_series(aligned)
+    if int((active_mask & valid).sum()) < 10:
+        return np.ones(n, dtype=float)
+
+    hr_rest = float(hr_profile["hr_rest_bpm"])
+    hr_max = float(hr_profile["hr_max_bpm"])
+    hr_span = max(hr_max - hr_rest, 40.0)
+
+    cum_active_s = np.cumsum(active_mask.astype(float))
+    warmup_w = np.clip(cum_active_s / HR_WARMUP_ACTIVE_SEC, 0.0, 1.0)
+    hrr = np.where(valid, np.clip((hr - hr_rest) / hr_span, 0.05, 1.05), hr_ref_hrr)
+    hrr_eff = hrr - drift_k * (cum_active_s / 1800.0)
+    raw_fac = 1.0 + warmup_w * hr_k * (hrr_eff - hr_ref_hrr)
+    return np.where(valid, np.clip(raw_fac, HR_MOD_MIN, HR_MOD_MAX), 1.0)
+
+
+def _optimize_ab_hr_candidate(
+    aligned: pd.DataFrame,
+    aeff: np.ndarray,
+    base_params: Dict[str, float],
+    algo: Dict[str, float],
+    hr_profile: Dict[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """
+    Modèle candidat A/B Cardio (par séance) basé sur %FC de réserve avec garde-fous physiologiques :
+      - rampe d'échauffement 60 s
+      - compensation de dérive cardiaque lente
+      - modulation bornée ±20 % sur v_boat et fallback transparent (= 1.0) si FC absente/invalide.
+    """
+    spm, active_mask = _extract_effective_spm(aligned, algo)
+    hr, valid_hr = _extract_valid_hr_series(aligned)
+    act_hr = active_mask & valid_hr
+    if int(act_hr.sum()) < 10:
+        return None
+
+    sr_power = aligned["sr_power_w"].to_numpy(dtype=float)
+    sr_pace = aligned["sr_pace_s"].to_numpy(dtype=float)
+    sr_final_dist = float(aligned["sr_distance_m_tared"].iloc[-1])
+
+    hr_rest = float(hr_profile["hr_rest_bpm"])
+    hr_max = float(hr_profile["hr_max_bpm"])
+    hr_span = max(hr_max - hr_rest, 40.0)
+    hr_ref_hrr = float(np.median(np.clip((hr[act_hr] - hr_rest) / hr_span, 0.05, 1.05)))
+
+    n = len(spm)
+    drag = float(algo["ERG_DRAG_CONST"])
+    ref_spm = float(algo["CAL_REF_SPM"])
+    max_w = float(algo["MAX_WATTS"])
+    ratio_min = float(algo.get("AEFF_RATIO_MIN", 0.80))
+    ratio_max = float(algo.get("AEFF_RATIO_MAX", 1.25))
+    base_min = float(algo.get("AEFF_SESSION_BASE_MIN", 2.00))
+
+    p_cal = float(base_params["POWER_CALIBRATION_FACTOR"])
+    v_ref = float(base_params["CAL_REF_BOAT_SPEED_MS"])
+    spm_exp = float(base_params["CAL_SPM_EXP"])
+    acc_exp = float(base_params["CAL_ACCEL_EXP"])
+    base_alpha = float(base_params["AEFF_SESSION_BASE_ALPHA"])
+
+    base = np.empty(n, dtype=float)
+    b = float(aeff[0])
+    for i in range(n):
+        if active_mask[i]:
+            alpha_1hz = min(0.5, max(1e-4, base_alpha * (float(spm[i]) / 60.0)))
+            b = (1.0 - alpha_1hz) * b + alpha_1hz * float(aeff[i])
+        base[i] = max(b, base_min)
+    aeff_ratio = np.clip(aeff / base, ratio_min, ratio_max)
+    v_base = v_ref * ((spm / ref_spm) ** spm_exp) * (aeff_ratio ** acc_exp)
+
+    bounds = [
+        (0.60, 1.40),   # gain scale
+        (-0.60, 0.60),  # hr_k (sensibilité v_boat par unité de %HRR)
+        (-0.25, 0.25),  # drift_k (dérive %HRR compensée par 30 min actives)
+    ]
+
+    def _eval_vec(x: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+        g_scale, hr_k, drift_k = [float(v) for v in x]
+        hr_fac = _compute_hr_modulation_factor(
+            aligned,
+            active_mask,
+            hr_profile,
+            hr_ref_hrr=hr_ref_hrr,
+            hr_k=hr_k,
+            drift_k=drift_k,
+        )
+        v_boat = v_base * hr_fac
+        watts = np.where(active_mask, np.clip(drag * (v_boat ** 3) * (p_cal * g_scale), 0.0, max_w), 0.0)
+        watts_int = np.floor(watts + 0.5)
+        pace_s = np.where(watts_int > 0, np.floor(500.0 * ((drag / np.maximum(watts_int, 1.0)) ** (1.0 / 3.0)) + 0.5), np.nan)
+        speed = np.minimum(np.where(watts_int > 0, (watts_int / drag) ** (1.0 / 3.0), 0.0), 8.33)
+        dist_tared = np.cumsum(speed) - speed[0]
+        return watts_int, pace_s, dist_tared, float(dist_tared[-1])
+
+    def _obj(x: np.ndarray) -> float:
+        w, p, _, fd = _eval_vec(x)
+        return _compute_rowerrace_loss(sr_power, sr_pace, sr_final_dist, w, p, fd)["total_loss"]
+
+    best_res = None
+    for x0 in ([1.0, 0.0, 0.0], [1.0, 0.15, 0.03]):
+        cand = minimize(_obj, np.array(x0, dtype=float), method="Powell", bounds=bounds, options={"maxiter": 400})
+        if best_res is None or cand.fun < best_res.fun:
+            best_res = cand
+
+    g_scale, hr_k, drift_k = [round(float(v), 3) for v in best_res.x]
+    watts_int, pace_s, dist_tared, final_dist_sim = _eval_vec(np.array([g_scale, hr_k, drift_k]))
+
+    metrics: Dict[str, Any] = {}
+    for k, sr_col, sim_v, igz in [
+        ("power_w", "sr_power_w", watts_int, True),
+        ("pace_s", "sr_pace_s", pace_s, True),
+        ("distance_m", "sr_distance_m_tared", dist_tared, False),
+    ]:
+        if sr_col in aligned.columns:
+            st = compute_pair_stats(aligned[sr_col].to_numpy(dtype=float), sim_v, ignore_zeros=igz)
+            if st:
+                metrics[k] = st
+
+    loss_info = _compute_rowerrace_loss(sr_power, sr_pace, sr_final_dist, watts_int, pace_s, final_dist_sim)
+    return {
+        "name": f"7. Candidat A/B Cardio (HRR_k={hr_k:+.2f}, drift={drift_k:+.2f})",
+        "params": {
+            **base_params,
+            "AB_HR_GAIN_SCALE": g_scale,
+            "AB_HR_HRR_K": hr_k,
+            "AB_HR_DRIFT_PER_30MIN": drift_k,
+            "AB_HR_REF_HRR": round(hr_ref_hrr, 3),
+            "AB_HR_REST_BPM": hr_rest,
+            "AB_HR_MAX_BPM": hr_max,
+        },
+        "loss": loss_info,
+        "metrics": metrics,
+        "final_dist_sr_m": sr_final_dist,
+        "final_dist_sim_m": final_dist_sim,
+        "final_dist_err_m": final_dist_sim - sr_final_dist,
+        "final_dist_err_pct": (final_dist_sim - sr_final_dist) / sr_final_dist * 100.0 if sr_final_dist > 0 else float("nan"),
+    }
+
+
+def _optimize_ab_hr_candidate_multi(
+    precomp: List[Dict[str, Any]],
+    base_params: Dict[str, float],
+    algo: Dict[str, float],
+    hr_profile: Dict[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """
+    Modèle candidat A/B Cardio global sur l'ensemble des séances appariées :
+      - Utilise une référence %FC réserve globale (capture aussi les différences d'intensité entre séances)
+      - Fallback transparent (facteur = 1.0) sur les séances ou instants sans FC valide.
+    """
+    hr_rest = float(hr_profile["hr_rest_bpm"])
+    hr_max = float(hr_profile["hr_max_bpm"])
+    hr_span = max(hr_max - hr_rest, 40.0)
+
+    all_hrr: List[np.ndarray] = []
+    sessions_with_hr = 0
+    for item in precomp:
+        hr, valid = _extract_valid_hr_series(item["aligned"])
+        act_hr = item["active_mask"] & valid
+        if int(act_hr.sum()) >= 10:
+            sessions_with_hr += 1
+            all_hrr.append(np.clip((hr[act_hr] - hr_rest) / hr_span, 0.05, 1.05))
+
+    if sessions_with_hr == 0:
+        return None
+
+    hr_ref_hrr = float(np.median(np.concatenate(all_hrr)))
+
+    drag = float(algo["ERG_DRAG_CONST"])
+    ref_spm = float(algo["CAL_REF_SPM"])
+    max_w = float(algo["MAX_WATTS"])
+    ratio_min = float(algo.get("AEFF_RATIO_MIN", 0.80))
+    ratio_max = float(algo.get("AEFF_RATIO_MAX", 1.25))
+    base_min = float(algo.get("AEFF_SESSION_BASE_MIN", 2.00))
+
+    p_cal = float(base_params["POWER_CALIBRATION_FACTOR"])
+    v_ref = float(base_params["CAL_REF_BOAT_SPEED_MS"])
+    spm_exp = float(base_params["CAL_SPM_EXP"])
+    acc_exp = float(base_params["CAL_ACCEL_EXP"])
+    base_alpha = float(base_params["AEFF_SESSION_BASE_ALPHA"])
+    opt_w_mean = base_params.get("DRIVE_MEAN_ACCEL_WEIGHT")
+
+    session_bases: List[np.ndarray] = []
+    weights = [item["weight"] for item in precomp]
+    total_weight = float(sum(weights))
+    for item in precomp:
+        aeff_cur = (
+            _compute_aeff_from_components(item["aligned"], float(opt_w_mean), algo)
+            if (opt_w_mean is not None and item["has_drive_components"])
+            else item["aeff"]
+        )
+        spm = item["spm"]
+        active_mask = item["active_mask"]
+        n = item["n"]
+        base = np.empty(n, dtype=float)
+        b = float(aeff_cur[0])
+        for i in range(n):
+            if active_mask[i]:
+                alpha_1hz = min(0.5, max(1e-4, base_alpha * (float(spm[i]) / 60.0)))
+                b = (1.0 - alpha_1hz) * b + alpha_1hz * float(aeff_cur[i])
+            base[i] = max(b, base_min)
+        aeff_ratio = np.clip(aeff_cur / base, ratio_min, ratio_max)
+        session_bases.append(v_ref * ((spm / ref_spm) ** spm_exp) * (aeff_ratio ** acc_exp))
+
+    bounds = [
+        (0.60, 1.40),
+        (-0.60, 0.60),
+        (-0.25, 0.25),
+    ]
+
+    def _eval_session(idx: int, x: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+        g_scale, hr_k, drift_k = [float(v) for v in x]
+        item = precomp[idx]
+        active_mask = item["active_mask"]
+        hr_fac = _compute_hr_modulation_factor(
+            item["aligned"],
+            active_mask,
+            hr_profile,
+            hr_ref_hrr=hr_ref_hrr,
+            hr_k=hr_k,
+            drift_k=drift_k,
+        )
+        v_boat = session_bases[idx] * hr_fac
+        watts = np.where(active_mask, np.clip(drag * (v_boat ** 3) * (p_cal * g_scale), 0.0, max_w), 0.0)
+        watts_int = np.floor(watts + 0.5)
+        pace_s = np.where(watts_int > 0, np.floor(500.0 * ((drag / np.maximum(watts_int, 1.0)) ** (1.0 / 3.0)) + 0.5), np.nan)
+        speed = np.minimum(np.where(watts_int > 0, (watts_int / drag) ** (1.0 / 3.0), 0.0), 8.33)
+        dist_tared = np.cumsum(speed) - speed[0]
+        return watts_int, pace_s, dist_tared, float(dist_tared[-1])
+
+    def _obj(x: np.ndarray) -> float:
+        loss_sum = 0.0
+        for idx, item in enumerate(precomp):
+            w, p, _, fd = _eval_session(idx, x)
+            loss_s = _compute_rowerrace_loss(item["sr_power"], item["sr_pace"], item["sr_final_dist"], w, p, fd)["total_loss"]
+            loss_sum += item["weight"] * loss_s
+        return loss_sum / max(total_weight, 1.0)
+
+    best_res = None
+    for x0 in ([1.0, 0.0, 0.0], [1.0, 0.15, 0.03]):
+        cand = minimize(_obj, np.array(x0, dtype=float), method="Powell", bounds=bounds, options={"maxiter": 400})
+        if best_res is None or cand.fun < best_res.fun:
+            best_res = cand
+
+    g_scale, hr_k, drift_k = [round(float(v), 3) for v in best_res.x]
+    x_opt = np.array([g_scale, hr_k, drift_k], dtype=float)
+
+    per_session_variants: List[Dict[str, Any]] = []
+    for idx, item in enumerate(precomp):
+        watts_int, pace_s, dist_tared, final_dist_sim = _eval_session(idx, x_opt)
+        metrics: Dict[str, Any] = {}
+        aligned = item["aligned"]
+        for k, sr_col, sim_v, igz in [
+            ("power_w", "sr_power_w", watts_int, True),
+            ("pace_s", "sr_pace_s", pace_s, True),
+            ("distance_m", "sr_distance_m_tared", dist_tared, False),
+        ]:
+            if sr_col in aligned.columns:
+                st = compute_pair_stats(aligned[sr_col].to_numpy(dtype=float), sim_v, ignore_zeros=igz)
+                if st:
+                    metrics[k] = st
+        loss_info = _compute_rowerrace_loss(item["sr_power"], item["sr_pace"], item["sr_final_dist"], watts_int, pace_s, final_dist_sim)
+        per_session_variants.append(
+            {
+                "name": f"7. Candidat A/B Cardio global (HRR_k={hr_k:+.2f}, drift={drift_k:+.2f})",
+                "loss": loss_info,
+                "metrics": metrics,
+                "final_dist_sr_m": item["sr_final_dist"],
+                "final_dist_sim_m": final_dist_sim,
+                "final_dist_err_m": final_dist_sim - item["sr_final_dist"],
+                "final_dist_err_pct": (
+                    (final_dist_sim - item["sr_final_dist"]) / item["sr_final_dist"] * 100.0
+                    if item["sr_final_dist"] > 0
+                    else float("nan")
+                ),
+            }
+        )
+
+    params_out = {
+        **base_params,
+        "AB_HR_GAIN_SCALE": g_scale,
+        "AB_HR_HRR_K": hr_k,
+        "AB_HR_DRIFT_PER_30MIN": drift_k,
+        "AB_HR_REF_HRR": round(hr_ref_hrr, 3),
+        "AB_HR_REST_BPM": hr_rest,
+        "AB_HR_MAX_BPM": hr_max,
+        "AB_HR_SESSIONS_WITH_HR": sessions_with_hr,
+        "AB_HR_TOTAL_SESSIONS": len(precomp),
+    }
+    return _aggregate_variant_results(
+        f"7. Candidat A/B Cardio global (HRR_k={hr_k:+.2f}, drift={drift_k:+.2f})",
+        per_session_variants,
+        weights,
+        params=params_out,
+    )
+
+
 def optimize_ftms_calibration(
     aligned: pd.DataFrame,
     aeff: np.ndarray,
@@ -1696,6 +2213,7 @@ def optimize_ftms_calibration(
     handle_base_m: float,
     handle_slope: float,
     force_form_factor: float,
+    hr_profile: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Optimisation libre des paramètres FTMS de WristRowerEstimator.mc :
@@ -1840,6 +2358,18 @@ def optimize_ftms_calibration(
         handle_slope=handle_slope,
         force_form_factor=force_form_factor,
     )
+    eff_hr_profile = (
+        hr_profile
+        if hr_profile is not None
+        else resolve_hr_profile([], [aligned])
+    )
+    ab_hr_variant = _optimize_ab_hr_candidate(
+        aligned,
+        aeff_for_opt,
+        recommended_constants,
+        algo,
+        eff_hr_profile,
+    )
 
     return {
         "converged": bool(best_res.success),
@@ -1847,12 +2377,15 @@ def optimize_ftms_calibration(
         "recommended_constants": recommended_constants,
         "variant": opt_variant,
         "ab_variant": ab_variant,
+        "ab_hr_variant": ab_hr_variant,
     }
 
 
 def simulate_wrist_improvements(
     aligned: pd.DataFrame,
     algo: Optional[Dict[str, float]] = None,
+    *,
+    hr_profile: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Exécute la batterie de simulations Avant / Après et l'optimisation FTMS complète
@@ -1887,6 +2420,9 @@ def simulate_wrist_improvements(
     r_aeff_gm_power = _safe_r(aeff[mask], aligned["gm_power_w"].to_numpy()[mask])
     r_spm_sr_power = _safe_r(aligned[spm_col].to_numpy()[mask], aligned["sr_power_w"].to_numpy()[mask])
     sensor_correlations = _compute_sensor_correlations(aligned, mask)
+    eff_hr_profile = hr_profile if hr_profile is not None else resolve_hr_profile([], [aligned])
+    _, active_mask_hr = _extract_effective_spm(aligned, c)
+    hr_diag = compute_heart_rate_diagnostics(aligned, active_mask_hr, eff_hr_profile)
 
     # Facteur de calibration empirique optimal sur cette séance (à paramètres actuels)
     sr_p_mean = float(aligned["sr_power_w"][mask].mean())
@@ -1972,6 +2508,7 @@ def simulate_wrist_improvements(
         handle_base_m=eff_handle_base_m,
         handle_slope=c["HANDLE_LEN_SLOPE"],
         force_form_factor=eff_form_factor,
+        hr_profile=eff_hr_profile,
     )
 
     variants = [
@@ -2048,10 +2585,13 @@ def simulate_wrist_improvements(
     ]
     if opt_result.get("ab_variant") is not None:
         variants.append(opt_result["ab_variant"])
+    if opt_result.get("ab_hr_variant") is not None:
+        variants.append(opt_result["ab_hr_variant"])
 
     return {
         "status": "ok",
         "raw_garmin_baseline": raw_garmin_baseline,
+        "hr_diagnostics": hr_diag,
         "aeff_stats": {
             "mean": float(np.mean(aeff)),
             "std": float(np.std(aeff)),
@@ -2247,6 +2787,28 @@ def print_report(
             f"  Paramètres empiriques SmartRow : pente log(P)/log(SPM) = {_fmt(ae['sr_log_power_vs_spm_slope'], 2)} | "
             f"Longueur moy = {len_str} | Facteur de forme = {ff_str}"
         )
+        hr_d = sim.get("hr_diagnostics")
+        if hr_d and hr_d.get("present"):
+            hp = hr_d.get("hr_profile", {})
+            print(
+                f"  Diagnostic Cardio (Garmin) : couv={hr_d['coverage_pct']:.0f}% | "
+                f"FC min/moy/max = {hr_d['min_bpm']:.0f}/{hr_d['mean_bpm']:.1f}/{hr_d['max_bpm']:.0f} bpm "
+                f"(%HRR moy={hr_d['mean_hrr_pct']:.1f}%, profil {hp.get('hr_rest_bpm', 60):.0f}..{hp.get('hr_max_bpm', 190):.0f} bpm)"
+            )
+            print(
+                f"    Corrélation FC vs Puissance SR : r(lag=0s) = {_fmt(hr_d.get('r_hr_vs_sr_power'), 3)} | "
+                f"lag physio opt = +{int(hr_d.get('best_hr_lag_s', 0))}s (r = {_fmt(hr_d.get('r_hr_vs_sr_power_best_lag'), 3)}) | "
+                f"Dérive FC (1er->3e tiers) = {_fmt(hr_d.get('cardiac_drift_bpm'), 1)} bpm "
+                f"(W/bpm : {_fmt(hr_d.get('efficiency_w_per_bpm_drift_pct'), 1)}%)"
+            )
+            sr_gm_hr = hr_d.get("sr_vs_gm_hr")
+            if sr_gm_hr:
+                print(
+                    f"    Comparaison FC SmartRow vs Garmin : SR={sr_gm_hr['sr_mean']:.1f} | GM={sr_gm_hr['gm_mean']:.1f} bpm | "
+                    f"Biais={sr_gm_hr['bias']:+.2f} | MAE={sr_gm_hr['mae']:.2f} | r={_fmt(sr_gm_hr.get('pearson_r'), 3)}"
+                )
+        elif hr_d is not None:
+            print("  Diagnostic Cardio (Garmin) : absent ou couverture insuffisante (fallback sans cardio)")
 
         print("\n[8] SIMULATION AVANT / APRÈS DES VARIANTES FTMS (CIBLE : SMARTROW)")
         sh = f"  {'Variante':<56} {'P.Biais':>8} {'P.MAE':>7} {'P.RMSE':>7} {'All.MAE':>8} {'DistErr':>9} {'Loss':>7}"
@@ -2614,6 +3176,7 @@ def optimize_ftms_calibration_multi(
     handle_base_m: float,
     handle_slope: float,
     force_form_factor: float,
+    hr_profile: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Optimise les paramètres FTMS de WristRowerEstimator.mc conjointement sur l'ensemble des séances
@@ -2789,18 +3352,37 @@ def optimize_ftms_calibration_multi(
         params=dict(recommended_constants),
     )
 
+    eff_hr_profile = (
+        hr_profile
+        if hr_profile is not None
+        else resolve_hr_profile(
+            [s.get("gm_meta") for s in sessions],
+            [item["aligned"] for item in precomp],
+        )
+    )
+    ab_hr_variant = _optimize_ab_hr_candidate_multi(
+        precomp,
+        recommended_constants,
+        algo,
+        eff_hr_profile,
+    )
+
     return {
         "converged": bool(best_res.success),
         "optimizer_loss": float(best_res.fun),
         "recommended_constants": recommended_constants,
         "variant": agg_opt_variant,
         "per_session_variants": per_session_opt,
+        "ab_hr_variant": ab_hr_variant,
+        "hr_profile": eff_hr_profile,
     }
 
 
 def simulate_wrist_improvements_multi(
     session_results: List[Dict[str, Any]],
     algo: Optional[Dict[str, float]] = None,
+    *,
+    hr_profile: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Agrège les simulations Avant / Après et exécute l'optimisation FTMS globale
@@ -2819,6 +3401,7 @@ def simulate_wrist_improvements_multi(
             {
                 "sr_path": sr["sr_path"],
                 "gm_path": sr["gm_path"],
+                "gm_meta": sr.get("gm_meta"),
                 "start_utc": sr["start_utc"],
                 "applied_lag_s": sr["applied_lag_s"],
                 "aligned": aligned,
@@ -2869,12 +3452,21 @@ def simulate_wrist_improvements_multi(
     )
 
     # Optimisation globale conjointe
+    eff_hr_profile = (
+        hr_profile
+        if hr_profile is not None
+        else resolve_hr_profile(
+            [s.get("gm_meta") for s in valid_sessions],
+            [s["aligned"] for s in valid_sessions],
+        )
+    )
     opt_result = optimize_ftms_calibration_multi(
         valid_sessions,
         c,
         handle_base_m=eff_handle_base_m,
         handle_slope=c["HANDLE_LEN_SLOPE"],
         force_form_factor=eff_form_factor,
+        hr_profile=eff_hr_profile,
     )
 
     # Variantes fixes évaluées avec les mêmes paramètres sur toutes les séances
@@ -2962,12 +3554,15 @@ def simulate_wrist_improvements_multi(
         agg_variants.append(_aggregate_variant_results(v_name, per_s_v, weights))
 
     agg_variants.append(opt_result["variant"])
+    if opt_result.get("ab_hr_variant") is not None:
+        agg_variants.append(opt_result["ab_hr_variant"])
 
     per_session_summary: List[Dict[str, Any]] = []
     for idx_s, s in enumerate(valid_sessions):
         raw_v = raw_baselines[idx_s]
         mc_v = per_session_current_mc[idx_s]
         opt_v = opt_result["per_session_variants"][idx_s]
+        hr_d = s["sim"].get("hr_diagnostics") or {}
         per_session_summary.append(
             {
                 "start_utc": s["start_utc"],
@@ -2975,6 +3570,8 @@ def simulate_wrist_improvements_multi(
                 "gm_file": s["gm_path"].name,
                 "active_s": s["active_s"],
                 "applied_lag_s": s["applied_lag_s"],
+                "hr_present": bool(hr_d.get("present", False)),
+                "hr_mean_bpm": hr_d.get("mean_bpm", float("nan")) if hr_d.get("present") else float("nan"),
                 "raw_loss": raw_v["loss"]["total_loss"],
                 "current_mc_loss": mc_v["loss"]["total_loss"],
                 "global_opt_loss": opt_v["loss"]["total_loss"],
@@ -2990,6 +3587,8 @@ def simulate_wrist_improvements_multi(
         "session_count": len(valid_sessions),
         "total_active_s": int(sum(s["active_s"] for s in valid_sessions)),
         "weighting": "active_duration_s",
+        "hr_profile": eff_hr_profile,
+        "hr_sessions_count": sum(1 for row in per_session_summary if row["hr_present"]),
         "per_session_summary": per_session_summary,
         "raw_garmin_baseline": agg_raw_baseline,
         "calibration": {
@@ -3022,7 +3621,7 @@ def print_global_report(
 
     print("\n[G1] RÉCAPITULATIF PAR SÉANCE (TRIÉ CHRONOLOGIQUEMENT, PARAMÈTRES GLOBAUX APPLIQUÉS)")
     hdr = (
-        f"  {'Début (UTC)':<19} {'Référence':<26} {'Actif':>6} {'Lag':>5} "
+        f"  {'Début (UTC)':<19} {'Référence':<26} {'Actif':>6} {'Lag':>5} {'FCmoy':>6} "
         f"{'LossBrut':>8} {'Loss.mc':>8} {'LossOpt':>8} {'P.MAE':>7} {'DistErr':>9}"
     )
     print(hdr)
@@ -3031,10 +3630,19 @@ def print_global_report(
         dt_lbl = row["start_utc"][:19].replace("T", " ")
         d_err = row.get("global_opt_dist_err_m", float("nan"))
         d_str = f"{d_err:>+8.1f}m" if np.isfinite(d_err) else f"{'N/A':>9}"
+        hr_m = row.get("hr_mean_bpm", float("nan"))
+        hr_str = f"{hr_m:>6.1f}" if (row.get("hr_present") and np.isfinite(hr_m)) else f"{'N/A':>6}"
         print(
-            f"  {dt_lbl:<19} {row['sr_file']:<26} {row['active_s']:>5}s {row['applied_lag_s']:>+4d}s "
+            f"  {dt_lbl:<19} {row['sr_file']:<26} {row['active_s']:>5}s {row['applied_lag_s']:>+4d}s {hr_str} "
             f"{_fmt(row['raw_loss'], 3):>8} {_fmt(row['current_mc_loss'], 3):>8} "
             f"{_fmt(row['global_opt_loss'], 3):>8} {_fmt(row['global_opt_power_mae_w'], 1):>7} {d_str}"
+        )
+    hp_g = global_sim.get("hr_profile")
+    if hp_g:
+        print(
+            f"  Profil Cardio global : FC repos={hp_g['hr_rest_bpm']:.0f} bpm ({hp_g['hr_rest_source']}) | "
+            f"FC max={hp_g['hr_max_bpm']:.0f} bpm ({hp_g['hr_max_source']}) | "
+            f"Séances avec FC : {global_sim.get('hr_sessions_count', 0)}/{global_sim.get('session_count', 0)}"
         )
 
     print("\n[G2] SIMULATION AVANT / APRÈS GLOBALE DES VARIANTES FTMS (TOUTES SÉANCES RÉUNIES)")
@@ -3153,6 +3761,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.add_argument("--no-lag-shift", action="store_true", help="Ne pas appliquer le décalage optimal détecté")
     parser.add_argument(
+        "--hr-rest",
+        type=float,
+        default=None,
+        help="Override FC au repos (bpm) pour le modèle candidat cardio (sinon lu depuis user_profile du .fit, défaut 60 bpm).",
+    )
+    parser.add_argument(
+        "--hr-max",
+        type=float,
+        default=None,
+        help="Override FC maximale (bpm) pour le modèle candidat cardio (défaut : max(190, max observé)).",
+    )
+    parser.add_argument(
         "--apply",
         action="store_true",
         help="Appliquer automatiquement les constantes FTMS recalibrées dans WristRowerEstimator.mc.",
@@ -3200,7 +3820,13 @@ def main(argv: Optional[List[str]] = None) -> int:
                     replay_25hz_s = replay_wrist_estimator_25hz(accel_df, algo=algo)
 
             metrics_s = compute_all_metrics(aligned)
-            sim_s = simulate_wrist_improvements(aligned, algo=algo)
+            hr_profile_s = resolve_hr_profile(
+                [gm_meta],
+                [aligned],
+                hr_rest_override=args.hr_rest,
+                hr_max_override=args.hr_max,
+            )
+            sim_s = simulate_wrist_improvements(aligned, algo=algo, hr_profile=hr_profile_s)
 
             start_lbl = pair["start_utc"][:19].replace("T", " ")
             print(f"\n{'#' * 94}")
@@ -3238,7 +3864,13 @@ def main(argv: Optional[List[str]] = None) -> int:
                 }
             )
 
-        global_sim = simulate_wrist_improvements_multi(session_results, algo=algo)
+        global_hr_profile = resolve_hr_profile(
+            [s["gm_meta"] for s in session_results],
+            [s["aligned"] for s in session_results],
+            hr_rest_override=args.hr_rest,
+            hr_max_override=args.hr_max,
+        )
+        global_sim = simulate_wrist_improvements_multi(session_results, algo=algo, hr_profile=global_hr_profile)
         applied_changes_multi: Optional[Dict[str, Tuple[float, float]]] = None
         if args.apply:
             if global_sim.get("status") != "ok" or not global_sim.get("calibration"):
@@ -3348,7 +3980,13 @@ def main(argv: Optional[List[str]] = None) -> int:
                 replay_25hz = replay_wrist_estimator_25hz(accel_df, algo=algo)
 
     metrics = compute_all_metrics(aligned)
-    sim = simulate_wrist_improvements(aligned, algo=algo)
+    single_hr_profile = resolve_hr_profile(
+        [gm_meta],
+        [aligned],
+        hr_rest_override=args.hr_rest,
+        hr_max_override=args.hr_max,
+    )
+    sim = simulate_wrist_improvements(aligned, algo=algo, hr_profile=single_hr_profile)
 
     applied_changes: Optional[Dict[str, Tuple[float, float]]] = None
     if args.apply:

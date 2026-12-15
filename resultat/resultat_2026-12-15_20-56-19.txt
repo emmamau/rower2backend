@@ -1,0 +1,577 @@
+==============================================================================================
+DÉCOUVERTE ET APPARIEMENT MULTI-COUPLES — data
+  Tolérance d'appariement : ±15.0 min | Tri : chronologique (date/heure)
+==============================================================================================
+
+[0] COUPLES RETENUS (4)
+   #  Début (UTC)            Référence                    Garmin                       Δdéb  Chev.
+  ------------------------------------------------------------------------------------------------
+   1  2026-12-14 18:39:31    smartRow-20261214-1939.csv   garmin-20261214-1939.fit       5s   561s
+   2  2026-12-14 19:13:03    smartRow-20261214-2013.csv   garmin-20261214-2013.fit       7s   551s
+   3  2026-12-15 07:52:39    smartRow-20261215-0852.csv   garmin-20261215-0852.fit      21s   520s
+   4  2026-12-15 18:32:01    smartRow-20261215-1931.csv   garmin-20261215-1931.fit      13s  2813s
+
+##############################################################################################
+SÉANCE 1/4 — 2026-12-14 18:39:31 UTC (smartRow-20261214-1939.csv <-> garmin-20261214-1939.fit)
+##############################################################################################
+==============================================================================================
+RECALIBRATION FTMS GARMIN AUTONOME (rowerrace.com) SUR RÉFÉRENCE SMARTROW
+  Référence (vérité terrain juste) : SmartRow
+  Données à ajuster (sans rameur)  : Garmin (WristRowerEstimator.mc)
+==============================================================================================
+
+[1] SOURCES DE DONNÉES & CONSTANTES MONTRE
+  SmartRow (réf.) : data\smartRow-20261214-1939.csv (CSV(sep=';', dec=','), 250 lignes, dt=2.0s, 566s)
+                    2026-12-14T18:39:31+00:00 -> 2026-12-14T18:48:57+00:00 | Dist=2000.0 m | Coups=252.0
+                    Métriques dérivées : stroke_quality_pct (derived: 100*Work/(PeakForce*Length_m))
+  Garmin (à cal.) : data\garmin-20261214-1939.fit (FIT, 591 lignes, dt=1.0s, 590s)
+                    2026-12-14T18:39:36+00:00 -> 2026-12-14T18:49:26+00:00 | Dist=1997.0 m | Coups=255.0
+  Estimateur .mc  : C:\Users\Emma\repos\connectiq\rower2backend\garmin\source\WristRowerEstimator.mc (parsed_from_mc, 24 constantes lues)
+                    POWER_CAL=0.637 | V_REF=3.839 m/s | SPM_EXP=0.900 | ACCEL_EXP=0.061 | EMA_ALPHA=0.0454
+
+[2] SYNCHRONISATION TEMPORELLE
+  Mode d'alignement : utc (demandé : auto)
+  Décalage de démarrage brut (Garmin - SmartRow) : +5.0 s
+  Corrélation croisée sur 'spm' (régime établi) :
+    r(lag=0s) = 0.3950 | best_lag = +9 s -> r = 0.5567
+  Décalage appliqué : +9 s
+
+[3] COMPARAISON GLOBALE PAR MÉTRIQUE (GRILLE 1 Hz ALIGNÉE)
+  Métrique                   SR moy   GM moy    Biais      MAE     RMSE    Err%       r   R²(NS)
+  ----------------------------------------------------------------------------------------------
+  Cadence (SPM)                26.9     27.0    +0.16     0.84     1.92    3.1%   0.461    0.066
+  Coups (cumul recalé) (coups)    124.2    122.9    -1.36     2.74     3.25    2.2%   1.000    0.998
+  Puissance (W)               123.8    108.4   -15.41    17.79    22.59   14.4%   0.578   -0.259
+  Allure (/500m) (s)          141.8    148.0    +6.29     7.58     9.59    5.3%   0.418   -0.538
+  Distance (cumul recalé) (m)    993.6    958.6   -34.96    39.31    47.38    4.0%   1.000    0.993
+  Force max (N)               392.2    373.1   -19.03    26.13    35.92    6.7%   0.275   -0.314
+  Travail / coup (J)          274.7    241.2   -33.44    36.79    44.60   13.4%   0.249   -1.149
+  Longueur tirage (cm)        114.2    104.6    -9.63    10.99    11.76    9.6%  -0.263   -2.212
+  Qualité du coup (%)      [zero_only_on_one_source] (SR=61.2, GM=0.0)
+
+[4] DÉRIVE CUMULÉE DANS LE TEMPS (RECALÉE À t=0 DE LA FENÊTRE COMMUNE)
+  Distance (m) — Dérive finale : -82.0 (-4.12%), taux : -8.69/min
+     25% (t=  142s) : SR=  475.5 | GM=  476.0 | Écart=   +0.5 ( +0.11%)
+     50% (t=  283s) : SR= 1000.7 | GM=  961.0 | Écart=  -39.7 ( -3.96%)
+     75% (t=  424s) : SR= 1502.0 | GM= 1436.0 | Écart=  -66.0 ( -4.39%)
+    100% (t=  566s) : SR= 1991.0 | GM= 1909.0 | Écart=  -82.0 ( -4.12%)
+  Coups de rame (#) — Dérive finale : -6.0 (-2.39%), taux : -0.64/min
+     25% (t=  142s) : SR=   58.5 | GM=   60.0 | Écart=   +1.5 ( +2.56%)
+     50% (t=  283s) : SR=  125.3 | GM=  123.0 | Écart=   -2.3 ( -1.86%)
+     75% (t=  424s) : SR=  188.0 | GM=  184.0 | Écart=   -4.0 ( -2.13%)
+    100% (t=  566s) : SR=  251.0 | GM=  245.0 | Écart=   -6.0 ( -2.39%)
+
+[5] ANALYSE PAR PLAGES DE CADENCE (SMARTROW)
+  Plage <20 SPM    (n=6 s) :
+    SPM       : SR=  15.5 | GM=  27.7 | Biais=+12.20 | MAE= 12.20 | RMSE= 12.65
+    Puiss(W)  : SR= 119.4 | GM= 118.0 | Biais= -1.42 | MAE=  9.75 | RMSE= 11.09
+    Allure(s) : SR= 142.5 | GM= 143.7 | Biais= +1.17 | MAE=  3.83 | RMSE=  4.68
+    Force(N)  : SR= 382.0 | GM= 392.7 | Biais=+10.67 | MAE= 24.67 | RMSE= 25.01
+    Travail(J): SR= 246.0 | GM= 256.5 | Biais=+10.53 | MAE= 14.44 | RMSE= 15.81
+    Long(cm)  : SR= 102.0 | GM= 106.0 | Biais= +4.00 | MAE=  4.00 | RMSE=  4.46
+  Plage 20-26 SPM  (n=143 s) :
+    SPM       : SR=  25.5 | GM=  26.2 | Biais= +0.63 | MAE=  0.74 | RMSE=  1.41
+    Puiss(W)  : SR= 111.1 | GM= 104.2 | Biais= -6.85 | MAE=  8.83 | RMSE= 10.92
+    Allure(s) : SR= 146.3 | GM= 149.7 | Biais= +3.37 | MAE=  4.33 | RMSE=  5.56
+    Force(N)  : SR= 370.7 | GM= 369.3 | Biais= -1.33 | MAE= 15.81 | RMSE= 24.97
+    Travail(J): SR= 257.3 | GM= 238.4 | Biais=-18.83 | MAE= 21.56 | RMSE= 24.97
+    Long(cm)  : SR= 113.2 | GM= 104.4 | Biais= -8.79 | MAE=  9.47 | RMSE=  9.83
+  Plage >26 SPM    (n=418 s) :
+    SPM       : SR=  27.5 | GM=  27.3 | Biais= -0.17 | MAE=  0.71 | RMSE=  1.42
+    Puiss(W)  : SR= 128.2 | GM= 109.7 | Biais=-18.55 | MAE= 20.99 | RMSE= 25.50
+    Allure(s) : SR= 140.2 | GM= 147.6 | Biais= +7.37 | MAE=  8.74 | RMSE= 10.68
+    Force(N)  : SR= 399.6 | GM= 374.2 | Biais=-25.47 | MAE= 29.65 | RMSE= 39.07
+    Travail(J): SR= 281.1 | GM= 242.0 | Biais=-39.07 | MAE= 42.32 | RMSE= 49.81
+    Long(cm)  : SR= 114.7 | GM= 104.6 | Biais=-10.11 | MAE= 11.61 | RMSE= 12.42
+
+[6] ÉVOLUTION PAR QUARTILES TEMPORELS (DÉTECTION DE DÉRIVE NON STATIONNAIRE)
+  Q1 [  0s..140s] : SPM SR=26.4 GM=26.6 | Puiss SR=113.5 GM=105.6 (Biais=-7.9) | Long SR=107.5 GM=104.7
+  Q2 [141s..282s] : SPM SR=28.4 GM=28.5 | Puiss SR=144.5 GM=118.2 (Biais=-26.3) | Long SR=118.9 GM=104.9
+  Q3 [283s..424s] : SPM SR=26.7 GM=26.8 | Puiss SR=124.6 GM=106.8 (Biais=-17.8) | Long SR=116.5 GM=104.5
+  Q4 [425s..566s] : SPM SR=26.0 GM=26.2 | Puiss SR=112.9 GM=103.1 (Biais=-9.8) | Long SR=113.9 GM=104.3
+
+[7] DIAGNOSTIC DE L'ÉTAT INTERNE (CAPTEURS POIGNET RÉELS)
+  aEff (m/s²) : moy=6.27, std=1.42, min=4.71, p10=4.98, p50=5.86, p90=8.44, max=10.43
+  Corrélations : r(aEff, Power_SR) = +0.044 | r(aEff, Power_GM) = +0.111 | r(SPM_GM, Power_SR) = +0.631
+  Matrice de corrélation capteurs poignet vs puissance SmartRow (sr_power_w) :
+    Capteur                r(vs SR_W)        Moy        Std      N
+    --------------------------------------------------------------
+    wrist_spm                   0.631      27.04       1.61    565
+    wrist_aeff                  0.044       6.26       1.41    565
+    wrist_drive_impulse         0.280       5.64       0.85    565
+    wrist_drive_peak           -0.168       7.48       2.75    565
+    wrist_drive_ms              0.044    1091.79     193.83    565
+    wrist_tilt_deg              0.201     168.93       2.77    565
+    wrist_mean_accel            0.137       5.29       1.02    565
+  Paramètres empiriques SmartRow : pente log(P)/log(SPM) = 0.68 | Longueur moy = 114.2 cm | Facteur de forme = 0.612
+
+[8] SIMULATION AVANT / APRÈS DES VARIANTES FTMS (CIBLE : SMARTROW)
+  Variante                                                  P.Biais   P.MAE  P.RMSE  All.MAE   DistErr    Loss
+  ------------------------------------------------------------------------------------------------------------
+  Brut garmin.fit (enregistré par la montre)                  -15.4    17.8    22.6     7.58    -82.0m   0.526
+  0. Actuel (WristRowerEstimator.mc)                          +16.3    18.2    23.8     6.48    +81.0m   0.537
+  1. Gain seul recalé (POWER_CAL=0.559)                        -0.8    10.4    16.2     4.58     -6.8m   0.182
+  2. Anti-dérive aEff (EMA adaptative + ACCEL_EXP=0.06)        -0.4    10.3    16.0     4.55     -4.7m   0.172
+  3. Ablation SPM pur (ACCEL_EXP=0.00, POWER_CAL=0.559)        -0.7     9.2    15.3     4.18     -5.5m   0.168
+  4. Combinaison complète (EMA aEff + ACCEL_EXP=0.06 + Bioméca)     -0.4    10.3    16.0     4.55     -4.7m   0.172
+  5. Recalibration FTMS optimisée (rowerrace.com)              -0.1     9.5    14.9     3.98     -0.4m   0.150
+  6. Candidat A/B (+ drive_ms=+0.01, tilt=+0.04)               +0.1     9.3    14.8     3.87     +0.2m   0.148
+
+[9] RECALIBRATION FTMS RECOMMANDÉE POUR WristRowerEstimator.mc (rowerrace.com)
+  Coût rowerrace.com : brut garmin.fit = 0.526 | .mc actuel = 0.537 -> optimisé = 0.148
+  Constante                      Actuel (.mc)      Recalibré        Écart
+  ------------------------------------------------------------------------
+  POWER_CALIBRATION_FACTOR              0.637          0.561       -0.076
+  CAL_REF_BOAT_SPEED_MS                 3.839          3.932       +0.093
+  CAL_SPM_EXP                           0.900          0.713       -0.187
+  CAL_ACCEL_EXP                         0.061          0.001       -0.060
+  AEFF_SESSION_BASE_ALPHA              0.0454         0.1500      +0.1046
+  DRIVE_MEAN_ACCEL_WEIGHT               0.002          0.783       +0.781
+  HANDLE_LEN_BASE_M                      1.05           1.14        +0.09
+  HANDLE_LEN_SLOPE                      0.008          0.008       +0.000
+  FORCE_FORM_FACTOR                     0.618          0.612       -0.006
+
+  Bloc Monkey C prêt à appliquer (garmin/source/WristRowerEstimator.mc) :
+    public static const POWER_CALIBRATION_FACTOR  = 0.561f;
+    private static const CAL_REF_BOAT_SPEED_MS     = 3.932f;
+    private static const CAL_SPM_EXP               = 0.713f;
+    private static const CAL_ACCEL_EXP             = 0.001f;
+    private static const AEFF_SESSION_BASE_ALPHA   = 0.1500f;
+    private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.783f;
+    private static const HANDLE_LEN_BASE_M         = 1.14f;
+    private static const HANDLE_LEN_SLOPE          = 0.008f;
+    public static const FORCE_FORM_FACTOR         = 0.612f;
+
+##############################################################################################
+SÉANCE 2/4 — 2026-12-14 19:13:03 UTC (smartRow-20261214-2013.csv <-> garmin-20261214-2013.fit)
+##############################################################################################
+==============================================================================================
+RECALIBRATION FTMS GARMIN AUTONOME (rowerrace.com) SUR RÉFÉRENCE SMARTROW
+  Référence (vérité terrain juste) : SmartRow
+  Données à ajuster (sans rameur)  : Garmin (WristRowerEstimator.mc)
+==============================================================================================
+
+[1] SOURCES DE DONNÉES & CONSTANTES MONTRE
+  SmartRow (réf.) : data\smartRow-20261214-2013.csv (CSV(sep=';', dec=','), 245 lignes, dt=2.0s, 558s)
+                    2026-12-14T19:13:03+00:00 -> 2026-12-14T19:22:21+00:00 | Dist=2000.0 m | Coups=246.0
+                    Métriques dérivées : stroke_quality_pct (derived: 100*Work/(PeakForce*Length_m))
+  Garmin (à cal.) : data\garmin-20261214-2013.fit (FIT, 596 lignes, dt=1.0s, 595s)
+                    2026-12-14T19:13:10+00:00 -> 2026-12-14T19:23:05+00:00 | Dist=1998.0 m | Coups=255.0
+  Estimateur .mc  : C:\Users\Emma\repos\connectiq\rower2backend\garmin\source\WristRowerEstimator.mc (parsed_from_mc, 24 constantes lues)
+                    POWER_CAL=0.637 | V_REF=3.839 m/s | SPM_EXP=0.900 | ACCEL_EXP=0.061 | EMA_ALPHA=0.0454
+
+[2] SYNCHRONISATION TEMPORELLE
+  Mode d'alignement : utc (demandé : auto)
+  Décalage de démarrage brut (Garmin - SmartRow) : +7.0 s
+  Corrélation croisée sur 'spm' (régime établi) :
+    r(lag=0s) = 0.8944 | best_lag = +17 s -> r = 0.9228
+  Décalage appliqué : +17 s
+
+[3] COMPARAISON GLOBALE PAR MÉTRIQUE (GRILLE 1 Hz ALIGNÉE)
+  Métrique                   SR moy   GM moy    Biais      MAE     RMSE    Err%       r   R²(NS)
+  ----------------------------------------------------------------------------------------------
+  Cadence (SPM)                26.1     26.2    +0.11     0.32     0.45    1.2%   0.908    0.812
+  Coups (cumul recalé) (coups)    124.3    121.1    -3.23     3.23     3.86    2.6%   1.000    0.997
+  Puissance (W)               126.6    105.2   -21.40    21.61    27.87   17.1%   0.835   -0.313
+  Allure (/500m) (s)          141.0    149.5    +8.53     8.60    10.29    6.1%   0.850   -0.405
+  Distance (cumul recalé) (m)   1024.3    946.5   -77.85    77.86    85.95    7.6%   1.000    0.978
+  Force max (N)               404.2    371.5   -32.74    37.37    53.78    9.2%   0.704   -0.100
+  Travail / coup (J)          288.5    240.6   -47.87    48.15    61.30   16.7%   0.736   -0.829
+  Longueur tirage (cm)        117.3    104.7   -12.52    12.53    13.50   10.7%   0.622   -5.017
+  Qualité du coup (%)      [zero_only_on_one_source] (SR=60.7, GM=0.0)
+
+[4] DÉRIVE CUMULÉE DANS LE TEMPS (RECALÉE À t=0 DE LA FENÊTRE COMMUNE)
+  Distance (m) — Dérive finale : -123.0 (-6.18%), taux : -13.23/min
+     25% (t=  140s) : SR=  531.5 | GM=  481.0 | Écart=  -50.5 ( -9.50%)
+     50% (t=  279s) : SR= 1045.0 | GM=  956.0 | Écart=  -89.0 ( -8.52%)
+     75% (t=  418s) : SR= 1522.5 | GM= 1413.0 | Écart= -109.5 ( -7.19%)
+    100% (t=  558s) : SR= 1990.0 | GM= 1867.0 | Écart= -123.0 ( -6.18%)
+  Coups de rame (#) — Dérive finale : -6.0 (-2.45%), taux : -0.65/min
+     25% (t=  140s) : SR=   63.5 | GM=   63.0 | Écart=   -0.5 ( -0.79%)
+     50% (t=  279s) : SR=  126.0 | GM=  121.0 | Écart=   -5.0 ( -3.97%)
+     75% (t=  418s) : SR=  185.5 | GM=  181.0 | Écart=   -4.5 ( -2.43%)
+    100% (t=  558s) : SR=  245.0 | GM=  239.0 | Écart=   -6.0 ( -2.45%)
+
+[5] ANALYSE PAR PLAGES DE CADENCE (SMARTROW)
+  Plage <20 SPM    (n=0 s) :
+    Données insuffisantes
+  Plage 20-26 SPM  (n=270 s) :
+    SPM       : SR=  25.2 | GM=  25.4 | Biais= +0.23 | MAE=  0.35 | RMSE=  0.49
+    Puiss(W)  : SR= 105.6 | GM=  97.8 | Biais= -7.85 | MAE=  7.99 | RMSE=  9.23
+    Allure(s) : SR= 148.6 | GM= 152.8 | Biais= +4.20 | MAE=  4.24 | RMSE=  4.71
+    Force(N)  : SR= 363.0 | GM= 360.1 | Biais= -2.93 | MAE= 10.91 | RMSE= 13.46
+    Travail(J): SR= 250.7 | GM= 231.9 | Biais=-18.82 | MAE= 18.94 | RMSE= 21.55
+    Long(cm)  : SR= 112.9 | GM= 104.0 | Biais= -8.81 | MAE=  8.81 | RMSE=  9.06
+  Plage >26 SPM    (n=289 s) :
+    SPM       : SR=  27.0 | GM=  27.0 | Biais= +0.00 | MAE=  0.29 | RMSE=  0.41
+    Puiss(W)  : SR= 146.1 | GM= 112.1 | Biais=-34.05 | MAE= 34.34 | RMSE= 37.72
+    Allure(s) : SR= 133.8 | GM= 146.3 | Biais=+12.57 | MAE= 12.67 | RMSE= 13.57
+    Force(N)  : SR= 442.6 | GM= 382.1 | Biais=-60.50 | MAE= 62.00 | RMSE= 73.59
+    Travail(J): SR= 323.8 | GM= 248.8 | Biais=-75.01 | MAE= 75.44 | RMSE= 82.67
+    Long(cm)  : SR= 121.4 | GM= 105.4 | Biais=-15.98 | MAE= 16.00 | RMSE= 16.60
+
+[6] ÉVOLUTION PAR QUARTILES TEMPORELS (DÉTECTION DE DÉRIVE NON STATIONNAIRE)
+  Q1 [  0s..138s] : SPM SR=27.1 GM=27.0 | Puiss SR=152.7 GM=113.9 (Biais=-38.8) | Long SR=122.2 GM=105.6
+  Q2 [139s..278s] : SPM SR=27.0 GM=27.2 | Puiss SR=141.7 GM=111.7 (Biais=-30.0) | Long SR=121.1 GM=105.3
+  Q3 [279s..418s] : SPM SR=25.7 GM=25.9 | Puiss SR=111.5 GM=99.7 (Biais=-11.8) | Long SR=113.9 GM=104.1
+  Q4 [419s..558s] : SPM SR=24.8 GM=25.0 | Puiss SR=100.6 GM=95.5 (Biais=-5.1) | Long SR=111.8 GM=104.0
+
+[7] DIAGNOSTIC DE L'ÉTAT INTERNE (CAPTEURS POIGNET RÉELS)
+  aEff (m/s²) : moy=5.86, std=1.87, min=4.26, p10=4.35, p50=5.34, p90=9.44, max=11.01
+  Corrélations : r(aEff, Power_SR) = +0.535 | r(aEff, Power_GM) = +0.753 | r(SPM_GM, Power_SR) = +0.879
+  Matrice de corrélation capteurs poignet vs puissance SmartRow (sr_power_w) :
+    Capteur                r(vs SR_W)        Moy        Std      N
+    --------------------------------------------------------------
+    wrist_spm                   0.879      26.22       1.03    559
+    wrist_aeff                  0.535       5.86       1.87    559
+    wrist_drive_impulse         0.680       5.58       0.47    559
+    wrist_drive_peak            0.388       6.77       3.15    559
+    wrist_drive_ms             -0.386    1199.24     210.70    559
+    wrist_tilt_deg              0.551     169.38       1.25    559
+    wrist_mean_accel            0.528       4.86       1.22    559
+  Replay 25 Hz (SensorLogger) : 60800 éch. (32.0 Hz, 595s) | Coups=464 | SPM moy=17.7 | aEff moy=8.29 m/s² | Drive moy=878 ms
+  Paramètres empiriques SmartRow : pente log(P)/log(SPM) = 4.20 | Longueur moy = 117.3 cm | Facteur de forme = 0.607
+
+[8] SIMULATION AVANT / APRÈS DES VARIANTES FTMS (CIBLE : SMARTROW)
+  Variante                                                  P.Biais   P.MAE  P.RMSE  All.MAE   DistErr    Loss
+  ------------------------------------------------------------------------------------------------------------
+  Brut garmin.fit (enregistré par la montre)                  -21.4    21.6    27.9     8.60   -123.0m   0.689
+  0. Actuel (WristRowerEstimator.mc)                           +0.5    12.2    14.4     4.20     -2.5m   0.153
+  1. Gain seul recalé (POWER_CAL=0.629)                        -1.1    11.8    14.5     4.10    -10.6m   0.169
+  2. Anti-dérive aEff (EMA adaptative + ACCEL_EXP=0.06)        -2.1    11.4    14.5     3.88    -16.2m   0.187
+  3. Ablation SPM pur (ACCEL_EXP=0.00, POWER_CAL=0.629)        +0.3    11.8    14.0     4.10     -3.0m   0.148
+  4. Combinaison complète (EMA aEff + ACCEL_EXP=0.06 + Bioméca)     -2.1    11.4    14.5     3.88    -16.2m   0.187
+  5. Recalibration FTMS optimisée (rowerrace.com)              +0.0    12.4    14.8     4.27     -4.8m   0.154
+  6. Candidat A/B (+ drive_ms=+0.01, tilt=+0.25)               +0.1    11.2    13.7     3.89     -4.9m   0.143
+
+[9] RECALIBRATION FTMS RECOMMANDÉE POUR WristRowerEstimator.mc (rowerrace.com)
+  Coût rowerrace.com : brut garmin.fit = 0.689 | .mc actuel = 0.153 -> optimisé = 0.154
+  Constante                      Actuel (.mc)      Recalibré        Écart
+  ------------------------------------------------------------------------
+  POWER_CALIBRATION_FACTOR              0.637          0.638       +0.001
+  CAL_REF_BOAT_SPEED_MS                 3.839          3.839       +0.000
+  CAL_SPM_EXP                           0.900          0.900       +0.000
+  CAL_ACCEL_EXP                         0.061          0.057       -0.004
+  AEFF_SESSION_BASE_ALPHA              0.0454         0.0413      -0.0041
+  DRIVE_MEAN_ACCEL_WEIGHT               0.002          0.000       -0.002
+  HANDLE_LEN_BASE_M                      1.05           1.17        +0.12
+  HANDLE_LEN_SLOPE                      0.008          0.008       +0.000
+  FORCE_FORM_FACTOR                     0.618          0.607       -0.011
+
+  Bloc Monkey C prêt à appliquer (garmin/source/WristRowerEstimator.mc) :
+    public static const POWER_CALIBRATION_FACTOR  = 0.638f;
+    private static const CAL_REF_BOAT_SPEED_MS     = 3.839f;
+    private static const CAL_SPM_EXP               = 0.900f;
+    private static const CAL_ACCEL_EXP             = 0.057f;
+    private static const AEFF_SESSION_BASE_ALPHA   = 0.0413f;
+    private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.000f;
+    private static const HANDLE_LEN_BASE_M         = 1.17f;
+    private static const HANDLE_LEN_SLOPE          = 0.008f;
+    public static const FORCE_FORM_FACTOR         = 0.607f;
+
+##############################################################################################
+SÉANCE 3/4 — 2026-12-15 07:52:39 UTC (smartRow-20261215-0852.csv <-> garmin-20261215-0852.fit)
+##############################################################################################
+==============================================================================================
+RECALIBRATION FTMS GARMIN AUTONOME (rowerrace.com) SUR RÉFÉRENCE SMARTROW
+  Référence (vérité terrain juste) : SmartRow
+  Données à ajuster (sans rameur)  : Garmin (WristRowerEstimator.mc)
+==============================================================================================
+
+[1] SOURCES DE DONNÉES & CONSTANTES MONTRE
+  SmartRow (réf.) : data\smartRow-20261215-0852.csv (CSV(sep=';', dec=','), 244 lignes, dt=2.0s, 541s)
+                    2026-12-15T07:52:39+00:00 -> 2026-12-15T08:01:40+00:00 | Dist=2000.0 m | Coups=246.0
+                    Métriques dérivées : stroke_quality_pct (derived: 100*Work/(PeakForce*Length_m))
+  Garmin (à cal.) : data\garmin-20261215-0852.fit (FIT, 567 lignes, dt=1.0s, 566s)
+                    2026-12-15T07:53:00+00:00 -> 2026-12-15T08:02:26+00:00 | Dist=1998.0 m | Coups=254.0
+  Estimateur .mc  : C:\Users\Emma\repos\connectiq\rower2backend\garmin\source\WristRowerEstimator.mc (parsed_from_mc, 24 constantes lues)
+                    POWER_CAL=0.637 | V_REF=3.839 m/s | SPM_EXP=0.900 | ACCEL_EXP=0.061 | EMA_ALPHA=0.0454
+
+[2] SYNCHRONISATION TEMPORELLE
+  Mode d'alignement : utc (demandé : auto)
+  Décalage de démarrage brut (Garmin - SmartRow) : +21.0 s
+  Corrélation croisée sur 'spm' (régime établi) :
+    r(lag=0s) = 0.6330 | best_lag = +24 s -> r = 0.7815
+  Décalage appliqué : +24 s
+
+[3] COMPARAISON GLOBALE PAR MÉTRIQUE (GRILLE 1 Hz ALIGNÉE)
+  Métrique                   SR moy   GM moy    Biais      MAE     RMSE    Err%       r   R²(NS)
+  ----------------------------------------------------------------------------------------------
+  Cadence (SPM)                26.9     27.0    +0.13     0.31     0.39    1.1%   0.815    0.617
+  Coups (cumul recalé) (coups)    122.4    121.8    -0.61     0.65     0.80    0.5%   1.000    1.000
+  Puissance (W)               138.3    122.8   -15.48    17.47    20.24   12.6%   0.323   -1.164
+  Allure (/500m) (s)          136.1    141.7    +5.57     6.31     7.16    4.6%   0.357   -1.235
+  Distance (cumul recalé) (m)    993.7    959.7   -34.06    34.73    44.32    3.5%   1.000    0.994
+  Force max (N)               419.9    423.1    +3.17    21.81    29.35    5.2%   0.376    0.108
+  Travail / coup (J)          308.3    273.5   -34.81    38.70    44.48   12.6%   0.061   -1.637
+  Longueur tirage (cm)        119.6    104.5   -15.11    15.13    16.13   12.7%  -0.641   -9.048
+  Qualité du coup (%)      [zero_only_on_one_source] (SR=61.3, GM=0.0)
+
+[4] DÉRIVE CUMULÉE DANS LE TEMPS (RECALÉE À t=0 DE LA FENÊTRE COMMUNE)
+  Distance (m) — Dérive finale : -83.0 (-4.17%), taux : -9.21/min
+     25% (t=  135s) : SR=  489.0 | GM=  484.0 | Écart=   -5.0 ( -1.02%)
+     50% (t=  270s) : SR=  991.0 | GM=  960.0 | Écart=  -31.0 ( -3.13%)
+     75% (t=  406s) : SR= 1498.5 | GM= 1438.0 | Écart=  -60.5 ( -4.04%)
+    100% (t=  541s) : SR= 1991.0 | GM= 1908.0 | Écart=  -83.0 ( -4.17%)
+  Coups de rame (#) — Dérive finale : -3.0 (-1.22%), taux : -0.33/min
+     25% (t=  135s) : SR=   62.0 | GM=   61.0 | Écart=   -1.0 ( -1.61%)
+     50% (t=  270s) : SR=  122.5 | GM=  122.0 | Écart=   -0.5 ( -0.41%)
+     75% (t=  406s) : SR=  183.5 | GM=  183.0 | Écart=   -0.5 ( -0.27%)
+    100% (t=  541s) : SR=  245.0 | GM=  242.0 | Écart=   -3.0 ( -1.22%)
+
+[5] ANALYSE PAR PLAGES DE CADENCE (SMARTROW)
+  Plage <20 SPM    (n=0 s) :
+    Données insuffisantes
+  Plage 20-26 SPM  (n=70 s) :
+    SPM       : SR=  25.7 | GM=  25.9 | Biais= +0.27 | MAE=  0.30 | RMSE=  0.40
+    Puiss(W)  : SR= 117.5 | GM= 114.3 | Biais= -3.22 | MAE=  4.34 | RMSE=  6.45
+    Allure(s) : SR= 143.6 | GM= 145.3 | Biais= +1.77 | MAE=  2.11 | RMSE=  2.84
+    Force(N)  : SR= 373.0 | GM= 411.9 | Biais=+38.84 | MAE= 39.53 | RMSE= 46.14
+    Travail(J): SR= 273.2 | GM= 265.0 | Biais= -8.13 | MAE= 10.56 | RMSE= 14.91
+    Long(cm)  : SR= 118.7 | GM= 104.0 | Biais=-14.65 | MAE= 14.65 | RMSE= 14.96
+  Plage >26 SPM    (n=472 s) :
+    SPM       : SR=  27.0 | GM=  27.2 | Biais= +0.11 | MAE=  0.31 | RMSE=  0.39
+    Puiss(W)  : SR= 141.4 | GM= 124.1 | Biais=-17.30 | MAE= 19.42 | RMSE= 21.54
+    Allure(s) : SR= 135.0 | GM= 141.2 | Biais= +6.14 | MAE=  6.93 | RMSE=  7.59
+    Force(N)  : SR= 426.9 | GM= 424.7 | Biais= -2.14 | MAE= 19.18 | RMSE= 25.94
+    Travail(J): SR= 313.5 | GM= 274.7 | Biais=-38.77 | MAE= 42.87 | RMSE= 47.32
+    Long(cm)  : SR= 119.8 | GM= 104.6 | Biais=-15.18 | MAE= 15.20 | RMSE= 16.30
+
+[6] ÉVOLUTION PAR QUARTILES TEMPORELS (DÉTECTION DE DÉRIVE NON STATIONNAIRE)
+  Q1 [  0s..134s] : SPM SR=27.4 GM=27.5 | Puiss SR=132.0 GM=129.0 (Biais=-3.0) | Long SR=113.3 GM=105.8
+  Q2 [135s..270s] : SPM SR=26.9 GM=27.0 | Puiss SR=143.6 GM=122.4 (Biais=-21.2) | Long SR=120.5 GM=104.2
+  Q3 [271s..405s] : SPM SR=26.8 GM=27.0 | Puiss SR=145.2 GM=121.3 (Biais=-23.9) | Long SR=123.0 GM=104.0
+  Q4 [406s..541s] : SPM SR=26.3 GM=26.5 | Puiss SR=132.4 GM=118.7 (Biais=-13.8) | Long SR=121.6 GM=104.0
+
+[7] DIAGNOSTIC DE L'ÉTAT INTERNE (CAPTEURS POIGNET RÉELS)
+  aEff (m/s²) : moy=6.90, std=2.02, min=5.14, p10=5.52, p50=5.85, p90=10.64, max=11.41
+  Corrélations : r(aEff, Power_SR) = -0.107 | r(aEff, Power_GM) = +0.789 | r(SPM_GM, Power_SR) = +0.434
+  Matrice de corrélation capteurs poignet vs puissance SmartRow (sr_power_w) :
+    Capteur                r(vs SR_W)        Moy        Std      N
+    --------------------------------------------------------------
+    wrist_spm                   0.434      26.94       0.55    542
+    wrist_aeff                 -0.107       6.90       2.02    542
+    wrist_drive_impulse         0.519       6.12       0.73    542
+    wrist_drive_peak           -0.168       8.13       3.32    542
+    wrist_drive_ms              0.245    1144.78     242.11    542
+    wrist_tilt_deg              0.034     171.80       1.29    542
+    wrist_mean_accel           -0.033       5.53       0.94    542
+  Replay 25 Hz (SensorLogger) : 57900 éch. (32.0 Hz, 567s) | Coups=508 | SPM moy=18.7 | aEff moy=9.37 m/s² | Drive moy=719 ms
+  Paramètres empiriques SmartRow : pente log(P)/log(SPM) = 1.74 | Longueur moy = 119.6 cm | Facteur de forme = 0.613
+
+[8] SIMULATION AVANT / APRÈS DES VARIANTES FTMS (CIBLE : SMARTROW)
+  Variante                                                  P.Biais   P.MAE  P.RMSE  All.MAE   DistErr    Loss
+  ------------------------------------------------------------------------------------------------------------
+  Brut garmin.fit (enregistré par la montre)                  -15.5    17.5    20.2     6.31    -83.0m   0.465
+  0. Actuel (WristRowerEstimator.mc)                           -1.1    10.6    13.7     3.56    -11.8m   0.152
+  1. Gain seul recalé (POWER_CAL=0.634)                        -1.8    10.8    13.8     3.65    -15.1m   0.165
+  2. Anti-dérive aEff (EMA adaptative + ACCEL_EXP=0.06)        -2.6    11.9    14.8     4.07    -18.9m   0.188
+  3. Ablation SPM pur (ACCEL_EXP=0.00, POWER_CAL=0.634)        -1.0     9.6    12.6     3.30    -11.0m   0.140
+  4. Combinaison complète (EMA aEff + ACCEL_EXP=0.06 + Bioméca)     -2.6    11.9    14.8     4.07    -18.9m   0.188
+  5. Recalibration FTMS optimisée (rowerrace.com)              +0.1     9.5    12.4     3.31     -5.6m   0.122
+  6. Candidat A/B (+ drive_ms=+0.06, tilt=-0.18)               -0.0     8.1    10.6     2.83     -6.1m   0.105
+
+[9] RECALIBRATION FTMS RECOMMANDÉE POUR WristRowerEstimator.mc (rowerrace.com)
+  Coût rowerrace.com : brut garmin.fit = 0.465 | .mc actuel = 0.152 -> optimisé = 0.122
+  Constante                      Actuel (.mc)      Recalibré        Écart
+  ------------------------------------------------------------------------
+  POWER_CALIBRATION_FACTOR              0.637          0.722       +0.085
+  CAL_REF_BOAT_SPEED_MS                 3.839          3.839       +0.000
+  CAL_SPM_EXP                           0.900          0.550       -0.350
+  CAL_ACCEL_EXP                         0.061          0.003       -0.058
+  AEFF_SESSION_BASE_ALPHA              0.0454         0.1396      +0.0942
+  DRIVE_MEAN_ACCEL_WEIGHT               0.002          1.000       +0.998
+  HANDLE_LEN_BASE_M                      1.05           1.20        +0.15
+  HANDLE_LEN_SLOPE                      0.008          0.008       +0.000
+  FORCE_FORM_FACTOR                     0.618          0.613       -0.005
+
+  Bloc Monkey C prêt à appliquer (garmin/source/WristRowerEstimator.mc) :
+    public static const POWER_CALIBRATION_FACTOR  = 0.722f;
+    private static const CAL_REF_BOAT_SPEED_MS     = 3.839f;
+    private static const CAL_SPM_EXP               = 0.550f;
+    private static const CAL_ACCEL_EXP             = 0.003f;
+    private static const AEFF_SESSION_BASE_ALPHA   = 0.1396f;
+    private static const DRIVE_MEAN_ACCEL_WEIGHT   = 1.000f;
+    private static const HANDLE_LEN_BASE_M         = 1.20f;
+    private static const HANDLE_LEN_SLOPE          = 0.008f;
+    public static const FORCE_FORM_FACTOR         = 0.613f;
+
+##############################################################################################
+SÉANCE 4/4 — 2026-12-15 18:32:01 UTC (smartRow-20261215-1931.csv <-> garmin-20261215-1931.fit)
+##############################################################################################
+==============================================================================================
+RECALIBRATION FTMS GARMIN AUTONOME (rowerrace.com) SUR RÉFÉRENCE SMARTROW
+  Référence (vérité terrain juste) : SmartRow
+  Données à ajuster (sans rameur)  : Garmin (WristRowerEstimator.mc)
+==============================================================================================
+
+[1] SOURCES DE DONNÉES & CONSTANTES MONTRE
+  SmartRow (réf.) : data\smartRow-20261215-1931.csv (CSV(sep=';', dec=','), 1215 lignes, dt=2.0s, 2826s)
+                    2026-12-15T18:32:01+00:00 -> 2026-12-15T19:19:07+00:00 | Dist=10000.0 m | Coups=1220.0
+                    Métriques dérivées : stroke_quality_pct (derived: 100*Work/(PeakForce*Length_m))
+  Garmin (à cal.) : data\garmin-20261215-1931.fit (FIT, 2829 lignes, dt=1.0s, 2828s)
+                    2026-12-15T18:32:14+00:00 -> 2026-12-15T19:19:22+00:00 | Dist=9999.0 m | Coups=1209.0
+  Estimateur .mc  : C:\Users\Emma\repos\connectiq\rower2backend\garmin\source\WristRowerEstimator.mc (parsed_from_mc, 24 constantes lues)
+                    POWER_CAL=0.637 | V_REF=3.839 m/s | SPM_EXP=0.900 | ACCEL_EXP=0.061 | EMA_ALPHA=0.0454
+
+[2] SYNCHRONISATION TEMPORELLE
+  Mode d'alignement : utc (demandé : auto)
+  Décalage de démarrage brut (Garmin - SmartRow) : +13.0 s
+  Corrélation croisée sur 'spm' (régime établi) :
+    r(lag=0s) = 0.8365 | best_lag = +16 s -> r = 0.9478
+  Décalage appliqué : +16 s
+
+[3] COMPARAISON GLOBALE PAR MÉTRIQUE (GRILLE 1 Hz ALIGNÉE)
+  Métrique                   SR moy   GM moy    Biais      MAE     RMSE    Err%       r   R²(NS)
+  ----------------------------------------------------------------------------------------------
+  Cadence (SPM)                25.8     25.9    +0.05     0.33     0.44    1.3%   0.941    0.881
+  Coups (cumul recalé) (coups)    616.9    616.2    -0.70     0.86     1.51    0.1%   1.000    1.000
+  Puissance (W)               123.6    123.7    +0.11    16.55    28.83   13.4%   0.824    0.364
+  Allure (/500m) (s)          143.0    141.6    -1.43     5.93     8.46    4.1%   0.872    0.438
+  Distance (cumul recalé) (m)   5078.8   5031.3   -47.48    48.12    57.65    0.9%   1.000    1.000
+  Force max (N)               394.2    442.2   +48.01    64.24    79.75   16.3%   0.800   -0.170
+  Travail / coup (J)          284.2    286.9    +2.65    37.34    60.75   13.1%   0.787    0.185
+  Longueur tirage (cm)        116.5    105.0   -11.49    11.70    13.44   10.0%   0.030   -2.710
+  Qualité du coup (%)      [zero_only_on_one_source] (SR=61.6, GM=0.0)
+
+[4] DÉRIVE CUMULÉE DANS LE TEMPS (RECALÉE À t=0 DE LA FENÊTRE COMMUNE)
+  Distance (m) — Dérive finale : +0.0 (+0.00%), taux : +0.00/min
+     25% (t=  706s) : SR= 2596.7 | GM= 2540.0 | Écart=  -56.7 ( -2.18%)
+     50% (t= 1412s) : SR= 5171.5 | GM= 5073.0 | Écart=  -98.5 ( -1.90%)
+     75% (t= 2119s) : SR= 7601.0 | GM= 7538.0 | Écart=  -63.0 ( -0.83%)
+    100% (t= 2825s) : SR= 9984.0 | GM= 9984.0 | Écart=   +0.0 ( +0.00%)
+  Coups de rame (#) — Dérive finale : -10.0 (-0.82%), taux : -0.21/min
+     25% (t=  706s) : SR=  313.7 | GM=  314.0 | Écart=   +0.3 ( +0.11%)
+     50% (t= 1412s) : SR=  626.5 | GM=  626.0 | Écart=   -0.5 ( -0.08%)
+     75% (t= 2119s) : SR=  923.5 | GM=  923.0 | Écart=   -0.5 ( -0.05%)
+    100% (t= 2825s) : SR= 1217.0 | GM= 1207.0 | Écart=  -10.0 ( -0.82%)
+
+[5] ANALYSE PAR PLAGES DE CADENCE (SMARTROW)
+  Plage <20 SPM    (n=0 s) :
+    Données insuffisantes
+  Plage 20-26 SPM  (n=1814 s) :
+    SPM       : SR=  25.0 | GM=  25.1 | Biais= +0.09 | MAE=  0.34 | RMSE=  0.46
+    Puiss(W)  : SR= 107.1 | GM= 118.1 | Biais=+11.01 | MAE= 13.90 | RMSE= 19.37
+    Allure(s) : SR= 148.8 | GM= 143.7 | Biais= -5.10 | MAE=  6.02 | RMSE=  8.28
+    Force(N)  : SR= 358.8 | GM= 434.7 | Biais=+75.93 | MAE= 76.46 | RMSE= 83.98
+    Travail(J): SR= 253.9 | GM= 282.0 | Biais=+28.10 | MAE= 32.11 | RMSE= 40.91
+    Long(cm)  : SR= 113.7 | GM= 105.0 | Biais= -8.68 | MAE=  8.99 | RMSE=  9.80
+  Plage >26 SPM    (n=1012 s) :
+    SPM       : SR=  27.2 | GM=  27.2 | Biais= -0.01 | MAE=  0.32 | RMSE=  0.39
+    Puiss(W)  : SR= 153.2 | GM= 133.8 | Biais=-19.42 | MAE= 21.30 | RMSE= 40.59
+    Allure(s) : SR= 132.7 | GM= 137.8 | Biais= +5.15 | MAE=  5.77 | RMSE=  8.76
+    Force(N)  : SR= 457.6 | GM= 455.5 | Biais= -2.05 | MAE= 42.33 | RMSE= 71.55
+    Travail(J): SR= 338.7 | GM= 295.8 | Biais=-42.95 | MAE= 46.72 | RMSE= 85.47
+    Long(cm)  : SR= 121.5 | GM= 105.0 | Biais=-16.52 | MAE= 16.54 | RMSE= 18.22
+
+[6] ÉVOLUTION PAR QUARTILES TEMPORELS (DÉTECTION DE DÉRIVE NON STATIONNAIRE)
+  Q1 [  0s..705s] : SPM SR=26.6 GM=26.6 | Puiss SR=138.6 GM=129.9 (Biais=-8.7) | Long SR=118.4 GM=105.0
+  Q2 [706s..1412s] : SPM SR=26.6 GM=26.6 | Puiss SR=136.5 GM=129.6 (Biais=-6.9) | Long SR=118.3 GM=105.0
+  Q3 [1413s..2118s] : SPM SR=25.2 GM=25.2 | Puiss SR=112.7 GM=118.9 (Biais=6.3) | Long SR=114.5 GM=105.0
+  Q4 [2119s..2825s] : SPM SR=24.9 GM=25.0 | Puiss SR=106.7 GM=116.5 (Biais=9.9) | Long SR=114.7 GM=105.0
+
+[7] DIAGNOSTIC DE L'ÉTAT INTERNE (CAPTEURS POIGNET RÉELS)
+  aEff (m/s²) : moy=5.21, std=1.60, min=3.52, p10=4.04, p50=4.54, p90=8.59, max=9.45
+  Corrélations : r(aEff, Power_SR) = +0.488 | r(aEff, Power_GM) = +0.669 | r(SPM_GM, Power_SR) = +0.816
+  Matrice de corrélation capteurs poignet vs puissance SmartRow (sr_power_w) :
+    Capteur                r(vs SR_W)        Moy        Std      N
+    --------------------------------------------------------------
+    wrist_spm                   0.816      25.85       1.21   2826
+    wrist_aeff                  0.488       5.21       1.60   2826
+    wrist_drive_impulse         0.489       5.67       0.56   2826
+    wrist_drive_peak            0.422       7.53       3.93   2826
+    wrist_drive_ms             -0.313    1200.23     251.55   2826
+    wrist_tilt_deg             -0.242     170.41       2.10   2826
+    wrist_mean_accel            0.463       5.01       1.47   2826
+  Replay 25 Hz (SensorLogger) : 289000 éch. (32.0 Hz, 2829s) | Coups=2179 | SPM moy=17.3 | aEff moy=8.29 m/s² | Drive moy=825 ms
+  Paramètres empiriques SmartRow : pente log(P)/log(SPM) = 4.39 | Longueur moy = 116.5 cm | Facteur de forme = 0.616
+
+[8] SIMULATION AVANT / APRÈS DES VARIANTES FTMS (CIBLE : SMARTROW)
+  Variante                                                  P.Biais   P.MAE  P.RMSE  All.MAE   DistErr    Loss
+  ------------------------------------------------------------------------------------------------------------
+  Brut garmin.fit (enregistré par la montre)                   +0.1    16.6    28.8     5.93     +0.0m   0.276
+  0. Actuel (WristRowerEstimator.mc)                           +0.5    12.0    23.9     4.23     -6.9m   0.230
+  1. Gain seul recalé (POWER_CAL=0.643)                        +1.6    12.4    23.8     4.37    +24.2m   0.249
+  2. Anti-dérive aEff (EMA adaptative + ACCEL_EXP=0.06)        +1.7    12.1    23.5     4.24    +25.3m   0.247
+  3. Ablation SPM pur (ACCEL_EXP=0.00, POWER_CAL=0.643)        +1.5    12.9    24.6     4.59    +22.4m   0.255
+  4. Combinaison complète (EMA aEff + ACCEL_EXP=0.06 + Bioméca)     +1.7    12.1    23.5     4.24    +25.3m   0.247
+  5. Recalibration FTMS optimisée (rowerrace.com)              -0.1    11.7    23.6     4.09    -26.6m   0.227
+  6. Candidat A/B (+ drive_ms=+0.00, tilt=-0.00)               +0.1    11.7    23.6     4.10    -23.4m   0.226
+
+[9] RECALIBRATION FTMS RECOMMANDÉE POUR WristRowerEstimator.mc (rowerrace.com)
+  Coût rowerrace.com : brut garmin.fit = 0.276 | .mc actuel = 0.230 -> optimisé = 0.226
+  Constante                      Actuel (.mc)      Recalibré        Écart
+  ------------------------------------------------------------------------
+  POWER_CALIBRATION_FACTOR              0.637          0.636       -0.001
+  CAL_REF_BOAT_SPEED_MS                 3.839          3.839       +0.000
+  CAL_SPM_EXP                           0.900          0.900       +0.000
+  CAL_ACCEL_EXP                         0.061          0.141       +0.080
+  AEFF_SESSION_BASE_ALPHA              0.0454         0.0266      -0.0188
+  DRIVE_MEAN_ACCEL_WEIGHT               0.002          0.808       +0.806
+  HANDLE_LEN_BASE_M                      1.05           1.16        +0.11
+  HANDLE_LEN_SLOPE                      0.008          0.008       +0.000
+  FORCE_FORM_FACTOR                     0.618          0.616       -0.002
+
+  Bloc Monkey C prêt à appliquer (garmin/source/WristRowerEstimator.mc) :
+    public static const POWER_CALIBRATION_FACTOR  = 0.636f;
+    private static const CAL_REF_BOAT_SPEED_MS     = 3.839f;
+    private static const CAL_SPM_EXP               = 0.900f;
+    private static const CAL_ACCEL_EXP             = 0.141f;
+    private static const AEFF_SESSION_BASE_ALPHA   = 0.0266f;
+    private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.808f;
+    private static const HANDLE_LEN_BASE_M         = 1.16f;
+    private static const HANDLE_LEN_SLOPE          = 0.008f;
+    public static const FORCE_FORM_FACTOR         = 0.616f;
+
+==============================================================================================
+SYNTHÈSE GLOBALE CONSOLIDÉE — 4 SÉANCE(S) (4492s actives, pondération par durée active)
+==============================================================================================
+
+[G1] RÉCAPITULATIF PAR SÉANCE (TRIÉ CHRONOLOGIQUEMENT, PARAMÈTRES GLOBAUX APPLIQUÉS)
+  Début (UTC)         Référence                   Actif   Lag LossBrut  Loss.mc  LossOpt   P.MAE   DistErr
+  --------------------------------------------------------------------------------------------------------
+  2026-12-14 18:39:31 smartRow-20261214-1939.csv   565s   +9s    0.526    0.537    0.520    17.8    +77.0m
+  2026-12-14 19:13:03 smartRow-20261214-2013.csv   559s  +17s    0.689    0.153    0.153    12.3     -5.1m
+  2026-12-15 07:52:39 smartRow-20261215-0852.csv   542s  +24s    0.465    0.152    0.155    10.4    -13.0m
+  2026-12-15 18:32:01 smartRow-20261215-1931.csv  2826s  +16s    0.276    0.230    0.231    12.0    -20.2m
+
+[G2] SIMULATION AVANT / APRÈS GLOBALE DES VARIANTES FTMS (TOUTES SÉANCES RÉUNIES)
+  Variante                                                  P.Biais   P.MAE  P.RMSE  All.MAE   DistErr    Loss
+  ------------------------------------------------------------------------------------------------------------
+  Brut garmin.fit (enregistré par la montre)                   -6.4    17.4    27.1     6.52   -288.0m   0.382
+  0. Actuel (WristRowerEstimator.mc)                           +2.3    12.7    21.9     4.43    +59.9m   0.249
+  1. Gain seul recalé global (POWER_CAL=0.629)                 +0.7    12.3    21.8     4.35     -7.3m   0.262
+  2. Anti-dérive aEff global (EMA adaptative + ACCEL_EXP=0.06)     +0.5    12.2    21.7     4.28    -13.6m   0.265
+  3. Ablation SPM pur global (ACCEL_EXP=0.00, POWER_CAL=0.629)     +0.9    12.6    22.1     4.47     +5.3m   0.262
+  4. Combinaison complète globale (EMA aEff + Bioméca)         +0.5    12.2    21.7     4.28    -13.6m   0.265
+  5. Recalibration FTMS optimisée globale (rowerrace.com)      +1.7    12.6    22.1     4.44    +38.6m   0.248
+
+[G3] RECALIBRATION FTMS GLOBALE RECOMMANDÉE POUR WristRowerEstimator.mc (rowerrace.com)
+  Fichier cible   : C:\Users\Emma\repos\connectiq\rower2backend\garmin\source\WristRowerEstimator.mc
+  Coût global     : brut garmin.fit = 0.382 | .mc actuel = 0.249 -> optimisé global = 0.248
+  Constante                      Actuel (.mc)      Recalibré        Écart
+  ------------------------------------------------------------------------
+  POWER_CALIBRATION_FACTOR              0.637          0.636       -0.001
+  CAL_REF_BOAT_SPEED_MS                 3.839          3.839       +0.000
+  CAL_SPM_EXP                           0.900          0.900       +0.000
+  CAL_ACCEL_EXP                         0.061          0.052       -0.009
+  AEFF_SESSION_BASE_ALPHA              0.0454         0.0454      +0.0000
+  DRIVE_MEAN_ACCEL_WEIGHT               0.002          0.046       +0.044
+  HANDLE_LEN_BASE_M                      1.05           1.17        +0.12
+  HANDLE_LEN_SLOPE                      0.008          0.008       +0.000
+  FORCE_FORM_FACTOR                     0.618          0.614       -0.004
+
+  Bloc Monkey C prêt à appliquer (garmin/source/WristRowerEstimator.mc) :
+    public static const POWER_CALIBRATION_FACTOR  = 0.636f;
+    private static const CAL_REF_BOAT_SPEED_MS     = 3.839f;
+    private static const CAL_SPM_EXP               = 0.900f;
+    private static const CAL_ACCEL_EXP             = 0.052f;
+    private static const AEFF_SESSION_BASE_ALPHA   = 0.0454f;
+    private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.046f;
+    private static const HANDLE_LEN_BASE_M         = 1.17f;
+    private static const HANDLE_LEN_SLOPE          = 0.008f;
+    public static const FORCE_FORM_FACTOR         = 0.614f;
+
+  [OK] --apply activé : 9 constante(s) globale(s) mise(s) à jour dans WristRowerEstimator.mc.
+
+Résultats JSON exportés vers : C:\Users\Emma\repos\connectiq\rower2backend\resultat\resultat_2026-12-15_20-56-19.json
