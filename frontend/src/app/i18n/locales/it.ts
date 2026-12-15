@@ -1,4 +1,4 @@
-export const it: Record<string, string> = {
+﻿export const it: Record<string, string> = {
   // Header, Navigation & General
   'APP_TITLE': 'ROWER RACE',
   'APP_SUBTITLE': 'CAMPIONATO MULTIPLAYER IN DIRETTA',
@@ -1781,13 +1781,9 @@ export const it: Record<string, string> = {
   'LEAGUE_NAME_GOLD': 'Oro',
   'LEAGUE_NAME_SILVER': 'Argento',
   'LEAGUE_NAME_BRONZE': 'Bronzo',
-  'LEAGUE_NAME_DIAMOND': 'Diamante',
-  'LEAGUE_NAME_PLATINUM': 'Platino',
   'LEAGUE_DESC_GOLD': 'Élite dei vogatori esperti regolarmente sul podio',
   'LEAGUE_DESC_SILVER': 'Vogatori intermedi in costante progressione',
   'LEAGUE_DESC_BRONZE': 'Lega di accesso e allenamento per tutti i vogatori',
-  'LEAGUE_DESC_DIAMOND': 'Élite mondiale e maestri del canottaggio esport',
-  'LEAGUE_DESC_PLATINUM': 'Atleti di alto livello e regatanti esperti',
   'PTS_DNF': '0 pt (Ritiro / DNF)',
   'PTS_BOT_CAP': '0 pt (Limite bot raggiunto: max 3 al giorno)',
   'PTS_BOT_WIN': '+10 pt: Vittoria contro bot',

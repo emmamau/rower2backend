@@ -2102,6 +2102,7 @@ def print_report(
     estimator_meta: Optional[Dict[str, Any]] = None,
     applied_changes: Optional[Dict[str, Tuple[float, float]]] = None,
     replay_25hz: Optional[Dict[str, Any]] = None,
+    show_apply_hint: bool = True,
 ) -> None:
     print("=" * 94)
     print("RECALIBRATION FTMS GARMIN AUTONOME (rowerrace.com) SUR RÉFÉRENCE SMARTROW")
@@ -2294,8 +2295,796 @@ def print_report(
 
             if applied_changes is not None:
                 print(f"\n  [OK] --apply activé : {len(applied_changes)} constante(s) mise(s) à jour dans WristRowerEstimator.mc.")
-            else:
+            elif show_apply_hint:
                 print("\n  [i] Exécutez avec --apply pour écrire automatiquement ces constantes dans WristRowerEstimator.mc.")
+
+
+# =============================================================================
+# Découverte, appariement et agrégation multi-couples (data/)
+# =============================================================================
+_FILENAME_DT_RE = re.compile(
+    r"(?<!\d)(\d{4})[-_]?(\d{2})[-_]?(\d{2})[-_T]?(\d{2})[-_:]?(\d{2})(?:[-_:]?(\d{2}))?(?!\d)"
+)
+
+
+def _parse_datetime_from_filename(path: Path) -> Optional[pd.Timestamp]:
+    """
+    Extrait une date/heure depuis le nom de fichier en repli.
+    Supporte notamment :
+      - smartRow-20261214-1939.fit / garmin-20261214-1939.fit
+      - smartRow-202612141939.fit  / garmin-202612141939.fit
+      - WaterRower_2026-12-14_19-39.fit / Garmin_2026-12-14_19-39.fit
+    """
+    m = _FILENAME_DT_RE.search(path.stem)
+    if not m:
+        return None
+    year, month, day, hour, minute = [int(m.group(i)) for i in range(1, 6)]
+    sec = int(m.group(6)) if m.group(6) is not None else 0
+    try:
+        return pd.Timestamp(year=year, month=month, day=day, hour=hour, minute=minute, second=sec, tz="UTC")
+    except ValueError:
+        return None
+
+
+def _classify_data_file(path: Path) -> Optional[str]:
+    """
+    Classe un fichier de data/ :
+      - 'reference' : préfixe smartRow* ou WaterRower* (insensible à la casse)
+      - 'garmin'    : préfixe garmin* (insensible à la casse)
+      - None        : ignoré
+    """
+    if not path.is_file():
+        return None
+    if path.suffix.lower() not in {".fit", ".csv"}:
+        return None
+    stem_low = path.stem.lower()
+    if stem_low.startswith("smartrow") or stem_low.startswith("waterrower"):
+        return "reference"
+    if stem_low.startswith("garmin"):
+        return "garmin"
+    return None
+
+
+def _load_candidate_file(path: Path, role: str) -> Dict[str, Any]:
+    """
+    Charge un fichier candidat (SmartRow/WaterRower ou Garmin) et détermine sa fenêtre temporelle
+    en privilégiant l'horodatage interne FIT/CSV (start_utc/end_utc), avec repli sur le nom de fichier.
+    """
+    df: Optional[pd.DataFrame] = None
+    meta: Optional[Dict[str, Any]] = None
+    load_error: Optional[str] = None
+    start_ts: Optional[pd.Timestamp] = None
+    end_ts: Optional[pd.Timestamp] = None
+    time_source = "unknown"
+
+    try:
+        if role == "reference":
+            df, meta = load_smartrow(path)
+        else:
+            df, meta = load_garmin(path)
+        if meta and meta.get("start_utc"):
+            start_ts = pd.to_datetime(meta["start_utc"], utc=True, errors="coerce")
+            if pd.isna(start_ts):
+                start_ts = None
+            else:
+                time_source = "internal_utc"
+        if meta and meta.get("end_utc"):
+            end_ts = pd.to_datetime(meta["end_utc"], utc=True, errors="coerce")
+            if pd.isna(end_ts):
+                end_ts = None
+    except Exception as exc:
+        load_error = str(exc)
+
+    if start_ts is None:
+        fn_ts = _parse_datetime_from_filename(path)
+        if fn_ts is not None:
+            start_ts = fn_ts
+            end_ts = fn_ts
+            time_source = "filename"
+
+    return {
+        "path": path,
+        "role": role,
+        "df": df,
+        "meta": meta,
+        "start_ts": start_ts,
+        "end_ts": end_ts,
+        "time_source": time_source,
+        "load_error": load_error,
+    }
+
+
+def discover_session_pairs(
+    data_dir: Path,
+    tolerance_min: float = 15.0,
+) -> Dict[str, Any]:
+    """
+    Scanne un répertoire (ex. data/) et apparie en 1-à-1 chaque fichier de référence
+    (smartRow* / WaterRower*) avec son fichier Garmin (garmin*) correspondant à la même
+    date/heure (dans tolerance_min minutes), triés par ordre chronologique.
+    """
+    if not data_dir.exists() or not data_dir.is_dir():
+        raise FileNotFoundError(f"Répertoire de données introuvable : {data_dir}")
+
+    ref_items: List[Dict[str, Any]] = []
+    gm_items: List[Dict[str, Any]] = []
+    ignored_files: List[Dict[str, str]] = []
+
+    for entry in sorted(data_dir.iterdir(), key=lambda p: p.name.lower()):
+        if not entry.is_file():
+            continue
+        role = _classify_data_file(entry)
+        if role is None:
+            ignored_files.append({"path": str(entry), "reason": "préfixe ou extension non pris en charge"})
+            continue
+        item = _load_candidate_file(entry, role)
+        if item["load_error"] is not None or item["df"] is None or item["meta"] is None:
+            ignored_files.append({"path": str(entry), "reason": f"erreur de lecture : {item['load_error']}"})
+            continue
+        if item["start_ts"] is None:
+            ignored_files.append({"path": str(entry), "reason": "horodatage introuvable (interne et nom de fichier)"})
+            continue
+        if role == "reference":
+            ref_items.append(item)
+        else:
+            gm_items.append(item)
+
+    tol_s = max(0.0, float(tolerance_min) * 60.0)
+    candidates: List[Tuple[int, float, float, int, int]] = []
+    for ri, r_item in enumerate(ref_items):
+        r_start: pd.Timestamp = r_item["start_ts"]
+        r_end: pd.Timestamp = r_item["end_ts"] if r_item["end_ts"] is not None else r_start
+        for gi, g_item in enumerate(gm_items):
+            g_start: pd.Timestamp = g_item["start_ts"]
+            g_end: pd.Timestamp = g_item["end_ts"] if g_item["end_ts"] is not None else g_start
+            start_diff_s = abs(float((g_start - r_start).total_seconds()))
+            overlap_s = max(0.0, float((min(r_end, g_end) - max(r_start, g_start)).total_seconds()))
+            if start_diff_s <= tol_s:
+                has_overlap_rank = 0 if overlap_s > 0.0 else 1
+                candidates.append((has_overlap_rank, start_diff_s, -overlap_s, ri, gi))
+
+    candidates.sort()
+    used_ref: set[int] = set()
+    used_gm: set[int] = set()
+    pairs: List[Dict[str, Any]] = []
+
+    for _, start_diff_s, neg_overlap_s, ri, gi in candidates:
+        if ri in used_ref or gi in used_gm:
+            continue
+        used_ref.add(ri)
+        used_gm.add(gi)
+        r_item = ref_items[ri]
+        g_item = gm_items[gi]
+        pairs.append(
+            {
+                "start_ts": r_item["start_ts"],
+                "start_utc": r_item["start_ts"].isoformat(),
+                "start_diff_s": float(start_diff_s),
+                "overlap_s": float(-neg_overlap_s),
+                "time_source": f"{r_item['time_source']}/{g_item['time_source']}",
+                "sr_path": r_item["path"],
+                "gm_path": g_item["path"],
+                "sr_df": r_item["df"],
+                "sr_meta": r_item["meta"],
+                "gm_df": g_item["df"],
+                "gm_meta": g_item["meta"],
+            }
+        )
+
+    pairs.sort(key=lambda p: (p["start_ts"], p["sr_path"].name.lower()))
+
+    unmatched_ref = [
+        {"path": str(ref_items[i]["path"]), "start_utc": ref_items[i]["start_ts"].isoformat()}
+        for i in range(len(ref_items))
+        if i not in used_ref
+    ]
+    unmatched_gm = [
+        {"path": str(gm_items[i]["path"]), "start_utc": gm_items[i]["start_ts"].isoformat()}
+        for i in range(len(gm_items))
+        if i not in used_gm
+    ]
+
+    return {
+        "data_dir": str(data_dir),
+        "tolerance_min": float(tolerance_min),
+        "pairs": pairs,
+        "unmatched_reference": unmatched_ref,
+        "unmatched_garmin": unmatched_gm,
+        "ignored_files": ignored_files,
+    }
+
+
+def print_discovery_summary(discovery: Dict[str, Any]) -> None:
+    print("=" * 94)
+    print(f"DÉCOUVERTE ET APPARIEMENT MULTI-COUPLES — {discovery['data_dir']}")
+    print(f"  Tolérance d'appariement : ±{discovery['tolerance_min']:.1f} min | Tri : chronologique (date/heure)")
+    print("=" * 94)
+    pairs = discovery["pairs"]
+    print(f"\n[0] COUPLES RETENUS ({len(pairs)})")
+    if not pairs:
+        print("  Aucun couple (smartRow*/WaterRower*, garmin*) apparié.")
+    else:
+        hdr = f"  {'#':>2}  {'Début (UTC)':<22} {'Référence':<28} {'Garmin':<26} {'Δdéb':>6} {'Chev.':>6}"
+        print(hdr)
+        print("  " + "-" * (len(hdr) - 2))
+        for idx, p in enumerate(pairs, start=1):
+            start_lbl = p["start_utc"][:19].replace("T", " ")
+            print(
+                f"  {idx:>2}  {start_lbl:<22} {p['sr_path'].name:<28} {p['gm_path'].name:<26} "
+                f"{p['start_diff_s']:>5.0f}s {p['overlap_s']:>5.0f}s"
+            )
+
+    if discovery["unmatched_reference"] or discovery["unmatched_garmin"] or discovery["ignored_files"]:
+        print("\n  Fichiers non appariés / ignorés :")
+        for u in discovery["unmatched_reference"]:
+            print(f"    - [Réf. non appariée]   {u['path']} (début={u['start_utc']})")
+        for u in discovery["unmatched_garmin"]:
+            print(f"    - [Garmin non apparié]  {u['path']} (début={u['start_utc']})")
+        for ig in discovery["ignored_files"]:
+            print(f"    - [Ignoré]              {ig['path']} ({ig['reason']})")
+
+
+def _aggregate_variant_results(
+    name: str,
+    per_session_variants: List[Dict[str, Any]],
+    weights: List[float],
+    params: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Agrège les résultats d'une même variante FTMS sur plusieurs séances indépendantes :
+      - total_loss : moyenne pondérée par la durée active de chaque séance
+      - métriques puissance / allure : moyenne pondérée par le nombre de points actifs
+      - erreur de distance finale : somme et moyenne pondérée sur l'ensemble des séances
+    """
+    w_arr = np.array(weights, dtype=float)
+    w_sum = float(np.sum(w_arr)) if len(w_arr) > 0 else 0.0
+    if w_sum <= 0.0:
+        w_arr = np.ones(len(per_session_variants), dtype=float)
+        w_sum = float(np.sum(w_arr))
+
+    def _wavg(vals: List[float], w_list: List[float]) -> float:
+        num = 0.0
+        den = 0.0
+        for v, w in zip(vals, w_list):
+            if v is not None and np.isfinite(v) and w > 0:
+                num += float(v) * float(w)
+                den += float(w)
+        return (num / den) if den > 0 else float("nan")
+
+    def _wrmse(rmses: List[float], w_list: List[float]) -> float:
+        num = 0.0
+        den = 0.0
+        for r, w in zip(rmses, w_list):
+            if r is not None and np.isfinite(r) and w > 0:
+                num += (float(r) ** 2) * float(w)
+                den += float(w)
+        return math.sqrt(num / den) if den > 0 else float("nan")
+
+    loss_keys = ("total_loss", "power_mae_w", "power_bias_w", "pace_mae_s", "dist_err_pct")
+    agg_loss = {
+        k: _wavg([float(v.get("loss", {}).get(k, float("nan"))) for v in per_session_variants], weights)
+        for k in loss_keys
+    }
+
+    agg_metrics: Dict[str, Any] = {}
+    for metric_key in ("power_w", "pace_s", "distance_m"):
+        sub_stats = [v.get("metrics", {}).get(metric_key) for v in per_session_variants]
+        present = [(st, w) for st, w in zip(sub_stats, weights) if st]
+        if not present:
+            continue
+        m_weights = [float(st.get("n", w)) for st, w in present]
+        agg_metrics[metric_key] = {
+            "n": int(sum(int(st.get("n", 0)) for st, _ in present)),
+            "bias": _wavg([float(st.get("bias", float("nan"))) for st, _ in present], m_weights),
+            "mae": _wavg([float(st.get("mae", float("nan"))) for st, _ in present], m_weights),
+            "rmse": _wrmse([float(st.get("rmse", float("nan"))) for st, _ in present], m_weights),
+        }
+
+    sr_dists = [float(v.get("final_dist_sr_m", float("nan"))) for v in per_session_variants]
+    sim_dists = [float(v.get("final_dist_sim_m", float("nan"))) for v in per_session_variants]
+    valid_d = [(sd, gd) for sd, gd in zip(sr_dists, sim_dists) if np.isfinite(sd) and np.isfinite(gd)]
+    tot_sr_dist = float(sum(sd for sd, _ in valid_d)) if valid_d else float("nan")
+    tot_sim_dist = float(sum(gd for _, gd in valid_d)) if valid_d else float("nan")
+    tot_dist_err = (tot_sim_dist - tot_sr_dist) if (np.isfinite(tot_sr_dist) and np.isfinite(tot_sim_dist)) else float("nan")
+    tot_dist_err_pct = (
+        (tot_dist_err / tot_sr_dist * 100.0)
+        if (np.isfinite(tot_dist_err) and np.isfinite(tot_sr_dist) and tot_sr_dist > 0)
+        else float("nan")
+    )
+
+    out: Dict[str, Any] = {
+        "name": name,
+        "loss": agg_loss,
+        "metrics": agg_metrics,
+        "final_dist_sr_m": tot_sr_dist,
+        "final_dist_sim_m": tot_sim_dist,
+        "final_dist_err_m": tot_dist_err,
+        "final_dist_err_pct": tot_dist_err_pct,
+        "per_session_losses": [float(v.get("loss", {}).get("total_loss", float("nan"))) for v in per_session_variants],
+    }
+    if params is not None:
+        out["params"] = params
+    return out
+
+
+def optimize_ftms_calibration_multi(
+    sessions: List[Dict[str, Any]],
+    algo: Dict[str, float],
+    *,
+    handle_base_m: float,
+    handle_slope: float,
+    force_form_factor: float,
+) -> Dict[str, Any]:
+    """
+    Optimise les paramètres FTMS de WristRowerEstimator.mc conjointement sur l'ensemble des séances
+    en minimisant la moyenne pondérée par durée active des coûts rowerrace.com de chaque séance.
+    Chaque séance est simulée indépendamment (réinitialisation de l'EMA de session et de la distance tarée).
+    """
+    ratio_min = float(algo.get("AEFF_RATIO_MIN", 0.80))
+    ratio_max = float(algo.get("AEFF_RATIO_MAX", 1.25))
+    base_min = float(algo.get("AEFF_SESSION_BASE_MIN", 2.00))
+    drag = float(algo["ERG_DRAG_CONST"])
+    ref_spm = float(algo["CAL_REF_SPM"])
+    max_w = float(algo["MAX_WATTS"])
+
+    precomp: List[Dict[str, Any]] = []
+    for s in sessions:
+        aligned = s["aligned"]
+        aeff = s["aeff"]
+        spm, active_mask = _extract_effective_spm(aligned, algo)
+        weight = max(1.0, float(int(active_mask.sum())))
+        precomp.append(
+            {
+                "aligned": aligned,
+                "aeff": aeff,
+                "spm": spm,
+                "active_mask": active_mask,
+                "weight": weight,
+                "n": len(spm),
+                "sr_power": aligned["sr_power_w"].to_numpy(dtype=float),
+                "sr_pace": aligned["sr_pace_s"].to_numpy(dtype=float),
+                "sr_final_dist": float(aligned["sr_distance_m_tared"].iloc[-1]),
+                "has_drive_components": _has_drive_components(aligned),
+            }
+        )
+
+    optimize_w_mean = any(item["has_drive_components"] for item in precomp)
+    total_weight = float(sum(item["weight"] for item in precomp))
+
+    bounds = [
+        (0.25, 1.50),    # POWER_CALIBRATION_FACTOR
+        (3.00, 4.80),    # CAL_REF_BOAT_SPEED_MS
+        (0.15, 0.90),    # CAL_SPM_EXP
+        (0.00, 0.35),    # CAL_ACCEL_EXP
+        (0.002, 0.150),  # AEFF_SESSION_BASE_ALPHA
+    ]
+    if optimize_w_mean:
+        bounds.append((0.00, 1.00))  # DRIVE_MEAN_ACCEL_WEIGHT
+
+    def _objective(x: np.ndarray) -> float:
+        p_cal, v_ref, spm_exp, acc_exp, base_alpha = [float(v) for v in x[:5]]
+        w_mean = float(x[5]) if optimize_w_mean else None
+        loss_sum = 0.0
+        for item in precomp:
+            aeff_cur = (
+                _compute_aeff_from_components(item["aligned"], w_mean, algo)
+                if (w_mean is not None and item["has_drive_components"])
+                else item["aeff"]
+            )
+            spm = item["spm"]
+            active_mask = item["active_mask"]
+            n = item["n"]
+            base = np.empty(n, dtype=float)
+            b = float(aeff_cur[0])
+            for i in range(n):
+                if active_mask[i]:
+                    alpha_1hz = min(0.5, max(1e-4, base_alpha * (float(spm[i]) / 60.0)))
+                    b = (1.0 - alpha_1hz) * b + alpha_1hz * float(aeff_cur[i])
+                base[i] = max(b, base_min)
+            aeff_ratio = np.clip(aeff_cur / base, ratio_min, ratio_max)
+
+            v_boat = v_ref * ((spm / ref_spm) ** spm_exp) * (aeff_ratio ** acc_exp)
+            watts = np.where(active_mask, np.clip(drag * (v_boat ** 3) * p_cal, 0.0, max_w), 0.0)
+            pace = np.where(watts > 0, 500.0 * ((drag / np.maximum(watts, 1.0)) ** (1.0 / 3.0)), np.nan)
+            speed = np.minimum(np.where(watts > 0, (watts / drag) ** (1.0 / 3.0), 0.0), 8.33)
+            final_dist = float(np.sum(speed) - speed[0])
+
+            loss_s = _compute_rowerrace_loss(
+                item["sr_power"], item["sr_pace"], item["sr_final_dist"], watts, pace, final_dist
+            )["total_loss"]
+            loss_sum += item["weight"] * loss_s
+        return loss_sum / max(total_weight, 1.0)
+
+    x0_curr_list = [
+        np.clip(algo["POWER_CALIBRATION_FACTOR"], bounds[0][0], bounds[0][1]),
+        np.clip(algo["CAL_REF_BOAT_SPEED_MS"], bounds[1][0], bounds[1][1]),
+        np.clip(algo["CAL_SPM_EXP"], bounds[2][0], bounds[2][1]),
+        np.clip(algo["CAL_ACCEL_EXP"], bounds[3][0], bounds[3][1]),
+        np.clip(algo["AEFF_SESSION_BASE_ALPHA"], bounds[4][0], bounds[4][1]),
+    ]
+    if optimize_w_mean:
+        x0_curr_list.append(np.clip(algo.get("DRIVE_MEAN_ACCEL_WEIGHT", 0.55), 0.0, 1.0))
+    x0_curr = np.array(x0_curr_list, dtype=float)
+
+    num_gain = 0.0
+    den_gain = 0.0
+    for item in precomp:
+        p_mask = item["active_mask"] & np.isfinite(item["sr_power"]) & (item["sr_power"] > 0)
+        if p_mask.any():
+            raw_spm_p = drag * ((algo["CAL_REF_BOAT_SPEED_MS"] * ((item["spm"][p_mask] / ref_spm) ** algo["CAL_SPM_EXP"])) ** 3)
+            num_gain += float(np.sum(raw_spm_p * item["sr_power"][p_mask]))
+            den_gain += float(np.sum(raw_spm_p ** 2))
+    opt_gain_init = (num_gain / max(den_gain, 1e-6)) if den_gain > 0 else algo["POWER_CALIBRATION_FACTOR"]
+    x0_emp_list = [
+        np.clip(opt_gain_init, bounds[0][0], bounds[0][1]),
+        np.clip(algo["CAL_REF_BOAT_SPEED_MS"], bounds[1][0], bounds[1][1]),
+        0.55,
+        0.04,
+        0.02,
+    ]
+    if optimize_w_mean:
+        x0_emp_list.append(0.55)
+    x0_emp = np.array(x0_emp_list, dtype=float)
+
+    best_res = None
+    for x0 in (x0_curr, x0_emp):
+        res_powell = minimize(_objective, x0, method="Powell", bounds=bounds, options={"maxiter": 600, "ftol": 1e-5})
+        res_lbfgs = minimize(_objective, res_powell.x, method="L-BFGS-B", bounds=bounds, options={"maxiter": 200})
+        cand = res_lbfgs if res_lbfgs.fun <= res_powell.fun else res_powell
+        if best_res is None or cand.fun < best_res.fun:
+            best_res = cand
+
+    opt_p_cal = round(float(best_res.x[0]), 3)
+    opt_v_ref = round(float(best_res.x[1]), 3)
+    opt_spm_exp = round(float(best_res.x[2]), 3)
+    opt_acc_exp = round(float(best_res.x[3]), 3)
+    opt_alpha = round(float(best_res.x[4]), 4)
+    opt_w_mean = round(float(best_res.x[5]), 3) if optimize_w_mean else None
+
+    per_session_opt: List[Dict[str, Any]] = []
+    weights = [item["weight"] for item in precomp]
+    for item in precomp:
+        aeff_for_opt = (
+            _compute_aeff_from_components(item["aligned"], opt_w_mean, algo)
+            if (opt_w_mean is not None and item["has_drive_components"])
+            else item["aeff"]
+        )
+        per_session_opt.append(
+            _simulate_variant(
+                item["aligned"],
+                aeff_for_opt,
+                name="5. Recalibration FTMS optimisée globale (rowerrace.com)",
+                power_cal_factor=opt_p_cal,
+                ref_boat_speed=opt_v_ref,
+                spm_exp=opt_spm_exp,
+                accel_exp=opt_acc_exp,
+                aeff_norm_mode="adaptive_ema",
+                aeff_session_base_alpha=opt_alpha,
+                handle_base_m=handle_base_m,
+                handle_slope=handle_slope,
+                force_form_factor=force_form_factor,
+                algo=algo,
+            )
+        )
+
+    recommended_constants: Dict[str, float] = {
+        "POWER_CALIBRATION_FACTOR": opt_p_cal,
+        "CAL_REF_BOAT_SPEED_MS": opt_v_ref,
+        "CAL_SPM_EXP": opt_spm_exp,
+        "CAL_ACCEL_EXP": opt_acc_exp,
+        "AEFF_SESSION_BASE_ALPHA": opt_alpha,
+    }
+    if opt_w_mean is not None:
+        recommended_constants["DRIVE_MEAN_ACCEL_WEIGHT"] = opt_w_mean
+    if any("sr_stroke_length_cm" in item["aligned"].columns for item in precomp):
+        recommended_constants["HANDLE_LEN_BASE_M"] = round(handle_base_m, 2)
+        recommended_constants["HANDLE_LEN_SLOPE"] = round(handle_slope, 3)
+    if any("sr_stroke_quality_pct" in item["aligned"].columns for item in precomp):
+        recommended_constants["FORCE_FORM_FACTOR"] = round(force_form_factor, 3)
+
+    agg_opt_variant = _aggregate_variant_results(
+        "5. Recalibration FTMS optimisée globale (rowerrace.com)",
+        per_session_opt,
+        weights,
+        params=dict(recommended_constants),
+    )
+
+    return {
+        "converged": bool(best_res.success),
+        "optimizer_loss": float(best_res.fun),
+        "recommended_constants": recommended_constants,
+        "variant": agg_opt_variant,
+        "per_session_variants": per_session_opt,
+    }
+
+
+def simulate_wrist_improvements_multi(
+    session_results: List[Dict[str, Any]],
+    algo: Optional[Dict[str, float]] = None,
+) -> Dict[str, Any]:
+    """
+    Agrège les simulations Avant / Après et exécute l'optimisation FTMS globale
+    sur l'ensemble des séances valides appariées (pondération par durée active).
+    """
+    c = algo if algo is not None else CURRENT_ALGO
+    valid_sessions: List[Dict[str, Any]] = []
+    for sr in session_results:
+        sim_s = sr.get("sim", {})
+        if sim_s.get("status") != "ok":
+            continue
+        aligned = sr["aligned"]
+        aeff, _ = _extract_direct_or_reconstructed_aeff(aligned, algo=c)
+        _, active_mask = _extract_effective_spm(aligned, c)
+        valid_sessions.append(
+            {
+                "sr_path": sr["sr_path"],
+                "gm_path": sr["gm_path"],
+                "start_utc": sr["start_utc"],
+                "applied_lag_s": sr["applied_lag_s"],
+                "aligned": aligned,
+                "aeff": aeff,
+                "active_s": max(1, int(active_mask.sum())),
+                "sim": sim_s,
+            }
+        )
+
+    if not valid_sessions:
+        return {"status": "skipped", "reason": "Aucune séance valide pour l'agrégation globale."}
+
+    weights = [float(s["active_s"]) for s in valid_sessions]
+
+    # Moyennes biomécaniques agrégées sur l'ensemble des séances
+    len_vals: List[float] = []
+    q_vals: List[float] = []
+    num_spm_gain = 0.0
+    den_spm_gain = 0.0
+    for s in valid_sessions:
+        aligned = s["aligned"]
+        spm_s, active_mask = _extract_effective_spm(aligned, c)
+        p_mask = active_mask & np.isfinite(aligned["sr_power_w"]) & (aligned["sr_power_w"] > 0)
+        if p_mask.any():
+            raw_spm_p = c["ERG_DRAG_CONST"] * (
+                (c["CAL_REF_BOAT_SPEED_MS"] * ((spm_s[p_mask] / c["CAL_REF_SPM"]) ** c["CAL_SPM_EXP"])) ** 3
+            )
+            sr_p = aligned["sr_power_w"].to_numpy(dtype=float)[p_mask]
+            num_spm_gain += float(np.sum(raw_spm_p * sr_p))
+            den_spm_gain += float(np.sum(raw_spm_p ** 2))
+        if "sr_stroke_length_cm" in aligned.columns:
+            lv = aligned["sr_stroke_length_cm"][p_mask].dropna()
+            lv = lv[lv > 0]
+            len_vals.extend((lv / 100.0).tolist())
+        if "sr_stroke_quality_pct" in aligned.columns:
+            qv = aligned["sr_stroke_quality_pct"][p_mask].dropna()
+            qv = qv[qv > 0]
+            q_vals.extend((qv / 100.0).tolist())
+
+    opt_cal_spm_only = (num_spm_gain / den_spm_gain) if den_spm_gain > 0 else c["POWER_CALIBRATION_FACTOR"]
+    eff_handle_base_m = round(float(np.mean(len_vals)), 2) if len_vals else c["HANDLE_LEN_BASE_M"]
+    eff_form_factor = round(float(np.mean(q_vals)), 3) if q_vals else c["FORCE_FORM_FACTOR"]
+
+    # Baseline brute agrégée
+    raw_baselines = [s["sim"]["raw_garmin_baseline"] for s in valid_sessions]
+    agg_raw_baseline = _aggregate_variant_results(
+        "Brut garmin.fit (enregistré par la montre)", raw_baselines, weights
+    )
+
+    # Optimisation globale conjointe
+    opt_result = optimize_ftms_calibration_multi(
+        valid_sessions,
+        c,
+        handle_base_m=eff_handle_base_m,
+        handle_slope=c["HANDLE_LEN_SLOPE"],
+        force_form_factor=eff_form_factor,
+    )
+
+    # Variantes fixes évaluées avec les mêmes paramètres sur toutes les séances
+    variant_specs = [
+        (
+            "0. Actuel (WristRowerEstimator.mc)",
+            dict(
+                power_cal_factor=c["POWER_CALIBRATION_FACTOR"],
+                ref_boat_speed=c["CAL_REF_BOAT_SPEED_MS"],
+                spm_exp=c["CAL_SPM_EXP"],
+                accel_exp=c["CAL_ACCEL_EXP"],
+                aeff_norm_mode="adaptive_ema",
+                aeff_session_base_alpha=c["AEFF_SESSION_BASE_ALPHA"],
+                handle_base_m=c["HANDLE_LEN_BASE_M"],
+                handle_slope=c["HANDLE_LEN_SLOPE"],
+                force_form_factor=c["FORCE_FORM_FACTOR"],
+            ),
+        ),
+        (
+            f"1. Gain seul recalé global (POWER_CAL={opt_cal_spm_only:.3f})",
+            dict(
+                power_cal_factor=round(opt_cal_spm_only, 3),
+                ref_boat_speed=c["CAL_REF_BOAT_SPEED_MS"],
+                spm_exp=c["CAL_SPM_EXP"],
+                accel_exp=c["CAL_ACCEL_EXP"],
+                aeff_norm_mode="adaptive_ema",
+                aeff_session_base_alpha=c["AEFF_SESSION_BASE_ALPHA"],
+                handle_base_m=c["HANDLE_LEN_BASE_M"],
+                handle_slope=c["HANDLE_LEN_SLOPE"],
+                force_form_factor=c["FORCE_FORM_FACTOR"],
+            ),
+        ),
+        (
+            "2. Anti-dérive aEff global (EMA adaptative + ACCEL_EXP=0.06)",
+            dict(
+                power_cal_factor=round(opt_cal_spm_only, 3),
+                ref_boat_speed=c["CAL_REF_BOAT_SPEED_MS"],
+                spm_exp=c["CAL_SPM_EXP"],
+                accel_exp=0.06,
+                aeff_norm_mode="adaptive_ema",
+                aeff_session_base_alpha=0.02,
+                handle_base_m=c["HANDLE_LEN_BASE_M"],
+                handle_slope=c["HANDLE_LEN_SLOPE"],
+                force_form_factor=c["FORCE_FORM_FACTOR"],
+            ),
+        ),
+        (
+            f"3. Ablation SPM pur global (ACCEL_EXP=0.00, POWER_CAL={opt_cal_spm_only:.3f})",
+            dict(
+                power_cal_factor=round(opt_cal_spm_only, 3),
+                ref_boat_speed=c["CAL_REF_BOAT_SPEED_MS"],
+                spm_exp=c["CAL_SPM_EXP"],
+                accel_exp=0.00,
+                aeff_norm_mode="raw",
+                handle_base_m=eff_handle_base_m,
+                handle_slope=0.000,
+                force_form_factor=eff_form_factor,
+            ),
+        ),
+        (
+            "4. Combinaison complète globale (EMA aEff + Bioméca)",
+            dict(
+                power_cal_factor=round(opt_cal_spm_only, 3),
+                ref_boat_speed=c["CAL_REF_BOAT_SPEED_MS"],
+                spm_exp=c["CAL_SPM_EXP"],
+                accel_exp=0.06,
+                aeff_norm_mode="adaptive_ema",
+                aeff_session_base_alpha=0.02,
+                handle_base_m=eff_handle_base_m,
+                handle_slope=0.008,
+                force_form_factor=eff_form_factor,
+            ),
+        ),
+    ]
+
+    agg_variants: List[Dict[str, Any]] = []
+    per_session_current_mc: List[Dict[str, Any]] = []
+    for idx_v, (v_name, v_kwargs) in enumerate(variant_specs):
+        per_s_v = [
+            _simulate_variant(s["aligned"], s["aeff"], name=v_name, algo=c, **v_kwargs)
+            for s in valid_sessions
+        ]
+        if idx_v == 0:
+            per_session_current_mc = per_s_v
+        agg_variants.append(_aggregate_variant_results(v_name, per_s_v, weights))
+
+    agg_variants.append(opt_result["variant"])
+
+    per_session_summary: List[Dict[str, Any]] = []
+    for idx_s, s in enumerate(valid_sessions):
+        raw_v = raw_baselines[idx_s]
+        mc_v = per_session_current_mc[idx_s]
+        opt_v = opt_result["per_session_variants"][idx_s]
+        per_session_summary.append(
+            {
+                "start_utc": s["start_utc"],
+                "sr_file": s["sr_path"].name,
+                "gm_file": s["gm_path"].name,
+                "active_s": s["active_s"],
+                "applied_lag_s": s["applied_lag_s"],
+                "raw_loss": raw_v["loss"]["total_loss"],
+                "current_mc_loss": mc_v["loss"]["total_loss"],
+                "global_opt_loss": opt_v["loss"]["total_loss"],
+                "raw_power_mae_w": raw_v["metrics"].get("power_w", {}).get("mae", float("nan")),
+                "global_opt_power_mae_w": opt_v["metrics"].get("power_w", {}).get("mae", float("nan")),
+                "raw_dist_err_m": raw_v.get("final_dist_err_m", float("nan")),
+                "global_opt_dist_err_m": opt_v.get("final_dist_err_m", float("nan")),
+            }
+        )
+
+    return {
+        "status": "ok",
+        "session_count": len(valid_sessions),
+        "total_active_s": int(sum(s["active_s"] for s in valid_sessions)),
+        "weighting": "active_duration_s",
+        "per_session_summary": per_session_summary,
+        "raw_garmin_baseline": agg_raw_baseline,
+        "calibration": {
+            "converged": opt_result["converged"],
+            "optimizer_loss": opt_result["optimizer_loss"],
+            "raw_garmin_loss": agg_raw_baseline["loss"]["total_loss"],
+            "current_mc_loss": agg_variants[0]["loss"]["total_loss"],
+            "current_constants": {k: c[k] for k in opt_result["recommended_constants"] if k in c},
+            "recommended_constants": opt_result["recommended_constants"],
+        },
+        "variants": agg_variants,
+    }
+
+
+def print_global_report(
+    global_sim: Dict[str, Any],
+    estimator_meta: Optional[Dict[str, Any]] = None,
+    applied_changes: Optional[Dict[str, Tuple[float, float]]] = None,
+) -> None:
+    print("\n" + "=" * 94)
+    print(
+        f"SYNTHÈSE GLOBALE CONSOLIDÉE — {global_sim.get('session_count', 0)} SÉANCE(S) "
+        f"({global_sim.get('total_active_s', 0)}s actives, pondération par durée active)"
+    )
+    print("=" * 94)
+
+    if global_sim.get("status") != "ok":
+        print(f"  [!] Agrégation globale indisponible : {global_sim.get('reason')}")
+        return
+
+    print("\n[G1] RÉCAPITULATIF PAR SÉANCE (TRIÉ CHRONOLOGIQUEMENT, PARAMÈTRES GLOBAUX APPLIQUÉS)")
+    hdr = (
+        f"  {'Début (UTC)':<19} {'Référence':<26} {'Actif':>6} {'Lag':>5} "
+        f"{'LossBrut':>8} {'Loss.mc':>8} {'LossOpt':>8} {'P.MAE':>7} {'DistErr':>9}"
+    )
+    print(hdr)
+    print("  " + "-" * (len(hdr) - 2))
+    for row in global_sim.get("per_session_summary", []):
+        dt_lbl = row["start_utc"][:19].replace("T", " ")
+        d_err = row.get("global_opt_dist_err_m", float("nan"))
+        d_str = f"{d_err:>+8.1f}m" if np.isfinite(d_err) else f"{'N/A':>9}"
+        print(
+            f"  {dt_lbl:<19} {row['sr_file']:<26} {row['active_s']:>5}s {row['applied_lag_s']:>+4d}s "
+            f"{_fmt(row['raw_loss'], 3):>8} {_fmt(row['current_mc_loss'], 3):>8} "
+            f"{_fmt(row['global_opt_loss'], 3):>8} {_fmt(row['global_opt_power_mae_w'], 1):>7} {d_str}"
+        )
+
+    print("\n[G2] SIMULATION AVANT / APRÈS GLOBALE DES VARIANTES FTMS (TOUTES SÉANCES RÉUNIES)")
+    sh = f"  {'Variante':<56} {'P.Biais':>8} {'P.MAE':>7} {'P.RMSE':>7} {'All.MAE':>8} {'DistErr':>9} {'Loss':>7}"
+    print(sh)
+    print("  " + "-" * (len(sh) - 2))
+    rows_to_print = [global_sim["raw_garmin_baseline"], *global_sim["variants"]]
+    for v in rows_to_print:
+        m = v["metrics"]
+        p_bias = m.get("power_w", {}).get("bias", float("nan"))
+        p_bias_str = f"{p_bias:>+8.1f}" if np.isfinite(p_bias) else f"{'N/A':>8}"
+        d_err = v.get("final_dist_err_m", float("nan"))
+        d_err_str = f"{d_err:>+8.1f}m" if np.isfinite(d_err) else f"{'N/A':>9}"
+        loss_val = v.get("loss", {}).get("total_loss", float("nan"))
+        print(
+            f"  {v['name']:<56} "
+            f"{p_bias_str} {_fmt(m.get('power_w', {}).get('mae'), 1):>7} {_fmt(m.get('power_w', {}).get('rmse'), 1):>7} "
+            f"{_fmt(m.get('pace_s', {}).get('mae'), 2):>8} {d_err_str} {_fmt(loss_val, 3):>7}"
+        )
+
+    cal = global_sim.get("calibration")
+    if cal:
+        print("\n[G3] RECALIBRATION FTMS GLOBALE RECOMMANDÉE POUR WristRowerEstimator.mc (rowerrace.com)")
+        if estimator_meta is not None:
+            print(f"  Fichier cible   : {estimator_meta['path']}")
+        print(
+            f"  Coût global     : brut garmin.fit = {_fmt(cal.get('raw_garmin_loss'), 3)} | "
+            f".mc actuel = {_fmt(cal.get('current_mc_loss'), 3)} -> optimisé global = {_fmt(cal.get('optimizer_loss'), 3)}"
+        )
+        print(f"  {'Constante':<28} {'Actuel (.mc)':>14} {'Recalibré':>14} {'Écart':>12}")
+        print("  " + "-" * 72)
+        curr_c = cal.get("current_constants", {})
+        rec_c = cal.get("recommended_constants", {})
+        for k, new_v in rec_c.items():
+            old_v = curr_c.get(k)
+            dec = 4 if k == "AEFF_SESSION_BASE_ALPHA" else (2 if k == "HANDLE_LEN_BASE_M" else 3)
+            old_str = f"{old_v:.{dec}f}" if old_v is not None else "N/A"
+            diff_str = f"{(new_v - old_v):+.{dec}f}" if old_v is not None else "N/A"
+            print(f"  {k:<28} {old_str:>14} {new_v:>14.{dec}f} {diff_str:>12}")
+
+        print("\n  Bloc Monkey C prêt à appliquer (garmin/source/WristRowerEstimator.mc) :")
+        for k, new_v in rec_c.items():
+            vis = "public" if k in ("POWER_CALIBRATION_FACTOR", "FORCE_FORM_FACTOR") else "private"
+            dec = 4 if k == "AEFF_SESSION_BASE_ALPHA" else (2 if k == "HANDLE_LEN_BASE_M" else 3)
+            print(f"    {vis} static const {k:<25} = {new_v:.{dec}f}f;")
+
+        if applied_changes is not None:
+            print(f"\n  [OK] --apply activé : {len(applied_changes)} constante(s) globale(s) mise(s) à jour dans WristRowerEstimator.mc.")
+        else:
+            print("\n  [i] Exécutez avec --apply pour écrire automatiquement ces constantes globales dans WristRowerEstimator.mc.")
 
 
 def _resolve_default_path(candidates: List[str]) -> Path:
@@ -2314,6 +3103,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
     )
     parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=None,
+        help="Répertoire à scanner en mode multi-couples (smartRow*/WaterRower* + garmin*). Défaut : data/ si aucun fichier explicite n'est passé.",
+    )
+    parser.add_argument(
+        "--pair-tolerance-min",
+        type=float,
+        default=15.0,
+        help="Tolérance maximale (minutes) sur l'écart de démarrage pour apparier un couple référence/Garmin (défaut : 15.0).",
+    )
+    parser.add_argument(
         "--shadow-fit",
         type=Path,
         default=None,
@@ -2323,13 +3124,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--smartrow",
         type=Path,
         default=None,
-        help="Chemin de la référence SmartRow (.fit ou .csv). Défaut : auto dans data/ (smartRow.fit / smartrow.csv).",
+        help="Chemin de la référence SmartRow (.fit ou .csv) en mode mono-couple.",
     )
     parser.add_argument(
         "--garmin",
         type=Path,
         default=None,
-        help="Chemin des données montre Garmin autonome à recalibrer (.fit ou .csv). Défaut : auto dans data/ (garmin.fit / garmin.csv).",
+        help="Chemin des données montre Garmin autonome (.fit ou .csv) en mode mono-couple.",
     )
     parser.add_argument(
         "--estimator-mc",
@@ -2360,6 +3161,140 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     algo, estimator_meta = load_estimator_constants(args.estimator_mc)
+    use_multi_mode = (
+        args.shadow_fit is None
+        and args.smartrow is None
+        and args.garmin is None
+    ) or (args.data_dir is not None)
+
+    if use_multi_mode:
+        scan_dir = args.data_dir if args.data_dir is not None else Path("data")
+        discovery = discover_session_pairs(scan_dir, tolerance_min=args.pair_tolerance_min)
+        print_discovery_summary(discovery)
+        if not discovery["pairs"]:
+            raise RuntimeError(f"Aucun couple (smartRow*/WaterRower*, garmin*) apparié dans {scan_dir}.")
+
+        session_results: List[Dict[str, Any]] = []
+        total_pairs = len(discovery["pairs"])
+        for idx, pair in enumerate(discovery["pairs"], start=1):
+            sr_df = pair["sr_df"]
+            sr_meta = pair["sr_meta"]
+            gm_df = pair["gm_df"]
+            gm_meta = pair["gm_meta"]
+            gm_path = pair["gm_path"]
+
+            sync_info = estimate_optimal_lag(
+                sr_df,
+                gm_df,
+                max_lag_s=args.max_lag,
+                align_mode=args.align_mode,
+                min_corr_for_lag=args.min_corr_for_lag,
+            )
+            applied_lag = 0 if args.no_lag_shift else sync_info["recommended_lag_s"]
+            aligned = align_series(sr_df, gm_df, lag_s=applied_lag, align_mode=sync_info["align_mode_used"])
+
+            replay_25hz_s: Optional[Dict[str, Any]] = None
+            if gm_path.suffix.lower() == ".fit":
+                accel_df = load_fit_accelerometer_25hz(gm_path)
+                if accel_df is not None:
+                    replay_25hz_s = replay_wrist_estimator_25hz(accel_df, algo=algo)
+
+            metrics_s = compute_all_metrics(aligned)
+            sim_s = simulate_wrist_improvements(aligned, algo=algo)
+
+            start_lbl = pair["start_utc"][:19].replace("T", " ")
+            print(f"\n{'#' * 94}")
+            print(f"SÉANCE {idx}/{total_pairs} — {start_lbl} UTC ({pair['sr_path'].name} <-> {gm_path.name})")
+            print(f"{'#' * 94}")
+            print_report(
+                sr_meta,
+                gm_meta,
+                sync_info,
+                applied_lag,
+                metrics_s,
+                sim_s,
+                estimator_meta=estimator_meta,
+                applied_changes=None,
+                replay_25hz=replay_25hz_s,
+                show_apply_hint=False,
+            )
+
+            session_results.append(
+                {
+                    "index": idx,
+                    "start_utc": pair["start_utc"],
+                    "start_diff_s": pair["start_diff_s"],
+                    "overlap_s": pair["overlap_s"],
+                    "sr_path": pair["sr_path"],
+                    "gm_path": gm_path,
+                    "sr_meta": sr_meta,
+                    "gm_meta": gm_meta,
+                    "sync_info": sync_info,
+                    "applied_lag_s": applied_lag,
+                    "aligned": aligned,
+                    "metrics": metrics_s,
+                    "sim": sim_s,
+                    "replay_25hz": replay_25hz_s,
+                }
+            )
+
+        global_sim = simulate_wrist_improvements_multi(session_results, algo=algo)
+        applied_changes_multi: Optional[Dict[str, Tuple[float, float]]] = None
+        if args.apply:
+            if global_sim.get("status") != "ok" or not global_sim.get("calibration"):
+                raise RuntimeError("Impossible d'appliquer --apply : la recalibration FTMS globale n'a pas pu être calculée.")
+            applied_changes_multi = apply_calibration_to_mc(
+                args.estimator_mc,
+                global_sim["calibration"]["recommended_constants"],
+            )
+
+        print_global_report(
+            global_sim,
+            estimator_meta=estimator_meta,
+            applied_changes=applied_changes_multi,
+        )
+
+        if args.json_out is not None:
+            payload = {
+                "mode": "multi_pair",
+                "estimator_meta": estimator_meta,
+                "discovery": {
+                    "data_dir": discovery["data_dir"],
+                    "tolerance_min": discovery["tolerance_min"],
+                    "pair_count": len(discovery["pairs"]),
+                    "unmatched_reference": discovery["unmatched_reference"],
+                    "unmatched_garmin": discovery["unmatched_garmin"],
+                    "ignored_files": discovery["ignored_files"],
+                },
+                "sessions": [
+                    {
+                        "index": s["index"],
+                        "start_utc": s["start_utc"],
+                        "start_diff_s": s["start_diff_s"],
+                        "overlap_s": s["overlap_s"],
+                        "smartrow_meta": s["sr_meta"],
+                        "garmin_meta": s["gm_meta"],
+                        "sync_info": s["sync_info"],
+                        "applied_lag_s": s["applied_lag_s"],
+                        "metrics": s["metrics"],
+                        "simulations": s["sim"],
+                        "replay_25hz": s["replay_25hz"],
+                    }
+                    for s in session_results
+                ],
+                "global_simulation": global_sim,
+                "applied_changes": (
+                    {k: {"old": v[0], "new": v[1]} for k, v in applied_changes_multi.items()}
+                    if applied_changes_multi is not None
+                    else None
+                ),
+            }
+            args.json_out.parent.mkdir(parents=True, exist_ok=True)
+            args.json_out.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+            print(f"\nRésultats JSON exportés vers : {args.json_out}")
+
+        return 0
+
     replay_25hz: Optional[Dict[str, Any]] = None
 
     if args.shadow_fit is not None:

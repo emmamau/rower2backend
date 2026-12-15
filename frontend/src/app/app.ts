@@ -218,6 +218,8 @@ export class AppComponent implements OnInit, OnDestroy {
 
   // Système de Ligues Hebdomadaires & Mode Repos
   selectedLeagueTier: LeagueTier = 'BRONZE';
+  activeGeneralLeague: LeagueTier = 'GOLD';
+  activeDuelLeague: LeagueTier = 'GOLD';
   leagueStandings: LeagueStandingItem[] = [];
   isLoadingLeagueStandings = false;
   leaguePromoThreshold = 0;
@@ -1019,16 +1021,18 @@ export class AppComponent implements OnInit, OnDestroy {
   loadDuelLeaderboard(): void {
     this.isLoadingDuelLeaderboard = true;
     this.rowerService.getDuelLeaderboard({
-      league: this.duelLeagueFilter,
       country: this.duelCountryFilter,
       gender: this.duelGenderFilter,
       category: this.duelCategoryFilter,
       age: this.duelExactAgeFilter,
       includeAll: true,
     }).pipe(
-      catchError(() => of({ success: false, count: 0, players: [] }))
+      catchError(() => of({ success: false, count: 0, players: [] as DuelLeaderboardItem[], activeLeague: undefined as LeagueTier | undefined }))
     ).subscribe((res) => {
       this.isLoadingDuelLeaderboard = false;
+      if (res?.activeLeague) {
+        this.activeDuelLeague = res.activeLeague;
+      }
       if (res && res.players) {
         this.duelLeaderboard = res.players;
       }
@@ -2350,6 +2354,9 @@ export class AppComponent implements OnInit, OnDestroy {
       }))
     ).subscribe((res) => {
       this.isLoadingLeagueStandings = false;
+      if (res?.activeLeague || res?.tier) {
+        this.selectedLeagueTier = (res.activeLeague || res.tier) as LeagueTier;
+      }
       if (res && res.standings) {
         this.leagueStandings = res.standings;
         this.leaguePromoThreshold = res.promoThreshold || 0;
@@ -2465,6 +2472,9 @@ export class AppComponent implements OnInit, OnDestroy {
     }).pipe(
       catchError(() => of({ success: false, players: [] }))
     ).subscribe((res) => {
+      if (res?.activeLeague) {
+        this.activeGeneralLeague = res.activeLeague;
+      }
       if (res && res.players) {
         this.generalLeaderboard = res.players;
         this.cdr.markForCheck();

@@ -522,15 +522,15 @@ test('League requirement enforcement: blocks under-ranked players and admits eli
       league: 'bronze'
     });
 
-    // Create a platinum user in userStore (>= 600 pts)
+    // Create a gold user in userStore (>= 300 pts)
     await userStore.createUser({
-      id: 'plat_racer_1',
-      login: 'plat_racer_1',
-      name: 'Plat Racer',
-      email: 'plat@example.com',
+      id: 'gold_racer_1',
+      login: 'gold_racer_1',
+      name: 'Gold Racer',
+      email: 'gold@example.com',
       password: 'password123',
       points: 750,
-      league: 'platinum'
+      league: 'gold'
     });
 
     // 1. Bronze player joins -> 403 Forbidden
@@ -546,18 +546,18 @@ test('League requirement enforcement: blocks under-ranked players and admits eli
     const bronzeData = await resBronze.json();
     assert.ok(bronzeData.error.includes('Niveau de ligue insuffisant'));
 
-    // 2. Platinum player joins -> 200 OK
-    const resPlat = await fetch(`${baseUrl}/api/rooms/join`, {
+    // 2. Gold player joins -> 200 OK
+    const resGold = await fetch(`${baseUrl}/api/rooms/join`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         code: goldRace.code,
-        userId: 'plat_racer_1'
+        userId: 'gold_racer_1'
       })
     });
-    assert.equal(resPlat.status, 200);
-    const platData = await resPlat.json();
-    assert.equal(platData.success, true);
+    assert.equal(resGold.status, 200);
+    const goldData = await resGold.json();
+    assert.equal(goldData.success, true);
     assert.equal(platData.lane, 2);
   } finally {
     await close();

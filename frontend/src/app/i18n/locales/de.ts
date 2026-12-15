@@ -1,4 +1,4 @@
-export const de: Record<string, string> = {
+﻿export const de: Record<string, string> = {
   // Header, Navigation & General
   'APP_TITLE': 'ROWER RACE',
   'APP_SUBTITLE': 'LIVE MULTIPLAYER MEISTERSCHAFT',
@@ -1781,13 +1781,9 @@ export const de: Record<string, string> = {
   'LEAGUE_NAME_GOLD': 'Gold',
   'LEAGUE_NAME_SILVER': 'Silber',
   'LEAGUE_NAME_BRONZE': 'Bronze',
-  'LEAGUE_NAME_DIAMOND': 'Diamant',
-  'LEAGUE_NAME_PLATINUM': 'Platin',
   'LEAGUE_DESC_GOLD': 'Elite erfahrener Ruderer regelmäßig auf dem Podium',
   'LEAGUE_DESC_SILVER': 'Fortgeschrittene Ruderer im stetigen Aufstieg',
   'LEAGUE_DESC_BRONZE': 'Einstiegs- und Trainingsliga für alle Ruderer',
-  'LEAGUE_DESC_DIAMOND': 'Weltelite und Meister des E-Sport-Ruderns',
-  'LEAGUE_DESC_PLATINUM': 'Spitzensportler und erfahrene Regatta-Teilnehmer',
   'PTS_DNF': '0 Pkt. (Aufgabe / DNF)',
   'PTS_BOT_CAP': '0 Pkt. (Bot-Limit erreicht: max. 3 pro Tag)',
   'PTS_BOT_WIN': '+10 Pkt.: Sieg gegen Bot',

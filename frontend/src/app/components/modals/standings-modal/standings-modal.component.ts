@@ -19,6 +19,8 @@ export class StandingsModalComponent {
   @Input() standingsActiveTab: StandingsTab = 'leagues';
   @Input() isIdentified = false;
   @Input() selectedLeagueTier: LeagueTier = 'BRONZE';
+  @Input() activeGeneralLeague: LeagueTier = 'GOLD';
+  @Input() activeDuelLeague: LeagueTier = 'GOLD';
   @Input() leagueTotalActive = 0;
   @Input() isLoadingLeagueStandings = false;
   @Input() leagueStandings: LeagueStandingItem[] = [];
@@ -158,13 +160,14 @@ export class StandingsModalComponent {
     this.loadDuelLeaderboardRequest.emit();
   }
 
+  getLeagueBadgeForTier(tier?: string): string {
+    const clean = String(tier || 'BRONZE').toUpperCase();
+    if (clean === 'GOLD') return '🥇';
+    if (clean === 'SILVER') return '🥈';
+    return '🥉';
+  }
+
   get currentUserLeagueTier(): LeagueTier {
-    if (this.currentUser?.currentLeague) {
-      const clean = String(this.currentUser.currentLeague).toUpperCase();
-      if (clean === 'GOLD' || clean === 'SILVER' || clean === 'BRONZE') {
-        return clean;
-      }
-    }
     return getLeagueByPoints(this.currentUser?.points || 0).tier;
   }
 

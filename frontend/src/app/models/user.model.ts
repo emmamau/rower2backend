@@ -467,6 +467,10 @@ export interface UserProfileResponse {
 
 export interface GeneralLeaderboardResponse {
   success: boolean;
+  activeLeague?: LeagueTier;
+  activeLeagueName?: string;
+  activeLeagueBadge?: string;
+  isGuestView?: boolean;
   players: UserProfile[];
 }
 
@@ -489,6 +493,10 @@ export interface LeagueStandingItem {
 export interface LeagueStandingsResponse {
   success: boolean;
   tier: LeagueTier;
+  activeLeague?: LeagueTier;
+  activeLeagueName?: string;
+  activeLeagueBadge?: string;
+  isGuestView?: boolean;
   totalPlayers: number;
   totalActive: number;
   promoThreshold: number;

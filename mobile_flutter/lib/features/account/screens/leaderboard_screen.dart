@@ -17,8 +17,10 @@ class LeaderboardScreen extends ConsumerStatefulWidget {
 class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  String _selectedLeague = 'all';
   String _selectedGender = 'all';
+  String _selectedCategory = 'all';
+  LeagueTier _activeGeneralLeague = LeagueTier.gold;
+  LeagueTier _activeDuelLeague = LeagueTier.gold;
 
   bool _loadingGeneral = true;
   bool _loadingDuels = true;
@@ -33,6 +35,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
     super.initState();
     OrientationHelper.enterFlexibleModal();
     _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(() {
+      if (mounted) setState(() {});
+    });
     _fetchAll();
   }
 
@@ -54,10 +59,11 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
     });
     try {
       final res = await ref.read(apiClientProvider).getGeneralLeaderboard(
-            league: _selectedLeague,
             gender: _selectedGender,
+            ageCategory: _selectedCategory,
           );
       if (res.statusCode == 200 && res.data is Map) {
+        final rawActive = res.data['activeLeague']?.toString();
         final rawList = res.data['players'] ?? res.data['leaderboard'] ?? [];
         final list = <Map<String, dynamic>>[];
         if (rawList is List) {
@@ -67,6 +73,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
         }
         if (mounted) {
           setState(() {
+            if (rawActive != null && rawActive.isNotEmpty) {
+              _activeGeneralLeague = LeagueTier.fromString(rawActive);
+            }
             _generalPlayers = list;
             _loadingGeneral = false;
           });
@@ -91,10 +100,11 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
     });
     try {
       final res = await ref.read(apiClientProvider).getDuelLeaderboard(
-            league: _selectedLeague,
             gender: _selectedGender,
+            category: _selectedCategory,
           );
       if (res.statusCode == 200 && res.data is Map) {
+        final rawActive = res.data['activeLeague']?.toString();
         final rawList = res.data['players'] ?? [];
         final list = <Map<String, dynamic>>[];
         if (rawList is List) {
@@ -104,6 +114,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
         }
         if (mounted) {
           setState(() {
+            if (rawActive != null && rawActive.isNotEmpty) {
+              _activeDuelLeague = LeagueTier.fromString(rawActive);
+            }
             _duelPlayers = list;
             _loadingDuels = false;
           });
@@ -190,18 +203,33 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
     );
   }
 
+  Color _leagueColor(LeagueTier tier) {
+    switch (tier) {
+      case LeagueTier.gold:
+        return AppColors.leagueGold;
+      case LeagueTier.silver:
+        return AppColors.leagueSilver;
+      case LeagueTier.bronze:
+        return AppColors.leagueBronze;
+    }
+  }
+
   Widget _buildFiltersBar(I18nNotifier i18n) {
-    final leagues = [
-      ('all', i18n.t('acct_lb_all_leagues')),
-      ('DIAMOND', '💎 ${i18n.t('league_diamond')}'),
-      ('GOLD', '🥇 ${i18n.t('league_gold')}'),
-      ('SILVER', '🥈 ${i18n.t('league_silver')}'),
-      ('BRONZE', '🥉 ${i18n.t('league_bronze')}'),
-    ];
+    final activeTier = _tabController.index == 1 ? _activeDuelLeague : _activeGeneralLeague;
+    final tierColor = _leagueColor(activeTier);
     final genders = [
       ('all', i18n.t('acct_lb_all_genders')),
       ('M', i18n.t('acct_lb_men')),
       ('F', i18n.t('acct_lb_women')),
+    ];
+    final categories = [
+      ('all', i18n.t('acct_lb_all_leagues')),
+      ('U19', 'U19'),
+      ('19-29', 'Senior'),
+      ('30-39', 'Master A'),
+      ('40-49', 'Master B'),
+      ('50-59', 'Master C'),
+      ('60+', 'Master D+'),
     ];
 
     return Container(
@@ -214,26 +242,24 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            for (final l in leagues)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  selected: _selectedLeague == l.$1,
-                  label: Text(l.$2),
-                  labelStyle: TextStyle(
-                    color: _selectedLeague == l.$1 ? const Color(0xFF060D1D) : Colors.white70,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  selectedColor: AppColors.cyan,
-                  backgroundColor: AppColors.surface,
-                  onSelected: (_) {
-                    setState(() => _selectedLeague = l.$1);
-                    _fetchAll();
-                  },
+            // Badge en lecture seule de la ligue active (connecté = sa ligue, invité = Or -> Argent -> Bronze)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              margin: const EdgeInsets.only(right: 10),
+              decoration: BoxDecoration(
+                color: tierColor.withOpacity(0.18),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: tierColor.withOpacity(0.7)),
+              ),
+              child: Text(
+                '${activeTier.badgeEmoji} ${i18n.t(activeTier.i18nKey)}',
+                style: TextStyle(
+                  color: tierColor,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
-            const SizedBox(width: 8),
+            ),
             for (final g in genders)
               Padding(
                 padding: const EdgeInsets.only(right: 6),
@@ -249,6 +275,26 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
                   backgroundColor: AppColors.surface,
                   onSelected: (_) {
                     setState(() => _selectedGender = g.$1);
+                    _fetchAll();
+                  },
+                ),
+              ),
+            const SizedBox(width: 8),
+            for (final c in categories)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  selected: _selectedCategory == c.$1,
+                  label: Text(c.$2),
+                  labelStyle: TextStyle(
+                    color: _selectedCategory == c.$1 ? const Color(0xFF060D1D) : Colors.white70,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  selectedColor: AppColors.cyan,
+                  backgroundColor: AppColors.surface,
+                  onSelected: (_) {
+                    setState(() => _selectedCategory = c.$1);
                     _fetchAll();
                   },
                 ),

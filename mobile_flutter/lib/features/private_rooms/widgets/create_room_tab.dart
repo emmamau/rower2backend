@@ -1514,7 +1514,6 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                     DropdownMenuItem(value: 'BRONZE', child: Text(i18n.t('league_bronze'))),
                     DropdownMenuItem(value: 'SILVER', child: Text(i18n.t('room_create_league_silver'))),
                     DropdownMenuItem(value: 'GOLD', child: Text(i18n.t('room_create_league_gold'))),
-                    DropdownMenuItem(value: 'DIAMOND', child: Text(i18n.t('room_create_league_diamond'))),
                   ],
                   onChanged: (v) => setState(() => _duelFilterLeague = v ?? 'all'),
                 ),

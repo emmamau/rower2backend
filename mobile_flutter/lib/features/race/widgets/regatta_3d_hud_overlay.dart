@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/orientation_lock_button.dart';
 import '../../../core/widgets/tactile_hud_button.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
@@ -101,11 +100,6 @@ class Regatta3DHudOverlay extends ConsumerWidget {
                 BleStatusButton(
                   variant: BleStatusButtonVariant.hud,
                   isInActiveSession: sessionState.phase != RacePhase.idle,
-                  opacity: sessionState.isRacing ? 0.85 : 1.0,
-                ),
-                const SizedBox(width: 8),
-                OrientationLockButton(
-                  variant: OrientationLockButtonVariant.hud,
                   opacity: sessionState.isRacing ? 0.85 : 1.0,
                 ),
                 if (sessionState.phase != RacePhase.idle) ...[

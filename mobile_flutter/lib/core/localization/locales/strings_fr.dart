@@ -1,4 +1,4 @@
-const Map<String, String> stringsFr = {
+﻿const Map<String, String> stringsFr = {
   'app_title': 'RowerRace',
   'app_subtitle': 'Passerelle BLE FTMS & Régate Temps Réel',
   'loading': 'Chargement...',
@@ -595,7 +595,6 @@ const Map<String, String> stringsFr = {
   'room_create_all_leagues': 'Toutes',
   'room_create_league_silver': 'Argent',
   'room_create_league_gold': 'Or',
-  'room_create_league_diamond': 'Diamant',
   'room_create_gender': 'Genre',
   'room_create_all_genders': 'Tous',
   'room_create_find_players': 'Chercher des joueurs dispos',
@@ -1120,7 +1119,6 @@ const Map<String, String> stringsFr = {
   'acct_stats_top_10': 'Top 10%',
   'acct_duel_record': '{won}V-{lost}D',
   'acct_duel_record_full': '{won}V • {lost}D • {drawn}N',
-  'league_diamond': 'Diamant',
   'league_gold': 'Or',
   'league_silver': 'Argent',
   'league_bronze': 'Bronze',

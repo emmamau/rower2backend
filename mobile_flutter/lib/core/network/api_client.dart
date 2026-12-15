@@ -189,17 +189,17 @@ class ApiClient {
 
   /// Classement général des joueurs (GET /api/user/leaderboard)
   Future<Response> getGeneralLeaderboard({
-    String? league,
     String? country,
     String? gender,
+    String? ageCategory,
     String? sortBy,
   }) async {
     return _dio.get(
       '/api/user/leaderboard',
       queryParameters: {
-        if (league != null && league.isNotEmpty && league != 'all') 'league': league,
         if (country != null && country.isNotEmpty && country != 'all') 'country': country,
         if (gender != null && gender.isNotEmpty && gender != 'all') 'gender': gender,
+        if (ageCategory != null && ageCategory.isNotEmpty && ageCategory != 'all') 'ageCategory': ageCategory,
         if (sortBy != null && sortBy.isNotEmpty) 'sortBy': sortBy,
       },
     );
@@ -207,17 +207,17 @@ class ApiClient {
 
   /// Classement des duels 1v1 (GET /api/duels/leaderboard)
   Future<Response> getDuelLeaderboard({
-    String? league,
     String? country,
     String? gender,
+    String? category,
     bool includeAll = false,
   }) async {
     return _dio.get(
       '/api/duels/leaderboard',
       queryParameters: {
-        if (league != null && league.isNotEmpty && league != 'all') 'league': league,
         if (country != null && country.isNotEmpty && country != 'all') 'country': country,
         if (gender != null && gender.isNotEmpty && gender != 'all') 'gender': gender,
+        if (category != null && category.isNotEmpty && category != 'all') 'category': category,
         if (includeAll) 'includeAll': 'true',
       },
     );

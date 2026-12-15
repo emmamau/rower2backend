@@ -1,4 +1,4 @@
-export const es: Record<string, string> = {
+﻿export const es: Record<string, string> = {
   // Header, Navigation & General
   'APP_TITLE': 'ROWER RACE',
   'APP_SUBTITLE': 'CAMPEONATO MULTIJUGADOR EN VIVO',
@@ -1781,13 +1781,9 @@ export const es: Record<string, string> = {
   'LEAGUE_NAME_GOLD': 'Oro',
   'LEAGUE_NAME_SILVER': 'Plata',
   'LEAGUE_NAME_BRONZE': 'Bronce',
-  'LEAGUE_NAME_DIAMOND': 'Diamante',
-  'LEAGUE_NAME_PLATINUM': 'Platino',
   'LEAGUE_DESC_GOLD': 'Élite de remeros experimentados habituales en el podio',
   'LEAGUE_DESC_SILVER': 'Remeros intermedios en progresión constante',
   'LEAGUE_DESC_BRONZE': 'Liga de acceso y entrenamiento para todos los remeros',
-  'LEAGUE_DESC_DIAMOND': 'Élite mundial y maestros del remo esport',
-  'LEAGUE_DESC_PLATINUM': 'Competidores de alto nivel y regatistas experimentados',
   'PTS_DNF': '0 pts (Abandono / DNF)',
   'PTS_BOT_CAP': '0 pts (Límite de bot alcanzado: máx. 3 al día)',
   'PTS_BOT_WIN': '+10 pts: Victoria contra bot',

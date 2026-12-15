@@ -4,8 +4,7 @@ import 'duel_preferences.dart';
 enum LeagueTier {
   bronze,
   silver,
-  gold,
-  diamond;
+  gold;
 
   String get i18nKey {
     switch (this) {
@@ -15,8 +14,6 @@ enum LeagueTier {
         return 'league_silver';
       case LeagueTier.gold:
         return 'league_gold';
-      case LeagueTier.diamond:
-        return 'league_diamond';
     }
   }
 
@@ -28,8 +25,6 @@ enum LeagueTier {
         return 'Argent';
       case LeagueTier.gold:
         return 'Or';
-      case LeagueTier.diamond:
-        return 'Diamant';
     }
   }
 
@@ -41,16 +36,26 @@ enum LeagueTier {
         return '🥈';
       case LeagueTier.gold:
         return '🥇';
-      case LeagueTier.diamond:
-        return '💎';
     }
   }
 
   static LeagueTier fromString(String? val) {
     final clean = (val ?? '').toUpperCase();
-    if (clean.contains('DIAMOND') || clean.contains('DIAMANT')) return LeagueTier.diamond;
-    if (clean.contains('GOLD') || clean.contains('OR')) return LeagueTier.gold;
+    if (clean.contains('GOLD') ||
+        clean.contains('OR') ||
+        clean.contains('DIAMOND') ||
+        clean.contains('DIAMANT') ||
+        clean.contains('PLATINUM') ||
+        clean.contains('PLATINE')) {
+      return LeagueTier.gold;
+    }
     if (clean.contains('SILVER') || clean.contains('ARGENT')) return LeagueTier.silver;
+    return LeagueTier.bronze;
+  }
+
+  static LeagueTier fromPoints(int points) {
+    if (points >= 300) return LeagueTier.gold;
+    if (points >= 100) return LeagueTier.silver;
     return LeagueTier.bronze;
   }
 }

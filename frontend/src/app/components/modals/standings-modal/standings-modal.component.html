@@ -51,29 +51,16 @@
       </div>
 
       @if (standingsActiveTab === 'leagues') {
-        <!-- Sélecteur de division de ligue -->
+        <!-- Badge en lecture seule de la ligue affichée (ligue du joueur connecté ou cascade Or -> Argent -> Bronze pour invité) -->
         <div class="league-tier-selector-bar">
-          <button
-            type="button"
-            class="btn-tier-tab btn-tier-gold"
-            [class.active]="selectedLeagueTier === 'GOLD'"
-            (click)="loadLeagueStandingsRequest.emit('GOLD')">
-            🥇 {{ i18n.t('LEAGUE_GOLD_LABEL') }}
-          </button>
-          <button
-            type="button"
-            class="btn-tier-tab btn-tier-silver"
-            [class.active]="selectedLeagueTier === 'SILVER'"
-            (click)="loadLeagueStandingsRequest.emit('SILVER')">
-            🥈 {{ i18n.t('LEAGUE_SILVER_LABEL') }}
-          </button>
-          <button
-            type="button"
-            class="btn-tier-tab btn-tier-bronze"
-            [class.active]="selectedLeagueTier === 'BRONZE'"
-            (click)="loadLeagueStandingsRequest.emit('BRONZE')">
-            🥉 {{ i18n.t('LEAGUE_BRONZE_LABEL') }}
-          </button>
+          <div
+            class="btn-tier-tab active"
+            [class.btn-tier-gold]="selectedLeagueTier === 'GOLD'"
+            [class.btn-tier-silver]="selectedLeagueTier === 'SILVER'"
+            [class.btn-tier-bronze]="selectedLeagueTier === 'BRONZE'"
+            style="cursor: default;">
+            {{ getLeagueBadgeForTier(selectedLeagueTier) }} {{ getLeagueTierLabel(selectedLeagueTier) }}
+          </div>
         </div>
 
         <!-- Bannière explicative des quotas et mouvements du lundi -->
@@ -164,16 +151,18 @@
           {{ i18n.t('STANDINGS_DUEL_DESC') }}
         </p>
 
-        <div class="leaderboard-filters-bar">
-          <div class="filter-group">
-            <label for="filter-duel-league">🏅 {{ i18n.t('STANDINGS_FILTER_LEAGUE') }}</label>
-            <select id="filter-duel-league" [ngModel]="duelLeagueFilter" (ngModelChange)="duelLeagueFilter = $event; duelLeagueFilterChange.emit($event); onDuelFilterChanged()">
-              <option value="all">{{ i18n.t('STANDINGS_OPT_ALL_LEAGUES') }}</option>
-              <option value="GOLD">🥇 {{ i18n.t('LEAGUE_GOLD_LABEL') }}</option>
-              <option value="SILVER">🥈 {{ i18n.t('LEAGUE_SILVER_LABEL') }}</option>
-              <option value="BRONZE">🥉 {{ i18n.t('LEAGUE_BRONZE_LABEL') }}</option>
-            </select>
+        <div class="league-tier-selector-bar">
+          <div
+            class="btn-tier-tab active"
+            [class.btn-tier-gold]="activeDuelLeague === 'GOLD'"
+            [class.btn-tier-silver]="activeDuelLeague === 'SILVER'"
+            [class.btn-tier-bronze]="activeDuelLeague === 'BRONZE'"
+            style="cursor: default;">
+            {{ getLeagueBadgeForTier(activeDuelLeague) }} {{ getLeagueTierLabel(activeDuelLeague) }}
           </div>
+        </div>
+
+        <div class="leaderboard-filters-bar">
           <div class="filter-group">
             <label for="filter-duel-cat">🎂 {{ i18n.t('STANDINGS_FILTER_CATEGORY') }}</label>
             <select id="filter-duel-cat" [ngModel]="duelCategoryFilter" (ngModelChange)="duelCategoryFilter = $event; duelCategoryFilterChange.emit($event); onDuelFilterChanged()">
@@ -217,7 +206,7 @@
               (ngModelChange)="duelExactAgeFilter = $event; duelExactAgeFilterChange.emit($event); onDuelFilterChanged()" />
           </div>
           <button
-            *ngIf="duelLeagueFilter !== 'all' || duelCountryFilter !== 'all' || duelGenderFilter !== 'all' || duelCategoryFilter !== 'all' || duelExactAgeFilter"
+            *ngIf="duelCountryFilter !== 'all' || duelGenderFilter !== 'all' || duelCategoryFilter !== 'all' || duelExactAgeFilter"
             type="button"
             class="btn-reset-filters"
             (click)="resetDuelLeaderboardFiltersRequest.emit()">
@@ -448,6 +437,17 @@
         <p class="modal-desc">
           {{ i18n.t('MODAL_STANDINGS_DESC') }}
         </p>
+
+        <div class="league-tier-selector-bar">
+          <div
+            class="btn-tier-tab active"
+            [class.btn-tier-gold]="activeGeneralLeague === 'GOLD'"
+            [class.btn-tier-silver]="activeGeneralLeague === 'SILVER'"
+            [class.btn-tier-bronze]="activeGeneralLeague === 'BRONZE'"
+            style="cursor: default;">
+            {{ getLeagueBadgeForTier(activeGeneralLeague) }} {{ getLeagueTierLabel(activeGeneralLeague) }}
+          </div>
+        </div>
 
         <!-- Filtres Pays, Sexe et Catégorie d'âge -->
         <div class="leaderboard-filters-bar">

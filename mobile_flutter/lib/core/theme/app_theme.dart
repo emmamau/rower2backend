@@ -19,7 +19,6 @@ class AppColors {
   static const Color leagueBronze = Color(0xFFCD7F32);
   static const Color leagueSilver = Color(0xFFC0C0C0);
   static const Color leagueGold = Color(0xFFFFD700);
-  static const Color leagueDiamond = Color(0xFF00F0FF);
 }
 
 class AppTheme {

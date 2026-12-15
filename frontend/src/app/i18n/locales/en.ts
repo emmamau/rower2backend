@@ -1,4 +1,4 @@
-export const en: Record<string, string> = {
+﻿export const en: Record<string, string> = {
   // Header, Navigation & General
   'APP_TITLE': 'ROWER RACE',
   'APP_SUBTITLE': 'LIVE MULTIPLAYER CHAMPIONSHIP',
@@ -1781,13 +1781,9 @@ export const en: Record<string, string> = {
   'LEAGUE_NAME_GOLD': 'Gold',
   'LEAGUE_NAME_SILVER': 'Silver',
   'LEAGUE_NAME_BRONZE': 'Bronze',
-  'LEAGUE_NAME_DIAMOND': 'Diamond',
-  'LEAGUE_NAME_PLATINUM': 'Platinum',
   'LEAGUE_DESC_GOLD': 'Elite experienced rowers regularly on the podium',
   'LEAGUE_DESC_SILVER': 'Intermediate rowers steadily progressing',
   'LEAGUE_DESC_BRONZE': 'Entry and training league for all rowers',
-  'LEAGUE_DESC_DIAMOND': 'World elite and masters of esport rowing',
-  'LEAGUE_DESC_PLATINUM': 'High-level competitors and seasoned regatta racers',
   'PTS_DNF': '0 pts (Did Not Finish / DNF)',
   'PTS_BOT_CAP': '0 pts (Bot cap reached: max 3 per day)',
   'PTS_BOT_WIN': '+10 pts: Win against bot',

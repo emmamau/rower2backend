@@ -594,8 +594,8 @@ export class UserStoreService {
       totalWins: data.totalWins || 0,
       podiums: data.podiums || 0,
       points: data.points || 0,
-      league: data.league || getLeagueByPoints(data.points || 0).id,
-      currentLeague: (data.currentLeague as any) || "BRONZE",
+      league: getLeagueByPoints(data.points || 0).id,
+      currentLeague: getLeagueByPoints(data.points || 0).tier,
       totalCareerPoints: data.totalCareerPoints !== undefined ? data.totalCareerPoints : (data.points || 0),
       isResting: Boolean(data.isResting),
       bestRank: data.bestRank || 0,
@@ -638,8 +638,9 @@ export class UserStoreService {
     const country = updates.country || updates.pays || existing.country || existing.pays;
 
     const updatedPoints = updates.points !== undefined ? updates.points : existing.points;
-    const league = updates.league || (updates.points !== undefined ? getLeagueByPoints(updatedPoints).id : existing.league || getLeagueByPoints(updatedPoints).id);
-    const currentLeague = (updates.currentLeague as any) || existing.currentLeague || "BRONZE";
+    const derivedLeague = getLeagueByPoints(updatedPoints);
+    const league = derivedLeague.id;
+    const currentLeague = derivedLeague.tier;
     const totalCareerPoints = updates.totalCareerPoints !== undefined ? updates.totalCareerPoints : (existing.totalCareerPoints !== undefined ? existing.totalCareerPoints : updatedPoints);
     const isResting = updates.isResting !== undefined ? Boolean(updates.isResting) : Boolean(existing.isResting);
 
@@ -674,7 +675,7 @@ export class UserStoreService {
     this.cacheUser(updated);
 
     try {
-      await Users.update({ ...updates, points: updatedPoints, league } as any, {
+      await Users.update({ ...updates, points: updatedPoints, league, currentLeague } as any, {
         where: {
           [Op.or]: [{ id: existing.id }, { login: existing.login }]
         }
@@ -922,10 +923,15 @@ export class UserStoreService {
           "login",
           "name",
           "points",
+          "league",
           "totalWins",
           "podiums",
           "totalRaces",
           "country",
+          "gender",
+          "sexe",
+          "birthYear",
+          "anneeNaissance",
           "currentLeague",
           "isResting",
           "totalCareerPoints",
@@ -933,11 +939,15 @@ export class UserStoreService {
           "duelsLost",
           "duelsDrawn",
           "duelPoints",
+          "duelPreferences",
         ],
         order: [["points", "DESC"], ["totalWins", "DESC"], ["podiums", "DESC"]],
       });
       for (const d of dbUsers) {
         const p = d.toJSON() as StoredUser;
+        const derived = getLeagueByPoints(p.points || 0);
+        p.league = derived.id;
+        p.currentLeague = derived.tier;
         usersMap.set(p.id, p);
       }
     } catch {
