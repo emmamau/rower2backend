@@ -15,6 +15,7 @@ class MyRoomsTab extends ConsumerWidget {
   final Future<void> Function() onRefresh;
   final void Function(PrivateRoomSummary room) onSelectRoom;
   final void Function(PrivateRoomSummary room) onEnterRoom;
+  final void Function(PrivateRoomSummary room)? onRemoveOrCloseRoom;
   final VoidCallback? onJoinWithPin;
 
   const MyRoomsTab({
@@ -25,6 +26,7 @@ class MyRoomsTab extends ConsumerWidget {
     required this.onRefresh,
     required this.onSelectRoom,
     required this.onEnterRoom,
+    this.onRemoveOrCloseRoom,
     this.onJoinWithPin,
   });
 
@@ -182,6 +184,16 @@ class MyRoomsTab extends ConsumerWidget {
                         child: Text(i18n.t('room_list_join'), style: const TextStyle(fontSize: 12)),
                       ),
                     ),
+                    if (onRemoveOrCloseRoom != null) ...[
+                      const SizedBox(width: 6),
+                      IconButton(
+                        tooltip: i18n.t('room_list_remove_delete_tooltip'),
+                        onPressed: () => onRemoveOrCloseRoom!(room),
+                        icon: const Icon(Icons.close_rounded, color: AppColors.red, size: 20),
+                        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                        padding: EdgeInsets.zero,
+                      ),
+                    ],
                   ],
                 ),
               ],
@@ -196,20 +208,24 @@ class MyRoomsTab extends ConsumerWidget {
 class DuelsTab extends ConsumerStatefulWidget {
   final UserProfile user;
   final List<DuelChallengeModel> pendingReceivedChallenges;
+  final List<DuelChallengeModel> acceptedChallenges;
   final int activeCreatedDuelsCount;
   final bool isLoading;
   final Future<void> Function() onRefresh;
   final void Function(DuelChallengeModel challenge) onEnterDuel;
+  final Future<void> Function(DuelChallengeModel challenge)? onCancelDuel;
   final VoidCallback? onViewMyRooms;
 
   const DuelsTab({
     super.key,
     required this.user,
     required this.pendingReceivedChallenges,
+    this.acceptedChallenges = const [],
     this.activeCreatedDuelsCount = 0,
     required this.isLoading,
     required this.onRefresh,
     required this.onEnterDuel,
+    this.onCancelDuel,
     this.onViewMyRooms,
   });
 
@@ -222,6 +238,7 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
 
   Future<void> _respond(String challengeId, String action) async {
     setState(() => _busyId = challengeId);
+    final i18n = ref.read(i18nProvider.notifier);
     try {
       await ref.read(apiClientProvider).respondToDuelChallenge(
             challengeId,
@@ -229,7 +246,15 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
             action: action,
           );
       await widget.onRefresh();
-    } catch (_) {
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ApiClient.extractUserFriendlyError(e, tr: i18n.t)),
+            backgroundColor: AppColors.red,
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
@@ -265,9 +290,12 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
     final df = DateFormat('dd/MM HH:mm');
     final tf = DateFormat('HH:mm');
     final pendingList = DuelChallengeModel.filterPending(widget.pendingReceivedChallenges);
+    final acceptedList = widget.acceptedChallenges
+        .where((c) => c.status.toUpperCase().trim() == 'ACCEPTED')
+        .toList();
     final createdCount = widget.activeCreatedDuelsCount;
 
-    if (widget.isLoading && pendingList.isEmpty && createdCount == 0) {
+    if (widget.isLoading && pendingList.isEmpty && acceptedList.isEmpty && createdCount == 0) {
       return const Center(child: CircularProgressIndicator(color: AppColors.cyan));
     }
 
@@ -393,7 +421,7 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
                 },
               ),
             ],
-          ] else
+          ] else if (acceptedList.isEmpty)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
               alignment: Alignment.center,
@@ -403,6 +431,119 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
                 style: const TextStyle(color: Colors.white54, fontSize: 14),
               ),
             ),
+          if (acceptedList.isNotEmpty) ...[
+            if (pendingList.isNotEmpty) const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                i18n.t('room_duels_accepted_title', {'count': acceptedList.length}),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                ),
+              ),
+            ),
+            for (var i = 0; i < acceptedList.length; i++) ...[
+              if (i > 0) SizedBox(height: isCompactLandscape ? 8 : 10),
+              Builder(
+                builder: (_) {
+                  final c = acceptedList[i];
+                  final isChallenger = c.challengerUserId.toLowerCase() == widget.user.id.toLowerCase();
+                  final opponent = isChallenger
+                      ? (c.challengedLogin.isNotEmpty ? '@${c.challengedLogin}' : c.challengedName)
+                      : (c.challengerLogin.isNotEmpty ? '@${c.challengerLogin}' : c.challengerName);
+                  final dtStart = DateTime.tryParse(c.slotStart)?.toLocal();
+                  final dtEnd = c.slotEnd != null ? DateTime.tryParse(c.slotEnd!)?.toLocal() : null;
+                  final slotLabel = dtStart != null
+                      ? (dtEnd != null ? '${df.format(dtStart)} → ${tf.format(dtEnd)}' : df.format(dtStart))
+                      : c.slotStart;
+                  final isBusy = _busyId == c.id;
+
+                  return Container(
+                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: isCompactLandscape ? 10 : 14),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.green.withOpacity(0.4)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '⚔️ ${opponent.isNotEmpty ? opponent : i18n.t('room_default_title')}',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.green.withOpacity(0.2),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                _localizedDuelStatus(c.status, i18n),
+                                style: const TextStyle(
+                                  color: AppColors.green,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '${c.targetDistance}m · 📅 $slotLabel',
+                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.green,
+                                  foregroundColor: Colors.black,
+                                ),
+                                onPressed: isBusy ? null : () => widget.onEnterDuel(c),
+                                child: Text(i18n.t('room_duel_enter'), style: const TextStyle(fontSize: 12)),
+                              ),
+                            ),
+                            if (widget.onCancelDuel != null) ...[
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.red,
+                                    side: const BorderSide(color: AppColors.red),
+                                  ),
+                                  onPressed: isBusy
+                                      ? null
+                                      : () async {
+                                          setState(() => _busyId = c.id);
+                                          try {
+                                            await widget.onCancelDuel!(c);
+                                          } finally {
+                                            if (mounted) setState(() => _busyId = null);
+                                          }
+                                        },
+                                  child: Text(i18n.t('room_duel_cancel_or_refuse'), style: const TextStyle(fontSize: 12)),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+          ],
           const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(14),

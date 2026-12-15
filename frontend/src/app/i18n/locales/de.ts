@@ -1,4 +1,4 @@
-﻿export const de: Record<string, string> = {
+export const de: Record<string, string> = {
   // Header, Navigation & General
   'APP_TITLE': 'ROWER RACE',
   'APP_SUBTITLE': 'LIVE MULTIPLAYER MEISTERSCHAFT',
@@ -1681,10 +1681,10 @@
   'SEO_LANG_TABS_ARIA': 'Sprachen der SEO-Dokumentation',
 
   // Overlays, App Root, Virtual Rower & Header
-  'LEAVE_MODAL_TITLE': 'Dieses Rennen verlassen?',
-  'LEAVE_MODAL_DESC': 'Du kannst nur diesen Bildschirm schließen (dein Kajak bleibt auf deinen anderen Geräten oder deiner Garmin-Uhr aktiv) oder das Rennen auf allen Geräten endgültig abbrechen.',
-  'LEAVE_MODAL_CLOSE_VIEW_BTN': 'Nur diese Ansicht schließen',
-  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Rennen auf allen meinen Geräten abbrechen',
+  'LEAVE_MODAL_TITLE': 'Raum / Rennen verlassen?',
+  'LEAVE_MODAL_DESC': 'Verlasse vorübergehend, um später zurückzukehren (ohne den Raum zu löschen), oder brich endgültig ab (der Raum wird aus deiner Liste entfernt).',
+  'LEAVE_MODAL_CLOSE_VIEW_BTN': 'Vorübergehend verlassen (später zurückkehren)',
+  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Abbrechen / verlassen & löschen',
   'DNF_SUMMARY_TEXT': 'Rennen abgebrochen (DNF) · Distanz: {{distance}} m',
   'CONFIRM_ABANDON_RACE': 'Möchtest du das Rennen wirklich abbrechen und deine Bahn freigeben?',
   'TOAST_PIN_COPIED': 'PIN-Code {{pin}} kopiert!',

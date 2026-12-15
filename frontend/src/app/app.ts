@@ -3971,6 +3971,17 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   setSiteView(view: 'home' | 'regatta' | 'cockpit'): void {
+    // Intercepter le retour Accueil depuis la vue régates/cockpit dans un salon privé/duel
+    // afin d'afficher la modale de confirmation (sortie temporaire vs abandon/suppression définitive)
+    if (
+      view === 'home' &&
+      (this.siteView === 'regatta' || this.siteView === 'cockpit') &&
+      Boolean(this.activePrivateRoom) &&
+      !this.isLeaveChoiceModalOpen
+    ) {
+      this.onHeaderLogoClick();
+      return;
+    }
     this.siteView = view;
     if (view === 'home') {
       this.isPrivateBannerCollapsed = false;
@@ -4029,8 +4040,8 @@ export class AppComponent implements OnInit, OnDestroy {
       (this.activePrivateRoom?.status === 'in_progress') ||
       (this.activePrivateRoom?.race?.status === 'RUNNING');
 
-    // Si le joueur est sur une ligne d'eau et que la course a démarré -> Demander s'il veut juste fermer cette vue ou abandonner sur tous ses appareils
-    if (hasLane && isStarted) {
+    // Dans un salon privé / duel (y compris en avance avant le départ) ou course active sur une ligne d'eau -> afficher la modale de choix (sortie temporaire vs abandon/suppression définitive)
+    if (Boolean(this.activePrivateRoom) || (hasLane && isStarted)) {
       this.pendingLeaveHasLane = hasLane;
       this.isLeaveChoiceModalOpen = true;
       this.cdr.markForCheck();
@@ -4055,6 +4066,28 @@ export class AppComponent implements OnInit, OnDestroy {
     this.executeLeaveRace(this.pendingLeaveHasLane, true, false, true);
   }
 
+  private removeSavedSalonFromStorage(roomId: string, roomCode: string): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const uid = (this.activeUserId || this.currentUser?.login || this.currentUser?.id || '').trim();
+      const storageKey = (uid && this.isRegisteredUser)
+        ? `rower_saved_private_salons_${uid.toLowerCase()}`
+        : 'rower_saved_private_salons_guest';
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+      const filtered = parsed.filter((s: any) => {
+        const sId = String(s?.id || '').trim();
+        const sCode = String(s?.code || '').trim().toUpperCase();
+        if (roomId && sId === roomId) return false;
+        if (roomCode && sCode === roomCode.toUpperCase()) return false;
+        return true;
+      });
+      localStorage.setItem(storageKey, JSON.stringify(filtered));
+    } catch {}
+  }
+
   private executeLeaveRace(
     hasLane: boolean,
     isStarted: boolean,
@@ -4065,7 +4098,14 @@ export class AppComponent implements OnInit, OnDestroy {
 
     // Sortie d'un salon privé / duel
     if (this.activePrivateRoom) {
+      const leavingRoom = this.activePrivateRoom;
+      const roomCode = (leavingRoom.code || leavingRoom.race?.code || '').trim();
+      const roomId = (leavingRoom.race?.id || '').trim();
       this.exitPrivateRoomToPublic(true, undefined, false, detachOnly, forceAbandon);
+      if (forceAbandon) {
+        this.removeSavedSalonFromStorage(roomId, roomCode);
+        this.refreshPendingPrivateAndDuels();
+      }
       this.initGameLoop();
     } else if (hasLane) {
       // Sortie de la ligne d'eau en course publique
@@ -6395,9 +6435,9 @@ export class AppComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  onPrivateRoomClosedOrLeft(_event: { closedOnServer: boolean; raceId?: string }): void {
+  onPrivateRoomClosedOrLeft(event: { closedOnServer: boolean; raceId?: string }): void {
     this.activeCoachState = null;
-    this.exitPrivateRoomToPublic(true);
+    this.exitPrivateRoomToPublic(true, undefined, Boolean(event?.closedOnServer));
     this.initGameLoop();
     this.refreshPendingPrivateAndDuels();
   }

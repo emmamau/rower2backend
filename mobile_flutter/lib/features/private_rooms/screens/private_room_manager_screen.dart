@@ -305,7 +305,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
       payload['gameMode'] = payload['gameMode'] ?? room.gameMode;
 
       ref.read(raceControllerProvider.notifier).setupFromPrivateRoom(payload);
-      Navigator.of(context).push(
+      await Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => RaceScreen(
             mode: RaceEntryMode.privateRoom,
@@ -314,12 +314,16 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
           ),
         ),
       );
+      if (mounted) {
+        await Future.wait([_loadMyRooms(), _loadMyDuels(), _loadQuota()]);
+      }
     } catch (e) {
       if (!mounted) return;
+      final friendly = ApiClient.extractUserFriendlyError(e, tr: i18n.t);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            i18n.t('room_mgr_unable_enter', {'error': e}),
+            i18n.t('room_mgr_unable_enter', {'error': friendly}),
           ),
           backgroundColor: AppColors.red,
         ),
@@ -333,6 +337,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     if (!await _ensureBleConnected()) return;
     if (!mounted) return;
 
+    final i18n = ref.read(i18nProvider.notifier);
     try {
       final authNotifier = ref.read(authControllerProvider.notifier);
       final canUseTestMode =
@@ -358,7 +363,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
         final payload = Map<String, dynamic>.from(res.data as Map);
         payload['userId'] = payload['userId'] ?? user.id;
         ref.read(raceControllerProvider.notifier).setupFromPrivateRoom(payload);
-        Navigator.of(context).push(
+        await Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => RaceScreen(
               mode: RaceEntryMode.privateRoom,
@@ -367,12 +372,138 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
             ),
           ),
         );
+        if (mounted) {
+          await Future.wait([_loadMyRooms(), _loadMyDuels(), _loadQuota()]);
+        }
       }
     } catch (e) {
       if (!mounted) return;
+      final friendly = ApiClient.extractUserFriendlyError(e, tr: i18n.t);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString()), backgroundColor: AppColors.red),
+        SnackBar(
+          content: Text(i18n.t('room_mgr_unable_enter', {'error': friendly})),
+          backgroundColor: AppColors.red,
+        ),
       );
+    }
+  }
+
+  bool _isDuelWithin24h(String slotStart) {
+    final dt = DateTime.tryParse(slotStart);
+    if (dt == null) return false;
+    final diffMs = dt.millisecondsSinceEpoch - DateTime.now().millisecondsSinceEpoch;
+    return diffMs <= 24 * 60 * 60 * 1000;
+  }
+
+  Future<void> _cancelOrDeclineDuel(DuelChallengeModel duel, UserProfile user) async {
+    final i18n = ref.read(i18nProvider.notifier);
+    final isAccepted = duel.status.toUpperCase().trim() == 'ACCEPTED';
+    final isForfeitRisk = isAccepted && !user.isAdmin && _isDuelWithin24h(duel.slotStart);
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E2638),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          i18n.t('room_duel_cancel_title'),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          i18n.t(isForfeitRisk ? 'room_duel_cancel_forfeit_msg' : 'room_duel_cancel_msg'),
+          style: const TextStyle(color: Colors.white70, fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(i18n.t('room_share_cancel'), style: const TextStyle(color: Colors.white70)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.red, foregroundColor: Colors.white),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(i18n.t('room_duel_cancel_confirm_btn')),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      await ref.read(apiClientProvider).cancelDuelChallenge(duel.id, userId: user.id);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(i18n.t('room_duel_cancelled_toast')), backgroundColor: AppColors.green),
+        );
+      }
+      await Future.wait([_loadMyDuels(), _loadMyRooms(), _loadQuota()]);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ApiClient.extractUserFriendlyError(e, tr: i18n.t)),
+            backgroundColor: AppColors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _removeOrCloseRoom(PrivateRoomSummary room, UserProfile user) async {
+    final i18n = ref.read(i18nProvider.notifier);
+    final isHost = room.hostUserId.toLowerCase() == user.id.toLowerCase() || user.isAdmin;
+    final roomId = room.code.isNotEmpty ? room.code : (room.pinCode.isNotEmpty ? room.pinCode : room.id);
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E2638),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          i18n.t('room_share_close_title'),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          i18n.t(room.isDuel1v1 ? 'room_duel_cancel_msg' : 'room_share_close_confirm'),
+          style: const TextStyle(color: Colors.white70, fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(i18n.t('room_share_cancel'), style: const TextStyle(color: Colors.white70)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.red, foregroundColor: Colors.white),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(i18n.t('room_exit_delete_btn')),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      final api = ref.read(apiClientProvider);
+      if (room.duelChallengeId != null && room.duelChallengeId!.isNotEmpty) {
+        await api.cancelDuelChallenge(room.duelChallengeId!, userId: user.id);
+      } else if (isHost) {
+        await api.closePrivateRace(roomId, hostUserId: user.id);
+      } else {
+        await api.leaveRoom(
+          roomId: roomId,
+          userId: user.id,
+          detachOnly: false,
+          forceAbandon: true,
+        );
+      }
+      if (_activeRoom?.id == room.id) {
+        setState(() => _activeRoom = null);
+      }
+      await Future.wait([_loadMyRooms(), _loadMyDuels(), _loadQuota()]);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ApiClient.extractUserFriendlyError(e, tr: i18n.t)),
+            backgroundColor: AppColors.red,
+          ),
+        );
+      }
     }
   }
 
@@ -588,17 +719,23 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
               _tabController.animateTo(1);
             },
             onEnterRoom: (room) => _enterRoom(room, user),
+            onRemoveOrCloseRoom: (room) => _removeOrCloseRoom(room, user),
             onJoinWithPin: () => _openJoinWithPin(user),
           ),
           DuelsTab(
             user: user,
             pendingReceivedChallenges: pendingReceivedDuels,
+            acceptedChallenges: [
+              ..._receivedDuels.where((d) => d.status.toUpperCase().trim() == 'ACCEPTED'),
+              ..._sentDuels.where((d) => d.status.toUpperCase().trim() == 'ACCEPTED'),
+            ],
             activeCreatedDuelsCount: activeCreatedDuelsCount,
             isLoading: _isLoadingDuels,
             onRefresh: () async {
               await Future.wait([_loadMyDuels(), _loadMyRooms()]);
             },
             onEnterDuel: (c) => _enterDuelChallenge(c, user),
+            onCancelDuel: (c) => _cancelOrDeclineDuel(c, user),
             onViewMyRooms: () => _tabController.animateTo(2),
           ),
         ],

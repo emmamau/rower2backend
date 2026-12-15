@@ -45,12 +45,22 @@ class ApiClient {
           options.headers['x-client-platform'] = 'mobile';
 
           // Injection des jetons selon la destination de la route
-          if (path.contains('/boost') || path.contains('/api/rooms/') || path.contains('/api/garmin/')) {
+          if (path.contains('/boost') || path.contains('/api/garmin/')) {
             if (deviceToken != null && deviceToken.isNotEmpty) {
               options.headers['Authorization'] = 'Bearer $deviceToken';
               options.headers['X-Device-Token'] = deviceToken;
             } else if (jwtToken != null && jwtToken.isNotEmpty) {
               options.headers['Authorization'] = 'Bearer $jwtToken';
+            }
+          } else if (path.contains('/api/rooms/')) {
+            // Priorité au JWT utilisateur pour éviter un 401 si le deviceToken montre est expiré/désynchronisé
+            if (jwtToken != null && jwtToken.isNotEmpty) {
+              options.headers['Authorization'] = 'Bearer $jwtToken';
+            } else if (deviceToken != null && deviceToken.isNotEmpty) {
+              options.headers['Authorization'] = 'Bearer $deviceToken';
+            }
+            if (deviceToken != null && deviceToken.isNotEmpty) {
+              options.headers['X-Device-Token'] = deviceToken;
             }
           } else {
             if (jwtToken != null && jwtToken.isNotEmpty) {
@@ -74,6 +84,46 @@ class ApiClient {
   }
 
   Dio get rawDio => _dio;
+
+  /// Convertit une erreur Dio/réseau en message utilisateur clair et localisé (sans DioException brut).
+  static String extractUserFriendlyError(
+    Object error, {
+    required String Function(String key) tr,
+  }) {
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+      final data = error.response?.data;
+      if (data is Map) {
+        final msg = data['message'] ?? data['error'];
+        if (msg is String && msg.trim().isNotEmpty) {
+          if (status == 401 && msg.toLowerCase().contains('devicetoken')) {
+            return tr('err_unauthorized_room');
+          }
+          return msg.trim();
+        }
+      }
+      switch (status) {
+        case 401:
+          return tr('err_unauthorized_room');
+        case 403:
+          return tr('err_forbidden_room');
+        case 404:
+          return tr('err_room_not_found');
+        case 409:
+          return tr('err_room_conflict');
+        case 410:
+          return tr('err_room_closed');
+      }
+      if (error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.sendTimeout ||
+          error.type == DioExceptionType.receiveTimeout ||
+          error.type == DioExceptionType.connectionError) {
+        return tr('err_network_generic');
+      }
+      return tr('err_generic_retry');
+    }
+    return tr('err_generic_retry');
+  }
 
   /// Met à jour l'URL de base du backend
   Future<void> updateBaseUrl(String newUrl) async {
@@ -498,6 +548,17 @@ class ApiClient {
     return _dio.post(
       '/api/duels/${Uri.encodeComponent(challengeId)}/cancel',
       data: {'userId': userId},
+    );
+  }
+
+  /// Supprime définitivement un défi Duel 1v1 terminé/refusé/annulé (DELETE /api/duels/:challengeId)
+  Future<Response> deleteDuelChallenge(
+    String challengeId, {
+    required String userId,
+  }) async {
+    return _dio.delete(
+      '/api/duels/${Uri.encodeComponent(challengeId)}',
+      queryParameters: {'userId': userId},
     );
   }
 

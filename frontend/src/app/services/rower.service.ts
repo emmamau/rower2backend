@@ -132,7 +132,7 @@ export class RowerService {
       userId,
       userName,
       deviceToken
-    });
+    }, { headers: this.getAuthHeaders() });
   }
 
   openRoom(code: string, userId?: string, userName?: string): Observable<any> {
@@ -141,7 +141,7 @@ export class RowerService {
       userId,
       userName,
       openOnly: true
-    });
+    }, { headers: this.getAuthHeaders() });
   }
 
   pushPinToWatch(
@@ -151,7 +151,8 @@ export class RowerService {
   ): Observable<{ success: boolean; roomId?: string; code?: string; pin?: string; roomName?: string; message?: string }> {
     return this.http.post<{ success: boolean; roomId?: string; code?: string; pin?: string; roomName?: string; message?: string }>(
       `${this.apiUrl}/api/rooms/${encodeURIComponent(identifier.trim())}/push-pin`,
-      { userId, deviceToken }
+      { userId, deviceToken },
+      { headers: this.getAuthHeaders() }
     );
   }
 
@@ -168,13 +169,15 @@ export class RowerService {
         ...(options?.socketId ? { socketId: options.socketId } : {}),
         ...(options?.forceAbandon !== undefined ? { forceAbandon: options.forceAbandon } : {}),
         ...(options?.detachOnly !== undefined ? { detachOnly: options.detachOnly } : {}),
-      }
+      },
+      { headers: this.getAuthHeaders() }
     );
   }
 
   getPrivateRace(identifier: string): Observable<PrivateRacePayload> {
     return this.http.get<PrivateRacePayload>(
-      `${this.apiUrl}/api/v1/races/private/${encodeURIComponent(identifier.trim())}`
+      `${this.apiUrl}/api/v1/races/private/${encodeURIComponent(identifier.trim())}`,
+      { headers: this.getAuthHeaders() }
     );
   }
 

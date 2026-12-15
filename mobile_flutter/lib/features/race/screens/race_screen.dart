@@ -169,6 +169,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     }
 
     final state = ref.read(raceControllerProvider);
+    final i18n = ref.read(i18nProvider.notifier);
     final normalizedUid = state.myUserId.trim().toLowerCase();
     final isFinishedInRacers = normalizedUid.isNotEmpty &&
         state.racers.any((r) =>
@@ -177,18 +178,117 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 (state.targetDistance > 0 &&
                     r.exactDist >= state.targetDistance &&
                     !r.isAbandoned)));
-    if (state.isSpectatorOnly ||
-        state.phase == RacePhase.finished ||
+    final isDone = state.phase == RacePhase.finished ||
         state.isFinished ||
         isFinishedInRacers ||
-        state.phase == RacePhase.abandoned ||
-        state.phase == RacePhase.lobbyWaiting ||
-        state.phase == RacePhase.idle) {
+        state.phase == RacePhase.abandoned;
+
+    // Salon privé ou duel terminé / clos : proposer explicitement de le supprimer de la liste
+    if (state.isPrivateSalon && isDone && !state.isSpectatorOnly) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF1E2638),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            i18n.t('room_exit_finished_title'),
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+          ),
+          content: Text(
+            i18n.t('room_exit_finished_msg'),
+            style: const TextStyle(color: Colors.white70, fontSize: 14),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop('keep'),
+              child: Text(i18n.t('room_exit_keep_btn'), style: const TextStyle(color: Colors.white70)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(ctx).pop('delete'),
+              child: Text(i18n.t('room_exit_delete_btn')),
+            ),
+          ],
+        ),
+      );
+      if (choice == null) return false;
+      if (choice == 'delete') {
+        await ref
+            .read(raceControllerProvider.notifier)
+            .leavePrivateRoomPermanently(deleteOnServer: state.isOrganizer);
+      } else {
+        await ref.read(raceControllerProvider.notifier).leavePrivateRoomTemporary();
+      }
+      return true;
+    }
+
+    // Salon privé ou duel actif / en attente (y compris accès anticipé) : distinguer sortie temporaire vs abandon/suppression
+    if (state.isPrivateSalon && !state.isSpectatorOnly && state.phase != RacePhase.idle) {
+      final isRacing = state.phase == RacePhase.running || state.phase == RacePhase.countdown;
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF1E2638),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            i18n.t('room_exit_choice_title'),
+            style: const TextStyle(
+              color: Colors.amberAccent,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.6,
+            ),
+          ),
+          content: Text(
+            i18n.t(isRacing ? 'room_exit_choice_running_msg' : 'room_exit_choice_msg'),
+            style: const TextStyle(color: Colors.white70, fontSize: 14),
+          ),
+          actionsAlignment: MainAxisAlignment.end,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop('stay'),
+              child: Text(i18n.t('room_exit_stay_btn'), style: const TextStyle(color: Colors.white70)),
+            ),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.cyanAccent,
+                side: const BorderSide(color: Colors.cyanAccent),
+              ),
+              onPressed: () => Navigator.of(ctx).pop('temp'),
+              child: Text(i18n.t('room_exit_temp_btn')),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(ctx).pop('abandon'),
+              child: Text(i18n.t('room_exit_abandon_delete_btn')),
+            ),
+          ],
+        ),
+      );
+      if (choice == null || choice == 'stay') return false;
+      if (choice == 'temp') {
+        await ref.read(raceControllerProvider.notifier).leavePrivateRoomTemporary();
+        return true;
+      }
+      if (isRacing) {
+        await ref.read(raceControllerProvider.notifier).abandonRace();
+      }
+      await ref
+          .read(raceControllerProvider.notifier)
+          .leavePrivateRoomPermanently(deleteOnServer: state.isOrganizer && !isRacing);
+      return true;
+    }
+
+    if (state.isSpectatorOnly || isDone || state.phase == RacePhase.lobbyWaiting || state.phase == RacePhase.idle) {
       ref.read(raceControllerProvider.notifier).reset();
       return true;
     }
 
-    final i18n = ref.read(i18nProvider.notifier);
     final shouldQuit = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(

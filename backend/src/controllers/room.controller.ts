@@ -16,6 +16,7 @@ import { buildShareableRoomUrl } from "../utils/room-link.util";
 import { resolveUserTargetPlatform } from "../utils/client-platform.util";
 import { buildEmailActionUrl } from "../utils/email-link.util";
 import { normalizeScenery } from "../utils/scenery.util";
+import JwtService from "../services/jwt.service";
 import {
   CalendarEventParams,
   generateIcsCalendar,
@@ -38,8 +39,20 @@ export class RoomController {
 
       const rawCode = String(body.code || query.code || body.pin || query.pin || body.roomCode || "").trim();
       let deviceToken = body.deviceToken || query.deviceToken || req.headers["x-device-token"];
-      if (!deviceToken && req.headers.authorization?.startsWith("Bearer ")) {
-        deviceToken = req.headers.authorization.slice(7).trim();
+      const authHeader = req.headers.authorization;
+      const bearerToken = authHeader?.startsWith("Bearer ")
+        ? authHeader.slice(7).trim()
+        : (req.headers["x-access-token"] ? String(req.headers["x-access-token"]).trim() : "");
+
+      let jwtUserId = "";
+      if (bearerToken) {
+        const jwtCheck = JwtService.verify(bearerToken);
+        if (jwtCheck.valid && jwtCheck.payload?.userId) {
+          jwtUserId = String(jwtCheck.payload.userId).trim();
+        } else if (!deviceToken) {
+          // Compatibilité legacy : certaines montres Garmin envoient le deviceToken dans Authorization: Bearer
+          deviceToken = bearerToken;
+        }
       }
 
       if (!rawCode) {
@@ -76,15 +89,26 @@ export class RoomController {
       if (deviceToken) {
         const check = await pairingService.validateDeviceToken(String(deviceToken));
         if (!check.valid || !check.pairing) {
-          res.status(401).json({
-            success: false,
-            error: "deviceToken invalide ou révoqué",
-            message: "Authentification requise : Jeton de montre invalide ou expiré."
-          });
-          return;
+          if (jwtUserId) {
+            // Utilisateur authentifié par JWT mais jeton de montre expiré/révoqué : on ne bloque pas l'entrée au salon/duel en 401
+            console.warn(`[RoomController.joinRoom] deviceToken invalide ignoré car JWT valide pour userId=${jwtUserId}`);
+          } else {
+            res.status(401).json({
+              success: false,
+              code: "INVALID_DEVICE_TOKEN",
+              error: "deviceToken invalide ou révoqué",
+              message: "Authentification requise : Jeton de montre invalide ou expiré."
+            });
+            return;
+          }
+        } else {
+          isDeviceAuthenticated = true;
+          userId = check.pairing.userId;
         }
-        isDeviceAuthenticated = true;
-        userId = check.pairing.userId;
+      }
+
+      if (!userId && jwtUserId) {
+        userId = jwtUserId;
       }
 
       if (!userId) {
@@ -725,11 +749,20 @@ export class RoomController {
       }
 
       let deviceToken = body.deviceToken || req.headers["x-device-token"];
-      if (!deviceToken && req.headers.authorization?.startsWith("Bearer ")) {
-        deviceToken = req.headers.authorization.slice(7).trim();
+      let jwtUserId: string | undefined;
+      const statusBearer = req.headers.authorization?.startsWith("Bearer ")
+        ? req.headers.authorization.slice(7).trim()
+        : (req.headers["x-access-token"] ? String(req.headers["x-access-token"]).trim() : "");
+      if (statusBearer) {
+        const jwtCheck = JwtService.verify(statusBearer);
+        if (jwtCheck.valid && jwtCheck.payload?.userId) {
+          jwtUserId = String(jwtCheck.payload.userId).trim();
+        } else if (!deviceToken) {
+          deviceToken = statusBearer;
+        }
       }
 
-      let resolvedUserId = body.userId ? String(body.userId).trim() : undefined;
+      let resolvedUserId = body.userId ? String(body.userId).trim() : jwtUserId;
       if (deviceToken) {
         const check = await pairingService.validateDeviceToken(String(deviceToken));
         if (check.valid && check.pairing) {
@@ -833,11 +866,20 @@ export class RoomController {
 
       const code = String(params.identifier || body.code || query.code || body.pin || query.pin || body.roomId || query.roomId || body.roomCode || "").trim();
       let deviceToken = body.deviceToken || query.deviceToken || req.headers["x-device-token"];
-      if (!deviceToken && req.headers.authorization?.startsWith("Bearer ")) {
-        deviceToken = req.headers.authorization.slice(7).trim();
+      let jwtUserId = "";
+      const leaveBearer = req.headers.authorization?.startsWith("Bearer ")
+        ? req.headers.authorization.slice(7).trim()
+        : (req.headers["x-access-token"] ? String(req.headers["x-access-token"]).trim() : "");
+      if (leaveBearer) {
+        const jwtCheck = JwtService.verify(leaveBearer);
+        if (jwtCheck.valid && jwtCheck.payload?.userId) {
+          jwtUserId = String(jwtCheck.payload.userId).trim();
+        } else if (!deviceToken) {
+          deviceToken = leaveBearer;
+        }
       }
 
-      let userId = body.userId || query.userId;
+      let userId = body.userId || query.userId || jwtUserId;
 
       if (!userId && deviceToken) {
         const check = await pairingService.validateDeviceToken(String(deviceToken));
@@ -1152,10 +1194,19 @@ export class RoomController {
       let deviceToken = String(
         body.deviceToken || query.deviceToken || req.headers["x-device-token"] || ""
       ).trim();
-      if (!deviceToken && req.headers.authorization?.startsWith("Bearer ")) {
-        deviceToken = req.headers.authorization.slice(7).trim();
+      let pushJwtUserId = "";
+      const pushBearer = req.headers.authorization?.startsWith("Bearer ")
+        ? req.headers.authorization.slice(7).trim()
+        : (req.headers["x-access-token"] ? String(req.headers["x-access-token"]).trim() : "");
+      if (pushBearer) {
+        const jwtCheck = JwtService.verify(pushBearer);
+        if (jwtCheck.valid && jwtCheck.payload?.userId) {
+          pushJwtUserId = String(jwtCheck.payload.userId).trim();
+        } else if (!deviceToken) {
+          deviceToken = pushBearer;
+        }
       }
-      const rawUserId = String(body.userId || query.userId || "").trim();
+      const rawUserId = String(body.userId || query.userId || pushJwtUserId || "").trim();
 
       if (!rawUserId && !deviceToken) {
         res.status(400).json({

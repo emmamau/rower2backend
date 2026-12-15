@@ -1570,6 +1570,67 @@ class RaceController extends StateNotifier<RaceSessionState> {
     } catch (_) {}
   }
 
+  /// Sortie temporaire d'un salon privé/duel (détache le socket sans supprimer ni abandonner le salon).
+  Future<void> leavePrivateRoomTemporary() async {
+    if (state.isPrivateSalon && state.raceId.isNotEmpty) {
+      try {
+        final userId = (await _storage.getUserId()) ?? _userDisplayName;
+        final devToken = await _storage.getDeviceToken();
+        await _apiClient.leaveRoom(
+          roomId: state.raceId,
+          userId: userId,
+          deviceToken: devToken,
+          socketId: _socketService.socketId,
+          detachOnly: true,
+          forceAbandon: false,
+        );
+      } catch (_) {}
+    }
+    reset();
+  }
+
+  /// Quitte définitivement un salon privé/duel et, si demandé, le supprime côté serveur.
+  Future<void> leavePrivateRoomPermanently({bool deleteOnServer = false}) async {
+    if (state.isPrivateSalon && state.raceId.isNotEmpty) {
+      try {
+        final userId = (await _storage.getUserId()) ?? _userDisplayName;
+        final devToken = await _storage.getDeviceToken();
+        if (deleteOnServer) {
+          await _apiClient.closePrivateRace(
+            state.raceId,
+            hostUserId: userId,
+          );
+        } else {
+          await _apiClient.leaveRoom(
+            roomId: state.raceId,
+            userId: userId,
+            deviceToken: devToken,
+            socketId: _socketService.socketId,
+            detachOnly: false,
+            forceAbandon: true,
+          );
+        }
+      } catch (_) {
+        // Fallback : tenter au moins leaveRoom(forceAbandon: true)
+        if (deleteOnServer) {
+          try {
+            final userId = (await _storage.getUserId()) ?? _userDisplayName;
+            final devToken = await _storage.getDeviceToken();
+            await _apiClient.leaveRoom(
+              roomId: state.raceId,
+              userId: userId,
+              deviceToken: devToken,
+              socketId: _socketService.socketId,
+              detachOnly: false,
+              forceAbandon: true,
+            );
+          } catch (_) {}
+        }
+      }
+    }
+    reset();
+  }
+
   // ==========================================
   // ÉCOUTE WEBSOCKET TEMPS RÉEL
   // ==========================================

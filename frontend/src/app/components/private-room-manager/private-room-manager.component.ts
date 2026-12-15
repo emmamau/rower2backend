@@ -2139,14 +2139,16 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       },
       error: (err) => {
         this.isJoining = false;
-        if (err?.status === 409) {
+        if (err?.status === 401) {
+          this.joinError = this.i18n.translateError(err);
+        } else if (err?.status === 409) {
           this.joinError = err?.error?.error || "Salon complet - quota atteint";
         } else if (err?.status === 403) {
           this.joinError = err?.error?.error || this.i18n.t('PRIV_ERR_ACCESS_DENIED');
         } else if (err?.status === 404) {
           this.joinError = this.i18n.t('JOIN_ERR_NOT_FOUND');
         } else {
-          this.joinError = err?.error?.error || err?.error?.message || this.i18n.t('JOIN_ERR_NOT_FOUND');
+          this.joinError = this.i18n.translateError(err);
         }
         this.cdr.markForCheck();
       }
@@ -2178,7 +2180,9 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         });
       },
       error: (err) => {
-        if (err?.status === 409) {
+        if (err?.status === 401) {
+          this.joinError = this.i18n.translateError(err);
+        } else if (err?.status === 409) {
           this.joinError = err?.error?.error || "Salon complet - quota atteint";
         } else if (err?.status === 403) {
           this.joinError = err?.error?.error || this.i18n.t('PRIV_ERR_ACCESS_DENIED');
@@ -2187,7 +2191,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
           this.joinError = err?.error?.error || this.i18n.t('JOIN_ERR_NOT_FOUND');
         } else {
           // Erreur réseau ou temporaire : on ne supprime PAS le salon sauvegardé
-          this.joinError = err?.error?.error || "Impossible de joindre le salon pour le moment.";
+          this.joinError = this.i18n.translateError(err);
         }
         this.cdr.markForCheck();
       }
@@ -3494,7 +3498,13 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
           }
         });
       },
-      error: () => {
+      error: (err) => {
+        if (err?.status === 401 || err?.status === 403) {
+          this.isActionBusy = false;
+          this.duelManageError = this.i18n.translateError(err);
+          this.cdr.markForCheck();
+          return;
+        }
         this.rowerService.getPrivateRace(code).subscribe({
           next: (room) => {
             this.isActionBusy = false;
@@ -3504,9 +3514,9 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
             this.closeModal();
             this.cdr.markForCheck();
           },
-          error: (err) => {
+          error: (getErr) => {
             this.isActionBusy = false;
-            this.duelManageError = err?.error?.message || err?.error?.error || this.i18n.t('PRIV_ERR_DUEL_ROOM_CLOSED');
+            this.duelManageError = this.i18n.translateError(getErr) || this.i18n.t('PRIV_ERR_DUEL_ROOM_CLOSED');
             this.cdr.markForCheck();
           }
         });

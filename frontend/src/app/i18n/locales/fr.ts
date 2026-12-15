@@ -1,4 +1,4 @@
-﻿export const fr: Record<string, string> = {
+export const fr: Record<string, string> = {
   // Header, Navigation & General
   'APP_TITLE': 'ROWER RACE',
   'APP_SUBTITLE': 'CHAMPIONNAT MULTI-JOUEURS EN DIRECT',
@@ -1681,10 +1681,10 @@
   'SEO_LANG_TABS_ARIA': 'Langues de documentation SEO',
 
   // Overlays, App Root, Virtual Rower & Header
-  'LEAVE_MODAL_TITLE': 'Quitter cette course ?',
-  'LEAVE_MODAL_DESC': 'Vous pouvez fermer uniquement cet écran (votre kayak reste actif sur vos autres appareils ou votre montre Garmin) ou abandonner définitivement la course sur tous vos appareils.',
-  'LEAVE_MODAL_CLOSE_VIEW_BTN': 'Fermer uniquement cette vue',
-  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Abandonner la course sur tous mes appareils',
+  'LEAVE_MODAL_TITLE': 'Quitter le salon / la course ?',
+  'LEAVE_MODAL_DESC': 'Sortez temporairement pour revenir plus tard sans supprimer le salon (votre kayak reste actif sur vos autres appareils), ou quittez et abandonnez définitivement (le salon sera retiré de votre liste).',
+  'LEAVE_MODAL_CLOSE_VIEW_BTN': 'Sortir temporairement (revenir plus tard)',
+  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Abandonner / quitter et supprimer',
   'DNF_SUMMARY_TEXT': 'Course abandonnée (DNF) · Distance: {{distance}} m',
   'CONFIRM_ABANDON_RACE': 'Êtes-vous sûr de vouloir abandonner la course et libérer votre couloir ?',
   'TOAST_PIN_COPIED': 'Code PIN {{pin}} copié !',

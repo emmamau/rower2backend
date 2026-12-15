@@ -3669,8 +3669,9 @@ export class RaceManager {
       let role: "host" | "participant" | "pending" | null = null;
 
       if (
-        (race.hostUserId && cleanIds.has(race.hostUserId.trim().toLowerCase())) ||
-        (race.originalHostUserId && cleanIds.has(race.originalHostUserId.trim().toLowerCase()))
+        !race.hostHasLeft &&
+        ((race.hostUserId && cleanIds.has(race.hostUserId.trim().toLowerCase())) ||
+          (race.originalHostUserId && cleanIds.has(race.originalHostUserId.trim().toLowerCase())))
       ) {
         role = "host";
       }
