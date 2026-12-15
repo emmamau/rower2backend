@@ -1239,4 +1239,12 @@ const Map<String, String> stringsDe = {
   'notif_reminder_room_body': 'Achtung, dein privater Raum „{title}“ beginnt in 30 Minuten.',
   'notif_reminder_duel_title': 'Duell in 30 Minuten',
   'notif_reminder_duel_body': 'Achtung, dein Duell „{title}“ beginnt in 30 Minuten.',
+  'hotstart_pin_hint': 'PIN-Code',
+  'hotstart_pin_join_btn': 'Beitreten',
+  'hotstart_pin_view_rooms': 'Meine Räume',
+  'view_mode_2d': '2D-Ansicht',
+  'view_mode_3d': '3D-Ansicht',
+  'view_mode_toggle_tooltip': '2D/3D umschalten',
+  'view_mode_switch_to_2d': 'Zur 2D-Ansicht wechseln',
+  'view_mode_switch_to_3d': 'Zur 3D-Ansicht wechseln',
 };

@@ -1200,6 +1200,30 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                     ),
                   );
                 },
+                onOpenMyRooms: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const PrivateRoomManagerScreen(initialTabIndex: 2),
+                    ),
+                  );
+                },
+                onJoinRoomByPin: (result) {
+                  ref
+                      .read(raceControllerProvider.notifier)
+                      .setupFromPrivateRoom(result.payload);
+                  final target = result.targetDistance > 0
+                      ? result.targetDistance.toDouble()
+                      : 2000.0;
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => RaceScreen(
+                        mode: RaceEntryMode.privateRoom,
+                        roomId: result.roomId.isNotEmpty ? result.roomId : 'salon',
+                        targetDistance: target,
+                      ),
+                    ),
+                  );
+                },
                 onOpenLogin: _handleHotStartLogin,
                 onOpenAccount: () {
                   Navigator.of(context).push(

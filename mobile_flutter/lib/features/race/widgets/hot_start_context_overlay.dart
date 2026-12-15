@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,7 +13,9 @@ import '../../../core/widgets/exit_app_dialog.dart';
 import '../../../core/widgets/orientation_lock_button.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../ble/widgets/ble_status_button.dart';
+import '../../private_rooms/models/pin_join_helper.dart';
 import '../../splash/controllers/startup_bootstrap_service.dart';
+import 'view_mode_toggle_button.dart';
 
 /// Overlay léger et immersif superposé à la vue 3D au démarrage (Hot Start).
 /// - Cas 1 (Invité) : "Rejoindre la prochaine course publique ?" + pseudo invité éditable
@@ -22,6 +25,8 @@ class HotStartContextOverlay extends ConsumerStatefulWidget {
   final bool isJoiningPublic;
   final ValueChanged<String?> onJoinPublicRace;
   final VoidCallback onOpenPrivateRooms;
+  final VoidCallback? onOpenMyRooms;
+  final ValueChanged<PinJoinResult>? onJoinRoomByPin;
   final VoidCallback onOpenLogin;
   final VoidCallback? onOpenAccount;
   final VoidCallback? onOpenLeaderboard;
@@ -34,6 +39,8 @@ class HotStartContextOverlay extends ConsumerStatefulWidget {
     required this.isJoiningPublic,
     required this.onJoinPublicRace,
     required this.onOpenPrivateRooms,
+    this.onOpenMyRooms,
+    this.onJoinRoomByPin,
     required this.onOpenLogin,
     this.onOpenAccount,
     this.onOpenLeaderboard,
@@ -53,6 +60,10 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
   bool _isResyncingPublic = false;
   DateTime? _lastResyncAttemptAt;
   late final TextEditingController _guestPseudoController;
+  final TextEditingController _pinController = TextEditingController();
+  bool _isJoiningPin = false;
+  String? _pinError;
+  PinJoinResult? _pendingPinResult;
 
   @override
   void initState() {
@@ -177,7 +188,124 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
     _countdownTimer?.cancel();
     _countdownTimer = null;
     _guestPseudoController.dispose();
+    _pinController.dispose();
     super.dispose();
+  }
+
+  String _extractPinErrorMessage(Object e) {
+    final i18n = ref.read(i18nProvider.notifier);
+    if (e is DioException) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.connectionError) {
+        return i18n.t('auth_claim_err_network');
+      }
+      final statusCode = e.response?.statusCode;
+      final data = e.response?.data;
+      String? errorCode;
+      String? serverMsg;
+      if (data is Map) {
+        errorCode = data['errorCode']?.toString();
+        final msg = data['message'] ?? data['error'];
+        if (msg != null && msg.toString().trim().isNotEmpty) {
+          serverMsg = msg.toString().trim();
+        }
+      }
+      final mappedKey = pinErrorCodeToI18nKey(errorCode, statusCode: statusCode);
+      if (mappedKey != null) {
+        return i18n.t(mappedKey);
+      }
+      if (serverMsg != null) {
+        return serverMsg;
+      }
+      return i18n.t('auth_claim_err_join_failed');
+    }
+    return i18n.t('auth_claim_err_join_failed');
+  }
+
+  Future<void> _submitPinJoin() async {
+    if (_isJoiningPin || widget.isJoiningPublic) return;
+    final i18n = ref.read(i18nProvider.notifier);
+    final code = normalizePinCode(_pinController.text);
+
+    if (code.length < 4) {
+      setState(() {
+        _pinError = i18n.t('auth_claim_err_pin_length');
+        _pendingPinResult = null;
+      });
+      return;
+    }
+
+    if (_pinController.text != code) {
+      _pinController.value = TextEditingValue(
+        text: code,
+        selection: TextSelection.collapsed(offset: code.length),
+      );
+    }
+
+    final user = ref.read(authControllerProvider).valueOrNull;
+    if (user == null) {
+      setState(() {
+        _pinError = i18n.t('auth_claim_err_login_required');
+        _pendingPinResult = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _isJoiningPin = true;
+      _pinError = null;
+      _pendingPinResult = null;
+    });
+
+    try {
+      final devToken = await ref
+          .read(authControllerProvider.notifier)
+          .ensureDeviceToken(guestName: user.displayPseudo);
+
+      final res = await ref.read(apiClientProvider).joinRoom(
+            code: code,
+            userId: user.id,
+            userName: user.displayPseudo,
+            deviceToken: devToken.isNotEmpty ? devToken : user.deviceToken,
+            ready: false,
+          );
+
+      if (res.statusCode == 200 && res.data is Map) {
+        final data = Map<String, dynamic>.from(res.data as Map);
+        data['userId'] = data['userId'] ?? user.id;
+        final result = parsePinJoinResult(data);
+
+        if (!result.isImmediate || result.alreadyJoined) {
+          if (mounted) {
+            setState(() {
+              _isJoiningPin = false;
+              _pendingPinResult = result;
+            });
+          }
+          return;
+        }
+
+        if (mounted) {
+          setState(() => _isJoiningPin = false);
+        }
+        widget.onJoinRoomByPin?.call(result);
+      } else {
+        throw DioException(
+          requestOptions: res.requestOptions,
+          response: res,
+          type: DioExceptionType.badResponse,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _pinError = _extractPinErrorMessage(e);
+          _isJoiningPin = false;
+        });
+      }
+    }
   }
 
   String _formatCountdown(int? sec) {
@@ -217,13 +345,14 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
     final countdownStr = _formatCountdown(_remainingSeconds);
     final dist = _targetDistance;
 
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        padding: EdgeInsets.fromLTRB(20, 16, 20, 16 + bottomInset),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
           child: Container(
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: const Color(0xFF0A1120).withOpacity(0.86),
               borderRadius: BorderRadius.circular(22),
@@ -295,15 +424,17 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
+                    const ViewModeToggleButton(),
+                    const SizedBox(width: 6),
                     const BleStatusButton(
                       variant: BleStatusButtonVariant.overlayIcon,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     const OrientationLockButton(
                       variant: OrientationLockButtonVariant.overlayIcon,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Tooltip(
                       message: i18n.t('hotstart_quit_app_tooltip'),
                       child: InkWell(
@@ -595,6 +726,140 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                       ),
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const Key('hotstart_pin_input'),
+                          controller: _pinController,
+                          enabled: !_isJoiningPin && !widget.isJoiningPublic,
+                          maxLength: 12,
+                          textCapitalization: TextCapitalization.characters,
+                          textInputAction: TextInputAction.go,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\-\s]')),
+                          ],
+                          onChanged: (_) {
+                            if (_pinError != null || _pendingPinResult != null) {
+                              setState(() {
+                                _pinError = null;
+                                _pendingPinResult = null;
+                              });
+                            }
+                          },
+                          onSubmitted: (_) {
+                            HapticFeedback.lightImpact();
+                            _submitPinJoin();
+                          },
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.4,
+                            fontFamily: 'monospace',
+                          ),
+                          decoration: InputDecoration(
+                            counterText: '',
+                            isDense: true,
+                            filled: true,
+                            fillColor: const Color(0xFF131D33),
+                            prefixIcon: const Icon(
+                              Icons.pin_rounded,
+                              color: AppColors.yellow,
+                              size: 18,
+                            ),
+                            hintText: i18n.t('hotstart_pin_hint'),
+                            hintStyle: const TextStyle(
+                              color: Colors.white38,
+                              fontSize: 12.5,
+                              letterSpacing: 0.2,
+                              fontFamily: 'sans-serif',
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 11,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(
+                                color: AppColors.yellow.withOpacity(0.35),
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(
+                                color: AppColors.yellow,
+                                width: 1.4,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        height: 44,
+                        child: ElevatedButton(
+                          key: const Key('hotstart_pin_join_btn'),
+                          onPressed: (_isJoiningPin || widget.isJoiningPublic)
+                              ? null
+                              : () {
+                                  HapticFeedback.mediumImpact();
+                                  _submitPinJoin();
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.yellow,
+                            foregroundColor: Colors.black,
+                            disabledBackgroundColor: AppColors.yellow.withOpacity(0.45),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: _isJoiningPin
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: Colors.black,
+                                  ),
+                                )
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      i18n.t('hotstart_pin_join_btn'),
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    const Icon(Icons.arrow_forward_rounded, size: 16),
+                                  ],
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_pinError != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _pinError!,
+                      key: const Key('hotstart_pin_error'),
+                      style: const TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                  if (_pendingPinResult != null) ...[
+                    const SizedBox(height: 8),
+                    _buildPendingPinBanner(_pendingPinResult!, i18n),
+                  ],
                 ],
 
                 // Cas 1 : Lien discret de connexion pour un invité qui a déjà un compte
@@ -623,6 +888,89 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
             ),
           ),
         ),
+      ),
+    );
+  }
+  Widget _buildPendingPinBanner(PinJoinResult result, I18nNotifier i18n) {
+    final isScheduledFuture = !result.isImmediate;
+    final accentColor = isScheduledFuture ? AppColors.cyan : AppColors.green;
+    final countdown = result.scheduledStartTime != null
+        ? formatPinCountdown(result.scheduledStartTime!.difference(DateTime.now()))
+        : '';
+    final title = isScheduledFuture
+        ? i18n.t('auth_claim_scheduled_added_title')
+        : i18n.t('auth_claim_already_joined_banner');
+    final roomInfo = [
+      if (result.roomTitle.isNotEmpty) result.roomTitle,
+      if (result.targetDistance > 0) '${result.targetDistance}m',
+      if (isScheduledFuture && countdown.isNotEmpty) countdown,
+    ].join(' · ');
+
+    return Container(
+      key: const Key('hotstart_pin_pending_banner'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: accentColor.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: accentColor.withOpacity(0.45)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isScheduledFuture ? Icons.schedule_rounded : Icons.check_circle_outline_rounded,
+            color: accentColor,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: accentColor,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (roomInfo.isNotEmpty)
+                  Text(
+                    roomInfo,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          TextButton(
+            key: const Key('hotstart_pin_view_rooms_btn'),
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              if (widget.onOpenMyRooms != null) {
+                widget.onOpenMyRooms!();
+              } else {
+                widget.onOpenPrivateRooms();
+              }
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: accentColor,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              i18n.t('hotstart_pin_view_rooms'),
+              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1248,4 +1248,12 @@ const Map<String, String> stringsFr = {
   'notif_reminder_room_body': 'Attention, votre salon privé « {title} » commence dans 30 minutes.',
   'notif_reminder_duel_title': 'Duel dans 30 minutes',
   'notif_reminder_duel_body': 'Attention, votre duel « {title} » commence dans 30 minutes.',
+  'hotstart_pin_hint': 'Code PIN',
+  'hotstart_pin_join_btn': 'Rejoindre',
+  'hotstart_pin_view_rooms': 'Mes salons',
+  'view_mode_2d': 'Vue 2D',
+  'view_mode_3d': 'Vue 3D',
+  'view_mode_toggle_tooltip': 'Basculer 2D/3D',
+  'view_mode_switch_to_2d': 'Passer en vue 2D',
+  'view_mode_switch_to_3d': 'Passer en vue 3D',
 };

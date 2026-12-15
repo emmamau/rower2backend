@@ -265,14 +265,14 @@ class Regatta3DHudOverlay extends ConsumerWidget {
           label: 'HUD',
           onTap: onToggleCockpit,
         ),
-        if (sessionState.phase != RacePhase.idle) ...[
-          const SizedBox(width: 8),
-          TactileHudButton(
-            iconText: '🎮',
-            label: '2D',
-            onTap: onExit3D,
-          ),
-        ],
+        const SizedBox(width: 8),
+        TactileHudButton(
+          key: const Key('home_3d_toggle_to_2d'),
+          iconText: '🎮',
+          label: '2D',
+          tooltip: i18n.t('view_mode_switch_to_2d'),
+          onTap: onExit3D,
+        ),
         if (onZoomChanged != null) ...[
           const SizedBox(width: 8),
           TactileHudButton(
