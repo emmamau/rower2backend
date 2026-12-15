@@ -34,6 +34,8 @@ import {
   LeagueTier,
   LeagueOutcome,
   LeagueStandingItem,
+  LeagueStandingsResponse,
+  GeneralLeaderboardResponse,
   WeeklyLeagueHistoryItem,
   DuelPreferences,
   DuelLeaderboardItem,
@@ -2343,7 +2345,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.selectedLeagueTier = tier;
     this.isLoadingLeagueStandings = true;
     this.rowerService.getLeagueStandings(tier).pipe(
-      catchError(() => of({
+      catchError(() => of<LeagueStandingsResponse>({
         success: false,
         tier,
         totalPlayers: 0,
@@ -2470,7 +2472,7 @@ export class AppComponent implements OnInit, OnDestroy {
       gender: this.leaderboardGenderFilter,
       ageCategory: this.leaderboardAgeCategoryFilter
     }).pipe(
-      catchError(() => of({ success: false, players: [] }))
+      catchError(() => of<GeneralLeaderboardResponse>({ success: false, players: [] }))
     ).subscribe((res) => {
       if (res?.activeLeague) {
         this.activeGeneralLeague = res.activeLeague;

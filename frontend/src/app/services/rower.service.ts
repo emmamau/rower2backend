@@ -767,7 +767,15 @@ export class RowerService {
     gender?: string;
     age?: string | number;
     includeAll?: boolean;
-  }): Observable<{ success: boolean; count: number; players: DuelLeaderboardItem[] }> {
+  }): Observable<{
+    success: boolean;
+    count: number;
+    players: DuelLeaderboardItem[];
+    activeLeague?: LeagueTier;
+    activeLeagueName?: string;
+    activeLeagueBadge?: string;
+    isGuestView?: boolean;
+  }> {
     let params = new HttpParams();
     if (filters?.category && filters.category !== 'all') params = params.set('category', filters.category);
     if (filters?.league && filters.league !== 'all') params = params.set('league', filters.league);
@@ -777,7 +785,15 @@ export class RowerService {
       params = params.set('age', String(filters.age));
     }
     if (filters?.includeAll) params = params.set('includeAll', 'true');
-    return this.http.get<{ success: boolean; count: number; players: DuelLeaderboardItem[] }>(
+    return this.http.get<{
+      success: boolean;
+      count: number;
+      players: DuelLeaderboardItem[];
+      activeLeague?: LeagueTier;
+      activeLeagueName?: string;
+      activeLeagueBadge?: string;
+      isGuestView?: boolean;
+    }>(
       `${this.apiUrl}/api/duels/leaderboard`,
       { params }
     );
