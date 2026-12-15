@@ -35,5 +35,64 @@ void main() {
       expect(badges.left.map((e) => e.userId).toList(), ['b', 'a']);
       expect(badges.right.map((e) => e.userId).toList(), ['c']);
     });
+
+    test('resolveFollowedBoatKey locks onto myUserId case-insensitively when no manual follow', () {
+      final key = resolveFollowedBoatKey(
+        availableKeys: ['host_abc', 'guest_xyz'],
+        followedUserId: null,
+        myUserId: '  Host_ABC  ',
+        fallbackLeaderKey: 'Guest_XYZ',
+      );
+      expect(key, 'host_abc');
+    });
+
+    test('resolveFollowedBoatKey respects valid manual follow case-insensitively', () {
+      final key = resolveFollowedBoatKey(
+        availableKeys: ['host_abc', 'guest_xyz'],
+        followedUserId: 'Guest_XYZ',
+        myUserId: 'host_abc',
+        fallbackLeaderKey: 'host_abc',
+      );
+      expect(key, 'guest_xyz');
+    });
+
+    test('resolveFollowedBoatKey falls back to myUserId when manual follow disappears', () {
+      final key = resolveFollowedBoatKey(
+        availableKeys: ['host_abc', 'guest_new'],
+        followedUserId: 'guest_old',
+        myUserId: 'HOST_ABC',
+        fallbackLeaderKey: 'guest_new',
+      );
+      expect(key, 'host_abc');
+    });
+
+    test('resolveFollowedBoatKey falls back to normalized leader key when myUserId is absent', () {
+      final key = resolveFollowedBoatKey(
+        availableKeys: ['alpha', 'guest_xyz'],
+        followedUserId: null,
+        myUserId: 'host_missing',
+        fallbackLeaderKey: '  Guest_XYZ ',
+      );
+      expect(key, 'guest_xyz');
+    });
+
+    test('resolveFollowedBoatKey falls back to first available key if leader is also missing', () {
+      final key = resolveFollowedBoatKey(
+        availableKeys: ['alpha', 'beta'],
+        followedUserId: 'gone',
+        myUserId: 'host_missing',
+        fallbackLeaderKey: 'leader_missing',
+      );
+      expect(key, 'alpha');
+    });
+
+    test('resolveFollowedBoatKey returns empty string when map is empty', () {
+      final key = resolveFollowedBoatKey(
+        availableKeys: const [],
+        followedUserId: 'guest_xyz',
+        myUserId: 'host_abc',
+      );
+      expect(key, '');
+    });
   });
 }

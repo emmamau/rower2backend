@@ -10,11 +10,7 @@ import 'race_minimap.dart';
 
 enum RaceCanvasMode { followCamera, globalFit }
 
-bool _isSameUserId(String a, String b) {
-  final ca = a.trim().toLowerCase();
-  final cb = b.trim().toLowerCase();
-  return ca.isNotEmpty && ca == cb;
-}
+bool _isSameUserId(String a, String b) => isSameRaceUserId(a, b);
 
 class RegattaWaterView extends StatefulWidget {
   final List<LiveRacerMetric> racers;
@@ -64,7 +60,6 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
   late double _zoomLevel;
 
   String? _followedUserId;
-  bool _wasParticipantInRace = false;
   bool _isManualPan = false;
   double _cameraX = -kStartLineOffsetPx;
   double _globalPanOffsetPx = 0.0;
@@ -122,7 +117,6 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
   void didUpdateWidget(covariant RegattaWaterView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_isSameUserId(oldWidget.myUserId, widget.myUserId)) {
-      _wasParticipantInRace = false;
       if (_isSameUserId(_followedUserId ?? '', oldWidget.myUserId)) {
         _followedUserId = widget.myUserId;
       }
@@ -152,38 +146,23 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
     return 10.0 * _zoomLevel;
   }
 
-  String _normId(String id) => id.trim().toLowerCase();
-
-  String? _findBoatKey(String? id) {
-    if (id == null || id.trim().isEmpty) return null;
-    final norm = _normId(id);
-    if (_boatsMap.containsKey(norm)) return norm;
-    for (final k in _boatsMap.keys) {
-      if (_isSameUserId(k, id)) return k;
-    }
-    return null;
-  }
+  String _normId(String id) => normalizeRaceUserId(id);
 
   /// Cible par défaut (parité front web) : kayak choisi, sinon mon kayak (participant),
-  /// sinon le leader (spectateur uniquement). Ne jamais basculer sur le leader si participant.
+  /// sinon le leader (jamais un ID absent de la map pour éviter de figer la caméra à 0m).
   String get _effectiveFollowedId {
-    final selectedKey = _findBoatKey(_followedUserId);
-    if (selectedKey != null) return selectedKey;
-    final activeKey = _findBoatKey(widget.myUserId);
-    if (activeKey != null) {
-      _wasParticipantInRace = true;
-      return activeKey;
-    }
-    if (_wasParticipantInRace && widget.myUserId.isNotEmpty) {
-      return widget.myUserId;
-    }
     BoatRenderState? leader;
     for (final b in _boatsMap.values) {
       if (leader == null || b.currentDisplayDist > leader.currentDisplayDist) {
         leader = b;
       }
     }
-    return leader?.userId ?? widget.myUserId;
+    return resolveFollowedBoatKey(
+      availableKeys: _boatsMap.keys,
+      followedUserId: _followedUserId,
+      myUserId: widget.myUserId,
+      fallbackLeaderKey: leader?.userId,
+    );
   }
 
   void _recenterOnMyBoat() {
@@ -378,9 +357,6 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
       return true;
     });
     _visibleLanePos.removeWhere((id, _) => !_boatsMap.containsKey(_normId(id)));
-    if (_findBoatKey(widget.myUserId) != null) {
-      _wasParticipantInRace = true;
-    }
   }
 
   ({List<BoatRenderState> visible, int hiddenAbove, int hiddenBelow}) _computeVisibleWindow(
@@ -1457,8 +1433,8 @@ class _RegattaCustomPainter extends CustomPainter {
       final boat = boats[i];
       final lanePos = visibleLanePositions[boat.userId] ?? i.toDouble();
       final y = topMargin + (lanePos + 0.5) * laneH;
-      final isMe = boat.userId == myUserId;
-      final isFollowed = boat.userId == followedUserId;
+      final isMe = _isSameUserId(boat.userId, myUserId);
+      final isFollowed = _isSameUserId(boat.userId, followedUserId);
 
       _drawLaneBadgeAndLed(canvas, y, boat, isMe, isFollowed);
 
@@ -1571,8 +1547,8 @@ class _RegattaCustomPainter extends CustomPainter {
       final boat = boats[i];
       final lanePos = visibleLanePositions[boat.userId] ?? i.toDouble();
       final y = topMargin + (lanePos + 0.5) * laneH;
-      final isMe = boat.userId == myUserId;
-      final isFollowed = boat.userId == followedUserId;
+      final isMe = _isSameUserId(boat.userId, myUserId);
+      final isFollowed = _isSameUserId(boat.userId, followedUserId);
 
       _drawLaneBadgeAndLed(canvas, y, boat, isMe, isFollowed);
 
@@ -1600,8 +1576,8 @@ class _RegattaCustomPainter extends CustomPainter {
   /// 0 = normal, 1 = gold (coureur connecté ou suivi si spectateur), 2 = cyan (coureur suivi alors que le joueur a son couloir)
   int _laneHighlightLevel(BoatRenderState? boat, bool hasMyBoat) {
     if (boat == null) return 0;
-    if (boat.userId == myUserId) return 1;
-    if (boat.userId == followedUserId) return hasMyBoat ? 2 : 1;
+    if (_isSameUserId(boat.userId, myUserId)) return 1;
+    if (_isSameUserId(boat.userId, followedUserId)) return hasMyBoat ? 2 : 1;
     return 0;
   }
 
@@ -1613,7 +1589,7 @@ class _RegattaCustomPainter extends CustomPainter {
     double leftX,
     double rightX,
   ) {
-    final hasMyBoat = boats.any((b) => b.userId == myUserId);
+    final hasMyBoat = boats.any((b) => _isSameUserId(b.userId, myUserId));
     final width = rightX - leftX;
     if (width <= 0) return;
 
@@ -1647,7 +1623,7 @@ class _RegattaCustomPainter extends CustomPainter {
   }
 
   void _drawLaneBadgeAndLed(Canvas canvas, double y, BoatRenderState boat, bool isMe, bool isFollowed) {
-    final hasMyBoat = boats.any((b) => b.userId == myUserId);
+    final hasMyBoat = boats.any((b) => _isSameUserId(b.userId, myUserId));
     final level = _laneHighlightLevel(boat, hasMyBoat);
     final laneLabel = 'L${boat.assignedLane}';
     final Color labelColor = level == 1
@@ -1951,7 +1927,7 @@ class _RegattaCustomPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, 0, waterW, h));
 
-    final hasMyBoat = boats.any((b) => b.userId == myUserId);
+    final hasMyBoat = boats.any((b) => _isSameUserId(b.userId, myUserId));
 
     // 1. Couloirs verticaux (gauche → droite)
     for (int l = 0; l < boatCount; l++) {
@@ -2143,7 +2119,7 @@ class _RegattaCustomPainter extends CustomPainter {
     final hullRy = math.min(laneW * 0.26, math.max(4.5, hullRx * 0.26));
     double followedDist = 0.0;
     for (final b in boats) {
-      if (b.userId == followedUserId) {
+      if (_isSameUserId(b.userId, followedUserId)) {
         followedDist = b.currentDisplayDist;
         break;
       }
@@ -2301,9 +2277,9 @@ class _RegattaCustomPainter extends CustomPainter {
 
     // 4. Badge compteur de distance parcourue bien visible en vue portrait
     final targetBoat = boats.cast<BoatRenderState?>().firstWhere(
-          (b) => b?.userId == myUserId,
+          (b) => b != null && _isSameUserId(b.userId, myUserId),
           orElse: () => boats.cast<BoatRenderState?>().firstWhere(
-                (b) => b?.userId == followedUserId,
+                (b) => b != null && _isSameUserId(b.userId, followedUserId),
                 orElse: () => null,
               ),
         );

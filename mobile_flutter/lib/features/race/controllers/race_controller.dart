@@ -650,7 +650,16 @@ class RaceController extends StateNotifier<RaceSessionState> {
             : _tr('race_status_lane_assigned', {'lane': lane}));
     final isInProgress =
         data['isRaceInProgress'] == true || raceObj?['status'] == 'in_progress';
-    final canonicalUserId = (data['userId']?.toString() ?? '').trim();
+    final participantObj = data['participant'] is Map
+        ? Map<String, dynamic>.from(data['participant'] as Map)
+        : null;
+    final rawCanonicalUserId = (data['userId']?.toString() ??
+            participantObj?['userId']?.toString() ??
+            '')
+        .trim();
+    final canonicalUserId = rawCanonicalUserId.isNotEmpty
+        ? rawCanonicalUserId
+        : state.myUserId.trim();
     final pin = data['pinCode']?.toString() ?? raceObj?['pinCode']?.toString() ?? '';
     final code = data['code']?.toString() ?? raceObj?['code']?.toString() ?? '';
     final startMode = (data['startMode'] ?? raceObj?['startMode'] ?? 'manual').toString();

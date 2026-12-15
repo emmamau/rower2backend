@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import '../models/live_racer_metric.dart';
 import '../models/regatta_preferences.dart';
 import 'boat_progression_physics.dart';
+import 'race_camera.dart';
 import 'regatta_3d_boat_renderer.dart';
 import 'regatta_3d_scenery_renderer.dart';
 import 'stroke_animation_controller.dart';
@@ -125,7 +126,6 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
 
   final Map<String, _BoatAnimState> _boats = {};
   int _maxLanes = 8;
-  bool _wasParticipantInRace = false;
   late double _zoomLevel;
   double _scaleStartZoom = 1.0;
   double _camX = -10.0;
@@ -236,7 +236,6 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     super.didUpdateWidget(oldWidget);
     if (!_isSameUserId(oldWidget.myUserId, widget.myUserId) ||
         oldWidget.targetDistance != widget.targetDistance) {
-      _wasParticipantInRace = false;
       _finishFxTriggered = false;
       _finishFxRemaining = 0.0;
       _prevFollowedDist = 0.0;
@@ -247,42 +246,23 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     _syncBoatsFromWidget();
   }
 
-  bool _isSameUserId(String a, String b) {
-    final ca = a.trim().toLowerCase();
-    final cb = b.trim().toLowerCase();
-    return ca.isNotEmpty && ca == cb;
-  }
+  bool _isSameUserId(String a, String b) => isSameRaceUserId(a, b);
 
-  String _normId(String id) => id.trim().toLowerCase();
-
-  String? _findBoatKey(String? id) {
-    if (id == null || id.trim().isEmpty) return null;
-    final norm = _normId(id);
-    if (_boats.containsKey(norm)) return norm;
-    for (final k in _boats.keys) {
-      if (_isSameUserId(k, id)) return k;
-    }
-    return null;
-  }
+  String _normId(String id) => normalizeRaceUserId(id);
 
   String _resolveFollowedId() {
-    final selectedKey = _findBoatKey(widget.followedUserId);
-    if (selectedKey != null) return selectedKey;
-    final activeKey = _findBoatKey(widget.myUserId);
-    if (activeKey != null) {
-      _wasParticipantInRace = true;
-      return activeKey;
-    }
-    if (_wasParticipantInRace && widget.myUserId.isNotEmpty) {
-      return widget.myUserId;
-    }
     _BoatAnimState? leader;
     for (final b in _boats.values) {
       if (leader == null || b.displayDist > leader.displayDist) {
         leader = b;
       }
     }
-    return leader?.userId ?? widget.myUserId;
+    return resolveFollowedBoatKey(
+      availableKeys: _boats.keys,
+      followedUserId: widget.followedUserId,
+      myUserId: widget.myUserId,
+      fallbackLeaderKey: leader?.userId,
+    );
   }
 
   @override
@@ -432,9 +412,6 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       }
       return true;
     });
-    if (_findBoatKey(widget.myUserId) != null) {
-      _wasParticipantInRace = true;
-    }
     _maxLanes = maxAssigned;
   }
 
@@ -1397,7 +1374,7 @@ class _Regatta3DPainter extends CustomPainter {
   ) {
     _BoatAnimState? myBoat;
     for (final b in boats) {
-      if (b.userId == myUserId) {
+      if (b.isMe || isSameRaceUserId(b.userId, myUserId)) {
         myBoat = b;
         break;
       }
@@ -1478,7 +1455,7 @@ class _Regatta3DPainter extends CustomPainter {
         ((b.isMe && prefs.myNamePosition == KayakNamePosition.none) ||
             (!b.isMe && prefs.opponentNamePosition == KayakNamePosition.none) ||
             (prefs.cameraMode3D == Regatta3DCameraMode.firstPerson &&
-                b.userId == followedUserId));
+                isSameRaceUserId(b.userId, followedUserId)));
     if (!hideBadge) {
       _drawBoatBadge(canvas, b, head, myDist, isAbandoned: isAbandoned);
     }

@@ -28,6 +28,7 @@ import '../models/live_racer_metric.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
 import '../services/offline_history_service.dart';
+import '../widgets/race_camera.dart';
 import '../widgets/false_start_overlay.dart';
 import '../widgets/fullscreen_cockpit.dart';
 import '../widgets/hot_start_context_overlay.dart';
@@ -370,7 +371,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 i18n.t('race_screen_my_kayak_focus'),
                 style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w800),
               ),
-              trailing: (_followedUserId == null || _followedUserId!.isEmpty || _followedUserId == myUserId)
+              trailing: (_followedUserId == null || _followedUserId!.isEmpty || isSameRaceUserId(_followedUserId, myUserId))
                   ? const Icon(Icons.check, color: AppColors.cyan)
                   : null,
               onTap: () {
@@ -384,14 +385,14 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 itemCount: state.racers.length,
                 itemBuilder: (_, idx) {
                   final r = state.racers[idx];
-                  final isSelected = _followedUserId == r.userId;
+                  final isSelected = isSameRaceUserId(_followedUserId, r.userId);
                   return ListTile(
                     dense: true,
                     leading: Text(r.isBot ? '🤖' : '🚣', style: const TextStyle(fontSize: 16)),
                     title: Text(
                       'L${r.lane} · ${r.name}',
                       style: TextStyle(
-                        color: r.userId == myUserId ? AppColors.cyan : Colors.white,
+                        color: isSameRaceUserId(r.userId, myUserId) ? AppColors.cyan : Colors.white,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -700,6 +701,16 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     final myUserId = sessionState.myUserId.isNotEmpty
         ? sessionState.myUserId
         : (authState.value?.id ?? 'usr_me');
+    if (_followedUserId != null &&
+        _followedUserId!.isNotEmpty &&
+        sessionState.racers.isNotEmpty &&
+        !sessionState.racers.any((r) => isSameRaceUserId(r.userId, _followedUserId))) {
+      final staleFollowed = _followedUserId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _followedUserId != staleFollowed) return;
+        setState(() => _followedUserId = null);
+      });
+    }
     final myKayak = authState.value?.kayakCustomization ?? const KayakCustomization();
     final canAccess3D = authState.valueOrNull?.canAccess3DView ?? true;
     final wantsLandscape3D = canAccess3D &&
@@ -1316,7 +1327,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     LiveRacerMetric? followedRacer;
     if (_followedUserId != null && _followedUserId!.isNotEmpty) {
       for (final r in state.racers) {
-        if (r.userId == _followedUserId) {
+        if (isSameRaceUserId(r.userId, _followedUserId)) {
           followedRacer = r;
           break;
         }
@@ -1434,7 +1445,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           label: followedRacer != null
                               ? followedRacer.name
                               : i18n.t('race_screen_chip_my_kayak'),
-                          active: followedRacer != null && followedRacer.userId != myUserId,
+                          active: followedRacer != null && !isSameRaceUserId(followedRacer.userId, myUserId),
                           onTap: () => _openCameraSelector(state, myUserId, i18n),
                         ),
                         const SizedBox(width: 5),

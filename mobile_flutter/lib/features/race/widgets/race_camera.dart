@@ -15,6 +15,59 @@ const int kBuoyRedEndM = 250;
 
 enum BuoyColor { red, white, yellow }
 
+/// Normalise strictement un identifiant utilisateur / participant pour les clés de map et comparaisons.
+String normalizeRaceUserId(String? id) => (id ?? '').trim().toLowerCase();
+
+/// Compare deux identifiants de manière insensible à la casse et aux espaces.
+bool isSameRaceUserId(String? a, String? b) {
+  final ca = normalizeRaceUserId(a);
+  final cb = normalizeRaceUserId(b);
+  return ca.isNotEmpty && ca == cb;
+}
+
+/// Résout la clé normalisée du kayak que la caméra doit suivre.
+///
+/// Priorité :
+/// 1. Kayak explicitement choisi (`followedUserId`) s'il est présent dans `availableKeys`
+/// 2. Kayak du joueur courant (`myUserId`) s'il est présent dans `availableKeys`
+/// 3. Leader ou premier participant actif (`fallbackLeaderKey` ou première clé valide)
+/// 4. `''` uniquement si `availableKeys` est vide.
+///
+/// Ne retourne jamais un identifiant absent de la map (évite que la caméra se fige à `0m`).
+String resolveFollowedBoatKey({
+  required Iterable<String> availableKeys,
+  String? followedUserId,
+  String? myUserId,
+  String? fallbackLeaderKey,
+}) {
+  final normalizedMap = <String, String>{};
+  String? firstKey;
+  for (final key in availableKeys) {
+    final norm = normalizeRaceUserId(key);
+    if (norm.isEmpty) continue;
+    normalizedMap.putIfAbsent(norm, () => key);
+    firstKey ??= key;
+  }
+  if (normalizedMap.isEmpty) return '';
+
+  final selectedNorm = normalizeRaceUserId(followedUserId);
+  if (selectedNorm.isNotEmpty && normalizedMap.containsKey(selectedNorm)) {
+    return normalizedMap[selectedNorm]!;
+  }
+
+  final myNorm = normalizeRaceUserId(myUserId);
+  if (myNorm.isNotEmpty && normalizedMap.containsKey(myNorm)) {
+    return normalizedMap[myNorm]!;
+  }
+
+  final leaderNorm = normalizeRaceUserId(fallbackLeaderKey);
+  if (leaderNorm.isNotEmpty && normalizedMap.containsKey(leaderNorm)) {
+    return normalizedMap[leaderNorm]!;
+  }
+
+  return firstKey ?? '';
+}
+
 double clampDouble(double value, double minVal, double maxVal) {
   return math.min(maxVal, math.max(minVal, value));
 }
