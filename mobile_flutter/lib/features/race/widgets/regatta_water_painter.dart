@@ -24,6 +24,7 @@ class RegattaWaterView extends StatefulWidget {
   final KayakCustomization myKayakCustomization;
   final RegattaPreferences regattaPreferences;
   final String? followedUserId;
+  final bool hasManualCameraSelection;
   final ValueChanged<String>? onFollowedUserChanged;
   final ValueChanged<double>? onZoomChanged;
   final String languageCode;
@@ -41,6 +42,7 @@ class RegattaWaterView extends StatefulWidget {
     this.myKayakCustomization = const KayakCustomization(),
     this.regattaPreferences = const RegattaPreferences(),
     this.followedUserId,
+    this.hasManualCameraSelection = false,
     this.onFollowedUserChanged,
     this.onZoomChanged,
     this.languageCode = 'fr',
@@ -60,6 +62,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
   late double _zoomLevel;
 
   String? _followedUserId;
+  bool _hasManualSelection = false;
   bool _isManualPan = false;
   double _cameraX = -kStartLineOffsetPx;
   double _globalPanOffsetPx = 0.0;
@@ -106,9 +109,11 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
     _cameraMode = widget.initialCameraMode;
     _dynamicLaneMode = widget.dynamicLaneMode;
     _zoomLevel = widget.zoomLevel.clamp(1.0, 3.0);
-    _followedUserId = (widget.followedUserId != null && widget.followedUserId!.isNotEmpty)
-        ? widget.followedUserId
-        : widget.myUserId;
+    _hasManualSelection = widget.hasManualCameraSelection &&
+        widget.followedUserId != null &&
+        widget.followedUserId!.isNotEmpty &&
+        !_isSameUserId(widget.followedUserId!, widget.myUserId);
+    _followedUserId = _hasManualSelection ? widget.followedUserId : widget.myUserId;
     _ticker = AnimationController(vsync: this, duration: const Duration(seconds: 1))
       ..repeat();
   }
@@ -121,10 +126,13 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
         _followedUserId = widget.myUserId;
       }
     }
-    if (widget.followedUserId != oldWidget.followedUserId) {
-      _followedUserId = (widget.followedUserId != null && widget.followedUserId!.isNotEmpty)
-          ? widget.followedUserId
-          : widget.myUserId;
+    if (widget.followedUserId != oldWidget.followedUserId ||
+        widget.hasManualCameraSelection != oldWidget.hasManualCameraSelection) {
+      _hasManualSelection = widget.hasManualCameraSelection &&
+          widget.followedUserId != null &&
+          widget.followedUserId!.isNotEmpty &&
+          !_isSameUserId(widget.followedUserId!, widget.myUserId);
+      _followedUserId = _hasManualSelection ? widget.followedUserId : widget.myUserId;
       _isManualPan = false;
       _globalPanOffsetPx = 0.0;
     }
@@ -162,11 +170,13 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
       followedUserId: _followedUserId,
       myUserId: widget.myUserId,
       fallbackLeaderKey: leader?.userId,
+      hasManualSelection: _hasManualSelection,
     );
   }
 
   void _recenterOnMyBoat() {
     setState(() {
+      _hasManualSelection = false;
       _followedUserId = widget.myUserId;
       _isManualPan = false;
       _globalPanOffsetPx = 0.0;
@@ -175,12 +185,14 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
   }
 
   void _selectFollowedRacer(String userId) {
+    final isSelf = _isSameUserId(userId, widget.myUserId);
     setState(() {
-      _followedUserId = userId;
+      _hasManualSelection = !isSelf && userId.trim().isNotEmpty;
+      _followedUserId = _hasManualSelection ? userId : widget.myUserId;
       _isManualPan = false;
       _globalPanOffsetPx = 0.0;
     });
-    widget.onFollowedUserChanged?.call(_isSameUserId(userId, widget.myUserId) ? '' : userId);
+    widget.onFollowedUserChanged?.call(_hasManualSelection ? userId : '');
   }
 
   void _stepZoom(double delta) {

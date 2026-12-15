@@ -108,7 +108,7 @@ class LiveRacerMetric {
   }
 
   factory LiveRacerMetric.fromMap(Map<String, dynamic> map) {
-    final uid = map['userId']?.toString() ?? '';
+    final uid = (map['userId'] ?? map['user_id'] ?? '').toString().trim();
     final rawName = map['name']?.toString() ?? map['userName']?.toString() ?? uid;
     final rawDist = map['exactDist'] ?? map['dist'] ?? map['netDistance'] ?? map['currentDistance'] ?? 0;
     final parsedExactDist = rawDist is num && rawDist.isFinite ? rawDist.toDouble() : 0.0;

@@ -16,6 +16,7 @@ class RegattaWater3DView extends StatefulWidget {
   final int targetDistance;
   final String myUserId;
   final String? followedUserId;
+  final bool hasManualCameraSelection;
   final bool isRaceActive;
   final KayakCustomization myKayakCustomization;
   final RegattaPreferences regattaPreferences;
@@ -34,6 +35,7 @@ class RegattaWater3DView extends StatefulWidget {
     required this.targetDistance,
     required this.myUserId,
     this.followedUserId,
+    this.hasManualCameraSelection = false,
     required this.isRaceActive,
     required this.myKayakCustomization,
     required this.regattaPreferences,
@@ -262,6 +264,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       followedUserId: widget.followedUserId,
       myUserId: widget.myUserId,
       fallbackLeaderKey: leader?.userId,
+      hasManualSelection: widget.hasManualCameraSelection,
     );
   }
 

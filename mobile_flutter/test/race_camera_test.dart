@@ -38,10 +38,22 @@ void main() {
 
     test('resolveFollowedBoatKey locks onto myUserId case-insensitively when no manual follow', () {
       final key = resolveFollowedBoatKey(
-        availableKeys: ['host_abc', 'guest_xyz'],
+        availableKeys: ['guest_xyz', 'host_abc'],
         followedUserId: null,
         myUserId: '  Host_ABC  ',
         fallbackLeaderKey: 'Guest_XYZ',
+        hasManualSelection: false,
+      );
+      expect(key, 'host_abc');
+    });
+
+    test('resolveFollowedBoatKey ignores followedUserId when hasManualSelection is false', () {
+      final key = resolveFollowedBoatKey(
+        availableKeys: ['host_abc', 'guest_xyz'],
+        followedUserId: 'guest_xyz',
+        myUserId: 'host_abc',
+        fallbackLeaderKey: 'guest_xyz',
+        hasManualSelection: false,
       );
       expect(key, 'host_abc');
     });
@@ -52,6 +64,7 @@ void main() {
         followedUserId: 'Guest_XYZ',
         myUserId: 'host_abc',
         fallbackLeaderKey: 'host_abc',
+        hasManualSelection: true,
       );
       expect(key, 'guest_xyz');
     });
@@ -62,26 +75,40 @@ void main() {
         followedUserId: 'guest_old',
         myUserId: 'HOST_ABC',
         fallbackLeaderKey: 'guest_new',
+        hasManualSelection: true,
       );
       expect(key, 'host_abc');
     });
 
-    test('resolveFollowedBoatKey falls back to normalized leader key when myUserId is absent', () {
+    test('resolveFollowedBoatKey never locks onto opponent when myUserId is known but temporarily absent', () {
       final key = resolveFollowedBoatKey(
         availableKeys: ['alpha', 'guest_xyz'],
         followedUserId: null,
         myUserId: 'host_missing',
         fallbackLeaderKey: '  Guest_XYZ ',
+        hasManualSelection: false,
+      );
+      expect(key, '');
+    });
+
+    test('resolveFollowedBoatKey allows leader fallback only in pure spectator mode (empty myUserId)', () {
+      final key = resolveFollowedBoatKey(
+        availableKeys: ['alpha', 'guest_xyz'],
+        followedUserId: null,
+        myUserId: '',
+        fallbackLeaderKey: '  Guest_XYZ ',
+        hasManualSelection: false,
       );
       expect(key, 'guest_xyz');
     });
 
-    test('resolveFollowedBoatKey falls back to first available key if leader is also missing', () {
+    test('resolveFollowedBoatKey falls back to first available key in spectator mode if leader is missing', () {
       final key = resolveFollowedBoatKey(
         availableKeys: ['alpha', 'beta'],
         followedUserId: 'gone',
-        myUserId: 'host_missing',
+        myUserId: '',
         fallbackLeaderKey: 'leader_missing',
+        hasManualSelection: true,
       );
       expect(key, 'alpha');
     });
@@ -91,6 +118,7 @@ void main() {
         availableKeys: const [],
         followedUserId: 'guest_xyz',
         myUserId: 'host_abc',
+        hasManualSelection: true,
       );
       expect(key, '');
     });

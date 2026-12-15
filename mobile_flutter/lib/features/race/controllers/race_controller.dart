@@ -677,7 +677,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final overtakeM = raceObj?['overtakeThresholdM'] is num
         ? (raceObj!['overtakeThresholdM'] as num).toInt()
         : 5;
-    final initialRacers = _parseParticipantsList(raceObj?['participants'] ?? data['participants']);
+    final initialRacers = _ensureMyRacerPresent(
+      _parseParticipantsList(raceObj?['participants'] ?? data['participants']),
+      myUserId: canonicalUserId,
+      myAssignedLane: lane,
+      isRacing: isInProgress,
+    );
     final maxDurSec = data['maxDurationSeconds'] is num ? (data['maxDurationSeconds'] as num).toInt() : 3300;
     _raceMaxDurationSeconds = maxDurSec > 0 ? maxDurSec : 3300;
     final startAtMs = _extractStartAtServerMs(
@@ -1662,6 +1667,50 @@ class RaceController extends StateNotifier<RaceSessionState> {
     return ca.isNotEmpty && ca == cb;
   }
 
+  /// Garantit que le kayak du joueur connecté figure dans la liste active
+  /// (sauf en mode spectateur pur) afin que la caméra et le classement ne perdent
+  /// jamais sa cible pendant le lobby, le compte à rebours ou le démarrage.
+  List<LiveRacerMetric> _ensureMyRacerPresent(
+    List<LiveRacerMetric> list, {
+    required String myUserId,
+    required int myAssignedLane,
+    required bool isRacing,
+  }) {
+    final trimmedUid = myUserId.trim();
+    if (trimmedUid.isEmpty || state.isSpectatorOnly) return list;
+    if (list.any((r) => _isSameUserId(r.userId, trimmedUid))) return list;
+
+    final usedLanes = <int>{
+      for (final r in list)
+        if (r.lane > 0) r.lane,
+    };
+    var resolvedLane = myAssignedLane > 0 ? myAssignedLane : 1;
+    if (usedLanes.contains(resolvedLane)) {
+      resolvedLane = 1;
+      while (usedLanes.contains(resolvedLane)) {
+        resolvedLane++;
+      }
+    }
+    final localDist = state.myMetrics.totalDistance.toDouble();
+    final targetDist = state.targetDistance > 0 ? state.targetDistance.toDouble() : 0.0;
+    final safeDist = targetDist > 0 ? math.min(targetDist, localDist) : localDist;
+
+    return [
+      ...list,
+      LiveRacerMetric(
+        lane: resolvedLane,
+        userId: trimmedUid,
+        name: _userDisplayName,
+        dist: safeDist.round(),
+        exactDist: safeDist,
+        split: state.myMetrics.instantPace > 0 ? state.myMetrics.instantPace : 120,
+        watts: state.myMetrics.instantPower,
+        spm: state.myMetrics.strokeRate,
+        status: isRacing ? 'in_progress' : 'waiting',
+      ),
+    ];
+  }
+
   /// Normalise et fusionne les paquets leaderboard sur le modèle exact du front web (app.ts)
   List<LiveRacerMetric> _mergeWithExistingRacers(List<LiveRacerMetric> incoming) {
     final targetDist = state.targetDistance > 0 ? state.targetDistance.toDouble() : 2000.0;
@@ -1767,7 +1816,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
       }
     }
 
-    return merged;
+    return _ensureMyRacerPresent(
+      merged,
+      myUserId: state.myUserId,
+      myAssignedLane: state.myAssignedLane,
+      isRacing: state.isRacing,
+    );
   }
 
   /// Met à jour immédiatement le kayak du joueur local dans `racers` dès réception BLE

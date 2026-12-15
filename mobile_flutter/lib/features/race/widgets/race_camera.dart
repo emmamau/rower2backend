@@ -27,18 +27,20 @@ bool isSameRaceUserId(String? a, String? b) {
 
 /// Résout la clé normalisée du kayak que la caméra doit suivre.
 ///
-/// Priorité :
-/// 1. Kayak explicitement choisi (`followedUserId`) s'il est présent dans `availableKeys`
-/// 2. Kayak du joueur courant (`myUserId`) s'il est présent dans `availableKeys`
-/// 3. Leader ou premier participant actif (`fallbackLeaderKey` ou première clé valide)
-/// 4. `''` uniquement si `availableKeys` est vide.
-///
-/// Ne retourne jamais un identifiant absent de la map (évite que la caméra se fige à `0m`).
+/// Priorité stricte :
+/// 1. Si `hasManualSelection` est `true`, le kayak explicitement choisi (`followedUserId`)
+///    s'il est présent dans `availableKeys`
+/// 2. Sinon, le kayak du joueur courant (`myUserId`) s'il est présent dans `availableKeys`
+/// 3. Si `myUserId` est connu (non vide), ne jamais verrouiller la caméra sur un autre joueur
+///    (retourne `''` en attendant que le kayak `isMe` soit présent)
+/// 4. Repli leader / première clé valide uniquement en mode spectateur pur (`myUserId` vide)
+///    ou si `availableKeys` est vide (`''`).
 String resolveFollowedBoatKey({
   required Iterable<String> availableKeys,
   String? followedUserId,
   String? myUserId,
   String? fallbackLeaderKey,
+  bool hasManualSelection = false,
 }) {
   final normalizedMap = <String, String>{};
   String? firstKey;
@@ -50,14 +52,16 @@ String resolveFollowedBoatKey({
   }
   if (normalizedMap.isEmpty) return '';
 
-  final selectedNorm = normalizeRaceUserId(followedUserId);
-  if (selectedNorm.isNotEmpty && normalizedMap.containsKey(selectedNorm)) {
-    return normalizedMap[selectedNorm]!;
+  if (hasManualSelection) {
+    final selectedNorm = normalizeRaceUserId(followedUserId);
+    if (selectedNorm.isNotEmpty && normalizedMap.containsKey(selectedNorm)) {
+      return normalizedMap[selectedNorm]!;
+    }
   }
 
   final myNorm = normalizeRaceUserId(myUserId);
-  if (myNorm.isNotEmpty && normalizedMap.containsKey(myNorm)) {
-    return normalizedMap[myNorm]!;
+  if (myNorm.isNotEmpty) {
+    return normalizedMap[myNorm] ?? '';
   }
 
   final leaderNorm = normalizeRaceUserId(fallbackLeaderKey);

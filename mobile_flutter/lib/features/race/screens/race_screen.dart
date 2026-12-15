@@ -78,6 +78,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   bool _waitingOverlayDismissed = false;
   bool _isPinCopied = false;
   String? _followedUserId;
+  bool _hasManualCameraSelection = false;
+  String _lastCameraRaceId = '';
   bool _showGoFlash = false;
   Timer? _goFlashTimer;
   bool _webGl3DUnsupported = false;
@@ -93,6 +95,15 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     if (active3D == _isLandscapeLockedFor3D) return;
     _isLandscapeLockedFor3D = active3D;
     OrientationHelper.set3DLandscapeDesired(active3D);
+  }
+
+  void _setFollowedCamera(String? uid, String myUserId) {
+    final cleaned = (uid ?? '').trim();
+    final isDefaultSelf = cleaned.isEmpty || isSameRaceUserId(cleaned, myUserId);
+    setState(() {
+      _followedUserId = isDefaultSelf ? null : cleaned;
+      _hasManualCameraSelection = !isDefaultSelf;
+    });
   }
 
   @override
@@ -371,11 +382,11 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 i18n.t('race_screen_my_kayak_focus'),
                 style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w800),
               ),
-              trailing: (_followedUserId == null || _followedUserId!.isEmpty || isSameRaceUserId(_followedUserId, myUserId))
+              trailing: (!_hasManualCameraSelection || _followedUserId == null || _followedUserId!.isEmpty || isSameRaceUserId(_followedUserId, myUserId))
                   ? const Icon(Icons.check, color: AppColors.cyan)
                   : null,
               onTap: () {
-                setState(() => _followedUserId = null);
+                _setFollowedCamera(null, myUserId);
                 Navigator.of(ctx).pop();
               },
             ),
@@ -402,7 +413,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                     ),
                     trailing: isSelected ? const Icon(Icons.check, color: AppColors.yellow) : null,
                     onTap: () {
-                      setState(() => _followedUserId = r.userId);
+                      _setFollowedCamera(r.userId, myUserId);
                       Navigator.of(ctx).pop();
                     },
                   );
@@ -701,14 +712,28 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     final myUserId = sessionState.myUserId.isNotEmpty
         ? sessionState.myUserId
         : (authState.value?.id ?? 'usr_me');
-    if (_followedUserId != null &&
+    if (sessionState.raceId != _lastCameraRaceId) {
+      final nextRaceId = sessionState.raceId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _lastCameraRaceId == nextRaceId) return;
+        setState(() {
+          _lastCameraRaceId = nextRaceId;
+          _followedUserId = null;
+          _hasManualCameraSelection = false;
+        });
+      });
+    } else if (_hasManualCameraSelection &&
+        _followedUserId != null &&
         _followedUserId!.isNotEmpty &&
         sessionState.racers.isNotEmpty &&
         !sessionState.racers.any((r) => isSameRaceUserId(r.userId, _followedUserId))) {
       final staleFollowed = _followedUserId;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _followedUserId != staleFollowed) return;
-        setState(() => _followedUserId = null);
+        setState(() {
+          _followedUserId = null;
+          _hasManualCameraSelection = false;
+        });
       });
     }
     final myKayak = authState.value?.kayakCustomization ?? const KayakCustomization();
@@ -851,6 +876,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       targetDistance: sessionState.targetDistance,
                       myUserId: myUserId,
                       followedUserId: _followedUserId,
+                      hasManualCameraSelection: _hasManualCameraSelection,
                       isRaceActive: sessionState.isRacing,
                       myKayakCustomization: myKayak,
                       regattaPreferences: regattaPrefs,
@@ -963,7 +989,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         racers: sessionState.racers,
                         myUserId: myUserId,
                         followedUserId: _followedUserId ?? myUserId,
-                        onSelectRacer: (uid) => setState(() => _followedUserId = uid),
+                        onSelectRacer: (uid) => _setFollowedCamera(uid, myUserId),
                         onClose: () => setState(() => _isLeaderboardOpen = false),
                       ),
                   ],
@@ -1044,11 +1070,10 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                                   myKayakCustomization: myKayak,
                                   regattaPreferences: regattaPrefs,
                                   followedUserId: _followedUserId,
+                                  hasManualCameraSelection: _hasManualCameraSelection,
                                   languageCode: ref.watch(i18nProvider),
                                   onFollowedUserChanged: (uid) {
-                                    setState(() {
-                                      _followedUserId = uid.isEmpty ? null : uid;
-                                    });
+                                    _setFollowedCamera(uid, myUserId);
                                   },
                                   onZoomChanged: (z) {
                                     ref.read(regattaPreferencesProvider.notifier).setZoomLevel(z);
@@ -1065,7 +1090,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                                   myUserId: myUserId,
                                   followedUserId: _followedUserId ?? myUserId,
                                   onSelectRacer: (uid) {
-                                    setState(() => _followedUserId = uid);
+                                    _setFollowedCamera(uid, myUserId);
                                   },
                                   onClose: () {
                                     setState(() => _isLeaderboardOpen = false);
