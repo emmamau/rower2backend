@@ -3,13 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rower_race_mobile/core/localization/i18n_service.dart';
-import 'package:rower_race_mobile/core/localization/strings_de.dart';
-import 'package:rower_race_mobile/core/localization/strings_en.dart';
-import 'package:rower_race_mobile/core/localization/strings_es.dart';
-import 'package:rower_race_mobile/core/localization/strings_fr.dart';
-import 'package:rower_race_mobile/core/localization/strings_it.dart';
-import 'package:rower_race_mobile/core/localization/strings_pt.dart';
+import 'package:rower_race_mobile/core/localization/locales/strings_de.dart';
+import 'package:rower_race_mobile/core/localization/locales/strings_en.dart';
+import 'package:rower_race_mobile/core/localization/locales/strings_es.dart';
+import 'package:rower_race_mobile/core/localization/locales/strings_fr.dart';
+import 'package:rower_race_mobile/core/localization/locales/strings_it.dart';
+import 'package:rower_race_mobile/core/localization/locales/strings_pt.dart';
 import 'package:rower_race_mobile/core/network/api_client.dart';
+import 'package:rower_race_mobile/core/network/realtime_socket_service.dart';
 import 'package:rower_race_mobile/core/storage/secure_storage_service.dart';
 import 'package:rower_race_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:rower_race_mobile/features/auth/models/user_profile.dart';
@@ -28,7 +29,7 @@ class _FakeStorageService extends SecureStorageService {
   @override
   Future<String?> getUserId() async => null;
   @override
-  Future<String?> getUserPseudo() async => null;
+  Future<String?> getDisplayPseudo() async => null;
   @override
   Future<String?> getJwtToken() async => null;
   @override
@@ -38,7 +39,9 @@ class _FakeStorageService extends SecureStorageService {
   @override
   Future<String> getOrCreateDeviceId() async => 'test-device-id';
   @override
-  Future<String?> getGarminPairingCode() async => null;
+  Future<bool> getGarminWatchPaired() async => false;
+  @override
+  Future<String?> getGarminWatchDeviceId() async => null;
 }
 
 class _FakeI18nNotifier extends I18nNotifier {
@@ -48,15 +51,32 @@ class _FakeI18nNotifier extends I18nNotifier {
 }
 
 class _FakeGarminPairingNotifier extends GarminPairingNotifier {
-  _FakeGarminPairingNotifier(super.ref, GarminPairingState initial) {
+  _FakeGarminPairingNotifier(
+    ApiClient apiClient,
+    RealtimeSocketService socketService,
+    SecureStorageService storage,
+    Ref ref,
+    GarminPairingState initial,
+  ) : super(apiClient, socketService, storage, ref) {
     state = initial;
   }
+
+  @override
+  Future<void> initFromStorageAndServer() async {}
 }
 
 class _FakeAuthController extends AuthController {
-  _FakeAuthController(super.ref, UserProfile initialUser) {
+  _FakeAuthController(
+    ApiClient apiClient,
+    SecureStorageService storage,
+    Ref ref,
+    UserProfile initialUser,
+  ) : super(apiClient, storage, ref) {
     state = AsyncValue.data(initialUser);
   }
+
+  @override
+  Future<void> init() async {}
 
   @override
   Future<String> ensureDeviceToken({String? guestName}) async => '';
@@ -125,12 +145,20 @@ void main() {
           apiClientProvider.overrideWithValue(fakeApi),
           garminPairingProvider.overrideWith(
             (ref) => _FakeGarminPairingNotifier(
+              ref.watch(apiClientProvider),
+              ref.watch(realtimeSocketServiceProvider),
+              ref.watch(secureStorageServiceProvider),
               ref,
               const GarminPairingState(isPaired: false),
             ),
           ),
           authControllerProvider.overrideWith(
-            (ref) => _FakeAuthController(ref, user),
+            (ref) => _FakeAuthController(
+              ref.watch(apiClientProvider),
+              ref.watch(secureStorageServiceProvider),
+              ref,
+              user,
+            ),
           ),
         ],
         child: MaterialApp(
@@ -185,6 +213,9 @@ void main() {
           ),
           garminPairingProvider.overrideWith(
             (ref) => _FakeGarminPairingNotifier(
+              ref.watch(apiClientProvider),
+              ref.watch(realtimeSocketServiceProvider),
+              ref.watch(secureStorageServiceProvider),
               ref,
               const GarminPairingState(isPaired: false),
             ),
@@ -234,6 +265,9 @@ void main() {
           ),
           garminPairingProvider.overrideWith(
             (ref) => _FakeGarminPairingNotifier(
+              ref.watch(apiClientProvider),
+              ref.watch(realtimeSocketServiceProvider),
+              ref.watch(secureStorageServiceProvider),
               ref,
               const GarminPairingState(isPaired: false),
             ),

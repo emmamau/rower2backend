@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rower_race_mobile/core/localization/i18n_service.dart';
+import 'package:rower_race_mobile/core/network/api_client.dart';
+import 'package:rower_race_mobile/core/network/realtime_socket_service.dart';
 import 'package:rower_race_mobile/core/storage/secure_storage_service.dart';
 import 'package:rower_race_mobile/features/ble/services/garmin_pairing_service.dart';
 import 'package:rower_race_mobile/features/race/models/race_session_state.dart';
@@ -15,7 +17,7 @@ class _FakeStorageService extends SecureStorageService {
   @override
   Future<String?> getUserId() async => null;
   @override
-  Future<String?> getUserPseudo() async => null;
+  Future<String?> getDisplayPseudo() async => null;
   @override
   Future<String?> getJwtToken() async => null;
   @override
@@ -25,7 +27,9 @@ class _FakeStorageService extends SecureStorageService {
   @override
   Future<String> getOrCreateDeviceId() async => 'test-device-id';
   @override
-  Future<String?> getGarminPairingCode() async => null;
+  Future<bool> getGarminWatchPaired() async => false;
+  @override
+  Future<String?> getGarminWatchDeviceId() async => null;
 }
 
 class _FakeI18nNotifier extends I18nNotifier {
@@ -35,9 +39,18 @@ class _FakeI18nNotifier extends I18nNotifier {
 }
 
 class _FakeGarminPairingNotifier extends GarminPairingNotifier {
-  _FakeGarminPairingNotifier(super.ref, GarminPairingState initial) {
+  _FakeGarminPairingNotifier(
+    ApiClient apiClient,
+    RealtimeSocketService socketService,
+    SecureStorageService storage,
+    Ref ref,
+    GarminPairingState initial,
+  ) : super(apiClient, socketService, storage, ref) {
     state = initial;
   }
+
+  @override
+  Future<void> initFromStorageAndServer() async {}
 }
 
 Widget _wrap({
@@ -55,7 +68,13 @@ Widget _wrap({
         (ref) => _FakeI18nNotifier(storage, initialLang: lang),
       ),
       garminPairingProvider.overrideWith(
-        (ref) => _FakeGarminPairingNotifier(ref, const GarminPairingState()),
+        (ref) => _FakeGarminPairingNotifier(
+          ref.watch(apiClientProvider),
+          ref.watch(realtimeSocketServiceProvider),
+          ref.watch(secureStorageServiceProvider),
+          ref,
+          const GarminPairingState(),
+        ),
       ),
     ],
     child: MaterialApp(
