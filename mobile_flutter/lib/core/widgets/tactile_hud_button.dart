@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -33,13 +35,22 @@ class TactileHudButton extends StatefulWidget {
 class _TactileHudButtonState extends State<TactileHudButton> {
   bool _pressed = false;
   bool _flash = false;
+  Timer? _tapTimer;
+
+  @override
+  void dispose() {
+    _tapTimer?.cancel();
+    super.dispose();
+  }
 
   void _handleTap() {
     if (widget.onTap == null) return;
     HapticFeedback.lightImpact();
     setState(() => _flash = true);
-    Future.delayed(const Duration(milliseconds: 220), () {
-      if (mounted) setState(() => _flash = false);
+    _tapTimer?.cancel();
+    _tapTimer = Timer(const Duration(milliseconds: 220), () {
+      if (!mounted) return;
+      setState(() => _flash = false);
     });
     widget.onTap!();
   }
