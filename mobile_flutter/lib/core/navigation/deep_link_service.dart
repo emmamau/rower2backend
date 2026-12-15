@@ -40,6 +40,7 @@ class AppDeepLinkTarget {
   final String? email;
   final String? inviteToken;
   final String? token;
+  final Map<String, String> query;
 
   const AppDeepLinkTarget({
     required this.route,
@@ -49,6 +50,7 @@ class AppDeepLinkTarget {
     this.email,
     this.inviteToken,
     this.token,
+    this.query = const {},
   });
 
   bool get requiresAuth =>
@@ -247,7 +249,7 @@ class DeepLinkNotifier extends StateNotifier<DeepLinkState> {
       target = AppDeepLinkTarget(
         route: payload.isDuel ? AppDeepLinkRoute.duels : AppDeepLinkRoute.room,
         code: payload.isDuel ? null : '',
-        duelChallengeId: payload.duelId,
+        challengeId: payload.duelId,
         query: query,
       );
     } else if (payload.eventType == PushNotificationEventType.invitationDuel ||
@@ -256,7 +258,7 @@ class DeepLinkNotifier extends StateNotifier<DeepLinkState> {
         route: AppDeepLinkRoute.duelChallenge,
         code: payload.roomCode ?? payload.roomId,
         pin: payload.pin,
-        duelChallengeId: payload.duelId,
+        challengeId: payload.duelId,
         query: query,
       );
     } else {

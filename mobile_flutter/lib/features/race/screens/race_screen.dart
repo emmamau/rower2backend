@@ -227,7 +227,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
 
     // Salon privé ou duel actif / en attente (y compris accès anticipé) : distinguer sortie temporaire vs abandon/suppression
     if (state.isPrivateSalon && !state.isSpectatorOnly && state.phase != RacePhase.idle) {
-      final isRacing = state.phase == RacePhase.running || state.phase == RacePhase.countdown;
+      final isRacing = state.phase == RacePhase.racing || state.phase == RacePhase.countdown;
       final choice = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(

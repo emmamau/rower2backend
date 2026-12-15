@@ -141,6 +141,8 @@ final raceControllerProvider = StateNotifierProvider<RaceController, RaceSession
         ref.read(i18nProvider.notifier).t('race_guest_fallback'),
     isGarminPaired: () => ref.read(garminPairingProvider).isPaired,
     translate: (key, [params]) => ref.read(i18nProvider.notifier).t(key, params),
+    cancelReminder: (type, id) =>
+        ref.read(notificationServiceProvider).cancelReminder(type, id),
   );
 
   // Ne recree plus le controleur (et son etat) a chaque changement d'auth
@@ -160,6 +162,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
   final SecureStorageService _storage;
   final bool Function()? _isGarminPaired;
   final String Function(String key, [Map<String, dynamic>? params])? _translate;
+  final Future<void> Function(NotificationEntityType type, String id)?
+      _cancelReminder;
   String _userDisplayName;
 
   StreamSubscription? _bleMetricsSub;
@@ -195,8 +199,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
     this._userDisplayName, {
     bool Function()? isGarminPaired,
     String Function(String key, [Map<String, dynamic>? params])? translate,
+    Future<void> Function(NotificationEntityType type, String id)?
+        cancelReminder,
   })  : _isGarminPaired = isGarminPaired,
         _translate = translate,
+        _cancelReminder = cancelReminder,
         super(RaceSessionState(myMetrics: _bleService.currentMetrics)) {
     _initSubscriptions();
   }
@@ -1595,12 +1602,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
   Future<void> leavePrivateRoomPermanently({bool deleteOnServer = false}) async {
     final leavingRaceId = state.raceId;
     if (state.isPrivateSalon && leavingRaceId.isNotEmpty) {
-      unawaited(
-        _ref.read(notificationServiceProvider).cancelReminder(
-              NotificationEntityType.room,
-              leavingRaceId,
-            ),
-      );
+      if (_cancelReminder != null) {
+        unawaited(
+          _cancelReminder!(
+            NotificationEntityType.room,
+            leavingRaceId,
+          ),
+        );
+      }
       try {
         final userId = (await _storage.getUserId()) ?? _userDisplayName;
         final devToken = await _storage.getDeviceToken();

@@ -459,7 +459,7 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
               Builder(
                 builder: (_) {
                   final c = acceptedList[i];
-                  final isChallenger = c.challengerUserId.toLowerCase() == widget.user.id.toLowerCase();
+                  final isChallenger = c.challengerId.toLowerCase() == widget.user.id.toLowerCase();
                   final opponent = isChallenger
                       ? (c.challengedLogin.isNotEmpty ? '@${c.challengedLogin}' : c.challengedName)
                       : (c.challengerLogin.isNotEmpty ? '@${c.challengerLogin}' : c.challengerName);

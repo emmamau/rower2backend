@@ -498,7 +498,9 @@ class NotificationService {
     final activeItems = <ScheduledReminderItem>[];
     if (rooms != null) {
       for (final r in rooms) {
-        final sched = r.scheduledStartTime;
+        final rawSched = r.scheduledStartTime;
+        if (rawSched == null) continue;
+        final sched = DateTime.tryParse(rawSched);
         if (sched == null) continue;
         final upper = r.status.toUpperCase();
         if (upper == 'CANCELLED' ||
@@ -523,7 +525,7 @@ class NotificationService {
     if (duels != null) {
       for (final d in duels) {
         if (!d.isActiveDuel) continue;
-        final sched = d.slotStart;
+        final sched = DateTime.tryParse(d.slotStart);
         if (sched == null) continue;
         activeItems.add(
           ScheduledReminderItem(
