@@ -677,12 +677,17 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final overtakeM = raceObj?['overtakeThresholdM'] is num
         ? (raceObj!['overtakeThresholdM'] as num).toInt()
         : 5;
-    final initialRacers = _ensureMyRacerPresent(
-      _parseParticipantsList(raceObj?['participants'] ?? data['participants']),
-      myUserId: canonicalUserId,
-      myAssignedLane: lane,
-      isRacing: isInProgress,
+    final parsedInitialRacers = _parseParticipantsList(
+      raceObj?['participants'] ?? data['participants'],
     );
+    final initialRacers = parsedInitialRacers.isEmpty
+        ? _ensureMyRacerPresent(
+            parsedInitialRacers,
+            myUserId: canonicalUserId,
+            myAssignedLane: lane,
+            isRacing: isInProgress,
+          )
+        : parsedInitialRacers;
     final maxDurSec = data['maxDurationSeconds'] is num ? (data['maxDurationSeconds'] as num).toInt() : 3300;
     _raceMaxDurationSeconds = maxDurSec > 0 ? maxDurSec : 3300;
     final startAtMs = _extractStartAtServerMs(
@@ -1816,12 +1821,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       }
     }
 
-    return _ensureMyRacerPresent(
-      merged,
-      myUserId: state.myUserId,
-      myAssignedLane: state.myAssignedLane,
-      isRacing: state.isRacing,
-    );
+    return merged;
   }
 
   /// Met à jour immédiatement le kayak du joueur local dans `racers` dès réception BLE
