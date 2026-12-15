@@ -65,6 +65,40 @@
     (rejectPlayer)="rejectPendingPlayer($event)">
   </app-race-overlays>
 
+  <!-- Notifications temps réel (invitations / annulations) -->
+  <div
+    class="rr-notif-toast-stack"
+    *ngIf="notificationToasts.toasts().length > 0"
+    aria-live="polite">
+    <div
+      class="rr-notif-toast"
+      *ngFor="let toast of notificationToasts.toasts()"
+      [class.rr-notif-toast--warning]="toast.kind === 'warning'"
+      [class.rr-notif-toast--success]="toast.kind === 'success'"
+      role="alert">
+      <div class="rr-notif-toast__content">
+        <div class="rr-notif-toast__title">{{ toast.title }}</div>
+        <div class="rr-notif-toast__body">{{ toast.body }}</div>
+      </div>
+      <div class="rr-notif-toast__actions">
+        <button
+          *ngIf="toast.actionTab"
+          type="button"
+          class="rr-notif-toast__btn"
+          (click)="openNotificationToastAction(toast)">
+          {{ i18n.t('NOTIF_OPEN_BTN') }}
+        </button>
+        <button
+          type="button"
+          class="rr-notif-toast__close"
+          (click)="notificationToasts.dismiss(toast.id)"
+          aria-label="Close">
+          ✕
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast récapitulatif DNF (Abandon de course) -->
   <div class="dnf-summary-toast" *ngIf="activeDnfSummary" role="alert">
     <div class="dnf-toast-content">

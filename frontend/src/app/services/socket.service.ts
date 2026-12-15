@@ -97,7 +97,25 @@ export class SocketService {
   private privateRoomUpdateSubject = new Subject<PrivateRoomUpdatePayload>();
   private publicParticipantJoinedSubject = new Subject<PublicParticipantJoinedPayload>();
   private duelEventSubject = new Subject<DuelSocketEventPayload>();
+  private roomInvitationSubject = new Subject<{
+    roomId?: string;
+    roomCode?: string;
+    pin?: string;
+    title?: string;
+    hostName?: string;
+    targetDistance?: number;
+    isDuel?: boolean;
+    scheduledAt?: string;
+  }>();
+  private roomCancelledSubject = new Subject<{
+    roomId?: string;
+    roomCode?: string;
+    title?: string;
+    cancelledByUserId?: string | null;
+    scheduledAt?: string;
+  }>();
   private settingsUpdatedSubject = new Subject<{ overtakeThresholdM?: number; inactivityAbandonSec?: number; inactivityAbandonSoloSec?: number; inactivityAbandonPublicSec?: number; raceCanvasMode?: string }>();
+  private currentUserId: string | null = null;
   private clockOffsetMs = 0;
   private hasSyncedClock = false;
   private clockSyncSamples: number[] = [];
@@ -136,8 +154,16 @@ export class SocketService {
     this.socket.on('connect', () => {
       console.log('[SocketService] Connected to real-time server:', this.socket?.id);
       this.syncClock(3);
+      if (this.currentUserId) {
+        this.socket?.emit('identify', this.currentUserId);
+      }
       if (this.currentRoomId) {
-        this.socket?.emit('join_race', this.currentRoomId);
+        this.socket?.emit(
+          'join_race',
+          this.currentUserId
+            ? { raceId: this.currentRoomId, userId: this.currentUserId }
+            : this.currentRoomId
+        );
       }
     });
 
@@ -191,6 +217,14 @@ export class SocketService {
       this.duelEventSubject.next({ ...(data || {}), eventType: 'challenge_deleted' });
     });
 
+    this.socket.on('room:invitation_received', (data: any) => {
+      this.roomInvitationSubject.next(data || {});
+    });
+
+    this.socket.on('room:cancelled', (data: any) => {
+      this.roomCancelledSubject.next(data || {});
+    });
+
     this.socket.on('garmin:paired', (data: any) => {
       this.garminPairedSubject.next(data);
     });
@@ -219,13 +253,24 @@ export class SocketService {
     });
   }
 
+  public identifyUser(userId?: string | null): void {
+    const clean = userId ? String(userId).trim() : '';
+    this.currentUserId = clean || null;
+    if (this.currentUserId && this.socket && this.socket.connected) {
+      this.socket.emit('identify', this.currentUserId);
+    }
+  }
+
   public joinRaceRoom(raceId: string, userId?: string): void {
     this.currentRoomId = raceId;
+    if (userId && userId.trim()) {
+      this.currentUserId = userId.trim();
+    }
     if (this.socket && this.socket.connected) {
       this.syncClock(3);
-      if (userId) {
-        this.socket.emit('identify', userId);
-        this.socket.emit('join_race', { raceId, userId });
+      if (this.currentUserId) {
+        this.socket.emit('identify', this.currentUserId);
+        this.socket.emit('join_race', { raceId, userId: this.currentUserId });
       } else {
         this.socket.emit('join_race', raceId);
       }
@@ -306,6 +351,14 @@ export class SocketService {
 
   public onDuelEvent(): Observable<DuelSocketEventPayload> {
     return this.duelEventSubject.asObservable();
+  }
+
+  public onRoomInvitationReceived() {
+    return this.roomInvitationSubject.asObservable();
+  }
+
+  public onRoomCancelled() {
+    return this.roomCancelledSubject.asObservable();
   }
 
   public onSettingsUpdated(): Observable<{ overtakeThresholdM?: number; inactivityAbandonSec?: number; inactivityAbandonSoloSec?: number; inactivityAbandonPublicSec?: number; raceCanvasMode?: string }> {

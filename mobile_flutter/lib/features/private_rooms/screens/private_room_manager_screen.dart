@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/notifications/notification_service.dart';
+import '../../../core/notifications/reminder_scheduler_logic.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
@@ -46,6 +49,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
   List<DuelChallengeModel> _receivedDuels = [];
   List<DuelChallengeModel> _sentDuels = [];
   bool _isLoadingDuels = false;
+  StreamSubscription<NotificationPayload>? _notifSub;
 
   @override
   void initState() {
@@ -70,10 +74,16 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshAll();
     });
+    _notifSub = ref.read(notificationServiceProvider).incomingEvents.listen((_) {
+      if (mounted) {
+        _refreshAll();
+      }
+    });
   }
 
   @override
   void dispose() {
+    _notifSub?.cancel();
     _tabController.dispose();
     OrientationHelper.exitFlexibleModal();
     super.dispose();
@@ -85,6 +95,10 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
       _loadMyRooms(),
       _loadMyDuels(),
     ]);
+    await ref.read(notificationServiceProvider).reconcileActiveReminders(
+          rooms: _myRooms,
+          duels: [..._receivedDuels, ..._sentDuels],
+        );
   }
 
   Future<void> _loadQuota() async {
@@ -428,12 +442,16 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     if (confirm != true) return;
     try {
       await ref.read(apiClientProvider).cancelDuelChallenge(duel.id, userId: user.id);
+      await ref.read(notificationServiceProvider).cancelReminder(
+            NotificationEntityType.duel,
+            duel.id,
+          );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(i18n.t('room_duel_cancelled_toast')), backgroundColor: AppColors.green),
         );
       }
-      await Future.wait([_loadMyDuels(), _loadMyRooms(), _loadQuota()]);
+      await _refreshAll();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -494,7 +512,17 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
       if (_activeRoom?.id == room.id) {
         setState(() => _activeRoom = null);
       }
-      await Future.wait([_loadMyRooms(), _loadMyDuels(), _loadQuota()]);
+      await ref.read(notificationServiceProvider).cancelReminder(
+            NotificationEntityType.room,
+            room.id,
+          );
+      if (room.duelChallengeId != null && room.duelChallengeId!.isNotEmpty) {
+        await ref.read(notificationServiceProvider).cancelReminder(
+              NotificationEntityType.duel,
+              room.duelChallengeId!,
+            );
+      }
+      await _refreshAll();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

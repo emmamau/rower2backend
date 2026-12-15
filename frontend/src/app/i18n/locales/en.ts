@@ -2239,5 +2239,10 @@ export const en: Record<string, string> = {
   'WEEKLY_DEMOTED_TITLE': 'Relegated to {{league}} League',
   'WEEKLY_STAYED_TITLE': 'Maintained in {{league}} League',
   'AGE_CAT_U19': 'U19 ({{age}} yrs)',
-  'BOT_DUEL_DIST_TIER_ERR': 'Distance {{dist}}m is not allowed on your plan (max {{max}}m). Upgrade your subscription to access it.'
+  'BOT_DUEL_DIST_TIER_ERR': 'Distance {{dist}}m is not allowed on your plan (max {{max}}m). Upgrade your subscription to access it.',
+  'ROOM_INVITATION_TOAST_TITLE': 'Private room invitation',
+  'ROOM_INVITATION_TOAST_BODY': '{{host}} invited you to the room "{{title}}".',
+  'ROOM_CANCELLED_TOAST_TITLE': 'Private room cancelled',
+  'ROOM_CANCELLED_TOAST_BODY': 'The organizer cancelled the room "{{title}}".',
+  'NOTIF_OPEN_BTN': 'Open'
 };

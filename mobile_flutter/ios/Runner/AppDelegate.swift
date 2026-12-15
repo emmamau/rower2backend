@@ -1,6 +1,7 @@
 import UIKit
 import Flutter
 import CoreBluetooth
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
@@ -11,6 +12,10 @@ import CoreBluetooth
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
+
+    if #available(iOS 10.0, *) {
+      UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
+    }
 
     if let controller = window?.rootViewController as? FlutterViewController {
       let peripheral = FtmsBlePeripheralManager()

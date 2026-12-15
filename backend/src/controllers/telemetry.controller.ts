@@ -14,6 +14,7 @@ import pairingService from "../services/pairing.service";
 import { calculateRacePointsEarned, calculateRacePointsBreakdown, getLeagueByPoints } from "../utils/league.util";
 import { ensureCurrentWeek, getTodayRewardedBotRaces } from "../services/league-db.service";
 import duelService from "../services/duel.service";
+import pushNotificationService from "../services/push-notification.service";
 import lastRaceTraceService from "../services/last-race-trace.service";
 import platformSettingsService from "../services/platform-settings.service";
 import { normalizeScenery, resolveRoomScenery } from "../utils/scenery.util";
@@ -2505,6 +2506,33 @@ export class TelemetryController {
         return;
       }
 
+      // Snapshot des participants humains avant suppression en mémoire pour envoi des notifications
+      const raceSnapshot = raceManager.findPrivateRace(identifier);
+      const actorLower = (hostUserId || "").trim().toLowerCase();
+      const notifyUserIds: string[] = [];
+      if (raceSnapshot) {
+        const hostLower = (raceSnapshot.hostUserId || "").trim().toLowerCase();
+        const candidates = new Set<string>();
+        if (raceSnapshot.participants) {
+          for (const p of raceSnapshot.participants.values()) {
+            if (!p || p.isSimulated || p.hasLeft) continue;
+            if (p.userId) candidates.add(p.userId);
+          }
+        }
+        if (raceSnapshot.pendingParticipants) {
+          for (const p of raceSnapshot.pendingParticipants.values()) {
+            if (p?.userId) candidates.add(p.userId);
+          }
+        }
+        for (const uid of candidates) {
+          const lower = uid.trim().toLowerCase();
+          if (lower === actorLower) continue;
+          if (!actorLower && lower === hostLower) continue;
+          if (pushNotificationService.isBotOrNonHumanUser(uid)) continue;
+          notifyUserIds.push(uid);
+        }
+      }
+
       const outcome = raceManager.closePrivateRace(identifier, hostUserId, isAdmin);
       if ("error" in outcome) {
         if (duelChallenge) {
@@ -2518,6 +2546,42 @@ export class TelemetryController {
         }
         res.status(outcome.statusCode).json({ error: outcome.error });
         return;
+      }
+
+      if (notifyUserIds.length > 0 && raceSnapshot) {
+        const scheduledIso =
+          raceSnapshot.startMode === "scheduled" && raceSnapshot.scheduledStartTime
+            ? raceSnapshot.scheduledStartTime instanceof Date
+              ? raceSnapshot.scheduledStartTime.toISOString()
+              : String(raceSnapshot.scheduledStartTime)
+            : undefined;
+
+        pushNotificationService
+          .sendToUsers(notifyUserIds, {
+            type: "ROOM_CANCELLED",
+            roomId: outcome.raceId,
+            roomCode: raceSnapshot.code || identifier,
+            pin: raceSnapshot.pinCode || undefined,
+            scheduledAt: scheduledIso,
+            title: raceSnapshot.title,
+            hostName: raceSnapshot.hostUserName || undefined,
+            params: {
+              title: raceSnapshot.title,
+              hostName: raceSnapshot.hostUserName || undefined,
+              distance: raceSnapshot.targetDistance,
+            },
+          })
+          .catch(() => {});
+
+        for (const uid of notifyUserIds) {
+          socketGateway.emitToUser(uid, "room:cancelled", {
+            roomId: outcome.raceId,
+            roomCode: raceSnapshot.code || identifier,
+            title: raceSnapshot.title,
+            cancelledByUserId: hostUserId || raceSnapshot.hostUserId || null,
+            scheduledAt: scheduledIso,
+          });
+        }
       }
 
       try {

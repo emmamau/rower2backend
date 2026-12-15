@@ -5,6 +5,7 @@ import { RowerService } from './services/rower.service';
 import { WakeLockService } from './services/wake-lock.service';
 import { I18nService, SupportedLang } from './services/i18n.service';
 import { SocketService, LiveRacerMetric } from './services/socket.service';
+import { NotificationToastService, NotificationToastItem } from './services/notification-toast.service';
 import { VirtualRowerService } from './services/virtual-rower.service';
 import {
   PrivateRoomManagerComponent,
@@ -1328,6 +1329,8 @@ export class AppComponent implements OnInit, OnDestroy {
   private privateUpdateSub?: Subscription;
   private publicJoinSub?: Subscription;
   private duelEventSub?: Subscription;
+  private roomInvitationSub?: Subscription;
+  private roomCancelledSub?: Subscription;
   private countdownTickerSub?: Subscription;
   private joinedSocketRaceId: string | null = null;
   private readonly popstateListener = () => this.resolveRoomFromCurrentUrl();
@@ -1453,7 +1456,8 @@ export class AppComponent implements OnInit, OnDestroy {
     public i18n: I18nService,
     private socketService: SocketService,
     private cdr: ChangeDetectorRef,
-    public virtualRowerService: VirtualRowerService
+    public virtualRowerService: VirtualRowerService,
+    public notificationToasts: NotificationToastService
   ) {
     this.apiUrl = this.rowerService.getApiUrl();
     this.customApiUrlInput = this.apiUrl;
@@ -1783,6 +1787,14 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.duelEventSub) {
       this.duelEventSub.unsubscribe();
       this.duelEventSub = undefined;
+    }
+    if (this.roomInvitationSub) {
+      this.roomInvitationSub.unsubscribe();
+      this.roomInvitationSub = undefined;
+    }
+    if (this.roomCancelledSub) {
+      this.roomCancelledSub.unsubscribe();
+      this.roomCancelledSub = undefined;
     }
     if (this.dnfAutoExitTimer) {
       clearTimeout(this.dnfAutoExitTimer);
@@ -2979,6 +2991,7 @@ export class AppComponent implements OnInit, OnDestroy {
         this.isAccountSubmitting = false;
         if (res.success && res.user) {
           const userLogin = res.user.login || res.user.id;
+          this.socketService.identifyUser(res.user.id || userLogin);
           const userLoginLower = String(userLogin || '').trim().toLowerCase();
           const isAdminUser = Boolean(res.isAdmin || res.role === 'ADMIN' || res.user.isAdmin || res.user.role === 'ADMIN');
           const resolvedRole = res.role || res.user.role || (isAdminUser ? 'ADMIN' : 'USER');
@@ -7725,6 +7738,54 @@ export class AppComponent implements OnInit, OnDestroy {
       this.refreshPendingPrivateAndDuels();
       this.cdr.markForCheck();
     });
+
+    if (this.roomInvitationSub) {
+      this.roomInvitationSub.unsubscribe();
+    }
+    this.roomInvitationSub = this.socketService.onRoomInvitationReceived().subscribe((ev) => {
+      this.notificationToasts.show({
+        kind: 'info',
+        title: this.i18n.t('ROOM_INVITATION_TOAST_TITLE'),
+        body: this.i18n.t('ROOM_INVITATION_TOAST_BODY', {
+          host: ev.hostName || 'RowerRace',
+          title: ev.title || 'RowerRace'
+        }),
+        actionTab: ev.isDuel ? 'duels' : 'join'
+      });
+      this.refreshPendingPrivateAndDuels();
+      this.cdr.markForCheck();
+    });
+
+    if (this.roomCancelledSub) {
+      this.roomCancelledSub.unsubscribe();
+    }
+    this.roomCancelledSub = this.socketService.onRoomCancelled().subscribe((ev) => {
+      this.notificationToasts.show({
+        kind: 'warning',
+        title: this.i18n.t('ROOM_CANCELLED_TOAST_TITLE'),
+        body: this.i18n.t('ROOM_CANCELLED_TOAST_BODY', {
+          title: ev.title || 'RowerRace'
+        }),
+        actionTab: 'join'
+      });
+      const activeId = this.activePrivateRoom?.race?.id || '';
+      const activeCode = (this.activePrivateRoom?.race?.code || '').trim().toLowerCase();
+      if (
+        (ev.roomId && activeId && ev.roomId === activeId) ||
+        (ev.roomCode && activeCode && ev.roomCode.trim().toLowerCase() === activeCode)
+      ) {
+        this.exitPrivateRoomToPublic(true);
+      }
+      this.refreshPendingPrivateAndDuels();
+      this.cdr.markForCheck();
+    });
+  }
+
+  public openNotificationToastAction(toast: NotificationToastItem): void {
+    this.notificationToasts.dismiss(toast.id);
+    this.isPrivateModalOpen = true;
+    this.privateModalTab = toast.actionTab === 'duels' ? 'duels' : 'join';
+    this.cdr.markForCheck();
   }
 
   private isPrivateRoomInWaitingLobby(raceData?: any): boolean {

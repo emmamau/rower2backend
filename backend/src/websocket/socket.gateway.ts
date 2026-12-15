@@ -240,6 +240,25 @@ export class SocketGateway {
   }
 
   /**
+   * Émet un événement ciblé vers toutes les sockets actives d'un utilisateur donné.
+   */
+  public emitToUser(userId: string, event: string, data: unknown): number {
+    if (!this.io || !userId) return 0;
+    const clean = userId.trim().toLowerCase();
+    const socketIds = this.userSockets.get(clean);
+    if (!socketIds || socketIds.size === 0) return 0;
+    let count = 0;
+    for (const socketId of Array.from(socketIds)) {
+      const socket = this.io.sockets.sockets.get(socketId);
+      if (socket) {
+        socket.emit(event, data);
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  /**
    * Déconnecte immédiatement toutes les sockets actives associées à un utilisateur banni/révoqué.
    */
   public disconnectUser(userId: string): void {

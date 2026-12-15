@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/notifications/notification_service.dart';
+import '../../../core/notifications/reminder_scheduler_logic.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/models/user_profile.dart';
 import '../models/private_room_models.dart';
@@ -245,6 +247,14 @@ class _DuelsTabState extends ConsumerState<DuelsTab> {
             userId: widget.user.id,
             action: action,
           );
+      if (action == 'refuse') {
+        await ref.read(notificationServiceProvider).cancelReminder(
+              NotificationEntityType.duel,
+              challengeId,
+            );
+      } else if (action == 'accept') {
+        await ref.read(notificationServiceProvider).requestPermissionsIfNeeded();
+      }
       await widget.onRefresh();
     } catch (e) {
       if (mounted) {

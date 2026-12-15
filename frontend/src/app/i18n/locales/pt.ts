@@ -2239,5 +2239,10 @@ export const pt: Record<string, string> = {
   'WEEKLY_DEMOTED_TITLE': 'Rebaixamento para a Liga {{league}}',
   'WEEKLY_STAYED_TITLE': 'Permanência na Liga {{league}}',
   'AGE_CAT_U19': 'U19 ({{age}} anos)',
-  'BOT_DUEL_DIST_TIER_ERR': 'Distância {{dist}}m não permitida no seu plano (máx. {{max}}m). Faça upgrade da assinatura para acessar.'
+  'BOT_DUEL_DIST_TIER_ERR': 'Distância {{dist}}m não permitida no seu plano (máx. {{max}}m). Faça upgrade da assinatura para acessar.',
+  'ROOM_INVITATION_TOAST_TITLE': 'Convite para sala privada',
+  'ROOM_INVITATION_TOAST_BODY': '{{host}} convidou você para a sala «{{title}}».',
+  'ROOM_CANCELLED_TOAST_TITLE': 'Sala privada cancelada',
+  'ROOM_CANCELLED_TOAST_BODY': 'O organizador cancelou a sala «{{title}}».',
+  'NOTIF_OPEN_BTN': 'Abrir'
 };

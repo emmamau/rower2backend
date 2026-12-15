@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/localization/language_selector_sheet.dart';
+import '../../../core/notifications/notification_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
@@ -285,6 +286,22 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                 backgroundColor: Colors.transparent,
                 builder: (_) => const RegattaSettingsSheet(),
               ),
+            ),
+            const SizedBox(height: 10),
+
+            _AccountMenuTile(
+              icon: Icons.notifications_active_outlined,
+              accentColor: AppColors.cyan,
+              title: i18n.t('account_notifications_title'),
+              subtitle: ref.watch(notificationsEnabledProvider)
+                  ? i18n.t('account_notifications_enabled')
+                  : i18n.t('account_notifications_disabled'),
+              onTap: () async {
+                final current = ref.read(notificationsEnabledProvider);
+                await ref
+                    .read(notificationsEnabledProvider.notifier)
+                    .setEnabled(!current);
+              },
             ),
 
             const SizedBox(height: 24),

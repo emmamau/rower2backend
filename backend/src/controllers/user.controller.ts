@@ -22,6 +22,8 @@ import {
 import { getUserParticipatedActivities } from "../services/user-history.service";
 import promoTrialService from "../services/promo-trial.service";
 import { detectRequestPlatform, resolveUserTargetPlatform } from "../utils/client-platform.util";
+import pushNotificationService from "../services/push-notification.service";
+import { normalizeNotificationLang } from "../utils/notification-i18n.util";
 
 const Activities = db.activities;
 
@@ -1877,7 +1879,7 @@ export const getMe = async (req: Request, res: Response): Promise<void> => {
 export const updateUserLanguage = async (req: Request, res: Response): Promise<void> => {
   try {
     const rawLang = String(req.body?.language || req.body?.lang || "").toLowerCase().trim();
-    const cleanLang = rawLang.startsWith("fr") ? "fr" : "en";
+    const cleanLang = normalizeNotificationLang(rawLang);
     const userId = String(
       (req as any).user?.userId ||
         (req as any).user?.id ||
@@ -1898,6 +1900,7 @@ export const updateUserLanguage = async (req: Request, res: Response): Promise<v
     }
 
     const updated = await userStore.updateUser(user.id, { language: cleanLang });
+    pushNotificationService.updatePreferences(user.id, { language: cleanLang }).catch(() => {});
     res.status(200).json({
       success: true,
       message: "Langue mise à jour avec succès.",

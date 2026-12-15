@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/notifications/notification_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../ble/services/ble_ftms_service.dart';
 import '../../ble/services/garmin_pairing_service.dart';
@@ -52,6 +53,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
                   .syncFromBackend(profile.regattaPreferences);
               _hasValidJwt = true;
               state = AsyncValue.data(profile);
+              unawaited(_ref.read(notificationServiceProvider).syncTokenWithBackend());
               return;
             }
           } catch (_) {}
@@ -128,6 +130,11 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
           .syncFromBackend(completeProfile.regattaPreferences);
       _hasValidJwt = token.isNotEmpty;
       state = AsyncValue.data(completeProfile);
+      unawaited(() async {
+        final notif = _ref.read(notificationServiceProvider);
+        await notif.requestPermissionsIfNeeded();
+        await notif.syncTokenWithBackend();
+      }());
       if (isGarminPairedOnServer) {
         await _ref.read(garminPairingProvider.notifier).syncFromAccountLogin(
               isGarminPaired: true,
@@ -300,6 +307,11 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
           .syncFromBackend(completeProfile.regattaPreferences);
       _hasValidJwt = token.isNotEmpty;
       state = AsyncValue.data(completeProfile);
+      unawaited(() async {
+        final notif = _ref.read(notificationServiceProvider);
+        await notif.requestPermissionsIfNeeded();
+        await notif.syncTokenWithBackend();
+      }());
       return completeProfile;
     } catch (_) {
       rethrow;
@@ -395,6 +407,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
   /// Déconnexion complète : purge session, tokens, mode test éventuel et retour invité
   Future<void> logout() async {
     _hasValidJwt = false;
+    await _ref.read(notificationServiceProvider).unregisterToken();
     final bleService = _ref.read(bleFtmsServiceProvider);
     if (bleService.isVirtualRower) {
       await bleService.disconnect();

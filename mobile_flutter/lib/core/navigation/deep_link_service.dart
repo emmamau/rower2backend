@@ -15,6 +15,7 @@ import '../../features/race/controllers/race_controller.dart';
 import '../../features/race/screens/race_screen.dart';
 import '../localization/i18n_service.dart';
 import '../network/api_client.dart';
+import '../notifications/reminder_scheduler_logic.dart';
 
 /// Clé de navigation globale permettant le routage direct depuis un Deep Link
 /// à froid, à chaud ou juste après authentification.
@@ -221,6 +222,58 @@ class DeepLinkNotifier extends StateNotifier<DeepLinkState> {
     }
   }
 
+  /// Route un clic sur une notification push ou un rappel local (-30 min)
+  /// vers le salon privé / duel concerné ou affiche une alerte claire d'annulation.
+  void handleNotificationPayload(NotificationPayload payload) {
+    final query = <String, String>{};
+    if (payload.pin != null && payload.pin!.isNotEmpty) {
+      query['pin'] = payload.pin!;
+    }
+    if (payload.duelId != null && payload.duelId!.isNotEmpty) {
+      query['duelChallenge'] = payload.duelId!;
+    }
+    if (payload.isCancellation) {
+      query['cancelled'] = '1';
+      if (payload.title != null && payload.title!.isNotEmpty) {
+        query['title'] = payload.title!;
+      }
+      if (payload.hostName != null && payload.hostName!.isNotEmpty) {
+        query['host'] = payload.hostName!;
+      }
+    }
+
+    final AppDeepLinkTarget target;
+    if (payload.isCancellation) {
+      target = AppDeepLinkTarget(
+        route: payload.isDuel ? AppDeepLinkRoute.duels : AppDeepLinkRoute.room,
+        code: payload.isDuel ? null : '',
+        duelChallengeId: payload.duelId,
+        query: query,
+      );
+    } else if (payload.eventType == PushNotificationEventType.invitationDuel ||
+        payload.eventType == PushNotificationEventType.reminderDuel) {
+      target = AppDeepLinkTarget(
+        route: AppDeepLinkRoute.duelChallenge,
+        code: payload.roomCode ?? payload.roomId,
+        pin: payload.pin,
+        duelChallengeId: payload.duelId,
+        query: query,
+      );
+    } else {
+      target = AppDeepLinkTarget(
+        route: AppDeepLinkRoute.room,
+        code: payload.roomCode ?? payload.roomId,
+        pin: payload.pin,
+        query: query,
+      );
+    }
+
+    state = state.copyWith(pendingTarget: target);
+    if (state.isReadyForNavigation) {
+      unawaited(consumePendingIfReady());
+    }
+  }
+
   void markShellReady() {
     if (!state.isReadyForNavigation) {
       state = state.copyWith(isReadyForNavigation: true);
@@ -288,9 +341,44 @@ class DeepLinkNotifier extends StateNotifier<DeepLinkState> {
             builder: (_) => const PrivateRoomManagerScreen(initialTabIndex: 3),
           ),
         );
+        if (target.query['cancelled'] == '1' && nav.mounted) {
+          final i18n = _ref.read(i18nProvider.notifier);
+          final name = target.query['host'] ?? '';
+          ScaffoldMessenger.maybeOf(nav.context)?.showSnackBar(
+            SnackBar(
+              content: Text(
+                i18n.t(
+                  'notif_duel_cancelled_body',
+                  {'name': name.isEmpty ? 'RowerRace' : name},
+                ),
+              ),
+              duration: const Duration(seconds: 5),
+            ),
+          );
+        }
         return;
 
       case AppDeepLinkRoute.room:
+        if (target.query['cancelled'] == '1') {
+          nav.push(
+            MaterialPageRoute(
+              builder: (_) => const PrivateRoomManagerScreen(initialTabIndex: 2),
+            ),
+          );
+          if (nav.mounted) {
+            final i18n = _ref.read(i18nProvider.notifier);
+            final title = target.query['title'] ?? 'RowerRace';
+            ScaffoldMessenger.maybeOf(nav.context)?.showSnackBar(
+              SnackBar(
+                content: Text(
+                  i18n.t('notif_room_cancelled_body', {'title': title}),
+                ),
+                duration: const Duration(seconds: 5),
+              ),
+            );
+          }
+          return;
+        }
         await _handleRoomTarget(target, nav);
         return;
     }

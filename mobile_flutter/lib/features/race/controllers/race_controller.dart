@@ -7,6 +7,8 @@ import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/clock_sync_utils.dart';
 import '../../../core/network/realtime_socket_service.dart';
+import '../../../core/notifications/notification_service.dart';
+import '../../../core/notifications/reminder_scheduler_logic.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../ble/models/rowing_metrics.dart';
@@ -1591,7 +1593,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   /// Quitte définitivement un salon privé/duel et, si demandé, le supprime côté serveur.
   Future<void> leavePrivateRoomPermanently({bool deleteOnServer = false}) async {
-    if (state.isPrivateSalon && state.raceId.isNotEmpty) {
+    final leavingRaceId = state.raceId;
+    if (state.isPrivateSalon && leavingRaceId.isNotEmpty) {
+      unawaited(
+        _ref.read(notificationServiceProvider).cancelReminder(
+              NotificationEntityType.room,
+              leavingRaceId,
+            ),
+      );
       try {
         final userId = (await _storage.getUserId()) ?? _userDisplayName;
         final devToken = await _storage.getDeviceToken();

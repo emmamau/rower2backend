@@ -35,6 +35,8 @@ class SecureStorageService {
   static const String _keyCompletedRacesCount = 'completed_races_count';
   static const String _keyGuestConversionShown = 'guest_conversion_prompt_shown';
   static const String _keyFreemiumConversionShown = 'freemium_conversion_prompt_shown';
+  static const String _keyNotificationsEnabled = 'notifications_enabled';
+  static const String _keyLastFcmToken = 'last_fcm_token';
 
   /// Récupère ou génère un UUID matériel unique pour l'appareil mobile
   Future<String> getOrCreateDeviceId() async {
@@ -189,6 +191,26 @@ class SecureStorageService {
 
   Future<void> markFreemiumConversionPromptShown() =>
       _storage.write(key: _keyFreemiumConversionShown, value: 'true');
+
+  /// Préférence locale d'activation des notifications (défaut: true)
+  Future<bool> getNotificationsEnabled() async {
+    final raw = await _storage.read(key: _keyNotificationsEnabled);
+    if (raw == null || raw.isEmpty) return true;
+    return raw == 'true';
+  }
+
+  Future<void> setNotificationsEnabled(bool enabled) =>
+      _storage.write(key: _keyNotificationsEnabled, value: enabled ? 'true' : 'false');
+
+  Future<String?> getLastFcmToken() => _storage.read(key: _keyLastFcmToken);
+
+  Future<void> setLastFcmToken(String? token) async {
+    if (token == null || token.trim().isEmpty) {
+      await _storage.delete(key: _keyLastFcmToken);
+    } else {
+      await _storage.write(key: _keyLastFcmToken, value: token.trim());
+    }
+  }
 
   /// Efface la session joueur (déconnexion)
   Future<void> clearUserSession() async {

@@ -11,6 +11,7 @@ import { getLeagueByPoints, isLeagueEligible } from "../utils/league.util";
 import { SUBSCRIPTION_TIERS } from "./subscription.controller";
 import subscriptionPlanService from "../services/subscription-plan.service";
 import emailService, { getEmailConfig } from "../services/email.service";
+import pushNotificationService from "../services/push-notification.service";
 import duelService from "../services/duel.service";
 import { buildShareableRoomUrl } from "../utils/room-link.util";
 import { resolveUserTargetPlatform } from "../utils/client-platform.util";
@@ -1151,6 +1152,45 @@ export class RoomController {
             lang: recipientLang,
             targetPlatform: recipientPlatform,
           });
+
+          if (targetPlayer && !pushNotificationService.isBotOrNonHumanUser(targetPlayer.id)) {
+            const scheduledIso =
+              race.startMode === "scheduled" && race.scheduledStartTime
+                ? race.scheduledStartTime instanceof Date
+                  ? race.scheduledStartTime.toISOString()
+                  : String(race.scheduledStartTime)
+                : undefined;
+
+            pushNotificationService
+              .sendToUsers([targetPlayer.id], {
+                type: isDuel ? "INVITATION_DUEL" : "INVITATION_ROOM",
+                roomId: race.id,
+                roomCode: race.code || identifier,
+                pin: race.pinCode || "",
+                scheduledAt: scheduledIso,
+                title: race.title,
+                hostName: organizerDisplayName,
+                params: {
+                  hostName: organizerDisplayName,
+                  challengerName: organizerDisplayName,
+                  title: race.title,
+                  distance: race.targetDistance,
+                },
+              })
+              .catch(() => {});
+
+            socketGateway.emitToUser(targetPlayer.id, "room:invitation_received", {
+              roomId: race.id,
+              roomCode: race.code || identifier,
+              pin: race.pinCode || "",
+              title: race.title,
+              hostName: organizerDisplayName,
+              targetDistance: race.targetDistance,
+              isDuel,
+              scheduledAt: scheduledIso,
+            });
+          }
+
           sentRecipients.push(email);
         } catch (err) {
           console.error(`[RoomController] Erreur envoi invitation vers ${email}:`, err);

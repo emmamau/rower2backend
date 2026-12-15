@@ -738,4 +738,46 @@ class ApiClient {
   Future<Response> getGhostPersonalRecord(int distance) async {
     return _dio.get('/api/v1/coach/ghost-pr', queryParameters: {'distance': distance});
   }
+
+  // ===== NOTIFICATIONS PUSH (FCM) =====
+  Future<Response> registerPushToken({
+    required String token,
+    required String platform,
+    required String language,
+    required bool notificationsEnabled,
+  }) async {
+    return _dio.post(
+      '/api/notifications/tokens',
+      data: {
+        'token': token.trim(),
+        'platform': platform.trim(),
+        'language': language.trim(),
+        'notificationsEnabled': notificationsEnabled,
+      },
+    );
+  }
+
+  Future<Response> unregisterPushToken({String? token}) async {
+    return _dio.delete(
+      '/api/notifications/tokens',
+      data: {
+        if (token != null && token.trim().isNotEmpty) 'token': token.trim(),
+      },
+    );
+  }
+
+  Future<Response> updateNotificationPreferences({
+    bool? notificationsEnabled,
+    String? language,
+  }) async {
+    return _dio.put(
+      '/api/notifications/preferences',
+      data: {
+        if (notificationsEnabled != null)
+          'notificationsEnabled': notificationsEnabled,
+        if (language != null && language.trim().isNotEmpty)
+          'language': language.trim(),
+      },
+    );
+  }
 }

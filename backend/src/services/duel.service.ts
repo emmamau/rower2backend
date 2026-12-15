@@ -4,6 +4,7 @@ import { DuelPreferences, DuelTimeWindow } from "../models/user.model";
 import { DuelChallengeAttributes, DuelChallengeStatus } from "../models/duel-challenge.model";
 import userStore, { StoredUser } from "./user-store.service";
 import emailService from "./email.service";
+import pushNotificationService from "./push-notification.service";
 import raceManager from "./race-manager.service";
 import socketGateway from "../websocket/socket.gateway";
 import subscriptionPlanService from "./subscription-plan.service";
@@ -936,6 +937,26 @@ export class DuelService {
       }).catch(() => {});
     }
 
+    if (challenge.challengedUserId && !pushNotificationService.isBotOrNonHumanUser(challenge.challengedUserId)) {
+      pushNotificationService
+        .sendToUsers([challenge.challengedUserId], {
+          type: "INVITATION_DUEL",
+          duelId: challenge.id,
+          roomId: challenge.roomId || undefined,
+          roomCode: challenge.roomCode || undefined,
+          pin: challenge.roomPin || undefined,
+          scheduledAt: start.toISOString(),
+          title: challenge.title || undefined,
+          hostName: challenge.challengerName,
+          params: {
+            challengerName: challenge.challengerName,
+            title: challenge.title || undefined,
+            distance: targetDistance,
+          },
+        })
+        .catch(() => {});
+    }
+
     socketGateway.broadcast("duel:challenge_received", {
       challengeId: challenge.id,
       challengerUserId: challenge.challengerUserId,
@@ -1181,6 +1202,26 @@ export class DuelService {
         }).catch(() => {});
       }
 
+      if (opponentUserId && !pushNotificationService.isBotOrNonHumanUser(opponentUserId)) {
+        pushNotificationService
+          .sendToUsers([opponentUserId], {
+            type: "DUEL_CANCELLED",
+            duelId: challenge.id,
+            roomId: challenge.roomId || undefined,
+            roomCode: challenge.roomCode || undefined,
+            pin: challenge.roomPin || undefined,
+            scheduledAt: new Date(challenge.slotStart).toISOString(),
+            title: challenge.title || undefined,
+            hostName: cancellingName,
+            params: {
+              opponentName: cancellingName,
+              title: challenge.title || undefined,
+              distance: challenge.targetDistance,
+            },
+          })
+          .catch(() => {});
+      }
+
       socketGateway.broadcast("duel:challenge_cancelled", {
         challengeId: challenge.id,
         status: "FORFEIT",
@@ -1221,6 +1262,26 @@ export class DuelService {
         lang: opponent.language || "fr",
         targetPlatform: resolveUserTargetPlatform(opponent),
       }).catch(() => {});
+    }
+
+    if (opponentUserId && !pushNotificationService.isBotOrNonHumanUser(opponentUserId)) {
+      pushNotificationService
+        .sendToUsers([opponentUserId], {
+          type: "DUEL_CANCELLED",
+          duelId: challenge.id,
+          roomId: challenge.roomId || undefined,
+          roomCode: challenge.roomCode || undefined,
+          pin: challenge.roomPin || undefined,
+          scheduledAt: new Date(challenge.slotStart).toISOString(),
+          title: challenge.title || undefined,
+          hostName: cancellingName,
+          params: {
+            opponentName: cancellingName,
+            title: challenge.title || undefined,
+            distance: challenge.targetDistance,
+          },
+        })
+        .catch(() => {});
     }
 
     socketGateway.broadcast("duel:challenge_cancelled", {
