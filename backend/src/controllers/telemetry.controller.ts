@@ -20,6 +20,11 @@ import platformSettingsService from "../services/platform-settings.service";
 import { normalizeScenery, resolveRoomScenery } from "../utils/scenery.util";
 import { detectRequestPlatform } from "../utils/client-platform.util";
 import JwtService from "../services/jwt.service";
+import {
+  resolveRoomInvitees,
+  detectOrganizerLang,
+  dispatchRoomInvitations,
+} from "../services/room-invite.service";
 
 const Activities = db.activities;
 const Races = db.races;
@@ -1414,7 +1419,10 @@ export class TelemetryController {
         isDuel1v1: reqIsDuel1v1,
         adminAsSpectator,
         requiresSubscription,
-        requiredLeague
+        requiredLeague,
+        invitees: rawInvitees,
+        emails: rawEmails,
+        includeCalendarInvite: rawIncludeCalendarInvite,
       } = req.body || {};
 
       const rawMode = String(mode || req.body?.type || req.body?.gameMode || "").trim().toLowerCase();
@@ -1618,6 +1626,47 @@ export class TelemetryController {
         });
         return;
       }
+
+      // Validation préalable des invitations (pseudo / userId / e-mail) AVANT création du salon
+      // pour éviter les salons orphelins en cas d'erreur (pseudo inconnu, auto-invitation, quota).
+      const hasInitialInviteInput =
+        (Array.isArray(rawInvitees) && rawInvitees.length > 0) ||
+        (typeof rawInvitees === "string" && rawInvitees.trim().length > 0) ||
+        (Array.isArray(rawEmails) && rawEmails.length > 0) ||
+        (typeof rawEmails === "string" && rawEmails.trim().length > 0);
+
+      let preResolvedInvitees: Awaited<ReturnType<typeof resolveRoomInvitees>>["invitees"] = [];
+      if (hasInitialInviteInput && !isSolo && !isBotDuel) {
+        const hostTakesSlot = !allowAdminSpectator;
+        const maxAllowedInvitations = isDuel1v1
+          ? 1
+          : Math.max(1, Math.min(rawMax, maxAllowed) - (hostTakesSlot ? 1 : 0));
+
+        const resolution = await resolveRoomInvitees({
+          rawInvitees,
+          rawEmails,
+          hostUser: user || null,
+          hostUserId: String(hostUserId || "").trim(),
+          isDuel: isDuel1v1,
+          maxAllowedInvitations,
+          planName: limits.name,
+          isHostAdmin: isUserAdmin,
+          requireAtLeastOne: false,
+        });
+
+        if (!resolution.ok) {
+          res.status(resolution.status || 400).json({
+            success: false,
+            error: resolution.error,
+            code: resolution.code,
+            ...(resolution.unknownUsers ? { unknownUsers: resolution.unknownUsers } : {}),
+            ...(resolution.maxAllowed !== undefined ? { maxAllowed: resolution.maxAllowed } : {}),
+            ...(resolution.submittedCount !== undefined ? { submittedCount: resolution.submittedCount } : {}),
+          });
+          return;
+        }
+        preResolvedInvitees = resolution.invitees;
+      }
       const finalMax = isSolo ? 1 : (isBotDuel || isDuel1v1) ? 2 : Math.min(maxAllowed, Math.max(2, rawMax));
 
       const rawBots = isSolo ? 0 : isBotDuel ? 1 : isDuel1v1 ? 0 : (Number(botCount) || 0);
@@ -1739,12 +1788,39 @@ export class TelemetryController {
         // Non-blocking if DB is offline during standalone/local execution
       }
 
+      let invitationsSummary: { count: number; recipients: string[]; hasCalendarInvite: boolean } | undefined;
+      if (preResolvedInvitees.length > 0) {
+        const organizerLang = detectOrganizerLang({
+          requestedLang: (req.body?.lang || req.body?.language || "").toString(),
+          hostUser: user || null,
+          acceptLanguage: (req.headers["accept-language"] || "").toString(),
+        });
+        const includeCal = rawIncludeCalendarInvite !== undefined ? Boolean(rawIncludeCalendarInvite) : true;
+        const dispatched = await dispatchRoomInvitations({
+          race,
+          invitees: preResolvedInvitees,
+          hostUser: user || null,
+          hostUserId: String(hostUserId || race.hostUserId || "").trim(),
+          isDuel: isDuel1v1,
+          includeCalendarInvite: includeCal,
+          organizerLang,
+        });
+        invitationsSummary = {
+          count: dispatched.sentRecipients.length,
+          recipients: dispatched.sentRecipients,
+          hasCalendarInvite: dispatched.hasCalendarInvite,
+        };
+      }
+
       const isCompact =
         req.query.compact === "1" ||
         req.query.compact === "true" ||
         Boolean(req.headers["x-garmin-signature"]) ||
         /garmin|connectiq/i.test(String(req.headers["user-agent"] || ""));
       const payload = await buildPrivateRacePayload(race, { compact: isCompact });
+      if (invitationsSummary) {
+        (payload as any).invitations = invitationsSummary;
+      }
       res.status(201).json(payload);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

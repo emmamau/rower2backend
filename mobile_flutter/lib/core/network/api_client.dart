@@ -436,19 +436,36 @@ class ApiClient {
     );
   }
 
-  /// Envoie des invitations par e-mail pour un salon privé (POST /api/rooms/:identifier/invite)
+  /// Recherche authentifiée de joueurs par pseudo (GET /api/users/search?q=...)
+  Future<Response> searchUsersByPseudo(
+    String query, {
+    int limit = 10,
+  }) async {
+    return _dio.get(
+      '/api/users/search',
+      queryParameters: {
+        'q': query.trim(),
+        'limit': limit,
+      },
+    );
+  }
+
+  /// Envoie des invitations par pseudo ou e-mail pour un salon privé (POST /api/rooms/:identifier/invite)
   Future<Response> sendRoomInvitations(
     String identifier, {
     required String hostUserId,
-    required List<String> emails,
+    List<String> emails = const [],
+    List<String>? invitees,
     bool includeCalendarInvite = true,
     String lang = 'fr',
   }) async {
+    final effectiveInvitees = invitees ?? emails;
     return _dio.post(
       '/api/rooms/${Uri.encodeComponent(identifier.trim())}/invite',
       data: {
         'hostUserId': hostUserId,
-        'emails': emails,
+        'invitees': effectiveInvitees,
+        'emails': effectiveInvitees.where((v) => v.contains('@')).toList(),
         'includeCalendarInvite': includeCalendarInvite,
         'lang': lang,
       },

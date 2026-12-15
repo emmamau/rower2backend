@@ -8,6 +8,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/models/user_profile.dart';
 import '../models/private_room_models.dart';
+import 'invitee_autocomplete_field.dart';
 
 class ShareManageRoomTab extends ConsumerStatefulWidget {
   final UserProfile user;
@@ -30,17 +31,11 @@ class ShareManageRoomTab extends ConsumerStatefulWidget {
 }
 
 class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
-  final _emailsController = TextEditingController();
+  List<SelectedInvitee> _invitees = [];
   bool _includeCalendar = true;
   bool _isBusy = false;
   String? _statusMessage;
   bool _isError = false;
-
-  @override
-  void dispose() {
-    _emailsController.dispose();
-    super.dispose();
-  }
 
   Future<void> _copy(String text, String feedback) async {
     if (text.isEmpty) return;
@@ -66,21 +61,15 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
 
   Future<void> _sendInvites(PrivateRoomSummary room) async {
     final i18n = ref.read(i18nProvider.notifier);
-    final raw = _emailsController.text.trim();
-    final emails = raw
-        .split(RegExp(r'[\s,;]+'))
-        .map((e) => e.trim())
-        .where((e) => e.contains('@') && e.contains('.'))
-        .toList();
-
-    if (emails.isEmpty) {
+    if (_invitees.isEmpty) {
       setState(() {
         _isError = true;
-        _statusMessage = i18n.t('room_share_invalid_email');
+        _statusMessage = i18n.t('room_invite_err_empty');
       });
       return;
     }
 
+    final payloadInvitees = _invitees.map((e) => e.value).toList();
     setState(() {
       _isBusy = true;
       _statusMessage = null;
@@ -88,19 +77,22 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
     });
 
     try {
-      await ref.read(apiClientProvider).sendRoomInvitations(
+      final res = await ref.read(apiClientProvider).sendRoomInvitations(
             room.identifier,
             hostUserId: widget.user.id,
-            emails: emails,
+            invitees: payloadInvitees,
             includeCalendarInvite: _includeCalendar,
             lang: ref.read(i18nProvider),
           );
       if (!mounted) return;
-      _emailsController.clear();
+      final sentCount = (res.data is Map && res.data['count'] is num)
+          ? (res.data['count'] as num).toInt()
+          : payloadInvitees.length;
       setState(() {
         _isBusy = false;
         _isError = false;
-        _statusMessage = i18n.t('room_share_invites_sent', {'count': emails.length});
+        _invitees = [];
+        _statusMessage = i18n.t('room_share_invites_sent', {'count': sentCount});
       });
     } catch (e) {
       if (mounted) {
@@ -394,16 +386,11 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                     style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 8),
-                  TextField(
-                    controller: _emailsController,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: InputDecoration(
-                      hintText: i18n.t('room_share_invite_email_hint'),
-                      hintStyle: const TextStyle(color: Colors.white30),
-                      filled: true,
-                      fillColor: AppColors.background,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
+                  InviteeAutocompleteField(
+                    invitees: _invitees,
+                    onChanged: (list) => setState(() => _invitees = list),
+                    maxInvitees: room.isDuel1v1 ? 1 : 20,
+                    enabled: !_isBusy,
                   ),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,

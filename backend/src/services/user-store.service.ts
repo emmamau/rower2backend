@@ -91,6 +91,14 @@ export interface StoredLoginRequest {
   updatedAt: Date;
 }
 
+export interface PublicUserSearchResult {
+  id: string;
+  login: string;
+  name: string;
+  currentLeague: string;
+  country?: string;
+}
+
 export class UserStoreService {
   private static instance: UserStoreService;
   private inMemoryUsers: Map<string, StoredUser> = new Map();
@@ -964,6 +972,186 @@ export class UserStoreService {
         if (b.totalWins !== a.totalWins) return b.totalWins - a.totalWins;
         return b.podiums - a.podiums;
       });
+  }
+
+  private isExcludedSearchAccount(user: StoredUser): boolean {
+    if (!user || !user.id) return true;
+    if (user.isRevoked || user.is_revoked) return true;
+    const idLower = String(user.id).toLowerCase();
+    const loginLower = String(user.login || "").toLowerCase();
+    if (
+      idLower === "anonymous" ||
+      idLower.startsWith("bot_") ||
+      idLower.startsWith("guest_") ||
+      idLower.startsWith("usr_") ||
+      loginLower.startsWith("bot_") ||
+      loginLower.startsWith("guest_") ||
+      loginLower.startsWith("usr_")
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  public async searchUsersByPseudo(
+    query: string,
+    excludeUserId?: string,
+    limit: number = 10
+  ): Promise<PublicUserSearchResult[]> {
+    const trimmed = String(query || "").trim();
+    if (trimmed.length < 2) return [];
+
+    const maxResults = Math.min(20, Math.max(1, Number(limit) || 10));
+    const qLower = trimmed.toLowerCase();
+    const excludeLower = String(excludeUserId || "").trim().toLowerCase();
+
+    const usersMap = new Map<string, StoredUser>();
+    for (const u of this.inMemoryUsers.values()) {
+      if (u && u.id) {
+        usersMap.set(u.id.toLowerCase(), u);
+      }
+    }
+
+    try {
+      const pattern = `%${trimmed}%`;
+      const dbUsers = await Users.findAll({
+        where: {
+          [Op.or]: [
+            { login: { [Op.iLike]: pattern } },
+            { name: { [Op.iLike]: pattern } },
+          ],
+        },
+        attributes: ["id", "login", "name", "currentLeague", "league", "points", "country", "isRevoked"],
+        limit: maxResults * 3,
+      });
+      for (const d of dbUsers) {
+        const p = d.toJSON() as StoredUser;
+        if (p && p.id) {
+          usersMap.set(p.id.toLowerCase(), p);
+        }
+      }
+    } catch {
+      // Fallback mémoire
+    }
+
+    const candidates: StoredUser[] = [];
+    for (const u of usersMap.values()) {
+      if (this.isExcludedSearchAccount(u)) continue;
+      if (
+        excludeLower &&
+        (String(u.id || "").toLowerCase() === excludeLower ||
+          String(u.login || "").toLowerCase() === excludeLower)
+      ) {
+        continue;
+      }
+      const loginLower = String(u.login || "").toLowerCase();
+      const nameLower = String(u.name || "").toLowerCase();
+      if (loginLower.includes(qLower) || nameLower.includes(qLower)) {
+        candidates.push(u);
+      }
+    }
+
+    candidates.sort((a, b) => {
+      const aLogin = String(a.login || "").toLowerCase();
+      const bLogin = String(b.login || "").toLowerCase();
+      const aName = String(a.name || "").toLowerCase();
+      const bName = String(b.name || "").toLowerCase();
+
+      const score = (login: string, name: string): number => {
+        if (login === qLower) return 0;
+        if (name === qLower) return 1;
+        if (login.startsWith(qLower)) return 2;
+        if (name.startsWith(qLower)) return 3;
+        return 4;
+      };
+
+      const diff = score(aLogin, aName) - score(bLogin, bName);
+      if (diff !== 0) return diff;
+      return (aLogin || aName).localeCompare(bLogin || bName);
+    });
+
+    return candidates.slice(0, maxResults).map((u) => {
+      const derivedLeague = u.currentLeague || getLeagueByPoints(u.points || 0).tier || "BRONZE";
+      const result: PublicUserSearchResult = {
+        id: u.id,
+        login: u.login || u.id,
+        name: u.name || u.login || u.id,
+        currentLeague: String(derivedLeague).toUpperCase(),
+      };
+      if (u.country) {
+        result.country = u.country;
+      }
+      return result;
+    });
+  }
+
+  public async findUserByPseudo(identifier: string): Promise<StoredUser | null> {
+    const trimmed = String(identifier || "").trim();
+    if (!trimmed) return null;
+    const lower = trimmed.toLowerCase();
+
+    // 1. Exact login/id lookup via existing findUser (covers cache + DB)
+    const direct = await this.findUser(trimmed);
+    if (direct && !this.isExcludedSearchAccount(direct)) {
+      return direct;
+    }
+
+    // 2. Exact case-insensitive match on login in memory
+    for (const u of this.inMemoryUsers.values()) {
+      if (this.isExcludedSearchAccount(u)) continue;
+      if (String(u.login || "").toLowerCase() === lower || String(u.id || "").toLowerCase() === lower) {
+        return u;
+      }
+    }
+
+    // 3. Exact case-insensitive match on login/id in DB
+    try {
+      const byLogin = await Users.findOne({
+        where: {
+          [Op.or]: [
+            { login: { [Op.iLike]: trimmed } },
+            { id: { [Op.iLike]: trimmed } },
+          ],
+        },
+      });
+      if (byLogin) {
+        const plain = byLogin.toJSON() as StoredUser;
+        if (!this.isExcludedSearchAccount(plain)) {
+          this.cacheUser(plain);
+          return plain;
+        }
+      }
+    } catch {
+      // Fallback mémoire
+    }
+
+    // 4. Exact case-insensitive match on name in memory
+    for (const u of this.inMemoryUsers.values()) {
+      if (this.isExcludedSearchAccount(u)) continue;
+      if (String(u.name || "").trim().toLowerCase() === lower) {
+        return u;
+      }
+    }
+
+    // 5. Exact case-insensitive match on name in DB
+    try {
+      const byName = await Users.findOne({
+        where: {
+          name: { [Op.iLike]: trimmed },
+        },
+      });
+      if (byName) {
+        const plain = byName.toJSON() as StoredUser;
+        if (!this.isExcludedSearchAccount(plain)) {
+          this.cacheUser(plain);
+          return plain;
+        }
+      }
+    } catch {
+      // Fallback mémoire
+    }
+
+    return null;
   }
 
   public cacheUser(user: StoredUser): void {

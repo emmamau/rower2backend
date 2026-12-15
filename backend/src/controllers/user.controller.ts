@@ -1952,6 +1952,41 @@ export const updateDuelPreferences = async (req: Request, res: Response): Promis
   }
 };
 
+/**
+ * GET /api/users/search?q=<pseudo>&limit=10
+ * Recherche publique authentifiée de joueurs par pseudo (login ou nom d'affichage).
+ * Ne retourne JAMAIS l'adresse e-mail privée des utilisateurs.
+ */
+export const searchUsers = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rawQuery = String(req.query.q || req.query.query || "").trim();
+    const rawLimit = Number(req.query.limit) || 10;
+    const limit = Math.min(20, Math.max(1, rawLimit));
+
+    const currentUser = (req as any).user;
+    const excludeUserId = String(currentUser?.id || currentUser?.userId || currentUser?.login || "").trim();
+
+    if (rawQuery.length < 2) {
+      res.status(200).json({
+        success: true,
+        users: [],
+        results: [],
+      });
+      return;
+    }
+
+    const users = await userStore.searchUsersByPseudo(rawQuery, excludeUserId, limit);
+    res.status(200).json({
+      success: true,
+      users,
+      results: users,
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    res.status(500).json({ success: false, message: "Erreur recherche joueurs: " + message });
+  }
+};
+
 export default {
   registerUser,
   loginUser,
@@ -1962,6 +1997,7 @@ export default {
   getUserAccount,
   getUserProfile,
   getGeneralLeaderboard,
+  searchUsers,
   unsubscribeUser,
   deleteUserAccount,
   getUserStatistics,

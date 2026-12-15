@@ -14,6 +14,7 @@ import '../../race/models/regatta_preferences.dart';
 import '../models/private_room_models.dart';
 import '../models/coach_models.dart';
 import 'coach_plan_editor_dialog.dart';
+import 'invitee_autocomplete_field.dart';
 
 class CreateRoomTab extends ConsumerStatefulWidget {
   final UserProfile user;
@@ -82,6 +83,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
   int _multiBotCount = 0;
   int _botMinPace = 165;
   bool _requireApproval = false;
+  List<SelectedInvitee> _multiInvitees = [];
 
   // Duel 1v1
   final _duelTargetController = TextEditingController();
@@ -433,6 +435,8 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             ? _botMaxPace.clamp(kBotPaceMinSeconds, kBotPaceMaxSeconds)
             : _botMaxPace,
         'requireApproval': _gameMode == PrivateGameMode.multi ? _requireApproval : false,
+        if (_gameMode == PrivateGameMode.multi && _multiInvitees.isNotEmpty)
+          'invitees': _multiInvitees.map((e) => e.value).toList(),
         if (isSolo || isBotDuel)
           'botStartMode': isSolo ? _soloStartMode : 'first_stroke',
         'isBotDuel': isBotDuel,
@@ -453,6 +457,9 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         final created = PrivateRoomSummary.fromJson(
           Map<String, dynamic>.from(res.data as Map),
         );
+        if (_multiInvitees.isNotEmpty) {
+          setState(() => _multiInvitees = []);
+        }
         widget.onRoomCreated(created);
       } else {
         throw Exception(i18n.t('room_create_invalid_response'));
@@ -1728,6 +1735,27 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             value: _requireApproval,
             activeColor: AppColors.cyan,
             onChanged: (v) => setState(() => _requireApproval = v),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            i18n.t('room_create_invite_title'),
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            i18n.t('room_create_invite_hint'),
+            style: const TextStyle(color: Colors.white54, fontSize: 11),
+          ),
+          const SizedBox(height: 8),
+          InviteeAutocompleteField(
+            invitees: _multiInvitees,
+            onChanged: (list) => setState(() => _multiInvitees = list),
+            maxInvitees: (maxP - (widget.quota.isUserAdmin ? 0 : 1)).clamp(1, 100),
+            enabled: !_isSubmitting,
           ),
           if (widget.quota.canUpgrade && widget.quota.hasSubscriberRights) ...[
             const SizedBox(height: 6),

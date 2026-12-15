@@ -1272,6 +1272,86 @@
             </div>
           }
 
+          @if (selectedGameMode === 'multi' && hasSubscriberRights) {
+            <div class="priv-form-group priv-create-invite-section">
+              <label class="priv-label">{{ i18n.t('INVITE_CREATE_LABEL') }}</label>
+              <p class="priv-hint">{{ i18n.t('INVITE_CREATE_HINT') }}</p>
+
+              @if (createInvitees.length > 0) {
+                <div class="priv-email-chips-container">
+                  @for (entry of createInvitees; track $index) {
+                    <span class="priv-email-chip" [class.priv-chip-user]="entry.kind === 'user'">
+                      <span class="priv-chip-text">{{ entry.label }}</span>
+                      @if (entry.league) {
+                        <span class="priv-chip-league">{{ entry.league }}</span>
+                      }
+                      <button
+                        type="button"
+                        class="priv-chip-remove"
+                        (click)="removeCreateInvite($index)"
+                        [title]="i18n.t('PRIV_BTN_DELETE_SHORT')">
+                        &times;
+                      </button>
+                    </span>
+                  }
+                </div>
+              }
+
+              <div class="priv-invite-autocomplete-wrap">
+                <div class="priv-invite-input-row">
+                  <input
+                    type="text"
+                    class="priv-input"
+                    name="createInviteInput"
+                    [placeholder]="i18n.t('INVITE_PSEUDO_OR_EMAIL_PLACEHOLDER')"
+                    [ngModel]="createInviteInput"
+                    (ngModelChange)="onCreateInviteInputChange($event)"
+                    (keydown)="onCreateInviteKeyDown($event)"
+                    [disabled]="isCreating || remainingCreateInvitationsCount === 0"
+                    autocomplete="off" />
+                  <button
+                    type="button"
+                    class="priv-btn priv-btn-outline"
+                    [disabled]="isCreating || !createInviteInput.trim() || remainingCreateInvitationsCount === 0"
+                    (click)="addCreateInvite()">
+                    {{ i18n.t('BTN_ADD_EMAIL') }}
+                  </button>
+                </div>
+
+                @if (createIsSearching) {
+                  <div class="priv-suggest-dropdown">
+                    <div class="priv-suggest-status">{{ i18n.t('INVITE_SEARCHING') }}</div>
+                  </div>
+                } @else if (createSuggestions.length > 0) {
+                  <div class="priv-suggest-dropdown">
+                    @for (u of createSuggestions; track u.id) {
+                      <button
+                        type="button"
+                        class="priv-suggest-item"
+                        (click)="selectCreateSuggestion(u)">
+                        <span class="priv-suggest-name">{{ u.login || u.name }}</span>
+                        <span class="priv-suggest-meta">
+                          @if (u.country) {
+                            <span class="priv-suggest-country">{{ u.country }}</span>
+                          }
+                          <span class="priv-suggest-league">{{ u.currentLeague }}</span>
+                        </span>
+                      </button>
+                    }
+                  </div>
+                } @else if (createShowNoResults) {
+                  <div class="priv-suggest-dropdown">
+                    <div class="priv-suggest-status">{{ i18n.t('INVITE_NO_PLAYER_FOUND') }}</div>
+                  </div>
+                }
+              </div>
+
+              @if (createInviteError) {
+                <div class="priv-invite-feedback priv-feedback-error">{{ createInviteError }}</div>
+              }
+            </div>
+          }
+
           <div class="priv-form-actions">
             <button
               type="submit"
@@ -1400,30 +1480,61 @@
             {{ isDuelRoom ? i18n.t('INVITE_DUEL_SUBTITLE') : i18n.t('INVITE_MULTI_SUBTITLE') }}
           </p>
 
-          <!-- Duel 1v1 Single Email Invite -->
+          <!-- Duel 1v1 Single Pseudo or Email Invite -->
           @if (isDuelRoom) {
-            <div class="priv-invite-input-row">
-              <input
-                type="email"
-                class="priv-input"
-                [placeholder]="i18n.t('INVITE_EMAIL_PLACEHOLDER')"
-                [(ngModel)]="duelInviteEmail"
-                (keydown.enter)="sendDuelInvite()"
-                [disabled]="isSendingInvites" />
-              <button
-                type="button"
-                class="priv-btn priv-btn-cyan"
-                [disabled]="isSendingInvites || !duelInviteEmail"
-                (click)="sendDuelInvite()">
-                {{ isSendingInvites ? i18n.t('INVITE_SENDING') : i18n.t('BTN_SEND_INVITE_SINGLE') }}
-              </button>
+            <div class="priv-invite-autocomplete-wrap">
+              <div class="priv-invite-input-row">
+                <input
+                  type="text"
+                  class="priv-input"
+                  [placeholder]="i18n.t('INVITE_PSEUDO_OR_EMAIL_PLACEHOLDER')"
+                  [ngModel]="duelInviteEmail"
+                  (ngModelChange)="onDuelInputChange($event)"
+                  (keydown.enter)="sendDuelInvite()"
+                  [disabled]="isSendingInvites"
+                  autocomplete="off" />
+                <button
+                  type="button"
+                  class="priv-btn priv-btn-cyan"
+                  [disabled]="isSendingInvites || !duelInviteEmail.trim()"
+                  (click)="sendDuelInvite()">
+                  {{ isSendingInvites ? i18n.t('INVITE_SENDING') : i18n.t('BTN_SEND_INVITE_SINGLE') }}
+                </button>
+              </div>
+
+              @if (duelIsSearching) {
+                <div class="priv-suggest-dropdown">
+                  <div class="priv-suggest-status">{{ i18n.t('INVITE_SEARCHING') }}</div>
+                </div>
+              } @else if (duelSuggestions.length > 0) {
+                <div class="priv-suggest-dropdown">
+                  @for (u of duelSuggestions; track u.id) {
+                    <button
+                      type="button"
+                      class="priv-suggest-item"
+                      (click)="selectDuelSuggestion(u)">
+                      <span class="priv-suggest-name">{{ u.login || u.name }}</span>
+                      <span class="priv-suggest-meta">
+                        @if (u.country) {
+                          <span class="priv-suggest-country">{{ u.country }}</span>
+                        }
+                        <span class="priv-suggest-league">{{ u.currentLeague }}</span>
+                      </span>
+                    </button>
+                  }
+                </div>
+              } @else if (duelShowNoResults) {
+                <div class="priv-suggest-dropdown">
+                  <div class="priv-suggest-status">{{ i18n.t('INVITE_NO_PLAYER_FOUND') }}</div>
+                </div>
+              }
             </div>
           } @else {
-            <!-- Multi-players Email List with Quota Gauge -->
+            <!-- Multi-players Pseudo/Email List with Quota Gauge -->
             <div class="priv-quota-gauge-box">
               <div class="priv-quota-text-row">
                 <span class="priv-quota-label">
-                  👥 {{ multiInviteEmails.length }} / {{ maxAllowedInvitations }} {{ i18n.t('INVITE_QUOTA_REMAINING') }} ({{ quotaInfo?.tierName || i18n.t('PRIV_PLAN_FALLBACK') }})
+                  👥 {{ multiInviteEntries.length }} / {{ maxAllowedInvitations }} {{ i18n.t('INVITE_QUOTA_REMAINING') }} ({{ quotaInfo?.tierName || i18n.t('PRIV_PLAN_FALLBACK') }})
                 </span>
                 <span class="priv-quota-count" [class.quota-full]="remainingInvitationsCount === 0">
                   {{ i18n.t('PRIV_INVITE_REMAINING', { count: remainingInvitationsCount }) }}
@@ -1432,18 +1543,21 @@
               <div class="priv-gauge-bar-track">
                 <div
                   class="priv-gauge-bar-fill"
-                  [style.width.%]="(multiInviteEmails.length / maxAllowedInvitations) * 100"
+                  [style.width.%]="(multiInviteEntries.length / maxAllowedInvitations) * 100"
                   [class.gauge-full]="remainingInvitationsCount === 0">
                 </div>
               </div>
             </div>
 
-            <!-- Email Chips List -->
-            @if (multiInviteEmails.length > 0) {
+            <!-- Invitee Chips List -->
+            @if (multiInviteEntries.length > 0) {
               <div class="priv-email-chips-container">
-                @for (email of multiInviteEmails; track $index) {
-                  <span class="priv-email-chip">
-                    <span class="priv-chip-text">{{ email }}</span>
+                @for (entry of multiInviteEntries; track $index) {
+                  <span class="priv-email-chip" [class.priv-chip-user]="entry.kind === 'user'">
+                    <span class="priv-chip-text">{{ entry.label }}</span>
+                    @if (entry.league) {
+                      <span class="priv-chip-league">{{ entry.league }}</span>
+                    }
                     <button
                       type="button"
                       class="priv-chip-remove"
@@ -1456,21 +1570,52 @@
               </div>
             }
 
-            <div class="priv-invite-input-row">
-              <input
-                type="text"
-                class="priv-input"
-                [placeholder]="i18n.t('INVITE_EMAIL_INPUT_LABEL') + ' ' + i18n.t('PRIV_INVITE_SEP_HINT')"
-                [(ngModel)]="multiEmailInput"
-                (keydown)="onMultiEmailKeyDown($event)"
-                [disabled]="isSendingInvites || remainingInvitationsCount === 0" />
-              <button
-                type="button"
-                class="priv-btn priv-btn-outline"
-                [disabled]="isSendingInvites || !multiEmailInput.trim() || remainingInvitationsCount === 0"
-                (click)="addMultiEmail()">
-                {{ i18n.t('BTN_ADD_EMAIL') }}
-              </button>
+            <div class="priv-invite-autocomplete-wrap">
+              <div class="priv-invite-input-row">
+                <input
+                  type="text"
+                  class="priv-input"
+                  [placeholder]="i18n.t('INVITE_PSEUDO_OR_EMAIL_PLACEHOLDER')"
+                  [ngModel]="multiEmailInput"
+                  (ngModelChange)="onMultiInputChange($event)"
+                  (keydown)="onMultiEmailKeyDown($event)"
+                  [disabled]="isSendingInvites || remainingInvitationsCount === 0"
+                  autocomplete="off" />
+                <button
+                  type="button"
+                  class="priv-btn priv-btn-outline"
+                  [disabled]="isSendingInvites || !multiEmailInput.trim() || remainingInvitationsCount === 0"
+                  (click)="addMultiEmail()">
+                  {{ i18n.t('BTN_ADD_EMAIL') }}
+                </button>
+              </div>
+
+              @if (multiIsSearching) {
+                <div class="priv-suggest-dropdown">
+                  <div class="priv-suggest-status">{{ i18n.t('INVITE_SEARCHING') }}</div>
+                </div>
+              } @else if (multiSuggestions.length > 0) {
+                <div class="priv-suggest-dropdown">
+                  @for (u of multiSuggestions; track u.id) {
+                    <button
+                      type="button"
+                      class="priv-suggest-item"
+                      (click)="selectMultiSuggestion(u)">
+                      <span class="priv-suggest-name">{{ u.login || u.name }}</span>
+                      <span class="priv-suggest-meta">
+                        @if (u.country) {
+                          <span class="priv-suggest-country">{{ u.country }}</span>
+                        }
+                        <span class="priv-suggest-league">{{ u.currentLeague }}</span>
+                      </span>
+                    </button>
+                  }
+                </div>
+              } @else if (multiShowNoResults) {
+                <div class="priv-suggest-dropdown">
+                  <div class="priv-suggest-status">{{ i18n.t('INVITE_NO_PLAYER_FOUND') }}</div>
+                </div>
+              }
             </div>
 
             <!-- Calendar Appointment Checkbox for Scheduled Races -->
@@ -1495,9 +1640,9 @@
               <button
                 type="button"
                 class="priv-btn priv-btn-cyan"
-                [disabled]="isSendingInvites || (multiInviteEmails.length === 0 && !multiEmailInput.trim())"
+                [disabled]="isSendingInvites || (multiInviteEntries.length === 0 && !multiEmailInput.trim())"
                 (click)="sendMultiInvites()">
-                {{ isSendingInvites ? i18n.t('INVITE_SENDING') : i18n.t('BTN_SEND_INVITE_MULTI') }} ({{ multiInviteEmails.length + (multiEmailInput.trim() ? 1 : 0) }})
+                {{ isSendingInvites ? i18n.t('INVITE_SENDING') : i18n.t('BTN_SEND_INVITE_MULTI') }} ({{ multiInviteEntries.length + (multiEmailInput.trim() ? 1 : 0) }})
               </button>
             </div>
           }

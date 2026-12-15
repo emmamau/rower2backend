@@ -17,7 +17,14 @@ import { Subscription, interval } from 'rxjs';
 import { RowerService } from '../../services/rower.service';
 import { I18nService } from '../../services/i18n.service';
 import { SocketService } from '../../services/socket.service';
-import { PrivateRacePayload, SavedPrivateSalon, RoomCreationQuotaInfo, CoachPlan, CoachBlock, GhostPrResult } from '../../models/rower-data.model';
+import { PrivateRacePayload, SavedPrivateSalon, RoomCreationQuotaInfo, CoachPlan, CoachBlock, GhostPrResult, UserSearchResult } from '../../models/rower-data.model';
+
+export interface InviteEntry {
+  kind: 'user' | 'email' | 'pseudo';
+  value: string;
+  label: string;
+  league?: string;
+}
 import { DuelChallenge, AvailableDuelPlayer } from '../../models/user.model';
 import {
   parseRoomInviteInput,
@@ -343,10 +350,30 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   private lastAutoPushedRoomKey = '';
   private pinPushResetTimer?: ReturnType<typeof setTimeout>;
 
-  // Invitations e-mail & Calendrier
+  // Invitations pseudo/e-mail & Calendrier (post-création)
   duelInviteEmail = '';
-  multiInviteEmails: string[] = [];
+  selectedDuelUser: UserSearchResult | null = null;
+  duelSuggestions: UserSearchResult[] = [];
+  duelIsSearching = false;
+  duelShowNoResults = false;
+  private duelSearchTimer?: ReturnType<typeof setTimeout>;
+
+  multiInviteEntries: InviteEntry[] = [];
   multiEmailInput = '';
+  multiSuggestions: UserSearchResult[] = [];
+  multiIsSearching = false;
+  multiShowNoResults = false;
+  private multiSearchTimer?: ReturnType<typeof setTimeout>;
+
+  // Invitations lors de la création (mode multi)
+  createInvitees: InviteEntry[] = [];
+  createInviteInput = '';
+  createSuggestions: UserSearchResult[] = [];
+  createIsSearching = false;
+  createShowNoResults = false;
+  createInviteError = '';
+  private createSearchTimer?: ReturnType<typeof setTimeout>;
+
   includeCalendarInvite = true;
   isSendingInvites = false;
   inviteSuccessMessage = '';
@@ -1974,11 +2001,20 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         isDuel1v1,
         isSolo,
         gameMode: this.selectedGameMode,
-        mode: this.selectedGameMode
+        mode: this.selectedGameMode,
+        invitees: this.selectedGameMode === 'multi' && this.createInvitees.length > 0
+          ? this.createInvitees.map((e) => e.value)
+          : undefined,
+        includeCalendarInvite: this.selectedGameMode === 'multi' ? this.includeCalendarInvite : undefined
       })
       .subscribe({
         next: (created) => {
           this.isCreating = false;
+          this.createInvitees = [];
+          this.createInviteInput = '';
+          this.createSuggestions = [];
+          this.createShowNoResults = false;
+          this.createInviteError = '';
           (created as any).lane = (created as any).lane !== undefined ? (created as any).lane : 0;
           this.rememberSalon(created, true);
           this.roomSelected.emit({ payload: created, pushUrl: false, isPreview: true });
@@ -2671,36 +2707,262 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   }
 
   get remainingInvitationsCount(): number {
-    return Math.max(0, this.maxAllowedInvitations - this.multiInviteEmails.length);
+    return Math.max(0, this.maxAllowedInvitations - this.multiInviteEntries.length);
+  }
+
+  get maxCreateInvitations(): number {
+    const maxP = Math.min(this.maxParticipantsAllowed, Math.max(2, Math.round(Number(this.maxParticipants) || this.maxParticipantsAllowed)));
+    const hostTakesSlot = !this.isUserAdmin;
+    return Math.max(1, maxP - (hostTakesSlot ? 1 : 0));
+  }
+
+  get remainingCreateInvitationsCount(): number {
+    return Math.max(0, this.maxCreateInvitations - this.createInvitees.length);
+  }
+
+  private hasDuplicateEntry(list: InviteEntry[], candidate: InviteEntry): boolean {
+    const valLower = candidate.value.toLowerCase();
+    const labelLower = candidate.label.toLowerCase();
+    return list.some(
+      (e) => e.value.toLowerCase() === valLower || e.label.toLowerCase() === labelLower
+    );
+  }
+
+  private triggerUserSearch(
+    scope: 'create' | 'multi' | 'duel',
+    rawInput: string
+  ): void {
+    const clearState = () => {
+      if (scope === 'create') {
+        if (this.createSearchTimer) clearTimeout(this.createSearchTimer);
+        this.createSuggestions = [];
+        this.createIsSearching = false;
+        this.createShowNoResults = false;
+      } else if (scope === 'multi') {
+        if (this.multiSearchTimer) clearTimeout(this.multiSearchTimer);
+        this.multiSuggestions = [];
+        this.multiIsSearching = false;
+        this.multiShowNoResults = false;
+      } else {
+        if (this.duelSearchTimer) clearTimeout(this.duelSearchTimer);
+        this.duelSuggestions = [];
+        this.duelIsSearching = false;
+        this.duelShowNoResults = false;
+      }
+    };
+
+    const q = (rawInput || '').trim();
+    if (q.length < 2 || q.includes('@')) {
+      clearState();
+      this.cdr.markForCheck();
+      return;
+    }
+
+    if (scope === 'create') {
+      if (this.createSearchTimer) clearTimeout(this.createSearchTimer);
+      this.createIsSearching = true;
+      this.createShowNoResults = false;
+      this.createSearchTimer = setTimeout(() => this.runUserSearch('create', q), 300);
+    } else if (scope === 'multi') {
+      if (this.multiSearchTimer) clearTimeout(this.multiSearchTimer);
+      this.multiIsSearching = true;
+      this.multiShowNoResults = false;
+      this.multiSearchTimer = setTimeout(() => this.runUserSearch('multi', q), 300);
+    } else {
+      if (this.duelSearchTimer) clearTimeout(this.duelSearchTimer);
+      this.duelIsSearching = true;
+      this.duelShowNoResults = false;
+      this.duelSearchTimer = setTimeout(() => this.runUserSearch('duel', q), 300);
+    }
+    this.cdr.markForCheck();
+  }
+
+  private runUserSearch(scope: 'create' | 'multi' | 'duel', query: string): void {
+    this.rowerService.searchUsersByPseudo(query, 10).subscribe({
+      next: (res) => {
+        const users = Array.isArray(res?.users) ? res.users : [];
+        if (scope === 'create') {
+          this.createIsSearching = false;
+          this.createSuggestions = users;
+          this.createShowNoResults = users.length === 0;
+        } else if (scope === 'multi') {
+          this.multiIsSearching = false;
+          this.multiSuggestions = users;
+          this.multiShowNoResults = users.length === 0;
+        } else {
+          this.duelIsSearching = false;
+          this.duelSuggestions = users;
+          this.duelShowNoResults = users.length === 0;
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        if (scope === 'create') {
+          this.createIsSearching = false;
+          this.createSuggestions = [];
+          this.createShowNoResults = false;
+        } else if (scope === 'multi') {
+          this.multiIsSearching = false;
+          this.multiSuggestions = [];
+          this.multiShowNoResults = false;
+        } else {
+          this.duelIsSearching = false;
+          this.duelSuggestions = [];
+          this.duelShowNoResults = false;
+        }
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  onCreateInviteInputChange(value: string): void {
+    this.createInviteInput = value;
+    this.createInviteError = '';
+    this.triggerUserSearch('create', value);
+  }
+
+  selectCreateSuggestion(user: UserSearchResult): void {
+    this.createInviteError = '';
+    const entry: InviteEntry = {
+      kind: 'user',
+      value: user.id,
+      label: user.login || user.name || user.id,
+      league: user.currentLeague,
+    };
+    if (this.hasDuplicateEntry(this.createInvitees, entry)) {
+      this.createInviteError = this.i18n.t('INVITE_ERR_DUPLICATE');
+    } else if (this.createInvitees.length >= this.maxCreateInvitations) {
+      this.createInviteError = this.i18n.t('INVITE_QUOTA_EXCEEDED_WARNING');
+    } else {
+      this.createInvitees.push(entry);
+    }
+    this.createInviteInput = '';
+    this.createSuggestions = [];
+    this.createShowNoResults = false;
+    this.cdr.markForCheck();
+  }
+
+  addCreateInvite(): void {
+    const raw = this.createInviteInput.trim();
+    if (!raw) return;
+    this.createInviteError = '';
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const parts = raw.split(/[,;]+/).map((p) => p.trim()).filter(Boolean);
+    for (const part of parts) {
+      if (this.createInvitees.length >= this.maxCreateInvitations) {
+        this.createInviteError = this.i18n.t('INVITE_QUOTA_EXCEEDED_WARNING');
+        break;
+      }
+      if (part.includes('@')) {
+        const emailLower = part.toLowerCase();
+        if (!emailRegex.test(emailLower)) {
+          this.createInviteError = this.i18n.t('INVITE_ERR_INVALID_EMAIL', { email: part });
+          continue;
+        }
+        const entry: InviteEntry = { kind: 'email', value: emailLower, label: emailLower };
+        if (this.hasDuplicateEntry(this.createInvitees, entry)) {
+          this.createInviteError = this.i18n.t('INVITE_ERR_DUPLICATE');
+          continue;
+        }
+        this.createInvitees.push(entry);
+      } else {
+        const entry: InviteEntry = { kind: 'pseudo', value: part, label: part };
+        if (this.hasDuplicateEntry(this.createInvitees, entry)) {
+          this.createInviteError = this.i18n.t('INVITE_ERR_DUPLICATE');
+          continue;
+        }
+        this.createInvitees.push(entry);
+      }
+    }
+    this.createInviteInput = '';
+    this.createSuggestions = [];
+    this.createShowNoResults = false;
+    this.cdr.markForCheck();
+  }
+
+  removeCreateInvite(index: number): void {
+    if (index >= 0 && index < this.createInvitees.length) {
+      this.createInvitees.splice(index, 1);
+      this.createInviteError = '';
+      this.cdr.markForCheck();
+    }
+  }
+
+  onCreateInviteKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' || event.key === ',' || event.key === ';') {
+      event.preventDefault();
+      this.addCreateInvite();
+    }
+  }
+
+  onMultiInputChange(value: string): void {
+    this.multiEmailInput = value;
+    this.inviteErrorMessage = '';
+    this.triggerUserSearch('multi', value);
+  }
+
+  selectMultiSuggestion(user: UserSearchResult): void {
+    this.inviteErrorMessage = '';
+    const entry: InviteEntry = {
+      kind: 'user',
+      value: user.id,
+      label: user.login || user.name || user.id,
+      league: user.currentLeague,
+    };
+    if (this.hasDuplicateEntry(this.multiInviteEntries, entry)) {
+      this.inviteErrorMessage = this.i18n.t('INVITE_ERR_DUPLICATE');
+    } else if (this.multiInviteEntries.length >= this.maxAllowedInvitations) {
+      this.inviteErrorMessage = this.i18n.t('INVITE_QUOTA_EXCEEDED_WARNING');
+    } else {
+      this.multiInviteEntries.push(entry);
+    }
+    this.multiEmailInput = '';
+    this.multiSuggestions = [];
+    this.multiShowNoResults = false;
+    this.cdr.markForCheck();
   }
 
   addMultiEmail(): void {
-    const raw = this.multiEmailInput.trim().toLowerCase();
+    const raw = this.multiEmailInput.trim();
     if (!raw) return;
     this.inviteErrorMessage = '';
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const parts = raw.split(/[\s,;]+/).map((p) => p.trim()).filter(Boolean);
-    for (const email of parts) {
-      if (!emailRegex.test(email)) {
-        this.inviteErrorMessage = `Adresse e-mail invalide : ${email}`;
-        continue;
-      }
-      if (this.multiInviteEmails.includes(email)) {
-        continue;
-      }
-      if (this.multiInviteEmails.length >= this.maxAllowedInvitations) {
+    const parts = raw.split(/[,;]+/).map((p) => p.trim()).filter(Boolean);
+    for (const part of parts) {
+      if (this.multiInviteEntries.length >= this.maxAllowedInvitations) {
         this.inviteErrorMessage = this.i18n.t('INVITE_QUOTA_EXCEEDED_WARNING');
         break;
       }
-      this.multiInviteEmails.push(email);
+      if (part.includes('@')) {
+        const emailLower = part.toLowerCase();
+        if (!emailRegex.test(emailLower)) {
+          this.inviteErrorMessage = this.i18n.t('INVITE_ERR_INVALID_EMAIL', { email: part });
+          continue;
+        }
+        const entry: InviteEntry = { kind: 'email', value: emailLower, label: emailLower };
+        if (this.hasDuplicateEntry(this.multiInviteEntries, entry)) {
+          this.inviteErrorMessage = this.i18n.t('INVITE_ERR_DUPLICATE');
+          continue;
+        }
+        this.multiInviteEntries.push(entry);
+      } else {
+        const entry: InviteEntry = { kind: 'pseudo', value: part, label: part };
+        if (this.hasDuplicateEntry(this.multiInviteEntries, entry)) {
+          this.inviteErrorMessage = this.i18n.t('INVITE_ERR_DUPLICATE');
+          continue;
+        }
+        this.multiInviteEntries.push(entry);
+      }
     }
     this.multiEmailInput = '';
+    this.multiSuggestions = [];
+    this.multiShowNoResults = false;
     this.cdr.markForCheck();
   }
 
   removeMultiEmail(index: number): void {
-    if (index >= 0 && index < this.multiInviteEmails.length) {
-      this.multiInviteEmails.splice(index, 1);
+    if (index >= 0 && index < this.multiInviteEntries.length) {
+      this.multiInviteEntries.splice(index, 1);
       this.inviteErrorMessage = '';
       this.cdr.markForCheck();
     }
@@ -2713,32 +2975,60 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     }
   }
 
+  onDuelInputChange(value: string): void {
+    this.duelInviteEmail = value;
+    this.selectedDuelUser = null;
+    this.inviteErrorMessage = '';
+    this.triggerUserSearch('duel', value);
+  }
+
+  selectDuelSuggestion(user: UserSearchResult): void {
+    this.selectedDuelUser = user;
+    this.duelInviteEmail = user.login || user.name || user.id;
+    this.duelSuggestions = [];
+    this.duelShowNoResults = false;
+    this.inviteErrorMessage = '';
+    this.cdr.markForCheck();
+  }
+
   sendDuelInvite(): void {
-    const email = this.duelInviteEmail.trim().toLowerCase();
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      this.inviteErrorMessage = 'Veuillez saisir une adresse e-mail valide.';
+    const raw = this.duelInviteEmail.trim();
+    if (this.selectedDuelUser) {
+      this.sendInvitationsInternal([this.selectedDuelUser.id]);
       return;
     }
-    this.sendInvitationsInternal([email]);
+    if (!raw) {
+      this.inviteErrorMessage = this.i18n.t('INVITE_ERR_EMPTY');
+      return;
+    }
+    if (raw.includes('@')) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(raw.toLowerCase())) {
+        this.inviteErrorMessage = this.i18n.t('INVITE_ERR_INVALID_EMAIL', { email: raw });
+        return;
+      }
+      this.sendInvitationsInternal([raw.toLowerCase()]);
+      return;
+    }
+    this.sendInvitationsInternal([raw]);
   }
 
   sendMultiInvites(): void {
     if (this.multiEmailInput.trim()) {
       this.addMultiEmail();
     }
-    if (this.multiInviteEmails.length === 0) {
-      this.inviteErrorMessage = 'Veuillez ajouter au moins une adresse e-mail.';
+    if (this.multiInviteEntries.length === 0) {
+      this.inviteErrorMessage = this.i18n.t('INVITE_ERR_EMPTY');
       return;
     }
-    if (this.multiInviteEmails.length > this.maxAllowedInvitations) {
+    if (this.multiInviteEntries.length > this.maxAllowedInvitations) {
       this.inviteErrorMessage = this.i18n.t('INVITE_QUOTA_EXCEEDED_WARNING');
       return;
     }
-    this.sendInvitationsInternal(this.multiInviteEmails);
+    this.sendInvitationsInternal(this.multiInviteEntries.map((e) => e.value));
   }
 
-  private sendInvitationsInternal(emails: string[]): void {
+  private sendInvitationsInternal(invitees: string[]): void {
     if (!this.activeRoom) return;
     const identifier = this.activeRoomCode || this.activeRoom.race?.id || this.activeRoom.id;
     if (!identifier) return;
@@ -2753,7 +3043,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     this.rowerService.sendRoomInvitations(
       identifier,
       this.activeUserId,
-      emails,
+      invitees,
       includeCal,
       this.i18n.getCurrentLang()
     ).subscribe({
@@ -2763,9 +3053,14 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
           this.inviteSuccessMessage = `${this.i18n.t('INVITE_SUCCESS_MSG')} ${this.i18n.t('PRIV_INVITE_SENT_COUNT', { count: res.count })}`;
           if (this.isDuelRoom) {
             this.duelInviteEmail = '';
+            this.selectedDuelUser = null;
+            this.duelSuggestions = [];
+            this.duelShowNoResults = false;
           } else {
-            this.multiInviteEmails = [];
+            this.multiInviteEntries = [];
             this.multiEmailInput = '';
+            this.multiSuggestions = [];
+            this.multiShowNoResults = false;
           }
           this.showFeedback(this.inviteSuccessMessage);
         } else {

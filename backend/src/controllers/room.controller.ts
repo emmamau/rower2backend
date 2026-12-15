@@ -15,7 +15,11 @@ import pushNotificationService from "../services/push-notification.service";
 import duelService from "../services/duel.service";
 import { buildShareableRoomUrl } from "../utils/room-link.util";
 import { resolveUserTargetPlatform } from "../utils/client-platform.util";
-import { buildEmailActionUrl } from "../utils/email-link.util";
+import {
+  resolveRoomInvitees,
+  detectOrganizerLang,
+  dispatchRoomInvitations,
+} from "../services/room-invite.service";
 import { normalizeScenery } from "../utils/scenery.util";
 import JwtService from "../services/jwt.service";
 import {
@@ -961,6 +965,7 @@ export class RoomController {
       const identifier = String(req.params.identifier || req.body?.identifier || req.body?.code || "").trim();
       const body = req.body || {};
       const hostUserId = String(body.hostUserId || req.query.hostUserId || "").trim();
+      const rawInvitees = body.invitees;
       const rawEmails = body.emails || (body.email ? [body.email] : []);
       const includeCalendarInvite = body.includeCalendarInvite !== undefined ? Boolean(body.includeCalendarInvite) : true;
 
@@ -994,220 +999,69 @@ export class RoomController {
         return;
       }
 
-      // Nettoyage et validation des adresses e-mail
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      const cleanEmails: string[] = Array.isArray(rawEmails)
-        ? Array.from(new Set(rawEmails.map((e: any) => String(e).trim().toLowerCase()).filter((e: string) => emailRegex.test(e))))
-        : [];
-
-      if (cleanEmails.length === 0) {
-        res.status(400).json({ success: false, error: "Aucune adresse e-mail valide fournie." });
-        return;
-      }
-
       // Vérification des règles selon le mode de jeu (Duel vs Multi-joueurs)
       const isDuel = Boolean(race.isDuel1v1 || (race as any).gameMode === "duel_1v1" || (race as any).gameMode === "duel");
 
       let maxAllowedInvitations = 1;
       let planName = "Gratuite";
+      let isHostAdmin = Boolean(hostUser?.isAdmin || (race.hostUserId ? isEmmaAdminUser(race.hostUserId, hostUser?.name) : false) || isEmma);
 
-      if (isDuel) {
-        if (cleanEmails.length > 1) {
-          res.status(400).json({
-            success: false,
-            error: "En mode Duel 1 vs 1, une seule adresse e-mail peut être invitée à la fois.",
-            maxAllowed: 1
-          });
-          return;
-        }
-      } else {
-        // Multi-joueurs : quota selon l'abonnement de l'organisateur (humains uniquement, les bots s'ajoutent en plus)
+      if (!isDuel) {
         const limits = await subscriptionPlanService.getLimitsForTier(hostUser || "free");
         planName = limits.name;
-        const isHostAdmin = Boolean(hostUser?.isAdmin || (race.hostUserId ? isEmmaAdminUser(race.hostUserId, hostUser?.name) : false) || isEmma);
         const planMax = Math.min(100, Math.max(2, Number(limits.maxParticipants) || 2));
         const maxCapacity = isHostAdmin ? Math.min(100, Math.max(30, planMax)) : planMax;
         const hostTakesSlot = Boolean(race.hostParticipates !== false && !race.adminAsSpectator);
         maxAllowedInvitations = Math.max(1, maxCapacity - (hostTakesSlot ? 1 : 0));
-
-        if (cleanEmails.length > maxAllowedInvitations) {
-          res.status(403).json({
-            success: false,
-            error: `Votre forfait (${isHostAdmin ? "Administrateur" : planName}) autorise au maximum ${maxCapacity} participants (${maxAllowedInvitations} invitation(s) restante(s)). Veuillez réduire le nombre de destinataires ou surclasser votre abonnement.`,
-            maxAllowed: maxAllowedInvitations,
-            submittedCount: cleanEmails.length,
-            code: "INVITE_QUOTA_EXCEEDED"
-          });
-          return;
-        }
       }
 
-      // Préparation de l'URL canonique (/r/:code) et de la langue de l'organisateur
-      const emailConfig = getEmailConfig();
-      const origin = emailConfig.frontendUrl;
-      const codeOrIdent = race.code || identifier;
-      const joinUrl = buildShareableRoomUrl(origin, codeOrIdent);
+      const resolution = await resolveRoomInvitees({
+        rawInvitees,
+        rawEmails,
+        hostUser: hostUser || null,
+        hostUserId: race.hostUserId || hostUserId,
+        isDuel,
+        maxAllowedInvitations,
+        planName,
+        isHostAdmin,
+        requireAtLeastOne: true,
+      });
 
-      // Détection de la langue de l'organisateur (défaut en anglais si non francophone)
-      const requestedLang = (req.body.lang || req.body.language || "").toString().toLowerCase().trim();
-      let organizerLang = "en"; // Repli par défaut en anglais
-
-      if (requestedLang) {
-        organizerLang = requestedLang.startsWith("fr") ? "fr" : "en";
-      } else if (hostUser) {
-        const userLang = ((hostUser as any).language || (hostUser as any).preferredLanguage || "").toString().toLowerCase().trim();
-        const userCountry = ((hostUser as any).country || (hostUser as any).pays || "").toString().toLowerCase().trim();
-        const isFrenchCountry = ["france", "fr", "belgique", "belgium", "suisse", "switzerland", "canada", "luxembourg"].some(c => userCountry.includes(c));
-        if (userLang.startsWith("fr") || isFrenchCountry) {
-          organizerLang = "fr";
-        }
-      } else {
-        const acceptLang = (req.headers["accept-language"] || "").toString().toLowerCase();
-        if (acceptLang.startsWith("fr")) {
-          organizerLang = "fr";
-        }
+      if (!resolution.ok) {
+        res.status(resolution.status || 400).json({
+          success: false,
+          error: resolution.error,
+          code: resolution.code,
+          ...(resolution.unknownUsers ? { unknownUsers: resolution.unknownUsers } : {}),
+          ...(resolution.maxAllowed !== undefined ? { maxAllowed: resolution.maxAllowed } : {}),
+          ...(resolution.submittedCount !== undefined ? { submittedCount: resolution.submittedCount } : {}),
+        });
+        return;
       }
 
-      // Envoi asynchrone des e-mails avec détection de la langue de chaque joueur ou de l'organisateur
-      const organizerDisplayName = race.hostUserName || hostUser?.name || hostUserId || (organizerLang.startsWith("fr") ? "L'organisateur" : "The Organizer");
-      const sentRecipients: string[] = [];
+      const organizerLang = detectOrganizerLang({
+        requestedLang: (req.body.lang || req.body.language || "").toString(),
+        hostUser: hostUser || null,
+        acceptLanguage: (req.headers["accept-language"] || "").toString(),
+      });
 
-      // Pré-génération des invitations calendrier pour FR et EN si planifié
-      let frCalIcs: string | undefined;
-      let frGoogleCalUrl: string | undefined;
-      let frOutlookCalUrl: string | undefined;
-      let enCalIcs: string | undefined;
-      let enGoogleCalUrl: string | undefined;
-      let enOutlookCalUrl: string | undefined;
-
-      if (includeCalendarInvite && race.startMode === "scheduled" && race.scheduledStartTime) {
-        const calParamsFr: CalendarEventParams = {
-          eventId: race.id,
-          title: `Régate Rower Race : ${race.title}`,
-          description: `Régate connectée Rower Race (${race.targetDistance}m).\nOrganisée par ${organizerDisplayName}.\nLien direct : ${joinUrl}\nCode salon : ${codeOrIdent}\nCode Garmin : ${race.pinCode}`,
-          url: joinUrl,
-          startTime: race.scheduledStartTime,
-          durationMinutes: 45,
-          organizerName: organizerDisplayName,
-          organizerEmail: hostUser?.email || "contact@rowerrace.com",
-        };
-        frCalIcs = generateIcsCalendar(calParamsFr);
-        frGoogleCalUrl = generateGoogleCalendarUrl(calParamsFr);
-        frOutlookCalUrl = generateOutlookCalendarUrl(calParamsFr);
-
-        const calParamsEn: CalendarEventParams = {
-          eventId: race.id,
-          title: `Rower Race Regatta: ${race.title}`,
-          description: `Connected Rower Race Regatta (${race.targetDistance}m).\nHosted by ${organizerDisplayName}.\nDirect link: ${joinUrl}\nWeb room code: ${codeOrIdent}\nGarmin watch code: ${race.pinCode}`,
-          url: joinUrl,
-          startTime: race.scheduledStartTime,
-          durationMinutes: 45,
-          organizerName: organizerDisplayName,
-          organizerEmail: hostUser?.email || "contact@rowerrace.com",
-        };
-        enCalIcs = generateIcsCalendar(calParamsEn);
-        enGoogleCalUrl = generateGoogleCalendarUrl(calParamsEn);
-        enOutlookCalUrl = generateOutlookCalendarUrl(calParamsEn);
-      }
-
-      for (const email of cleanEmails) {
-        try {
-          // Détection individuelle : joueur enregistré avec langue préférée & plateforme cible
-          let recipientLang = organizerLang;
-          const targetPlayer = await userStore.findUserByEmail(email);
-          const recipientPlatform = resolveUserTargetPlatform(targetPlayer);
-          if (targetPlayer) {
-            const playerLang = (targetPlayer.language || (targetPlayer as any).preferredLanguage || "").toString().toLowerCase().trim();
-            if (playerLang) {
-              recipientLang = playerLang.startsWith("fr") ? "fr" : "en";
-            }
-          }
-
-          const isRecipientFr = recipientLang.startsWith("fr");
-          const recipientJoinUrl = buildEmailActionUrl(
-            "room",
-            {
-              code: codeOrIdent,
-              pin: recipientPlatform === "mobile" ? race.pinCode || "" : undefined,
-              email,
-            },
-            recipientPlatform,
-            origin
-          );
-          const icsContent = isRecipientFr ? frCalIcs : enCalIcs;
-          const googleCalUrl = isRecipientFr ? frGoogleCalUrl : enGoogleCalUrl;
-          const outlookCalUrl = isRecipientFr ? frOutlookCalUrl : enOutlookCalUrl;
-
-          await emailService.sendRoomInvitationEmail({
-            to: email,
-            organizerName: organizerDisplayName,
-            roomTitle: race.title,
-            targetDistance: race.targetDistance,
-            roomCode: race.code || identifier,
-            roomPin: race.pinCode || "",
-            joinUrl: recipientJoinUrl,
-            isDuel,
-            scheduledStartTime: (race.startMode === "scheduled" && race.scheduledStartTime)
-              ? (race.scheduledStartTime instanceof Date ? race.scheduledStartTime.toISOString() : String(race.scheduledStartTime))
-              : undefined,
-            timezone: race.timezone,
-            icsCalendarContent: icsContent,
-            googleCalendarUrl: googleCalUrl,
-            outlookCalendarUrl: outlookCalUrl,
-            lang: recipientLang,
-            targetPlatform: recipientPlatform,
-          });
-
-          if (targetPlayer && !pushNotificationService.isBotOrNonHumanUser(targetPlayer.id)) {
-            const scheduledIso =
-              race.startMode === "scheduled" && race.scheduledStartTime
-                ? race.scheduledStartTime instanceof Date
-                  ? race.scheduledStartTime.toISOString()
-                  : String(race.scheduledStartTime)
-                : undefined;
-
-            pushNotificationService
-              .sendToUsers([targetPlayer.id], {
-                type: isDuel ? "INVITATION_DUEL" : "INVITATION_ROOM",
-                roomId: race.id,
-                roomCode: race.code || identifier,
-                pin: race.pinCode || "",
-                scheduledAt: scheduledIso,
-                title: race.title,
-                hostName: organizerDisplayName,
-                params: {
-                  hostName: organizerDisplayName,
-                  challengerName: organizerDisplayName,
-                  title: race.title,
-                  distance: race.targetDistance,
-                },
-              })
-              .catch(() => {});
-
-            socketGateway.emitToUser(targetPlayer.id, "room:invitation_received", {
-              roomId: race.id,
-              roomCode: race.code || identifier,
-              pin: race.pinCode || "",
-              title: race.title,
-              hostName: organizerDisplayName,
-              targetDistance: race.targetDistance,
-              isDuel,
-              scheduledAt: scheduledIso,
-            });
-          }
-
-          sentRecipients.push(email);
-        } catch (err) {
-          console.error(`[RoomController] Erreur envoi invitation vers ${email}:`, err);
-        }
-      }
+      const { sentRecipients, hasCalendarInvite } = await dispatchRoomInvitations({
+        race,
+        invitees: resolution.invitees,
+        hostUser: hostUser || null,
+        hostUserId: race.hostUserId || hostUserId,
+        isDuel,
+        includeCalendarInvite,
+        organizerLang,
+        identifierFallback: identifier,
+      });
 
       res.status(200).json({
         success: true,
         count: sentRecipients.length,
         recipients: sentRecipients,
         maxAllowed: maxAllowedInvitations,
-        hasCalendarInvite: Boolean(frCalIcs || enCalIcs)
+        hasCalendarInvite,
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

@@ -14,6 +14,7 @@ export default (app: Application): void => {
   router.get("/account/:identifier", userController.getUserAccount);
 
   // Profil et historique des courses (uniquement les classements)
+  router.get("/search", requireAuth, userController.searchUsers);
   router.get("/profile/:userId", userController.getUserProfile);
   router.get("/leaderboard", userController.getGeneralLeaderboard);
   router.put("/password", requireAuth, userController.changePassword);

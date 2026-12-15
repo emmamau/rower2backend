@@ -13,6 +13,7 @@ import {
   RoomCreationQuotaInfo,
   RoomInviteRequest,
   RoomInviteResponse,
+  UserSearchResult,
   CoachPlan,
   GhostPrResult
 } from '../models/rower-data.model';
@@ -107,16 +108,27 @@ export class RowerService {
     return this.http.post<PrivateRacePayload>(`${this.apiUrl}/api/v1/races/private`, payload);
   }
 
+  searchUsersByPseudo(query: string, limit: number = 10): Observable<{ success: boolean; users: UserSearchResult[] }> {
+    const params = new HttpParams()
+      .set('q', query.trim())
+      .set('limit', String(limit));
+    return this.http.get<{ success: boolean; users: UserSearchResult[] }>(
+      `${this.apiUrl}/api/users/search`,
+      { params, headers: this.getAuthHeaders() }
+    );
+  }
+
   sendRoomInvitations(
     identifier: string,
     hostUserId: string,
-    emails: string[],
+    invitees: string[],
     includeCalendarInvite: boolean = true,
     lang?: string
   ): Observable<RoomInviteResponse> {
     const payload: RoomInviteRequest = {
       hostUserId,
-      emails,
+      invitees,
+      emails: invitees.filter((v) => v.includes('@')),
       includeCalendarInvite,
       lang
     };

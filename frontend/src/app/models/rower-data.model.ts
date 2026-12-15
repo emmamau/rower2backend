@@ -146,6 +146,14 @@ export interface NextRaceInfo {
   timezone?: string;
 }
 
+export interface UserSearchResult {
+  id: string;
+  login: string;
+  name: string;
+  currentLeague: string;
+  country?: string;
+}
+
 export interface CreatePrivateRaceRequest {
   title: string;
   targetDistance: number;
@@ -168,11 +176,14 @@ export interface CreatePrivateRaceRequest {
   isSolo?: boolean;
   gameMode?: string;
   mode?: string;
+  invitees?: string[];
+  includeCalendarInvite?: boolean;
 }
 
 export interface RoomInviteRequest {
   hostUserId: string;
-  emails: string[];
+  emails?: string[];
+  invitees?: string[];
   includeCalendarInvite?: boolean;
   lang?: string;
 }
