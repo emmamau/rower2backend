@@ -72,6 +72,9 @@ export interface StoredUser {
   duelsDrawn?: number;
   duelPoints?: number;
   referredBy?: string | null;
+  registrationPlatform?: 'web' | 'mobile' | null;
+  lastLoginPlatform?: 'web' | 'mobile' | null;
+  lastMobileSeenAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
   toJSON?: () => Record<string, any>;

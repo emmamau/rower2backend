@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
 import 'core/localization/app_strings.dart';
 import 'core/localization/i18n_service.dart';
+import 'core/navigation/deep_link_service.dart';
 import 'core/utils/orientation_helper.dart';
 import 'features/ble/services/ble_ftms_broadcaster_service.dart';
 import 'features/splash/screens/esport_splash_screen.dart';
@@ -40,8 +41,10 @@ class RowerRaceApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(i18nProvider);
     ref.watch(bleFtmsBroadcasterProvider);
+    ref.read(deepLinkProvider.notifier).initialize();
 
     return MaterialApp(
+      navigatorKey: rootNavigatorKey,
       title: AppStrings.get('app_title', lang),
       debugShowCheckedModeBanner: false,
       locale: Locale(lang),

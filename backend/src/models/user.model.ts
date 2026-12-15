@@ -124,6 +124,9 @@ export interface UserAttributes {
   duelsDrawn?: number;
   duelPoints?: number;
   referredBy?: string | null;
+  registrationPlatform?: 'web' | 'mobile' | null;
+  lastLoginPlatform?: 'web' | 'mobile' | null;
+  lastMobileSeenAt?: Date | null;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -391,6 +394,21 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Use
       },
       referredBy: {
         type: DataTypes.STRING(64),
+        allowNull: true,
+      },
+      registrationPlatform: {
+        type: DataTypes.STRING(16),
+        field: "registration_platform",
+        allowNull: true,
+      },
+      lastLoginPlatform: {
+        type: DataTypes.STRING(16),
+        field: "last_login_platform",
+        allowNull: true,
+      },
+      lastMobileSeenAt: {
+        type: DataTypes.DATE,
+        field: "last_mobile_seen_at",
         allowNull: true,
       },
     },

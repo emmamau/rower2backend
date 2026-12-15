@@ -9,6 +9,7 @@ import socketGateway from "../websocket/socket.gateway";
 import subscriptionPlanService from "./subscription-plan.service";
 import { isEmmaAdminUser } from "./auth.service";
 import { resolveRoomScenery } from "../utils/scenery.util";
+import { resolveUserTargetPlatform } from "../utils/client-platform.util";
 
 const DuelChallenges = db.duelChallenges;
 
@@ -931,6 +932,7 @@ export class DuelService {
         roomCode: challenge.roomCode,
         roomPin: challenge.roomPin,
         lang: challenged.language || "fr",
+        targetPlatform: resolveUserTargetPlatform(challenged),
       }).catch(() => {});
     }
 
@@ -1007,6 +1009,7 @@ export class DuelService {
           timezone: challenge.timezone,
           targetDistance: challenge.targetDistance,
           lang: challenger.language || "fr",
+          targetPlatform: resolveUserTargetPlatform(challenger),
         }).catch(() => {});
       }
 
@@ -1078,6 +1081,7 @@ export class DuelService {
         roomCode: challenge.roomCode,
         roomPin: challenge.roomPin,
         lang: challenger.language || "fr",
+        targetPlatform: resolveUserTargetPlatform(challenger),
       }).catch(() => {});
     }
 
@@ -1173,6 +1177,7 @@ export class DuelService {
           isForfeit: true,
           pointsAwarded: DUEL_WIN_POINTS,
           lang: opponent.language || "fr",
+          targetPlatform: resolveUserTargetPlatform(opponent),
         }).catch(() => {});
       }
 
@@ -1214,6 +1219,7 @@ export class DuelService {
         timezone: challenge.timezone,
         isForfeit: false,
         lang: opponent.language || "fr",
+        targetPlatform: resolveUserTargetPlatform(opponent),
       }).catch(() => {});
     }
 

@@ -1,4 +1,4 @@
-﻿const Map<String, String> stringsFr = {
+const Map<String, String> stringsFr = {
   'app_title': 'RowerRace',
   'app_subtitle': 'Passerelle BLE FTMS & Régate Temps Réel',
   'loading': 'Chargement...',
@@ -1188,4 +1188,13 @@
   'guest_pseudo_prefix': 'Invité',
   'acct_stats_league_open': 'Open',
   'acct_stats_top_pct': 'Top {pct}%',
+  'reset_pwd_title': 'Nouveau mot de passe',
+  'reset_pwd_new_label': 'Nouveau mot de passe',
+  'reset_pwd_confirm_label': 'Confirmer le mot de passe',
+  'reset_pwd_submit': 'Valider',
+  'reset_pwd_too_short': 'Le mot de passe doit contenir au moins 6 caractères.',
+  'reset_pwd_mismatch': 'Les mots de passe ne correspondent pas.',
+  'reset_pwd_success': 'Votre mot de passe a été réinitialisé avec succès.',
+  'reset_pwd_error': 'Lien invalide ou expiré. Veuillez renouveler votre demande.',
+  'deeplink_room_open_fallback': 'Impossible de pré-charger ce salon. Vérifiez le code ou votre connexion.',
 };

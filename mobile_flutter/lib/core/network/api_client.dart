@@ -42,6 +42,7 @@ class ApiClient {
           // Signature HMAC Flutter pour le bouclier anti-triche backend
           options.headers['x-device-id'] = deviceId;
           options.headers['x-flutter-signature'] = AppConfig.generateFlutterSignature(deviceId);
+          options.headers['x-client-platform'] = 'mobile';
 
           // Injection des jetons selon la destination de la route
           if (path.contains('/boost') || path.contains('/api/rooms/') || path.contains('/api/garmin/')) {

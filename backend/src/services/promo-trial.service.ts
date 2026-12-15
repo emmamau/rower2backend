@@ -4,6 +4,7 @@ import platformSettingsService from "./platform-settings.service";
 import userStore, { StoredUser } from "./user-store.service";
 import emailService from "./email.service";
 import { isEmmaAdminUser } from "./auth.service";
+import { resolveUserTargetPlatform } from "../utils/client-platform.util";
 
 export type WelcomePromoCode = "WELCOME_CLUB" | "WELCOME_COMPET";
 
@@ -173,7 +174,8 @@ export async function ensureTrialFreshness(user: StoredUser | null, now: Date = 
         user.email,
         user.name || user.login || (lang === "fr" ? "Rameur" : "Rower"),
         lang === "fr" ? planLabel.fr : planLabel.en,
-        lang
+        lang,
+        resolveUserTargetPlatform(user)
       )
       .catch((err) => {
         console.warn("[PromoTrial] Erreur envoi email fin d'essai:", err);
@@ -233,7 +235,8 @@ export async function processPendingTrialNotificationsAndExpirations(now: Date =
             stored.name || stored.login || (lang === "fr" ? "Rameur" : "Rower"),
             lang === "fr" ? planLabel.fr : planLabel.en,
             expiresAt,
-            lang
+            lang,
+            resolveUserTargetPlatform(stored)
           );
           if (sent) {
             await userStore.updateUser(stored.id, { trialReminderSentAt: now });

@@ -1,4 +1,4 @@
-﻿const Map<String, String> stringsEn = {
+const Map<String, String> stringsEn = {
   'app_title': 'RowerRace',
   'app_subtitle': 'BLE FTMS Gateway & Real-Time Regatta',
   'loading': 'Loading...',
@@ -1188,4 +1188,13 @@
   'guest_pseudo_prefix': 'Guest',
   'acct_stats_league_open': 'Open',
   'acct_stats_top_pct': 'Top {pct}%',
+  'reset_pwd_title': 'New password',
+  'reset_pwd_new_label': 'New password',
+  'reset_pwd_confirm_label': 'Confirm password',
+  'reset_pwd_submit': 'Save',
+  'reset_pwd_too_short': 'Password must be at least 6 characters long.',
+  'reset_pwd_mismatch': 'Passwords do not match.',
+  'reset_pwd_success': 'Your password has been reset successfully.',
+  'reset_pwd_error': 'Invalid or expired link. Please request a new reset.',
+  'deeplink_room_open_fallback': 'Could not preload this room. Check the code or your connection.',
 };

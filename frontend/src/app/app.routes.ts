@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { appDeepLinkRedirectGuard } from './guards/app-deep-link-redirect.guard';
 
 export const routes: Routes = [
   {
@@ -64,6 +65,16 @@ export const routes: Routes = [
   {
     path: 'salon/:code',
     loadComponent: () => import('./app').then((m) => m.AppComponent)
+  },
+  {
+    path: 'app',
+    children: [
+      {
+        path: '**',
+        canActivate: [appDeepLinkRedirectGuard],
+        loadComponent: () => import('./app').then((m) => m.AppComponent)
+      }
+    ]
   },
   { path: '**', redirectTo: '' }
 ];

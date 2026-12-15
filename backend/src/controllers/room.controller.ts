@@ -13,6 +13,8 @@ import subscriptionPlanService from "../services/subscription-plan.service";
 import emailService, { getEmailConfig } from "../services/email.service";
 import duelService from "../services/duel.service";
 import { buildShareableRoomUrl } from "../utils/room-link.util";
+import { resolveUserTargetPlatform } from "../utils/client-platform.util";
+import { buildEmailActionUrl } from "../utils/email-link.util";
 import { normalizeScenery } from "../utils/scenery.util";
 import {
   CalendarEventParams,
@@ -1062,9 +1064,10 @@ export class RoomController {
 
       for (const email of cleanEmails) {
         try {
-          // Détection individuelle : joueur enregistré avec langue préférée ou langue de l'organisateur
+          // Détection individuelle : joueur enregistré avec langue préférée & plateforme cible
           let recipientLang = organizerLang;
           const targetPlayer = await userStore.findUserByEmail(email);
+          const recipientPlatform = resolveUserTargetPlatform(targetPlayer);
           if (targetPlayer) {
             const playerLang = (targetPlayer.language || (targetPlayer as any).preferredLanguage || "").toString().toLowerCase().trim();
             if (playerLang) {
@@ -1073,6 +1076,16 @@ export class RoomController {
           }
 
           const isRecipientFr = recipientLang.startsWith("fr");
+          const recipientJoinUrl = buildEmailActionUrl(
+            "room",
+            {
+              code: codeOrIdent,
+              pin: recipientPlatform === "mobile" ? race.pinCode || "" : undefined,
+              email,
+            },
+            recipientPlatform,
+            origin
+          );
           const icsContent = isRecipientFr ? frCalIcs : enCalIcs;
           const googleCalUrl = isRecipientFr ? frGoogleCalUrl : enGoogleCalUrl;
           const outlookCalUrl = isRecipientFr ? frOutlookCalUrl : enOutlookCalUrl;
@@ -1084,7 +1097,7 @@ export class RoomController {
             targetDistance: race.targetDistance,
             roomCode: race.code || identifier,
             roomPin: race.pinCode || "",
-            joinUrl,
+            joinUrl: recipientJoinUrl,
             isDuel,
             scheduledStartTime: (race.startMode === "scheduled" && race.scheduledStartTime)
               ? (race.scheduledStartTime instanceof Date ? race.scheduledStartTime.toISOString() : String(race.scheduledStartTime))
@@ -1094,6 +1107,7 @@ export class RoomController {
             googleCalendarUrl: googleCalUrl,
             outlookCalendarUrl: outlookCalUrl,
             lang: recipientLang,
+            targetPlatform: recipientPlatform,
           });
           sentRecipients.push(email);
         } catch (err) {

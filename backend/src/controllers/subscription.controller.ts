@@ -7,6 +7,7 @@ import stripeService from "../services/stripe.service";
 import emailService from "../services/email.service";
 import subscriptionPlanService from "../services/subscription-plan.service";
 import promoTrialService from "../services/promo-trial.service";
+import { resolveUserTargetPlatform } from "../utils/client-platform.util";
 
 export interface SubscriptionTierConfig {
   id: "free" | "competitor" | "club_elite" | "intermediate" | "premium";
@@ -395,7 +396,8 @@ export const simulateCheckout = async (req: Request, res: Response): Promise<voi
         planConfig.name,
         planConfig.priceFormatted,
         undefined,
-        userLang
+        userLang,
+        resolveUserTargetPlatform(updated)
       );
     }
 
@@ -683,7 +685,8 @@ export const handleStripeWebhook = async (req: Request, res: Response): Promise<
               planConfig.name,
               planConfig.priceFormatted,
               undefined,
-              userLang
+              userLang,
+              resolveUserTargetPlatform(updatedUser)
             );
           }
         }
@@ -725,7 +728,8 @@ export const handleStripeWebhook = async (req: Request, res: Response): Promise<
                 targetUser.name || targetUser.login || (userLang === "fr" ? "Rameur" : "Rower"),
                 planConfig.name,
                 undefined,
-                userLang
+                userLang,
+                resolveUserTargetPlatform(targetUser)
               );
             }
           } else if (sub.status === "past_due" || sub.status === "unpaid") {
@@ -759,7 +763,8 @@ export const handleStripeWebhook = async (req: Request, res: Response): Promise<
               targetUser.name || targetUser.login || (userLang === "fr" ? "Rameur" : "Rower"),
               planConfig.name,
               undefined,
-              userLang
+              userLang,
+              resolveUserTargetPlatform(targetUser)
             );
           }
         }

@@ -64,6 +64,15 @@ export class AdminInitService {
             IF NOT EXISTS (SELECT FROM information_schema.columns WHERE table_name = 'rower_race_users' AND column_name = 'custom_weekly_rooms') THEN
               ALTER TABLE rower_race_users ADD COLUMN custom_weekly_rooms INTEGER NULL;
             END IF;
+            IF NOT EXISTS (SELECT FROM information_schema.columns WHERE table_name = 'rower_race_users' AND column_name = 'registration_platform') THEN
+              ALTER TABLE rower_race_users ADD COLUMN registration_platform VARCHAR(16) NULL;
+            END IF;
+            IF NOT EXISTS (SELECT FROM information_schema.columns WHERE table_name = 'rower_race_users' AND column_name = 'last_login_platform') THEN
+              ALTER TABLE rower_race_users ADD COLUMN last_login_platform VARCHAR(16) NULL;
+            END IF;
+            IF NOT EXISTS (SELECT FROM information_schema.columns WHERE table_name = 'rower_race_users' AND column_name = 'last_mobile_seen_at') THEN
+              ALTER TABLE rower_race_users ADD COLUMN last_mobile_seen_at TIMESTAMP NULL;
+            END IF;
           END IF;
 
           -- Colonnes sur users (si présente)

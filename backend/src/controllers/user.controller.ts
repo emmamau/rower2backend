@@ -21,6 +21,7 @@ import {
 } from "../services/statistics-analytics.service";
 import { getUserParticipatedActivities } from "../services/user-history.service";
 import promoTrialService from "../services/promo-trial.service";
+import { detectRequestPlatform, resolveUserTargetPlatform } from "../utils/client-platform.util";
 
 const Activities = db.activities;
 
@@ -493,6 +494,8 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
         ? cleanWatchUserId
         : undefined;
 
+    const requestPlatform = detectRequestPlatform(req);
+    const nowDate = new Date();
     const newUser = await userStore.createUser({
       id: cleanLogin,
       name: `${cleanFirstName} ${cleanLastName}`.trim() || cleanLogin,
@@ -532,6 +535,9 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
       duelsDrawn: 0,
       duelPoints: 0,
       referredBy: resolvedReferredBy,
+      registrationPlatform: requestPlatform,
+      lastLoginPlatform: requestPlatform,
+      lastMobileSeenAt: requestPlatform === "mobile" ? nowDate : null,
       kayakCustomization: initialKayak,
       regattaPreferences: sanitizeRegattaPreferences(regattaPreferences),
       duelPreferences: resolvedDuelPreferences,
@@ -589,9 +595,17 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
 
     // Envoi du courriel de bienvenue (de manière asynchrone sans bloquer la réponse HTTP)
     if (cleanEmail) {
-      emailService.sendWelcomeEmail(cleanEmail, `${cleanFirstName} ${cleanLastName}`.trim(), cleanLogin, userLanguage).catch((mailErr) => {
-        console.warn("[Register] Erreur non bloquante envoi email bienvenue:", mailErr);
-      });
+      emailService
+        .sendWelcomeEmail(
+          cleanEmail,
+          `${cleanFirstName} ${cleanLastName}`.trim(),
+          cleanLogin,
+          userLanguage,
+          resolveUserTargetPlatform(newUser)
+        )
+        .catch((mailErr) => {
+          console.warn("[Register] Erreur non bloquante envoi email bienvenue:", mailErr);
+        });
     }
 
     const sanitized = sanitizeUser(newUser);
@@ -688,6 +702,15 @@ export const loginUser = async (req: Request, res: Response): Promise<void> => {
     }
 
     user = (await promoTrialService.ensureTrialFreshness(user)) || user;
+
+    const loginPlatform = detectRequestPlatform(req);
+    const platformUpdate: Record<string, any> = {
+      lastLoginPlatform: loginPlatform,
+    };
+    if (loginPlatform === "mobile") {
+      platformUpdate.lastMobileSeenAt = new Date();
+    }
+    user = (await userStore.updateUser(user.id, platformUpdate)) || user;
 
     if (watchUserId && !user.watchUserId) {
       const cleanWatchId = String(watchUserId).trim();
@@ -848,7 +871,13 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
       } else if (isFrenchCountry || acceptLang.startsWith("fr")) {
         userLang = "fr";
       }
-      await emailService.sendPasswordResetEmail(user.email, user.login || user.id, resetToken, userLang);
+      await emailService.sendPasswordResetEmail(
+        user.email,
+        user.login || user.id,
+        resetToken,
+        userLang,
+        resolveUserTargetPlatform(user)
+      );
     }
 
     res.status(200).json({
@@ -1376,7 +1405,8 @@ export const unsubscribeUser = async (req: Request, res: Response): Promise<void
           user.name || user.login,
           planName,
           undefined,
-          userLang
+          userLang,
+          resolveUserTargetPlatform(user)
         );
       } catch (err) {
         console.warn("[unsubscribeUser] Erreur envoi email résiliation:", err);

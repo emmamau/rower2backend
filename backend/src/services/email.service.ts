@@ -4,7 +4,8 @@
  * internationalisation (langue de l'organisateur avec repli par défaut en anglais)
  * et repli sécurisé en mode simulation pour le développement et les tests.
  */
-import { buildShareableRoomUrl, normalizeSalonCode, withInvitationEmail, withRegattaMode } from "../utils/room-link.util";
+import { UserPlatform } from "../utils/client-platform.util";
+import { buildEmailActionUrl } from "../utils/email-link.util";
 import { DEFAULT_EMAIL_BCC_ADDRESS } from "../models/platform-settings.model";
 import {
   CalendarEventParams,
@@ -43,6 +44,7 @@ export interface RoomInvitationEmailParams {
   googleCalendarUrl?: string;
   outlookCalendarUrl?: string;
   lang?: string;
+  targetPlatform?: UserPlatform;
 }
 
 export interface DuelInvitationNewUserParams {
@@ -57,6 +59,7 @@ export interface DuelInvitationNewUserParams {
   roomPin: string;
   inviteToken: string;
   lang?: string;
+  targetPlatform?: UserPlatform;
 }
 
 export interface EmailConfig {
@@ -397,9 +400,17 @@ export class EmailService {
   /**
    * Envoi d'un courriel de bienvenue lors de la création d'un compte abonné
    */
-  public async sendWelcomeEmail(to: string, userName: string, login: string, lang: string = "fr"): Promise<boolean> {
+  public async sendWelcomeEmail(
+    to: string,
+    userName: string,
+    login: string,
+    lang: string = "fr",
+    targetPlatform: UserPlatform = "web"
+  ): Promise<boolean> {
     const config = getEmailConfig();
     const isFr = (lang || "fr").toLowerCase().startsWith("fr");
+    const isMobile = targetPlatform === "mobile";
+    const actionUrl = buildEmailActionUrl("home", {}, targetPlatform, config.frontendUrl);
     const displayName = (userName || login).trim();
 
     if (isFr) {
@@ -447,13 +458,13 @@ export class EmailService {
         title: subject,
         preheader: `Bienvenue sur Rower Race ! Votre login unique est : ${login}`,
         bodyContentHtml,
-        ctaText: "Accéder à Rower Race",
-        ctaUrl: config.frontendUrl,
+        ctaText: isMobile ? "Ouvrir dans l'application" : "Accéder à Rower Race",
+        ctaUrl: actionUrl,
         securityNote: "Conservez précieusement votre login, il vous sera demandé lors de l'appairage avec votre application montre Garmin Connect IQ.",
         lang: "fr",
       });
 
-      const text = `Bonjour ${displayName},\n\nMerci pour votre inscription ! Votre compte abonné Rower Race est prêt.\nVotre login unique : ${login}\n\nAppairage montre Garmin : Installez l'application Rower Race sur votre montre Garmin depuis l'application Garmin (Garmin Connect IQ ou apps.garmin.com) et saisissez votre identifiant pour synchroniser vos métriques.\n\nAccédez à la plateforme : ${config.frontendUrl}\n\nSportivement,\nL'équipe Rower Race`;
+      const text = `Bonjour ${displayName},\n\nMerci pour votre inscription ! Votre compte abonné Rower Race est prêt.\nVotre login unique : ${login}\n\nAppairage montre Garmin : Installez l'application Rower Race sur votre montre Garmin depuis l'application Garmin (Garmin Connect IQ ou apps.garmin.com) et saisissez votre identifiant pour synchroniser vos métriques.\n\nAccédez à la plateforme : ${actionUrl}\n\nSportivement,\nL'équipe Rower Race`;
 
       const res = await this.sendEmail({ to, subject, text, html });
       return res.success;
@@ -503,13 +514,13 @@ export class EmailService {
         title: subject,
         preheader: `Welcome to Rower Race! Your unique login is: ${login}`,
         bodyContentHtml,
-        ctaText: "Open Rower Race",
-        ctaUrl: config.frontendUrl,
+        ctaText: isMobile ? "Open in the app" : "Open Rower Race",
+        ctaUrl: actionUrl,
         securityNote: "Keep your login secure; you can use it to link your Garmin watch app.",
         lang: "en",
       });
 
-      const text = `Hello ${displayName},\n\nThank you for signing up! Your Rower Race subscriber account is ready.\nYour unique login: ${login}\n\nGarmin watch pairing: Install the Rower Race app on your Garmin watch from the Garmin app (Garmin Connect IQ or apps.garmin.com) and use your login to sync your metrics.\n\nAccess the platform: ${config.frontendUrl}\n\nBest regards,\nThe Rower Race Team`;
+      const text = `Hello ${displayName},\n\nThank you for signing up! Your Rower Race subscriber account is ready.\nYour unique login: ${login}\n\nGarmin watch pairing: Install the Rower Race app on your Garmin watch from the Garmin app (Garmin Connect IQ or apps.garmin.com) and use your login to sync your metrics.\n\nAccess the platform: ${actionUrl}\n\nBest regards,\nThe Rower Race Team`;
 
       const res = await this.sendEmail({ to, subject, text, html });
       return res.success;
@@ -519,9 +530,16 @@ export class EmailService {
   /**
    * Envoi d'un courriel de confirmation d'inscription via l'application Garmin
    */
-  public async sendRegistrationConfirmationEmail(to: string, login: string, lang: string = "fr"): Promise<boolean> {
+  public async sendRegistrationConfirmationEmail(
+    to: string,
+    login: string,
+    lang: string = "fr",
+    targetPlatform: UserPlatform = "web"
+  ): Promise<boolean> {
     const config = getEmailConfig();
     const isFr = (lang || "fr").toLowerCase().startsWith("fr");
+    const isMobile = targetPlatform === "mobile";
+    const actionUrl = buildEmailActionUrl("home", {}, targetPlatform, config.frontendUrl);
 
     if (isFr) {
       const subject = "Rower Race - Inscription confirmée par votre montre Garmin";
@@ -541,12 +559,12 @@ export class EmailService {
         title: subject,
         preheader: `Votre montre Garmin est appairée avec le compte ${login}`,
         bodyContentHtml,
-        ctaText: "Lancer une régate",
-        ctaUrl: config.frontendUrl,
+        ctaText: isMobile ? "Ouvrir dans l'application" : "Lancer une régate",
+        ctaUrl: actionUrl,
         lang: "fr",
       });
 
-      const text = `Félicitations !\n\nVotre inscription avec le login ${login} a bien été validée depuis votre montre Garmin Connect IQ.\nVous pouvez dès maintenant organiser vos régates privées sur : ${config.frontendUrl}\n\nL'équipe Rower Race`;
+      const text = `Félicitations !\n\nVotre inscription avec le login ${login} a bien été validée depuis votre montre Garmin Connect IQ.\nVous pouvez dès maintenant organiser vos régates privées sur : ${actionUrl}\n\nL'équipe Rower Race`;
 
       const res = await this.sendEmail({ to, subject, text, html });
       return res.success;
@@ -568,12 +586,12 @@ export class EmailService {
         title: subject,
         preheader: `Your Garmin watch is paired with account ${login}`,
         bodyContentHtml,
-        ctaText: "Start a Regatta",
-        ctaUrl: config.frontendUrl,
+        ctaText: isMobile ? "Open in the app" : "Start a Regatta",
+        ctaUrl: actionUrl,
         lang: "en",
       });
 
-      const text = `Congratulations!\n\nYour registration with login ${login} has been verified from your Garmin Connect IQ watch.\nYou can now host private regattas at: ${config.frontendUrl}\n\nThe Rower Race Team`;
+      const text = `Congratulations!\n\nYour registration with login ${login} has been verified from your Garmin Connect IQ watch.\nYou can now host private regattas at: ${actionUrl}\n\nThe Rower Race Team`;
 
       const res = await this.sendEmail({ to, subject, text, html });
       return res.success;
@@ -583,10 +601,17 @@ export class EmailService {
   /**
    * Envoi d'un courriel de réinitialisation de mot de passe sécurisé
    */
-  public async sendPasswordResetEmail(to: string, login: string, resetToken: string, lang: string = "fr"): Promise<boolean> {
+  public async sendPasswordResetEmail(
+    to: string,
+    login: string,
+    resetToken: string,
+    lang: string = "fr",
+    targetPlatform: UserPlatform = "web"
+  ): Promise<boolean> {
     const config = getEmailConfig();
     const isFr = (lang || "fr").toLowerCase().startsWith("fr");
-    const resetUrl = `${config.frontendUrl}/reset-password?token=${encodeURIComponent(resetToken)}`;
+    const isMobile = targetPlatform === "mobile";
+    const resetUrl = buildEmailActionUrl("reset_password", { token: resetToken }, targetPlatform, config.frontendUrl);
 
     if (isFr) {
       const subject = "Rower Race - Réinitialisation de votre mot de passe";
@@ -606,7 +631,7 @@ export class EmailService {
         title: subject,
         preheader: `Réinitialisation de votre mot de passe pour le compte ${login}`,
         bodyContentHtml,
-        ctaText: "Réinitialiser mon mot de passe",
+        ctaText: isMobile ? "Réinitialiser dans l'application" : "Réinitialiser mon mot de passe",
         ctaUrl: resetUrl,
         securityNote: "Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet e-mail en toute sécurité. Votre mot de passe actuel reste inchangé.",
         lang: "fr",
@@ -634,7 +659,7 @@ export class EmailService {
         title: subject,
         preheader: `Password reset for account ${login}`,
         bodyContentHtml,
-        ctaText: "Reset My Password",
+        ctaText: isMobile ? "Reset in the app" : "Reset My Password",
         ctaUrl: resetUrl,
         securityNote: "If you did not request this password reset, you can safely ignore this email. Your current password remains unchanged.",
         lang: "en",
@@ -658,14 +683,19 @@ export class EmailService {
     const isFr = (params.lang || "").toLowerCase().startsWith("fr");
     const lang = isFr ? "fr" : "en";
 
-    // Garantir le format canonique de l'URL pour la plateforme (/r/:code),
-    // qui arrive directement sur la page d'accueil du salon ou du duel (plus en vue régate)
-    // et ?email=... pour pré-remplir l'authentification/inscription.
+    const targetPlatform: UserPlatform = params.targetPlatform || "web";
+    const isMobile = targetPlatform === "mobile";
     const code = params.roomCode || "";
-    const baseJoinUrl = params.joinUrl && params.joinUrl.includes("/r/")
-      ? params.joinUrl.replace(/([?&])mode=regatta(&|$)/i, (_m, p1, p2) => (p1 === "?" && p2 === "&" ? "?" : p2 ? p1 : ""))
-      : buildShareableRoomUrl(config.frontendUrl, code);
-    const canonicalJoinUrl = withInvitationEmail(baseJoinUrl, params.to);
+    const canonicalJoinUrl = buildEmailActionUrl(
+      "room",
+      {
+        code,
+        pin: isMobile ? params.roomPin : undefined,
+        email: params.to,
+      },
+      targetPlatform,
+      config.frontendUrl
+    );
 
     const orgName = (params.organizerName || (isFr ? "Un rameur" : "A rower")).trim();
 
@@ -738,7 +768,9 @@ export class EmailService {
       preheader = params.isDuel
         ? `${orgName} vous défie en duel 1v1 (${params.targetDistance}m)`
         : `${orgName} vous invite au salon privé ${params.roomTitle} (${params.targetDistance}m)`;
-      ctaText = params.isDuel ? "Confirmer le duel" : "Accéder au salon";
+      ctaText = isMobile
+        ? (params.isDuel ? "Ouvrir le duel dans l'app" : "Rejoindre dans l'application")
+        : (params.isDuel ? "Confirmer le duel" : "Accéder au salon");
       securityNote = `Ce salon est privé et sécurisé. Votre lien de connexion direct : ${canonicalJoinUrl}`;
 
       bodyContentHtml = `
@@ -810,7 +842,9 @@ export class EmailService {
       preheader = params.isDuel
         ? `${orgName} invites you to a 1v1 duel in ${params.roomTitle} (${params.targetDistance}m)`
         : `${orgName} invites you to private room ${params.roomTitle} (${params.targetDistance}m)`;
-      ctaText = params.isDuel ? "Confirm Duel" : "Access Room";
+      ctaText = isMobile
+        ? (params.isDuel ? "Open duel in the app" : "Join in the app")
+        : (params.isDuel ? "Confirm Duel" : "Access Room");
       securityNote = `This room is private and secure. Your direct access link: ${canonicalJoinUrl}`;
 
       bodyContentHtml = `
@@ -913,10 +947,13 @@ export class EmailService {
     planName: string,
     priceFormatted: string,
     nextBillingDate?: string,
-    lang: string = "fr"
+    lang: string = "fr",
+    targetPlatform: UserPlatform = "web"
   ): Promise<boolean> {
     const config = getEmailConfig();
     const isFr = (lang || "fr").toLowerCase().startsWith("fr");
+    const isMobile = targetPlatform === "mobile";
+    const actionUrl = buildEmailActionUrl("subscription", {}, targetPlatform, config.frontendUrl);
     const displayName = (userName || (isFr ? "Rameur" : "Rower")).trim();
 
     if (isFr) {
@@ -970,13 +1007,13 @@ export class EmailService {
         title: subject,
         preheader: `Votre abonnement ${planName} est activé sur Rower Race !`,
         bodyContentHtml,
-        ctaText: "Accéder à la plateforme",
-        ctaUrl: config.frontendUrl,
+        ctaText: isMobile ? "Ouvrir dans l'application" : "Accéder à la plateforme",
+        ctaUrl: actionUrl,
         securityNote: "Votre paiement a été traité de manière sécurisée par Stripe Payments (certifié PCI-DSS Niveau 1). Aucun numéro de carte n'est stocké sur nos serveurs.",
         lang: "fr",
       });
 
-      const text = `Bonjour ${displayName},\n\nNous vous confirmons l'activation de votre abonnement ${planName} (${priceFormatted}) sur Rower Race !\n\nVos nouveaux avantages sont immédiatement accessibles sur la plateforme : ${config.frontendUrl}\n\nVous pouvez gérer votre abonnement à tout moment depuis votre profil.\n\nSportivement,\nL'équipe Rower Race`;
+      const text = `Bonjour ${displayName},\n\nNous vous confirmons l'activation de votre abonnement ${planName} (${priceFormatted}) sur Rower Race !\n\nVos nouveaux avantages sont immédiatement accessibles sur la plateforme : ${actionUrl}\n\nVous pouvez gérer votre abonnement à tout moment depuis votre profil.\n\nSportivement,\nL'équipe Rower Race`;
 
       const res = await this.sendEmail({ to, subject, text, html });
       return res.success;
@@ -1031,13 +1068,13 @@ export class EmailService {
         title: subject,
         preheader: `Your ${planName} subscription is active on Rower Race!`,
         bodyContentHtml,
-        ctaText: "Open Platform",
-        ctaUrl: config.frontendUrl,
+        ctaText: isMobile ? "Open in the app" : "Open Platform",
+        ctaUrl: actionUrl,
         securityNote: "Payment securely processed via Stripe Payments (PCI-DSS Level 1 certified).",
         lang: "en",
       });
 
-      const text = `Hello ${displayName},\n\nYour subscription to ${planName} (${priceFormatted}) is active on Rower Race!\n\nAccess your new benefits now: ${config.frontendUrl}\n\nBest regards,\nThe Rower Race Team`;
+      const text = `Hello ${displayName},\n\nYour subscription to ${planName} (${priceFormatted}) is active on Rower Race!\n\nAccess your new benefits now: ${actionUrl}\n\nBest regards,\nThe Rower Race Team`;
 
       const res = await this.sendEmail({ to, subject, text, html });
       return res.success;
@@ -1052,10 +1089,13 @@ export class EmailService {
     userName: string,
     planName: string,
     effectiveDate?: string,
-    lang: string = "fr"
+    lang: string = "fr",
+    targetPlatform: UserPlatform = "web"
   ): Promise<boolean> {
     const config = getEmailConfig();
     const isFr = (lang || "fr").toLowerCase().startsWith("fr");
+    const isMobile = targetPlatform === "mobile";
+    const actionUrl = buildEmailActionUrl("account", {}, targetPlatform, config.frontendUrl);
     const displayName = (userName || (isFr ? "Rameur" : "Rower")).trim();
 
     if (isFr) {
@@ -1093,13 +1133,13 @@ export class EmailService {
         title: subject,
         preheader: `Votre résiliation d'abonnement ${planName} a bien été enregistrée.`,
         bodyContentHtml,
-        ctaText: "Accéder à mon compte",
-        ctaUrl: config.frontendUrl,
+        ctaText: isMobile ? "Mon compte dans l'app" : "Accéder à mon compte",
+        ctaUrl: actionUrl,
         securityNote: "Votre abonnement récurrent auprès de Stripe a été clôturé. Aucun prélèvement futur ne sera effectué.",
         lang: "fr",
       });
 
-      const text = `Bonjour ${displayName},\n\nNous vous confirmons la résiliation de votre abonnement ${planName}.\nVotre compte reste actif sous la formule gratuite, et aucun prélèvement ultérieur ne sera effectué.\n\nAccéder à votre compte : ${config.frontendUrl}\n\nSportivement,\nL'équipe Rower Race`;
+      const text = `Bonjour ${displayName},\n\nNous vous confirmons la résiliation de votre abonnement ${planName}.\nVotre compte reste actif sous la formule gratuite, et aucun prélèvement ultérieur ne sera effectué.\n\nAccéder à votre compte : ${actionUrl}\n\nSportivement,\nL'équipe Rower Race`;
 
       const res = await this.sendEmail({ to, subject, text, html });
       return res.success;
@@ -1138,13 +1178,13 @@ export class EmailService {
         title: subject,
         preheader: `Your subscription cancellation for ${planName} is confirmed.`,
         bodyContentHtml,
-        ctaText: "Go to My Account",
-        ctaUrl: config.frontendUrl,
+        ctaText: isMobile ? "Open My Account in app" : "Go to My Account",
+        ctaUrl: actionUrl,
         securityNote: "Your Stripe recurring subscription has ended. No further charges will be made.",
         lang: "en",
       });
 
-      const text = `Hello ${displayName},\n\nWe confirm the cancellation of your ${planName} subscription.\nYour account remains active on the free plan, with no further charges.\n\nAccount: ${config.frontendUrl}\n\nBest regards,\nThe Rower Race Team`;
+      const text = `Hello ${displayName},\n\nWe confirm the cancellation of your ${planName} subscription.\nYour account remains active on the free plan, with no further charges.\n\nAccount: ${actionUrl}\n\nBest regards,\nThe Rower Race Team`;
 
       const res = await this.sendEmail({ to, subject, text, html });
       return res.success;
@@ -1249,9 +1289,12 @@ export class EmailService {
     roomCode?: string;
     roomPin?: string;
     lang?: string;
+    targetPlatform?: UserPlatform;
   }): Promise<boolean> {
     const config = getEmailConfig();
     const isFr = (params.lang || "fr").toLowerCase().startsWith("fr");
+    const targetPlatform: UserPlatform = params.targetPlatform || "web";
+    const isMobile = targetPlatform === "mobile";
     const tz = params.timezone || "Europe/Paris";
     let slotFormatted = `${params.slotStart} - ${params.slotEnd}`;
     try {
@@ -1278,8 +1321,17 @@ export class EmailService {
       slotFormatted = `${dateStr} • ${startHour} - ${endHour} (${tz})`;
     } catch {}
 
-    const roomPath = params.roomCode ? buildShareableRoomUrl(config.frontendUrl, params.roomCode) : config.frontendUrl;
-    const targetUrl = `${roomPath}?duelChallenge=${encodeURIComponent(params.challengeId)}${params.to ? `&email=${encodeURIComponent(params.to)}` : ''}`;
+    const targetUrl = buildEmailActionUrl(
+      "duel_challenge",
+      {
+        code: params.roomCode,
+        challengeId: params.challengeId,
+        pin: isMobile ? params.roomPin : undefined,
+        email: params.to,
+      },
+      targetPlatform,
+      config.frontendUrl
+    );
     const safeChallengerName = escapeHtml(params.challengerName);
     const safeChallengerLogin = escapeHtml(params.challengerLogin);
     const safeChallengedName = escapeHtml(params.challengedName);
@@ -1344,7 +1396,9 @@ export class EmailService {
       title: subject,
       preheader: subject,
       bodyContentHtml,
-      ctaText: isFr ? "Confirmer le duel" : "Confirm Duel",
+      ctaText: isMobile
+        ? (isFr ? "Ouvrir le duel dans l'app" : "Open duel in the app")
+        : (isFr ? "Confirmer le duel" : "Confirm Duel"),
       ctaUrl: targetUrl,
       lang: isFr ? "fr" : "en",
     });
@@ -1365,9 +1419,19 @@ export class EmailService {
     const config = getEmailConfig();
     const isFr = (params.lang || "fr").toLowerCase().startsWith("fr");
     const lang = isFr ? "fr" : "en";
+    const targetPlatform: UserPlatform = params.targetPlatform || "web";
     const tz = params.timezone || "Europe/Paris";
-    const roomPath = params.roomCode ? buildShareableRoomUrl(config.frontendUrl, params.roomCode) : config.frontendUrl;
-    const signupUrl = `${roomPath}?duelInviteToken=${encodeURIComponent(params.inviteToken)}&email=${encodeURIComponent(params.to)}`;
+    const signupUrl = buildEmailActionUrl(
+      "duel_invite",
+      {
+        code: params.roomCode,
+        inviteToken: params.inviteToken,
+        email: params.to,
+        pin: targetPlatform === "mobile" ? params.roomPin : undefined,
+      },
+      targetPlatform,
+      config.frontendUrl
+    );
 
     let dateStr = params.slotStart;
     let slotTimeStr = `${params.slotStart} - ${params.slotEnd}`;
@@ -1595,9 +1659,24 @@ export class EmailService {
     roomCode?: string;
     roomPin?: string;
     lang?: string;
+    targetPlatform?: UserPlatform;
   }): Promise<boolean> {
     const config = getEmailConfig();
     const isFr = (params.lang || "fr").toLowerCase().startsWith("fr");
+    const targetPlatform: UserPlatform = params.targetPlatform || "web";
+    const isMobile = targetPlatform === "mobile";
+    const actionUrl = params.accepted && params.roomCode
+      ? buildEmailActionUrl(
+          "room",
+          {
+            code: params.roomCode,
+            pin: isMobile ? params.roomPin : undefined,
+            email: params.to,
+          },
+          targetPlatform,
+          config.frontendUrl
+        )
+      : buildEmailActionUrl("duels", {}, targetPlatform, config.frontendUrl);
     const tz = params.timezone || "Europe/Paris";
     let slotFormatted = `${params.slotStart}`;
     try {
@@ -1653,8 +1732,10 @@ export class EmailService {
       title: subject,
       preheader: subject,
       bodyContentHtml,
-      ctaText: isFr ? "Ouvrir Rower Race" : "Open Rower Race",
-      ctaUrl: config.frontendUrl,
+      ctaText: isMobile
+        ? (isFr ? "Ouvrir dans l'application" : "Open in the app")
+        : (isFr ? "Ouvrir Rower Race" : "Open Rower Race"),
+      ctaUrl: actionUrl,
       lang: isFr ? "fr" : "en",
     });
 
@@ -1678,9 +1759,13 @@ export class EmailService {
     isForfeit: boolean;
     pointsAwarded?: number;
     lang?: string;
+    targetPlatform?: UserPlatform;
   }): Promise<boolean> {
     const config = getEmailConfig();
     const isFr = (params.lang || "fr").toLowerCase().startsWith("fr");
+    const targetPlatform: UserPlatform = params.targetPlatform || "web";
+    const isMobile = targetPlatform === "mobile";
+    const actionUrl = buildEmailActionUrl("duels", {}, targetPlatform, config.frontendUrl);
     const tz = params.timezone || "Europe/Paris";
     let slotFormatted = `${params.slotStart}`;
     try {
@@ -1735,8 +1820,10 @@ export class EmailService {
       title: subject,
       preheader: subject,
       bodyContentHtml,
-      ctaText: isFr ? "Accéder à Rower Race" : "Open Rower Race",
-      ctaUrl: config.frontendUrl,
+      ctaText: isMobile
+        ? (isFr ? "Ouvrir dans l'application" : "Open in the app")
+        : (isFr ? "Accéder à Rower Race" : "Open Rower Race"),
+      ctaUrl: actionUrl,
       lang: isFr ? "fr" : "en",
     });
 
@@ -1756,11 +1843,14 @@ export class EmailService {
     userName: string,
     planName: string,
     expiresAt: Date,
-    lang: string = "fr"
+    lang: string = "fr",
+    targetPlatform: UserPlatform = "web"
   ): Promise<boolean> {
     if (!to) return false;
     const config = getEmailConfig();
     const isFr = !lang || lang.toLowerCase().startsWith("fr");
+    const isMobile = targetPlatform === "mobile";
+    const actionUrl = buildEmailActionUrl("subscription", {}, targetPlatform, config.frontendUrl);
     const safeName = escapeHtml(userName || (isFr ? "Rameur" : "Rower"));
     const safePlan = escapeHtml(planName);
     const formattedDate = expiresAt.toLocaleDateString(isFr ? "fr-FR" : "en-US", {
@@ -1801,8 +1891,10 @@ export class EmailService {
       title: subject,
       preheader: subject,
       bodyContentHtml,
-      ctaText: isFr ? "Souscrire un abonnement" : "Choose a subscription",
-      ctaUrl: config.frontendUrl,
+      ctaText: isMobile
+        ? (isFr ? "Voir mon abonnement dans l'app" : "View subscription in app")
+        : (isFr ? "Souscrire un abonnement" : "Choose a subscription"),
+      ctaUrl: actionUrl,
       lang: isFr ? "fr" : "en",
     });
 
@@ -1821,11 +1913,14 @@ export class EmailService {
     to: string,
     userName: string,
     planName: string,
-    lang: string = "fr"
+    lang: string = "fr",
+    targetPlatform: UserPlatform = "web"
   ): Promise<boolean> {
     if (!to) return false;
     const config = getEmailConfig();
     const isFr = !lang || lang.toLowerCase().startsWith("fr");
+    const isMobile = targetPlatform === "mobile";
+    const actionUrl = buildEmailActionUrl("subscription", {}, targetPlatform, config.frontendUrl);
     const safeName = escapeHtml(userName || (isFr ? "Rameur" : "Rower"));
     const safePlan = escapeHtml(planName);
 
@@ -1861,14 +1956,16 @@ export class EmailService {
       title: subject,
       preheader: subject,
       bodyContentHtml,
-      ctaText: isFr ? "Voir les abonnements" : "View subscriptions",
-      ctaUrl: config.frontendUrl,
+      ctaText: isMobile
+        ? (isFr ? "Voir les offres dans l'app" : "View plans in the app")
+        : (isFr ? "Voir les abonnements" : "View subscriptions"),
+      ctaUrl: actionUrl,
       lang: isFr ? "fr" : "en",
     });
 
     const text = isFr
-      ? `Bonjour ${userName},\n\nVotre mois gratuit ${planName} est terminé. Votre compte est revenu sur l'offre Découverte. Vous pouvez souscrire un abonnement à tout moment sur ${config.frontendUrl}.`
-      : `Hello ${userName},\n\nYour free ${planName} trial has ended. Your account has returned to the Discovery plan. You can subscribe anytime at ${config.frontendUrl}.`;
+      ? `Bonjour ${userName},\n\nVotre mois gratuit ${planName} est terminé. Votre compte est revenu sur l'offre Découverte. Vous pouvez souscrire un abonnement à tout moment sur ${actionUrl}.`
+      : `Hello ${userName},\n\nYour free ${planName} trial has ended. Your account has returned to the Discovery plan. You can subscribe anytime at ${actionUrl}.`;
 
     const res = await this.sendEmail({ to, subject, text, html });
     return res.success;

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
+import '../../../core/navigation/deep_link_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../race/controllers/race_controller.dart';
 import '../../race/models/regatta_preferences.dart';
@@ -78,6 +79,10 @@ class _EsportSplashScreenState extends ConsumerState<EsportSplashScreen>
         },
       ),
     );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(deepLinkProvider.notifier).markShellReady();
+    });
   }
 
   @override
