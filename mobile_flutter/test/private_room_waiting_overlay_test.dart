@@ -10,8 +10,12 @@ import 'package:rower_race_mobile/features/race/models/race_session_state.dart';
 import 'package:rower_race_mobile/features/race/widgets/private_room_waiting_overlay.dart';
 
 class _FakeStorageService extends SecureStorageService {
+  final String language;
+
+  _FakeStorageService({this.language = 'fr'});
+
   @override
-  Future<String?> getLanguage() async => 'fr';
+  Future<String?> getLanguage() async => language;
   @override
   Future<void> saveLanguage(String value) async {}
   @override
@@ -60,7 +64,7 @@ Widget _wrap({
   Size size = const Size(390, 844),
   String lang = 'fr',
 }) {
-  final storage = _FakeStorageService();
+  final storage = _FakeStorageService(language: lang);
   return ProviderScope(
     overrides: [
       secureStorageServiceProvider.overrideWithValue(storage),
