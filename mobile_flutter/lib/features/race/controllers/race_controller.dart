@@ -2050,7 +2050,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     } else if (newStatus == 'in_progress' || newStatus == 'RUNNING') {
       final startAtMs = _extractStartAtServerMs(data) ?? state.startAtServerMs ?? _socketService.getSyncedServerNowMs();
       if (state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
-        HapticFeedback.heavyImpact();
+        try {
+          HapticFeedback.heavyImpact().catchError((_) {});
+        } catch (_) {}
         final elapsedSec = computeDeterministicElapsedSeconds(startAtMs, _socketService.getSyncedServerNowMs());
         _sessionChronometerSec = elapsedSec;
         state = state.copyWith(

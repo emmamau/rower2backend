@@ -135,6 +135,8 @@ class _FakeStorage implements SecureStorageService {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('Organizer sees strictly 2 kayaks before/after early start and guest telemetry only moves guest', () async {
     final api = _FakeApiClient();
     final socket = _FakeSocketService();
