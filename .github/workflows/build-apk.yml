@@ -11,6 +11,9 @@ jobs:
   build:
     name: Build Release APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout repository
@@ -113,9 +116,42 @@ jobs:
           echo "Using version: $APP_VERSION"
           flutter build apk --release $BUILD_NAME_ARGS --dart-define=API_URL=https://rower-api-service.onrender.com --dart-define=APP_VERSION="$APP_VERSION"
 
+      - name: Clean up APK artifacts older than 3 days
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const cutoffMs = Date.now() - 3 * 24 * 60 * 60 * 1000;
+            const artifacts = await github.paginate(
+              github.rest.actions.listArtifactsForRepo,
+              {
+                owner,
+                repo,
+                name: 'RowerRace-Mobile-APK',
+                per_page: 100,
+              }
+            );
+
+            let deleted = 0;
+            for (const artifact of artifacts) {
+              if (artifact.expired) continue;
+              const createdMs = new Date(artifact.created_at).getTime();
+              if (createdMs < cutoffMs) {
+                console.log(`Deleting artifact ${artifact.id} (${artifact.created_at})`);
+                await github.rest.actions.deleteArtifact({
+                  owner,
+                  repo,
+                  artifact_id: artifact.id,
+                });
+                deleted++;
+              }
+            }
+            console.log(`Cleanup finished: ${deleted} APK artifact(s) deleted.`);
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: RowerRace-Mobile-APK
           path: mobile_flutter/build/app/outputs/flutter-apk/*.apk
-          retention-days: 14
+          retention-days: 3
