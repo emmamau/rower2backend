@@ -32,7 +32,18 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
   Widget build(BuildContext context) {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
-    final sorted = List<LiveRacerMetric>.from(widget.racers)
+    final dedupMap = <String, LiveRacerMetric>{};
+    for (final r in widget.racers) {
+      final key = r.userId.trim().toLowerCase();
+      if (key.isEmpty) continue;
+      final existing = dedupMap[key];
+      if (existing == null ||
+          (r.isFinished && !existing.isFinished) ||
+          (r.isFinished == existing.isFinished && r.exactDist > existing.exactDist)) {
+        dedupMap[key] = r;
+      }
+    }
+    final sorted = dedupMap.values.toList()
       ..sort((a, b) {
         if (a.isFinished && !b.isFinished) return -1;
         if (!a.isFinished && b.isFinished) return 1;
@@ -123,8 +134,9 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
                     itemCount: sorted.length,
                     itemBuilder: (context, index) {
                       final r = sorted[index];
-                      final isMe = r.userId == widget.myUserId;
-                      final isFollowed = r.userId == widget.followedUserId;
+                      final rNorm = r.userId.trim().toLowerCase();
+                      final isMe = rNorm.isNotEmpty && rNorm == widget.myUserId.trim().toLowerCase();
+                      final isFollowed = rNorm.isNotEmpty && rNorm == widget.followedUserId.trim().toLowerCase();
                       final isReady = r.ready && r.connectionState != 'CONNECTED';
                       final gap = index == 0 ? 0 : (leaderDist - r.dist);
 

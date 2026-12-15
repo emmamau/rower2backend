@@ -253,9 +253,12 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     return ca.isNotEmpty && ca == cb;
   }
 
+  String _normId(String id) => id.trim().toLowerCase();
+
   String? _findBoatKey(String? id) {
     if (id == null || id.trim().isEmpty) return null;
-    if (_boats.containsKey(id)) return id;
+    final norm = _normId(id);
+    if (_boats.containsKey(norm)) return norm;
     for (final k in _boats.keys) {
       if (_isSameUserId(k, id)) return k;
     }
@@ -294,12 +297,14 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     var maxAssigned = 8;
 
     for (final r in widget.racers) {
-      activeIds.add(r.userId);
+      final boatKey = _normId(r.userId);
+      if (boatKey.isEmpty) continue;
+      if (!activeIds.add(boatKey)) continue;
       final isMe = _isSameUserId(r.userId, widget.myUserId);
       final kayak = isMe
           ? widget.myKayakCustomization
           : KayakCustomization.fromMap(r.kayak);
-      final existing = _boats[r.userId];
+      final existing = _boats[boatKey];
 
       // Garantir une ligne d'eau unique par kayak même si des joueurs
       // arrivent progressivement avec une ligne par défaut (ex: 1 ou 0).
@@ -336,7 +341,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
             );
 
       if (existing == null) {
-        _boats[r.userId] = _BoatAnimState(
+        _boats[boatKey] = _BoatAnimState(
           userId: r.userId,
           name: r.name,
           lane: resolvedLane,
@@ -420,7 +425,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       }
     }
     _boats.removeWhere((id, boat) {
-      if (activeIds.contains(id)) return false;
+      if (activeIds.contains(_normId(id))) return false;
       if (widget.isRaceActive &&
           (_isSameUserId(id, widget.myUserId) || boat.status == 'abandoned')) {
         return false;

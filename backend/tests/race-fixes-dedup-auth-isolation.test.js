@@ -111,3 +111,67 @@ test('Bug 3: ingestTelemetry rejects missing explicit raceId (no silent fallback
   assert.equal(statusCode, 400, 'Missing raceId must be rejected with 400');
   assert.equal(bodyOut?.success, false);
 });
+
+test('Doublon/Identite: guest sharing hostUserName is not merged with organizer and keeps separate lane', () => {
+  const rm = RaceManager.getInstance();
+  const created = rm.createPrivateRace({
+    title: 'Duel Homonyme',
+    targetDistance: 2000,
+    hostUserId: 'manu67_org_uid',
+    hostUserName: 'Manu67',
+    maxParticipants: 4,
+  });
+
+  const orgJoin = rm.joinPrivateRace(created.id, 'manu67_org_uid', 'Manu67', 'FR', {
+    viaPin: true,
+    isDeviceAuthenticated: true,
+  });
+  assert.ok(!('error' in orgJoin), 'Organizer join should succeed');
+
+  // Guest joins with a different userId but exact same display name
+  const guestJoin = rm.joinPrivateRace(created.id, 'manu_guest_uid', 'Manu67', 'FR', {
+    viaPin: true,
+    isDeviceAuthenticated: true,
+  });
+  assert.ok(!('error' in guestJoin), 'Guest join should succeed');
+  assert.notEqual(guestJoin.lane, orgJoin.lane, 'Guest must get a distinct lane');
+  assert.equal(created.participants.size, 2, 'Strictly 2 participants in race');
+
+  const rows = [
+    {
+      get: (k) => ({
+        userId: 'manu67_org_uid',
+        userName: 'Manu67',
+        netDistance: 0,
+        exactDistance: 0,
+        lastPower: 0,
+        lastStrokeRate: 0,
+        lastPace: 120,
+        status: 'in_progress',
+        isBot: false,
+      }[k]),
+    },
+    {
+      get: (k) => ({
+        userId: 'manu_guest_uid',
+        userName: 'Manu67',
+        netDistance: 120,
+        exactDistance: 120,
+        lastPower: 195,
+        lastStrokeRate: 26,
+        lastPace: 118,
+        status: 'in_progress',
+        isBot: false,
+      }[k]),
+    },
+  ];
+
+  const live = RaceManager.toLiveMetrics(rows, created);
+  assert.equal(live.length, 2, 'toLiveMetrics must keep both distinct userIds');
+  const orgMetric = live.find((m) => m.userId === 'manu67_org_uid');
+  const guestMetric = live.find((m) => m.userId === 'manu_guest_uid');
+  assert.equal(orgMetric.dist, 0, 'Organizer distance must remain 0');
+  assert.equal(guestMetric.dist, 120, 'Guest distance must be 120');
+
+  rm.closePrivateRace(created.id, 'manu67_org_uid', true);
+});

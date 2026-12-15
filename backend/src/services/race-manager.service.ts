@@ -4319,7 +4319,6 @@ export class RaceManager {
       (cleanUserId && race.originalHostUserId && cleanUserId.toLowerCase() === race.originalHostUserId.toLowerCase()) ||
       (cleanFallbackId && race.hostUserId && cleanFallbackId.toLowerCase() === race.hostUserId.toLowerCase()) ||
       (cleanFallbackId && race.originalHostUserId && cleanFallbackId.toLowerCase() === race.originalHostUserId.toLowerCase()) ||
-      (cleanName && race.hostUserName && cleanName.toLowerCase() === race.hostUserName.toLowerCase()) ||
       options?.sameAccountAsHost
     );
 

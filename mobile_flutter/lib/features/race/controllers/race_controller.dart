@@ -526,29 +526,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
           : 5;
       final isInProgress = data['isRaceInProgress'] == true || raceObj?['status'] == 'in_progress';
 
-      var initialRacers = _parseParticipantsList(raceObj?['participants']);
-      final hasMe = initialRacers.any((r) => r.userId == canonicalUserId);
-      if (!hasMe && canonicalUserId.isNotEmpty) {
-        initialRacers = [
-          ...initialRacers,
-          LiveRacerMetric(
-            lane: lane,
-            userId: canonicalUserId,
-            name: (data['userName']?.toString().trim().isNotEmpty == true)
-                ? data['userName'].toString().trim()
-                : _userDisplayName,
-            dist: 0,
-            split: 120,
-            watts: 0,
-            spm: 0.0,
-            status: isInProgress ? 'in_progress' : 'waiting',
-            ready: false,
-            connectionState: 'CONNECTED',
-            isBot: false,
-            isPaired: data['isPaired'] == true,
-          ),
-        ];
-      }
+      final initialRacers = _parseParticipantsList(raceObj?['participants']);
 
       _resetPerRaceTransientState(
         leavePreviousSocketRoom: state.raceId.isNotEmpty && state.raceId != raceId,
@@ -622,27 +600,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
         if (parsed.isNotEmpty && (state.raceId == raceId || state.raceId.isEmpty)) {
           _lastLeaderboardUpdateMs = DateTime.now().millisecondsSinceEpoch;
           final merged = _mergeWithExistingRacers(parsed);
-          if (!state.isSpectatorOnly &&
-              state.myUserId.isNotEmpty &&
-              !merged.any((r) => _isSameUserId(r.userId, state.myUserId))) {
-            merged.add(
-              LiveRacerMetric(
-                lane: state.myAssignedLane,
-                userId: state.myUserId,
-                name: _userDisplayName,
-                dist: 0,
-                exactDist: 0.0,
-                split: 120,
-                watts: 0,
-                spm: 0.0,
-                status: state.isRacing ? 'in_progress' : 'waiting',
-                ready: state.isBleRowerReady,
-                connectionState: state.isBleRowerReady ? 'READY' : 'CONNECTED',
-                isBot: false,
-                isPaired: true,
-              ),
-            );
-          }
           final rankData = computeLiveRankAndGaps(merged, state.myUserId);
           state = state.copyWith(
             racers: merged,
@@ -693,7 +650,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
             : _tr('race_status_lane_assigned', {'lane': lane}));
     final isInProgress =
         data['isRaceInProgress'] == true || raceObj?['status'] == 'in_progress';
-    final canonicalUserId = data['userId']?.toString() ?? '';
+    final canonicalUserId = (data['userId']?.toString() ?? '').trim();
     final pin = data['pinCode']?.toString() ?? raceObj?['pinCode']?.toString() ?? '';
     final code = data['code']?.toString() ?? raceObj?['code']?.toString() ?? '';
     final startMode = (data['startMode'] ?? raceObj?['startMode'] ?? 'manual').toString();

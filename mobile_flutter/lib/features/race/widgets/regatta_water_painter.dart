@@ -152,9 +152,12 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
     return 10.0 * _zoomLevel;
   }
 
+  String _normId(String id) => id.trim().toLowerCase();
+
   String? _findBoatKey(String? id) {
     if (id == null || id.trim().isEmpty) return null;
-    if (_boatsMap.containsKey(id)) return id;
+    final norm = _normId(id);
+    if (_boatsMap.containsKey(norm)) return norm;
     for (final k in _boatsMap.keys) {
       if (_isSameUserId(k, id)) return k;
     }
@@ -236,20 +239,31 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
 
   void _syncRacers() {
     final activeIds = <String>{};
+    final usedLanes = <int>{};
     final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
     final targetDist = widget.targetDistance.toDouble();
 
     for (int i = 0; i < widget.racers.length; i++) {
       final r = widget.racers[i];
-      activeIds.add(r.userId);
+      final boatKey = _normId(r.userId);
+      if (boatKey.isEmpty) continue;
+      if (!activeIds.add(boatKey)) continue;
 
+      final existingBoat = _boatsMap[boatKey];
       final safeRawDist = r.exactDist.isFinite ? math.max(0.0, r.exactDist) : 0.0;
       final clamped = targetDist > 0 ? math.min(targetDist, safeRawDist) : safeRawDist;
       final isFinished = r.status == 'finished' ||
           r.status == 'completed' ||
           (targetDist > 0 && clamped >= targetDist);
       final effectiveDist = isFinished && targetDist > 0 ? targetDist : clamped;
-      final assigned = r.lane > 0 ? r.lane : (i + 1);
+      var assigned = r.lane > 0 ? r.lane : (existingBoat?.assignedLane ?? 0);
+      if (assigned <= 0 || usedLanes.contains(assigned)) {
+        assigned = 1;
+        while (usedLanes.contains(assigned)) {
+          assigned++;
+        }
+      }
+      usedLanes.add(assigned);
       final targetSpeedMs = isFinished
           ? 0.0
           : _computeFtmsTargetSpeedMs(
@@ -261,8 +275,8 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
               isBot: r.isBot,
             );
 
-      if (!_boatsMap.containsKey(r.userId)) {
-        _boatsMap[r.userId] = BoatRenderState(
+      if (existingBoat == null) {
+        _boatsMap[boatKey] = BoatRenderState(
           userId: r.userId,
           name: r.name,
           lane: assigned,
@@ -287,7 +301,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
           kayak: r.kayak,
         );
       } else {
-        final b = _boatsMap[r.userId]!;
+        final b = existingBoat;
         b.name = r.name;
         b.lane = assigned;
         b.assignedLane = assigned;
@@ -356,14 +370,14 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
 
     // Parité front web : ne jamais supprimer le kayak du joueur actif ni un kayak abandonné pendant une course active
     _boatsMap.removeWhere((id, boat) {
-      if (activeIds.contains(id)) return false;
+      if (activeIds.contains(_normId(id))) return false;
       if (widget.isRaceActive &&
           (_isSameUserId(id, widget.myUserId) || boat.status == 'abandoned')) {
         return false;
       }
       return true;
     });
-    _visibleLanePos.removeWhere((id, _) => !_boatsMap.containsKey(id));
+    _visibleLanePos.removeWhere((id, _) => !_boatsMap.containsKey(_normId(id)));
     if (_findBoatKey(widget.myUserId) != null) {
       _wasParticipantInRace = true;
     }
@@ -629,7 +643,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
               _scrollX = _scrollX.clamp(0.0, _maxScrollX);
               final nowMs = DateTime.now().millisecondsSinceEpoch;
               if (_maxScrollX > 0 && nowMs - _lastUserScrollMs > 3500) {
-                final targetIdx = visibleBoats.indexWhere((b) => b.userId == followedId);
+                final targetIdx = visibleBoats.indexWhere((b) => _isSameUserId(b.userId, followedId));
                 if (targetIdx >= 0) {
                   final lanePos = _visibleLanePos[visibleBoats[targetIdx].userId] ?? targetIdx.toDouble();
                   final targetCenterX = 12.0 + (lanePos + 0.5) * verticalLaneW;
@@ -679,7 +693,7 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
                       name: allBoats[i].name,
                       dist: allBoats[i].currentDisplayDist,
                       color: _defaultBoatColors[math.max(0, allBoats[i].assignedLane - 1) % _defaultBoatColors.length],
-                      isSelf: allBoats[i].userId == widget.myUserId,
+                      isSelf: _isSameUserId(allBoats[i].userId, widget.myUserId),
                     ),
                 ],
                 targetDistance: targetDist,

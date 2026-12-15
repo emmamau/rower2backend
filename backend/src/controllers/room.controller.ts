@@ -214,8 +214,7 @@ export class RoomController {
         (userId && race.hostUserId && String(userId).toLowerCase() === race.hostUserId.toLowerCase()) ||
         (userId && race.originalHostUserId && String(userId).toLowerCase() === race.originalHostUserId.toLowerCase()) ||
         (bodyUserId && race.hostUserId && bodyUserId.toLowerCase() === race.hostUserId.toLowerCase()) ||
-        (bodyUserId && race.originalHostUserId && bodyUserId.toLowerCase() === race.originalHostUserId.toLowerCase()) ||
-        (userName && race.hostUserName && String(userName).trim().toLowerCase() === race.hostUserName.toLowerCase())
+        (bodyUserId && race.originalHostUserId && bodyUserId.toLowerCase() === race.originalHostUserId.toLowerCase())
       );
 
       const engagedHumans = raceManager.getEngagedHumanCount(race);
@@ -373,7 +372,13 @@ export class RoomController {
           scenery: normalizeScenery(race.scenery),
           scheduledStartTime: race.scheduledStartTime,
           startMode: race.startMode,
-          participants: Array.from(race.participants?.values() || []),
+          participants: Array.from(
+            new Map(
+              Array.from(race.participants?.values() || [])
+                .filter((p) => p && p.userId)
+                .map((p) => [String(p.userId).trim().toLowerCase(), p])
+            ).values()
+          ),
           message: "Salon ouvert en mode attente (saisie du code PIN requise sur la montre)."
         });
         return;
