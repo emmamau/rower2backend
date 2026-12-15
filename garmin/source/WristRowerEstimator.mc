@@ -54,10 +54,8 @@ class WristRowerEstimator {
     private static const MAX_DRIVE_RATIO           = 0.78f;    // Max T_lobe / T_cycle
     private static const MIN_PEAK_ASYMMETRY_RATIO  = 1.35f;    // Drive peak accel must exceed recovery mean accel
 
-    // Missed-stroke harmonic recovery window (1 missed stroke -> cycleSec ~ 2 * steadyPeriod)
-    private static const HARMONIC_MIN_MULT         = 1.68f;
-    private static const HARMONIC_MAX_MULT         = 2.38f;
-private static const HARMONIC_MAX_N            = 3;        // Recover up to 2 consecutive missed strokes (cycle = 2x or 3x period)
+    // Missed-stroke harmonic recovery window
+    private static const HARMONIC_MAX_N            = 3;        // Recover up to 2 consecutive missed strokes (cycle = 2x or 3x period)
 private static const HARMONIC_RATIO_TOL        = 0.30f;    // |cycle/ref - n| tolerance to accept an n-multiple gap
 private static const REF_PERIOD_EMA_ALPHA      = 0.10f;    // Slow long-term reference period (anti period-spiral)
 private static const REF_PERIOD_TOL            = 0.35f;    // Non-harmonic cycles > ref*(1+tol) are outliers (period not updated)
