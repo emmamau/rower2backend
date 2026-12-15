@@ -7,10 +7,8 @@ import { I18nService, SupportedLang } from './services/i18n.service';
 import { SocketService, LiveRacerMetric } from './services/socket.service';
 import { NotificationToastService, NotificationToastItem } from './services/notification-toast.service';
 import { VirtualRowerService } from './services/virtual-rower.service';
-import {
-  PrivateRoomManagerComponent,
-  PrivateModalTab
-} from './components/private-room-manager/private-room-manager.component';
+import { PrivateRoomManagerComponent } from './components/private-room-manager/private-room-manager.component';
+import { PrivateModalTab } from './models/private-room.model';
 import { RowerData, NextRaceInfo, PastRaceResult, PrivateRacePayload, CoachLiveState } from './models/rower-data.model';
 import { buildAndroidIntentUrl, detectInAppBrowser, extractInvitationEmail, extractRoomFromLocation, isRegattaModeRequested } from './utils/room-link.util';
 import { buildLegalPageUrl, extractLegalRouteFromLocation, extractQueryLang } from './utils/legal-link.util';

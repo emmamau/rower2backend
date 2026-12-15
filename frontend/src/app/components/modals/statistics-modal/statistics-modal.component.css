@@ -252,3 +252,111 @@
   color: #f8fafc;
   margin-top: 2px;
 }
+
+
+/* Extracted from src/app/app.css */
+.stats-upgrade-banner {
+  background: linear-gradient(90deg, rgba(234, 179, 8, 0.18), rgba(255, 0, 85, 0.18));
+  border: 1.5px solid #eab308;
+  border-radius: 10px;
+  padding: 0.85rem 1.15rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.1rem;
+}
+
+.stats-upgrade-text {
+  font-size: 0.84rem;
+  color: #fef08a;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.stats-upgrade-text strong {
+  color: #ffffff;
+}
+
+.stats-loading-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+  padding: 2.5rem 1rem;
+  color: #94a3b8;
+  font-size: 0.9rem;
+}
+
+.stats-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.stats-kpi-card {
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 0.75rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.stats-kpi-card.highlight {
+  border-color: var(--neon-cyan);
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.12), rgba(15, 23, 42, 0.85));
+}
+
+.stats-activities-section h4 {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #f8fafc;
+  margin: 0 0 0.6rem;
+}
+
+.stats-table-wrapper {
+  max-height: 340px;
+  overflow: auto;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+}
+
+.stats-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  color: #e2e8f0;
+}
+
+.stats-table th {
+  position: sticky;
+  top: 0;
+  background: #0b1324;
+  color: var(--neon-cyan);
+  padding: 0.6rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-align: left;
+  border-bottom: 1px solid rgba(0, 240, 255, 0.3);
+  white-space: nowrap;
+}
+
+.stats-table td {
+  padding: 0.55rem 0.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  white-space: nowrap;
+}
+
+.stats-table tr:hover td {
+  background: rgba(0, 240, 255, 0.05);
+}
+
+.stats-error-action {
+  margin-top: 0.75rem;
+}

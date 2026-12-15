@@ -10,6 +10,7 @@ import { buildLegalPageUrl } from '../../../utils/legal-link.util';
   standalone: true,
   imports: [CommonModule],
   templateUrl: './legal-terms-modal.component.html',
+  styleUrls: ['./legal-terms-modal.component.css'],
   encapsulation: ViewEncapsulation.None
 })
 export class LegalTermsModalComponent {

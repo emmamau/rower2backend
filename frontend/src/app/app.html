@@ -449,7 +449,7 @@
   <!-- 4. ARÈNE PRINCIPALE DE COURSE (Salons Privés, Vue Régate, Vue Cockpit ou Accueil) -->
   <main class="race-arena">
     <!-- Gestionnaire de Salons Privés chargé en différé (@defer) -->
-    @defer (when !isMobileFullscreenOnly || isPrivateModalOpen) {
+    @defer (when isPrivateModalOpen || !!activePrivateRoom; prefetch on idle) {
       <app-private-room-manager
         *ngIf="!isMobileFullscreenOnly || isPrivateModalOpen"
         [isOpen]="isPrivateModalOpen"

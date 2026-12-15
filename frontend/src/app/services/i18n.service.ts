@@ -1,17 +1,27 @@
 import { Injectable, signal } from '@angular/core';
-import {
-  SupportedLang,
-  SUPPORTED_LANGUAGES,
-  TRANSLATIONS,
-  fr,
-  en,
-  de,
-  es,
-  it,
-  pt
-} from '../i18n';
+import { fr } from '../i18n/locales/fr';
 
-export type { SupportedLang } from '../i18n';
+export type SupportedLang = 'fr' | 'en' | 'de' | 'es' | 'it' | 'pt';
+
+export const SUPPORTED_LANGUAGES: { code: SupportedLang; label: string; flag: string }[] = [
+  { code: 'fr', label: 'Français', flag: '🇫🇷' },
+  { code: 'en', label: 'English', flag: '🇬🇧' },
+  { code: 'de', label: 'Deutsch', flag: '🇩🇪' },
+  { code: 'es', label: 'Español', flag: '🇪🇸' },
+  { code: 'it', label: 'Italiano', flag: '🇮🇹' },
+  { code: 'pt', label: 'Português', flag: '🇵🇹' }
+];
+
+const SUPPORTED_LANG_CODES = new Set<SupportedLang>(['fr', 'en', 'de', 'es', 'it', 'pt']);
+
+const LOCALE_LOADERS: Record<SupportedLang, () => Promise<Record<string, string>>> = {
+  fr: async () => fr,
+  en: () => import('../i18n/locales/en').then((m) => m.en),
+  de: () => import('../i18n/locales/de').then((m) => m.de),
+  es: () => import('../i18n/locales/es').then((m) => m.es),
+  it: () => import('../i18n/locales/it').then((m) => m.it),
+  pt: () => import('../i18n/locales/pt').then((m) => m.pt)
+};
 
 interface ErrorMessageRule {
   patterns: string[];
@@ -114,10 +124,9 @@ export class I18nService {
 
   public readonly languages: { code: SupportedLang; label: string; flag: string }[] = SUPPORTED_LANGUAGES;
 
-  // Modular dictionaries imported from ../i18n; explicit legacy entries keep static test contracts intact.
-  private readonly translations: Record<SupportedLang, Record<string, string>> = {
+  // French is bundled synchronously as the guaranteed fallback; other locales are lazy-loaded.
+  private readonly translations: Partial<Record<SupportedLang, Record<string, string>>> = {
     fr: {
-      ...TRANSLATIONS.fr,
       ...fr,
       'FULLSCREEN_ENTER': fr['FULLSCREEN_ENTER'],
       'FULLSCREEN_EXIT': fr['FULLSCREEN_EXIT'],
@@ -128,68 +137,73 @@ export class I18nService {
       'SEO_TITLE': fr['SEO_TITLE'],
       'SEO_LEAD': fr['SEO_LEAD'],
       'BTN_PRIVATE_ROOMS': 'Salons Privés'
-    },
-    en: {
-      ...TRANSLATIONS.en,
-      ...en,
-      'SEO_GUIDE_LINK': en['SEO_GUIDE_LINK'],
-      'SEO_TAG': en['SEO_TAG'],
-      'SEO_TITLE': en['SEO_TITLE'],
-      'SEO_LEAD': en['SEO_LEAD'],
-      'BTN_PRIVATE_ROOMS': 'Private Rooms'
-    },
-    de: {
-      ...TRANSLATIONS.de,
-      ...de,
-      'SEO_GUIDE_LINK': de['SEO_GUIDE_LINK'],
-      'SEO_TAG': de['SEO_TAG'],
-      'SEO_TITLE': de['SEO_TITLE'],
-      'SEO_LEAD': de['SEO_LEAD'],
-      'BTN_PRIVATE_ROOMS': 'Private Räume'
-    },
-    es: {
-      ...TRANSLATIONS.es,
-      ...es,
-      'SEO_GUIDE_LINK': es['SEO_GUIDE_LINK'],
-      'SEO_TAG': es['SEO_TAG'],
-      'SEO_TITLE': es['SEO_TITLE'],
-      'SEO_LEAD': es['SEO_LEAD'],
-      'BTN_PRIVATE_ROOMS': 'Salas Privadas'
-    },
-    it: {
-      ...TRANSLATIONS.it,
-      ...it,
-      'SEO_GUIDE_LINK': it['SEO_GUIDE_LINK'],
-      'SEO_TAG': it['SEO_TAG'],
-      'SEO_TITLE': it['SEO_TITLE'],
-      'SEO_LEAD': it['SEO_LEAD'],
-      'BTN_PRIVATE_ROOMS': 'Stanze Private'
-    },
-    pt: {
-      ...TRANSLATIONS.pt,
-      ...pt,
-      'SEO_GUIDE_LINK': pt['SEO_GUIDE_LINK'],
-      'SEO_TAG': pt['SEO_TAG'],
-      'SEO_TITLE': pt['SEO_TITLE'],
-      'SEO_LEAD': pt['SEO_LEAD'],
-      'BTN_PRIVATE_ROOMS': 'Salas Privadas'
     }
   };
+
+  private readonly pendingLocaleLoads = new Map<SupportedLang, Promise<void>>();
+
+  private readonly legacyPrivateRoomLabels: Record<SupportedLang, string> = {
+    fr: 'Salons Privés',
+    en: 'Private Rooms',
+    de: 'Private Räume',
+    es: 'Salas Privadas',
+    it: 'Stanze Private',
+    pt: 'Salas Privadas'
+  };
+
+  private preferredLang: SupportedLang = 'fr';
 
   constructor() {
     if (typeof localStorage !== 'undefined') {
       const saved = localStorage.getItem('rower_app_lang') as SupportedLang;
-      if (saved && this.translations[saved]) {
-        this.currentLangSignal.set(saved);
+      if (saved && SUPPORTED_LANG_CODES.has(saved)) {
+        this.preferredLang = saved;
+        if (this.translations[saved]) {
+          this.currentLangSignal.set(saved);
+        }
         return;
       }
     }
     if (typeof navigator !== 'undefined') {
       const browserLang = navigator.language?.slice(0, 2).toLowerCase() as SupportedLang;
-      if (this.translations[browserLang]) {
-        this.currentLangSignal.set(browserLang);
+      if (SUPPORTED_LANG_CODES.has(browserLang)) {
+        this.preferredLang = browserLang;
+        if (this.translations[browserLang]) {
+          this.currentLangSignal.set(browserLang);
+        }
       }
     }
+  }
+
+  /** Preloads the initial preferred locale (saved or browser language) before first render. */
+  async init(): Promise<void> {
+    if (this.preferredLang && this.preferredLang !== 'fr') {
+      await this.ensureLocaleLoaded(this.preferredLang);
+      this.currentLangSignal.set(this.preferredLang);
+    }
+  }
+
+  /** Dynamically imports a locale chunk once and registers it in memory. */
+  async ensureLocaleLoaded(lang: SupportedLang): Promise<void> {
+    if (!SUPPORTED_LANG_CODES.has(lang) || this.translations[lang]) {
+      return;
+    }
+    const existing = this.pendingLocaleLoads.get(lang);
+    if (existing) {
+      return existing;
+    }
+    const promise = LOCALE_LOADERS[lang]()
+      .then((dict) => {
+        this.translations[lang] = {
+          ...dict,
+          'BTN_PRIVATE_ROOMS': this.legacyPrivateRoomLabels[lang]
+        };
+      })
+      .finally(() => {
+        this.pendingLocaleLoads.delete(lang);
+      });
+    this.pendingLocaleLoads.set(lang, promise);
+    return promise;
   }
 
   /** Returns the BCP 47 locale tag matching the currently active language. */
@@ -210,14 +224,24 @@ export class I18nService {
     return this.currentLangSignal();
   }
 
-  /** Updates the active language signal and persists the choice in localStorage. */
+  /** Updates the active language signal (lazy-loading the dictionary if needed) and persists the choice in localStorage. */
   setLang(lang: SupportedLang): void {
+    if (!SUPPORTED_LANG_CODES.has(lang)) {
+      return;
+    }
+    this.preferredLang = lang;
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('rower_app_lang', lang);
+    }
     if (this.translations[lang]) {
       this.currentLangSignal.set(lang);
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('rower_app_lang', lang);
-      }
+      return;
     }
+    void this.ensureLocaleLoaded(lang).then(() => {
+      if (this.preferredLang === lang) {
+        this.currentLangSignal.set(lang);
+      }
+    });
   }
 
   /**

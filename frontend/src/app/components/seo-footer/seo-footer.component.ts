@@ -1,13 +1,14 @@
 import { Component, Input, Output, EventEmitter, ViewEncapsulation } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { I18nService } from '../../services/i18n.service';
-import { PrivateModalTab } from '../private-room-manager/private-room-manager.component';
+import { PrivateModalTab } from '../../models/private-room.model';
 
 @Component({
   selector: 'app-seo-footer',
   standalone: true,
   imports: [CommonModule],
   templateUrl: './seo-footer.component.html',
+  styleUrls: ['./seo-footer.component.css'],
   encapsulation: ViewEncapsulation.None
 })
 export class SeoFooterComponent {

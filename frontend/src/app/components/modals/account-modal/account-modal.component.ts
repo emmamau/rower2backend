@@ -13,7 +13,7 @@ import {
   DuelPreferences
 } from '../../../models/user.model';
 import { LeagueInfo } from '../../../utils/league.util';
-import { PrivateModalTab } from '../../private-room-manager/private-room-manager.component';
+import { PrivateModalTab } from '../../../models/private-room.model';
 
 export type AccountModalTabType = 'login' | 'register' | 'profile' | 'forgot' | 'kayak-customizer' | 'regatta-settings';
 

@@ -25,7 +25,9 @@ import {
   buildRoomInviteMessage
 } from '../../utils/room-link.util';
 
-export type PrivateModalTab = 'create' | 'share' | 'join' | 'duels';
+import { PrivateModalTab } from '../../models/private-room.model';
+
+export type { PrivateModalTab };
 
 const SAVED_SALONS_STORAGE_KEY = 'rower_saved_private_salons';
 

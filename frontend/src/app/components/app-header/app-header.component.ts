@@ -5,7 +5,7 @@ import { I18nService } from '../../services/i18n.service';
 import { NextRaceInfo, PrivateRacePayload } from '../../models/rower-data.model';
 import { UserProfile, UserLastRaceSummary } from '../../models/user.model';
 import { LeagueInfo } from '../../utils/league.util';
-import { PrivateModalTab } from '../private-room-manager/private-room-manager.component';
+import { PrivateModalTab } from '../../models/private-room.model';
 
 @Component({
   selector: 'app-header',

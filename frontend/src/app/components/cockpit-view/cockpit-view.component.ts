@@ -11,6 +11,7 @@ import { UserProfile } from '../../models/user.model';
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './cockpit-view.component.html',
+  styleUrls: ['./cockpit-view.component.css'],
   encapsulation: ViewEncapsulation.None
 })
 export class CockpitViewComponent {

@@ -1198,14 +1198,15 @@ body.app-pseudo-fullscreen .game-container {
   font-weight: 700;
   color: #f1f5f9;
 }
-
 @media (hover: hover) {
+
   .btn-hud:hover { background: var(--neon-cyan); color: #060913; transform: translateY(-2px); }
   .btn-private:hover { background: #ff0055; color: #fff; }
   .btn-standings:hover, .btn-history:hover, .btn-admin:hover { background: var(--neon-yellow); color: #060913; }
   .lang-flag-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
   .hud-card:hover { transform: translateY(-2px); border-color: var(--neon-cyan); }
 }
+
 
 .race-arena {
   flex: 1 0 auto;
@@ -1410,11 +1411,12 @@ body.app-pseudo-fullscreen .game-container {
   margin-bottom: 0.9rem;
 }
 .mark-sub { font-style: normal; }
-
 @container (width < 560px) {
+
   .mark-quarter,
   .mark-sub { display: none; }
 }
+
 
 .water-surface {
   position: relative;
@@ -1544,30 +1546,6 @@ body.app-pseudo-fullscreen .game-container {
 .empty-lane-notice { text-align: center; padding: 2.2rem 1rem; color: var(--text-dim); }
 .notice-icon { font-size: 3rem; margin-bottom: 0.6rem; animation: floatKayak 2s infinite ease-in-out; }
 .empty-lane-notice h3 { font-family: var(--font-race); letter-spacing: 1.2px; color: var(--neon-cyan); margin: 0 0 0.4rem; }
-
-.cockpit-progress-strip {
-  background: linear-gradient(135deg, rgba(13, 19, 33, 0.95), rgba(6, 15, 32, 0.95));
-  border: 1px solid rgba(0, 240, 255, 0.4);
-  border-radius: 14px;
-  padding: 0.85rem 1.05rem;
-  margin-top: 0;
-}
-.cockpit-progress-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  margin-bottom: 0.55rem;
-  font-size: 0.84rem;
-  font-weight: 800;
-}
-.cockpit-head-left {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  flex-wrap: wrap;
-}
 .cockpit-quick-nav,
 .regatta-quick-nav-bar {
   display: inline-flex;
@@ -1680,27 +1658,6 @@ body.app-pseudo-fullscreen .game-container {
 .btn-quick-label {
   letter-spacing: 0.4px;
 }
-.cockpit-prog-title { color: var(--neon-cyan); font-variant-numeric: tabular-nums; }
-.cockpit-prog-meta { color: var(--neon-yellow); font-variant-numeric: tabular-nums; }
-.cockpit-progress-track {
-  block-size: 12px;
-  background: rgba(2, 6, 23, 0.9);
-  border-radius: 999px;
-  border: 1px solid rgba(0, 240, 255, 0.28);
-  overflow: hidden;
-}
-.cockpit-progress-fill {
-  block-size: 100%;
-  background: linear-gradient(90deg, #00f0ff 0%, #39ff14 55%, #ffe600 100%);
-  border-radius: 999px;
-  transition: inline-size 0.5s ease-out;
-}
-
-.cockpit-hud {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-  gap: 1rem;
-}
 
 .hud-card {
   background: linear-gradient(135deg, rgba(16, 24, 40, 0.88), rgba(10, 15, 30, 0.96));
@@ -1746,8 +1703,6 @@ body.app-pseudo-fullscreen .game-container {
   font-variant-numeric: tabular-nums;
   text-shadow: 0 0 12px rgba(0, 240, 255, 0.45);
 }
-.cockpit-expanded .hud-value-huge { font-size: clamp(2.6rem, 2.0rem + 3.2vw, 4.4rem); }
-.cockpit-expanded .hud-value { font-size: clamp(2.1rem, 1.6rem + 2.5vw, 3.4rem); }
 
 .rank-val { color: var(--neon-yellow); text-shadow: 0 0 16px rgba(255, 230, 0, 0.6); }
 .unit { font-size: 0.85rem; font-family: 'Segoe UI', sans-serif; font-weight: 800; color: var(--neon-yellow); }
@@ -2175,8 +2130,8 @@ select:autofill:focus {
 .col-name { font-weight: 700; overflow-wrap: anywhere; }
 .col-pts { color: var(--neon-lime); font-weight: 800; font-family: monospace; }
 .text-center { text-align: center !important; color: var(--text-dim); padding: 1.5rem !important; }
-
 @container (width < 560px) {
+
   .standings-table thead { display: none; }
   .standings-table { display: block; }
   .standings-table tbody { display: flex; flex-direction: column; gap: 0.65rem; }
@@ -2206,6 +2161,7 @@ select:autofill:focus {
   .col-stat-podiums::before { content: var(--lbl-podiums) " : "; color: #94a3b8; font-weight: 700; }
   .col-stat-record::before { content: "Record : "; color: #94a3b8; font-weight: 700; }
 }
+
 
 .history-list { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 0.75rem; }
 .history-race-item {
@@ -2237,22 +2193,6 @@ select:autofill:focus {
 .no-podium,
 .empty-notice { font-size: 0.8rem; color: var(--text-dim); font-style: italic; text-align: center; padding: 0.6rem 0; }
 
-.legal-content {
-  color: #cbd5e1;
-  font-size: 0.85rem;
-  line-height: 1.6;
-  max-block-size: 56dvh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-right: 0.4rem;
-  margin: 0.8rem 0;
-  user-select: text;
-}
-.legal-content h4 { color: var(--neon-cyan); font-family: var(--font-race); font-size: 0.95rem; letter-spacing: 1px; margin: 1rem 0 0.35rem; }
-.legal-content ul { padding-left: 1.2rem; margin: 0.5rem 0; }
-.legal-content li { margin-bottom: 0.4rem; }
-.legal-content code { background: rgba(0, 240, 255, 0.2); color: var(--neon-cyan); padding: 0.1rem 0.35rem; border-radius: 4px; }
-
 .app-footer {
   margin-top: auto;
   padding: 0.75rem 0.75rem 0.85rem;
@@ -2281,8 +2221,8 @@ select:autofill:focus {
 .footer-copyright { font-size: 0.74rem; color: #94a3b8; }
 
 .mobile-bottom-nav { display: none; }
-
 @media (max-width: 1024px) {
+
   .hud-header { padding-inline: max(1rem, var(--safe-left)) max(1rem, var(--safe-right)); gap: 0.75rem; }
   .header-left,
   .header-right { inline-size: 100%; justify-content: space-between; }
@@ -2298,6 +2238,7 @@ select:autofill:focus {
 }
 
 @media (max-width: 767px) {
+
   .game-container { padding-block-end: calc(4.5rem + var(--safe-bottom)); }
   .hud-header { padding: max(0.55rem, var(--safe-top)) max(0.75rem, var(--safe-right)) 0.65rem max(0.75rem, var(--safe-left)); gap: 0.6rem; }
   .kayak-svg-logo { width: 38px; height: 38px; }
@@ -2332,11 +2273,6 @@ select:autofill:focus {
   .medal-icon { font-size: 1.15rem; }
   .podium-name { font-size: 0.74rem; }
   .podium-stats { font-size: 0.64rem; }
-
-  .cockpit-hud { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
-  .cockpit-hud .rank-gap-card,
-  .cockpit-hud .primary-card,
-  .cockpit-hud .hud-card:last-child { grid-column: 1 / -1; }
   .hud-card { padding: 0.8rem 0.85rem; }
   .footer-sep { display: none; }
 
@@ -2391,6 +2327,7 @@ select:autofill:focus {
 }
 
 @media (max-width: 640px) {
+
   .modal-overlay,
   .modal-overlay:has(.modal-account) {
     align-items: flex-end !important;
@@ -2488,15 +2425,13 @@ select:autofill:focus {
 }
 
 @media (max-height: 500px) and (orientation: landscape) {
+
   .hud-header { padding-block: 0.35rem; gap: 0.45rem; }
   .game-subtitle { display: none; }
   .race-arena { padding-block: 0.55rem 0.85rem; gap: 0.65rem; }
-  .cockpit-hud { grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 0.55rem; }
-  .cockpit-hud .rank-gap-card,
-  .cockpit-hud .primary-card,
-  .cockpit-hud .hud-card:last-child { grid-column: auto; }
   .hud-card { padding: 0.6rem 0.75rem; }
 }
+
 
 /* User Account & Subscription Badges */
 .badge-role-tag {
@@ -2654,11 +2589,13 @@ select:autofill:focus {
   box-sizing: border-box;
 }
 @media (max-width: 640px) {
+
   .form-row-2, .form-row-3 {
     grid-template-columns: 1fr;
     gap: 0.75rem;
   }
 }
+
 
 .field-hint {
   font-size: 0.78rem;
@@ -3743,12 +3680,14 @@ select:autofill:focus {
    TABLET & MOBILE RESPONSIVE TWEAKS (SPORT ESPORT POLISH)
    ========================================================================== */
 @media (max-width: 900px) {
+
   .dual-standings-history-container {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 768px) {
+
   .lobby-regatta-preview-section {
     display: none !important;
   }
@@ -3998,6 +3937,7 @@ select:autofill:focus {
 }
 
 @media (max-width: 480px) {
+
   .user-nav-cluster .btn-admin-backoffice,
   .user-nav-cluster .btn-private,
   .user-nav-cluster .btn-stats,
@@ -4016,6 +3956,7 @@ select:autofill:focus {
     font-size: 1.1rem;
   }
 }
+
 
 /* ==========================================================================
    BOT DUEL 1V1 MODE STYLES
@@ -4107,53 +4048,11 @@ select:autofill:focus {
 /* ==========================================================================
    IN-RACE COCKPIT PICKER & CONFIRMATION
    ========================================================================== */
-.cockpit-picker-race-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-.cockpit-picker-race-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  background: rgba(15, 23, 42, 0.9);
-  border: 1px solid rgba(0, 240, 255, 0.35);
-  border-radius: 10px;
-  padding: 0.25rem 0.5rem;
-  flex-wrap: wrap;
-}
-.cockpit-race-select {
-  background: rgba(10, 18, 36, 0.95);
-  border: 1px solid rgba(0, 240, 255, 0.4);
-  color: #00f0ff;
-  border-radius: 6px;
-  padding: 0.35rem 0.6rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-  max-width: 180px;
-}
 .picker-race-sep {
   color: #64748b;
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
-}
-.cockpit-race-input {
-  background: rgba(10, 18, 36, 0.95);
-  border: 1px solid rgba(0, 240, 255, 0.35);
-  color: #ffffff;
-  border-radius: 6px;
-  padding: 0.35rem 0.6rem;
-  font-size: 0.8rem;
-  max-width: 140px;
-}
-.cockpit-race-input:focus,
-.cockpit-race-select:focus {
-  border-color: #00f0ff;
-  outline: none;
-  box-shadow: 0 0 8px rgba(0, 240, 255, 0.4);
 }
 .btn-cockpit-race-submit {
   background: linear-gradient(135deg, #00f0ff, #0099ff);
@@ -4175,37 +4074,6 @@ select:autofill:focus {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.cockpit-picker-race-msg {
-  font-size: 0.75rem;
-  padding: 0.2rem 0.5rem;
-  border-radius: 4px;
-  margin-top: 0.2rem;
-  width: 100%;
-}
-.cockpit-picker-race-msg.ok {
-  background: rgba(34, 197, 94, 0.2);
-  color: #4ade80;
-  border: 1px solid rgba(34, 197, 94, 0.4);
-}
-.cockpit-picker-race-msg.err {
-  background: rgba(239, 68, 68, 0.2);
-  color: #f87171;
-  border: 1px solid rgba(239, 68, 68, 0.4);
-}
-.cockpit-active-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.65rem;
-  background: rgba(16, 185, 129, 0.15);
-  border: 1px solid rgba(16, 185, 129, 0.4);
-  border-radius: 8px;
-  padding: 0.35rem 0.75rem;
-  color: #34d399;
-  font-size: 0.82rem;
-}
-.cockpit-active-badge strong {
-  color: #ffffff;
-}
 .btn-change-cockpit {
   background: transparent;
   border: 1px solid rgba(16, 185, 129, 0.5);
@@ -4219,31 +4087,6 @@ select:autofill:focus {
 .btn-change-cockpit:hover {
   background: rgba(16, 185, 129, 0.25);
   color: #ffffff;
-}
-.cockpit-unlock-box {
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid rgba(0, 240, 255, 0.35);
-  border-radius: 10px;
-  padding: 0.85rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.cockpit-picker-msg {
-  font-size: 0.82rem;
-  padding: 0.35rem 0.6rem;
-  border-radius: 6px;
-  margin-top: 0.35rem;
-}
-.cockpit-picker-msg.ok {
-  background: rgba(16, 185, 129, 0.18);
-  border: 1px solid rgba(16, 185, 129, 0.4);
-  color: #34d399;
-}
-.cockpit-picker-msg.err {
-  background: rgba(239, 68, 68, 0.18);
-  border: 1px solid rgba(239, 68, 68, 0.4);
-  color: #fca5a5;
 }
 
 /* ==========================================================================
@@ -4436,167 +4279,6 @@ select:autofill:focus {
 /* ==========================================================================
    ESPACE DE CONTENU SEO MULTILINGUE
    ========================================================================== */
-.seo-hub-section {
-  background: linear-gradient(180deg, rgba(8, 14, 28, 0.95) 0%, rgba(4, 7, 16, 0.98) 100%);
-  border-top: 2px solid rgba(0, 240, 255, 0.25);
-  padding: 1.25rem 1.25rem 1.25rem;
-  margin-top: 0.85rem;
-}
-.seo-container {
-  max-width: 1100px;
-  margin: 0 auto;
-}
-.seo-header {
-  margin-bottom: 1.5rem;
-}
-.seo-tag {
-  font-size: 0.75rem;
-  font-weight: 800;
-  letter-spacing: 1.5px;
-  color: var(--neon-cyan);
-  text-transform: uppercase;
-}
-.seo-title {
-  font-size: clamp(1.3rem, 2.8vw, 1.9rem);
-  font-weight: 900;
-  color: #ffffff;
-  margin: 0.35rem 0 0.5rem;
-  letter-spacing: 0.5px;
-}
-.seo-lead {
-  font-size: 0.92rem;
-  color: #94a3b8;
-  line-height: 1.5;
-  margin: 0;
-  max-width: 850px;
-}
-.seo-lang-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1.25rem;
-}
-.seo-lang-tab {
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #cbd5e1;
-  padding: 0.4rem 0.85rem;
-  border-radius: 8px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-.seo-lang-tab:hover {
-  border-color: rgba(0, 240, 255, 0.45);
-  color: #ffffff;
-}
-.seo-lang-tab.active {
-  background: linear-gradient(135deg, rgba(0, 240, 255, 0.25), rgba(255, 0, 85, 0.2));
-  border-color: var(--neon-cyan);
-  color: #ffffff;
-  box-shadow: 0 0 10px rgba(0, 240, 255, 0.3);
-}
-.seo-article {
-  background: rgba(15, 23, 42, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  padding: 1.5rem;
-  margin-top: 1rem;
-}
-.seo-article h3 {
-  font-size: 1.15rem;
-  font-weight: 800;
-  color: var(--neon-yellow);
-  margin: 0 0 0.6rem;
-}
-.seo-article p {
-  font-size: 0.88rem;
-  color: #cbd5e1;
-  line-height: 1.55;
-  margin: 0 0 1rem;
-}
-.seo-features-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
-  margin: 1.25rem 0;
-}
-@media (max-width: 960px) {
-  .seo-features-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 639px) {
-  .seo-features-grid {
-    grid-template-columns: 1fr;
-  }
-}
-.seo-card {
-  background: rgba(6, 11, 24, 0.8);
-  border: 1px solid rgba(0, 240, 255, 0.2);
-  border-radius: 10px;
-  padding: 1rem;
-}
-.seo-card h4 {
-  font-size: 0.92rem;
-  font-weight: 800;
-  color: #38bdf8;
-  margin: 0 0 0.4rem;
-}
-.seo-card p {
-  font-size: 0.8rem;
-  color: #94a3b8;
-  line-height: 1.45;
-  margin: 0;
-}
-.seo-faq-section {
-  margin-top: 1.25rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  padding-top: 1rem;
-}
-.seo-faq-section h4 {
-  font-size: 1rem;
-  font-weight: 800;
-  color: #f8fafc;
-  margin: 0 0 0.75rem;
-}
-.seo-faq-item {
-  background: rgba(10, 18, 36, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  padding: 0.65rem 0.95rem;
-  margin-bottom: 0.5rem;
-}
-.seo-faq-item summary {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #e2e8f0;
-  cursor: pointer;
-  outline: none;
-}
-.seo-faq-item summary:hover {
-  color: var(--neon-cyan);
-}
-.seo-faq-item p {
-  margin: 0.5rem 0 0;
-  font-size: 0.82rem;
-  color: #94a3b8;
-}
-.seo-contact-box {
-  margin-top: 1.25rem;
-  background: rgba(0, 240, 255, 0.08);
-  border: 1px dashed rgba(0, 240, 255, 0.35);
-  border-radius: 8px;
-  padding: 0.75rem 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  font-size: 0.84rem;
-  color: #cbd5e1;
-}
 .seo-email-link,
 .legal-link,
 .footer-email {
@@ -4618,28 +4300,6 @@ select:autofill:focus {
   max-width: 980px;
   width: 95vw;
 }
-.stats-upgrade-banner {
-  background: linear-gradient(90deg, rgba(234, 179, 8, 0.18), rgba(255, 0, 85, 0.18));
-  border: 1.5px solid #eab308;
-  border-radius: 10px;
-  padding: 0.85rem 1.15rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-bottom: 1.1rem;
-}
-.stats-upgrade-text {
-  font-size: 0.84rem;
-  color: #fef08a;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-.stats-upgrade-text strong {
-  color: #ffffff;
-}
 .btn-upgrade-stats {
   background: linear-gradient(135deg, #eab308 0%, #f97316 100%);
   color: #060913;
@@ -4655,34 +4315,6 @@ select:autofill:focus {
 .btn-upgrade-stats:hover {
   transform: translateY(-1px);
   box-shadow: 0 0 12px rgba(234, 179, 8, 0.5);
-}
-.stats-loading-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.85rem;
-  padding: 2.5rem 1rem;
-  color: #94a3b8;
-  font-size: 0.9rem;
-}
-.stats-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 0.75rem;
-  margin-bottom: 1.25rem;
-}
-.stats-kpi-card {
-  background: rgba(15, 23, 42, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 10px;
-  padding: 0.75rem 0.85rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-.stats-kpi-card.highlight {
-  border-color: var(--neon-cyan);
-  background: linear-gradient(135deg, rgba(0, 240, 255, 0.12), rgba(15, 23, 42, 0.85));
 }
 .kpi-label {
   font-size: 0.68rem;
@@ -4708,45 +4340,6 @@ select:autofill:focus {
   font-size: 0.82rem;
   color: #cbd5e1;
 }
-.stats-activities-section h4 {
-  font-size: 0.95rem;
-  font-weight: 800;
-  color: #f8fafc;
-  margin: 0 0 0.6rem;
-}
-.stats-table-wrapper {
-  max-height: 340px;
-  overflow: auto;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-}
-.stats-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.82rem;
-  color: #e2e8f0;
-}
-.stats-table th {
-  position: sticky;
-  top: 0;
-  background: #0b1324;
-  color: var(--neon-cyan);
-  padding: 0.6rem 0.5rem;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  text-align: left;
-  border-bottom: 1px solid rgba(0, 240, 255, 0.3);
-  white-space: nowrap;
-}
-.stats-table td {
-  padding: 0.55rem 0.5rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  white-space: nowrap;
-}
-.stats-table tr:hover td {
-  background: rgba(0, 240, 255, 0.05);
-}
 .power-badge {
   background: rgba(255, 102, 0, 0.15);
   border: 1px solid rgba(255, 102, 0, 0.4);
@@ -4767,9 +4360,6 @@ select:autofill:focus {
   padding: 2rem 1rem;
   color: #94a3b8;
   font-style: italic;
-}
-.stats-error-action {
-  margin-top: 0.75rem;
 }
 
 /* ==========================================================================
@@ -5146,23 +4736,6 @@ select:autofill:focus {
 }
 
 /* Raccourci direct appairage cockpit */
-.cockpit-pair-shortcut-strip {
-  margin-bottom: 0.85rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-.cockpit-shortcut-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  background: linear-gradient(135deg, rgba(0, 240, 255, 0.15) 0%, rgba(15, 23, 42, 0.95) 100%);
-  border: 1px solid rgba(0, 240, 255, 0.4);
-  border-radius: 10px;
-  padding: 0.6rem 0.85rem;
-  flex-wrap: wrap;
-}
 .shortcut-info {
   display: flex;
   align-items: center;
@@ -5194,16 +4767,6 @@ select:autofill:focus {
 }
 .btn-cockpit-pair-action:hover:not(:disabled) {
   transform: translateY(-1px);
-}
-.cockpit-code-floating-box {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: rgba(10, 18, 38, 0.95);
-  border: 1.5px solid #00f0ff;
-  border-radius: 8px;
-  padding: 0.5rem 0.85rem;
-  box-shadow: 0 0 16px rgba(0, 240, 255, 0.3);
 }
 .code-digits-compact {
   font-family: var(--font-race, 'Courier New', monospace);
@@ -5460,9 +5023,6 @@ body.rigid-viewport {
 .game-container.mobile-fullscreen-view .arena-mode-bar {
   margin-top: 0.25rem;
   margin-bottom: 0.5rem;
-}
-.game-container.mobile-fullscreen-view .cockpit-hud {
-  min-height: calc(100vh - 80px);
 }
 
 /* ==========================================================================
@@ -5928,6 +5488,7 @@ app-cockpit-view {
 
 /* Smartphone Landscape: Ultra-compact unified Regatta + Telemetry */
 @media (orientation: landscape) and (max-height: 600px) {
+
   .game-container.rigid-viewport,
   .game-container.mobile-fullscreen-view {
     padding: 0.15rem 0.4rem !important;
@@ -5996,8 +5557,10 @@ app-cockpit-view {
   }
 }
 
+
 /* Smartphone Viewport: Boutons au-dessus du plan d'eau, données en dessous */
 @media (max-width: 768px) {
+
   app-regatta-view {
     display: flex !important;
     flex-direction: column !important;
@@ -6016,8 +5579,10 @@ app-cockpit-view {
   }
 }
 
+
 /* Smartphone Portrait: Stretch 2D Regatta canvas to fill available viewport height when salon banner is collapsed */
 @media (orientation: portrait) and (max-width: 768px) {
+
   .game-container.rigid-viewport:not(:has(app-regatta-view)),
   .game-container.mobile-fullscreen-view:not(:has(app-regatta-view)) {
     padding: 0.25rem !important;
@@ -6113,8 +5678,10 @@ app-cockpit-view {
   }
 }
 
+
 /* Smartphone Viewport: Boutons au-dessus du plan d'eau, données en dessous */
 @media (max-width: 768px) {
+
   app-regatta-view {
     display: flex !important;
     flex-direction: column !important;
@@ -6132,6 +5699,7 @@ app-cockpit-view {
     order: 3 !important;
   }
 }
+
 
 /* Toast Éphémère de Franchissement de Ligne (2 secondes) */
 .finish-line-toast {
@@ -6390,52 +5958,6 @@ app-cockpit-view {
       -100px -30px 18px 4px var(--spark-c3, #00f0ff),
       100px -30px 18px 4px var(--spark-c1, #ffe600);
   }
-}
-
-.cockpit-player-select-card {
-  margin-block-end: 0.85rem;
-  background: rgba(15, 23, 42, 0.94);
-  border: 1px solid rgba(0, 240, 255, 0.45);
-  border-radius: 12px;
-  padding: 0.85rem 1rem;
-  box-shadow: 0 4px 20px rgba(0, 240, 255, 0.16);
-}
-.cockpit-select-head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-block-end: 0.5rem;
-}
-.cockpit-select-icon {
-  font-size: 1.3rem;
-}
-.cockpit-select-title {
-  margin: 0;
-  font-size: 0.95rem;
-  color: #00f0ff;
-  font-weight: 700;
-}
-.cockpit-select-sub {
-  margin: 0.2rem 0 0 0;
-  font-size: 0.78rem;
-  color: #94a3b8;
-}
-.cockpit-select-form {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-.cockpit-select-field {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex: 1 1 180px;
-}
-.cockpit-field-label {
-  font-size: 0.76rem;
-  color: #cbd5e1;
-  white-space: nowrap;
 }
 
 /* ==========================================================================
@@ -6755,83 +6277,6 @@ app-cockpit-view {
 /* ==========================================================================
    ADAPTATION SMARTPHONE ET TABLETTE POUR LE GUIDE CONNECTÉ & ESPORT ROWING
    ========================================================================== */
-.seo-mobile-link-wrapper {
-  margin: 1rem 0;
-}
-
-.seo-mobile-link {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1.1rem 1.25rem;
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(8, 14, 28, 0.98) 100%);
-  border: 1.5px solid rgba(0, 240, 255, 0.4);
-  border-radius: 12px;
-  color: #ffffff;
-  text-decoration: none;
-  cursor: pointer;
-  transition: all 0.25s ease;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
-}
-
-.seo-mobile-link:hover, .seo-mobile-link:focus {
-  border-color: #00f0ff;
-  box-shadow: 0 6px 20px rgba(0, 240, 255, 0.3);
-  transform: translateY(-2px);
-}
-
-.seo-mobile-link-left {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-}
-
-.seo-mobile-link .seo-link-icon {
-  font-size: 1.8rem;
-}
-
-.seo-mobile-link .seo-link-text {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-.seo-link-tag {
-  font-size: 0.7rem;
-  font-weight: 800;
-  color: #00f0ff;
-  letter-spacing: 1px;
-}
-
-.seo-link-title {
-  font-size: 0.98rem;
-  font-weight: 800;
-  color: #ffffff;
-}
-
-.seo-link-desc {
-  font-size: 0.78rem;
-  color: #94a3b8;
-}
-
-.seo-link-arrow {
-  font-size: 1.3rem;
-  color: #00f0ff;
-  font-weight: 900;
-}
-
-.seo-guide-body.mobile-collapsed {
-  display: none !important;
-}
-
-@media (min-width: 1025px) {
-  .seo-mobile-link-wrapper {
-    display: none !important;
-  }
-  .seo-guide-body {
-    display: block !important;
-  }
-}
 
 .game-container.pure-screen-active .hud-header,
 .game-container.pure-screen-active .mobile-bottom-nav,
@@ -6869,8 +6314,8 @@ app-cockpit-view {
   white-space: nowrap;
   flex-shrink: 0;
 }
-
 @media (max-width: 1024px) {
+
   .pure-screen-header {
     padding: 0.5rem 0.75rem;
   }
@@ -6881,6 +6326,7 @@ app-cockpit-view {
     font-size: 0.78rem;
   }
 }
+
 
 /* ==========================================================================
    BOUTON FLOTTANT PLEIN ÉCRAN ACCESSIBLE (MOBILE / TABLETTE / COCKPIT / RÉGATE)
@@ -6909,10 +6355,12 @@ app-cockpit-view {
   user-select: none;
 }
 @media (max-width: 768px), (max-height: 500px) and (max-width: 950px) {
+
   .btn-floating-fullscreen {
     display: none !important;
   }
 }
+
 .btn-floating-fullscreen:hover {
   background: rgba(0, 240, 255, 0.2);
   border-color: #00f0ff;
@@ -6942,6 +6390,7 @@ app-cockpit-view {
   display: none;
 }
 @media (orientation: portrait) and (max-width: 1024px) {
+
   .orientation-rotate-notice {
     display: block;
     position: fixed;
@@ -6952,11 +6401,14 @@ app-cockpit-view {
     pointer-events: auto;
   }
 }
+
 @media (orientation: landscape) {
+
   .orientation-rotate-notice {
     display: none !important;
   }
 }
+
 .game-container:has(app-regatta-view) .orientation-rotate-notice {
   display: none !important;
 }
@@ -7018,71 +6470,6 @@ app-cockpit-view {
 /* ==========================================================================
    MINI-LEADERBOARD RÉTRACTABLE ET DÉPLAÇABLE (COCKPIT & COMMUN)
    ========================================================================== */
-.cockpit-floating-leaderboard {
-  position: fixed;
-  top: 75px;
-  right: 18px;
-  z-index: 150;
-  background: rgba(6, 13, 29, 0.95);
-  border: 1px solid rgba(0, 240, 255, 0.5);
-  border-radius: 8px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65), 0 0 12px rgba(0, 240, 255, 0.2);
-  backdrop-filter: blur(8px);
-  max-width: 260px;
-  touch-action: none;
-  user-select: none;
-  transition: box-shadow 0.2s ease, opacity 0.2s ease;
-}
-.cockpit-floating-leaderboard.is-dragging {
-  cursor: grabbing;
-  opacity: 0.92;
-  box-shadow: 0 8px 25px rgba(0, 240, 255, 0.45);
-  z-index: 200;
-}
-.cockpit-floating-leaderboard.collapsed {
-  max-width: fit-content;
-  border-radius: 20px;
-}
-.cockpit-floating-leaderboard.collapsed .mini-lead-header {
-  padding: 6px 12px;
-  border-radius: 20px;
-  font-size: 11px;
-  font-weight: 800;
-  background: rgba(0, 240, 255, 0.2);
-}
-.cockpit-floating-leaderboard .mini-lead-header {
-  width: 100%;
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 10px;
-  background: rgba(0, 240, 255, 0.14);
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 700;
-  color: #00f0ff;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  gap: 6px;
-}
-.cockpit-floating-leaderboard .mini-lead-header:hover {
-  background: rgba(0, 240, 255, 0.22);
-}
-.cockpit-floating-leaderboard .mini-lead-title {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cockpit-floating-leaderboard .mini-lead-toggle {
-  font-size: 10px;
-  color: #00f0ff;
-}
-.cockpit-floating-leaderboard .mini-lead-body {
-  max-height: 180px;
-  overflow-y: auto;
-  padding: 4px 0;
-}
 .cockpit-floating-leaderboard .mini-lead-row,
 .regatta-floating-leaderboard-panel .mini-lead-row {
   display: flex;
@@ -7236,8 +6623,8 @@ app-cockpit-view {
   font-size: 0.78rem;
   border: 1px solid rgba(0, 240, 255, 0.45);
 }
-
 @media (max-height: 650px) and (orientation: landscape), (max-width: 1150px) and (orientation: landscape) {
+
   html.rigid-viewport, body.rigid-viewport {
     overflow: hidden !important;
     height: 100% !important;
@@ -7485,20 +6872,10 @@ app-cockpit-view {
   }
 
   /* Mode Cockpit compact */
-  .cockpit-hud {
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)) !important;
-    gap: 0.25rem !important;
-    padding: 0.15rem !important;
-  }
-  .cockpit-hud .hud-card {
-    padding: 0.25rem 0.45rem !important;
-  }
-  .cockpit-progress-strip {
-    margin-block: 0.15rem !important;
-  }
 }
 
 @media (orientation: landscape) and (max-height: 600px) and (min-height: 501px) {
+
   .game-container.mobile-fullscreen-view {
     padding: 0.15rem !important;
   }
@@ -7508,17 +6885,6 @@ app-cockpit-view {
   .pure-screen-tag {
     display: none !important;
   }
-  .cockpit-hud {
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)) !important;
-    gap: 0.35rem !important;
-    padding: 0.25rem !important;
-  }
-  .cockpit-hud .hud-card {
-    padding: 0.35rem 0.5rem !important;
-  }
-  .cockpit-progress-strip {
-    margin-block: 0.2rem !important;
-  }
   .btn-floating-fullscreen {
     bottom: 10px;
     right: 10px;
@@ -7526,6 +6892,7 @@ app-cockpit-view {
     font-size: 0.76rem;
   }
 }
+
 
 
 
@@ -7553,12 +6920,14 @@ app-cockpit-view {
 
 /* Positionnement sécurisé au-dessus du dock sur tablette (hors smartphone où le bouton est masqué) */
 @media (min-width: 769px) and (max-width: 1024px) {
+
   body:not(.app-pseudo-fullscreen) .game-container:not(.pure-screen-active):not(.mobile-fullscreen-view) .btn-floating-fullscreen {
     bottom: calc(76px + var(--safe-bottom, 0px)) !important;
     right: max(16px, var(--safe-right, 16px));
     z-index: 9999;
   }
 }
+
 
 /* ==========================================================================
    LIGUES, BADGES ET IDENTITÉ COMPÉTITIVE
@@ -7971,8 +7340,8 @@ app-cockpit-view {
   transform: translateY(-2px);
   box-shadow: 0 6px 18px rgba(37, 99, 235, 0.5);
 }
-
 @media (max-width: 640px) {
+
   .finish-guest-register-banner {
     flex-direction: column;
     text-align: center;
@@ -7982,6 +7351,7 @@ app-cockpit-view {
     width: 100%;
   }
 }
+
 
 .finish-actions-row {
   display: flex;
@@ -8058,6 +7428,7 @@ app-cockpit-view {
 
 /* Vue Desktop : Bandeau utilisateur connecté compact sur une seule ligne */
 @media (min-width: 901px) {
+
   .welcome-banner-card.is-connected {
     display: flex;
     flex-direction: row;
@@ -8070,6 +7441,7 @@ app-cockpit-view {
     overflow: hidden;
   }
 }
+
 
 .welcome-inline-user {
   display: inline-flex;
@@ -8543,8 +7915,8 @@ app-cockpit-view {
   gap: 0.65rem;
   flex-wrap: wrap;
 }
-
 @media (max-width: 640px) {
+
   .modal-watch-guidance {
     width: 95vw;
     max-height: 88vh;
@@ -8590,6 +7962,7 @@ app-cockpit-view {
   }
 }
 
+
 /* ==========================================================================
    SECTION 8.4 : ÉCRAN SMARTPHONE 100% RÉGATE + DATA JOUEUR (ZÉRO SCROLL)
    ========================================================================== */
@@ -8604,8 +7977,8 @@ app-cockpit-view {
 .game-container.mobile-fullscreen-view .home-action-tunnel {
   display: none !important;
 }
-
 @media (max-width: 768px) {
+
   .game-container.rigid-viewport.mobile-fullscreen-view {
     height: 100dvh !important;
     width: 100vw !important;
@@ -8638,26 +8011,15 @@ app-cockpit-view {
   }
 }
 
+
 /* ==========================================================================
    OPTIMISATION COCKPIT SMARTPHONE PORTRAIT & PAYSAGE (ZÉRO SCROLL & ZÉRO VIDE HAUT)
    ========================================================================== */
-.cockpit-mobile-only {
-  display: none !important;
-}
 .rank-gap-header-row {
   display: contents;
 }
-
 @media (max-width: 768px) {
-  .cockpit-desktop-only {
-    display: none !important;
-  }
-  .cockpit-mobile-only {
-    display: inline !important;
-  }
-  .cockpit-mobile-topbar.cockpit-mobile-only {
-    display: flex !important;
-  }
+
   .hud-tile-icon.cockpit-mobile-only {
     display: inline-flex !important;
     font-size: 11px;
@@ -8665,9 +8027,6 @@ app-cockpit-view {
   }
 
   /* Suppression complète du widget flottant redondant sur mobile */
-  .cockpit-floating-leaderboard {
-    display: none !important;
-  }
 
   html.rigid-viewport, body.rigid-viewport {
     overflow: hidden !important;
@@ -8678,27 +8037,6 @@ app-cockpit-view {
   }
 
   /* Conteneur principal plein écran rigide en mode Cockpit mobile */
-  .game-container:has(.cockpit-hud),
-  .game-container.pure-screen-active:has(.cockpit-hud),
-  .game-container.rigid-viewport:has(.cockpit-hud) {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100vw !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    overflow: hidden !important;
-    overscroll-behavior: none !important;
-    touch-action: none !important;
-    padding-top: max(6px, env(safe-area-inset-top, 0px)) !important;
-    padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important;
-    padding-left: max(8px, env(safe-area-inset-left, 0px)) !important;
-    padding-right: max(8px, env(safe-area-inset-right, 0px)) !important;
-    margin: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: flex-start !important;
-    box-sizing: border-box !important;
-  }
 
   /* Vue Régate portrait smartphone : pleine immersion bord-à-bord (zéro marge latérale pour le plan d'eau) */
   .game-container:has(app-regatta-view),
@@ -8756,29 +8094,6 @@ app-cockpit-view {
   }
 
   /* Arène de course dédiée au Cockpit : flex-start, pas de scroll, calée immédiatement en haut */
-  .game-container:has(.cockpit-hud) .race-arena,
-  .game-container.pure-screen-active:has(.cockpit-hud) .race-arena,
-  .game-container.rigid-viewport:has(.cockpit-hud) .race-arena {
-    padding: 0 !important;
-    margin: 0 !important;
-    gap: 8px !important;
-    flex: 1 1 0 !important;
-    min-height: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: flex-start !important;
-    overflow: hidden !important;
-    width: 100% !important;
-  }
-
-  .game-container:has(.cockpit-hud) app-cockpit-view {
-    flex: 1 1 0 !important;
-    min-height: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 8px !important;
-    overflow: hidden !important;
-  }
 
   /* Masquer éléments secondaires encombrants en cockpit sur mobile */
   .cockpit-spectator-bar,
@@ -8788,22 +8103,6 @@ app-cockpit-view {
   }
 
   /* 1. Barre de navigation haute unifiée et compacte (1 seule ligne) + barre lumineuse */
-  .cockpit-progress-strip {
-    flex: 0 0 auto !important;
-    padding: 6px 8px 5px !important;
-    margin: 0 !important;
-    border-radius: 10px !important;
-    background: rgba(15, 23, 42, 0.88) !important;
-    border: 1px solid rgba(56, 189, 248, 0.22) !important;
-  }
-  .cockpit-mobile-topbar {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    gap: 6px !important;
-    width: 100% !important;
-    flex-wrap: nowrap !important;
-  }
   .btn-cockpit-mobile-back {
     display: inline-flex;
     align-items: center;
@@ -8817,56 +8116,6 @@ app-cockpit-view {
     white-space: nowrap;
     flex-shrink: 0;
     cursor: pointer;
-  }
-  .cockpit-mobile-center {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    min-width: 0;
-    flex: 1 1 auto;
-    font-size: 11px;
-    font-weight: 700;
-    color: #e2e8f0;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    overflow: hidden;
-  }
-  .cockpit-status-dot {
-    font-size: 9px;
-    line-height: 1;
-    flex-shrink: 0;
-  }
-  .cockpit-status-dot.is-connected {
-    color: #22c55e;
-    text-shadow: 0 0 6px rgba(34, 197, 94, 0.85);
-  }
-  .cockpit-status-dot.is-partial {
-    color: #f59e0b;
-    text-shadow: 0 0 6px rgba(245, 158, 11, 0.85);
-  }
-  .cockpit-status-dot.is-disconnected {
-    color: #ef4444;
-    text-shadow: 0 0 6px rgba(239, 68, 68, 0.85);
-  }
-  .cockpit-mobile-timer {
-    color: #fde047;
-    flex-shrink: 0;
-  }
-  .cockpit-mobile-sep {
-    color: #64748b;
-    flex-shrink: 0;
-  }
-  .cockpit-mobile-prog {
-    color: #38bdf8;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .cockpit-mobile-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
   }
   .btn-cockpit-mobile-org {
     padding: 3px 6px;
@@ -8890,211 +8139,21 @@ app-cockpit-view {
     white-space: nowrap;
     cursor: pointer;
   }
-  .cockpit-progress-track {
-    block-size: 4px !important;
-    margin-top: 5px !important;
-    border-radius: 999px !important;
-    background: rgba(255, 255, 255, 0.08) !important;
-  }
-  .cockpit-progress-fill {
-    box-shadow: 0 0 10px rgba(34, 211, 238, 0.85) !important;
-  }
 
   /* 2. Grille télémétrique + Bandeau Classement Direct */
-  .cockpit-hud {
-    flex: 1 1 0 !important;
-    min-height: 0 !important;
-    height: 100% !important;
-    display: grid !important;
-    grid-template-columns: 1fr 1fr !important;
-    grid-template-rows: auto repeat(3, minmax(0, 1fr)) !important;
-    gap: 10px !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    overflow: hidden !important;
-    align-content: stretch !important;
-  }
 
   /* Bandeau Classement Direct : 2 lignes compactes maximum */
-  .cockpit-hud .rank-gap-card {
-    grid-column: 1 / -1 !important;
-    order: 0 !important;
-    padding: 8px 10px !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: center !important;
-    gap: 6px !important;
-    border-radius: 10px !important;
-  }
-  .cockpit-hud .rank-gap-header-row {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    width: 100% !important;
-    gap: 8px !important;
-  }
-  .cockpit-hud .rank-gap-card .hud-label {
-    margin: 0 !important;
-    font-size: 11px !important;
-    letter-spacing: 0.08em !important;
-    color: #e2e8f0 !important;
-  }
-  .cockpit-hud .rank-gap-card .rank-val {
-    display: inline-flex !important;
-    align-items: baseline !important;
-    padding: 2px 9px !important;
-    border-radius: 999px !important;
-    background: rgba(250, 204, 21, 0.14) !important;
-    border: 1px solid rgba(250, 204, 21, 0.48) !important;
-    color: #fde047 !important;
-    font-size: 12px !important;
-    font-weight: 800 !important;
-    line-height: 1.25 !important;
-    letter-spacing: 0 !important;
-    text-shadow: none !important;
-    font-variant-numeric: tabular-nums !important;
-  }
-  .cockpit-hud .rank-gap-card .rank-val .unit {
-    font-size: 11px !important;
-    color: #fde047 !important;
-    margin-left: 2px !important;
-  }
-  .cockpit-hud .rank-gap-card .gap-metrics-grid {
-    display: grid !important;
-    grid-template-columns: repeat(3, 1fr) !important;
-    gap: 0 !important;
-    margin: 0 !important;
-    padding: 5px 0 0 0 !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
-    width: 100% !important;
-  }
-  .cockpit-hud .rank-gap-card .gap-col {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    text-align: center !important;
-    padding: 0 4px !important;
-    background: transparent !important;
-    border: none !important;
-    border-radius: 0 !important;
-  }
-  .cockpit-hud .rank-gap-card .gap-col + .gap-col {
-    border-left: 1px solid rgba(255, 255, 255, 0.14) !important;
-  }
-  .cockpit-hud .rank-gap-card .gap-title {
-    font-size: 9.5px !important;
-    letter-spacing: 0.05em !important;
-    color: #94a3b8 !important;
-    white-space: nowrap !important;
-  }
-  .cockpit-hud .rank-gap-card .gap-val {
-    font-size: 12px !important;
-    font-weight: 800 !important;
-    color: #f8fafc !important;
-    margin-top: 1px !important;
-    font-variant-numeric: tabular-nums !important;
-  }
 
   /* 3. Ordre & Accents dédiés des 6 Tuiles Sportives */
-  .cockpit-hud .hud-card-distance { order: 1; --tile-accent: #ff4d6d; }
-  .cockpit-hud .hud-card-pace     { order: 2; --tile-accent: #38bdf8; }
-  .cockpit-hud .hud-card-power    { order: 3; --tile-accent: #22d3ee; }
-  .cockpit-hud .hud-card-cadence  { order: 4; --tile-accent: #2dd4bf; }
-  .cockpit-hud .hud-card-speed    { order: 5; --tile-accent: #a78bfa; }
-  .cockpit-hud .hud-card-hr       { order: 6; --tile-accent: #fb7185; }
-
-  .cockpit-hud .primary-card,
-  .cockpit-hud .hud-card:last-child {
-    grid-column: auto !important;
-  }
-
-  .cockpit-hud .hud-card:not(.rank-gap-card) {
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: center !important;
-    align-items: center !important;
-    text-align: center !important;
-    padding: 12px 8px !important;
-    border-radius: 12px !important;
-    min-height: 0 !important;
-    border: 1px solid color-mix(in srgb, var(--tile-accent, #38bdf8) 32%, transparent) !important;
-    background: linear-gradient(160deg, color-mix(in srgb, var(--tile-accent, #38bdf8) 10%, rgba(15, 23, 42, 0.94)), rgba(10, 15, 30, 0.97)) !important;
-  }
-
-  .cockpit-hud .hud-card:not(.rank-gap-card) .hud-label {
-    font-size: 11px !important;
-    font-weight: 800 !important;
-    letter-spacing: 0.08em !important;
-    color: var(--tile-accent, #38bdf8) !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 4px !important;
-    margin-bottom: 4px !important;
-    white-space: nowrap !important;
-  }
-
-  .cockpit-hud .hud-value-huge,
-  .cockpit-expanded .hud-value-huge,
-  .cockpit-hud .hud-value,
-  .cockpit-expanded .hud-value {
-    font-size: clamp(1.75rem, 7vw, 2.25rem) !important;
-    line-height: 1.05 !important;
-    font-weight: 800 !important;
-    font-variant-numeric: tabular-nums !important;
-    letter-spacing: -0.02em !important;
-    color: #f8fafc !important;
-    text-shadow: 0 0 14px color-mix(in srgb, var(--tile-accent, #38bdf8) 45%, transparent) !important;
-  }
-
-  .cockpit-hud .unit {
-    font-size: 0.72rem !important;
-    font-weight: 800 !important;
-    color: var(--tile-accent, #94a3b8) !important;
-    opacity: 0.95 !important;
-    letter-spacing: 0 !important;
-    margin-left: 2px !important;
-    vertical-align: baseline !important;
-  }
-
-  .cockpit-hud .hud-sub {
-    margin-top: 4px !important;
-    font-size: 12px !important;
-    color: #cbd5e1 !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    max-width: 100% !important;
-    opacity: 0.92 !important;
-  }
-
-  .cockpit-abandoned-badge {
-    display: inline-block;
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: rgba(239, 68, 68, 0.2);
-    border: 1px solid rgba(239, 68, 68, 0.5);
-    color: #fca5a5;
-    font-size: 10.5px;
-    font-weight: 700;
-  }
 }
+
 
 /* ==========================================================================
    OPTIMISATION COCKPIT EN PAYSAGE (ELIMINATION DE L'ESPACE HAUT & VUE ZERO-SCROLL)
    ========================================================================== */
 @media (max-width: 1150px) and (orientation: landscape), (max-height: 650px) and (orientation: landscape) {
+
   /* Conteneur calé au plus près du bord supérieur en paysage (Cockpit) */
-  .game-container:has(.cockpit-hud),
-  .game-container.pure-screen-active:has(.cockpit-hud),
-  .game-container.rigid-viewport:has(.cockpit-hud) {
-    padding-top: max(2px, env(safe-area-inset-top, 0px)) !important;
-    padding-bottom: max(2px, env(safe-area-inset-bottom, 0px)) !important;
-    padding-left: max(6px, env(safe-area-inset-left, 0px)) !important;
-    padding-right: max(6px, env(safe-area-inset-right, 0px)) !important;
-    justify-content: flex-start !important;
-  }
 
   /* Vue Régate paysage smartphone : immersion totale bord-à-bord sous l'objectif photo */
   .game-container:has(app-regatta-view),
@@ -9113,195 +8172,23 @@ app-cockpit-view {
   .game-container.mobile-fullscreen-view:has(app-regatta-view) .pure-screen-header {
     display: none !important;
   }
-
-  .cockpit-progress-strip {
-    margin: 0 0 2px 0 !important;
-    padding: 3px 6px !important;
-  }
-  .cockpit-progress-head {
-    margin-bottom: 2px !important;
-    font-size: 0.70rem !important;
-  }
   .btn-cockpit-quick {
     padding: 2px 5px !important;
     font-size: 0.68rem !important;
   }
-  .cockpit-progress-track {
-    block-size: 5px !important;
-  }
-
-  .cockpit-hud {
-    grid-template-columns: repeat(4, 1fr) !important;
-    gap: 4px !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    flex: 1 1 0 !important;
-    min-height: 0 !important;
-  }
-  .cockpit-hud .rank-gap-card {
-    grid-column: 1 / 3 !important;
-    padding: 2px 4px !important;
-  }
-  .cockpit-hud .primary-card {
-    grid-column: 3 / 5 !important;
-    padding: 2px 4px !important;
-  }
-  .cockpit-hud .hud-card {
-    padding: 2px 4px !important;
-    min-height: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: center !important;
-  }
-  .cockpit-hud .hud-value,
-  .cockpit-expanded .hud-value {
-    font-size: clamp(1.8rem, 6.8vh, 2.7rem) !important;
-    line-height: 0.95 !important;
-    font-weight: 900 !important;
-    letter-spacing: -0.5px !important;
-    text-shadow: 0 0 16px rgba(0, 240, 255, 0.6) !important;
-  }
-  .cockpit-hud .hud-value-huge,
-  .cockpit-expanded .hud-value-huge {
-    font-size: clamp(2.1rem, 7.8vh, 3.2rem) !important;
-    line-height: 0.95 !important;
-    font-weight: 900 !important;
-    letter-spacing: -1px !important;
-    text-shadow: 0 0 18px rgba(255, 0, 85, 0.75) !important;
-  }
-  .cockpit-hud .unit {
-    font-size: 0.65rem !important;
-    font-weight: 800 !important;
-    opacity: 0.9 !important;
-  }
-  .cockpit-hud .hud-label {
-    font-size: 0.52rem !important;
-    margin-bottom: 0px !important;
-  }
-  .cockpit-hud .hud-sub {
-    font-size: 0.52rem !important;
-    margin-top: 1px !important;
-    opacity: 0.8 !important;
-  }
 }
+
 
 /* ==========================================================================
    REFONTE ERGONOMIQUE MODE COCKPIT DESKTOP (>= 769px) — PLEINE HAUTEUR 100DVH
    ========================================================================== */
 @media (min-width: 769px) {
+
   /* Suppression du widget flottant redondant et de l'ancienne barre spectateur */
-  .cockpit-floating-leaderboard,
-  .cockpit-spectator-bar {
-    display: none !important;
-  }
 
   /* Conteneur plein écran sans défilement vertical pendant la course */
-  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)),
-  .game-container.pure-screen-active:has(.cockpit-hud):not(:has(.finish-celebration-banner)) {
-    height: 100dvh;
-    max-height: 100dvh;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
-  }
-
-  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)) .race-arena {
-    flex: 1 1 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    padding: 10px 18px 14px;
-    gap: 10px;
-    overflow: hidden;
-  }
-
-  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)) app-cockpit-view {
-    flex: 1 1 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    overflow: hidden;
-  }
-
-  .cockpit-pair-shortcut-strip {
-    flex: 0 0 auto;
-    margin: 0;
-    padding: 6px 12px;
-  }
 
   /* Barre de contrôle Cockpit compactée sur une seule ligne */
-  .cockpit-progress-strip {
-    flex: 0 0 auto;
-    margin: 0;
-    padding: 10px 14px 8px;
-    border-radius: 12px;
-  }
-
-  .cockpit-progress-head.cockpit-desktop-only {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: nowrap;
-    gap: 12px;
-    margin-bottom: 8px;
-  }
-
-  .cockpit-head-left {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  .cockpit-head-center {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    flex: 1 1 auto;
-    min-width: 0;
-    flex-wrap: nowrap;
-    overflow: hidden;
-  }
-
-  .cockpit-linked-badge {
-    color: #10b981;
-    font-weight: 700;
-    font-size: 0.82rem;
-    white-space: nowrap;
-  }
-
-  .cockpit-inline-select {
-    max-width: clamp(140px, 14vw, 220px);
-    padding: 3px 8px;
-    font-size: 0.78rem;
-    border-radius: 6px;
-  }
-
-  .cockpit-center-sep {
-    color: #64748b;
-    flex-shrink: 0;
-  }
-
-  .cockpit-prog-title {
-    white-space: nowrap;
-    font-size: 0.88rem;
-    font-weight: 800;
-  }
-
-  .cockpit-head-right {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-shrink: 0;
-  }
-
-  .cockpit-prog-meta {
-    white-space: nowrap;
-    font-size: 0.82rem;
-  }
 
   .btn-cockpit-desktop-quit {
     display: inline-flex;
@@ -9324,389 +8211,21 @@ app-cockpit-view {
     color: #ffffff;
   }
 
-  .cockpit-progress-track {
-    block-size: 8px;
-    border-radius: 999px;
-  }
-
   /* Grille télémétrique pleine hauteur : Bandeau Classement Direct + Grille 3x2 */
-  .cockpit-hud.cockpit-expanded {
-    flex: 1 1 0;
-    min-height: 0;
-    height: 100%;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: auto repeat(2, minmax(0, 1fr));
-    gap: clamp(10px, 1.4vh, 16px);
-    padding: 0;
-    margin: 0;
-  }
 
   /* Bandeau supérieur Classement Direct pleine largeur */
-  .cockpit-hud.cockpit-expanded .rank-gap-card {
-    grid-column: 1 / -1;
-    order: 0;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    padding: clamp(8px, 1.2vh, 14px) 24px;
-    border-radius: 14px;
-    border: 1.5px solid rgba(250, 204, 21, 0.55);
-    background: linear-gradient(135deg, rgba(250, 204, 21, 0.12), rgba(13, 19, 33, 0.96));
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-header-row {
-    display: flex;
-    align-items: baseline;
-    gap: 16px;
-    flex-shrink: 0;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .hud-label {
-    margin: 0;
-    font-size: 13px;
-    letter-spacing: 0.1em;
-    color: #fde047;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .rank-val {
-    font-size: clamp(1.35rem, 2vw, 2rem);
-    font-weight: 800;
-    color: #fde047;
-    margin: 0;
-    line-height: 1.1;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .rank-val .unit {
-    font-size: 0.95rem;
-    color: #cbd5e1;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .gap-metrics-grid {
-    flex: 1 1 auto;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
-    margin: 0;
-    padding: 0 0 0 24px;
-    border-top: none;
-    border-left: 1px solid rgba(255, 255, 255, 0.14);
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .gap-col {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    background: transparent;
-    border: none;
-    padding: 2px 8px;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .gap-title {
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    color: #94a3b8;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .gap-val {
-    font-size: 1.15rem;
-    font-weight: 800;
-    color: #f8fafc;
-    font-variant-numeric: tabular-nums;
-  }
 
   /* Centrage vertical/horizontal & typographie géante des 6 tuiles */
-  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    text-align: center;
-    padding: clamp(10px, 1.8vh, 22px) 16px;
-    min-height: 0;
-    border-radius: 16px;
-    border-width: 1.5px;
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .hud-label {
-    font-size: clamp(12px, 1vw, 14px);
-    letter-spacing: 0.1em;
-    margin-bottom: clamp(4px, 1vh, 10px);
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .hud-value-huge,
-  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .hud-value {
-    font-size: clamp(2.15rem, min(4.5vw, 6.8vh), 4.5rem);
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.05;
-    margin: 0;
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .unit {
-    font-size: clamp(0.85rem, min(1.3vw, 2.2vh), 1.35rem);
-    font-weight: 800;
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .hud-sub {
-    font-size: clamp(12px, min(1.05vw, 1.8vh), 15px);
-    color: #cbd5e1;
-    margin-top: clamp(4px, 1vh, 10px);
-    font-weight: 600;
-  }
 
   /* Ordre 3x2 et couleurs d'accentuation */
-  .cockpit-hud.cockpit-expanded .hud-card-distance {
-    order: 1;
-    border-color: rgba(255, 77, 109, 0.65);
-    background: linear-gradient(135deg, rgba(255, 77, 109, 0.14), rgba(10, 15, 30, 0.96));
-  }
-  .cockpit-hud.cockpit-expanded .hud-card-distance .hud-label {
-    color: #ff4d6d;
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card-pace {
-    order: 2;
-    border-color: rgba(56, 189, 248, 0.7);
-    background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(10, 15, 30, 0.96));
-  }
-  .cockpit-hud.cockpit-expanded .hud-card-pace .hud-label {
-    color: #38bdf8;
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card-power {
-    order: 3;
-    border-color: rgba(34, 211, 238, 0.6);
-    background: linear-gradient(135deg, rgba(34, 211, 238, 0.12), rgba(10, 15, 30, 0.96));
-  }
-  .cockpit-hud.cockpit-expanded .hud-card-power .hud-label {
-    color: #22d3ee;
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card-cadence {
-    order: 4;
-    border-color: rgba(45, 212, 191, 0.6);
-    background: linear-gradient(135deg, rgba(45, 212, 191, 0.12), rgba(10, 15, 30, 0.96));
-  }
-  .cockpit-hud.cockpit-expanded .hud-card-cadence .hud-label {
-    color: #2dd4bf;
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card-speed {
-    order: 5;
-    border-color: rgba(167, 139, 250, 0.6);
-    background: linear-gradient(135deg, rgba(167, 139, 250, 0.12), rgba(10, 15, 30, 0.96));
-  }
-  .cockpit-hud.cockpit-expanded .hud-card-speed .hud-label {
-    color: #a78bfa;
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card-hr {
-    order: 6;
-    border-color: rgba(251, 113, 133, 0.6);
-    background: linear-gradient(135deg, rgba(251, 113, 133, 0.12), rgba(10, 15, 30, 0.96));
-  }
-  .cockpit-hud.cockpit-expanded .hud-card-hr .hud-label {
-    color: #fb7185;
-  }
 }
+
 
 /* Fallback Desktop si fenêtre très basse (< 560px de hauteur) : défilement vertical sûr */
-@media (min-width: 769px) and (max-height: 559px) {
-  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)),
-  .game-container.pure-screen-active:has(.cockpit-hud):not(:has(.finish-celebration-banner)) {
-    height: auto;
-    min-height: 100dvh;
-    max-height: none;
-    overflow-y: auto;
-  }
-
-  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)) .race-arena,
-  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)) app-cockpit-view {
-    overflow: visible;
-  }
-
-  .cockpit-hud.cockpit-expanded {
-    min-height: 460px;
-  }
-}
 
 /* ==========================================================================
    CORRECTIF FINAL MODE COCKPIT SMARTPHONE PAYSAGE (max-height: 500px)
    ========================================================================== */
-@media (max-height: 500px) and (orientation: landscape) {
-  /* Verrouillage strict 100dvh sans défilement vertical ni espace vide */
-  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)),
-  .game-container.pure-screen-active:has(.cockpit-hud):not(:has(.finish-celebration-banner)),
-  .game-container.rigid-viewport:has(.cockpit-hud):not(:has(.finish-celebration-banner)) {
-    height: 100dvh !important;
-    min-height: 100dvh !important;
-    max-height: 100dvh !important;
-    overflow: hidden !important;
-    display: flex !important;
-    flex-direction: column !important;
-    padding: max(4px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(4px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)) !important;
-    box-sizing: border-box !important;
-  }
-
-  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)) .race-arena,
-  .game-container:has(.cockpit-hud):not(:has(.finish-celebration-banner)) app-cockpit-view {
-    flex: 1 1 0 !important;
-    min-height: 0 !important;
-    overflow: hidden !important;
-    padding: 0 !important;
-    gap: 6px !important;
-  }
-
-  /* 1. Barre supérieure : suppression du doublon Quitter (plein écran) et du chevron vide */
-  .cockpit-progress-strip {
-    padding: 5px 10px 4px !important;
-    margin: 0 !important;
-    border-radius: 10px !important;
-  }
-
-  .cockpit-progress-head.cockpit-desktop-only {
-    margin-bottom: 4px !important;
-    gap: 8px !important;
-  }
-
-  .cockpit-quick-nav .btn-quick-fullscreen,
-  .cockpit-head-center .cockpit-spectator-sep,
-  .cockpit-head-center .cockpit-spectator-select {
-    display: none !important;
-  }
-
-  .cockpit-progress-track {
-    block-size: 4px !important;
-  }
-
-  /* 2. Grille 5 colonnes : 2 blocs en haut (3+2 cols) et 5 tuiles côte à côte en bas */
-  .cockpit-hud.cockpit-expanded {
-    flex: 1 1 0 !important;
-    min-height: 0 !important;
-    height: 100% !important;
-    display: grid !important;
-    grid-template-columns: repeat(5, 1fr) !important;
-    grid-template-rows: minmax(0, 0.9fr) minmax(0, 1.1fr) !important;
-    gap: 8px !important;
-    padding: 0 !important;
-    margin: 0 !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card {
-    grid-column: 1 / 4 !important;
-    grid-row: 1 !important;
-    order: 0 !important;
-    min-height: 0 !important;
-    padding: 8px 12px !important;
-    gap: 10px !important;
-    overflow: hidden !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .primary-card,
-  .cockpit-hud.cockpit-expanded .hud-card-distance {
-    grid-column: 4 / 6 !important;
-    grid-row: 1 !important;
-    order: 1 !important;
-    min-height: 0 !important;
-    padding: 8px 10px !important;
-    overflow: hidden !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card-pace    { grid-column: 1 !important; grid-row: 2 !important; order: 2 !important; }
-  .cockpit-hud.cockpit-expanded .hud-card-power   { grid-column: 2 !important; grid-row: 2 !important; order: 3 !important; }
-  .cockpit-hud.cockpit-expanded .hud-card-cadence { grid-column: 3 !important; grid-row: 2 !important; order: 4 !important; }
-  .cockpit-hud.cockpit-expanded .hud-card-speed   { grid-column: 4 !important; grid-row: 2 !important; order: 5 !important; }
-  .cockpit-hud.cockpit-expanded .hud-card-hr      { grid-column: 5 !important; grid-row: 2 !important; order: 6 !important; }
-
-  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card):not(.primary-card) {
-    padding: 8px 4px !important;
-    min-width: 0 !important;
-    min-height: 0 !important;
-    overflow: hidden !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card):not(.primary-card) .hud-label {
-    font-size: clamp(9px, 1.05vw, 11px) !important;
-    letter-spacing: 0.04em !important;
-    margin-bottom: 2px !important;
-    white-space: nowrap !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card):not(.primary-card) .hud-value,
-  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card):not(.primary-card) .hud-value-huge {
-    font-size: clamp(1.25rem, 2.8vw, 1.75rem) !important;
-    line-height: 1.05 !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .primary-card .hud-value-huge {
-    font-size: clamp(1.6rem, 3.4vw, 2.25rem) !important;
-    line-height: 1.05 !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .unit {
-    font-size: clamp(0.62rem, 0.95vw, 0.78rem) !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .hud-card:not(.rank-gap-card) .hud-sub {
-    font-size: clamp(9.5px, 1.05vw, 11px) !important;
-    margin-top: 2px !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    max-width: 100% !important;
-  }
-
-  /* 3. Recadrage du titre Rang : -- / 3 dans CLASSEMENT DIRECT */
-  .cockpit-hud.cockpit-expanded .rank-gap-card .rank-gap-header-row {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: flex-start !important;
-    justify-content: center !important;
-    gap: 2px !important;
-    margin: 0 !important;
-    padding: 0 !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .hud-label {
-    font-size: 10px !important;
-    line-height: 1.1 !important;
-    margin: 0 !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .rank-val {
-    font-size: 1.5rem !important;
-    line-height: 1.1 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    white-space: nowrap !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .rank-val .unit {
-    font-size: 0.85rem !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .gap-metrics-grid {
-    padding-left: 12px !important;
-    gap: 6px !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .gap-col {
-    padding: 0 4px !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .gap-title {
-    font-size: 9.5px !important;
-  }
-
-  .cockpit-hud.cockpit-expanded .rank-gap-card .gap-val {
-    font-size: 0.95rem !important;
-  }
-}
 
 /* -------------------------------------------------------------
    STYLES FIN DE COURSE SALON PRIVÉ & ACTIONS RETOUR PUBLIC
@@ -10781,8 +9300,8 @@ app-cockpit-view {
   text-decoration: underline;
   filter: brightness(1.15);
 }
-
 @media (max-width: 720px) {
+
   .rules-points-grid,
   .rules-leagues-grid,
   .rules-rankings-grid,
@@ -10790,6 +9309,7 @@ app-cockpit-view {
     grid-template-columns: 1fr;
   }
 }
+
 
 .btn-standings-tab {
   flex: 1;
@@ -10973,42 +9493,6 @@ app-cockpit-view {
   padding: 1.8rem 1.6rem !important;
 }
 
-.weekly-summary-header {
-  margin-bottom: 1.2rem;
-}
-
-.weekly-summary-icon {
-  font-size: 3.2rem;
-  display: block;
-  margin-bottom: 0.5rem;
-}
-
-.weekly-summary-header h3 {
-  font-size: 1.35rem;
-  font-weight: 800;
-  margin: 0 0 0.4rem 0;
-  color: #f8fafc;
-}
-
-.weekly-summary-header p {
-  font-size: 0.88rem;
-  color: #94a3b8;
-  margin: 0;
-  line-height: 1.4;
-}
-
-.weekly-summary-header.outcome-promoted h3 {
-  color: #10b981;
-}
-
-.weekly-summary-header.outcome-relegated h3 {
-  color: #f87171;
-}
-
-.weekly-summary-header.outcome-frozen h3 {
-  color: #38bdf8;
-}
-
 .summary-stat-grid {
   display: flex;
   align-items: center;
@@ -11161,8 +9645,8 @@ app-cockpit-view {
   border-radius: 16px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 25px rgba(168, 85, 247, 0.35);
 }
-
 @media (max-width: 768px) {
+
   .modal-admin-card {
     width: 100%;
     max-width: 100%;
@@ -11172,6 +9656,7 @@ app-cockpit-view {
     border-bottom: none;
   }
 }
+
 
 .btn-hud.btn-admin-backoffice:hover {
   background: linear-gradient(135deg, rgba(168, 85, 247, 0.4) 0%, rgba(139, 92, 246, 0.5) 100%);
@@ -11234,8 +9719,8 @@ app-cockpit-view {
 .regatta-under-canvas-hud .regatta-portrait-bottom-timer {
   display: none;
 }
-
 @media (orientation: portrait) and (max-width: 768px) {
+
   .regatta-under-canvas-hud .regatta-portrait-bottom-timer {
     display: flex;
     align-items: center;
@@ -11304,6 +9789,7 @@ app-cockpit-view {
     color: #39ff14;
   }
 }
+
 
 .regatta-under-canvas-hud .hud-mini-card {
   padding: calc(0.35rem + (var(--regatta-zoom, 1) - 1) * 0.12rem) calc(0.5rem + (var(--regatta-zoom, 1) - 1) * 0.2rem);
@@ -11672,8 +10158,8 @@ app-cockpit-view {
   touch-action: pan-y !important;
   box-sizing: border-box;
 }
-
 @media (max-width: 640px) {
+
   .regatta-launch-overlay {
     align-items: flex-end !important;
     padding: 0 !important;
@@ -11700,6 +10186,7 @@ app-cockpit-view {
     touch-action: pan-y !important;
   }
 }
+
 
 .regatta-launch-logo {
   margin-bottom: 1.1rem;
@@ -12370,14 +10857,15 @@ app-cockpit-view {
   border-color: #ef4444;
   color: #fecaca;
 }
-
 @media (max-width: 640px) {
+
   .duel-window-row,
   .duel-days-row {
     flex-wrap: wrap;
     white-space: normal;
   }
 }
+
 
 .duel-pref-actions {
   margin-top: 0.75rem;
@@ -12502,8 +10990,8 @@ app-cockpit-view {
   justify-content: center;
   gap: 0.3rem;
 }
-
 @media (orientation: landscape) and (max-height: 520px) {
+
   .smartphone-fullscreen-pin-card {
     padding: 0.75rem 1.6rem;
     gap: 0.35rem;
@@ -12527,6 +11015,7 @@ app-cockpit-view {
     font-size: 0.72rem;
   }
 }
+
 
 /* =========================================================================
    WATCH PIN INVITATION OVERLAY (DEFAULT RACE & REGATTA VIEW PROMPT)
@@ -12708,8 +11197,8 @@ app-cockpit-view {
   70% { transform: scale(1.2); opacity: 1; box-shadow: 0 0 0 6px rgba(0, 240, 255, 0); }
   100% { transform: scale(0.9); opacity: 0.5; box-shadow: 0 0 0 0 rgba(0, 240, 255, 0); }
 }
-
 @media (max-width: 600px) {
+
   .watch-pin-card {
     padding: 1.4rem 1.6rem;
     border-radius: 18px;
@@ -12724,6 +11213,7 @@ app-cockpit-view {
     font-size: 0.92rem;
   }
 }
+
 
 /* Toast / Overlay récapitulatif DNF (Abandon de course) */
 .dnf-summary-toast {
@@ -12786,6 +11276,7 @@ app-cockpit-view {
   box-shadow: inset 3px 0 0 #00f0ff;
 }
 @media (pointer: coarse) {
+
   .cockpit-floating-leaderboard .mini-lead-row,
   .regatta-floating-leaderboard-panel .mini-lead-row {
     min-block-size: 44px;
@@ -12794,11 +11285,8 @@ app-cockpit-view {
   }
 }
 
+
 /* ---- Conditions Générales d'Utilisation : Page directe & sélecteur de langue ---- */
-html:has(.legal-standalone-overlay),
-body:has(.legal-standalone-overlay) {
-  overflow: hidden !important;
-}
 
 .modal-overlay.legal-standalone-overlay {
   position: fixed;
@@ -12828,82 +11316,6 @@ body:has(.legal-standalone-overlay) {
   margin: 0 auto !important;
 }
 
-.modal-card.legal-standalone-card .legal-content {
-  max-block-size: none !important;
-  max-height: none !important;
-  overflow: visible !important;
-  padding-right: 0;
-  font-size: 0.94rem;
-  line-height: 1.7;
-}
-
-.legal-doc-header-row {
-  flex-wrap: wrap;
-  gap: 0.75rem 1rem;
-  align-items: center;
-}
-
-.legal-standalone-brand-title {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  min-inline-size: 0;
-}
-
-.legal-brand-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  align-self: flex-start;
-  padding: 0.22rem 0.65rem;
-  border-radius: 999px;
-  font-size: 0.76rem;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: #00e5ff;
-  background: rgba(0, 229, 255, 0.12);
-  border: 1px solid rgba(0, 229, 255, 0.35);
-}
-
-.legal-standalone-title {
-  font-family: var(--font-race);
-  letter-spacing: 1.3px;
-  color: var(--neon-cyan);
-  margin: 0;
-  font-size: clamp(1.15rem, 1rem + 0.9vw, 1.55rem);
-  line-height: 1.25;
-}
-
-.legal-modal-header-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  flex-shrink: 0;
-}
-
-.legal-direct-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.42rem 0.7rem;
-  border-radius: 8px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: #00e5ff;
-  background: rgba(0, 229, 255, 0.08);
-  border: 1px solid rgba(0, 229, 255, 0.3);
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background 0.18s ease, border-color 0.18s ease;
-}
-
-.legal-direct-link:hover,
-.legal-direct-link:focus-visible {
-  background: rgba(0, 229, 255, 0.18);
-  border-color: #00e5ff;
-}
-
 .btn-legal-back {
   min-block-size: 42px;
   padding: 0.5rem 0.95rem;
@@ -12924,66 +11336,8 @@ body:has(.legal-standalone-overlay) {
   border-color: #00e5ff;
   color: #ffffff;
 }
-
-.legal-lang-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  margin-top: 0.85rem;
-  padding: 0.7rem 0.85rem;
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.8);
-  border: 1px solid rgba(148, 163, 184, 0.22);
-}
-
-.legal-lang-label {
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: #94a3b8;
-  letter-spacing: 0.4px;
-}
-
-.legal-lang-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
-.legal-lang-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-block-size: 38px;
-  padding: 0.35rem 0.7rem;
-  border-radius: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  background: rgba(255, 255, 255, 0.04);
-  color: #cbd5e1;
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
-}
-
-.legal-lang-btn:hover,
-.legal-lang-btn:focus-visible {
-  background: rgba(0, 229, 255, 0.12);
-  border-color: rgba(0, 229, 255, 0.55);
-  color: #ffffff;
-}
-
-.legal-lang-btn.active {
-  background: rgba(0, 229, 255, 0.22);
-  border-color: #00e5ff;
-  color: #ffffff;
-  box-shadow: 0 0 12px rgba(0, 229, 255, 0.25);
-}
-
-.legal-contact-footer {
-  margin-top: 1rem;
-}
-
 @media (max-width: 640px) {
+
   .modal-overlay.legal-standalone-overlay {
     padding: max(0.75rem, var(--safe-top, 0.75rem)) max(0.65rem, var(--safe-right, 0.65rem)) max(1.5rem, var(--safe-bottom, 1.25rem)) max(0.65rem, var(--safe-left, 0.65rem)) !important;
     overflow-y: auto !important;
@@ -12992,12 +11346,8 @@ body:has(.legal-standalone-overlay) {
     border-radius: 14px !important;
     padding: 1rem !important;
   }
-  .legal-lang-btn {
-    min-block-size: 42px;
-    flex: 1 1 calc(50% - 0.45rem);
-    justify-content: center;
-  }
 }
+
 
 .badge-test-mode {
   display: inline-flex;
@@ -13019,6 +11369,7 @@ body:has(.legal-standalone-overlay) {
    Isolation stricte : n'affecte ni le Desktop (>= 600px) ni le Mode Portrait
    ========================================================================== */
 @media (max-height: 500px) and (orientation: landscape) {
+
   .game-container:has(app-regatta-view):not(:has(.finish-celebration-banner)),
   .game-container.rigid-viewport:has(app-regatta-view):not(:has(.finish-celebration-banner)),
   .game-container.mobile-fullscreen-view:has(app-regatta-view):not(:has(.finish-celebration-banner)),
@@ -13076,6 +11427,7 @@ body:has(.legal-standalone-overlay) {
   }
 }
 
+
 /* ==========================================================================
    MOBILE PORTRAIT COMPACT REDESIGN (<= 768px & orientation: portrait)
    Desktop (>= 769px) et Mode Paysage strictement préservés.
@@ -13091,8 +11443,8 @@ body:has(.legal-standalone-overlay) {
 .landscape-right-col {
   display: none;
 }
-
 @media (max-width: 768px) and (orientation: portrait) {
+
   /* 1. Header sur une seule ligne + actions compactes à droite */
   .hud-header {
     padding: max(0.4rem, var(--safe-top)) max(0.65rem, var(--safe-right)) 0.45rem max(0.65rem, var(--safe-left));
@@ -13552,11 +11904,13 @@ body:has(.legal-standalone-overlay) {
   }
 }
 
+
 /* ==========================================================================
    SMARTPHONE LANDSCAPE COMPACT 2-COLUMN HUB (max-height: 500px, orientation: landscape)
    Desktop (min-height: 501px) et Mobile Portrait strictement préservés.
    ========================================================================== */
 @media (max-height: 500px) and (orientation: landscape) {
+
   .game-container {
     padding-block-end: calc(52px + var(--safe-bottom));
   }
@@ -14144,6 +12498,7 @@ body:has(.legal-standalone-overlay) {
   }
 }
 
+
 /* ==========================================================================
    DESKTOP UNIFIED COMPACT HUB (min-width: 769px and min-height: 501px)
    Mobile Portrait (<= 768px) et Mobile Paysage (max-height: 500px) préservés.
@@ -14153,8 +12508,8 @@ body:has(.legal-standalone-overlay) {
 .desktop-guest-compat-line {
   display: none;
 }
-
 @media (min-width: 769px) and (min-height: 501px) {
+
   /* 1. En-tête Desktop unifié sur UNE seule ligne (height: 60px) */
   .hud-header {
     padding: 0 20px !important;
@@ -14843,6 +13198,7 @@ body:has(.legal-standalone-overlay) {
   }
 }
 
+
 /* ==========================================================================
    BOUTON CENTRAL DÉPART ANTICIPÉ ORGANISATEUR (SMARTPHONE PORTRAIT & PAYSAGE)
    ========================================================================== */
@@ -14855,9 +13211,9 @@ body:has(.legal-standalone-overlay) {
     transform: rotate(360deg);
   }
 }
-
 @media (orientation: portrait) and (max-width: 768px),
        (orientation: landscape) and (max-height: 600px) {
+
   .regatta-mobile-early-start-overlay {
     position: absolute;
     inset: 0;
@@ -14941,6 +13297,7 @@ body:has(.legal-standalone-overlay) {
 }
 
 @media (orientation: portrait) and (max-width: 768px) {
+
   .btn-mobile-early-start {
     min-width: 220px;
     padding: 14px 22px;
@@ -14950,12 +13307,14 @@ body:has(.legal-standalone-overlay) {
 }
 
 @media (orientation: landscape) and (max-height: 600px) {
+
   .btn-mobile-early-start {
     padding: 9px 18px;
     font-size: 0.84rem;
     border-radius: 12px;
   }
 }
+
 
 /* ===== Notifications temps réel (Invitations & Annulations) ===== */
 .rr-notif-toast-stack {

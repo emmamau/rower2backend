@@ -7,7 +7,7 @@ import { NextRaceInfo, PastRaceResult } from '../../models/rower-data.model';
 import { UserProfile, UserLastRaceSummary, KayakCustomization, RegattaPreferences } from '../../models/user.model';
 import { LeagueInfo, getLeagueByPoints } from '../../utils/league.util';
 import { RegattaCanvasComponent } from '../regatta-canvas/regatta-canvas.component';
-import { PrivateModalTab } from '../private-room-manager/private-room-manager.component';
+import { PrivateModalTab } from '../../models/private-room.model';
 
 @Component({
   selector: 'app-home-dashboard',
