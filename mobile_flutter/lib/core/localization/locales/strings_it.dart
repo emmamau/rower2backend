@@ -1252,4 +1252,9 @@ const Map<String, String> stringsIt = {
   'perm_room_in_progress': 'La gara è già in corso. Torna per il prossimo appuntamento.',
   'perm_room_wait_admin': 'In attesa del segnale di partenza dell\'amministratore (conto alla rovescia obbligatorio di 15 s).',
   'perm_room_admin_start': 'Avvia gara (15s)',
+  'race_wait_connect_hardware_hint': 'Collega prima il tuo orologio Garmin o il vogatore BLE per accedere alla partenza.',
+  'race_wait_connect_hardware_btn': 'Collega orologio o vogatore',
+  'garmin_pin_resend_tooltip': 'Invia di nuovo il codice PIN all\'orologio Garmin',
+  'garmin_pin_resend_success': 'Codice PIN inviato all\'orologio Garmin',
+  'garmin_pin_resend_error': 'Invio del PIN all\'orologio non riuscito: {reason}',
 };

@@ -1252,4 +1252,9 @@ const Map<String, String> stringsPt = {
   'perm_room_in_progress': 'A corrida já está em andamento. Volte na próxima sessão.',
   'perm_room_wait_admin': 'Aguardando o sinal de largada do administrador (contagem regressiva obrigatória de 15 s).',
   'perm_room_admin_start': 'Iniciar corrida (15s)',
+  'race_wait_connect_hardware_hint': 'Conecte primeiro seu relógio Garmin ou seu remo BLE para entrar na largada.',
+  'race_wait_connect_hardware_btn': 'Conectar relógio ou remo',
+  'garmin_pin_resend_tooltip': 'Reenviar código PIN para o relógio Garmin',
+  'garmin_pin_resend_success': 'Código PIN reenviado para o relógio Garmin',
+  'garmin_pin_resend_error': 'Falha ao enviar PIN para o relógio: {reason}',
 };

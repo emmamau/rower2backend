@@ -352,6 +352,28 @@ class ApiClient {
     );
   }
 
+  /// Force l'envoi / la mise à disposition du code PIN d'un salon privé vers la montre Garmin appairée
+  /// (POST /api/rooms/:identifier/push-pin)
+  Future<Response> pushPinToPrivateRoom({
+    required String identifier,
+    String? userId,
+    String? deviceToken,
+  }) async {
+    final cleanId = Uri.encodeComponent(identifier.trim());
+    return _dio.post(
+      '/api/rooms/$cleanId/push-pin',
+      data: {
+        if (userId != null && userId.isNotEmpty) 'userId': userId,
+        if (deviceToken != null && deviceToken.isNotEmpty)
+          'deviceToken': deviceToken,
+      },
+      options: Options(
+        sendTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 8),
+      ),
+    );
+  }
+
   // ==========================================
   // COURSE PUBLIQUE
   // ==========================================

@@ -1134,6 +1134,15 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 onGoToWaterLine: () {
                   setState(() => _waitingOverlayDismissed = true);
                 },
+                onConnectHardware: () {
+                  BleScannerSheet.show(
+                    context,
+                    requireValidationToEnter: false,
+                  );
+                },
+                onForcePushPin: () => ref
+                    .read(raceControllerProvider.notifier)
+                    .forcePushPinToWatch(),
               ),
 
             // Décompte géant 3 - 2 - 1 - GO ! au centre de l'écran (comme sur le front web)
@@ -1665,10 +1674,37 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     );
   }
 
+  Future<void> _handleForcePushPinToWatch(I18nNotifier i18n) async {
+    final garminState = ref.read(garminPairingProvider);
+    if (garminState.isPushingPin) return;
+    HapticFeedback.lightImpact();
+    final res =
+        await ref.read(raceControllerProvider.notifier).forcePushPinToWatch();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          res.success
+              ? i18n.t('garmin_pin_resend_success')
+              : i18n.t('garmin_pin_resend_error', {
+                  'reason': res.message ?? res.errorCode ?? 'Erreur',
+                }),
+        ),
+        backgroundColor:
+            res.success ? const Color(0xFF0E7490) : const Color(0xFFB91C1C),
+        duration: const Duration(seconds: 3),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   Widget _buildGarminPrivatePinPill(RaceSessionState state, I18nNotifier i18n) {
     final pin = state.privateRoomPin.isNotEmpty ? state.privateRoomPin : state.privateRoomCode;
     if (pin.isEmpty) return const SizedBox.shrink();
-    final isGarmin = ref.watch(garminPairingProvider).isPaired ||
+    final garminState = ref.watch(garminPairingProvider);
+    final isGarmin = garminState.isPaired ||
         state.activeTelemetrySource == 'garmin';
     return InkWell(
       onTap: () => _copyPin(pin),
@@ -1690,11 +1726,40 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              isGarmin ? Icons.watch_rounded : Icons.vpn_key_rounded,
-              color: AppColors.cyan,
-              size: 16,
-            ),
+            if (isGarmin)
+              Tooltip(
+                message: i18n.t('garmin_pin_resend_tooltip'),
+                child: InkWell(
+                  key: const Key('header_garmin_resend_pin_pill_btn'),
+                  onTap: garminState.isPushingPin
+                      ? null
+                      : () => _handleForcePushPinToWatch(i18n),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: garminState.isPushingPin
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.cyan,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.watch_rounded,
+                            color: AppColors.cyan,
+                            size: 18,
+                          ),
+                  ),
+                ),
+              )
+            else
+              const Icon(
+                Icons.vpn_key_rounded,
+                color: AppColors.cyan,
+                size: 16,
+              ),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -1739,18 +1804,48 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   Widget _buildPrivateRoomBanner(RaceSessionState state, I18nNotifier i18n) {
     final pin = state.privateRoomPin.isNotEmpty ? state.privateRoomPin : state.privateRoomCode;
     final autoCollapsed = _isPrivateBannerCollapsed || state.countdownSeconds > 0;
-    final isGarmin = ref.watch(garminPairingProvider).isPaired ||
+    final garminState = ref.watch(garminPairingProvider);
+    final isGarmin = garminState.isPaired ||
         state.activeTelemetrySource == 'garmin';
     return Container(
       color: const Color(0xFF132038),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       child: Row(
         children: [
-          Icon(
-            isGarmin ? Icons.watch_rounded : Icons.lock_rounded,
-            color: AppColors.cyan,
-            size: 14,
-          ),
+          if (isGarmin && pin.isNotEmpty)
+            Tooltip(
+              message: i18n.t('garmin_pin_resend_tooltip'),
+              child: InkWell(
+                key: const Key('header_garmin_resend_pin_banner_btn'),
+                onTap: garminState.isPushingPin
+                    ? null
+                    : () => _handleForcePushPinToWatch(i18n),
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: garminState.isPushingPin
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.cyan,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.watch_rounded,
+                          color: AppColors.cyan,
+                          size: 16,
+                        ),
+                ),
+              ),
+            )
+          else
+            Icon(
+              isGarmin ? Icons.watch_rounded : Icons.lock_rounded,
+              color: AppColors.cyan,
+              size: 14,
+            ),
           const SizedBox(width: 5),
           if (pin.isNotEmpty)
             InkWell(

@@ -1252,4 +1252,9 @@ const Map<String, String> stringsDe = {
   'perm_room_in_progress': 'Das Rennen läuft bereits. Komm zum nächsten Termin wieder.',
   'perm_room_wait_admin': 'Warten auf das Startsignal des Administrators (verbindlicher 15-s-Countdown).',
   'perm_room_admin_start': 'Rennen starten (15s)',
+  'race_wait_connect_hardware_hint': 'Verbinde zuerst deine Garmin-Uhr oder deinen BLE-Ruderergometer, um teilzunehmen.',
+  'race_wait_connect_hardware_btn': 'Uhr oder Ruderer verbinden',
+  'garmin_pin_resend_tooltip': 'PIN-Code erneut an Garmin-Uhr senden',
+  'garmin_pin_resend_success': 'PIN-Code an Garmin-Uhr gesendet',
+  'garmin_pin_resend_error': 'PIN-Versand an Uhr fehlgeschlagen: {reason}',
 };

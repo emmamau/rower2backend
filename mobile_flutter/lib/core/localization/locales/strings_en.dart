@@ -1261,4 +1261,9 @@ const Map<String, String> stringsEn = {
   'perm_room_in_progress': 'The race is already in progress. Come back for the next session.',
   'perm_room_wait_admin': 'Waiting for the administrator to start the race (mandatory 15s countdown).',
   'perm_room_admin_start': 'Start race (15s)',
+  'race_wait_connect_hardware_hint': 'Connect your Garmin watch or BLE rower first to enter the race.',
+  'race_wait_connect_hardware_btn': 'Connect watch or rower',
+  'garmin_pin_resend_tooltip': 'Resend PIN code to Garmin watch',
+  'garmin_pin_resend_success': 'PIN code resent to Garmin watch',
+  'garmin_pin_resend_error': 'Failed to send PIN to watch: {reason}',
 };

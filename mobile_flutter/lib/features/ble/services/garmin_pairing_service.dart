@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
@@ -16,23 +18,41 @@ final garminPairingProvider =
   return GarminPairingNotifier(apiClient, socketService, storage, ref);
 });
 
+class GarminPinPushResult {
+  final bool success;
+  final String? errorCode;
+  final String? message;
+  final String? pin;
+
+  const GarminPinPushResult({
+    required this.success,
+    this.errorCode,
+    this.message,
+    this.pin,
+  });
+}
+
 class GarminPairingState {
   final bool isPaired;
   final String? pairingCode;
   final int expiresInSeconds;
   final bool isGenerating;
+  final bool isPushingPin;
   final String? deviceId;
   final String? deviceToken;
   final String? errorMessage;
+  final String? lastPinPushError;
 
   const GarminPairingState({
     this.isPaired = false,
     this.pairingCode,
     this.expiresInSeconds = 0,
     this.isGenerating = false,
+    this.isPushingPin = false,
     this.deviceId,
     this.deviceToken,
     this.errorMessage,
+    this.lastPinPushError,
   });
 
   bool get hasActiveCode => pairingCode != null && pairingCode!.isNotEmpty;
@@ -50,22 +70,29 @@ class GarminPairingState {
     bool clearPairingCode = false,
     int? expiresInSeconds,
     bool? isGenerating,
+    bool? isPushingPin,
     String? deviceId,
     bool clearDeviceId = false,
     String? deviceToken,
     bool clearDeviceToken = false,
     String? errorMessage,
     bool clearError = false,
+    String? lastPinPushError,
+    bool clearLastPinPushError = false,
   }) {
     return GarminPairingState(
       isPaired: isPaired ?? this.isPaired,
       pairingCode: clearPairingCode ? null : (pairingCode ?? this.pairingCode),
       expiresInSeconds: expiresInSeconds ?? this.expiresInSeconds,
       isGenerating: isGenerating ?? this.isGenerating,
+      isPushingPin: isPushingPin ?? this.isPushingPin,
       deviceId: clearDeviceId ? null : (deviceId ?? this.deviceId),
       deviceToken:
           clearDeviceToken ? null : (deviceToken ?? this.deviceToken),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      lastPinPushError: clearLastPinPushError
+          ? null
+          : (lastPinPushError ?? this.lastPinPushError),
     );
   }
 }
@@ -82,6 +109,9 @@ class GarminPairingNotifier extends StateNotifier<GarminPairingState> {
   Timer? _pollingTimer;
   StreamSubscription<Map<String, dynamic>>? _socketSub;
   String? _pendingUserId;
+  Future<void>? _initFuture;
+  String? _lastSuccessfulPinPushKey;
+  String? _inFlightPinPushKey;
 
   GarminPairingNotifier(
     this._apiClient,
@@ -90,7 +120,13 @@ class GarminPairingNotifier extends StateNotifier<GarminPairingState> {
     this._ref,
   ) : super(const GarminPairingState()) {
     _socketSub = _socketService.garminPairedStream.listen(_onSocketGarminPaired);
-    initFromStorageAndServer();
+    _initFuture = initFromStorageAndServer();
+  }
+
+  Future<void> ensureInitialized() async {
+    try {
+      await (_initFuture ?? Future.value());
+    } catch (_) {}
   }
 
   Future<void> initFromStorageAndServer() async {
@@ -143,6 +179,7 @@ class GarminPairingNotifier extends StateNotifier<GarminPairingState> {
     String? deviceId,
   }) async {
     if (!isGarminPaired) return;
+    clearPinPushCache();
     await _storage.saveGarminWatchPaired(true);
     if (deviceId != null && deviceId.isNotEmpty) {
       await _storage.saveGarminWatchDeviceId(deviceId);
@@ -328,6 +365,7 @@ class GarminPairingNotifier extends StateNotifier<GarminPairingState> {
     String? deviceId,
   }) async {
     _stopTimers();
+    clearPinPushCache();
     await _storage.saveGarminWatchPaired(true);
     await _storage.saveDeviceToken(deviceToken);
     if (deviceId != null && deviceId.isNotEmpty) {
@@ -353,6 +391,7 @@ class GarminPairingNotifier extends StateNotifier<GarminPairingState> {
 
   Future<void> disconnectWatch() async {
     _stopTimers();
+    clearPinPushCache();
     final tokenToRevoke = state.deviceToken ?? await _storage.getDeviceToken();
     final user = _ref.read(authControllerProvider).valueOrNull;
     final userToRevoke = user?.id ?? await _storage.getUserId();
@@ -373,7 +412,191 @@ class GarminPairingNotifier extends StateNotifier<GarminPairingState> {
 
   void resetLocalStateOnly() {
     _stopTimers();
+    clearPinPushCache();
     state = const GarminPairingState();
+  }
+
+  void clearPinPushCache() {
+    _lastSuccessfulPinPushKey = null;
+    _inFlightPinPushKey = null;
+  }
+
+  /// Envoie (ou force le renvoi) du code PIN d'un salon privé vers la montre Garmin appairée.
+  ///
+  /// - Attend la fin de l'initialisation stockage/serveur pour éviter les race conditions au démarrage.
+  /// - Déduplique uniquement les envois automatiques déjà réussis (`!force`) pour le même salon et le même token.
+  /// - En cas d'échec réseau/5xx, réessaie avec backoff exponentiel sans jamais bloquer un futur envoi.
+  /// - Quand `force == true` (appui manuel sur l'icône montre), contourne toute déduplication.
+  Future<GarminPinPushResult> pushRoomPinToWatch({
+    required String roomIdentifier,
+    String? userId,
+    bool force = false,
+    int maxRetries = 2,
+  }) async {
+    final cleanIdentifier = roomIdentifier.trim();
+    if (cleanIdentifier.isEmpty) {
+      debugPrint('[GarminPinPush] Aborted: empty roomIdentifier');
+      return const GarminPinPushResult(
+        success: false,
+        errorCode: 'ROOM_IDENTIFIER_REQUIRED',
+        message: 'Identifiant du salon manquant.',
+      );
+    }
+
+    await ensureInitialized();
+    if (!mounted) {
+      return const GarminPinPushResult(
+        success: false,
+        errorCode: 'DISPOSED',
+      );
+    }
+
+    final storedToken = (state.deviceToken != null && state.deviceToken!.isNotEmpty)
+        ? state.deviceToken
+        : await _storage.getDeviceToken();
+    final hasToken = storedToken != null && storedToken.trim().isNotEmpty;
+    if (!state.isPaired && !hasToken) {
+      debugPrint(
+        '[GarminPinPush] Aborted: watch not paired (room=$cleanIdentifier, force=$force)',
+      );
+      return const GarminPinPushResult(
+        success: false,
+        errorCode: 'NO_WATCH_PAIRED',
+        message: 'Aucune montre Garmin appairée.',
+      );
+    }
+
+    final authUser = _ref.read(authControllerProvider).valueOrNull;
+    final storedUserId = await _storage.getUserId();
+    final resolvedUserId = (userId != null && userId.trim().isNotEmpty)
+        ? userId.trim()
+        : ((authUser?.id.isNotEmpty == true)
+            ? authUser!.id
+            : (storedUserId ?? ''));
+
+    final pushKey = '$cleanIdentifier|${storedToken ?? ''}|$resolvedUserId';
+    if (!force && _lastSuccessfulPinPushKey == pushKey) {
+      debugPrint(
+        '[GarminPinPush] Skipped duplicate auto-push (room=$cleanIdentifier)',
+      );
+      return const GarminPinPushResult(success: true);
+    }
+    if (!force && _inFlightPinPushKey == pushKey) {
+      debugPrint(
+        '[GarminPinPush] Skipped concurrent auto-push already in flight (room=$cleanIdentifier)',
+      );
+      return const GarminPinPushResult(success: true);
+    }
+
+    _inFlightPinPushKey = pushKey;
+    state = state.copyWith(isPushingPin: true, clearLastPinPushError: true);
+    debugPrint(
+      '[GarminPinPush] Dispatch start (room=$cleanIdentifier, force=$force, '
+      'isPaired=${state.isPaired}, hasToken=$hasToken, userId=${resolvedUserId.isNotEmpty})',
+    );
+
+    final totalAttempts = force ? 2 : (maxRetries + 1);
+    GarminPinPushResult lastResult = const GarminPinPushResult(
+      success: false,
+      errorCode: 'UNKNOWN',
+    );
+
+    try {
+      for (var attempt = 1; attempt <= totalAttempts; attempt++) {
+        try {
+          final res = await _apiClient.pushPinToPrivateRoom(
+            identifier: cleanIdentifier,
+            userId: resolvedUserId.isNotEmpty ? resolvedUserId : null,
+            deviceToken: hasToken ? storedToken.trim() : null,
+          );
+          final data = res.data is Map
+              ? Map<String, dynamic>.from(res.data as Map)
+              : const <String, dynamic>{};
+
+          if (res.statusCode == 200 && data['success'] != false) {
+            _lastSuccessfulPinPushKey = pushKey;
+            debugPrint(
+              '[GarminPinPush] Success (room=$cleanIdentifier, attempt=$attempt, pin=${data['pin'] ?? ''})',
+            );
+            if (mounted) {
+              state = state.copyWith(
+                isPushingPin: false,
+                clearLastPinPushError: true,
+              );
+            }
+            return GarminPinPushResult(
+              success: true,
+              pin: data['pin']?.toString(),
+              message: data['message']?.toString(),
+            );
+          }
+
+          final errCode = data['code']?.toString();
+          final errMsg = data['message']?.toString() ?? 'HTTP ${res.statusCode}';
+          lastResult = GarminPinPushResult(
+            success: false,
+            errorCode: errCode ?? 'HTTP_${res.statusCode}',
+            message: errMsg,
+          );
+          debugPrint(
+            '[GarminPinPush] Server rejected (room=$cleanIdentifier, attempt=$attempt, '
+            'status=${res.statusCode}, code=$errCode, msg=$errMsg)',
+          );
+          // Ne pas réessayer les erreurs fonctionnelles définitives (4xx)
+          if (res.statusCode != null &&
+              res.statusCode! >= 400 &&
+              res.statusCode! < 500) {
+            break;
+          }
+        } on DioException catch (e) {
+          final status = e.response?.statusCode;
+          final data = e.response?.data is Map
+              ? Map<String, dynamic>.from(e.response!.data as Map)
+              : const <String, dynamic>{};
+          final errCode = data['code']?.toString() ??
+              (status != null ? 'HTTP_$status' : e.type.name);
+          final errMsg = data['message']?.toString() ?? e.message ?? 'Network error';
+          lastResult = GarminPinPushResult(
+            success: false,
+            errorCode: errCode,
+            message: errMsg,
+          );
+          debugPrint(
+            '[GarminPinPush] DioException (room=$cleanIdentifier, attempt=$attempt/$totalAttempts, '
+            'status=$status, code=$errCode, msg=$errMsg)',
+          );
+          if (status != null && status >= 400 && status < 500) {
+            break;
+          }
+        } catch (e) {
+          lastResult = GarminPinPushResult(
+            success: false,
+            errorCode: 'EXCEPTION',
+            message: e.toString(),
+          );
+          debugPrint(
+            '[GarminPinPush] Unexpected error (room=$cleanIdentifier, attempt=$attempt/$totalAttempts): $e',
+          );
+        }
+
+        if (attempt < totalAttempts && mounted) {
+          await Future.delayed(Duration(milliseconds: 600 * attempt));
+        }
+      }
+    } finally {
+      if (_inFlightPinPushKey == pushKey) {
+        _inFlightPinPushKey = null;
+      }
+      if (mounted) {
+        state = state.copyWith(
+          isPushingPin: false,
+          lastPinPushError: lastResult.success ? null : lastResult.message,
+          clearLastPinPushError: lastResult.success,
+        );
+      }
+    }
+
+    return lastResult;
   }
 
   void _stopTimers() {

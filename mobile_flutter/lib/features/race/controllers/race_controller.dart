@@ -140,6 +140,18 @@ final raceControllerProvider = StateNotifierProvider<RaceController, RaceSession
     ref.read(authControllerProvider).value?.displayPseudo ??
         ref.read(i18nProvider.notifier).t('race_guest_fallback'),
     isGarminPaired: () => ref.read(garminPairingProvider).isPaired,
+    pushPinToWatch: ({
+      required String roomIdentifier,
+      String? userId,
+      bool force = false,
+    }) =>
+        ref.read(garminPairingProvider.notifier).pushRoomPinToWatch(
+              roomIdentifier: roomIdentifier,
+              userId: userId,
+              force: force,
+            ),
+    clearGarminPinPushCache: () =>
+        ref.read(garminPairingProvider.notifier).clearPinPushCache(),
     translate: (key, [params]) => ref.read(i18nProvider.notifier).t(key, params),
     cancelReminder: (type, id) =>
         ref.read(notificationServiceProvider).cancelReminder(type, id),
@@ -149,6 +161,14 @@ final raceControllerProvider = StateNotifierProvider<RaceController, RaceSession
   ref.listen(authControllerProvider, (_, next) {
     final pseudo = next.value?.displayPseudo;
     if (pseudo != null) controller.updateUserDisplayName(pseudo);
+  });
+
+  // Si la montre Garmin finit de s'appairer (ou termine initFromStorageAndServer)
+  // alors que l'utilisateur est déjà dans un salon privé, pousser le PIN automatiquement.
+  ref.listen(garminPairingProvider, (prev, next) {
+    if (prev?.isPaired != true && next.isPaired) {
+      controller.onGarminWatchPaired();
+    }
   });
 
   ref.onDispose(() => controller.dispose());
@@ -161,6 +181,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
   final BleFtmsService _bleService;
   final SecureStorageService _storage;
   final bool Function()? _isGarminPaired;
+  final Future<GarminPinPushResult> Function({
+    required String roomIdentifier,
+    String? userId,
+    bool force,
+  })? _pushPinToWatch;
+  final VoidCallback? _clearGarminPinPushCache;
   final String Function(String key, [Map<String, dynamic>? params])? _translate;
   final Future<void> Function(NotificationEntityType type, String id)?
       _cancelReminder;
@@ -198,10 +224,18 @@ class RaceController extends StateNotifier<RaceSessionState> {
     this._storage,
     this._userDisplayName, {
     bool Function()? isGarminPaired,
+    Future<GarminPinPushResult> Function({
+      required String roomIdentifier,
+      String? userId,
+      bool force,
+    })? pushPinToWatch,
+    VoidCallback? clearGarminPinPushCache,
     String Function(String key, [Map<String, dynamic>? params])? translate,
     Future<void> Function(NotificationEntityType type, String id)?
         cancelReminder,
   })  : _isGarminPaired = isGarminPaired,
+        _pushPinToWatch = pushPinToWatch,
+        _clearGarminPinPushCache = clearGarminPinPushCache,
         _translate = translate,
         _cancelReminder = cancelReminder,
         super(RaceSessionState(myMetrics: _bleService.currentMetrics)) {
@@ -768,6 +802,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _socketService.joinRace(raceId);
     _hydrateRacersFromLeaderboard(raceId);
     _hydratePrivateRoomDetails(raceId);
+    if (!isInProgress) {
+      unawaited(_scheduleAutoPinPushIfNeeded());
+    }
   }
 
   /// Hydrate les métadonnées complètes du salon privé (organisateur, capacité, horaire)
@@ -815,6 +852,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
             ? computeDeterministicCountdownSeconds(startAtMs, _socketService.getSyncedServerNowMs())
             : ((nextPhase == RacePhase.countdown15s && cd > 0 && cd <= 15) ? cd : state.countdownSeconds);
 
+        final isWatchNowConnected = state.isWatchConnectedInRoom ||
+            d['isPinValidatedOnWatch'] == true ||
+            d['hasPlayerJoinedWaterLane'] == true ||
+            raceObj['isPinValidatedOnWatch'] == true;
+
         state = state.copyWith(
           phase: nextPhase,
           countdownSeconds: syncedCd,
@@ -825,9 +867,77 @@ class RaceController extends StateNotifier<RaceSessionState> {
           scheduledStartTime: sched,
           privateRoomPin: pin.isNotEmpty ? pin : state.privateRoomPin,
           privateRoomCode: code.isNotEmpty ? code : state.privateRoomCode,
+          isWatchConnectedInRoom: isWatchNowConnected,
         );
+        if (nextPhase == RacePhase.lobbyWaiting && !isWatchNowConnected) {
+          unawaited(_scheduleAutoPinPushIfNeeded());
+        }
       }
     } catch (_) {}
+  }
+
+  String _resolvePrivateRoomIdentifier() {
+    if (state.privateRoomCode.trim().isNotEmpty) {
+      return state.privateRoomCode.trim();
+    }
+    if (state.privateRoomPin.trim().isNotEmpty) {
+      return state.privateRoomPin.trim();
+    }
+    return state.raceId.trim();
+  }
+
+  Future<void> _scheduleAutoPinPushIfNeeded() async {
+    if (!mounted ||
+        !state.isPrivateSalon ||
+        state.isSpectatorOnly ||
+        state.isRacing ||
+        state.isFinished ||
+        state.isWatchConnectedInRoom) {
+      return;
+    }
+    final identifier = _resolvePrivateRoomIdentifier();
+    if (identifier.isEmpty || identifier == 'offline_solo') return;
+    if (_pushPinToWatch == null) return;
+    final res = await _pushPinToWatch!(
+      roomIdentifier: identifier,
+      userId: state.myUserId.isNotEmpty ? state.myUserId : null,
+      force: false,
+    );
+    if (!res.success) {
+      debugPrint(
+        '[RaceController] Auto Garmin PIN push failed '
+        '(room=$identifier, code=${res.errorCode}, msg=${res.message})',
+      );
+    }
+  }
+
+  /// Appelé quand la montre Garmin vient d'être appairée (ou initialisée) pendant qu'un salon privé est ouvert.
+  void onGarminWatchPaired() {
+    unawaited(_scheduleAutoPinPushIfNeeded());
+  }
+
+  /// Force manuellement le renvoi du code PIN du salon actif vers la montre Garmin (contourne la déduplication).
+  Future<GarminPinPushResult> forcePushPinToWatch() async {
+    final identifier = _resolvePrivateRoomIdentifier();
+    if (!state.isPrivateSalon || identifier.isEmpty || identifier == 'offline_solo') {
+      return const GarminPinPushResult(
+        success: false,
+        errorCode: 'ROOM_IDENTIFIER_REQUIRED',
+        message: 'Aucun salon privé actif.',
+      );
+    }
+    if (_pushPinToWatch == null) {
+      return const GarminPinPushResult(
+        success: false,
+        errorCode: 'UNAVAILABLE',
+        message: 'Service Garmin indisponible.',
+      );
+    }
+    return _pushPinToWatch!(
+      roomIdentifier: identifier,
+      userId: state.myUserId.isNotEmpty ? state.myUserId : null,
+      force: true,
+    );
   }
 
   /// Initialise une session d'entraînement hors-ligne 100% locale en attente du bouton Start
@@ -1036,6 +1146,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _lastGarminMetricMs = 0;
     _garminStrokeAccumulator = 0.0;
     _garminSyntheticStrokeCount = 0;
+    _clearGarminPinPushCache?.call();
   }
 
   void reset() {
