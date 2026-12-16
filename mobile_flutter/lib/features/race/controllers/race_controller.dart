@@ -1449,7 +1449,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _isSendingBoost = true;
 
     try {
-      final userId = (await _storage.getUserId()) ?? _userDisplayName;
+      final userId = state.myUserId.isNotEmpty
+          ? state.myUserId
+          : ((await _storage.getUserId()) ?? _userDisplayName);
       final devToken = await _storage.getDeviceToken();
       final deviceId = await _storage.getOrCreateDeviceId();
 
@@ -1494,7 +1496,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
         final d = Map<String, dynamic>.from(res.data as Map);
         _updateLiveRankFromBoost(d);
       }
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[RaceController] Telemetry sync error: $e');
+      }
     } finally {
       _isSendingBoost = false;
     }
@@ -1596,7 +1601,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     } catch (_) {}
 
     try {
-      final userId = (await _storage.getUserId()) ?? _userDisplayName;
+      final userId = state.myUserId.isNotEmpty
+          ? state.myUserId
+          : ((await _storage.getUserId()) ?? _userDisplayName);
       final devToken = await _storage.getDeviceToken();
       final deviceId = await _storage.getOrCreateDeviceId();
 
@@ -1616,6 +1623,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'strokeRate': m.strokeRate,
         'deviceToken': devToken,
         'deviceId': deviceId,
+        'source': _bleService.isVirtualRower ? 'simulator' : 'ftms',
+        'clientId': _socketService.socketId ?? deviceId,
         if (_bleService.isVirtualRower) 'isSimulated': true,
         'metrics': {
           'distanceM': targetDist,
@@ -1674,7 +1683,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     );
 
     try {
-      final userId = (await _storage.getUserId()) ?? _userDisplayName;
+      final userId = state.myUserId.isNotEmpty
+          ? state.myUserId
+          : ((await _storage.getUserId()) ?? _userDisplayName);
       final devToken = await _storage.getDeviceToken();
       final deviceId = await _storage.getOrCreateDeviceId();
 
@@ -1699,6 +1710,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'currentDistance': finalDistance,
         'deviceToken': devToken,
         'deviceId': deviceId,
+        'source': _bleService.isVirtualRower ? 'simulator' : 'ftms',
+        'clientId': _socketService.socketId ?? deviceId,
         if (_bleService.isVirtualRower) 'isSimulated': true,
       };
 
@@ -2024,13 +2037,15 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final myClientId = _socketService.socketId ?? '';
     final garminPairedLocal = _isGarminPaired?.call() ?? false;
     final bleConnected = _bleService.currentStatus == BleConnectionStatus.connected;
+    final physicalFtmsConnected = _bleService.isPhysicalRowerConnected;
 
     for (final r in merged) {
       if (_isSameUserId(r.userId, state.myUserId)) {
-        final isGarminSource = r.telemetrySource == 'garmin' ||
-            ((r.telemetrySource == null || r.telemetrySource!.isEmpty) &&
-                garminPairedLocal &&
-                !bleConnected);
+        final isGarminSource = !physicalFtmsConnected &&
+            (r.telemetrySource == 'garmin' ||
+                ((r.telemetrySource == null || r.telemetrySource!.isEmpty) &&
+                    garminPairedLocal &&
+                    !bleConnected));
         final playerReachedFinish = !r.isAbandoned &&
             (r.isFinished ||
                 (state.targetDistance > 0 && r.exactDist >= state.targetDistance));

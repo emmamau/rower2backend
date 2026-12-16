@@ -660,11 +660,19 @@ export class TelemetryController {
         const isGarminActive = Boolean(
           participantEntry.lastGarminAtMs && nowMs - participantEntry.lastGarminAtMs < TELEMETRY_PRIORITY_TIMEOUT_MS
         );
+        const isFtmsActive = Boolean(
+          participantEntry.activeTelemetrySource === "ftms" &&
+          participantEntry.lastFtmsAtMs &&
+          nowMs - participantEntry.lastFtmsAtMs < TELEMETRY_PRIORITY_TIMEOUT_MS
+        );
         const isNonZeroPacket = actualDistance > 0 || actualPower > 0 || actualSpm > 0;
 
         let rejectAsReadOnly = false;
-        if (incomingSource !== "garmin" && isGarminActive) {
-          // Priorité 1 (Absolue) : la montre Garmin pilote la course, les autres terminaux restent en visualisation seule
+        if (incomingSource === "garmin" && isFtmsActive) {
+          // Priorité 1 : le rameur FTMS connecté dans l'application Flutter reste prioritaire sur la montre Garmin
+          rejectAsReadOnly = true;
+        } else if (incomingSource !== "garmin" && incomingSource !== "ftms" && isGarminActive) {
+          // Les sources secondaires (web_ble / simulator) cèdent la priorité si une montre Garmin est active
           rejectAsReadOnly = true;
         } else if (incomingSource !== "garmin") {
           const lockedClientId = participantEntry.activeTelemetryClientId;

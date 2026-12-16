@@ -672,9 +672,9 @@ class ApiClient {
   // TÉLÉMÉTRIE /BOOST (SYNCHRONISATION COURSE)
   // ==========================================
 
-  /// Envoie un paquet de télémétrie coup par coup ou d'état final (POST /boost)
+  /// Envoie un paquet de télémétrie coup par coup ou d'état final (POST /api/v1/telemetry)
   Future<Response> sendBoostTelemetry(Map<String, dynamic> payload) async {
-    return _dio.post('/boost', data: payload);
+    return _dio.post('/api/v1/telemetry', data: payload);
   }
 
   /// Classement complet d'une course (GET /api/races/:id/leaderboard)
