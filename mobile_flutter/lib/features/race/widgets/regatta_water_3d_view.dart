@@ -26,6 +26,7 @@ class RegattaWater3DView extends StatefulWidget {
   final double myInstantForce;
   final String finishLabel;
   final String dnfLabel;
+  final bool allowFinishCelebration;
   final double zoomLevel;
   final ValueChanged<double>? onZoomChanged;
   final VoidCallback onWebGlUnsupported;
@@ -46,6 +47,7 @@ class RegattaWater3DView extends StatefulWidget {
     this.myInstantForce = 0.0,
     this.finishLabel = 'FINISH',
     this.dnfLabel = 'DNF',
+    this.allowFinishCelebration = true,
     this.zoomLevel = 1.0,
     this.onZoomChanged,
     required this.onWebGlUnsupported,
@@ -563,13 +565,17 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       if (currFollowDist < raceDist * 0.5 && _finishFxTriggered) {
         _finishFxTriggered = false;
       }
-      if (!_finishFxTriggered &&
-          ((_prevFollowedDist > 0 &&
-                  _prevFollowedDist < raceDist &&
-                  currFollowDist >= raceDist) ||
-              (currFollowDist >= raceDist &&
-                  (followBoat.status == 'finished' ||
-                      followBoat.status == 'completed')))) {
+      final followStatus = followBoat.status.trim().toLowerCase();
+      final isFollowAbandoned = followStatus == 'abandoned' ||
+          followStatus == 'dnf' ||
+          followStatus == 'quit' ||
+          followStatus == 'cancelled';
+      if (widget.allowFinishCelebration &&
+          !isFollowAbandoned &&
+          !_finishFxTriggered &&
+          _prevFollowedDist > 0 &&
+          _prevFollowedDist < raceDist &&
+          currFollowDist >= raceDist) {
         _finishFxTriggered = true;
         _finishFxRemaining = 3.2;
       }

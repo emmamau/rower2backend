@@ -212,6 +212,12 @@ class SecureStorageService {
     }
   }
 
+  /// Lecture/écriture générique de paires clé-valeur non sensibles (états UI persistants)
+  Future<String?> readValue(String key) => _storage.read(key: key);
+
+  Future<void> writeValue(String key, String value) =>
+      _storage.write(key: key, value: value);
+
   /// Efface la session joueur (déconnexion)
   Future<void> clearUserSession() async {
     await _storage.delete(key: _keyJwtToken);

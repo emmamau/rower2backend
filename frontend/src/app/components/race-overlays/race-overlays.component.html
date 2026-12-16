@@ -13,6 +13,12 @@
   role="dialog"
   aria-modal="true"
   [attr.aria-label]="i18n.t('OVERLAY_FINISH_CELEBRATION_ARIA')">
+  <button
+    type="button"
+    class="btn-dismiss-celebration"
+    (click)="dismissFinishCelebration.emit(false)"
+    [title]="i18n.t('BTN_CLOSE')"
+    [attr.aria-label]="i18n.t('BTN_CLOSE')">✕</button>
   <div class="fireworks-canvas-backdrop" aria-hidden="true">
     <div class="firework-burst burst-1"></div>
     <div class="firework-burst burst-2"></div>
@@ -26,6 +32,12 @@
     <!-- BRAVO ! -->
     <h2 class="celebration-bravo-title">{{ i18n.t('OVERLAY_BRAVO_TITLE') }}</h2>
     <p class="celebration-bravo-subtitle">{{ i18n.t('FINISH_CROSSED') }}</p>
+    <button
+      type="button"
+      class="btn-celebration-ranking"
+      (click)="dismissFinishCelebration.emit(true)">
+      {{ i18n.t('BTN_VIEW_RANKING') }}
+    </button>
   </div>
 </aside>
 

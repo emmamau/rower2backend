@@ -65,6 +65,7 @@ export class RaceOverlaysComponent implements OnChanges {
   isInAppNoticeDismissed = false;
 
   @Output() dismissOrientation = new EventEmitter<void>();
+  @Output() dismissFinishCelebration = new EventEmitter<boolean>();
   @Output() launchRegattaSplash = new EventEmitter<void>();
   @Output() dismissRegattaSplash = new EventEmitter<void>();
   @Output() timerPointerDown = new EventEmitter<PointerEvent>();

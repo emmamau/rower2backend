@@ -73,6 +73,7 @@ class RaceSessionState {
   final CoachLiveState? coachState;
   final bool isReadOnlyViewer;
   final String? activeTelemetrySource;
+  final bool wasHydratedAsEnded;
 
   const RaceSessionState({
     this.phase = RacePhase.idle,
@@ -121,10 +122,11 @@ class RaceSessionState {
     this.coachState,
     this.isReadOnlyViewer = false,
     this.activeTelemetrySource,
+    this.wasHydratedAsEnded = false,
   });
 
   // Getters de compatibilité
-  bool get isFinished => phase == RacePhase.finished;
+  bool get isFinished => phase == RacePhase.finished && !isAbandoned;
   bool get isDnf => isAbandoned || phase == RacePhase.abandoned;
   bool get isRacing => phase == RacePhase.racing || phase == RacePhase.solo;
   bool get isFirstStrokeMode =>
@@ -204,6 +206,7 @@ class RaceSessionState {
     bool? isReadOnlyViewer,
     String? activeTelemetrySource,
     bool clearActiveTelemetrySource = false,
+    bool? wasHydratedAsEnded,
   }) {
     return RaceSessionState(
       phase: phase ?? this.phase,
@@ -252,6 +255,7 @@ class RaceSessionState {
       coachState: clearCoachState ? null : (coachState ?? this.coachState),
       isReadOnlyViewer: isReadOnlyViewer ?? this.isReadOnlyViewer,
       activeTelemetrySource: clearActiveTelemetrySource ? null : (activeTelemetrySource ?? this.activeTelemetrySource),
+      wasHydratedAsEnded: wasHydratedAsEnded ?? this.wasHydratedAsEnded,
     );
   }
 }

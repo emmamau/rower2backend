@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
@@ -771,6 +772,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       isFalseStartPenaltyLocked: false,
       isAbandoned: false,
       isRaceStoppedByOrganizer: false,
+      wasHydratedAsEnded: false,
       isReadOnlyViewer: isSwitchingOrRestarting ? false : state.isReadOnlyViewer,
       clearActiveTelemetrySource: isSwitchingOrRestarting,
       clearCoachState: isSwitchingOrRestarting,
@@ -835,13 +837,22 @@ class RaceController extends StateNotifier<RaceSessionState> {
             state.countdownSeconds;
         final rawStatus = (raceObj['status'] ?? d['internalStatus'] ?? d['status'] ?? '').toString().toUpperCase();
         var nextPhase = state.phase;
+        var hydratedEnded = state.wasHydratedAsEnded;
         if (rawStatus == 'COUNTDOWN' &&
             state.phase != RacePhase.racing &&
             state.phase != RacePhase.finished) {
           nextPhase = RacePhase.countdown15s;
+          hydratedEnded = false;
         } else if ((rawStatus == 'RUNNING' || rawStatus == 'IN_PROGRESS') &&
             state.phase != RacePhase.finished) {
           nextPhase = RacePhase.racing;
+          hydratedEnded = false;
+        } else if ((rawStatus == 'COMPLETED' ||
+                rawStatus == 'FINISHED' ||
+                rawStatus == 'STOPPED') &&
+            state.phase != RacePhase.racing &&
+            state.phase != RacePhase.finished) {
+          hydratedEnded = true;
         }
 
         final startAtMs = _extractStartAtServerMs(
@@ -859,6 +870,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
         state = state.copyWith(
           phase: nextPhase,
+          wasHydratedAsEnded: hydratedEnded,
           countdownSeconds: syncedCd,
           startAtServerMs: startAtMs ?? state.startAtServerMs,
           isOrganizer: isOrg,
@@ -2245,6 +2257,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
         state = state.copyWith(startAtServerMs: startAtMs);
       }
     } else if (newStatus == 'finished' || newStatus == 'completed' || newStatus == 'stopped') {
+      // Ne jamais écraser un abandon (DNF) par un statut finished
+      if (state.isAbandoned || state.phase == RacePhase.abandoned) {
+        return;
+      }
       final frozenElapsed = _sessionChronometerSec > 0
           ? _sessionChronometerSec
           : state.elapsedTimeSeconds;

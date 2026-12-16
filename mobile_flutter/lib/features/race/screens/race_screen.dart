@@ -28,6 +28,7 @@ import '../models/live_racer_metric.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
 import '../services/offline_history_service.dart';
+import '../services/race_end_state_store.dart';
 import '../widgets/race_camera.dart';
 import '../widgets/false_start_overlay.dart';
 import '../widgets/fullscreen_cockpit.dart';
@@ -72,6 +73,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   late bool _isCockpitView;
   bool _showPodiumModal = false;
   bool _podiumTriggerScheduled = false;
+  final Set<String> _dismissedLeaderboardRaceIds = <String>{};
   bool _isLeaderboardOpen = false;
   Offset _coachHudOffset = Offset.zero;
   bool _isPrivateBannerCollapsed = false;
@@ -558,6 +560,14 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
 
   Future<void> _handlePodiumQuit(RaceSessionState sessionState) async {
     final storage = ref.read(secureStorageServiceProvider);
+    final endStateStore = RaceEndStateStore(storage);
+    if (sessionState.raceId.isNotEmpty) {
+      _dismissedLeaderboardRaceIds.add(sessionState.raceId);
+      await endStateStore.markLeaderboardDismissed(
+        sessionState.raceId,
+        sessionState.myUserId,
+      );
+    }
     if (!sessionState.isDnf) {
       await storage.incrementCompletedRacesCount();
     }
@@ -748,17 +758,39 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     });
 
     final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
-    if (!_isOffline &&
-        isCurrentRoute &&
-        (sessionState.isFinished || sessionState.isDnf) &&
-        !_showPodiumModal &&
-        !_podiumTriggerScheduled) {
+    final hasLocalDismiss = sessionState.raceId.isNotEmpty &&
+        _dismissedLeaderboardRaceIds.contains(sessionState.raceId);
+    if (shouldAutoTriggerPodiumModal(
+      sessionState: sessionState,
+      isOffline: _isOffline,
+      isCurrentRoute: isCurrentRoute,
+      showPodiumModal: _showPodiumModal,
+      podiumTriggerScheduled: _podiumTriggerScheduled,
+      wasHydratedAsEnded: sessionState.wasHydratedAsEnded,
+      hasDismissedLeaderboard: hasLocalDismiss,
+    )) {
       _podiumTriggerScheduled = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      final targetRaceId = sessionState.raceId;
+      final targetUserId = sessionState.myUserId;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
+        final endStateStore = RaceEndStateStore(ref.read(secureStorageServiceProvider));
+        final persistedDismissed = await endStateStore.hasLeaderboardDismissed(
+          targetRaceId,
+          targetUserId,
+        );
+        if (!mounted) return;
+        if (persistedDismissed) {
+          _dismissedLeaderboardRaceIds.add(targetRaceId);
+          _podiumTriggerScheduled = false;
+          return;
+        }
         final stillCurrent = ModalRoute.of(context)?.isCurrent ?? true;
         final latest = ref.read(raceControllerProvider);
-        if (!stillCurrent || (!latest.isFinished && !latest.isDnf)) {
+        if (!stillCurrent ||
+            latest.isDnf ||
+            !latest.isFinished ||
+            latest.wasHydratedAsEnded) {
           _podiumTriggerScheduled = false;
           return;
         }
@@ -888,6 +920,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       myInstantForce: sessionState.myMetrics.instantForce,
                       finishLabel: i18n.t('race_3d_finish_banner'),
                       dnfLabel: i18n.t('water_dnf'),
+                      allowFinishCelebration:
+                          !sessionState.isDnf && !sessionState.wasHydratedAsEnded,
                       zoomLevel: regattaPrefs.zoomLevel,
                       onZoomChanged: (z) {
                         ref.read(regattaPreferencesProvider.notifier).setZoomLevel(z);
@@ -1286,8 +1320,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 ),
               ),
 
-            // Modal Podium & Classement complet (uniquement sur état terminé/DNF)
-            if (_showPodiumModal && (sessionState.isFinished || sessionState.isDnf))
+            // Modal Podium & Classement complet (uniquement sur arrivée valide, jamais sur DNF)
+            if (_showPodiumModal && sessionState.isFinished && !sessionState.isDnf)
               Container(
                 color: Colors.black54,
                 child: PodiumFinishModal(

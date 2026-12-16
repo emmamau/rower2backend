@@ -43,6 +43,15 @@ import {
 export { sanitizeKayakCustomization };
 import { getLeagueByPoints, getLeagueByTier, LeagueInfo, WEEKLY_LEAGUES } from './utils/league.util';
 import { computeDeterministicCountdown, computeDeterministicElapsed } from './utils/clock-sync.util';
+import {
+  hasRaceCelebrated,
+  markRaceCelebrated,
+  hasLeaderboardDismissed,
+  markLeaderboardDismissed,
+  isAbandonedStatus,
+  isParticipantEligibleForFinishCelebration,
+  isRaceAlreadyEndedStatus,
+} from './utils/race-end-state.util';
 import { interval, Subscription, of, Observable, Subject, forkJoin } from 'rxjs';
 import { switchMap, startWith, catchError, debounceTime, filter } from 'rxjs/operators';
 import { AdminDashboardComponent } from './components/admin-dashboard/admin-dashboard.component';
@@ -158,6 +167,9 @@ export class AppComponent implements OnInit, OnDestroy {
   showFinishCelebration = false;
   private finishCelebrationTimer: any = null;
   hasCelebratedFinish = false;
+  private celebratedRaceId: string | null = null;
+  private liveObservedRaceIds = new Set<string>();
+  private hydratedEndedRaceIds = new Set<string>();
   isPostRaceRankingActive = false;
   dismissedLeaderboardRaceIds = new Set<string>();
   completedPublicRaceId: string | null = null;
@@ -1920,6 +1932,17 @@ export class AppComponent implements OnInit, OnDestroy {
           // Décompte visuel synchronisé avec le backend et la montre
           const isRunning = this.isRaceActive;
           const isRoomWaiting = this.isPrivateRoomInWaitingLobby(raceData);
+          if (raceData.race?.id) {
+            if (isRunning) {
+              this.liveObservedRaceIds.add(raceData.race.id);
+              this.hydratedEndedRaceIds.delete(raceData.race.id);
+            } else if (
+              !this.liveObservedRaceIds.has(raceData.race.id) &&
+              (isRaceAlreadyEndedStatus(raceData.status) || isRaceAlreadyEndedStatus(raceData.race?.status))
+            ) {
+              this.hydratedEndedRaceIds.add(raceData.race.id);
+            }
+          }
 
           if (isRunning) {
             this.applyAuthoritativeStartTimestamp(raceData);
@@ -3959,9 +3982,60 @@ export class AppComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  private isCurrentUserAbandoned(): boolean {
+    if (isAbandonedStatus(this.myActivity?.status)) {
+      return true;
+    }
+    const myRacer = this.racers.find(r => r.userId === this.activeUserId);
+    if (myRacer && isAbandonedStatus(myRacer.status)) {
+      return true;
+    }
+    const myMetric = this.liveMetricsList.find(r => r.userId === this.activeUserId);
+    if (myMetric && isAbandonedStatus(myMetric.status)) {
+      return true;
+    }
+    return false;
+  }
+
+  private isLeaderboardAutoOpenBlocked(raceId?: string | null): boolean {
+    const cleanId = String(raceId ?? '').trim();
+    if (!cleanId) return true;
+    if (this.isCurrentUserAbandoned()) return true;
+    if (this.dismissedLeaderboardRaceIds.has(cleanId)) return true;
+    if (hasLeaderboardDismissed(cleanId, this.activeUserId)) return true;
+    if (this.hydratedEndedRaceIds.has(cleanId) && !this.liveObservedRaceIds.has(cleanId)) return true;
+    return false;
+  }
+
+  private tryAutoOpenRaceLeaderboard(raceId?: string | null): void {
+    const cleanId = String(raceId ?? '').trim();
+    if (!cleanId || this.isLeaderboardAutoOpenBlocked(cleanId)) return;
+    this.openRaceLeaderboard(cleanId);
+  }
+
   triggerFinishCelebration(raceId?: string): void {
     if (this.hasCelebratedFinish) return;
+    if (this.isCurrentUserAbandoned()) return;
+
+    const resolvedRaceId = String(
+      raceId || this.activePrivateRoom?.race?.id || this.nextRaceInfo?.race?.id || ''
+    ).trim();
+
+    if (resolvedRaceId) {
+      if (hasRaceCelebrated(resolvedRaceId, this.activeUserId)) {
+        return;
+      }
+      const isHydratedEnded = this.hydratedEndedRaceIds.has(resolvedRaceId) && !this.liveObservedRaceIds.has(resolvedRaceId);
+      const currentStatus = this.activePrivateRoom?.race?.status || this.nextRaceInfo?.race?.status || this.nextRaceInfo?.status;
+      if (isHydratedEnded || (isRaceAlreadyEndedStatus(currentStatus) && !this.liveObservedRaceIds.has(resolvedRaceId))) {
+        this.hydratedEndedRaceIds.add(resolvedRaceId);
+        return;
+      }
+      markRaceCelebrated(resolvedRaceId, this.activeUserId);
+    }
+
     this.hasCelebratedFinish = true;
+    this.celebratedRaceId = resolvedRaceId || null;
     this.showFinishCelebration = true;
     if (this.finishCelebrationTimer) {
       clearTimeout(this.finishCelebrationTimer);
@@ -3969,20 +4043,31 @@ export class AppComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
 
     this.finishCelebrationTimer = setTimeout(() => {
-      this.showFinishCelebration = false;
+      this.dismissFinishCelebration(true);
+    }, 2000);
+  }
+
+  dismissFinishCelebration(openLeaderboardAfter: boolean = true): void {
+    if (this.finishCelebrationTimer) {
+      clearTimeout(this.finishCelebrationTimer);
       this.finishCelebrationTimer = null;
+    }
+    this.showFinishCelebration = false;
+    const targetRaceId = this.celebratedRaceId || this.activePrivateRoom?.race?.id || this.nextRaceInfo?.race?.id || '';
+    if (openLeaderboardAfter && targetRaceId && !this.isCurrentUserAbandoned()) {
       const isPublicRace = !this.activePrivateRoom;
       const shouldOpenLeaderboard = Boolean(
-        raceId && (!isPublicRace || this.completedPublicRaceId === raceId || this.isPostRaceRankingActive)
+        !isPublicRace || this.completedPublicRaceId === targetRaceId || this.isPostRaceRankingActive
       );
-      if (shouldOpenLeaderboard && raceId) {
+      if (shouldOpenLeaderboard) {
         this.isPostRaceRankingActive = true;
-        if (!this.dismissedLeaderboardRaceIds.has(raceId)) {
-          this.openRaceLeaderboard(raceId);
-        }
+        this.tryAutoOpenRaceLeaderboard(targetRaceId);
       }
-      this.cdr.markForCheck();
-    }, 2000);
+    } else if (!openLeaderboardAfter && targetRaceId) {
+      this.dismissedLeaderboardRaceIds.add(targetRaceId);
+      markLeaderboardDismissed(targetRaceId, this.activeUserId);
+    }
+    this.cdr.markForCheck();
   }
 
   setSiteView(view: 'home' | 'regatta' | 'cockpit'): void {
@@ -4878,11 +4963,13 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   get isFinished(): boolean {
+    if (!this.myActivity || isAbandonedStatus(this.myActivity.status)) {
+      return false;
+    }
     return Boolean(
-      this.myActivity && (
-        this.myActivity.status === 'finished' ||
-        (this.myActivity.netDistance || 0) >= this.activeTargetDistance
-      )
+      this.myActivity.status === 'finished' ||
+      (this.myActivity.status as string) === 'completed' ||
+      (this.activeTargetDistance > 0 && (this.myActivity.netDistance || 0) >= this.activeTargetDistance)
     );
   }
 
@@ -5326,6 +5413,7 @@ export class AppComponent implements OnInit, OnDestroy {
     const closedRaceId = this.selectedRaceInfo?.id || this.completedPublicRaceId || this.nextRaceInfo?.race?.id || this.activePrivateRoom?.race?.id;
     if (closedRaceId) {
       this.dismissedLeaderboardRaceIds.add(closedRaceId);
+      markLeaderboardDismissed(closedRaceId, this.activeUserId);
     }
     this.isRaceLeaderboardModalOpen = false;
     if (this.finishCelebrationTimer) {
@@ -5748,6 +5836,9 @@ export class AppComponent implements OnInit, OnDestroy {
           if (isCompleted) {
             this.isPrivateRoomCompleted = true;
             this.isPostRaceRankingActive = true;
+            if (active.race?.id && !this.liveObservedRaceIds.has(active.race.id)) {
+              this.hydratedEndedRaceIds.add(active.race.id);
+            }
           }
           if (active.lane) {
             this.myAssignedLane = active.lane;
@@ -5766,9 +5857,6 @@ export class AppComponent implements OnInit, OnDestroy {
             }
           } catch {}
           this.activatePrivateRoom(active, false, Boolean(active.isAwaitingWatchPin));
-          if (isCompleted && active.race?.id) {
-            this.openRaceLeaderboard(active.race.id);
-          }
           this.cdr.markForCheck();
         }
       });
@@ -6904,7 +6992,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
         // 4. Notification Éphémère de Franchissement de Ligne (2 secondes strictes)
         for (const racer of this.liveMetricsList) {
-          const isFin = racer.status === 'finished' || (racer.dist >= targetDist && targetDist > 0);
+          const isFin = isParticipantEligibleForFinishCelebration(racer.status, racer.dist || 0, targetDist);
           if (isFin && !this.finishedRacerIds.has(racer.userId)) {
             this.finishedRacerIds.add(racer.userId);
             this.finisherCount++;
@@ -6917,8 +7005,13 @@ export class AppComponent implements OnInit, OnDestroy {
 
             // Célébration visuelle feux d'artifice + BRAVO spécifique pour le joueur connecté au franchissement de la ligne
             const isMe = racer.userId === this.activeUserId || (activeName && racer.name === activeName);
-            if (isMe && !this.hasCelebratedFinish) {
-              const targetRaceId = this.activePrivateRoom?.race?.id || this.nextRaceInfo?.race?.id;
+            const targetRaceId = this.activePrivateRoom?.race?.id || this.nextRaceInfo?.race?.id;
+            if (
+              isMe &&
+              !this.hasCelebratedFinish &&
+              !this.isCurrentUserAbandoned() &&
+              !hasRaceCelebrated(targetRaceId, this.activeUserId)
+            ) {
               this.triggerFinishCelebration(targetRaceId);
             }
           }
@@ -6926,20 +7019,23 @@ export class AppComponent implements OnInit, OnDestroy {
 
         // 5. Affichage du Classement Général en Fin de Course publique (dès que l'ensemble des joueurs humains engagés ont atteint la ligne d'arrivée)
         const isPublicRace = !this.activePrivateRoom;
-        const nonAbandonedHumans = this.liveMetricsList.filter(r => !this.isBotRacer(r) && r.status !== 'abandoned');
+        const nonAbandonedHumans = this.liveMetricsList.filter(r => !this.isBotRacer(r) && !isAbandonedStatus(r.status));
         const allHumansFinishedInMetric = nonAbandonedHumans.length > 0 && nonAbandonedHumans.every(
-          r => r.status === 'finished' || (targetDist > 0 && (r.dist || 0) >= targetDist)
+          r => isParticipantEligibleForFinishCelebration(r.status, r.dist || 0, targetDist)
         );
-        if (isPublicRace && allHumansFinishedInMetric && !this.isPostRaceRankingActive && this.nextRaceInfo?.race?.id) {
+        if (isPublicRace && allHumansFinishedInMetric && !this.isPostRaceRankingActive && this.nextRaceInfo?.race?.id && !this.isCurrentUserAbandoned()) {
           const pubRaceId = this.nextRaceInfo.race.id;
           this.completedPublicRaceId = pubRaceId;
-          if (this.isFinished && !this.hasCelebratedFinish) {
+          if (
+            this.isFinished &&
+            !this.hasCelebratedFinish &&
+            !hasRaceCelebrated(pubRaceId, this.activeUserId) &&
+            !this.hydratedEndedRaceIds.has(pubRaceId)
+          ) {
             this.triggerFinishCelebration(pubRaceId);
           } else if (!this.showFinishCelebration) {
             this.isPostRaceRankingActive = true;
-            if (!this.dismissedLeaderboardRaceIds.has(pubRaceId)) {
-              this.openRaceLeaderboard(pubRaceId);
-            }
+            this.tryAutoOpenRaceLeaderboard(pubRaceId);
           }
         }
 
@@ -7054,6 +7150,8 @@ export class AppComponent implements OnInit, OnDestroy {
         this.showFinishCelebration = false;
         this.completedPublicRaceId = null;
         if (update.raceId) {
+          this.liveObservedRaceIds.add(update.raceId);
+          this.hydratedEndedRaceIds.delete(update.raceId);
           this.dismissedLeaderboardRaceIds.delete(update.raceId);
         }
         if (this.finishCelebrationTimer) {
@@ -7112,8 +7210,8 @@ export class AppComponent implements OnInit, OnDestroy {
         if (!this.activePrivateRoom && this.nextRaceInfo?.race?.id) {
           const pubRaceId = this.nextRaceInfo.race.id;
           this.completedPublicRaceId = pubRaceId;
-          if (!this.showFinishCelebration && !this.isPostRaceRankingActive && !this.dismissedLeaderboardRaceIds.has(pubRaceId)) {
-            this.openRaceLeaderboard(pubRaceId);
+          if (!this.showFinishCelebration && !this.isPostRaceRankingActive && !this.isLeaderboardAutoOpenBlocked(pubRaceId)) {
+            this.tryAutoOpenRaceLeaderboard(pubRaceId);
             this.isPostRaceRankingActive = true;
           }
         }
@@ -7145,10 +7243,12 @@ export class AppComponent implements OnInit, OnDestroy {
             if (update.details?.ranking && update.details.ranking.length > 0) {
               this.selectedRaceLeaderboard = update.details.ranking;
             }
-            if (targetRaceId && !this.dismissedLeaderboardRaceIds.has(targetRaceId)) {
-              this.openRaceLeaderboard(targetRaceId);
+            if (targetRaceId && !this.isLeaderboardAutoOpenBlocked(targetRaceId)) {
+              this.tryAutoOpenRaceLeaderboard(targetRaceId);
             }
-            this.isPostRaceRankingActive = true;
+            if (!this.isCurrentUserAbandoned()) {
+              this.isPostRaceRankingActive = true;
+            }
             const finishMsg = stopReason === 'organizer_stopped'
               ? this.i18n.t('RACE_STOPPED_ORG_TOAST')
               : this.i18n.t('RACE_FINISHED_OFFICIAL_TOAST');
@@ -7178,9 +7278,11 @@ export class AppComponent implements OnInit, OnDestroy {
             if (update.details?.ranking && update.details.ranking.length > 0) {
               this.selectedRaceLeaderboard = update.details.ranking;
             }
-            this.isPostRaceRankingActive = true;
-            if (targetRaceId && !this.showFinishCelebration && !this.dismissedLeaderboardRaceIds.has(targetRaceId)) {
-              this.openRaceLeaderboard(targetRaceId);
+            if (!this.isCurrentUserAbandoned()) {
+              this.isPostRaceRankingActive = true;
+            }
+            if (targetRaceId && !this.showFinishCelebration && !this.isLeaderboardAutoOpenBlocked(targetRaceId)) {
+              this.tryAutoOpenRaceLeaderboard(targetRaceId);
             }
             // Réinitialiser immédiatement le plan d'eau pour préparer la prochaine course publique
             this.resetPublicWaterForNextRace(update.details?.nextRaceId);
@@ -7436,10 +7538,12 @@ export class AppComponent implements OnInit, OnDestroy {
           const updateStatus = (update as any)?.status;
           if (this.isPostRaceDisplayActive || this.isPrivateRoomCompleted || updateStatus === 'COMPLETED' || updateStatus === 'STOPPED') {
             this.isPrivateRoomCompleted = true;
-            this.isPostRaceRankingActive = true;
-            const targetRaceId = update.raceId || this.activePrivateRoom.race?.id;
-            if (targetRaceId) {
-              this.openRaceLeaderboard(targetRaceId);
+            if (!this.isCurrentUserAbandoned()) {
+              this.isPostRaceRankingActive = true;
+              const targetRaceId = update.raceId || this.activePrivateRoom.race?.id;
+              if (targetRaceId) {
+                this.tryAutoOpenRaceLeaderboard(targetRaceId);
+              }
             }
             this.cdr.markForCheck();
             return;
@@ -8362,6 +8466,9 @@ export class AppComponent implements OnInit, OnDestroy {
           if (isCompleted) {
             this.isPrivateRoomCompleted = true;
             this.isPostRaceRankingActive = true;
+            if (active.race?.id && !this.liveObservedRaceIds.has(active.race.id)) {
+              this.hydratedEndedRaceIds.add(active.race.id);
+            }
           }
           if (active.lane) {
             this.myAssignedLane = active.lane;
@@ -8380,9 +8487,6 @@ export class AppComponent implements OnInit, OnDestroy {
             }
           } catch {}
           this.activatePrivateRoom(active, false, Boolean(active.isAwaitingWatchPin));
-          if (isCompleted && active.race?.id) {
-            this.openRaceLeaderboard(active.race.id);
-          }
           this.cdr.markForCheck();
         } else {
           if (this.activePrivateRoom) {
