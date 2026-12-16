@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rower_race_mobile/core/network/api_client.dart';
 import 'package:rower_race_mobile/core/network/realtime_socket_service.dart';
 import 'package:rower_race_mobile/core/storage/secure_storage_service.dart';
+import 'package:rower_race_mobile/features/auth/controllers/auth_controller.dart';
+import 'package:rower_race_mobile/features/auth/models/user_profile.dart';
 import 'package:rower_race_mobile/features/ble/services/garmin_pairing_service.dart';
 import 'package:rower_race_mobile/features/race/models/live_racer_metric.dart';
 
@@ -102,6 +104,21 @@ class _FakeApiClient extends ApiClient {
   }
 }
 
+class _FakeAuthController extends AuthController {
+  _FakeAuthController(
+    ApiClient apiClient,
+    SecureStorageService storage,
+    Ref ref,
+  ) : super(apiClient, storage, ref) {
+    state = const AsyncValue.data(
+      UserProfile(id: 'user-1', login: 'user-1', name: 'User 1'),
+    );
+  }
+
+  @override
+  Future<void> init() async {}
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -144,6 +161,9 @@ void main() {
           realtimeSocketServiceProvider.overrideWithValue(
             RealtimeSocketService(storage),
           ),
+          authControllerProvider.overrideWith(
+            (ref) => _FakeAuthController(api, storage, ref),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -169,6 +189,9 @@ void main() {
           secureStorageServiceProvider.overrideWithValue(storage),
           realtimeSocketServiceProvider.overrideWithValue(
             RealtimeSocketService(storage),
+          ),
+          authControllerProvider.overrideWith(
+            (ref) => _FakeAuthController(api, storage, ref),
           ),
         ],
       );

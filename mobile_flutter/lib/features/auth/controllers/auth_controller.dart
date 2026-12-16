@@ -37,12 +37,14 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       final savedPseudo = await _storage.getDisplayPseudo();
       final jwtToken = await _storage.getJwtToken();
       final devToken = await _storage.getDeviceToken();
+      if (!mounted) return;
 
       if (savedUserId != null && savedUserId.isNotEmpty) {
         if (jwtToken != null && jwtToken.isNotEmpty) {
           // Tenter de rafraîchir le profil utilisateur depuis le serveur
           try {
             final res = await _apiClient.getUserProfile(savedUserId);
+            if (!mounted) return;
             if (res.statusCode == 200 && res.data is Map) {
               final profile = UserProfile.fromMap(
                 Map<String, dynamic>.from(res.data as Map),
@@ -51,12 +53,14 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
               await _ref
                   .read(regattaPreferencesProvider.notifier)
                   .syncFromBackend(profile.regattaPreferences);
+              if (!mounted) return;
               _hasValidJwt = true;
               state = AsyncValue.data(profile);
               unawaited(_ref.read(notificationServiceProvider).syncTokenWithBackend());
               return;
             }
           } catch (_) {}
+          if (!mounted) return;
         }
 
         // Profil hors ligne ou invité avec pseudo persisté
@@ -74,6 +78,7 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
         state = const AsyncValue.data(null);
       }
     } catch (e, st) {
+      if (!mounted) return;
       _hasValidJwt = false;
       state = AsyncValue.error(e, st);
     } finally {

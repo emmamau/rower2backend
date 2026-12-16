@@ -301,6 +301,8 @@ void main() {
 
     final clearBtn = find.text('Vider la liste');
     expect(clearBtn, findsOneWidget);
+    await tester.ensureVisible(clearBtn);
+    await tester.pumpAndSettle();
     await tester.tap(clearBtn);
     await tester.pumpAndSettle();
 
