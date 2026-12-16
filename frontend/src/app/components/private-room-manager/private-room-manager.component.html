@@ -1278,6 +1278,15 @@
               <p class="priv-hint">{{ i18n.t('INVITE_CREATE_HINT') }}</p>
 
               @if (createInvitees.length > 0) {
+                <div class="priv-email-chips-header">
+                  <button
+                    type="button"
+                    class="priv-btn-link priv-clear-invitees-btn"
+                    (click)="clearCreateInvitees()"
+                    [disabled]="isCreating">
+                    ✕ {{ i18n.t('INVITE_CLEAR_LIST') }}
+                  </button>
+                </div>
                 <div class="priv-email-chips-container">
                   @for (entry of createInvitees; track $index) {
                     <span class="priv-email-chip" [class.priv-chip-user]="entry.kind === 'user'">

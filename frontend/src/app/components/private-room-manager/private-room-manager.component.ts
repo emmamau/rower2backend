@@ -33,6 +33,13 @@ import {
 } from '../../utils/room-link.util';
 
 import { PrivateModalTab } from '../../models/private-room.model';
+import {
+  RoomCreationGameMode,
+  RoomCreationModePrefs,
+  loadRoomCreationPrefs,
+  saveRoomCreationModePrefs,
+  resolveRestoredModePrefs
+} from '../../utils/room-creation-prefs.util';
 
 export type { PrivateModalTab };
 
@@ -432,6 +439,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       (typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0)
     );
     this.loadSavedSalonsFromStorage();
+    this.restoreRoomCreationPrefs(Boolean(this.prefilledDuelLogin || this.prefilledDuelChallengeMode));
     if (!this.roomTitle) {
       this.roomTitle = this.defaultRoomTitle();
     }
@@ -541,6 +549,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         if (this.externalError) {
           this.joinError = this.externalError;
         }
+        this.restoreRoomCreationPrefs(Boolean(this.prefilledDuelLogin || this.prefilledDuelChallengeMode));
         if (!this.roomTitle.trim()) {
           this.roomTitle = this.defaultRoomTitle();
         }
@@ -995,6 +1004,20 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
 
   selectGameMode(mode: 'solo' | 'bot_duel' | 'duel_1v1' | 'multi'): void {
     this.selectedGameMode = mode;
+    const store = loadRoomCreationPrefs(this.activeUserId);
+    this.applyModePrefsOrDefaults(mode, store.modes[mode]);
+    this.cdr.markForCheck();
+  }
+
+  private restoreRoomCreationPrefs(preservePrefilledDuel = false): void {
+    const store = loadRoomCreationPrefs(this.activeUserId);
+    const targetMode: RoomCreationGameMode =
+      !preservePrefilledDuel && store.lastGameMode ? store.lastGameMode : this.selectedGameMode;
+    this.selectedGameMode = targetMode;
+    this.applyModePrefsOrDefaults(targetMode, store.modes[targetMode]);
+  }
+
+  private applyModePrefsOrDefaults(mode: RoomCreationGameMode, rawPrefs?: RoomCreationModePrefs): void {
     if (mode === 'solo') {
       this.roomTitle = this.i18n.t('PRIV_SOLO_DEFAULT_TITLE', { name: this.activeUserName || this.i18n.t('PRIV_ME_LABEL') });
       this.maxParticipants = 1;
@@ -1015,7 +1038,143 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       this.maxParticipants = this.maxParticipantsAllowed;
       this.botCount = 0;
     }
-    this.cdr.markForCheck();
+
+    const prefs = resolveRestoredModePrefs(rawPrefs);
+    if (!prefs) return;
+
+    if (typeof prefs.roomTitle === 'string' && prefs.roomTitle.trim().length > 0) {
+      this.roomTitle = prefs.roomTitle.trim();
+    }
+    if (typeof prefs.targetDistance === 'number' && Number.isFinite(prefs.targetDistance)) {
+      const maxDist = this.isUserAdmin ? 100000 : this.maxDistanceAllowed;
+      this.targetDistance = Math.min(maxDist, Math.max(100, Math.round(prefs.targetDistance)));
+    }
+
+    if (mode === 'solo') {
+      if (prefs.soloStartMode === 'first_stroke' || prefs.soloStartMode === 'countdown') {
+        this.soloStartMode = prefs.soloStartMode;
+      }
+    } else if (mode === 'bot_duel') {
+      if (typeof prefs.botMaxPace === 'number' && Number.isFinite(prefs.botMaxPace)) {
+        this.botMaxPace = Math.min(this.BOT_PACE_MAX, Math.max(this.BOT_PACE_MIN, Math.round(prefs.botMaxPace)));
+      }
+      this.isCustomBotPace = Boolean(prefs.isCustomBotPace);
+      if (typeof prefs.customBotPaceText === 'string' && prefs.customBotPaceText.trim()) {
+        this.customBotPaceText = prefs.customBotPaceText;
+      } else {
+        this.customBotPaceText = this.formatPace(this.botMaxPace);
+      }
+      this.botPaceError = '';
+      if (this.isClubEliteOrAdmin) {
+        this.coachModeEnabled = Boolean(prefs.coachModeEnabled);
+        if (prefs.coachModeType === 'ghost' || prefs.coachModeType === 'plan') {
+          this.coachModeType = prefs.coachModeType;
+        }
+        if (typeof prefs.selectedCoachPlanId === 'string') {
+          this.selectedCoachPlanId = prefs.selectedCoachPlanId;
+        }
+      } else {
+        this.coachModeEnabled = false;
+      }
+    } else if (mode === 'duel_1v1') {
+      if (typeof prefs.duelTargetLogin === 'string') {
+        this.duelTargetLogin = prefs.duelTargetLogin;
+      }
+      this.duelSlotStartLocal = prefs.duelSlotStartLocal || this.getDefaultDuelSlotLocal();
+      if (typeof prefs.duelSlotDurationMinutes === 'number' && Number.isFinite(prefs.duelSlotDurationMinutes)) {
+        this.duelSlotDurationMinutes = Math.min(240, Math.max(15, Math.round(prefs.duelSlotDurationMinutes)));
+      }
+      if (typeof prefs.duelFilterLeague === 'string') {
+        this.duelFindLeague = prefs.duelFilterLeague;
+      }
+      if (typeof prefs.duelFilterGender === 'string') {
+        this.duelFindGender = prefs.duelFilterGender;
+      }
+      if (typeof prefs.selectedTimezone === 'string' && prefs.selectedTimezone.trim()) {
+        this.selectedTimezone = prefs.selectedTimezone;
+      }
+    } else if (mode === 'multi') {
+      if (typeof prefs.maxParticipants === 'number' && Number.isFinite(prefs.maxParticipants)) {
+        this.maxParticipants = Math.min(this.maxParticipantsAllowed, Math.max(2, Math.round(prefs.maxParticipants)));
+      }
+      if (prefs.startMode === 'manual' || prefs.startMode === 'scheduled') {
+        this.startMode = prefs.startMode;
+      }
+      if (typeof prefs.scheduledDateTime === 'string') {
+        this.scheduledDateTime = prefs.scheduledDateTime;
+      }
+      if (typeof prefs.selectedTimezone === 'string' && prefs.selectedTimezone.trim()) {
+        this.selectedTimezone = prefs.selectedTimezone;
+      }
+      if (typeof prefs.multiBotCount === 'number' && Number.isFinite(prefs.multiBotCount)) {
+        this.multiBotCount = Math.min(this.maxBotsAllowed, Math.max(0, Math.round(prefs.multiBotCount)));
+      }
+      if (typeof prefs.botMinPace === 'number' && Number.isFinite(prefs.botMinPace)) {
+        this.botMinPace = Math.min(this.BOT_PACE_MAX, Math.max(this.BOT_PACE_MIN, Math.round(prefs.botMinPace)));
+      }
+      if (typeof prefs.botMaxPace === 'number' && Number.isFinite(prefs.botMaxPace)) {
+        this.botMaxPace = Math.min(this.BOT_PACE_MAX, Math.max(this.BOT_PACE_MIN, Math.round(prefs.botMaxPace)));
+      }
+      this.isCustomBotMinPace = Boolean(prefs.isCustomBotMinPace);
+      this.isCustomBotMaxPace = Boolean(prefs.isCustomBotMaxPace);
+      if (typeof prefs.customBotMinPaceText === 'string') {
+        this.customBotMinPaceText = prefs.customBotMinPaceText;
+      }
+      if (typeof prefs.customBotMaxPaceText === 'string') {
+        this.customBotMaxPaceText = prefs.customBotMaxPaceText;
+      }
+      this.requireApproval = Boolean(prefs.requireApproval);
+      this.includeCalendarInvite = Boolean(prefs.includeCalendarInvite);
+      if (Array.isArray(prefs.invitees)) {
+        const maxInvites = Math.max(0, this.maxParticipants - (this.isUserAdmin ? 0 : 1));
+        this.createInvitees = prefs.invitees
+          .slice(0, maxInvites > 0 ? maxInvites : prefs.invitees.length)
+          .map((e) => ({ ...e }));
+      }
+    }
+  }
+
+  private persistCurrentModePrefs(): void {
+    const mode = this.selectedGameMode;
+    const base: RoomCreationModePrefs = {
+      roomTitle: this.roomTitle.trim(),
+      targetDistance: Number(this.targetDistance) || 2000
+    };
+
+    if (mode === 'solo') {
+      base.soloStartMode = this.soloStartMode;
+    } else if (mode === 'bot_duel') {
+      base.botMaxPace = this.botMaxPace;
+      base.isCustomBotPace = this.isCustomBotPace;
+      base.customBotPaceText = this.customBotPaceText;
+      base.coachModeEnabled = this.coachModeEnabled;
+      base.coachModeType = this.coachModeType;
+      base.selectedCoachPlanId = this.selectedCoachPlanId ?? undefined;
+    } else if (mode === 'duel_1v1') {
+      base.duelTargetLogin = this.duelTargetLogin.trim();
+      base.duelSlotStartLocal = this.duelSlotStartLocal;
+      base.duelSlotDurationMinutes = Number(this.duelSlotDurationMinutes) || 60;
+      base.duelFilterLeague = this.duelFindLeague;
+      base.duelFilterGender = this.duelFindGender;
+      base.selectedTimezone = this.selectedTimezone;
+    } else if (mode === 'multi') {
+      base.maxParticipants = Number(this.maxParticipants) || this.maxParticipantsAllowed;
+      base.startMode = this.startMode;
+      base.scheduledDateTime = this.scheduledDateTime;
+      base.selectedTimezone = this.selectedTimezone;
+      base.multiBotCount = Number(this.multiBotCount) || 0;
+      base.botMinPace = this.botMinPace;
+      base.botMaxPace = this.botMaxPace;
+      base.isCustomBotMinPace = this.isCustomBotMinPace;
+      base.isCustomBotMaxPace = this.isCustomBotMaxPace;
+      base.customBotMinPaceText = this.customBotMinPaceText;
+      base.customBotMaxPaceText = this.customBotMaxPaceText;
+      base.requireApproval = this.requireApproval;
+      base.includeCalendarInvite = this.includeCalendarInvite;
+      base.invitees = this.createInvitees.map((e) => ({ ...e }));
+    }
+
+    saveRoomCreationModePrefs(this.activeUserId, mode, base);
   }
 
   toggleBannerCollapse(event?: Event): void {
@@ -2010,6 +2169,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       .subscribe({
         next: (created) => {
           this.isCreating = false;
+          this.persistCurrentModePrefs();
           this.createInvitees = [];
           this.createInviteInput = '';
           this.createSuggestions = [];
@@ -2888,6 +3048,13 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     }
   }
 
+  clearCreateInvitees(): void {
+    if (this.createInvitees.length === 0) return;
+    this.createInvitees = [];
+    this.createInviteError = '';
+    this.cdr.markForCheck();
+  }
+
   onCreateInviteKeyDown(event: KeyboardEvent): void {
     if (event.key === 'Enter' || event.key === ',' || event.key === ';') {
       event.preventDefault();
@@ -3453,6 +3620,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       next: (res) => {
         this.isSendingDuelChallenge = false;
         if (res?.success) {
+          this.persistCurrentModePrefs();
           this.duelChallengeSuccess = res.message || this.i18n.t('PRIV_DUEL_SENT_SUCCESS', { target: targetLogin });
           this.duelTargetLogin = '';
           this.refreshMyDuels();

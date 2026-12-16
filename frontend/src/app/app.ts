@@ -4053,19 +4053,19 @@ export class AppComponent implements OnInit, OnDestroy {
       this.finishCelebrationTimer = null;
     }
     this.showFinishCelebration = false;
-    const targetRaceId = this.celebratedRaceId || this.activePrivateRoom?.race?.id || this.nextRaceInfo?.race?.id || '';
-    if (openLeaderboardAfter && targetRaceId && !this.isCurrentUserAbandoned()) {
+    const raceId = this.celebratedRaceId || this.activePrivateRoom?.race?.id || this.nextRaceInfo?.race?.id || '';
+    if (openLeaderboardAfter && raceId && !this.isCurrentUserAbandoned()) {
       const isPublicRace = !this.activePrivateRoom;
       const shouldOpenLeaderboard = Boolean(
-        !isPublicRace || this.completedPublicRaceId === targetRaceId || this.isPostRaceRankingActive
+        raceId && (!isPublicRace || this.completedPublicRaceId === raceId || this.isPostRaceRankingActive)
       );
       if (shouldOpenLeaderboard) {
         this.isPostRaceRankingActive = true;
-        this.tryAutoOpenRaceLeaderboard(targetRaceId);
+        this.tryAutoOpenRaceLeaderboard(raceId);
       }
-    } else if (!openLeaderboardAfter && targetRaceId) {
-      this.dismissedLeaderboardRaceIds.add(targetRaceId);
-      markLeaderboardDismissed(targetRaceId, this.activeUserId);
+    } else if (!openLeaderboardAfter && raceId) {
+      this.dismissedLeaderboardRaceIds.add(raceId);
+      markLeaderboardDismissed(raceId, this.activeUserId);
     }
     this.cdr.markForCheck();
   }

@@ -13,6 +13,7 @@ import '../../account/screens/subscription_screen.dart';
 import '../../race/models/regatta_preferences.dart';
 import '../models/private_room_models.dart';
 import '../models/coach_models.dart';
+import '../models/room_creation_prefs.dart';
 import 'coach_plan_editor_dialog.dart';
 import 'invitee_autocomplete_field.dart';
 
@@ -98,12 +99,182 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
   bool _isSubmitting = false;
   String? _errorMessage;
   bool _errorSuggestsUpgrade = false;
+  RoomCreationPrefsStore? _prefsStore;
 
   @override
   void initState() {
     super.initState();
     _maxParticipants = _maxParticipants.clamp(2, widget.quota.maxParticipants.clamp(2, 100));
     _multiBotCount = _multiBotCount.clamp(0, widget.quota.maxBots.clamp(0, 20));
+    _loadSavedPrefs();
+  }
+
+  Future<void> _loadSavedPrefs() async {
+    final store = await ref.read(roomCreationPrefsRepositoryProvider).load(widget.user.id);
+    if (!mounted) return;
+    setState(() {
+      _prefsStore = store;
+      if (store.lastGameModeApiValue != null) {
+        _gameMode = PrivateGameMode.fromString(store.lastGameModeApiValue);
+      }
+      _applyModePrefs(_gameMode);
+    });
+  }
+
+  void _applyModePrefs(PrivateGameMode mode) {
+    final raw = _prefsStore?.modes[mode.apiValue];
+    if (raw == null) {
+      if (mode == PrivateGameMode.multi) {
+        _maxParticipants = _maxParticipants.clamp(2, widget.quota.maxParticipants.clamp(2, 100));
+        _multiBotCount = _multiBotCount.clamp(0, widget.quota.maxBots.clamp(0, 20));
+      }
+      return;
+    }
+
+    final prefs = raw.resolveForRestore();
+    if (prefs.roomTitle != null) {
+      _titleController.text = prefs.roomTitle!;
+    }
+    if (prefs.targetDistance != null) {
+      final maxDist = widget.quota.isUserAdmin ? 100000 : widget.quota.maxDistance;
+      final clamped = prefs.targetDistance!.clamp(100, maxDist < 100 ? 100 : maxDist);
+      _targetDistance = clamped;
+      _distanceController.text = clamped.toString();
+    }
+    if (prefs.sceneryName != null) {
+      _selectedScenery = _canSelectScenery
+          ? Regatta3DScenery.fromString(prefs.sceneryName)
+          : Regatta3DScenery.nature;
+    }
+
+    if (mode == PrivateGameMode.solo) {
+      if (prefs.soloStartMode == 'first_stroke' || prefs.soloStartMode == 'countdown') {
+        _soloStartMode = prefs.soloStartMode!;
+      }
+    } else if (mode == PrivateGameMode.botDuel) {
+      if (prefs.botMaxPace != null) {
+        _botMaxPace = prefs.botMaxPace!.clamp(kBotPaceMinSeconds, kBotPaceMaxSeconds);
+      }
+      _isCustomBotPace = prefs.isCustomBotPace ?? false;
+      _customBotPaceController.text =
+          '${_botMaxPace ~/ 60}:${(_botMaxPace % 60).toString().padLeft(2, '0')}';
+      _botPaceError = null;
+      if (_isClubEliteOrAdmin) {
+        _coachModeEnabled = prefs.coachModeEnabled ?? false;
+        if (prefs.coachModeType == 'ghost' || prefs.coachModeType == 'plan') {
+          _coachModeType = prefs.coachModeType!;
+        }
+        _selectedCoachPlanId = prefs.selectedCoachPlanId;
+      } else {
+        _coachModeEnabled = false;
+      }
+    } else if (mode == PrivateGameMode.duel1v1) {
+      if (prefs.duelTargetLogin != null) {
+        _duelTargetController.text = prefs.duelTargetLogin!;
+      }
+      if (prefs.duelSlotStartIso != null) {
+        final parsed = DateTime.tryParse(prefs.duelSlotStartIso!);
+        if (parsed != null) {
+          _duelSlotStart = parsed.toLocal();
+        }
+      }
+      if (prefs.duelDurationMinutes != null) {
+        _duelDurationMinutes = prefs.duelDurationMinutes!.clamp(15, 240);
+      }
+      if (prefs.duelFilterLeague != null && prefs.duelFilterLeague!.isNotEmpty) {
+        _duelFilterLeague = prefs.duelFilterLeague!;
+      }
+      if (prefs.duelFilterGender != null && prefs.duelFilterGender!.isNotEmpty) {
+        _duelFilterGender = prefs.duelFilterGender!;
+      }
+      if (prefs.selectedTimezone != null && prefs.selectedTimezone!.isNotEmpty) {
+        _selectedTimezone = prefs.selectedTimezone!;
+      }
+    } else if (mode == PrivateGameMode.multi) {
+      if (prefs.maxParticipants != null) {
+        _maxParticipants = prefs.maxParticipants!.clamp(2, widget.quota.maxParticipants.clamp(2, 100));
+      } else {
+        _maxParticipants = _maxParticipants.clamp(2, widget.quota.maxParticipants.clamp(2, 100));
+      }
+      if (prefs.startMode == 'manual' || prefs.startMode == 'scheduled') {
+        _startMode = prefs.startMode!;
+      }
+      if (prefs.scheduledDateTimeIso != null) {
+        final parsed = DateTime.tryParse(prefs.scheduledDateTimeIso!);
+        if (parsed != null) {
+          _scheduledDateTime = parsed.toLocal();
+        }
+      }
+      if (prefs.selectedTimezone != null && prefs.selectedTimezone!.isNotEmpty) {
+        _selectedTimezone = prefs.selectedTimezone!;
+      }
+      if (prefs.multiBotCount != null) {
+        _multiBotCount = prefs.multiBotCount!.clamp(0, widget.quota.maxBots.clamp(0, 20));
+      } else {
+        _multiBotCount = _multiBotCount.clamp(0, widget.quota.maxBots.clamp(0, 20));
+      }
+      if (prefs.botMinPace != null) {
+        _botMinPace = prefs.botMinPace!.clamp(kBotPaceMinSeconds, kBotPaceMaxSeconds);
+      }
+      if (prefs.botMaxPace != null) {
+        _botMaxPace = prefs.botMaxPace!.clamp(kBotPaceMinSeconds, kBotPaceMaxSeconds);
+      }
+      if (prefs.requireApproval != null) {
+        _requireApproval = prefs.requireApproval!;
+      }
+      if (prefs.invitees != null) {
+        final maxInv = (_maxParticipants - (widget.quota.isUserAdmin ? 0 : 1)).clamp(0, 100);
+        _multiInvitees = prefs.invitees!
+            .take(maxInv)
+            .map((e) => e.toSelected())
+            .toList();
+      }
+    }
+  }
+
+  Future<void> _saveCurrentModePrefs() async {
+    final mode = _gameMode;
+    final prefs = RoomCreationModePrefs(
+      roomTitle: _titleController.text.trim(),
+      targetDistance: _targetDistance,
+      sceneryName: _selectedScenery.name,
+      soloStartMode: mode == PrivateGameMode.solo ? _soloStartMode : null,
+      botMaxPace: (mode == PrivateGameMode.botDuel || mode == PrivateGameMode.multi)
+          ? _botMaxPace
+          : null,
+      isCustomBotPace: mode == PrivateGameMode.botDuel ? _isCustomBotPace : null,
+      coachModeEnabled: mode == PrivateGameMode.botDuel ? _coachModeEnabled : null,
+      coachModeType: mode == PrivateGameMode.botDuel ? _coachModeType : null,
+      selectedCoachPlanId: mode == PrivateGameMode.botDuel ? _selectedCoachPlanId : null,
+      duelTargetLogin: mode == PrivateGameMode.duel1v1 ? _duelTargetController.text.trim() : null,
+      duelSlotStartIso: mode == PrivateGameMode.duel1v1 ? _duelSlotStart.toUtc().toIso8601String() : null,
+      duelDurationMinutes: mode == PrivateGameMode.duel1v1 ? _duelDurationMinutes : null,
+      duelFilterLeague: mode == PrivateGameMode.duel1v1 ? _duelFilterLeague : null,
+      duelFilterGender: mode == PrivateGameMode.duel1v1 ? _duelFilterGender : null,
+      selectedTimezone: (mode == PrivateGameMode.duel1v1 || mode == PrivateGameMode.multi)
+          ? _selectedTimezone
+          : null,
+      maxParticipants: mode == PrivateGameMode.multi ? _maxParticipants : null,
+      startMode: mode == PrivateGameMode.multi ? _startMode : null,
+      scheduledDateTimeIso: mode == PrivateGameMode.multi ? _scheduledDateTime.toUtc().toIso8601String() : null,
+      multiBotCount: mode == PrivateGameMode.multi ? _multiBotCount : null,
+      botMinPace: mode == PrivateGameMode.multi ? _botMinPace : null,
+      requireApproval: mode == PrivateGameMode.multi ? _requireApproval : null,
+      invitees: mode == PrivateGameMode.multi
+          ? _multiInvitees.map(SavedInviteeEntry.fromSelected).toList()
+          : null,
+    );
+    final updatedModes = Map<String, RoomCreationModePrefs>.from(_prefsStore?.modes ?? {})
+      ..[mode.apiValue] = prefs;
+    _prefsStore = RoomCreationPrefsStore(
+      lastGameModeApiValue: mode.apiValue,
+      modes: updatedModes,
+    );
+    await ref.read(roomCreationPrefsRepositoryProvider).saveModePrefs(
+          widget.user.id,
+          mode.apiValue,
+          prefs,
+        );
   }
 
   @override
@@ -316,6 +487,8 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           if (_titleController.text.trim().isNotEmpty) 'title': _titleController.text.trim(),
         });
         if (!mounted) return;
+        await _saveCurrentModePrefs();
+        if (!mounted) return;
         setState(() => _isSubmitting = false);
         final msg = (res.data is Map ? res.data['message'] : null)?.toString() ??
             i18n.t('room_create_duel_sent');
@@ -457,6 +630,8 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
         final created = PrivateRoomSummary.fromJson(
           Map<String, dynamic>.from(res.data as Map),
         );
+        await _saveCurrentModePrefs();
+        if (!mounted) return;
         if (_multiInvitees.isNotEmpty) {
           setState(() => _multiInvitees = []);
         }
@@ -806,9 +981,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     return InkWell(
       onTap: () => setState(() {
         _gameMode = m.mode;
-        if (_gameMode == PrivateGameMode.multi) {
-          _maxParticipants = _maxParticipants.clamp(2, widget.quota.maxParticipants);
-        }
+        _applyModePrefs(m.mode);
       }),
       borderRadius: BorderRadius.circular(12),
       child: Container(

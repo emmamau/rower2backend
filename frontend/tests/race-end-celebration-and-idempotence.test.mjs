@@ -79,7 +79,7 @@ test('1. Angular source wires persistent race-end guards, DNF exclusion, and BRA
   assert.match(appTs, /hydratedEndedRaceIds/);
 
   // Hydration of already-completed private rooms must NOT auto-open leaderboard
-  const completedBlockMatches = appTs.match(/if \(isCompleted\)[\s\S]{0,600}activatePrivateRoom\(/g) || [];
+  const completedBlockMatches = appTs.match(/if \(isCompleted\)[\s\S]{0,1200}activatePrivateRoom\(/g) || [];
   assert.ok(completedBlockMatches.length >= 2, 'Expected hydration blocks for active private rooms');
   for (const block of completedBlockMatches) {
     assert.doesNotMatch(block, /openRaceLeaderboard\(/, 'Hydrating an already-completed room must not auto-open leaderboard');

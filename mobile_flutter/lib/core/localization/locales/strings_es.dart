@@ -518,6 +518,7 @@ const Map<String, String> stringsEs = {
   'room_share_invite_email_hint': 'amigo1@mail.com, amigo2@mail.com',
   'room_invite_pseudo_or_email_hint': 'Usuario o correo electrónico',
   'room_create_invite_title': 'INVITAR JUGADORES (OPCIONAL)',
+  'room_invite_clear_list': 'Vaciar lista',
   'room_create_invite_hint': 'Escribe un usuario (2+ caracteres) o correo electrónico.',
   'room_invite_searching': 'Buscando jugadores...',
   'room_invite_no_player_found': 'No se encontró ningún jugador.',

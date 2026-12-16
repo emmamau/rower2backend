@@ -247,6 +247,27 @@ class _InviteeAutocompleteFieldState
       mainAxisSize: MainAxisSize.min,
       children: [
         if (widget.invitees.isNotEmpty) ...[
+          if (widget.enabled)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () {
+                  widget.onChanged(const []);
+                  setState(() => _inlineError = null);
+                },
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white60,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(Icons.clear_all, size: 15),
+                label: Text(
+                  i18n.t('room_invite_clear_list'),
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
           Wrap(
             spacing: 6,
             runSpacing: 6,

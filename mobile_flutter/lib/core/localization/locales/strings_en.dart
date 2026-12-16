@@ -518,6 +518,7 @@ const Map<String, String> stringsEn = {
   'room_share_invite_email_hint': 'friend1@mail.com, friend2@mail.com',
   'room_invite_pseudo_or_email_hint': 'Username or email',
   'room_create_invite_title': 'INVITE PLAYERS (OPTIONAL)',
+  'room_invite_clear_list': 'Clear list',
   'room_create_invite_hint': 'Type a username (2+ chars) or email address.',
   'room_invite_searching': 'Searching players...',
   'room_invite_no_player_found': 'No player found.',

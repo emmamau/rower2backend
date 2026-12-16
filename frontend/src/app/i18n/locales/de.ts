@@ -347,6 +347,7 @@ export const de: Record<string, string> = {
   'INVITE_EMAIL_PLACEHOLDER': 'gegner@beispiel.de',
   'INVITE_PSEUDO_OR_EMAIL_PLACEHOLDER': 'Benutzername oder E-Mail',
   'INVITE_CREATE_LABEL': '👥 Spieler einladen (optional)',
+  'INVITE_CLEAR_LIST': 'Liste leeren',
   'INVITE_CREATE_HINT': 'Gib einen Benutzernamen (ab 2 Zeichen) oder eine E-Mail-Adresse ein, um direkt beim Erstellen einzuladen.',
   'INVITE_SEARCHING': 'Suche Spieler...',
   'INVITE_NO_PLAYER_FOUND': 'Kein Spieler gefunden.',
