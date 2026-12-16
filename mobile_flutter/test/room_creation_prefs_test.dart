@@ -224,10 +224,10 @@ void main() {
 
     const user = UserProfile(
       id: 'u_test',
-      pseudo: 'Tester',
+      login: 'Tester',
+      name: 'Tester',
       subscriptionTier: 'pro',
       isSubscriber: true,
-      hasActiveSubscription: true,
     );
 
     const quota = RoomCreationQuotaInfo(
@@ -236,8 +236,6 @@ void main() {
       maxDistance: 10000,
       maxParticipants: 10,
       maxBots: 5,
-      hasSubscriberRights: true,
-      canSelectCity: true,
       canCreateDuel1v1: true,
       isWatchConnected: true,
     );

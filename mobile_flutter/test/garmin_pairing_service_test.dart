@@ -56,6 +56,8 @@ class _FakeStorage extends SecureStorageService {
 }
 
 class _FakeApiClient extends ApiClient {
+  _FakeApiClient() : super(_FakeStorage());
+
   int pushPinCalls = 0;
   final List<bool> resultsQueue = [];
 
@@ -101,6 +103,8 @@ class _FakeApiClient extends ApiClient {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('GarminPairingState', () {
     test('formats countdown mm:ss and tracks active code', () {
       const empty = GarminPairingState();
@@ -137,7 +141,9 @@ void main() {
         overrides: [
           apiClientProvider.overrideWithValue(api),
           secureStorageServiceProvider.overrideWithValue(storage),
-          realtimeSocketServiceProvider.overrideWithValue(RealtimeSocketService()),
+          realtimeSocketServiceProvider.overrideWithValue(
+            RealtimeSocketService(storage),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -161,7 +167,9 @@ void main() {
         overrides: [
           apiClientProvider.overrideWithValue(api),
           secureStorageServiceProvider.overrideWithValue(storage),
-          realtimeSocketServiceProvider.overrideWithValue(RealtimeSocketService()),
+          realtimeSocketServiceProvider.overrideWithValue(
+            RealtimeSocketService(storage),
+          ),
         ],
       );
       addTearDown(container.dispose);

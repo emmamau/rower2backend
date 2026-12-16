@@ -21,6 +21,7 @@ import 'package:rower_race_mobile/features/race/models/race_session_state.dart';
 import 'package:rower_race_mobile/features/race/widgets/private_room_waiting_overlay.dart';
 
 class _FakeStorageService extends SecureStorageService {
+  final Map<String, String> _kv = {};
   String? lang = 'fr';
   @override
   Future<String?> getLanguage() async => lang;
@@ -42,6 +43,12 @@ class _FakeStorageService extends SecureStorageService {
   Future<bool> getGarminWatchPaired() async => false;
   @override
   Future<String?> getGarminWatchDeviceId() async => null;
+  @override
+  Future<String?> readValue(String key) async => _kv[key];
+  @override
+  Future<void> writeValue(String key, String value) async {
+    _kv[key] = value;
+  }
 }
 
 class _FakeI18nNotifier extends I18nNotifier {

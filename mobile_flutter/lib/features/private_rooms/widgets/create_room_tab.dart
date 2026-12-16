@@ -625,18 +625,21 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
 
       final res = await ref.read(apiClientProvider).createPrivateRace(payload);
       if (!mounted) return;
-      setState(() => _isSubmitting = false);
       if (res.data is Map) {
         final created = PrivateRoomSummary.fromJson(
           Map<String, dynamic>.from(res.data as Map),
         );
         await _saveCurrentModePrefs();
         if (!mounted) return;
-        if (_multiInvitees.isNotEmpty) {
-          setState(() => _multiInvitees = []);
-        }
+        setState(() {
+          _isSubmitting = false;
+          if (_multiInvitees.isNotEmpty) {
+            _multiInvitees = [];
+          }
+        });
         widget.onRoomCreated(created);
       } else {
+        setState(() => _isSubmitting = false);
         throw Exception(i18n.t('room_create_invalid_response'));
       }
     } catch (e) {

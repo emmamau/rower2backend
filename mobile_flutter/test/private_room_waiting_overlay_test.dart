@@ -235,7 +235,7 @@ void main() {
     expect(find.byKey(const Key('overlay_pin_collapsed_pill')), findsOneWidget);
     expect(find.byKey(const Key('overlay_pin_expanded_card')), findsNothing);
 
-    final startBtn = find.text('Start race now');
+    final startBtn = find.text('START RACE');
     final waterLineBtn = find.text('Go to starting line');
     expect(startBtn, findsOneWidget);
     expect(waterLineBtn, findsOneWidget);
