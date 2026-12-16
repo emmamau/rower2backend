@@ -30,7 +30,6 @@ class HotStartContextOverlay extends ConsumerStatefulWidget {
   final VoidCallback onOpenLogin;
   final VoidCallback? onOpenAccount;
   final VoidCallback? onOpenLeaderboard;
-  final VoidCallback? onOpenLeagues;
   final VoidCallback? onOpenHistory;
 
   const HotStartContextOverlay({
@@ -44,7 +43,6 @@ class HotStartContextOverlay extends ConsumerStatefulWidget {
     required this.onOpenLogin,
     this.onOpenAccount,
     this.onOpenLeaderboard,
-    this.onOpenLeagues,
     this.onOpenHistory,
   });
 
@@ -345,14 +343,27 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
     final countdownStr = _formatCountdown(_remainingSeconds);
     final dist = _targetDistance;
 
+    final mediaSize = MediaQuery.sizeOf(context);
+    final isCompactLandscape =
+        mediaSize.width > mediaSize.height && mediaSize.height <= 500;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final sectionGap = isCompactLandscape ? 10.0 : 12.0;
+
     return Center(
       child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, 16, 20, 16 + bottomInset),
+        padding: EdgeInsets.fromLTRB(
+          isCompactLandscape ? 16 : 20,
+          isCompactLandscape ? 10 : 16,
+          isCompactLandscape ? 16 : 20,
+          (isCompactLandscape ? 10 : 16) + bottomInset,
+        ),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
+          constraints: BoxConstraints(maxWidth: isCompactLandscape ? 680 : 460),
           child: Container(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.symmetric(
+              horizontal: isCompactLandscape ? 16 : 20,
+              vertical: isCompactLandscape ? 14 : 18,
+            ),
             decoration: BoxDecoration(
               color: const Color(0xFF0A1120).withOpacity(0.86),
               borderRadius: BorderRadius.circular(22),
@@ -381,15 +392,18 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Container(
-                      width: 40,
-                      height: 40,
+                      width: isCompactLandscape ? 34 : 40,
+                      height: isCompactLandscape ? 34 : 40,
                       decoration: BoxDecoration(
                         color: AppColors.cyan.withOpacity(0.16),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(isCompactLandscape ? 10 : 12),
                         border: Border.all(color: AppColors.cyan.withOpacity(0.45)),
                       ),
-                      child: const Center(
-                        child: Text('🚣', style: TextStyle(fontSize: 20)),
+                      child: Center(
+                        child: Text(
+                          '🚣',
+                          style: TextStyle(fontSize: isCompactLandscape ? 17 : 20),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -401,25 +415,27 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                             isGuest
                                 ? i18n.t('hotstart_guest_title')
                                 : i18n.t('hotstart_member_welcome', {'name': pseudo}),
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: Colors.white,
-                              fontSize: 17,
+                              fontSize: isCompactLandscape ? 16 : 17,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 0.4,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 1),
                           Text(
                             isGuest
                                 ? i18n.t('hotstart_guest_subtitle')
                                 : i18n.t('hotstart_member_subtitle'),
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: Colors.white70,
-                              fontSize: 12,
+                              fontSize: isCompactLandscape ? 11.5 : 12,
                               fontWeight: FontWeight.w500,
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ],
                       ),
@@ -470,12 +486,12 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                   ],
                 ),
 
-                const SizedBox(height: 12),
+                SizedBox(height: sectionGap),
 
-                // Barre d'actions rapides en haut de l'overlay
+                // Barre d'actions rapides (3 raccourcis équilibrés pour les membres)
                 if (isGuest)
                   SizedBox(
-                    height: 38,
+                    height: isCompactLandscape ? 34 : 38,
                     child: OutlinedButton.icon(
                       onPressed: () {
                         HapticFeedback.selectionClick();
@@ -509,6 +525,7 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                           icon: Icons.person_rounded,
                           label: i18n.t('hotstart_quick_account'),
                           color: AppColors.cyan,
+                          compact: isCompactLandscape,
                           onTap: widget.onOpenAccount,
                         ),
                       ),
@@ -518,16 +535,8 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                           icon: Icons.leaderboard_rounded,
                           label: i18n.t('hotstart_quick_leaderboard'),
                           color: AppColors.yellow,
+                          compact: isCompactLandscape,
                           onTap: widget.onOpenLeaderboard,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _QuickOverlayAction(
-                          icon: Icons.emoji_events_rounded,
-                          label: i18n.t('hotstart_quick_leagues'),
-                          color: Colors.amberAccent,
-                          onTap: widget.onOpenLeagues,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -536,62 +545,16 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                           icon: Icons.history_rounded,
                           label: i18n.t('hotstart_quick_history'),
                           color: Colors.purpleAccent,
+                          compact: isCompactLandscape,
                           onTap: widget.onOpenHistory,
                         ),
                       ),
                     ],
                   ),
 
-                const SizedBox(height: 12),
-
-                // Info prochaine course publique
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF131D33),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white12),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.public, color: AppColors.cyan, size: 18),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${i18n.t('hotstart_public_race_label')} · ${dist}m',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.cyan.withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '⏱ $countdownStr',
-                          style: const TextStyle(
-                            color: AppColors.cyan,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w900,
-                            fontFamily: 'monospace',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
                 // Champ pseudo invité pré-rempli et éditable (sans bloquer le 1-clic)
                 if (isGuest) ...[
-                  const SizedBox(height: 12),
+                  SizedBox(height: sectionGap),
                   TextField(
                     controller: _guestPseudoController,
                     enabled: !widget.isJoiningPublic,
@@ -626,9 +589,9 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                       ),
                       hintText: i18n.t('hotstart_guest_pseudo_hint'),
                       hintStyle: const TextStyle(color: Colors.white38, fontSize: 12.5),
-                      contentPadding: const EdgeInsets.symmetric(
+                      contentPadding: EdgeInsets.symmetric(
                         horizontal: 12,
-                        vertical: 11,
+                        vertical: isCompactLandscape ? 9 : 11,
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -647,203 +610,39 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                   ),
                 ],
 
-                const SizedBox(height: 16),
+                SizedBox(height: sectionGap),
 
-                // Action principale (Bouton >= 56dp avec feedback haptique)
-                SizedBox(
-                  height: 56,
-                  child: ElevatedButton.icon(
-                    onPressed: widget.isJoiningPublic
-                        ? null
-                        : () {
-                            HapticFeedback.mediumImpact();
-                            _triggerJoinPublic();
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.cyan,
-                      foregroundColor: Colors.black,
-                      disabledBackgroundColor: AppColors.cyan.withOpacity(0.5),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      elevation: 6,
-                    ),
-                    icon: widget.isJoiningPublic
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.black,
-                            ),
-                          )
-                        : const Icon(Icons.play_arrow_rounded, size: 28),
-                    label: Text(
-                      isGuest
-                          ? i18n.t('hotstart_join_public_cta')
-                          : i18n.t('hotstart_join_public_cta'),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                  ),
+                // CTA principal unifié (Course publique + distance + compte à rebours intégrés)
+                _buildUnifiedPublicRaceButton(
+                  i18n: i18n,
+                  distance: dist,
+                  countdownStr: countdownStr,
+                  isCompactLandscape: isCompactLandscape,
                 ),
 
-                // Cas 3 : Option Salon Privé pour joueur connu sans salon actif
+                // Cas 3 : Salon privé + accès direct Code PIN (1 ligne en paysage compact)
                 if (!isGuest) ...[
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 52,
-                    child: OutlinedButton.icon(
-                      onPressed: widget.isJoiningPublic
-                          ? null
-                          : () {
-                              HapticFeedback.lightImpact();
-                              widget.onOpenPrivateRooms();
-                            },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: BorderSide(
-                          color: AppColors.yellow.withOpacity(0.75),
-                          width: 1.4,
+                  SizedBox(height: sectionGap),
+                  if (isCompactLandscape)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: _buildPrivateRoomButton(i18n, height: 44),
                         ),
-                        backgroundColor: AppColors.yellow.withOpacity(0.08),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 6,
+                          child: _buildPinJoinRow(i18n, height: 44),
                         ),
-                      ),
-                      icon: const Icon(Icons.lock_open_rounded,
-                          color: AppColors.yellow, size: 20),
-                      label: Text(
-                        i18n.t('hotstart_create_or_join_private_cta'),
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: const Key('hotstart_pin_input'),
-                          controller: _pinController,
-                          enabled: !_isJoiningPin && !widget.isJoiningPublic,
-                          maxLength: 12,
-                          textCapitalization: TextCapitalization.characters,
-                          textInputAction: TextInputAction.go,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\-\s]')),
-                          ],
-                          onChanged: (_) {
-                            if (_pinError != null || _pendingPinResult != null) {
-                              setState(() {
-                                _pinError = null;
-                                _pendingPinResult = null;
-                              });
-                            }
-                          },
-                          onSubmitted: (_) {
-                            HapticFeedback.lightImpact();
-                            _submitPinJoin();
-                          },
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.4,
-                            fontFamily: 'monospace',
-                          ),
-                          decoration: InputDecoration(
-                            counterText: '',
-                            isDense: true,
-                            filled: true,
-                            fillColor: const Color(0xFF131D33),
-                            prefixIcon: const Icon(
-                              Icons.pin_rounded,
-                              color: AppColors.yellow,
-                              size: 18,
-                            ),
-                            hintText: i18n.t('hotstart_pin_hint'),
-                            hintStyle: const TextStyle(
-                              color: Colors.white38,
-                              fontSize: 12.5,
-                              letterSpacing: 0.2,
-                              fontFamily: 'sans-serif',
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 11,
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(
-                                color: AppColors.yellow.withOpacity(0.35),
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: AppColors.yellow,
-                                width: 1.4,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        height: 44,
-                        child: ElevatedButton(
-                          key: const Key('hotstart_pin_join_btn'),
-                          onPressed: (_isJoiningPin || widget.isJoiningPublic)
-                              ? null
-                              : () {
-                                  HapticFeedback.mediumImpact();
-                                  _submitPinJoin();
-                                },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.yellow,
-                            foregroundColor: Colors.black,
-                            disabledBackgroundColor: AppColors.yellow.withOpacity(0.45),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: _isJoiningPin
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.2,
-                                    color: Colors.black,
-                                  ),
-                                )
-                              : Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      i18n.t('hotstart_pin_join_btn'),
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    const Icon(Icons.arrow_forward_rounded, size: 16),
-                                  ],
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    )
+                  else ...[
+                    _buildPrivateRoomButton(i18n, height: 46),
+                    const SizedBox(height: 8),
+                    _buildPinJoinRow(i18n, height: 44),
+                  ],
                   if (_pinError != null) ...[
                     const SizedBox(height: 6),
                     Text(
@@ -864,9 +663,9 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
 
                 // Cas 1 : Lien discret de connexion pour un invité qui a déjà un compte
                 if (isGuest) ...[
-                  const SizedBox(height: 10),
+                  SizedBox(height: isCompactLandscape ? 6 : 10),
                   SizedBox(
-                    height: 48,
+                    height: isCompactLandscape ? 36 : 44,
                     child: TextButton(
                       onPressed: () {
                         HapticFeedback.selectionClick();
@@ -876,7 +675,7 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                         i18n.t('hotstart_already_have_account'),
                         style: const TextStyle(
                           color: Colors.white70,
-                          fontSize: 13,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                           decoration: TextDecoration.underline,
                         ),
@@ -889,6 +688,307 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildUnifiedPublicRaceButton({
+    required I18nNotifier i18n,
+    required int distance,
+    required String countdownStr,
+    required bool isCompactLandscape,
+  }) {
+    final ctaLabel = i18n.t('hotstart_join_public_cta');
+    final metaPill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.16),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.public, size: 13, color: Colors.black87),
+          const SizedBox(width: 4),
+          Text(
+            '${distance}m · ⏱ $countdownStr',
+            style: const TextStyle(
+              color: Colors.black,
+              fontSize: 12,
+              fontWeight: FontWeight.w900,
+              fontFamily: 'monospace',
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return SizedBox(
+      height: isCompactLandscape ? 54 : 62,
+      child: ElevatedButton(
+        key: const Key('hotstart_join_public_btn'),
+        onPressed: widget.isJoiningPublic
+            ? null
+            : () {
+                HapticFeedback.mediumImpact();
+                _triggerJoinPublic();
+              },
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.cyan,
+          foregroundColor: Colors.black,
+          disabledBackgroundColor: AppColors.cyan.withOpacity(0.5),
+          padding: EdgeInsets.symmetric(
+            horizontal: isCompactLandscape ? 14 : 12,
+            vertical: isCompactLandscape ? 8 : 6,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          elevation: 6,
+        ),
+        child: isCompactLandscape
+            ? Row(
+                children: [
+                  widget.isJoiningPublic
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: Colors.black,
+                          ),
+                        )
+                      : const Icon(Icons.play_arrow_rounded, size: 26),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      ctaLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  metaPill,
+                ],
+              )
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      widget.isJoiningPublic
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.3,
+                                color: Colors.black,
+                              ),
+                            )
+                          : const Icon(Icons.play_arrow_rounded, size: 24),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          ctaLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${i18n.t('hotstart_public_race_label')} · ${distance}m · ⏱ $countdownStr',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.black87,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _buildPrivateRoomButton(I18nNotifier i18n, {required double height}) {
+    return SizedBox(
+      height: height,
+      child: OutlinedButton.icon(
+        onPressed: widget.isJoiningPublic
+            ? null
+            : () {
+                HapticFeedback.lightImpact();
+                widget.onOpenPrivateRooms();
+              },
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Colors.white,
+          side: BorderSide(
+            color: AppColors.yellow.withOpacity(0.75),
+            width: 1.4,
+          ),
+          backgroundColor: AppColors.yellow.withOpacity(0.08),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        icon: const Icon(
+          Icons.lock_open_rounded,
+          color: AppColors.yellow,
+          size: 18,
+        ),
+        label: Text(
+          i18n.t('hotstart_create_or_join_private_cta'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.2,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPinJoinRow(I18nNotifier i18n, {required double height}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: height,
+            child: TextField(
+              key: const Key('hotstart_pin_input'),
+              controller: _pinController,
+              enabled: !_isJoiningPin && !widget.isJoiningPublic,
+              maxLength: 12,
+              textCapitalization: TextCapitalization.characters,
+              textInputAction: TextInputAction.go,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\-\s]')),
+              ],
+              onChanged: (_) {
+                if (_pinError != null || _pendingPinResult != null) {
+                  setState(() {
+                    _pinError = null;
+                    _pendingPinResult = null;
+                  });
+                }
+              },
+              onSubmitted: (_) {
+                HapticFeedback.lightImpact();
+                _submitPinJoin();
+              },
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.4,
+                fontFamily: 'monospace',
+              ),
+              decoration: InputDecoration(
+                counterText: '',
+                isDense: true,
+                filled: true,
+                fillColor: const Color(0xFF131D33),
+                prefixIcon: const Icon(
+                  Icons.pin_rounded,
+                  color: AppColors.yellow,
+                  size: 18,
+                ),
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 36,
+                  minHeight: 36,
+                ),
+                hintText: i18n.t('hotstart_pin_hint'),
+                hintStyle: const TextStyle(
+                  color: Colors.white38,
+                  fontSize: 12.5,
+                  letterSpacing: 0.2,
+                  fontFamily: 'sans-serif',
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 11,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(
+                    color: AppColors.yellow.withOpacity(0.35),
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(
+                    color: AppColors.yellow,
+                    width: 1.4,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        SizedBox(
+          height: height,
+          child: ElevatedButton(
+            key: const Key('hotstart_pin_join_btn'),
+            onPressed: (_isJoiningPin || widget.isJoiningPublic)
+                ? null
+                : () {
+                    HapticFeedback.mediumImpact();
+                    _submitPinJoin();
+                  },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.yellow,
+              foregroundColor: Colors.black,
+              disabledBackgroundColor: AppColors.yellow.withOpacity(0.45),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: _isJoiningPin
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: Colors.black,
+                    ),
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        i18n.t('hotstart_pin_join_btn'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(width: 3),
+                      const Icon(Icons.arrow_forward_rounded, size: 15),
+                    ],
+                  ),
+          ),
+        ),
+      ],
     );
   }
   Widget _buildPendingPinBanner(PinJoinResult result, I18nNotifier i18n) {
@@ -980,12 +1080,14 @@ class _QuickOverlayAction extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
+  final bool compact;
   final VoidCallback? onTap;
 
   const _QuickOverlayAction({
     required this.icon,
     required this.label,
     required this.color,
+    this.compact = false,
     this.onTap,
   });
 
@@ -1000,35 +1102,58 @@ class _QuickOverlayAction extends StatelessWidget {
             },
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+        padding: EdgeInsets.symmetric(
+          vertical: compact ? 6 : 7,
+          horizontal: compact ? 10 : 4,
+        ),
         decoration: BoxDecoration(
           color: color.withOpacity(0.10),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: color.withOpacity(0.35)),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 32,
-              height: 32,
-              child: Center(
-                child: Icon(icon, color: color, size: 18),
+        child: compact
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, color: color, size: 16),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: Center(
+                      child: Icon(icon, color: color, size: 18),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

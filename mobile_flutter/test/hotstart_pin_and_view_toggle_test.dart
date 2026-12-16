@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rower_race_mobile/core/localization/app_strings.dart';
+import 'package:rower_race_mobile/core/localization/i18n_service.dart';
 import 'package:rower_race_mobile/core/network/api_client.dart';
 import 'package:rower_race_mobile/core/storage/secure_storage_service.dart';
 import 'package:rower_race_mobile/features/auth/controllers/auth_controller.dart';
@@ -422,5 +424,95 @@ void main() {
 
     expect(container.read(regattaPreferencesProvider).enable3DView, isTrue);
     expect(find.descendant(of: modalToggle, matching: find.text('3D')), findsOneWidget);
+  });
+
+  test('hotstart_join_public_cta is updated in all 6 languages and quick leagues key removed', () {
+    expect(AppStrings.get('hotstart_join_public_cta', 'fr'), 'REJOINDRE LA COURSE PUBLIQUE');
+    expect(AppStrings.get('hotstart_join_public_cta', 'en'), 'JOIN PUBLIC RACE');
+    expect(AppStrings.get('hotstart_join_public_cta', 'de'), 'ÖFFENTLICHEM RENNEN BEITRETEN');
+    expect(AppStrings.get('hotstart_join_public_cta', 'es'), 'UNIRSE A LA CARRERA PÚBLICA');
+    expect(AppStrings.get('hotstart_join_public_cta', 'it'), 'PARTECIPA ALLA GARA PUBBLICA');
+    expect(AppStrings.get('hotstart_join_public_cta', 'pt'), 'ENTRAR NA CORRIDA PÚBLICA');
+
+    for (final lang in ['fr', 'en', 'de', 'es', 'it', 'pt']) {
+      expect(AppStrings.get('hotstart_quick_leagues', lang), 'hotstart_quick_leagues');
+    }
+  });
+
+  testWidgets(
+      'Landscape 800x360 shows header, 3 quick actions, public CTA and PIN field without scroll',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 360);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final storage = _FakeStorageService();
+    await storage.saveLanguage('fr');
+    final api = _FakeApiClient(storage);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          secureStorageServiceProvider.overrideWithValue(storage),
+          apiClientProvider.overrideWithValue(api),
+          i18nProvider.overrideWith((ref) => I18nNotifier(storage)),
+          authControllerProvider.overrideWith(
+            (ref) => _FakeAuthController(
+              apiClient: api,
+              storage: storage,
+              ref: ref,
+              user: _memberUser(),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(size: Size(800, 360)),
+              child: HotStartContextOverlay(
+                startupContext: _memberContext(),
+                isJoiningPublic: false,
+                onJoinPublicRace: (_) {},
+                onOpenPrivateRooms: () {},
+                onOpenLogin: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. No redundant "Ligues" tile; 3 balanced shortcuts present
+    expect(find.text('Ligues'), findsNothing);
+    expect(find.text('Mon compte'), findsOneWidget);
+    expect(find.text('Classement'), findsOneWidget);
+    expect(find.text('Historique'), findsOneWidget);
+
+    // 2. Updated unified public race CTA
+    expect(find.text('REJOINDRE LA COURSE PUBLIQUE'), findsOneWidget);
+    expect(find.byKey(const Key('hotstart_join_public_btn')), findsOneWidget);
+
+    // 3. Zero scroll required: header + PIN field + join button fully inside 800x360
+    final headerFinder = find.text('Bon retour, Alice');
+    final pinFinder = find.byKey(const Key('hotstart_pin_input'));
+    final pinBtnFinder = find.byKey(const Key('hotstart_pin_join_btn'));
+
+    expect(headerFinder, findsOneWidget);
+    expect(pinFinder, findsOneWidget);
+    expect(pinBtnFinder, findsOneWidget);
+
+    final headerRect = tester.getRect(headerFinder);
+    final pinRect = tester.getRect(pinFinder);
+    final pinBtnRect = tester.getRect(pinBtnFinder);
+
+    expect(headerRect.top, greaterThanOrEqualTo(0));
+    expect(pinRect.bottom, lessThanOrEqualTo(360));
+    expect(pinBtnRect.bottom, lessThanOrEqualTo(360));
+
+    final scrollableState = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    expect(scrollableState.position.maxScrollExtent, 0.0);
+
+    expect(tester.takeException(), isNull);
   });
 }

@@ -1235,11 +1235,6 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                     MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
                   );
                 },
-                onOpenLeagues: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
-                  );
-                },
                 onOpenHistory: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const StatisticsScreen()),
