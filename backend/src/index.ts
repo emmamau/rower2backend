@@ -5,6 +5,7 @@ import db from "./models";
 import initRoutes from "./routes";
 import socketGateway from "./websocket/socket.gateway";
 import raceManager from "./services/race-manager.service";
+import permanentRoomService from "./services/permanent-room.service";
 import duelService from "./services/duel.service";
 import { initializeLeagueSchema } from "./services/league-db.service";
 import AdminInitService from "./services/admin-init.service";
@@ -101,6 +102,8 @@ db.sequelize
     await initializeLeagueSchema();
     // Reconstitution des salons de duel actifs persistés en SQL
     await duelService.rehydrateDuelSalons();
+    // Initialisation des salons privés permanents (réservation des PIN + planificateur récurrent)
+    await permanentRoomService.init();
     // Démarrer la première course publique si activée
     if (raceManager.isPublicRaceEnabled) {
       await raceManager.tickPublicRace();

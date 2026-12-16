@@ -2255,5 +2255,15 @@ export const de: Record<string, string> = {
   'ROOM_INVITATION_TOAST_BODY': '{{host}} hat dich in den Raum „{{title}}“ eingeladen.',
   'ROOM_CANCELLED_TOAST_TITLE': 'Privater Raum abgesagt',
   'ROOM_CANCELLED_TOAST_BODY': 'Der Organisator hat den Raum „{{title}}“ abgesagt.',
-  'NOTIF_OPEN_BTN': 'Öffnen'
+  'NOTIF_OPEN_BTN': 'Öffnen',
+  'ADMIN_TAB_PERMANENT_ROOMS': 'Permanente Räume',
+  'PERM_ADMIN_TITLE': 'Permanente private Räume',
+  'PERM_ADMIN_SUBTITLE': 'Feste 5-stellige PIN-Codes, automatische Wiederholung, bis zu 100 Teilnehmer und Admin-gesteuerter 15-s-Countdown.',
+  'PERM_ADMIN_NEW': 'Neuer permanenter Raum',
+  'PERM_ROOM_LOCKED': 'Dieser Raum öffnet am {{date}}.',
+  'PERM_ROOM_FULL': 'Raum voll ({{current}}/{{max}} Teilnehmer).',
+  'PERM_ROOM_DISABLED': 'Dieses permanente Event ist vorübergehend pausiert.',
+  'PERM_ROOM_IN_PROGRESS': 'Das Rennen läuft bereits. Nächster Termin: {{date}}.',
+  'PERM_ROOM_WAIT_ADMIN': 'Warten auf das Startsignal des Administrators (15-s-Countdown).',
+  'PERM_ROOM_ADMIN_START': 'Rennen starten (15s)'
 };

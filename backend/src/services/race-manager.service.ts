@@ -127,6 +127,13 @@ export interface RaceState {
   pendingParticipants?: Map<string, PrivateParticipantInfo>;
   rejectedParticipants?: Set<string>;
   hostHasLeft?: boolean;
+  // Permanent Admin-managed Room
+  isPermanent?: boolean;
+  permanentRoomId?: string;
+  permanentOpenedAt?: Date;
+  permanentNextStartAt?: Date;
+  permanentTimezone?: string;
+  permanentNoShowTimeoutMinutes?: number;
   // Coach Mode (Club / Élite)
   coachMode?: "none" | "ghost" | "plan";
   coachPlanId?: string;
@@ -412,6 +419,8 @@ export class RaceManager {
   private privateRacesById: Map<string, RaceState> = new Map(); // raceId -> RaceState
   private activePrivateRoomsByUserId: Map<string, ActivePrivateRoomInfo> = new Map(); // normalized userId/login -> active private room
   private pinToRaceMap: Map<string, { raceId: string; lane: number }> = new Map(); // 4-5 chars PIN -> race
+  private reservedPins: Set<string> = new Set(); // Permanent admin room PINs (never reassigned)
+  private onPermanentRaceFinished?: (permanentRoomId: string, raceId: string, status: string) => void;
   private guestTicketsByPin: Map<string, GuestBoardingTicket> = new Map(); // 5-char ticketPin -> GuestBoardingTicket
   private pendingNextPublicParticipants: Map<string, { userId: string; userName?: string; deviceId?: string; deviceToken?: string; isPaired?: boolean }> = new Map();
   private loopTimer: NodeJS.Timeout | null = null;
@@ -601,6 +610,9 @@ export class RaceManager {
     if (!race) return this.publicMaxPlayers || this.adminPublicRaceConfig.maxParticipants || 6;
     if (race.type === "PUBLIC_HOURLY") {
       return race.maxParticipants || this.publicMaxPlayers || this.adminPublicRaceConfig.maxParticipants || 6;
+    }
+    if (race.isPermanent) {
+      return Math.max(1, Math.min(100, Number(race.maxParticipants) || 100));
     }
     if (race.isSolo || race.gameMode === "solo") return 1;
     if (race.isBotDuel || race.gameMode === "bot_duel") return 1;
@@ -2959,6 +2971,13 @@ export class RaceManager {
       if (managed.type === "PRIVATE_INVITE") {
         this.removePrivateRaceInternal(managed, managed.status);
       }
+      if (managed.isPermanent && managed.permanentRoomId && this.onPermanentRaceFinished) {
+        try {
+          this.onPermanentRaceFinished(managed.permanentRoomId, managed.id, managed.status);
+        } catch (cbErr) {
+          console.error(`[RaceManager] onPermanentRaceFinished failed for ${managed.permanentRoomId}:`, cbErr);
+        }
+      }
     }
 
     let nextPublicRace: RaceState | null = null;
@@ -5170,7 +5189,12 @@ export class RaceManager {
       return { error: "Salon privé introuvable ou expiré.", statusCode: 404 };
     }
 
-    if (!this.canManagePrivateRace(race, options.hostUserId, options.isAdmin, { strictOrganizerOnly: !options.reset })) {
+    if (race.isPermanent) {
+      if (!options.isAdmin) {
+        return { error: "Seul l'administrateur peut contrôler le départ de ce salon permanent.", statusCode: 403 };
+      }
+      options = { ...options, countdownSeconds: 15 };
+    } else if (!this.canManagePrivateRace(race, options.hostUserId, options.isAdmin, { strictOrganizerOnly: !options.reset })) {
       return { error: "Seul le créateur du salon peut contrôler le départ.", statusCode: 403 };
     }
 
@@ -5838,6 +5862,69 @@ export class RaceManager {
     this.privateRacesById.delete(race.id);
   }
 
+  public setPermanentRaceFinishedHandler(
+    handler: (permanentRoomId: string, raceId: string, status: string) => void
+  ): void {
+    this.onPermanentRaceFinished = handler;
+  }
+
+  public reservePermanentPin(pin: string): void {
+    const clean = String(pin || "").trim().toUpperCase();
+    if (clean) {
+      this.reservedPins.add(clean);
+    }
+  }
+
+  public releasePermanentPin(pin: string): void {
+    const clean = String(pin || "").trim().toUpperCase();
+    if (clean) {
+      this.reservedPins.delete(clean);
+    }
+  }
+
+  public isPermanentPinReserved(pin: string): boolean {
+    const clean = String(pin || "").trim().toUpperCase();
+    return Boolean(clean && this.reservedPins.has(clean));
+  }
+
+  public isPinInUseByClassicRoom(pin: string): boolean {
+    const clean = String(pin || "").trim().toUpperCase();
+    if (!clean) return false;
+    const mapped = this.pinToRaceMap.get(clean);
+    if (mapped) {
+      const existing = this.privateRacesById.get(mapped.raceId);
+      if (existing && !existing.isPermanent && !["COMPLETED", "STOPPED", "CANCELLED", "ABANDONED"].includes(existing.status)) {
+        return true;
+      }
+    }
+    return this.guestTicketsByPin.has(clean);
+  }
+
+  public registerPermanentRaceState(raceState: RaceState): void {
+    const pin = raceState.pinCode ? raceState.pinCode.toUpperCase() : "";
+    if (pin) {
+      this.reservePermanentPin(pin);
+      this.pinToRaceMap.set(pin, { raceId: raceState.id, lane: 1 });
+    }
+    this.privateRaces.set(raceState.code || pin.toLowerCase() || raceState.id, raceState);
+    this.privateRacesById.set(raceState.id, raceState);
+  }
+
+  public unregisterPermanentRaceState(raceId: string, pinCode?: string): void {
+    const existing = this.privateRacesById.get(raceId);
+    if (existing) {
+      if (existing.code) this.privateRaces.delete(existing.code);
+      this.privateRacesById.delete(raceId);
+    }
+    const pin = (pinCode || existing?.pinCode || "").toUpperCase();
+    if (pin) {
+      const mapped = this.pinToRaceMap.get(pin);
+      if (mapped && mapped.raceId === raceId) {
+        this.pinToRaceMap.delete(pin);
+      }
+    }
+  }
+
   private generateUniquePinCode(avoidPin?: string): string {
     const chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     const avoidUpper = avoidPin ? avoidPin.toUpperCase() : undefined;
@@ -5846,7 +5933,12 @@ export class RaceManager {
       for (let i = 0; i < 5; i++) {
         candidate += chars[Math.floor(Math.random() * chars.length)];
       }
-      if (candidate !== avoidUpper && !this.pinToRaceMap.has(candidate) && !this.guestTicketsByPin.has(candidate)) {
+      if (
+        candidate !== avoidUpper &&
+        !this.pinToRaceMap.has(candidate) &&
+        !this.guestTicketsByPin.has(candidate) &&
+        !this.reservedPins.has(candidate)
+      ) {
         return candidate;
       }
     }

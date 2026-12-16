@@ -14,7 +14,9 @@ import {
   AntiCheatStatusResponse,
   AdminPioneerStatsResponse,
   PioneerUserItem,
-  AdminEmailSettings
+  AdminEmailSettings,
+  PermanentRoomItem,
+  PermanentRoomPayload
 } from '../../services/admin.service';
 import { I18nService } from '../../services/i18n.service';
 import { RaceCanvasModeService, RaceCanvasMode, normalizeRaceCanvasMode } from '../../services/race-canvas-mode.service';
@@ -30,7 +32,40 @@ import { setRobotsMetaTag } from '../../utils/seo.utils';
 export class AdminDashboardComponent implements OnInit {
   @Output() close = new EventEmitter<void>();
 
-  activeTab: 'public' | 'users' | 'rooms' | 'plans' | 'system' | 'stats' | 'anticheat' = 'public';
+  activeTab: 'public' | 'users' | 'rooms' | 'permanent' | 'plans' | 'system' | 'stats' | 'anticheat' = 'public';
+
+  // Onglet Salons Permanents
+  permanentRooms: PermanentRoomItem[] = [];
+  isLoadingPermanentRooms = false;
+  showPermanentRoomForm = false;
+  editingPermanentRoomId: string | null = null;
+  permanentRoomRefreshTimer: any = null;
+  permanentSceneries = ['nature', 'paris', 'newYork', 'venice', 'cairo', 'london', 'istanbul', 'budapest', 'phnomPenh', 'delft'];
+  permanentWeekdayLabels = [
+    { value: 1, label: 'Lun' },
+    { value: 2, label: 'Mar' },
+    { value: 3, label: 'Mer' },
+    { value: 4, label: 'Jeu' },
+    { value: 5, label: 'Ven' },
+    { value: 6, label: 'Sam' },
+    { value: 0, label: 'Dim' }
+  ];
+  permanentForm: PermanentRoomPayload = {
+    pinCode: '',
+    title: '',
+    scenery: 'paris',
+    targetDistance: 10000,
+    maxDurationMinutes: 60,
+    maxParticipants: 100,
+    noShowTimeoutMinutes: 120,
+    isActive: true,
+    recurrenceMode: 'weekly',
+    weekdays: [0],
+    intervalDays: 7,
+    timeOfDay: '10:00',
+    anchorDate: new Date().toISOString().slice(0, 10),
+    timezone: 'Europe/Paris'
+  };
 
   // Feedback notifications
   feedbackMessage = '';
@@ -186,9 +221,13 @@ export class AdminDashboardComponent implements OnInit {
     this.loadPlans();
   }
 
-  setTab(tab: 'public' | 'users' | 'rooms' | 'plans' | 'system' | 'stats' | 'anticheat'): void {
+  setTab(tab: 'public' | 'users' | 'rooms' | 'permanent' | 'plans' | 'system' | 'stats' | 'anticheat'): void {
     this.activeTab = tab;
     this.clearMessages();
+    if (this.permanentRoomRefreshTimer && tab !== 'permanent') {
+      clearInterval(this.permanentRoomRefreshTimer);
+      this.permanentRoomRefreshTimer = null;
+    }
     if (tab === 'public') {
       this.loadPublicSettings();
     } else if (tab === 'users') {
@@ -198,6 +237,11 @@ export class AdminDashboardComponent implements OnInit {
       this.loadUsers(1);
     } else if (tab === 'rooms') {
       this.loadRooms();
+    } else if (tab === 'permanent') {
+      this.loadPermanentRooms();
+      if (!this.permanentRoomRefreshTimer) {
+        this.permanentRoomRefreshTimer = setInterval(() => this.loadPermanentRooms(true), 10000);
+      }
     } else if (tab === 'plans') {
       this.loadPlans();
     } else if (tab === 'system') {
@@ -1287,5 +1331,217 @@ export class AdminDashboardComponent implements OnInit {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+  }
+
+  // =========================================================================
+  // Salons privés permanents (réservés à l'administrateur)
+  // =========================================================================
+
+  loadPermanentRooms(silent = false): void {
+    if (!silent) this.isLoadingPermanentRooms = true;
+    this.adminService.getPermanentRooms().subscribe({
+      next: (res) => {
+        this.permanentRooms = res.rooms || [];
+        this.isLoadingPermanentRooms = false;
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        if (!silent) {
+          this.errorMessage = err?.error?.message || 'Erreur lors du chargement des salons permanents.';
+        }
+        this.isLoadingPermanentRooms = false;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  openCreatePermanentRoom(): void {
+    this.editingPermanentRoomId = null;
+    this.permanentForm = {
+      pinCode: '',
+      title: '',
+      scenery: 'paris',
+      targetDistance: 10000,
+      maxDurationMinutes: 60,
+      maxParticipants: 100,
+      noShowTimeoutMinutes: 120,
+      isActive: true,
+      recurrenceMode: 'weekly',
+      weekdays: [0],
+      intervalDays: 7,
+      timeOfDay: '10:00',
+      anchorDate: new Date().toISOString().slice(0, 10),
+      timezone: 'Europe/Paris'
+    };
+    this.showPermanentRoomForm = true;
+    this.clearMessages();
+  }
+
+  openEditPermanentRoom(room: PermanentRoomItem): void {
+    this.editingPermanentRoomId = room.id;
+    this.permanentForm = {
+      pinCode: room.pinCode,
+      title: room.title,
+      scenery: room.scenery,
+      targetDistance: room.targetDistance,
+      maxDurationMinutes: room.maxDurationMinutes,
+      maxParticipants: room.maxParticipants,
+      noShowTimeoutMinutes: room.noShowTimeoutMinutes || 120,
+      isActive: room.isActive,
+      recurrenceMode: room.recurrenceMode,
+      weekdays: Array.isArray(room.weekdays) ? [...room.weekdays] : [0],
+      intervalDays: room.intervalDays || 7,
+      timeOfDay: room.timeOfDay || '10:00',
+      anchorDate: room.anchorDate || new Date().toISOString().slice(0, 10),
+      timezone: room.timezone || 'Europe/Paris'
+    };
+    this.showPermanentRoomForm = true;
+    this.clearMessages();
+  }
+
+  cancelPermanentRoomForm(): void {
+    this.showPermanentRoomForm = false;
+    this.editingPermanentRoomId = null;
+  }
+
+  togglePermanentWeekday(dayValue: number): void {
+    const current = Array.isArray(this.permanentForm.weekdays) ? [...this.permanentForm.weekdays] : [];
+    const idx = current.indexOf(dayValue);
+    if (idx >= 0) {
+      if (current.length > 1) current.splice(idx, 1);
+    } else {
+      current.push(dayValue);
+    }
+    this.permanentForm.weekdays = current.sort((a, b) => a - b);
+  }
+
+  isPermanentWeekdaySelected(dayValue: number): boolean {
+    return Array.isArray(this.permanentForm.weekdays) && this.permanentForm.weekdays.includes(dayValue);
+  }
+
+  savePermanentRoom(): void {
+    this.clearMessages();
+    if (!this.editingPermanentRoomId) {
+      const cleanPin = (this.permanentForm.pinCode || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{5}$/.test(cleanPin)) {
+        this.errorMessage = 'Le code PIN doit contenir exactement 5 caractères alphanumériques (A-Z, 0-9).';
+        return;
+      }
+      this.permanentForm.pinCode = cleanPin;
+      this.adminService.createPermanentRoom(this.permanentForm).subscribe({
+        next: (res) => {
+          this.feedbackMessage = res.message || 'Salon permanent créé.';
+          this.showPermanentRoomForm = false;
+          this.loadPermanentRooms();
+        },
+        error: (err) => {
+          this.errorMessage = err?.error?.message || 'Erreur lors de la création.';
+          this.cdr.markForCheck();
+        }
+      });
+    } else {
+      const { pinCode: _ignorePin, ...patch } = this.permanentForm;
+      this.adminService.updatePermanentRoom(this.editingPermanentRoomId, patch).subscribe({
+        next: (res) => {
+          this.feedbackMessage = res.message || 'Salon permanent mis à jour.';
+          this.showPermanentRoomForm = false;
+          this.editingPermanentRoomId = null;
+          this.loadPermanentRooms();
+        },
+        error: (err) => {
+          this.errorMessage = err?.error?.message || 'Erreur lors de la mise à jour.';
+          this.cdr.markForCheck();
+        }
+      });
+    }
+  }
+
+  togglePermanentRoomActive(room: PermanentRoomItem): void {
+    this.clearMessages();
+    this.adminService.togglePermanentRoom(room.id, !room.isActive).subscribe({
+      next: (res) => {
+        this.feedbackMessage = res.message;
+        this.loadPermanentRooms();
+      },
+      error: (err) => {
+        this.errorMessage = err?.error?.message || 'Erreur lors du changement de statut.';
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  startPermanentRoomRace(room: PermanentRoomItem): void {
+    this.clearMessages();
+    if (!confirm(`Lancer le départ de « ${room.title} » (${room.connectedCount} participant(s)) ?\nUn décompte obligatoire de 15 secondes va démarrer.`)) {
+      return;
+    }
+    this.adminService.startPermanentRoom(room.id).subscribe({
+      next: (res) => {
+        this.feedbackMessage = res.message || 'Décompte de 15 secondes lancé !';
+        this.loadPermanentRooms();
+      },
+      error: (err) => {
+        this.errorMessage = err?.error?.message || 'Impossible de lancer le départ.';
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  skipPermanentRoomNext(room: PermanentRoomItem): void {
+    this.clearMessages();
+    if (!confirm(`Annuler la session en attente et programmer la prochaine occurrence de « ${room.title} » ?`)) {
+      return;
+    }
+    this.adminService.skipPermanentRoomOccurrence(room.id).subscribe({
+      next: (res) => {
+        this.feedbackMessage = res.message || 'Prochaine occurrence programmée.';
+        this.loadPermanentRooms();
+      },
+      error: (err) => {
+        this.errorMessage = err?.error?.message || 'Erreur lors de la reprogrammation.';
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  deletePermanentRoom(room: PermanentRoomItem): void {
+    this.clearMessages();
+    if (!confirm(`Supprimer définitivement le salon permanent « ${room.title} » (PIN ${room.pinCode}) ?\n\nLe PIN sera libéré, mais l'historique et les classements des courses passées seront conservés.`)) {
+      return;
+    }
+    this.adminService.deletePermanentRoom(room.id).subscribe({
+      next: (res) => {
+        this.feedbackMessage = res.message || 'Salon permanent supprimé.';
+        this.loadPermanentRooms();
+      },
+      error: (err) => {
+        this.errorMessage = err?.error?.message || 'Erreur lors de la suppression.';
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  copyPermanentText(text: string, label: string): void {
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        this.feedbackMessage = `${label} copié : ${text}`;
+        this.cdr.markForCheck();
+      }).catch(() => {
+        this.feedbackMessage = `${label} : ${text}`;
+        this.cdr.markForCheck();
+      });
+    } else {
+      this.feedbackMessage = `${label} : ${text}`;
+      this.cdr.markForCheck();
+    }
+  }
+
+  getPermanentRoomRecurrenceLabel(room: PermanentRoomItem): string {
+    if (room.recurrenceMode === 'interval_days') {
+      return `Tous les ${room.intervalDays || 7} j à ${room.timeOfDay}`;
+    }
+    const dayNames: Record<number, string> = { 0: 'Dim', 1: 'Lun', 2: 'Mar', 3: 'Mer', 4: 'Jeu', 5: 'Ven', 6: 'Sam' };
+    const days = (room.weekdays || []).map((d) => dayNames[d] ?? d).join(', ');
+    return `${days} à ${room.timeOfDay}`;
   }
 }

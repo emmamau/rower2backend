@@ -1255,4 +1255,10 @@ const Map<String, String> stringsFr = {
   'view_mode_toggle_tooltip': 'Basculer 2D/3D',
   'view_mode_switch_to_2d': 'Passer en vue 2D',
   'view_mode_switch_to_3d': 'Passer en vue 3D',
+  'perm_room_locked': 'Ce salon n\'est pas encore ouvert. Consultez la date et l\'heure du prochain rendez-vous.',
+  'perm_room_full': 'Salon complet : la capacité maximale de participants est atteinte.',
+  'perm_room_disabled': 'Cet événement permanent est temporairement suspendu.',
+  'perm_room_in_progress': 'La course est déjà en cours. Revenez au prochain rendez-vous.',
+  'perm_room_wait_admin': 'En attente du signal de départ de l\'administrateur (décompte obligatoire de 15 s).',
+  'perm_room_admin_start': 'Lancer le départ (15s)',
 };

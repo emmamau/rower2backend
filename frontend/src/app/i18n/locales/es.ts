@@ -2255,5 +2255,15 @@ export const es: Record<string, string> = {
   'ROOM_INVITATION_TOAST_BODY': '{{host}} te invitó a la sala «{{title}}».',
   'ROOM_CANCELLED_TOAST_TITLE': 'Sala privada cancelada',
   'ROOM_CANCELLED_TOAST_BODY': 'El organizador canceló la sala «{{title}}».',
-  'NOTIF_OPEN_BTN': 'Abrir'
+  'NOTIF_OPEN_BTN': 'Abrir',
+  'ADMIN_TAB_PERMANENT_ROOMS': 'Salas permanentes',
+  'PERM_ADMIN_TITLE': 'Salas privadas permanentes',
+  'PERM_ADMIN_SUBTITLE': 'Códigos PIN fijos de 5 caracteres, recurrencia automática, hasta 100 participantes y salida controlada por el administrador (15 s).',
+  'PERM_ADMIN_NEW': 'Nueva sala permanente',
+  'PERM_ROOM_LOCKED': 'Esta sala abrirá el {{date}}.',
+  'PERM_ROOM_FULL': 'Sala llena ({{current}}/{{max}} participantes).',
+  'PERM_ROOM_DISABLED': 'Este evento permanente está suspendido temporalmente.',
+  'PERM_ROOM_IN_PROGRESS': 'La carrera ya está en curso. Próxima sesión: {{date}}.',
+  'PERM_ROOM_WAIT_ADMIN': 'Esperando la señal de salida del administrador (cuenta atrás de 15 s).',
+  'PERM_ROOM_ADMIN_START': 'Iniciar carrera (15s)'
 };

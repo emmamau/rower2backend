@@ -11,6 +11,7 @@ import antiCheatService from "../services/anti-cheat.service";
 import subscriptionController from "./subscription.controller";
 import emailService from "../services/email.service";
 import platformSettingsService from "../services/platform-settings.service";
+import permanentRoomService from "../services/permanent-room.service";
 import { DEFAULT_EMAIL_BCC_ADDRESS } from "../models/platform-settings.model";
 
 const Users = db.users;
@@ -2065,6 +2066,104 @@ export class AdminController {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       res.status(500).json({ success: false, message: `Erreur mise à jour codes promo: ${message}` });
+    }
+  }
+
+  // =========================================================================
+  // 11. Gestion des salons privés permanents (réservés à l'administrateur)
+  // =========================================================================
+
+  public static async getPermanentRooms(_req: Request, res: Response): Promise<void> {
+    try {
+      const rooms = permanentRoomService.listRooms();
+      res.status(200).json({ success: true, rooms });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: `Erreur récupération salons permanents: ${message}` });
+    }
+  }
+
+  public static async createPermanentRoom(req: Request, res: Response): Promise<void> {
+    try {
+      const adminUserId = (req as any).adminUser?.id || (req as any).user?.id || undefined;
+      const room = await permanentRoomService.createRoom(req.body || {}, adminUserId);
+      res.status(201).json({ success: true, room, message: `Salon permanent ${room.pinCode} créé.` });
+    } catch (err: any) {
+      const status = Number(err?.statusCode) || 500;
+      res.status(status).json({ success: false, message: err?.message || "Erreur création salon permanent." });
+    }
+  }
+
+  public static async updatePermanentRoom(req: Request, res: Response): Promise<void> {
+    try {
+      const id = String(req.params.id || "").trim();
+      const room = await permanentRoomService.updateRoom(id, req.body || {});
+      res.status(200).json({ success: true, room, message: "Salon permanent mis à jour." });
+    } catch (err: any) {
+      const status = Number(err?.statusCode) || 500;
+      res.status(status).json({ success: false, message: err?.message || "Erreur mise à jour salon permanent." });
+    }
+  }
+
+  public static async togglePermanentRoom(req: Request, res: Response): Promise<void> {
+    try {
+      const id = String(req.params.id || "").trim();
+      const requested = typeof req.body?.isActive === "boolean" ? req.body.isActive : undefined;
+      const room = await permanentRoomService.toggleRoom(id, requested);
+      res.status(200).json({
+        success: true,
+        room,
+        message: room.isActive ? "Salon permanent activé." : "Salon permanent désactivé.",
+      });
+    } catch (err: any) {
+      const status = Number(err?.statusCode) || 500;
+      res.status(status).json({ success: false, message: err?.message || "Erreur activation/désactivation salon permanent." });
+    }
+  }
+
+  public static async deletePermanentRoom(req: Request, res: Response): Promise<void> {
+    try {
+      const id = String(req.params.id || "").trim();
+      await permanentRoomService.deleteRoom(id);
+      res.status(200).json({ success: true, message: "Salon permanent supprimé (historique conservé)." });
+    } catch (err: any) {
+      const status = Number(err?.statusCode) || 500;
+      res.status(status).json({ success: false, message: err?.message || "Erreur suppression salon permanent." });
+    }
+  }
+
+  public static async startPermanentRoom(req: Request, res: Response): Promise<void> {
+    try {
+      const id = String(req.params.id || "").trim();
+      const adminUserId = (req as any).adminUser?.id || (req as any).user?.id || undefined;
+      const result = await permanentRoomService.triggerStart(id, adminUserId);
+      const room = permanentRoomService.getRoomById(id) || permanentRoomService.getRoomByPin(id);
+      res.status(200).json({
+        success: true,
+        message: `Départ lancé ! Décompte obligatoire de ${result.countdownSeconds} secondes.`,
+        raceId: result.race.id,
+        countdownSeconds: result.countdownSeconds,
+        startAtServerMs: result.startAtServerMs,
+        room: room ? permanentRoomService.toDTO(room) : undefined,
+      });
+    } catch (err: any) {
+      const status = Number(err?.statusCode) || 500;
+      res.status(status).json({ success: false, message: err?.message || "Erreur lancement du départ." });
+    }
+  }
+
+  public static async skipPermanentRoomOccurrence(req: Request, res: Response): Promise<void> {
+    try {
+      const id = String(req.params.id || "").trim();
+      const room = await permanentRoomService.skipToNextOccurrence(id);
+      res.status(200).json({
+        success: true,
+        room,
+        message: "Prochaine occurrence programmée.",
+      });
+    } catch (err: any) {
+      const status = Number(err?.statusCode) || 500;
+      res.status(status).json({ success: false, message: err?.message || "Erreur reprogrammation." });
     }
   }
 

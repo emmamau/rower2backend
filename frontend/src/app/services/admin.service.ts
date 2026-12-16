@@ -572,6 +572,94 @@ export class AdminService {
       { headers: this.getAuthHeaders() }
     );
   }
+
+  // --- 11. Salons privés permanents (réservés à l'administrateur) ---
+  getPermanentRooms(): Observable<{ success: boolean; rooms: PermanentRoomItem[] }> {
+    return this.http.get<{ success: boolean; rooms: PermanentRoomItem[] }>(
+      `${this.apiUrl}/api/admin/permanent-rooms`,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  createPermanentRoom(payload: PermanentRoomPayload): Observable<{ success: boolean; room: PermanentRoomItem; message: string }> {
+    return this.http.post<{ success: boolean; room: PermanentRoomItem; message: string }>(
+      `${this.apiUrl}/api/admin/permanent-rooms`,
+      payload,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  updatePermanentRoom(id: string, payload: Partial<PermanentRoomPayload>): Observable<{ success: boolean; room: PermanentRoomItem; message: string }> {
+    return this.http.put<{ success: boolean; room: PermanentRoomItem; message: string }>(
+      `${this.apiUrl}/api/admin/permanent-rooms/${encodeURIComponent(id)}`,
+      payload,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  togglePermanentRoom(id: string, isActive?: boolean): Observable<{ success: boolean; room: PermanentRoomItem; message: string }> {
+    return this.http.patch<{ success: boolean; room: PermanentRoomItem; message: string }>(
+      `${this.apiUrl}/api/admin/permanent-rooms/${encodeURIComponent(id)}/toggle`,
+      { isActive },
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  deletePermanentRoom(id: string): Observable<{ success: boolean; message: string }> {
+    return this.http.delete<{ success: boolean; message: string }>(
+      `${this.apiUrl}/api/admin/permanent-rooms/${encodeURIComponent(id)}`,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  startPermanentRoom(id: string): Observable<{ success: boolean; message: string; raceId: string; countdownSeconds: number; startAtServerMs: number; room?: PermanentRoomItem }> {
+    return this.http.post<{ success: boolean; message: string; raceId: string; countdownSeconds: number; startAtServerMs: number; room?: PermanentRoomItem }>(
+      `${this.apiUrl}/api/admin/permanent-rooms/${encodeURIComponent(id)}/start`,
+      {},
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  skipPermanentRoomOccurrence(id: string): Observable<{ success: boolean; message: string; room: PermanentRoomItem }> {
+    return this.http.post<{ success: boolean; message: string; room: PermanentRoomItem }>(
+      `${this.apiUrl}/api/admin/permanent-rooms/${encodeURIComponent(id)}/skip-next`,
+      {},
+      { headers: this.getAuthHeaders() }
+    );
+  }
+}
+
+export interface PermanentRoomPayload {
+  pinCode?: string;
+  title: string;
+  scenery: string;
+  targetDistance: number;
+  maxDurationMinutes: number;
+  maxParticipants: number;
+  noShowTimeoutMinutes?: number;
+  isActive?: boolean;
+  recurrenceMode: 'weekly' | 'interval_days';
+  weekdays?: number[];
+  intervalDays?: number | null;
+  timeOfDay: string;
+  anchorDate?: string | null;
+  timezone?: string;
+}
+
+export interface PermanentRoomItem extends PermanentRoomPayload {
+  id: string;
+  pinCode: string;
+  isActive: boolean;
+  timezone: string;
+  nextStartAt?: string | null;
+  currentRaceId?: string | null;
+  lastRaceId?: string | null;
+  connectedCount: number;
+  currentRaceStatus: string | null;
+  isOpenForJoin: boolean;
+  formattedNextStart: string;
+  shareUrl: string;
+  countdownSeconds: number;
 }
 
 export interface AdminTestModeSettings {

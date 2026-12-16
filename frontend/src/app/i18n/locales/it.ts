@@ -2255,5 +2255,15 @@ export const it: Record<string, string> = {
   'ROOM_INVITATION_TOAST_BODY': '{{host}} ti ha invitato nella stanza «{{title}}».',
   'ROOM_CANCELLED_TOAST_TITLE': 'Stanza privata annullata',
   'ROOM_CANCELLED_TOAST_BODY': 'L\'organizzatore ha annullato la stanza «{{title}}».',
-  'NOTIF_OPEN_BTN': 'Apri'
+  'NOTIF_OPEN_BTN': 'Apri',
+  'ADMIN_TAB_PERMANENT_ROOMS': 'Stanze permanenti',
+  'PERM_ADMIN_TITLE': 'Stanze private permanenti',
+  'PERM_ADMIN_SUBTITLE': 'Codici PIN fissi di 5 caratteri, ricorrenza automatica, fino a 100 partecipanti e partenza controllata dall\'amministratore (15 s).',
+  'PERM_ADMIN_NEW': 'Nuova stanza permanente',
+  'PERM_ROOM_LOCKED': 'Questa stanza aprirà il {{date}}.',
+  'PERM_ROOM_FULL': 'Stanza al completo ({{current}}/{{max}} partecipanti).',
+  'PERM_ROOM_DISABLED': 'Questo evento permanente è temporaneamente sospeso.',
+  'PERM_ROOM_IN_PROGRESS': 'La gara è già in corso. Prossimo appuntamento: {{date}}.',
+  'PERM_ROOM_WAIT_ADMIN': 'In attesa del segnale di partenza dell\'amministratore (conto alla rovescia di 15 s).',
+  'PERM_ROOM_ADMIN_START': 'Avvia gara (15s)'
 };

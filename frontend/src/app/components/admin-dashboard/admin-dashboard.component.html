@@ -33,6 +33,13 @@
     </button>
     <button
       class="tab-btn"
+      [class.active]="activeTab === 'permanent'"
+      (click)="setTab('permanent')"
+    >
+      📌 {{ i18n.t('ADMIN_TAB_PERMANENT_ROOMS') || 'Salons permanents' }}
+    </button>
+    <button
+      class="tab-btn"
       [class.active]="activeTab === 'plans'"
       (click)="setTab('plans')"
     >
@@ -72,6 +79,211 @@
       <span>{{ errorMessage }}</span>
       <button class="btn-close" style="padding: 2px 8px; font-size: 0.8rem;" (click)="errorMessage = ''">✕</button>
     </div>
+
+    <!-- ===================================================================== -->
+    <!-- ONGLET SALONS PERMANENTS (ADMIN)                                      -->
+    <!-- ===================================================================== -->
+    <section *ngIf="activeTab === 'permanent'" style="display: flex; flex-direction: column; gap: 18px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <div>
+          <h3 style="margin: 0; color: #f8fafc;">📌 {{ i18n.t('PERM_ADMIN_TITLE') || 'Salons privés permanents' }}</h3>
+          <p style="margin: 4px 0 0; color: #94a3b8; font-size: 0.9rem;">
+            {{ i18n.t('PERM_ADMIN_SUBTITLE') || 'Codes PIN fixes de 5 caractères, récurrence automatique, jauge jusqu\'à 100 participants et départ maîtrisé (15 s).' }}
+          </p>
+        </div>
+        <button
+          class="btn-action"
+          style="background: linear-gradient(135deg, #0ea5e9, #0284c7); color: white; padding: 10px 18px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer;"
+          (click)="openCreatePermanentRoom()"
+        >
+          + {{ i18n.t('PERM_ADMIN_NEW') || 'Nouveau salon permanent' }}
+        </button>
+      </div>
+
+      <!-- Formulaire création / édition -->
+      <div *ngIf="showPermanentRoomForm" style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 12px; padding: 20px;">
+        <h4 style="margin: 0 0 16px; color: #38bdf8;">
+          {{ editingPermanentRoomId ? 'Modifier le salon permanent' : 'Créer un salon permanent' }}
+        </h4>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px;">
+          <label style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
+            Code PIN (5 car. A-Z / 0-9) *
+            <input
+              type="text"
+              maxlength="5"
+              [(ngModel)]="permanentForm.pinCode"
+              [disabled]="!!editingPermanentRoomId"
+              placeholder="ex: DIM10"
+              style="text-transform: uppercase; padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-weight: 700; letter-spacing: 2px;"
+            />
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
+            Titre de l'événement *
+            <input
+              type="text"
+              [(ngModel)]="permanentForm.title"
+              placeholder="Sortie Dimanche Paris"
+              style="padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc;"
+            />
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
+            Décor / Ville
+            <select
+              [(ngModel)]="permanentForm.scenery"
+              style="padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc;"
+            >
+              <option *ngFor="let s of permanentSceneries" [value]="s">{{ s }}</option>
+            </select>
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
+            Distance cible (m)
+            <input type="number" min="500" max="100000" step="500" [(ngModel)]="permanentForm.targetDistance"
+              style="padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc;" />
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
+            Durée max (min)
+            <input type="number" min="5" max="360" [(ngModel)]="permanentForm.maxDurationMinutes"
+              style="padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc;" />
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
+            Capacité max (1-100)
+            <input type="number" min="1" max="100" [(ngModel)]="permanentForm.maxParticipants"
+              style="padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc;" />
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
+            Récurrence
+            <select [(ngModel)]="permanentForm.recurrenceMode"
+              style="padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc;">
+              <option value="weekly">Hebdomadaire (jour(s))</option>
+              <option value="interval_days">Tous les X jours</option>
+            </select>
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
+            Heure d'ouverture (HH:mm)
+            <input type="time" [(ngModel)]="permanentForm.timeOfDay"
+              style="padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc;" />
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
+            Fuseau horaire
+            <input type="text" [(ngModel)]="permanentForm.timezone" placeholder="Europe/Paris"
+              style="padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc;" />
+          </label>
+          <label *ngIf="permanentForm.recurrenceMode === 'interval_days'" style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
+            Intervalle (jours)
+            <input type="number" min="1" max="365" [(ngModel)]="permanentForm.intervalDays"
+              style="padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc;" />
+          </label>
+          <label *ngIf="permanentForm.recurrenceMode === 'interval_days'" style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
+            Date de référence
+            <input type="date" [(ngModel)]="permanentForm.anchorDate"
+              style="padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc;" />
+          </label>
+        </div>
+
+        <div *ngIf="permanentForm.recurrenceMode === 'weekly'" style="margin-top: 14px;">
+          <span style="display: block; color: #e2e8f0; font-size: 0.85rem; margin-bottom: 8px;">Jours de la semaine :</span>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button
+              *ngFor="let d of permanentWeekdayLabels"
+              type="button"
+              (click)="togglePermanentWeekday(d.value)"
+              [style.background]="isPermanentWeekdaySelected(d.value) ? '#0ea5e9' : '#1e293b'"
+              [style.color]="isPermanentWeekdaySelected(d.value) ? '#ffffff' : '#cbd5e1'"
+              style="padding: 6px 12px; border: 1px solid #334155; border-radius: 6px; cursor: pointer; font-weight: 600;"
+            >
+              {{ d.label }}
+            </button>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;">
+          <button type="button" class="btn-close" (click)="cancelPermanentRoomForm()">Annuler</button>
+          <button
+            type="button"
+            (click)="savePermanentRoom()"
+            style="background: linear-gradient(135deg, #22c55e, #16a34a); color: white; padding: 10px 20px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer;"
+          >
+            {{ editingPermanentRoomId ? 'Enregistrer' : 'Créer le salon' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Liste des salons permanents -->
+      <div *ngIf="isLoadingPermanentRooms" style="color: #94a3b8; text-align: center; padding: 24px;">Chargement…</div>
+      <div *ngIf="!isLoadingPermanentRooms && permanentRooms.length === 0" style="color: #94a3b8; text-align: center; padding: 32px; background: rgba(15, 23, 42, 0.5); border-radius: 12px;">
+        Aucun salon permanent configuré pour le moment.
+      </div>
+
+      <div *ngFor="let room of permanentRooms" style="background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+          <div>
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <strong style="font-size: 1.1rem; color: #f8fafc;">{{ room.title }}</strong>
+              <span style="background: #1e293b; color: #38bdf8; border: 1px solid #0284c7; border-radius: 6px; padding: 2px 10px; font-weight: 800; letter-spacing: 2px;">
+                {{ room.pinCode }}
+              </span>
+              <span
+                class="toggle-status-badge"
+                [ngClass]="room.isActive ? (room.currentRaceStatus === 'LOBBY' ? 'status-active' : 'status-active') : 'status-suspended'"
+              >
+                {{ !room.isActive ? 'DÉSACTIVÉ' : (room.currentRaceStatus === 'LOBBY' ? 'OUVERT (EN ATTENTE)' : (room.currentRaceStatus || 'VERROUILLÉ')) }}
+              </span>
+            </div>
+            <div style="color: #94a3b8; font-size: 0.85rem; margin-top: 6px; display: flex; gap: 14px; flex-wrap: wrap;">
+              <span>🌆 {{ room.scenery }}</span>
+              <span>📏 {{ room.targetDistance }} m / ⏱ {{ room.maxDurationMinutes }} min</span>
+              <span>🔁 {{ getPermanentRoomRecurrenceLabel(room) }} ({{ room.timezone }})</span>
+              <span>📅 Prochain : <strong style="color: #e2e8f0;">{{ room.formattedNextStart || '-' }}</strong></span>
+            </div>
+          </div>
+          <div style="text-align: right;">
+            <div style="font-size: 1.3rem; font-weight: 800; color: #38bdf8;">
+              {{ room.connectedCount }} / {{ room.maxParticipants }}
+            </div>
+            <div style="font-size: 0.75rem; color: #94a3b8;">participants connectés</div>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+          <button
+            *ngIf="room.currentRaceStatus === 'LOBBY'"
+            type="button"
+            (click)="startPermanentRoomRace(room)"
+            style="background: linear-gradient(135deg, #22c55e, #16a34a); color: #fff; border: none; border-radius: 8px; padding: 8px 16px; font-weight: 700; cursor: pointer;"
+          >
+            🚀 Lancer le départ (15s)
+          </button>
+          <button
+            *ngIf="room.currentRaceStatus === 'LOBBY'"
+            type="button"
+            (click)="skipPermanentRoomNext(room)"
+            style="background: #334155; color: #f8fafc; border: none; border-radius: 8px; padding: 8px 12px; cursor: pointer;"
+          >
+            ⏭ Passer à la suivante
+          </button>
+          <button type="button" (click)="copyPermanentText(room.pinCode, 'Code PIN')"
+            style="background: #1e293b; color: #38bdf8; border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; cursor: pointer;">
+            📋 Copier PIN
+          </button>
+          <button type="button" (click)="copyPermanentText(room.shareUrl, 'Lien')"
+            style="background: #1e293b; color: #38bdf8; border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; cursor: pointer;">
+            🔗 Copier lien
+          </button>
+          <button type="button" (click)="openEditPermanentRoom(room)"
+            style="background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; cursor: pointer;">
+            ✏️ Modifier
+          </button>
+          <button type="button" (click)="togglePermanentRoomActive(room)"
+            style="background: #1e293b; color: #f59e0b; border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; cursor: pointer;">
+            {{ room.isActive ? '⏸ Désactiver' : '▶ Activer' }}
+          </button>
+          <button type="button" (click)="deletePermanentRoom(room)"
+            style="background: rgba(220, 38, 38, 0.15); color: #f87171; border: 1px solid rgba(220, 38, 38, 0.4); border-radius: 8px; padding: 8px 12px; cursor: pointer;">
+            🗑 Supprimer
+          </button>
+        </div>
+      </div>
+    </section>
 
     <!-- ===================================================================== -->
     <!-- ONGLET 1 : COURSES PUBLIQUES -->

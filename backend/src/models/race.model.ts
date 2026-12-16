@@ -14,6 +14,7 @@ export interface RaceSessionAttributes {
   winnerTimeSeconds?: number;
   hostUserId?: string;      // ID du créateur pour les salons privés
   scenery?: string;         // Décor 3D du salon privé ('nature' par défaut)
+  permanentRoomId?: string | null; // ID du salon privé permanent parent (si applicable)
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -77,11 +78,19 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Rac
         allowNull: false,
         defaultValue: "nature",
       },
+      permanentRoomId: {
+        type: DataTypes.STRING(64),
+        allowNull: true,
+      },
     },
     {
       tableName: "rower_race_sessions",
       timestamps: true,
-      indexes: [{ fields: ["status", "startTime"] }, { fields: ["hostUserId"] }],
+      indexes: [
+        { fields: ["status", "startTime"] },
+        { fields: ["hostUserId"] },
+        { fields: ["permanentRoomId"] },
+      ],
     }
   );
 

@@ -13,6 +13,7 @@ import subscriptionPlanService from "../services/subscription-plan.service";
 import emailService, { getEmailConfig } from "../services/email.service";
 import pushNotificationService from "../services/push-notification.service";
 import duelService from "../services/duel.service";
+import permanentRoomService from "../services/permanent-room.service";
 import { buildShareableRoomUrl } from "../utils/room-link.util";
 import { resolveUserTargetPlatform } from "../utils/client-platform.util";
 import {
@@ -124,8 +125,44 @@ export class RoomController {
       const hasExplicitPin = Boolean(body.pin || query.pin);
       const viaPin = !openOnly && (hasExplicitPin || isDeviceAuthenticated);
 
+      // 1b. Vérification prioritaire si le code correspond à un salon privé permanent (verrouillage horaire, jauge 100, désactivé)
+      const preLookupUser = userId && userId !== "anonymous" ? await userStore.findUser(String(userId)) : null;
+      const preIsAdmin = Boolean(preLookupUser?.isAdmin || (userId && isEmmaAdminUser(String(userId), userName || preLookupUser?.name)));
+      const permCheck = await permanentRoomService.evaluateJoinAccess(rawCode, String(userId || ""), preIsAdmin);
+      if (permCheck.matched) {
+        if (!permCheck.allowed) {
+          res.status(permCheck.statusCode || 403).json({
+            success: false,
+            isPermanent: true,
+            errorCode: permCheck.errorCode,
+            error: permCheck.message,
+            message: permCheck.message,
+            roomTitle: permCheck.room?.title,
+            pinCode: permCheck.room?.pinCode,
+            nextStartAt: permCheck.nextStartAt,
+            formattedNextStart: permCheck.formattedNextStart,
+            timezone: permCheck.timezone,
+            maxParticipants: permCheck.maxParticipants,
+            currentParticipants: permCheck.currentParticipants,
+          });
+          return;
+        }
+        if (!userId || userId === "anonymous") {
+          res.status(401).json({
+            success: false,
+            isPermanent: true,
+            errorCode: "AUTH_REQUIRED",
+            error: "Veuillez vous connecter ou créer un compte gratuit pour rejoindre cet événement.",
+            message: "Veuillez vous connecter ou créer un compte gratuit pour rejoindre cet événement.",
+            roomTitle: permCheck.room?.title,
+            pinCode: permCheck.room?.pinCode,
+          });
+          return;
+        }
+      }
+
       // 2. Recherche du salon privé (avec réhydratation automatique si salon de duel persistant)
-      let race = raceManager.findPrivateRace(rawCode);
+      let race = permCheck.matched && permCheck.race ? permCheck.race : raceManager.findPrivateRace(rawCode);
       let challenge: any = await duelService.getChallengeByRoom(rawCode);
       if (!race) {
         if (challenge && (challenge.status === "PENDING" || challenge.status === "ACCEPTED")) {
@@ -198,7 +235,9 @@ export class RoomController {
         : null;
       const planMaxParticipants = Math.min(100, Math.max(2, Number(hostTierConfig?.maxParticipants) || (hostUser?.isSubscriber ? 5 : 2)));
       let organizerCapacity = race.organizerCapacity || race.maxParticipants || 100;
-      if (isHostAdmin) {
+      if (race.isPermanent) {
+        organizerCapacity = Math.max(1, Math.min(100, Number(race.maxParticipants) || 100));
+      } else if (isHostAdmin) {
         organizerCapacity = Math.min(100, Math.max(30, hostTierConfig ? planMaxParticipants : 30));
       } else if (hostUser) {
         organizerCapacity = planMaxParticipants;
@@ -561,6 +600,10 @@ export class RoomController {
         coachPlanTitle: race.coachPlanTitle,
         coachLiveState: race.coachLiveState,
         isDuel1v1: Boolean(race.isDuel1v1),
+        isPermanent: Boolean(race.isPermanent),
+        permanentRoomId: race.permanentRoomId,
+        maxParticipants: race.maxParticipants,
+        canStartRace: race.isPermanent ? Boolean(isAdmin) : undefined,
         duelChallenge: duelChallengeInfo,
         isSolo: Boolean(race.isSolo),
         gameMode: race.gameMode || (race.isSolo ? "solo" : race.isBotDuel ? "bot_duel" : race.isDuel1v1 ? "duel_1v1" : "multi"),
@@ -612,6 +655,10 @@ export class RoomController {
         coachPlanTitle: race.coachPlanTitle,
         coachLiveState: race.coachLiveState,
         isDuel1v1: Boolean(race.isDuel1v1),
+        isPermanent: Boolean(race.isPermanent),
+        permanentRoomId: race.permanentRoomId,
+        maxParticipants: race.maxParticipants,
+        canStartRace: race.isPermanent ? Boolean(isAdmin) : undefined,
         duelChallenge: duelChallengeInfo,
         isSolo: Boolean(race.isSolo),
         gameMode: race.gameMode || (race.isSolo ? "solo" : race.isBotDuel ? "bot_duel" : race.isDuel1v1 ? "duel_1v1" : "multi"),

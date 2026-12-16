@@ -69,5 +69,14 @@ export default (app: Application): void => {
   router.get("/promo-codes/settings", AdminController.getPromoCodeSettings);
   router.put("/promo-codes/settings", AdminController.updatePromoCodeSettings);
 
+  // 11. Salons privés permanents (réservés à l'administrateur)
+  router.get("/permanent-rooms", AdminController.getPermanentRooms);
+  router.post("/permanent-rooms", AdminController.createPermanentRoom);
+  router.put("/permanent-rooms/:id", AdminController.updatePermanentRoom);
+  router.patch("/permanent-rooms/:id/toggle", AdminController.togglePermanentRoom);
+  router.delete("/permanent-rooms/:id", AdminController.deletePermanentRoom);
+  router.post("/permanent-rooms/:id/start", AdminController.startPermanentRoom);
+  router.post("/permanent-rooms/:id/skip-next", AdminController.skipPermanentRoomOccurrence);
+
   app.use("/api/admin", router);
 };

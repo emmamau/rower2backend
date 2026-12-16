@@ -2426,10 +2426,35 @@ export class TelemetryController {
       const actorUserId = jwtUserId || (bodyHostUserId ? String(bodyHostUserId).trim() : "");
       const isAdmin = await isUserAdminHelper(actorUserId);
 
+      // Verrouillage strict : pour un salon permanent, seul l'admin peut lancer le départ, avec décompte obligatoire de 15s
+      const existingRace = raceManager.getRaceById(identifier) || raceManager.findPrivateRace(identifier);
+      if (existingRace?.isPermanent) {
+        if (!isAdmin) {
+          res.status(403).json({
+            success: false,
+            errorCode: "ADMIN_ONLY_START",
+            error: "Seul l'administrateur peut donner le signal de départ de ce salon permanent.",
+            message: "Seul l'administrateur peut donner le signal de départ de ce salon permanent.",
+          });
+          return;
+        }
+        if (reset) {
+          res.status(409).json({
+            success: false,
+            error: "Utilisez la gestion des salons permanents pour passer à la prochaine occurrence.",
+          });
+          return;
+        }
+      }
+
+      const effectiveCountdown = existingRace?.isPermanent
+        ? 15
+        : (countdownSeconds !== undefined ? Number(countdownSeconds) : 15);
+
       const outcome = raceManager.startOrResetPrivateRace(identifier, {
         hostUserId: actorUserId,
         isAdmin,
-        countdownSeconds: countdownSeconds !== undefined ? Number(countdownSeconds) : 15,
+        countdownSeconds: effectiveCountdown,
         reset: Boolean(reset),
         botStartMode: req.body?.botStartMode === "first_stroke" ? "first_stroke" : req.body?.botStartMode === "countdown" ? "countdown" : undefined,
         targetDistance: targetDistance !== undefined ? Number(targetDistance) : undefined

@@ -134,6 +134,16 @@ String? pinErrorCodeToI18nKey(String? errorCode, {int? statusCode}) {
       return 'auth_claim_err_solo_only_host';
     case 'ROOM_FULL':
       return 'auth_claim_err_room_full';
+    case 'PERMANENT_ROOM_LOCKED':
+      return 'perm_room_locked';
+    case 'PERMANENT_ROOM_FULL':
+      return 'perm_room_full';
+    case 'PERMANENT_ROOM_DISABLED':
+      return 'perm_room_disabled';
+    case 'PERMANENT_ROOM_IN_PROGRESS':
+      return 'perm_room_in_progress';
+    case 'ADMIN_ONLY_START':
+      return 'perm_room_wait_admin';
     case 'ROOM_CLOSED':
       return 'auth_claim_err_room_closed';
     case 'RACE_ALREADY_STARTED':

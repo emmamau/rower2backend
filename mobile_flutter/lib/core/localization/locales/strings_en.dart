@@ -1255,4 +1255,10 @@ const Map<String, String> stringsEn = {
   'view_mode_toggle_tooltip': 'Toggle 2D/3D',
   'view_mode_switch_to_2d': 'Switch to 2D view',
   'view_mode_switch_to_3d': 'Switch to 3D view',
+  'perm_room_locked': 'This room is not open yet. Check the date and time of the next session.',
+  'perm_room_full': 'Room is full: maximum participant capacity has been reached.',
+  'perm_room_disabled': 'This permanent event is temporarily suspended.',
+  'perm_room_in_progress': 'The race is already in progress. Come back for the next session.',
+  'perm_room_wait_admin': 'Waiting for the administrator to start the race (mandatory 15s countdown).',
+  'perm_room_admin_start': 'Start race (15s)',
 };

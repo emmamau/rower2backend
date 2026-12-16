@@ -1246,4 +1246,10 @@ const Map<String, String> stringsDe = {
   'view_mode_toggle_tooltip': '2D/3D umschalten',
   'view_mode_switch_to_2d': 'Zur 2D-Ansicht wechseln',
   'view_mode_switch_to_3d': 'Zur 3D-Ansicht wechseln',
+  'perm_room_locked': 'Dieser Raum ist noch nicht geöffnet. Siehe Datum und Uhrzeit des nächsten Termins.',
+  'perm_room_full': 'Raum voll: Die maximale Teilnehmerzahl wurde erreicht.',
+  'perm_room_disabled': 'Dieses permanente Event ist vorübergehend pausiert.',
+  'perm_room_in_progress': 'Das Rennen läuft bereits. Komm zum nächsten Termin wieder.',
+  'perm_room_wait_admin': 'Warten auf das Startsignal des Administrators (verbindlicher 15-s-Countdown).',
+  'perm_room_admin_start': 'Rennen starten (15s)',
 };

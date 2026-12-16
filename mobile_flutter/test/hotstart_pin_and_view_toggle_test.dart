@@ -34,6 +34,14 @@ class _FakeStorageService extends SecureStorageService {
   Future<String?> getUserId() async => 'u-member';
 
   @override
+  Future<String?> getLanguage() async => _store['user_language'];
+
+  @override
+  Future<void> saveLanguage(String lang) async {
+    _store['user_language'] = lang;
+  }
+
+  @override
   Future<String> getOrCreateGuestPseudo() async => 'Guest_1234';
 }
 
@@ -267,7 +275,8 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('hotstart_pin_input')), 'ab 12-cd');
     await tester.tap(find.byKey(const Key('hotstart_pin_join_btn')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
     expect(api.lastJoinedCode, 'AB12CD');
     expect(joinedResult, isNotNull);
@@ -325,7 +334,8 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('hotstart_pin_input')), 'FUTR1');
     await tester.tap(find.byKey(const Key('hotstart_pin_join_btn')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.byKey(const Key('hotstart_pin_pending_banner')), findsOneWidget);
     await tester.tap(find.byKey(const Key('hotstart_pin_view_rooms_btn')));
@@ -481,7 +491,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
     // 1. No redundant "Ligues" tile; 3 balanced shortcuts present
     expect(find.text('Ligues'), findsNothing);

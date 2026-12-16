@@ -1246,4 +1246,10 @@ const Map<String, String> stringsEs = {
   'view_mode_toggle_tooltip': 'Cambiar 2D/3D',
   'view_mode_switch_to_2d': 'Cambiar a vista 2D',
   'view_mode_switch_to_3d': 'Cambiar a vista 3D',
+  'perm_room_locked': 'Esta sala aún no está abierta. Consulta la fecha y hora de la próxima sesión.',
+  'perm_room_full': 'Sala llena: se ha alcanzado la capacidad máxima de participantes.',
+  'perm_room_disabled': 'Este evento permanente está suspendido temporalmente.',
+  'perm_room_in_progress': 'La carrera ya está en curso. Vuelve en la próxima sesión.',
+  'perm_room_wait_admin': 'Esperando la señal de salida del administrador (cuenta atrás obligatoria de 15 s).',
+  'perm_room_admin_start': 'Iniciar carrera (15s)',
 };

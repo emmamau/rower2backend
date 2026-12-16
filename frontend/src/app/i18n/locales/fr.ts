@@ -2255,5 +2255,15 @@ export const fr: Record<string, string> = {
   'ROOM_INVITATION_TOAST_BODY': '{{host}} vous invite dans le salon « {{title}} ».',
   'ROOM_CANCELLED_TOAST_TITLE': 'Salon privé annulé',
   'ROOM_CANCELLED_TOAST_BODY': 'L\'organisateur a annulé le salon « {{title}} ».',
-  'NOTIF_OPEN_BTN': 'Ouvrir'
+  'NOTIF_OPEN_BTN': 'Ouvrir',
+  'ADMIN_TAB_PERMANENT_ROOMS': 'Salons permanents',
+  'PERM_ADMIN_TITLE': 'Salons privés permanents',
+  'PERM_ADMIN_SUBTITLE': 'Codes PIN fixes de 5 caractères, récurrence automatique, jauge jusqu\'à 100 participants et départ maîtrisé (15 s).',
+  'PERM_ADMIN_NEW': 'Nouveau salon permanent',
+  'PERM_ROOM_LOCKED': 'Ce salon ouvrira le {{date}}.',
+  'PERM_ROOM_FULL': 'Salon complet ({{current}}/{{max}} participants).',
+  'PERM_ROOM_DISABLED': 'Cet événement permanent est temporairement suspendu.',
+  'PERM_ROOM_IN_PROGRESS': 'La course est déjà en cours. Prochain rendez-vous : {{date}}.',
+  'PERM_ROOM_WAIT_ADMIN': 'En attente du signal de départ de l\'administrateur (décompte de 15 s).',
+  'PERM_ROOM_ADMIN_START': 'Lancer le départ (15s)'
 };
