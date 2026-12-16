@@ -113,6 +113,12 @@ class _FakeBleService implements BleFtmsService {
   bool get isVirtualRower => false;
 
   @override
+  bool get isPhysicalRowerConnected => false;
+
+  @override
+  String? get deviceName => null;
+
+  @override
   void reTareToZero() {
     reTareCount++;
   }
