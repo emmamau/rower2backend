@@ -547,12 +547,11 @@ export class RowerService {
   }
 
   private getNoCacheHeaders(includeAuth: boolean = false): HttpHeaders {
-    let headers = includeAuth
+    // Ne pas envoyer Cache-Control / Pragma en en-têtes de requête : ils déclenchent un preflight CORS rejeté si le backend ne les autorise pas.
+    // L'anti-cache est assuré par le paramètre de requête _t (withCacheBuster).
+    return includeAuth
       ? this.getAuthHeaders()
       : new HttpHeaders({ 'Content-Type': 'application/json' });
-    return headers
-      .set('Cache-Control', 'no-store, no-cache, must-revalidate')
-      .set('Pragma', 'no-cache');
   }
 
   private withCacheBuster(params?: HttpParams): HttpParams {

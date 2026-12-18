@@ -86,9 +86,10 @@ test('app.routes.ts and private-room.guard.ts protect /r/:code and /salon/:code 
   assert.match(guardSrc, /purgeActiveRoomStorage\(\)/);
 });
 
-test('rower.service.ts applies no-store headers and cache-buster on room and race status endpoints', () => {
+test('rower.service.ts applies cache-buster without disallowed CORS request headers on room and race status endpoints', () => {
   const serviceSrc = fs.readFileSync(path.resolve(frontendDir, 'src/app/services/rower.service.ts'), 'utf8');
-  assert.match(serviceSrc, /'Cache-Control',\s*'no-store, no-cache, must-revalidate'/);
+  assert.doesNotMatch(serviceSrc, /\.set\('Cache-Control'/);
+  assert.doesNotMatch(serviceSrc, /\.set\('Pragma'/);
   assert.match(serviceSrc, /\.set\('_t',\s*String\(Date\.now\(\)\)\)/);
   for (const methodName of [
     'getNextRace',
@@ -101,7 +102,6 @@ test('rower.service.ts applies no-store headers and cache-buster on room and rac
     const fnIdx = serviceSrc.indexOf(`${methodName}(`);
     assert.ok(fnIdx !== -1, `Expected ${methodName} in RowerService`);
     const slice = serviceSrc.slice(fnIdx, fnIdx + 700);
-    assert.match(slice, /getNoCacheHeaders/, `${methodName} should use getNoCacheHeaders`);
     assert.match(slice, /withCacheBuster/, `${methodName} should use withCacheBuster`);
   }
 });

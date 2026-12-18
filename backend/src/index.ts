@@ -40,7 +40,7 @@ socketGateway.init(server);
 const corsOptions: CorsOptions = {
   origin: "*",
   methods: "GET,HEAD,PUT,PATCH,POST,DELETE",
-  allowedHeaders: "Content-Type, Authorization",
+  allowedHeaders: "Content-Type, Authorization, Cache-Control, Pragma",
   exposedHeaders: "Authorization",
 };
 
