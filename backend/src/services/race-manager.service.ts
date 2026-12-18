@@ -77,6 +77,14 @@ export interface GuestBoardingTicket {
   deviceToken?: string;
 }
 
+export interface InvitedRoomUserInfo {
+  userId: string;
+  login?: string;
+  email?: string;
+  userName?: string;
+  invitedAt: Date;
+}
+
 export interface RaceState {
   id: string;
   code?: string;
@@ -125,6 +133,7 @@ export interface RaceState {
   requireApproval?: boolean;
   participants?: Map<string, PrivateParticipantInfo>;
   pendingParticipants?: Map<string, PrivateParticipantInfo>;
+  invitedUsers?: Map<string, InvitedRoomUserInfo>;
   rejectedParticipants?: Set<string>;
   hostHasLeft?: boolean;
   // Permanent Admin-managed Room
@@ -3242,6 +3251,7 @@ export class RaceManager {
       requireApproval,
       participants,
       pendingParticipants,
+      invitedUsers: new Map(),
       rejectedParticipants,
       coachMode,
       coachPlanId: options.coachPlanId,
@@ -3413,6 +3423,7 @@ export class RaceManager {
       requireApproval: false,
       participants,
       pendingParticipants: new Map(),
+      invitedUsers: new Map(),
       rejectedParticipants: new Set(),
     };
 
@@ -3706,11 +3717,103 @@ export class RaceManager {
     });
   }
 
+  /**
+   * Attache un joueur invité (compte existant) au salon privé de manière idempotente.
+   * Ne crée pas de doublon s'il est déjà hôte, participant actif ou déjà invité.
+   */
+  public addInvitedUserToRace(
+    race: RaceState,
+    user: { id: string; login?: string | null; email?: string | null; name?: string | null }
+  ): boolean {
+    if (!race || !user || !user.id) return false;
+    const cleanId = String(user.id).trim();
+    const cleanLogin = user.login ? String(user.login).trim() : "";
+    const cleanEmail = user.email ? String(user.email).trim().toLowerCase() : "";
+    const candidateIds = new Set(
+      [cleanId, cleanLogin, cleanEmail].filter(Boolean).map((v) => v.toLowerCase())
+    );
+    if (candidateIds.size === 0) return false;
+
+    const hostIdLower = String(race.hostUserId || "").trim().toLowerCase();
+    const origHostIdLower = String(race.originalHostUserId || "").trim().toLowerCase();
+    if ((hostIdLower && candidateIds.has(hostIdLower)) || (origHostIdLower && candidateIds.has(origHostIdLower))) {
+      return false;
+    }
+
+    if (race.participants) {
+      for (const [pKey, p] of race.participants.entries()) {
+        if (p.hasLeft) continue;
+        if (
+          candidateIds.has(pKey.trim().toLowerCase()) ||
+          (p.userId && candidateIds.has(String(p.userId).trim().toLowerCase()))
+        ) {
+          return false;
+        }
+      }
+    }
+
+    if (!race.invitedUsers) {
+      race.invitedUsers = new Map();
+    }
+
+    if (this.isUserInvitedToRace(race, Array.from(candidateIds))) {
+      return false;
+    }
+
+    const mapKey = cleanId.toLowerCase();
+    race.invitedUsers.set(mapKey, {
+      userId: cleanId,
+      login: cleanLogin || undefined,
+      email: cleanEmail || undefined,
+      userName: user.name ? String(user.name).trim() : undefined,
+      invitedAt: new Date(),
+    });
+    return true;
+  }
+
+  public isUserInvitedToRace(race: RaceState, userIds: string[]): boolean {
+    if (!race?.invitedUsers || race.invitedUsers.size === 0) return false;
+    const cleanIds = new Set(
+      userIds.map((v) => String(v || "").trim().toLowerCase()).filter(Boolean)
+    );
+    if (cleanIds.size === 0) return false;
+
+    for (const [invKey, inv] of race.invitedUsers.entries()) {
+      if (cleanIds.has(invKey.trim().toLowerCase())) return true;
+      if (inv.userId && cleanIds.has(inv.userId.trim().toLowerCase())) return true;
+      if (inv.login && cleanIds.has(inv.login.trim().toLowerCase())) return true;
+      if (inv.email && cleanIds.has(inv.email.trim().toLowerCase())) return true;
+    }
+    return false;
+  }
+
+  public removeInvitedUserFromRace(race: RaceState, userIds: string[]): boolean {
+    if (!race?.invitedUsers || race.invitedUsers.size === 0) return false;
+    const cleanIds = new Set(
+      userIds.map((v) => String(v || "").trim().toLowerCase()).filter(Boolean)
+    );
+    if (cleanIds.size === 0) return false;
+
+    let removed = false;
+    for (const [invKey, inv] of Array.from(race.invitedUsers.entries())) {
+      const matches =
+        cleanIds.has(invKey.trim().toLowerCase()) ||
+        (inv.userId && cleanIds.has(inv.userId.trim().toLowerCase())) ||
+        (inv.login && cleanIds.has(inv.login.trim().toLowerCase())) ||
+        (inv.email && cleanIds.has(inv.email.trim().toLowerCase()));
+      if (matches) {
+        race.invitedUsers.delete(invKey);
+        removed = true;
+      }
+    }
+    return removed;
+  }
+
   public listPrivateRacesForUsers(
     userIds: string[],
     knownCodes?: string[],
     options?: { activeOnly?: boolean }
-  ): Array<{ race: RaceState; role: "host" | "participant" | "pending" }> {
+  ): Array<{ race: RaceState; role: "host" | "participant" | "pending" | "invited" }> {
     const cleanIds = new Set<string>(
       userIds.map((id) => String(id || "").trim().toLowerCase()).filter(Boolean)
     );
@@ -3727,7 +3830,7 @@ export class RaceManager {
     }
 
     const activeOnly = Boolean(options?.activeOnly);
-    const matches: Array<{ race: RaceState; role: "host" | "participant" | "pending" }> = [];
+    const matches: Array<{ race: RaceState; role: "host" | "participant" | "pending" | "invited" }> = [];
 
     for (const race of this.privateRacesById.values()) {
       if (race.status === "ABANDONED") continue;
@@ -3738,7 +3841,7 @@ export class RaceManager {
         continue;
       }
 
-      let role: "host" | "participant" | "pending" | null = null;
+      let role: "host" | "participant" | "pending" | "invited" | null = null;
 
       if (
         !race.hostHasLeft &&
@@ -3769,6 +3872,10 @@ export class RaceManager {
             break;
           }
         }
+      }
+
+      if (!role && this.isUserInvitedToRace(race, Array.from(cleanIds))) {
+        role = "invited";
       }
 
       if (!role && race.code && normalizedCodes.has(race.code)) {
@@ -4047,7 +4154,7 @@ export class RaceManager {
     extraUserIds?: string[]
   ): Array<{
     race: RaceState;
-    role: "host" | "participant" | "pending" | "duel_challenger" | "duel_challenged";
+    role: "host" | "participant" | "pending" | "invited" | "duel_challenger" | "duel_challenged";
     isEngagedOnLane: boolean;
     lane: number;
     priorityScore: number;
@@ -4090,7 +4197,7 @@ export class RaceManager {
 
     const results: Array<{
       race: RaceState;
-      role: "host" | "participant" | "pending" | "duel_challenger" | "duel_challenged";
+      role: "host" | "participant" | "pending" | "invited" | "duel_challenger" | "duel_challenged";
       isEngagedOnLane: boolean;
       lane: number;
       priorityScore: number;
@@ -4164,7 +4271,13 @@ export class RaceManager {
         } catch {}
       }
 
-      if (!participant && !isHost && !duelRole) {
+      const isInvited =
+        !participant &&
+        !isHost &&
+        !duelRole &&
+        this.isUserInvitedToRace(race, Array.from(candidateIds));
+
+      if (!participant && !isHost && !duelRole && !isInvited) {
         continue;
       }
 
@@ -4186,8 +4299,8 @@ export class RaceManager {
       );
 
       const lane = participant?.lane || 0;
-      const role: "host" | "participant" | "pending" | "duel_challenger" | "duel_challenged" =
-        duelRole || (isPending ? "pending" : (isHost ? "host" : "participant"));
+      const role: "host" | "participant" | "pending" | "invited" | "duel_challenger" | "duel_challenged" =
+        duelRole || (isPending ? "pending" : (isHost ? "host" : (isInvited ? "invited" : "participant")));
 
       // Calcul d'un score de priorité (plus petit = plus prioritaire)
       let priorityScore = 1000;
@@ -4509,8 +4622,10 @@ export class RaceManager {
       }
     }
 
-    // If host requires approval, player is not host, and not yet approved (and did not enter the secret room PIN) -> put in pending queue
-    if (race.requireApproval && !isHost && !alreadyApproved && !options?.bypassApproval && !options?.viaPin) {
+    const isInvited = this.isUserInvitedToRace(race, [cleanUserId, cleanFallbackId].filter(Boolean));
+
+    // If host requires approval, player is not host, not explicitly invited, and not yet approved (and did not enter the secret room PIN) -> put in pending queue
+    if (race.requireApproval && !isHost && !isInvited && !alreadyApproved && !options?.bypassApproval && !options?.viaPin) {
       const pendingInfo: PrivateParticipantInfo = {
         userId: cleanUserId,
         userName: cleanName,
@@ -4528,13 +4643,14 @@ export class RaceManager {
       return { race, lane: assignedLane, alreadyJoined: false, pending: true };
     }
 
-    // Moving to approved: remove from pending
+    // Moving to approved: remove from pending and invited
     race.pendingParticipants.delete(cleanUserId);
     for (const pendKey of Array.from(race.pendingParticipants.keys())) {
       if (pendKey.toLowerCase() === cleanUserId.toLowerCase()) {
         race.pendingParticipants.delete(pendKey);
       }
     }
+    this.removeInvitedUserFromRace(race, [cleanUserId, cleanFallbackId].filter(Boolean));
 
     const existingBeforeSet = race.participants.get(cleanUserId);
     const wasPinValidated = Boolean(existingBeforeSet?.pinValidated === true);
@@ -5440,6 +5556,12 @@ export class RaceManager {
           break;
         }
       }
+    }
+
+    const removedFromInvited = this.removeInvitedUserFromRace(race, [cleanUserId, resolvedKey]);
+    if (!p && removedFromInvited) {
+      const remainingParticipants = race.participants ? race.participants.size : 0;
+      return { success: true, roomClosed: false, remainingParticipants };
     }
 
     const nowMs = Date.now();

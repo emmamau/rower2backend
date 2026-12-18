@@ -1938,7 +1938,7 @@ export class TelemetryController {
       if (userId) {
         const user = await userStore.findUser(userId);
         const userIds = Array.from(
-          new Set([userId, user?.id, user?.login].filter((v): v is string => Boolean(v && v.trim())))
+          new Set([userId, user?.id, user?.login, user?.email].filter((v): v is string => Boolean(v && v.trim())))
         );
         const cleanIds = new Set(userIds.map(v => v.trim().toLowerCase()));
 

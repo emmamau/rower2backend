@@ -2812,7 +2812,21 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         }
       });
     } else {
-      this.removeSavedSalonLocal(salon.id);
+      const finalizeNonHostRemoval = () => {
+        this.removeSavedSalonLocal(salon.id);
+        if (this.activeRoom?.race?.id === salon.id) {
+          this.roomClosedOrLeft.emit({ closedOnServer: false, raceId: salon.id });
+        }
+        this.cdr.markForCheck();
+      };
+      if (this.activeUserId && (salon.code || salon.id)) {
+        this.rowerService.leaveRoom(salon.code || salon.id, this.activeUserId).subscribe({
+          next: () => finalizeNonHostRemoval(),
+          error: () => finalizeNonHostRemoval()
+        });
+      } else {
+        finalizeNonHostRemoval();
+      }
     }
   }
 

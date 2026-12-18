@@ -1,6 +1,7 @@
 import userStore, { StoredUser } from "./user-store.service";
 import emailService, { getEmailConfig } from "./email.service";
 import pushNotificationService from "./push-notification.service";
+import { RaceManager } from "./race-manager.service";
 import socketGateway from "../websocket/socket.gateway";
 import { buildShareableRoomUrl } from "../utils/room-link.util";
 import { buildEmailActionUrl } from "../utils/email-link.util";
@@ -358,6 +359,9 @@ export async function dispatchRoomInvitations(params: {
   for (const invitee of invitees) {
     try {
       const targetPlayer = invitee.user;
+      if (targetPlayer) {
+        RaceManager.getInstance().addInvitedUserToRace(race, targetPlayer);
+      }
       let recipientLang = organizerLang;
       if (targetPlayer) {
         const playerLang = String(targetPlayer.language || (targetPlayer as any).preferredLanguage || "").toLowerCase().trim();
