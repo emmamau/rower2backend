@@ -52,6 +52,11 @@ import {
   isParticipantEligibleForFinishCelebration,
   isRaceAlreadyEndedStatus,
 } from './utils/race-end-state.util';
+import {
+  isRoomClosedOrInvalid,
+  isRoomCompleted,
+  purgeActiveRoomStorage,
+} from './utils/room-validation.util';
 import { interval, Subscription, of, Observable, Subject, forkJoin } from 'rxjs';
 import { switchMap, startWith, catchError, debounceTime, filter } from 'rxjs/operators';
 import { AdminDashboardComponent } from './components/admin-dashboard/admin-dashboard.component';
@@ -384,12 +389,7 @@ export class AppComponent implements OnInit, OnDestroy {
     if (!this.isIdentified && !this.isPaired) {
       this.activeUserId = 'guest';
     }
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem('rower_active_private_room_id');
-        localStorage.removeItem('rower_active_private_room_code');
-      }
-    } catch {}
+    purgeActiveRoomStorage();
     this.exitPrivateRoomToPublic(true);
     this.initGameLoop();
     this.setSiteView('home');
@@ -1538,6 +1538,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.clearTransientRaceEndUi();
     if (typeof window !== 'undefined') {
       try {
         const legalRoute = extractLegalRouteFromLocation(window.location.pathname, window.location.search);
@@ -1702,6 +1703,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.initHomeAutoRefresh();
     if (typeof window !== 'undefined') {
       window.addEventListener('popstate', this.popstateListener);
+      window.addEventListener('pageshow', this.pageshowListener);
       window.addEventListener('resize', this.resizeListener);
       window.addEventListener('orientationchange', this.resizeListener);
       window.addEventListener('pointerdown', this.userInteractionWakeLockHandler, { passive: true });
@@ -1711,6 +1713,7 @@ export class AppComponent implements OnInit, OnDestroy {
     if (typeof document !== 'undefined') {
       this.fullscreenSupported = this.checkFullscreenSupported();
       this.isFullscreen = this.checkIsFullscreen();
+      document.addEventListener('visibilitychange', this.resumeVisibilityListener);
       document.addEventListener('fullscreenchange', this.fullscreenListener);
       document.addEventListener('webkitfullscreenchange', this.fullscreenListener);
       document.addEventListener('mozfullscreenchange', this.fullscreenListener);
@@ -1818,6 +1821,7 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     if (typeof window !== 'undefined') {
       window.removeEventListener('popstate', this.popstateListener);
+      window.removeEventListener('pageshow', this.pageshowListener);
       window.removeEventListener('resize', this.resizeListener);
       window.removeEventListener('orientationchange', this.resizeListener);
       window.removeEventListener('pointerdown', this.userInteractionWakeLockHandler);
@@ -1825,6 +1829,7 @@ export class AppComponent implements OnInit, OnDestroy {
       window.removeEventListener('keydown', this.escapeKeyFullscreenHandler);
     }
     if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.resumeVisibilityListener);
       document.removeEventListener('fullscreenchange', this.fullscreenListener);
       document.removeEventListener('webkitfullscreenchange', this.fullscreenListener);
       document.removeEventListener('mozfullscreenchange', this.fullscreenListener);
@@ -2730,6 +2735,120 @@ export class AppComponent implements OnInit, OnDestroy {
   private homePollSub?: Subscription;
   private homeSocketSub?: Subscription;
   lastHomeRefreshAt: Date | null = null;
+
+  private readonly RESUME_REVALIDATE_MIN_HIDDEN_MS = 30_000;
+  private lastTabHiddenAtMs: number | null = null;
+
+  private clearTransientRaceEndUi(): void {
+    this.isPostRaceRankingActive = false;
+    this.isRaceLeaderboardModalOpen = false;
+    this.showFinishCelebration = false;
+    this.activeDnfSummary = null;
+    this.isPrivateRoomCompleted = false;
+    this.completedPublicRaceId = null;
+    this.privateUrlError = '';
+  }
+
+  private resumeVisibilityListener = (): void => {
+    if (typeof document === 'undefined') return;
+    if (document.hidden) {
+      this.lastTabHiddenAtMs = Date.now();
+      return;
+    }
+    const hiddenDurationMs = this.lastTabHiddenAtMs !== null ? Date.now() - this.lastTabHiddenAtMs : 0;
+    this.lastTabHiddenAtMs = null;
+    if (hiddenDurationMs >= this.RESUME_REVALIDATE_MIN_HIDDEN_MS) {
+      this.revalidateActiveStateOnResume(false);
+    }
+  };
+
+  private pageshowListener = (event: PageTransitionEvent): void => {
+    if (event?.persisted) {
+      this.lastTabHiddenAtMs = null;
+      this.revalidateActiveStateOnResume(true);
+    }
+  };
+
+  private revalidateActiveStateOnResume(fromBfcache: boolean): void {
+    if (typeof window === 'undefined') return;
+
+    const currentRaceId = this.activePrivateRoom?.race?.id || this.nextRaceInfo?.race?.id || null;
+    if (currentRaceId && hasRaceCelebrated(currentRaceId, this.activeUserId)) {
+      this.showFinishCelebration = false;
+    }
+    if (currentRaceId && hasLeaderboardDismissed(currentRaceId, this.activeUserId)) {
+      this.isPostRaceRankingActive = false;
+      this.isRaceLeaderboardModalOpen = false;
+    }
+    if (fromBfcache) {
+      this.activeDnfSummary = null;
+    }
+
+    const extracted = extractRoomFromLocation(window.location.pathname, window.location.search);
+    const isOnRoomRoute = Boolean(extracted && extracted.valid);
+    const roomIdent =
+      this.activePrivateRoom?.code ||
+      this.activePrivateRoom?.race?.code ||
+      this.activePrivateRoom?.race?.id ||
+      (extracted && extracted.valid ? extracted.value : '');
+
+    if (roomIdent) {
+      this.rowerService.getPrivateRace(roomIdent).pipe(
+        catchError(() => of(null))
+      ).subscribe((room) => {
+        if (!room || isRoomClosedOrInvalid(room)) {
+          purgeActiveRoomStorage();
+          this.clearTransientRaceEndUi();
+          this.exitPrivateRoomToPublic(true);
+          this.initGameLoop();
+          this.setSiteView('home');
+          this.cdr.markForCheck();
+          return;
+        }
+        if (isRoomCompleted(room)) {
+          purgeActiveRoomStorage();
+          if (!isOnRoomRoute) {
+            this.clearTransientRaceEndUi();
+            this.exitPrivateRoomToPublic(true);
+            this.initGameLoop();
+            this.setSiteView('home');
+          } else {
+            this.activePrivateRoom = room;
+            this.isPrivateRoomCompleted = true;
+            this.isPrivateModalOpen = false;
+            if (!hasLeaderboardDismissed(room.race?.id, this.activeUserId)) {
+              this.isPostRaceRankingActive = true;
+            }
+          }
+          this.cdr.markForCheck();
+          return;
+        }
+        this.activePrivateRoom = room;
+        this.isPrivateRoomCompleted = false;
+        if (room.race?.id) {
+          this.syncSocketRoom(room.race.id);
+        }
+        this.cdr.markForCheck();
+      });
+      return;
+    }
+
+    purgeActiveRoomStorage();
+    if (this.siteView === 'regatta' || this.siteView === 'cockpit') {
+      this.rowerService.getNextRace().pipe(
+        catchError(() => of(null))
+      ).subscribe((nextRace) => {
+        if (!nextRace) return;
+        const incomingId = nextRace.race?.id || null;
+        const previousId = this.nextRaceInfo?.race?.id || null;
+        if (incomingId && previousId && incomingId !== previousId) {
+          this.clearTransientRaceEndUi();
+        }
+        this.nextRaceInfo = nextRace;
+        this.cdr.markForCheck();
+      });
+    }
+  }
 
   private homeVisibilityListener = (): void => {
     if (typeof document !== 'undefined' && !document.hidden) {
@@ -8450,26 +8569,7 @@ export class AppComponent implements OnInit, OnDestroy {
         catchError(() => of({ activeRoom: null }))
       ).subscribe((res) => {
         const active = res?.activeRoom;
-        if (
-          active &&
-          active.race?.id &&
-          active.status !== 'STOPPED' &&
-          active.status !== 'CANCELLED' &&
-          active.status !== 'ABANDONED' &&
-          active.race?.status !== 'CANCELLED' &&
-          active.race?.status !== 'ABANDONED'
-        ) {
-          const isCompleted =
-            active.race?.status === 'COMPLETED' ||
-            active.status === 'COMPLETED' ||
-            active.status === 'finished';
-          if (isCompleted) {
-            this.isPrivateRoomCompleted = true;
-            this.isPostRaceRankingActive = true;
-            if (active.race?.id && !this.liveObservedRaceIds.has(active.race.id)) {
-              this.hydratedEndedRaceIds.add(active.race.id);
-            }
-          }
+        if (active && !isRoomClosedOrInvalid(active) && !isRoomCompleted(active)) {
           if (active.lane) {
             this.myAssignedLane = active.lane;
           }
@@ -8493,12 +8593,9 @@ export class AppComponent implements OnInit, OnDestroy {
             this.activePrivateRoom = null;
             this.updateDocumentTitle();
           }
-          try {
-            if (typeof localStorage !== 'undefined') {
-              localStorage.removeItem('rower_active_private_room_id');
-              localStorage.removeItem('rower_active_private_room_code');
-            }
-          } catch {}
+          this.isPrivateRoomCompleted = false;
+          this.isPostRaceRankingActive = false;
+          purgeActiveRoomStorage();
           this.initGameLoop();
         }
       });
@@ -8522,12 +8619,27 @@ export class AppComponent implements OnInit, OnDestroy {
         const roomIdent = joinRes.code || extracted.value;
         this.rowerService.getPrivateRace(roomIdent).subscribe({
           next: (room) => {
+            if (isRoomClosedOrInvalid(room)) {
+              purgeActiveRoomStorage();
+              this.exitPrivateRoomToPublic(true, this.i18n.t('JOIN_ERR_NOT_FOUND'));
+              this.initGameLoop();
+              return;
+            }
+            const completed = isRoomCompleted(room);
             (room as any).lane = assignedLane;
+            if (completed) {
+              purgeActiveRoomStorage();
+              this.isPrivateRoomCompleted = true;
+              this.isPostRaceRankingActive = true;
+              if (room.race?.id && !this.liveObservedRaceIds.has(room.race.id)) {
+                this.hydratedEndedRaceIds.add(room.race.id);
+              }
+            }
             this.activatePrivateRoom(room, false, true);
             this.setSiteView('home');
             this.userExplicitlyNavigatedHome = true;
             const hasDuelChallenge = typeof window !== 'undefined' && (window.location.search.includes('duelChallenge') || window.location.search.includes('duelInviteToken'));
-            if (!hasDuelChallenge) {
+            if (!hasDuelChallenge && !completed) {
               this.isPrivateModalOpen = true;
               this.privateModalTab = 'share';
             }
@@ -8697,16 +8809,16 @@ export class AppComponent implements OnInit, OnDestroy {
 
     // L'ouverture d'un salon ou duel depuis le web ne doit pas le rendre comme salon actif par défaut.
     // C'est la saisie du code PIN depuis la montre qui rend le salon ou le duel visible par défaut à la place de la course publique.
+    // Ne jamais persister un salon déjà terminé ou fermé dans le stockage local.
     try {
       if (typeof localStorage !== 'undefined') {
-        if (!isPreview && room?.race?.id) {
+        if (!isPreview && !isRoomCompleted(room) && !isRoomClosedOrInvalid(room) && room?.race?.id) {
           localStorage.setItem('rower_active_private_room_id', room.race.id);
           if (room.code || room.race?.code) {
             localStorage.setItem('rower_active_private_room_code', (room.code || room.race?.code || ''));
           }
-        } else if (isPreview) {
-          localStorage.removeItem('rower_active_private_room_id');
-          localStorage.removeItem('rower_active_private_room_code');
+        } else {
+          purgeActiveRoomStorage();
         }
       }
     } catch {}
@@ -8811,12 +8923,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.finisherCount = 0;
     this.totalActiveRacers = 0;
     this.myAssignedLane = 1;
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem('rower_active_private_room_id');
-        localStorage.removeItem('rower_active_private_room_code');
-      }
-    } catch {}
+    purgeActiveRoomStorage();
     if (resetUrl && typeof window !== 'undefined') {
       if (window.location.pathname !== '/' || window.location.search) {
         window.history.replaceState({}, '', '/');

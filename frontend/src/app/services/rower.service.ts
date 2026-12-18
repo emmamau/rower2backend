@@ -74,7 +74,10 @@ export class RowerService {
   }
 
   getNextRace(): Observable<NextRaceInfo> {
-    return this.http.get<NextRaceInfo>(`${this.apiUrl}/api/race/next`);
+    return this.http.get<NextRaceInfo>(`${this.apiUrl}/api/race/next`, {
+      headers: this.getNoCacheHeaders(),
+      params: this.withCacheBuster()
+    });
   }
 
   updateRaceConfig(targetDistance: number, intervalMinutes: number, adminUserId?: string): Observable<any> {
@@ -189,18 +192,25 @@ export class RowerService {
   getPrivateRace(identifier: string): Observable<PrivateRacePayload> {
     return this.http.get<PrivateRacePayload>(
       `${this.apiUrl}/api/v1/races/private/${encodeURIComponent(identifier.trim())}`,
-      { headers: this.getAuthHeaders() }
+      {
+        headers: this.getNoCacheHeaders(true),
+        params: this.withCacheBuster()
+      }
     );
   }
 
   getRaceByPin(pin: string): Observable<PrivateRacePayload> {
     return this.http.get<PrivateRacePayload>(
-      `${this.apiUrl}/api/v1/races/pin/${encodeURIComponent(pin.trim())}`
+      `${this.apiUrl}/api/v1/races/pin/${encodeURIComponent(pin.trim())}`,
+      {
+        headers: this.getNoCacheHeaders(),
+        params: this.withCacheBuster()
+      }
     );
   }
 
   getMyActiveRace(userId?: string, deviceToken?: string): Observable<{ activeRoom: PrivateRacePayload | null }> {
-    let params = new HttpParams();
+    let params = this.withCacheBuster();
     if (userId && userId.trim()) {
       params = params.set('userId', userId.trim());
     }
@@ -209,12 +219,15 @@ export class RowerService {
     }
     return this.http.get<{ activeRoom: PrivateRacePayload | null }>(
       `${this.apiUrl}/api/v1/races/my-active`,
-      { params }
+      {
+        headers: this.getNoCacheHeaders(true),
+        params
+      }
     );
   }
 
   listPrivateRaces(hostUserId?: string, codes?: string[]): Observable<{ success: boolean; races: PrivateRacePayload[] }> {
-    let params = new HttpParams();
+    let params = this.withCacheBuster();
     if (hostUserId && hostUserId.trim()) {
       params = params.set('hostUserId', hostUserId.trim());
     }
@@ -223,7 +236,10 @@ export class RowerService {
     }
     return this.http.get<{ success: boolean; races: PrivateRacePayload[] }>(
       `${this.apiUrl}/api/v1/races/private`,
-      { params }
+      {
+        headers: this.getNoCacheHeaders(true),
+        params
+      }
     );
   }
 
@@ -483,7 +499,11 @@ export class RowerService {
   // Consultation du classement complet et détaillé d'une régate passée
   getRaceLeaderboard(raceId: string): Observable<{ success: boolean; race: any; leaderboard: any[] }> {
     return this.http.get<{ success: boolean; race: any; leaderboard: any[] }>(
-      `${this.apiUrl}/api/races/${encodeURIComponent(raceId)}/leaderboard`
+      `${this.apiUrl}/api/races/${encodeURIComponent(raceId)}/leaderboard`,
+      {
+        headers: this.getNoCacheHeaders(),
+        params: this.withCacheBuster()
+      }
     );
   }
 
@@ -524,6 +544,19 @@ export class RowerService {
   getUserStatistics(userId: string, filterDemographic = false): Observable<any> {
     const query = filterDemographic ? '?filterDemographic=true' : '';
     return this.http.get<any>(`${this.apiUrl}/api/user/statistics/${encodeURIComponent(userId.trim())}${query}`);
+  }
+
+  private getNoCacheHeaders(includeAuth: boolean = false): HttpHeaders {
+    let headers = includeAuth
+      ? this.getAuthHeaders()
+      : new HttpHeaders({ 'Content-Type': 'application/json' });
+    return headers
+      .set('Cache-Control', 'no-store, no-cache, must-revalidate')
+      .set('Pragma', 'no-cache');
+  }
+
+  private withCacheBuster(params?: HttpParams): HttpParams {
+    return (params ?? new HttpParams()).set('_t', String(Date.now()));
   }
 
   private getAuthHeaders(): HttpHeaders {

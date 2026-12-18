@@ -18,6 +18,7 @@ import { RowerService } from '../../services/rower.service';
 import { I18nService } from '../../services/i18n.service';
 import { SocketService } from '../../services/socket.service';
 import { PrivateRacePayload, SavedPrivateSalon, RoomCreationQuotaInfo, CoachPlan, CoachBlock, GhostPrResult, UserSearchResult } from '../../models/rower-data.model';
+import { isRoomClosedOrInvalid } from '../../utils/room-validation.util';
 
 export interface InviteEntry {
   kind: 'user' | 'email' | 'pseudo';
@@ -3275,7 +3276,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       next: (res) => {
         this.isLoadingRooms = false;
         this.liveRoomsMap.clear();
-        const serverRaces = res?.races || [];
+        const serverRaces = (res?.races || []).filter((item) => !isRoomClosedOrInvalid(item));
         for (const item of serverRaces) {
           if (item?.race?.id && item.code) {
             this.liveRoomsMap.set(item.race.id, item);

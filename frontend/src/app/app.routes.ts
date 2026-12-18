@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { appDeepLinkRedirectGuard } from './guards/app-deep-link-redirect.guard';
+import { privateRoomGuard } from './guards/private-room.guard';
 
 export const routes: Routes = [
   {
@@ -60,10 +61,12 @@ export const routes: Routes = [
   },
   {
     path: 'r/:code',
+    canActivate: [privateRoomGuard],
     loadComponent: () => import('./app').then((m) => m.AppComponent)
   },
   {
     path: 'salon/:code',
+    canActivate: [privateRoomGuard],
     loadComponent: () => import('./app').then((m) => m.AppComponent)
   },
   {
