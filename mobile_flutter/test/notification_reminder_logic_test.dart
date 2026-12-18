@@ -223,13 +223,13 @@ void main() {
 
       final reconciliation = computeReminderReconciliation(
         activeItems: activeItems,
-        currentlyScheduledIds: [purgedRoomNotifId, purgedDuelNotifId, activeRoomNotifId],
+        currentlyScheduledIds: {purgedRoomNotifId, purgedDuelNotifId, activeRoomNotifId},
         now: now,
       );
 
       expect(reconciliation.toCancel, containsAll([purgedRoomNotifId, purgedDuelNotifId]));
       expect(reconciliation.toCancel, isNot(contains(activeRoomNotifId)));
-      expect(reconciliation.toSchedule.map((i) => i.notificationId), [activeRoomNotifId]);
+      expect(reconciliation.toSchedule.map((i) => i.notificationId).toList(), [activeRoomNotifId]);
     });
   });
 }
