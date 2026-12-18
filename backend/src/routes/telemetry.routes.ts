@@ -20,6 +20,9 @@ export default (app: Application): void => {
   // GET /api/v1/races/private (List private salons for host or known codes)
   router.get("/races/private", TelemetryController.listPrivateRaces);
 
+  // POST /api/v1/races/private/cleanup (Idempotent purge of obsolete private rooms & duels for user)
+  router.post("/races/private/cleanup", TelemetryController.cleanupPrivateRoomsAndDuels);
+
   // GET /api/v1/races/my-active (Lookup active private salon or duel for user / watch)
   router.get("/races/my-active", TelemetryController.getMyActiveRace);
   router.get("/races/private/active/me", TelemetryController.getMyActiveRace);

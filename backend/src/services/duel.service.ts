@@ -11,6 +11,7 @@ import subscriptionPlanService from "./subscription-plan.service";
 import { isEmmaAdminUser } from "./auth.service";
 import { resolveRoomScenery } from "../utils/scenery.util";
 import { resolveUserTargetPlatform } from "../utils/client-platform.util";
+import { isDuelChallengeObsolete } from "../utils/room-cleanup.util";
 
 const DuelChallenges = db.duelChallenges;
 
@@ -1763,6 +1764,65 @@ export class DuelService {
         acceptsDuels: sanitizeDuelPreferences(u.duelPreferences).acceptsDuels,
       };
     });
+  }
+
+  /**
+   * Purge tous les défis de duel obsolètes (terminaux ou créneaux dépassés)
+   * impliquant l'utilisateur donné. Idempotent.
+   */
+  public async cleanupObsoleteChallengesForUser(
+    userId: string,
+    now: Date = new Date()
+  ): Promise<{ purgedChallengeIds: string[]; purgedRoomIds: string[] }> {
+    const cleanUserId = String(userId || "").trim();
+    if (!cleanUserId) {
+      return { purgedChallengeIds: [], purgedRoomIds: [] };
+    }
+
+    await this.expireOverdueChallenges(now);
+
+    const user = await userStore.findUser(cleanUserId);
+    const ids = new Set<string>([cleanUserId.toLowerCase()]);
+    if (user?.id) ids.add(user.id.trim().toLowerCase());
+    if (user?.login) ids.add(user.login.trim().toLowerCase());
+    if (user?.email) ids.add(user.email.trim().toLowerCase());
+
+    const matchesUser = (c: StoredDuelChallenge): boolean => {
+      const candidates = [c.challengerUserId, c.challengerLogin, c.challengedUserId, c.challengedLogin];
+      return candidates.some((v) => Boolean(v && ids.has(String(v).trim().toLowerCase())));
+    };
+
+    const all = await this.listAllChallenges();
+    const nowMs = now.getTime();
+    const purgedChallengeIds: string[] = [];
+    const purgedRoomIds: string[] = [];
+
+    for (const challenge of all) {
+      if (!matchesUser(challenge)) continue;
+      if (!isDuelChallengeObsolete(challenge, nowMs)) continue;
+
+      if (challenge.status === "ACCEPTED") {
+        challenge.status = "EXPIRED";
+        challenge.updatedAt = now;
+        await this.persistChallenge(challenge);
+      }
+
+      if (challenge.roomId) {
+        raceManager.closePrivateRace(challenge.roomId, challenge.challengerUserId, true);
+        purgedRoomIds.push(challenge.roomId);
+      }
+
+      const deleted = await this.deleteChallenge({
+        challengeId: challenge.id,
+        userId: cleanUserId,
+        isAdmin: true,
+      });
+      if ("success" in deleted && deleted.success) {
+        purgedChallengeIds.push(challenge.id);
+      }
+    }
+
+    return { purgedChallengeIds, purgedRoomIds };
   }
 }
 

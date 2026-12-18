@@ -2733,6 +2733,78 @@ export class TelemetryController {
   }
 
   /**
+   * POST /api/v1/races/private/cleanup
+   * Purge idempotente des salons privés et duels terminés, fermés ou dépassés pour l'utilisateur.
+   */
+  public static async cleanupPrivateRoomsAndDuels(req: Request, res: Response): Promise<void> {
+    try {
+      const userId =
+        (typeof req.body?.userId === "string" && req.body.userId.trim()) ||
+        (typeof req.body?.hostUserId === "string" && req.body.hostUserId.trim()) ||
+        (typeof req.query.userId === "string" ? req.query.userId.trim() : "");
+
+      const rawCodes = req.body?.codes ?? req.query.codes;
+      const knownCodes = Array.isArray(rawCodes)
+        ? rawCodes.map((c) => String(c || "").trim()).filter(Boolean).slice(0, 30)
+        : typeof rawCodes === "string"
+        ? rawCodes.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 30)
+        : [];
+
+      if (!userId && knownCodes.length === 0) {
+        res.status(200).json({
+          success: true,
+          purgedRoomIds: [],
+          leftRoomIds: [],
+          purgedChallengeIds: [],
+        });
+        return;
+      }
+
+      let userIds: string[] = [];
+      let duelResult: { purgedChallengeIds: string[]; purgedRoomIds: string[] } = {
+        purgedChallengeIds: [],
+        purgedRoomIds: [],
+      };
+
+      if (userId) {
+        const user = await userStore.findUser(userId);
+        userIds = Array.from(
+          new Set([userId, user?.id, user?.login, user?.email].filter((v): v is string => Boolean(v && v.trim())))
+        );
+        try {
+          duelResult = await duelService.cleanupObsoleteChallengesForUser(userId);
+        } catch {
+          // Non-blocking: continue room cleanup even if duel cleanup fails
+        }
+      }
+
+      const roomResult = raceManager.cleanupObsoletePrivateRacesForUser(userIds, knownCodes);
+      const allClosedIds = Array.from(new Set([...roomResult.closedRoomIds, ...duelResult.purgedRoomIds]));
+
+      if (allClosedIds.length > 0) {
+        try {
+          await Races.update(
+            { status: "cancelled" },
+            { where: { id: allClosedIds, status: "waiting" } }
+          );
+        } catch {
+          // Non-blocking
+        }
+      }
+
+      res.status(200).json({
+        success: true,
+        purgedRoomIds: allClosedIds,
+        leftRoomIds: roomResult.leftRoomIds,
+        purgedChallengeIds: duelResult.purgedChallengeIds,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ error: "Erreur purge salons privés: " + message });
+    }
+  }
+
+  /**
    * POST /api/v1/races/private/:identifier/toggle-approval
    * Host toggles mandatory organizer approval (default: true) or auto-accepts all
    */

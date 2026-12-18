@@ -76,7 +76,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
         }
       }
       if (mounted) {
-        setState(() => _associatedRooms = list);
+        setState(() => _associatedRooms = PrivateRoomSummary.filterActive(list));
       }
     } catch (_) {
       // Ne jamais bloquer la saisie manuelle du PIN si le chargement de la liste échoue

@@ -299,8 +299,23 @@ class PrivateRoomSummary {
   final String myRole;
   final bool isPendingDuelInvite;
   final String? duelChallengeId;
+  final bool isPermanent;
+  final String? permanentRoomId;
   final List<PendingParticipant> pendingParticipants;
   final Map<String, dynamic> rawJson;
+
+  static const Duration scheduledRoomGracePeriod = Duration(hours: 2);
+  static const Set<String> _terminalRoomStatuses = {
+    'FINISHED',
+    'COMPLETED',
+    'CLOSED',
+    'CANCELLED',
+    'ABANDONED',
+    'STOPPED',
+    'EXPIRED',
+    'ARCHIVED',
+    'DELETED',
+  };
 
   const PrivateRoomSummary({
     required this.id,
@@ -324,6 +339,8 @@ class PrivateRoomSummary {
     this.myRole = '',
     this.isPendingDuelInvite = false,
     this.duelChallengeId,
+    this.isPermanent = false,
+    this.permanentRoomId,
     this.pendingParticipants = const [],
     required this.rawJson,
   });
@@ -336,6 +353,40 @@ class PrivateRoomSummary {
   }
 
   bool get isCompleted => status == 'completed' || status == 'finished';
+
+  /// Retourne true si le salon est terminal ou dépassé au-delà de la grâce de 2h.
+  /// Ne purge jamais un salon permanent ni une course en cours.
+  bool isObsolete({DateTime? now}) {
+    if (isPermanent || (permanentRoomId != null && permanentRoomId!.trim().isNotEmpty)) {
+      return false;
+    }
+    final norm = status.trim().toUpperCase();
+    if (norm == 'RUNNING' || norm == 'IN_PROGRESS' || norm == 'COUNTDOWN') {
+      return false;
+    }
+    if (_terminalRoomStatuses.contains(norm)) {
+      return true;
+    }
+    if (norm == 'LOBBY' || norm == 'WAITING' || norm == 'SCHEDULED' || norm.isEmpty) {
+      final rawScheduled = scheduledStartTime?.trim();
+      if (rawScheduled != null && rawScheduled.isNotEmpty) {
+        final parsed = DateTime.tryParse(rawScheduled)?.toUtc();
+        if (parsed != null) {
+          final refNow = (now ?? DateTime.now()).toUtc();
+          if (refNow.isAfter(parsed.add(scheduledRoomGracePeriod))) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  static List<PrivateRoomSummary> filterActive(
+    Iterable<PrivateRoomSummary> rooms, {
+    DateTime? now,
+  }) =>
+      rooms.where((r) => !r.isObsolete(now: now)).toList(growable: false);
 
   factory PrivateRoomSummary.fromJson(Map<String, dynamic> json) {
     final race = json['race'] is Map ? Map<String, dynamic>.from(json['race'] as Map) : json;
@@ -402,6 +453,8 @@ class PrivateRoomSummary {
       myRole: (json['myRole'] ?? '').toString(),
       isPendingDuelInvite: json['isPendingDuelInvite'] == true,
       duelChallengeId: json['duelChallengeId']?.toString(),
+      isPermanent: json['isPermanent'] == true || race['isPermanent'] == true,
+      permanentRoomId: (race['permanentRoomId'] ?? json['permanentRoomId'])?.toString(),
       pendingParticipants: pending,
       rawJson: json,
     );
@@ -486,11 +539,63 @@ class DuelChallengeModel {
   /// Aligné avec le frontend web : un défi actif a le statut PENDING ou ACCEPTED.
   bool get isActiveDuel => isPending || normalizedStatus == 'ACCEPTED';
 
+  static const Duration acceptedDuelGracePeriod = Duration(minutes: 30);
+  static const Set<String> _terminalDuelStatuses = {
+    'FINISHED',
+    'COMPLETED',
+    'CANCELLED',
+    'DECLINED',
+    'REFUSED',
+    'EXPIRED',
+    'FORFEIT',
+  };
+
+  /// Retourne true si le duel est terminal, expiré (slotStart/expiresAt dépassé)
+  /// ou accepté mais dépassé de plus de 30 min après slotEnd.
+  bool isObsolete({DateTime? now}) {
+    if (_terminalDuelStatuses.contains(normalizedStatus)) {
+      return true;
+    }
+    final refNow = (now ?? DateTime.now()).toUtc();
+    if (isPending) {
+      final start = DateTime.tryParse(slotStart)?.toUtc();
+      if (start != null && !refNow.isBefore(start)) {
+        return true;
+      }
+      final exp = expiresAt != null ? DateTime.tryParse(expiresAt!)?.toUtc() : null;
+      if (exp != null && !refNow.isBefore(exp)) {
+        return true;
+      }
+      return false;
+    }
+    if (normalizedStatus == 'ACCEPTED') {
+      final end = slotEnd != null ? DateTime.tryParse(slotEnd!)?.toUtc() : null;
+      if (end != null && refNow.isAfter(end.add(acceptedDuelGracePeriod))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool isActiveAndValid({DateTime? now}) => isActiveDuel && !isObsolete(now: now);
+
   static List<DuelChallengeModel> filterPending(Iterable<DuelChallengeModel> duels) =>
       duels.where((d) => d.isPending).toList(growable: false);
 
   static List<DuelChallengeModel> filterActive(Iterable<DuelChallengeModel> duels) =>
       duels.where((d) => d.isActiveDuel).toList(growable: false);
+
+  static List<DuelChallengeModel> filterPendingValid(
+    Iterable<DuelChallengeModel> duels, {
+    DateTime? now,
+  }) =>
+      duels.where((d) => d.isPending && !d.isObsolete(now: now)).toList(growable: false);
+
+  static List<DuelChallengeModel> filterActiveValid(
+    Iterable<DuelChallengeModel> duels, {
+    DateTime? now,
+  }) =>
+      duels.where((d) => d.isActiveAndValid(now: now)).toList(growable: false);
 
   factory DuelChallengeModel.fromJson(Map<String, dynamic> json) {
     return DuelChallengeModel(

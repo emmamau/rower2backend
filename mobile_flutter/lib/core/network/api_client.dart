@@ -447,6 +447,20 @@ class ApiClient {
     );
   }
 
+  /// Purge idempotente des salons privés et duels terminés, fermés ou dépassés
+  Future<Response> cleanupPrivateRoomsAndDuels({
+    required String userId,
+    List<String>? codes,
+  }) async {
+    return _dio.post(
+      '/api/v1/races/private/cleanup',
+      data: {
+        'userId': userId,
+        if (codes != null && codes.isNotEmpty) 'codes': codes,
+      },
+    );
+  }
+
   /// Ferme définitivement un salon privé (DELETE /api/v1/races/private/:identifier)
   Future<Response> closePrivateRace(
     String identifier, {

@@ -502,11 +502,7 @@ class NotificationService {
         if (rawSched == null) continue;
         final sched = DateTime.tryParse(rawSched);
         if (sched == null) continue;
-        final upper = r.status.toUpperCase();
-        if (upper == 'CANCELLED' ||
-            upper == 'ABANDONED' ||
-            upper == 'COMPLETED' ||
-            upper == 'STOPPED') {
+        if (r.isObsolete()) {
           continue;
         }
         activeItems.add(
@@ -524,7 +520,7 @@ class NotificationService {
 
     if (duels != null) {
       for (final d in duels) {
-        if (!d.isActiveDuel) continue;
+        if (!d.isActiveAndValid()) continue;
         final sched = DateTime.tryParse(d.slotStart);
         if (sched == null) continue;
         activeItems.add(

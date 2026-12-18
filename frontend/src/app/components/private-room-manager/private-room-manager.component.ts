@@ -18,7 +18,13 @@ import { RowerService } from '../../services/rower.service';
 import { I18nService } from '../../services/i18n.service';
 import { SocketService } from '../../services/socket.service';
 import { PrivateRacePayload, SavedPrivateSalon, RoomCreationQuotaInfo, CoachPlan, CoachBlock, GhostPrResult, UserSearchResult } from '../../models/rower-data.model';
-import { isRoomClosedOrInvalid } from '../../utils/room-validation.util';
+import {
+  ACTIVE_ROOM_STORAGE_KEYS,
+  isDuelChallengeObsolete,
+  isPrivateRoomObsolete,
+  isRoomClosedOrInvalid,
+  purgeActiveRoomStorage,
+} from '../../utils/room-validation.util';
 
 export interface InviteEntry {
   kind: 'user' | 'email' | 'pseudo';
@@ -561,6 +567,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
           this.applyPrefilledDuelChallenge();
         }
         this.refreshRoomLimits();
+        this.triggerAutoCleanup();
         this.refreshMyRooms();
         this.refreshMyDuels();
         this.refreshActiveRoom();
@@ -3282,6 +3289,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   }
 
   refreshMyRooms(): void {
+    this.triggerAutoCleanup();
     const knownCodes = this.savedSalons.map((s) => s.code).filter(Boolean);
     if (!this.activeUserId && knownCodes.length === 0) return;
 
@@ -3290,7 +3298,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       next: (res) => {
         this.isLoadingRooms = false;
         this.liveRoomsMap.clear();
-        const serverRaces = (res?.races || []).filter((item) => !isRoomClosedOrInvalid(item));
+        const serverRaces = (res?.races || []).filter((item) => !isPrivateRoomObsolete(item));
         for (const item of serverRaces) {
           if (item?.race?.id && item.code) {
             this.liveRoomsMap.set(item.race.id, item);
@@ -3457,7 +3465,30 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       }
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        this.savedSalons = parsed.filter((item) => item && item.id && item.code);
+        const nowMs = Date.now();
+        this.savedSalons = parsed.filter((item) => {
+          if (!item || !item.id || !item.code) return false;
+          if ((item as any).isPermanent || (item as any).permanentRoomId) return true;
+          if (item.isDuel1v1) {
+            return !isDuelChallengeObsolete(
+              {
+                status: item.duelStatus || 'PENDING',
+                slotStart: item.scheduledStartTime,
+              },
+              nowMs
+            );
+          }
+          if (item.scheduledStartTime) {
+            return !isPrivateRoomObsolete(
+              {
+                status: 'LOBBY',
+                scheduledStartTime: item.scheduledStartTime,
+              },
+              nowMs
+            );
+          }
+          return true;
+        });
       } else {
         this.savedSalons = [];
       }
@@ -3655,15 +3686,71 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     });
   }
 
+  private isCleaningUp = false;
+  private lastCleanupAtMs = 0;
+
+  private triggerAutoCleanup(): void {
+    const nowMs = Date.now();
+    if (this.isCleaningUp || nowMs - this.lastCleanupAtMs < 3000) return;
+    const knownCodes = this.savedSalons.map((s) => s.code).filter(Boolean);
+    if (!this.activeUserId && knownCodes.length === 0) return;
+
+    this.isCleaningUp = true;
+    this.lastCleanupAtMs = nowMs;
+    this.rowerService.cleanupPrivateRoomsAndDuels(this.activeUserId, knownCodes).subscribe({
+      next: (res) => {
+        this.isCleaningUp = false;
+        const purgedRoomIds = new Set((res?.purgedRoomIds || []).concat(res?.leftRoomIds || []).filter(Boolean));
+        const purgedChallengeIds = new Set((res?.purgedChallengeIds || []).filter(Boolean));
+        if (purgedRoomIds.size === 0 && purgedChallengeIds.size === 0) return;
+
+        let changed = false;
+        const before = this.savedSalons.length;
+        this.savedSalons = this.savedSalons.filter((s) => {
+          if (purgedRoomIds.has(s.id)) {
+            this.liveRoomsMap.delete(s.id);
+            return false;
+          }
+          if (s.duelChallengeId && purgedChallengeIds.has(s.duelChallengeId)) {
+            this.liveRoomsMap.delete(s.id);
+            return false;
+          }
+          return true;
+        });
+        if (this.savedSalons.length !== before) {
+          changed = true;
+          this.persistSavedSalons();
+        }
+
+        if (typeof localStorage !== 'undefined') {
+          const activeId = localStorage.getItem(ACTIVE_ROOM_STORAGE_KEYS[0]);
+          if (activeId && purgedRoomIds.has(activeId)) {
+            purgeActiveRoomStorage();
+            changed = true;
+          }
+        }
+
+        if (changed) {
+          this.roomsOrDuelsCountChanged.emit();
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {
+        this.isCleaningUp = false;
+      },
+    });
+  }
+
   refreshMyDuels(): void {
     if (!this.activeUserId) return;
+    this.triggerAutoCleanup();
     this.isLoadingDuelChallenges = true;
     this.rowerService.getMyDuelChallenges(this.activeUserId).subscribe({
       next: (res) => {
         this.isLoadingDuelChallenges = false;
         if (res?.success) {
-          this.receivedDuelChallenges = res.received || [];
-          this.sentDuelChallenges = res.sent || [];
+          this.receivedDuelChallenges = (res.received || []).filter((d) => !isDuelChallengeObsolete(d));
+          this.sentDuelChallenges = (res.sent || []).filter((d) => !isDuelChallengeObsolete(d));
           this.blockedDuelSlots = res.blockedSlots || [];
           this.syncDuelsToSavedSalons();
           this.roomsOrDuelsCountChanged.emit();
@@ -3679,8 +3766,8 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
 
   private syncDuelsToSavedSalons(): void {
     const all = [...this.receivedDuelChallenges, ...this.sentDuelChallenges];
-    const activeDuels = all.filter((d) => d && (d.status === 'PENDING' || d.status === 'ACCEPTED'));
-    const inactiveDuels = all.filter((d) => d && d.status !== 'PENDING' && d.status !== 'ACCEPTED');
+    const activeDuels = all.filter((d) => d && !isDuelChallengeObsolete(d) && (d.status === 'PENDING' || d.status === 'ACCEPTED'));
+    const inactiveDuels = all.filter((d) => d && (isDuelChallengeObsolete(d) || (d.status !== 'PENDING' && d.status !== 'ACCEPTED')));
 
     const activeRoomIds = new Set(activeDuels.map((d) => (d.roomId || '').trim()).filter(Boolean));
     const activeCodes = new Set(activeDuels.map((d) => (d.roomCode || '').trim().toLowerCase()).filter(Boolean));

@@ -12,6 +12,20 @@ const CLOSED_OR_INVALID_ROOM_STATUSES = new Set([
   'CLOSED',
   'DELETED',
   'EXPIRED',
+  'ARCHIVED',
+]);
+
+export const SCHEDULED_ROOM_GRACE_MS = 2 * 60 * 60 * 1000; // 2 hours
+export const ACCEPTED_DUEL_GRACE_MS = 30 * 60 * 1000; // 30 minutes
+
+const TERMINAL_DUEL_STATUSES = new Set([
+  'FINISHED',
+  'COMPLETED',
+  'CANCELLED',
+  'DECLINED',
+  'REFUSED',
+  'EXPIRED',
+  'FORFEIT',
 ]);
 
 const COMPLETED_ROOM_STATUSES = new Set([
@@ -82,4 +96,87 @@ export function purgeActiveRoomStorage(storage?: Pick<Storage, 'removeItem'> | n
   } catch {
     // Ignore storage access errors (SSR / restricted WebView)
   }
+}
+
+function toTimestampMs(value?: Date | string | null): number {
+  if (!value) return Number.NaN;
+  const ms = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  return Number.isFinite(ms) ? ms : Number.NaN;
+}
+
+export function isPrivateRoomObsolete(
+  room?: PrivateRacePayload | null,
+  nowMs: number = Date.now()
+): boolean {
+  if (!room || !room.race?.id) return true;
+  if (room.isPermanent || (room as any).permanentRoomId) {
+    return false;
+  }
+
+  const topStatus = normalizeRoomStatus(room.status);
+  const raceStatus = normalizeRoomStatus(room.race?.status);
+  const internalStatus = normalizeRoomStatus((room as any).internalStatus);
+  if (
+    topStatus === 'RUNNING' ||
+    topStatus === 'IN_PROGRESS' ||
+    topStatus === 'COUNTDOWN' ||
+    raceStatus === 'RUNNING' ||
+    raceStatus === 'IN_PROGRESS' ||
+    raceStatus === 'COUNTDOWN' ||
+    internalStatus === 'RUNNING' ||
+    internalStatus === 'COUNTDOWN'
+  ) {
+    return false;
+  }
+
+  if (isRoomClosedOrInvalid(room) || isRoomCompleted(room)) {
+    return true;
+  }
+
+  const scheduledRaw =
+    room.scheduledStartTime ||
+    (room.startMode === 'scheduled' ? room.race?.startTime : undefined);
+  const scheduledMs = toTimestampMs(scheduledRaw);
+  if (!Number.isNaN(scheduledMs) && nowMs > scheduledMs + SCHEDULED_ROOM_GRACE_MS) {
+    return true;
+  }
+
+  return false;
+}
+
+export function isDuelChallengeObsolete(
+  duel?: {
+    status?: string | null;
+    slotStart?: string | Date | null;
+    slotEnd?: string | Date | null;
+    expiresAt?: string | Date | null;
+  } | null,
+  nowMs: number = Date.now()
+): boolean {
+  if (!duel) return true;
+  const status = normalizeRoomStatus(duel.status);
+  if (TERMINAL_DUEL_STATUSES.has(status)) {
+    return true;
+  }
+
+  if (status === 'PENDING' || status === 'WAITING') {
+    const slotStartMs = toTimestampMs(duel.slotStart);
+    const expiresAtMs = toTimestampMs(duel.expiresAt);
+    if (!Number.isNaN(slotStartMs) && nowMs >= slotStartMs) {
+      return true;
+    }
+    if (!Number.isNaN(expiresAtMs) && nowMs >= expiresAtMs) {
+      return true;
+    }
+    return false;
+  }
+
+  if (status === 'ACCEPTED') {
+    const slotEndMs = toTimestampMs(duel.slotEnd);
+    if (!Number.isNaN(slotEndMs) && nowMs > slotEndMs + ACCEPTED_DUEL_GRACE_MS) {
+      return true;
+    }
+  }
+
+  return false;
 }

@@ -53,6 +53,8 @@ import {
   isRaceAlreadyEndedStatus,
 } from './utils/race-end-state.util';
 import {
+  isDuelChallengeObsolete,
+  isPrivateRoomObsolete,
   isRoomClosedOrInvalid,
   isRoomCompleted,
   purgeActiveRoomStorage,
@@ -6716,11 +6718,6 @@ export class AppComponent implements OnInit, OnDestroy {
       savedCodes = [];
     }
 
-    const closedStatuses = new Set([
-      'ABANDONED', 'FINISHED', 'COMPLETED', 'STOPPED', 'CANCELLED',
-      'abandoned', 'finished', 'completed', 'stopped', 'cancelled'
-    ]);
-
     // 1. Salons privés actifs / en attente (hors duels 1v1 comptés séparément ci-dessous)
     if ((uid && uid !== 'anonymous') || savedCodes.length > 0) {
       const queryHostId = (uid && !uid.startsWith('usr_') && !uid.startsWith('guest_')) ? uid : uid;
@@ -6741,10 +6738,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 (r.race as any).duelChallenge
               );
               if (isDuel) return false;
-              const st1 = String(r.status || '');
-              const st2 = String(r.race.status || '');
-              const st3 = String((r as any).internalStatus || (r.race as any).internalStatus || '');
-              return !closedStatuses.has(st1) && !closedStatuses.has(st2) && !closedStatuses.has(st3);
+              return !isPrivateRoomObsolete(r);
             });
             this.pendingPrivateSalonsCount = activeNonDuel.length;
           } else {
@@ -6772,7 +6766,7 @@ export class AppComponent implements OnInit, OnDestroy {
             let activeDuelsCount = 0;
             for (const d of allDuels) {
               if (!d || !d.id || seenDuelIds.has(d.id)) continue;
-              if (d.status === 'PENDING' || d.status === 'ACCEPTED') {
+              if (!isDuelChallengeObsolete(d) && (d.status === 'PENDING' || d.status === 'ACCEPTED')) {
                 seenDuelIds.add(d.id);
                 activeDuelsCount++;
               }

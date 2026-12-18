@@ -89,8 +89,31 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     super.dispose();
   }
 
+  DateTime? _lastCleanupAt;
+  bool _isCleaningUp = false;
+
+  Future<void> _cleanupObsoleteRoomsAndDuels() async {
+    final user = ref.read(authControllerProvider).valueOrNull;
+    if (user == null) return;
+    final now = DateTime.now();
+    if (_isCleaningUp ||
+        (_lastCleanupAt != null && now.difference(_lastCleanupAt!) < const Duration(seconds: 3))) {
+      return;
+    }
+    _isCleaningUp = true;
+    _lastCleanupAt = now;
+    try {
+      await ref.read(apiClientProvider).cleanupPrivateRoomsAndDuels(userId: user.id);
+    } catch (_) {
+      // Silencieux : la liste reste filtrée défensivement côté client
+    } finally {
+      _isCleaningUp = false;
+    }
+  }
+
   Future<void> _refreshAll() async {
     await Future.wait([
+      _cleanupObsoleteRoomsAndDuels(),
       _loadQuota(),
       _loadMyRooms(),
       _loadMyDuels(),
@@ -138,8 +161,14 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
           }
         }
       }
+      final filtered = PrivateRoomSummary.filterActive(list);
       if (mounted) {
-        setState(() => _myRooms = list);
+        setState(() {
+          _myRooms = filtered;
+          if (_activeRoom != null && _activeRoom!.isObsolete()) {
+            _activeRoom = null;
+          }
+        });
       }
     } catch (_) {
     } finally {
@@ -194,10 +223,12 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
           }
         }
       }
+      final filteredReceived = DuelChallengeModel.filterActiveValid(received);
+      final filteredSent = DuelChallengeModel.filterActiveValid(sent);
       if (mounted) {
         setState(() {
-          _receivedDuels = received;
-          _sentDuels = sent;
+          _receivedDuels = filteredReceived;
+          _sentDuels = filteredSent;
         });
       }
     } catch (_) {
@@ -567,8 +598,8 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
       );
     }
 
-    final pendingReceivedDuels = DuelChallengeModel.filterPending(_receivedDuels);
-    final activeCreatedDuelsCount = DuelChallengeModel.filterActive(_sentDuels).length;
+    final pendingReceivedDuels = DuelChallengeModel.filterPendingValid(_receivedDuels);
+    final activeCreatedDuelsCount = DuelChallengeModel.filterActiveValid(_sentDuels).length;
 
     final isCompactLandscape = MediaQuery.of(context).size.height < 520;
     final tabDefs = [
@@ -741,7 +772,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
             user: user,
             rooms: _myRooms,
             isLoading: _isLoadingRooms,
-            onRefresh: _loadMyRooms,
+            onRefresh: _refreshAll,
             onSelectRoom: (room) {
               setState(() => _activeRoom = room);
               _tabController.animateTo(1);
@@ -754,14 +785,12 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
             user: user,
             pendingReceivedChallenges: pendingReceivedDuels,
             acceptedChallenges: [
-              ..._receivedDuels.where((d) => d.status.toUpperCase().trim() == 'ACCEPTED'),
-              ..._sentDuels.where((d) => d.status.toUpperCase().trim() == 'ACCEPTED'),
+              ..._receivedDuels.where((d) => d.normalizedStatus == 'ACCEPTED' && !d.isObsolete()),
+              ..._sentDuels.where((d) => d.normalizedStatus == 'ACCEPTED' && !d.isObsolete()),
             ],
             activeCreatedDuelsCount: activeCreatedDuelsCount,
             isLoading: _isLoadingDuels,
-            onRefresh: () async {
-              await Future.wait([_loadMyDuels(), _loadMyRooms()]);
-            },
+            onRefresh: _refreshAll,
             onEnterDuel: (c) => _enterDuelChallenge(c, user),
             onCancelDuel: (c) => _cancelOrDeclineDuel(c, user),
             onViewMyRooms: () => _tabController.animateTo(2),

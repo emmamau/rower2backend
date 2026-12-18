@@ -243,6 +243,32 @@ export class RowerService {
     );
   }
 
+  cleanupPrivateRoomsAndDuels(
+    userId?: string,
+    codes?: string[]
+  ): Observable<{
+    success: boolean;
+    purgedRoomIds: string[];
+    leftRoomIds: string[];
+    purgedChallengeIds: string[];
+  }> {
+    return this.http.post<{
+      success: boolean;
+      purgedRoomIds: string[];
+      leftRoomIds: string[];
+      purgedChallengeIds: string[];
+    }>(
+      `${this.apiUrl}/api/v1/races/private/cleanup`,
+      {
+        userId: userId?.trim() || undefined,
+        codes: codes && codes.length > 0 ? codes : undefined,
+      },
+      {
+        headers: this.getNoCacheHeaders(true),
+      }
+    );
+  }
+
   joinPrivateRace(
     identifier: string,
     userId: string,

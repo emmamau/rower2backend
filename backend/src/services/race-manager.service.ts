@@ -9,6 +9,7 @@ import { calculateRacePoints, calculateRacePointsEarned, getLeagueByPoints, gene
 import { CoachLiveState, CoachSequenceStep } from "./coach-plan.service";
 import { ensureCurrentWeek, getTodayRewardedBotRaces } from "./league-db.service";
 import { normalizeScenery, SceneryId } from "../utils/scenery.util";
+import { isPrivateRoomObsolete } from "../utils/room-cleanup.util";
 
 const Races = db.races;
 const Activities = db.activities;
@@ -3926,6 +3927,75 @@ export class RaceManager {
       }
     }
     return purged;
+  }
+
+  /**
+   * Purge les salons privés obsolètes (terminaux ou programmés dépassés > 2h)
+   * associés à un utilisateur (hôte ou participant/invité). Idempotent.
+   */
+  public cleanupObsoletePrivateRacesForUser(
+    userIds: string[],
+    knownCodes?: string[],
+    now: Date = new Date()
+  ): { closedRoomIds: string[]; leftRoomIds: string[] } {
+    const matches = this.listPrivateRacesForUsers(userIds, knownCodes, { activeOnly: false });
+    const nowMs = now.getTime();
+    const cleanIds = new Set<string>(
+      userIds.map((id) => String(id || "").trim().toLowerCase()).filter(Boolean)
+    );
+
+    const closedRoomIds: string[] = [];
+    const leftRoomIds: string[] = [];
+
+    for (const { race, role } of matches) {
+      if (!isPrivateRoomObsolete(race, nowMs)) {
+        continue;
+      }
+
+      if (role === "host") {
+        this.closePrivateRace(race.id, race.hostUserId || userIds[0], true);
+        closedRoomIds.push(race.id);
+        continue;
+      }
+
+      // Utilisateur invité / participant / en attente : le retirer du salon obsolète
+      if (race.participants) {
+        for (const [pKey, p] of Array.from(race.participants.entries())) {
+          const kLower = pKey.trim().toLowerCase();
+          const uLower = String(p.userId || "").trim().toLowerCase();
+          if (cleanIds.has(kLower) || (uLower && cleanIds.has(uLower))) {
+            race.participants.delete(pKey);
+          }
+        }
+      }
+      if (race.pendingParticipants) {
+        for (const [pKey, p] of Array.from(race.pendingParticipants.entries())) {
+          const kLower = pKey.trim().toLowerCase();
+          const uLower = String(p.userId || "").trim().toLowerCase();
+          if (cleanIds.has(kLower) || (uLower && cleanIds.has(uLower))) {
+            race.pendingParticipants.delete(pKey);
+          }
+        }
+      }
+      this.removeInvitedUserFromRace(race, userIds);
+      for (const uid of cleanIds) {
+        if (this.activePrivateRoomsByUserId.get(uid)?.roomId === race.id) {
+          this.activePrivateRoomsByUserId.delete(uid);
+        }
+      }
+
+      const remainingHumans = race.participants
+        ? Array.from(race.participants.values()).filter((p) => !p.hasLeft && !p.userId.startsWith("bot_")).length
+        : 0;
+      if (remainingHumans === 0) {
+        this.removePrivateRaceInternal(race);
+        closedRoomIds.push(race.id);
+      } else {
+        leftRoomIds.push(race.id);
+      }
+    }
+
+    return { closedRoomIds, leftRoomIds };
   }
 
   /**

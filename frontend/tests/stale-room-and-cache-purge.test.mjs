@@ -30,9 +30,13 @@ function loadTranspiledModule(relPath) {
 
 const {
   ACTIVE_ROOM_STORAGE_KEYS,
+  SCHEDULED_ROOM_GRACE_MS,
+  ACCEPTED_DUEL_GRACE_MS,
   isRoomClosedOrInvalid,
   isRoomCompleted,
   isRoomActive,
+  isPrivateRoomObsolete,
+  isDuelChallengeObsolete,
   purgeActiveRoomStorage,
 } = loadTranspiledModule('src/app/utils/room-validation.util.ts');
 
@@ -117,10 +121,127 @@ test('app.ts clears transient UI on init, skips completed auto-restore on /, and
   assert.match(appSrc, /if\s*\(!isPreview\s*&&\s*!isRoomCompleted\(room\)\s*&&\s*!isRoomClosedOrInvalid\(room\)\s*&&\s*room\?\.race\?\.id\)/);
 });
 
-test('private-room-manager.component.ts filters out closed/invalid rooms when refreshing saved salons', () => {
+test('private-room-manager.component.ts filters out obsolete rooms and triggers auto-cleanup when refreshing', () => {
   const mgrSrc = fs.readFileSync(
     path.resolve(frontendDir, 'src/app/components/private-room-manager/private-room-manager.component.ts'),
     'utf8'
   );
-  assert.match(mgrSrc, /const serverRaces = \(res\?\.races \|\| \[\]\)\.filter\(\(item\) => !isRoomClosedOrInvalid\(item\)\)/);
+  assert.match(mgrSrc, /const serverRaces = \(res\?\.races \|\| \[\]\)\.filter\(\(item\) => !isPrivateRoomObsolete\(item\)\)/);
+  assert.match(mgrSrc, /triggerAutoCleanup\(\)/);
+  assert.match(mgrSrc, /isDuelChallengeObsolete/);
+});
+
+test('room-validation.util: isPrivateRoomObsolete and isDuelChallengeObsolete enforce purge and guard rules', () => {
+  const nowMs = Date.UTC(2026, 5, 1, 12, 0, 0);
+
+  // Terminal room statuses -> obsolete
+  for (const status of ['FINISHED', 'COMPLETED', 'CLOSED', 'CANCELLED', 'ABANDONED', 'STOPPED', 'EXPIRED', 'ARCHIVED']) {
+    assert.equal(isPrivateRoomObsolete({ status, race: { id: 'R1', status } }, nowMs), true);
+  }
+
+  // Permanent room -> NEVER obsolete even if completed or old scheduledStartTime
+  assert.equal(
+    isPrivateRoomObsolete(
+      {
+        status: 'COMPLETED',
+        isPermanent: true,
+        scheduledStartTime: new Date(nowMs - 10 * 60 * 60 * 1000).toISOString(),
+        race: { id: 'PERM_1', status: 'finished' },
+      },
+      nowMs
+    ),
+    false
+  );
+
+  // Active RUNNING / COUNTDOWN -> NEVER obsolete
+  assert.equal(
+    isPrivateRoomObsolete(
+      {
+        status: 'RUNNING',
+        scheduledStartTime: new Date(nowMs - 5 * 60 * 60 * 1000).toISOString(),
+        race: { id: 'RUN_1', status: 'in_progress' },
+      },
+      nowMs
+    ),
+    false
+  );
+
+  // Future or within-grace scheduled WAITING room -> kept
+  assert.equal(
+    isPrivateRoomObsolete(
+      {
+        status: 'WAITING',
+        startMode: 'scheduled',
+        scheduledStartTime: new Date(nowMs + 60 * 60 * 1000).toISOString(),
+        race: { id: 'FUT_1', status: 'waiting' },
+      },
+      nowMs
+    ),
+    false
+  );
+  assert.equal(
+    isPrivateRoomObsolete(
+      {
+        status: 'WAITING',
+        startMode: 'scheduled',
+        scheduledStartTime: new Date(nowMs - (SCHEDULED_ROOM_GRACE_MS - 60000)).toISOString(),
+        race: { id: 'GRACE_1', status: 'waiting' },
+      },
+      nowMs
+    ),
+    false
+  );
+
+  // Overdue scheduled WAITING room (> 2h past scheduledStartTime) -> obsolete
+  assert.equal(
+    isPrivateRoomObsolete(
+      {
+        status: 'WAITING',
+        startMode: 'scheduled',
+        scheduledStartTime: new Date(nowMs - (SCHEDULED_ROOM_GRACE_MS + 60000)).toISOString(),
+        race: { id: 'OLD_1', status: 'waiting' },
+      },
+      nowMs
+    ),
+    true
+  );
+
+  // Duels: terminal statuses -> obsolete
+  for (const status of ['FINISHED', 'COMPLETED', 'CANCELLED', 'DECLINED', 'REFUSED', 'EXPIRED', 'FORFEIT']) {
+    assert.equal(isDuelChallengeObsolete({ status, slotStart: new Date(nowMs + 3600000).toISOString() }, nowMs), true);
+  }
+
+  // Pending duel with past slotStart -> obsolete; future slotStart -> kept
+  assert.equal(
+    isDuelChallengeObsolete({ status: 'PENDING', slotStart: new Date(nowMs - 1000).toISOString() }, nowMs),
+    true
+  );
+  assert.equal(
+    isDuelChallengeObsolete({ status: 'PENDING', slotStart: new Date(nowMs + 3600000).toISOString() }, nowMs),
+    false
+  );
+
+  // Accepted duel within grace -> kept; past slotEnd + 30m -> obsolete
+  assert.equal(
+    isDuelChallengeObsolete(
+      {
+        status: 'ACCEPTED',
+        slotStart: new Date(nowMs - 3600000).toISOString(),
+        slotEnd: new Date(nowMs - (ACCEPTED_DUEL_GRACE_MS - 60000)).toISOString(),
+      },
+      nowMs
+    ),
+    false
+  );
+  assert.equal(
+    isDuelChallengeObsolete(
+      {
+        status: 'ACCEPTED',
+        slotStart: new Date(nowMs - 3600000).toISOString(),
+        slotEnd: new Date(nowMs - (ACCEPTED_DUEL_GRACE_MS + 60000)).toISOString(),
+      },
+      nowMs
+    ),
+    true
+  );
 });
