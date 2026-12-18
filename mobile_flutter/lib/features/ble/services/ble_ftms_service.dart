@@ -1035,11 +1035,14 @@ class BleFtmsService {
   void setVirtualAutoRowPace(AutoRowPace? pace) {
     _virtualAutoStrokeTimer?.cancel();
     _virtualAutoStrokeTimer = null;
+    if (pace != null && (!_isVirtualRower || _isVirtualSimulationFrozen)) {
+      return;
+    }
     _autoRowPace = pace;
     if (!_autoRowPaceController.isClosed) {
       _autoRowPaceController.add(pace);
     }
-    if (pace == null || !_isVirtualRower || _isVirtualSimulationFrozen) return;
+    if (pace == null) return;
 
     // Coup initial immédiat puis cadence régulière
     triggerVirtualStroke(targetWatts: pace.targetWatts);

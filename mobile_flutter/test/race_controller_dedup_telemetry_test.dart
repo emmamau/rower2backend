@@ -118,6 +118,12 @@ class _FakeBleService implements BleFtmsService {
   void reTareToZero() {}
 
   @override
+  void pauseVirtualRowerSimulation() {}
+
+  @override
+  void resumeVirtualRowerSimulation({bool resetEngine = false}) {}
+
+  @override
   void dispose() {
     _metricsController.close();
   }
