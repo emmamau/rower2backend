@@ -269,11 +269,24 @@ const List<RegattaMetricKey> defaultRegattaMetrics = [
   RegattaMetricKey.distRemaining,
 ];
 
+const List<RegattaMetricKey> defaultRegatta3DLeftMetrics = [
+  RegattaMetricKey.spm,
+  RegattaMetricKey.power,
+  RegattaMetricKey.pace,
+];
+
+const List<RegattaMetricKey> defaultRegatta3DRightMetrics = [
+  RegattaMetricKey.position,
+  RegattaMetricKey.distRemaining,
+];
+
 const List<int> radar3DRangeOptions = [50, 150, 300];
 
 class RegattaPreferences {
   final double zoomLevel;
   final List<RegattaMetricKey> selectedMetrics;
+  final List<RegattaMetricKey> hud3DLeftMetrics;
+  final List<RegattaMetricKey> hud3DRightMetrics;
   final KayakNamePosition myNamePosition;
   final KayakNamePosition opponentNamePosition;
   final bool showAllLanes;
@@ -288,6 +301,8 @@ class RegattaPreferences {
   const RegattaPreferences({
     this.zoomLevel = 1.0,
     this.selectedMetrics = defaultRegattaMetrics,
+    this.hud3DLeftMetrics = defaultRegatta3DLeftMetrics,
+    this.hud3DRightMetrics = defaultRegatta3DRightMetrics,
     this.myNamePosition = KayakNamePosition.auto,
     this.opponentNamePosition = KayakNamePosition.auto,
     this.showAllLanes = false,
@@ -300,6 +315,42 @@ class RegattaPreferences {
     this.radarRangeMeters = 150,
   });
 
+  static List<RegattaMetricKey> normalizeHud3DLeftMetrics(
+      List<RegattaMetricKey> raw) {
+    final normalized = <RegattaMetricKey>[];
+    for (final k in raw) {
+      if (k != RegattaMetricKey.none && !normalized.contains(k)) {
+        normalized.add(k);
+        if (normalized.length == 3) return normalized;
+      }
+    }
+    for (final fallback in defaultRegatta3DLeftMetrics) {
+      if (!normalized.contains(fallback)) {
+        normalized.add(fallback);
+        if (normalized.length == 3) return normalized;
+      }
+    }
+    for (final opt in regattaMetricsCatalog) {
+      if (!normalized.contains(opt.key)) {
+        normalized.add(opt.key);
+        if (normalized.length == 3) return normalized;
+      }
+    }
+    return normalized;
+  }
+
+  static List<RegattaMetricKey> normalizeHud3DRightMetrics(
+      List<RegattaMetricKey> raw) {
+    final normalized = <RegattaMetricKey>[];
+    for (final k in raw) {
+      if (k != RegattaMetricKey.none && !normalized.contains(k)) {
+        normalized.add(k);
+        if (normalized.length == 3) break;
+      }
+    }
+    return normalized.isNotEmpty ? normalized : defaultRegatta3DRightMetrics;
+  }
+
   static int normalizeRadarRange(dynamic raw) {
     final v = raw is num ? raw.toInt() : int.tryParse(raw?.toString() ?? '');
     if (v != null && radar3DRangeOptions.contains(v)) {
@@ -311,6 +362,8 @@ class RegattaPreferences {
   RegattaPreferences copyWith({
     double? zoomLevel,
     List<RegattaMetricKey>? selectedMetrics,
+    List<RegattaMetricKey>? hud3DLeftMetrics,
+    List<RegattaMetricKey>? hud3DRightMetrics,
     KayakNamePosition? myNamePosition,
     KayakNamePosition? opponentNamePosition,
     bool? showAllLanes,
@@ -325,6 +378,8 @@ class RegattaPreferences {
     return RegattaPreferences(
       zoomLevel: zoomLevel ?? this.zoomLevel,
       selectedMetrics: selectedMetrics ?? this.selectedMetrics,
+      hud3DLeftMetrics: hud3DLeftMetrics ?? this.hud3DLeftMetrics,
+      hud3DRightMetrics: hud3DRightMetrics ?? this.hud3DRightMetrics,
       myNamePosition: myNamePosition ?? this.myNamePosition,
       opponentNamePosition: opponentNamePosition ?? this.opponentNamePosition,
       showAllLanes: showAllLanes ?? this.showAllLanes,
@@ -350,9 +405,55 @@ class RegattaPreferences {
         }
       }
     }
+    final resolved2DMetrics =
+        metrics.isNotEmpty ? metrics : defaultRegattaMetrics;
+
+    final rawLeft3D = map['hud3DLeftMetrics'];
+    final parsedLeft3D = <RegattaMetricKey>[];
+    if (rawLeft3D is List) {
+      for (final item in rawLeft3D) {
+        final k = RegattaMetricKey.fromString(item?.toString());
+        if (k != RegattaMetricKey.none) {
+          parsedLeft3D.add(k);
+        }
+      }
+    }
+    final resolvedLeft3D = rawLeft3D is List
+        ? normalizeHud3DLeftMetrics(parsedLeft3D)
+        : defaultRegatta3DLeftMetrics;
+
+    final rawRight3D = map['hud3DRightMetrics'];
+    List<RegattaMetricKey> resolvedRight3D;
+    if (rawRight3D is List) {
+      final parsedRight3D = <RegattaMetricKey>[];
+      for (final item in rawRight3D) {
+        final k = RegattaMetricKey.fromString(item?.toString());
+        if (k != RegattaMetricKey.none) {
+          parsedRight3D.add(k);
+        }
+      }
+      resolvedRight3D = normalizeHud3DRightMetrics(parsedRight3D);
+    } else if (metrics.isNotEmpty) {
+      // Rétrocompatibilité : migre les métriques secondaires de l'ancienne clé unique
+      final legacySecondary = metrics
+          .where((k) =>
+              k != RegattaMetricKey.spm &&
+              k != RegattaMetricKey.power &&
+              k != RegattaMetricKey.pace)
+          .take(3)
+          .toList();
+      resolvedRight3D = legacySecondary.isNotEmpty
+          ? legacySecondary
+          : defaultRegatta3DRightMetrics;
+    } else {
+      resolvedRight3D = defaultRegatta3DRightMetrics;
+    }
+
     return RegattaPreferences(
       zoomLevel: map['zoomLevel'] is num ? (map['zoomLevel'] as num).toDouble().clamp(1.0, 3.0) : 1.0,
-      selectedMetrics: metrics.isNotEmpty ? metrics : defaultRegattaMetrics,
+      selectedMetrics: resolved2DMetrics,
+      hud3DLeftMetrics: resolvedLeft3D,
+      hud3DRightMetrics: resolvedRight3D,
       myNamePosition: KayakNamePosition.fromString(map['myNamePosition']?.toString()),
       opponentNamePosition: KayakNamePosition.fromString(map['opponentNamePosition']?.toString()),
       showAllLanes: map['showAllLanes'] == true,
@@ -369,6 +470,8 @@ class RegattaPreferences {
   Map<String, dynamic> toMap() => {
         'zoomLevel': zoomLevel,
         'selectedMetrics': selectedMetrics.map((m) => m.name).toList(),
+        'hud3DLeftMetrics': hud3DLeftMetrics.map((m) => m.name).toList(),
+        'hud3DRightMetrics': hud3DRightMetrics.map((m) => m.name).toList(),
         'myNamePosition': myNamePosition.name,
         'opponentNamePosition': opponentNamePosition.name,
         'showAllLanes': showAllLanes,
@@ -417,6 +520,8 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
     state = remote.copyWith(
       showAllLanes: state.showAllLanes,
       enable3DView: state.enable3DView,
+      hud3DLeftMetrics: state.hud3DLeftMetrics,
+      hud3DRightMetrics: state.hud3DRightMetrics,
       cameraMode3D: state.cameraMode3D,
       quality3D: state.quality3D,
       lighting3D: state.lighting3D,
@@ -488,6 +593,37 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       state = state.copyWith(selectedMetrics: current);
     }
     _save();
+  }
+
+  void setHud3DLeftSlot(int slotIndex, RegattaMetricKey key) {
+    if (slotIndex < 0 || slotIndex > 2 || key == RegattaMetricKey.none) return;
+    final current = RegattaPreferences.normalizeHud3DLeftMetrics(
+      state.hud3DLeftMetrics,
+    );
+    if (current[slotIndex] == key) return;
+    final existingIdx = current.indexOf(key);
+    if (existingIdx >= 0) {
+      current[existingIdx] = current[slotIndex];
+    }
+    current[slotIndex] = key;
+    state = state.copyWith(hud3DLeftMetrics: current);
+    _save(syncBackend: false);
+  }
+
+  void toggleHud3DRightMetric(RegattaMetricKey key) {
+    if (key == RegattaMetricKey.none) return;
+    final current = List<RegattaMetricKey>.from(
+      RegattaPreferences.normalizeHud3DRightMetrics(state.hud3DRightMetrics),
+    );
+    if (current.contains(key)) {
+      if (current.length <= 1) return;
+      current.remove(key);
+    } else {
+      if (current.length >= 3) return;
+      current.add(key);
+    }
+    state = state.copyWith(hud3DRightMetrics: current);
+    _save(syncBackend: false);
   }
 
   void setNamePositions({KayakNamePosition? mine, KayakNamePosition? opponent}) {

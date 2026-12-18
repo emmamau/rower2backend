@@ -9,13 +9,13 @@ import '../../ble/services/ble_ftms_service.dart';
 import '../../ble/widgets/ble_status_button.dart';
 import '../controllers/race_controller.dart';
 import '../models/live_racer_metric.dart';
+import '../models/metric_trend_tracker.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
-import 'live_effort_trio_card.dart';
 import 'virtual_rower_control_bar.dart';
 
 /// HUD transparent façon jeu vidéo superposé à la vue 3D en mode paysage.
-class Regatta3DHudOverlay extends ConsumerWidget {
+class Regatta3DHudOverlay extends ConsumerStatefulWidget {
   final RaceSessionState sessionState;
   final RowingMetrics metrics;
   final RegattaPreferences prefs;
@@ -50,21 +50,60 @@ class Regatta3DHudOverlay extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<Regatta3DHudOverlay> createState() => _Regatta3DHudOverlayState();
+}
+
+class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
+  final MetricTrendTracker _tracker = MetricTrendTracker();
+
+  RaceSessionState get sessionState => widget.sessionState;
+  RowingMetrics get metrics => widget.metrics;
+  RegattaPreferences get prefs => widget.prefs;
+  String get myUserId => widget.myUserId;
+
+  @override
+  void didUpdateWidget(covariant Regatta3DHudOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.metrics.instantPower != oldWidget.metrics.instantPower ||
+        widget.metrics.strokeRate != oldWidget.metrics.strokeRate ||
+        widget.metrics.instantPace != oldWidget.metrics.instantPace) {
+      _tracker.addSample(
+        watts: widget.metrics.instantPower,
+        spm: widget.metrics.strokeRate,
+        paceSec: widget.metrics.instantPace,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
     final isVirtualRower = ref.watch(bleFtmsServiceProvider).isVirtualRower;
     final rankInfo = _computeMyRank();
-    final selectedMetrics = prefs.selectedMetrics.isNotEmpty
-        ? prefs.selectedMetrics
-        : defaultRegattaMetrics;
 
-    final secondaryMetrics = selectedMetrics
-        .where((k) =>
-            k != RegattaMetricKey.spm &&
-            k != RegattaMetricKey.power &&
-            k != RegattaMetricKey.pace)
-        .toList();
+    final leftMetrics =
+        RegattaPreferences.normalizeHud3DLeftMetrics(prefs.hud3DLeftMetrics);
+    final rightConfigured =
+        RegattaPreferences.normalizeHud3DRightMetrics(prefs.hud3DRightMetrics);
+    final showAutoHr = metrics.heartRate > 0 &&
+        !leftMetrics.contains(RegattaMetricKey.heartRate) &&
+        !rightConfigured.contains(RegattaMetricKey.heartRate);
+    final rightMetrics = <RegattaMetricKey>[
+      ...rightConfigured,
+      if (showAutoHr) RegattaMetricKey.heartRate,
+    ];
+
+    final leftFlex = 2 +
+        leftMetrics.fold<int>(0, (sum, k) => sum + _metricFlexWeight(k));
+    final rightFlex =
+        rightMetrics.fold<int>(0, (sum, k) => sum + _metricFlexWeight(k));
+
+    final eval = _tracker.evaluate(
+      currentWatts: metrics.instantPower,
+      currentSpm: metrics.strokeRate,
+      currentPaceSec: metrics.instantPace,
+    );
 
     return SafeArea(
       child: Padding(
@@ -76,12 +115,12 @@ class Regatta3DHudOverlay extends ConsumerWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (onOpenDrawer != null) ...[
+                if (widget.onOpenDrawer != null) ...[
                   TactileHudButton(
                     iconData: Icons.menu_rounded,
                     opacity: sessionState.isRacing ? 0.50 : 0.95,
                     tooltip: i18n.t('menu_open_tooltip'),
-                    onTap: onOpenDrawer,
+                    onTap: widget.onOpenDrawer,
                   ),
                   const SizedBox(width: 8),
                 ],
@@ -108,13 +147,13 @@ class Regatta3DHudOverlay extends ConsumerWidget {
                     iconData: Icons.close_rounded,
                     accentColor: AppColors.red,
                     tooltip: i18n.t('race_screen_leave_race'),
-                    onTap: onLeaveRace,
+                    onTap: widget.onLeaveRace,
                   ),
                 ],
               ],
             ),
 
-            // Zone inférieure : Mode Test (si actif) + Carte Trio (Cadence/Watts/Allure) + Métriques secondaires
+            // Zone inférieure : Mode Test (si actif) + Barre HUD 3D configurable (gauche + droite)
             Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -130,56 +169,14 @@ class Regatta3DHudOverlay extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Expanded(
-                      flex: 3,
-                      child: LiveEffortTrioCard(
-                        metrics: metrics,
-                        compact: true,
-                      ),
+                      flex: leftFlex,
+                      child: _buildLeftHudCard(leftMetrics, eval, rankInfo, i18n),
                     ),
-                    if (secondaryMetrics.isNotEmpty || metrics.heartRate > 0) ...[
+                    if (rightMetrics.isNotEmpty) ...[
                       const SizedBox(width: 10),
                       Expanded(
-                        flex: 2,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF060D1D).withOpacity(0.68),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: AppColors.cyan.withOpacity(0.28),
-                              width: 1,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              for (int i = 0; i < secondaryMetrics.length; i++) ...[
-                                if (i > 0)
-                                  Container(
-                                    width: 1,
-                                    height: 24,
-                                    color: Colors.white12,
-                                    margin: const EdgeInsets.symmetric(horizontal: 6),
-                                  ),
-                                Expanded(
-                                  child: _buildCompactMetric(secondaryMetrics[i], rankInfo, i18n),
-                                ),
-                              ],
-                              if (metrics.heartRate > 0 &&
-                                  !secondaryMetrics.contains(RegattaMetricKey.heartRate)) ...[
-                                if (secondaryMetrics.isNotEmpty)
-                                  Container(
-                                    width: 1,
-                                    height: 24,
-                                    color: Colors.white12,
-                                    margin: const EdgeInsets.symmetric(horizontal: 6),
-                                  ),
-                                Expanded(
-                                  child: _buildCompactMetric(RegattaMetricKey.heartRate, rankInfo, i18n),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
+                        flex: rightFlex,
+                        child: _buildRightHudCard(rightMetrics, rankInfo, i18n),
                       ),
                     ],
                   ],
@@ -190,6 +187,145 @@ class Regatta3DHudOverlay extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Widget _buildLeftHudCard(
+    List<RegattaMetricKey> leftMetrics,
+    EffortEvaluation eval,
+    ({int rank, int total}) rankInfo,
+    I18nNotifier i18n,
+  ) {
+    final zoneColor = effortZoneColor(eval.zone);
+    final zoneLabel = effortZoneCode(eval.zone);
+
+    return Container(
+      key: const Key('hud_3d_left_card'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: const Color(0xFF070F1F).withOpacity(0.78),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: zoneColor.withOpacity(0.65),
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: zoneColor.withOpacity(0.18),
+            blurRadius: 14,
+          ),
+          BoxShadow(
+            color: Colors.black.withOpacity(0.45),
+            blurRadius: 12,
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+            decoration: BoxDecoration(
+              color: zoneColor.withOpacity(0.18),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: zoneColor.withOpacity(0.7)),
+            ),
+            child: Text(
+              zoneLabel,
+              style: TextStyle(
+                color: zoneColor,
+                fontSize: 11,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          for (int i = 0; i < leftMetrics.length; i++) ...[
+            if (i > 0) _buildMetricDivider(height: 28),
+            Expanded(
+              flex: _metricFlexWeight(leftMetrics[i]),
+              child: _buildHudMetricCell(
+                leftMetrics[i],
+                rankInfo,
+                i18n,
+                isPrimary: true,
+                trend: _trendForMetric(leftMetrics[i], eval),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRightHudCard(
+    List<RegattaMetricKey> rightMetrics,
+    ({int rank, int total}) rankInfo,
+    I18nNotifier i18n,
+  ) {
+    return Container(
+      key: const Key('hud_3d_right_card'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF060D1D).withOpacity(0.68),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: AppColors.cyan.withOpacity(0.28),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          for (int i = 0; i < rightMetrics.length; i++) ...[
+            if (i > 0) _buildMetricDivider(height: 24),
+            Expanded(
+              flex: _metricFlexWeight(rightMetrics[i]),
+              child: _buildHudMetricCell(
+                rightMetrics[i],
+                rankInfo,
+                i18n,
+                isPrimary: false,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricDivider({required double height}) {
+    return Container(
+      width: 1,
+      height: height,
+      color: Colors.white12,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+    );
+  }
+
+  int _metricFlexWeight(RegattaMetricKey key) {
+    switch (key) {
+      case RegattaMetricKey.spm:
+      case RegattaMetricKey.heartRate:
+      case RegattaMetricKey.position:
+        return 2;
+      case RegattaMetricKey.speed:
+      case RegattaMetricKey.avgSpeed:
+        return 4;
+      default:
+        return 3;
+    }
+  }
+
+  MetricTrend? _trendForMetric(RegattaMetricKey key, EffortEvaluation eval) {
+    switch (key) {
+      case RegattaMetricKey.spm:
+        return eval.spmTrend;
+      case RegattaMetricKey.power:
+        return eval.wattsTrend;
+      case RegattaMetricKey.pace:
+        return eval.paceTrend;
+      default:
+        return null;
+    }
   }
 
   Widget _buildTopLeftBadge(({int rank, int total}) rankInfo) {
@@ -245,25 +381,25 @@ class Regatta3DHudOverlay extends ConsumerWidget {
           iconText: _cameraIcon(prefs.cameraMode3D),
           label: _cameraLabel(prefs.cameraMode3D, i18n),
           active: true,
-          onTap: onCycleCamera,
+          onTap: widget.onCycleCamera,
         ),
         const SizedBox(width: 8),
         TactileHudButton(
           iconText: '🏆',
           label: '${sessionState.racers.length}',
-          active: isLeaderboardOpen,
-          onTap: onToggleLeaderboard,
+          active: widget.isLeaderboardOpen,
+          onTap: widget.onToggleLeaderboard,
         ),
         const SizedBox(width: 8),
         TactileHudButton(
           iconText: '🎯',
           label: i18n.t('race_3d_follow'),
-          onTap: onSelectFollow,
+          onTap: widget.onSelectFollow,
         ),
         TactileHudButton(
           iconData: Icons.speed_rounded,
           label: 'HUD',
-          onTap: onToggleCockpit,
+          onTap: widget.onToggleCockpit,
         ),
         const SizedBox(width: 8),
         TactileHudButton(
@@ -271,29 +407,29 @@ class Regatta3DHudOverlay extends ConsumerWidget {
           iconText: '🎮',
           label: '2D',
           tooltip: i18n.t('view_mode_switch_to_2d'),
-          onTap: onExit3D,
+          onTap: widget.onExit3D,
         ),
-        if (onZoomChanged != null) ...[
+        if (widget.onZoomChanged != null) ...[
           const SizedBox(width: 8),
           TactileHudButton(
             iconText: '−',
             label: 'x${prefs.zoomLevel.toStringAsFixed(prefs.zoomLevel % 1 == 0 ? 0 : 1)}',
             onTap: prefs.zoomLevel > 1.0
-                ? () => onZoomChanged!((prefs.zoomLevel - 0.5).clamp(1.0, 3.0))
+                ? () => widget.onZoomChanged!((prefs.zoomLevel - 0.5).clamp(1.0, 3.0))
                 : null,
           ),
           const SizedBox(width: 6),
           TactileHudButton(
             iconText: '+',
             onTap: prefs.zoomLevel < 3.0
-                ? () => onZoomChanged!((prefs.zoomLevel + 0.5).clamp(1.0, 3.0))
+                ? () => widget.onZoomChanged!((prefs.zoomLevel + 0.5).clamp(1.0, 3.0))
                 : null,
           ),
         ],
         const SizedBox(width: 8),
         TactileHudButton(
           iconData: Icons.tune_rounded,
-          onTap: onOpenSettings,
+          onTap: widget.onOpenSettings,
         ),
       ],
     );
@@ -311,7 +447,13 @@ class Regatta3DHudOverlay extends ConsumerWidget {
     return (rank: idx >= 0 ? idx + 1 : 0, total: sorted.length);
   }
 
-  Widget _buildCompactMetric(RegattaMetricKey key, ({int rank, int total}) rankInfo, I18nNotifier i18n) {
+  Widget _buildHudMetricCell(
+    RegattaMetricKey key,
+    ({int rank, int total}) rankInfo,
+    I18nNotifier i18n, {
+    required bool isPrimary,
+    MetricTrend? trend,
+  }) {
     final target = sessionState.targetDistance > 0 ? sessionState.targetDistance : 2000;
     final covered = metrics.totalDistance;
     final remaining = math.max(0, target - covered);
@@ -328,27 +470,27 @@ class Regatta3DHudOverlay extends ConsumerWidget {
         break;
       case RegattaMetricKey.power:
         label = i18n.t('race_3d_metric_power');
-        value = '${metrics.instantPower}W';
+        value = metrics.instantPower > 0 ? '${metrics.instantPower}W' : '--';
         color = AppColors.cyan;
         break;
       case RegattaMetricKey.avgPower:
         label = i18n.t('race_3d_metric_avg_power');
-        value = '${metrics.avgPower}W';
+        value = metrics.avgPower > 0 ? '${metrics.avgPower}W' : '--';
         color = AppColors.orange;
         break;
       case RegattaMetricKey.spm:
         label = 'SPM';
-        value = metrics.strokeRate.toStringAsFixed(0);
+        value = metrics.strokeRate > 0 ? metrics.strokeRate.toStringAsFixed(0) : '--';
         break;
       case RegattaMetricKey.speed:
         label = i18n.t('race_3d_metric_speed');
-        value = '${metrics.speedKmh.toStringAsFixed(1)} km/h';
+        value = metrics.speedKmh > 0 ? '${metrics.speedKmh.toStringAsFixed(1)} km/h' : '--';
         color = AppColors.green;
         break;
       case RegattaMetricKey.avgSpeed:
         label = i18n.t('race_3d_metric_avg_speed');
         final avgSpd = (metrics.avgPace > 0 && metrics.avgPace < 600) ? (500.0 / metrics.avgPace) * 3.6 : 0.0;
-        value = '${avgSpd.toStringAsFixed(1)} km/h';
+        value = avgSpd > 0 ? '${avgSpd.toStringAsFixed(1)} km/h' : '--';
         color = AppColors.green;
         break;
       case RegattaMetricKey.pace:
@@ -396,19 +538,57 @@ class Regatta3DHudOverlay extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          label,
-          style: const TextStyle(color: Colors.white54, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.6),
-          overflow: TextOverflow.ellipsis,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              color: isPrimary ? Colors.white60 : Colors.white54,
+              fontSize: isPrimary ? 10 : 9,
+              fontWeight: FontWeight.w800,
+              letterSpacing: isPrimary ? 0.7 : 0.6,
+            ),
+          ),
         ),
         const SizedBox(height: 1),
-        Text(
-          value,
-          style: TextStyle(color: color, fontSize: 13.5, fontWeight: FontWeight.w900, fontFamily: 'monospace'),
-          overflow: TextOverflow.ellipsis,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                value,
+                maxLines: 1,
+                style: TextStyle(
+                  color: color,
+                  fontSize: isPrimary ? 20.0 : 14.0,
+                  fontWeight: FontWeight.w900,
+                  fontFamily: 'monospace',
+                  height: isPrimary ? 1.05 : 1.1,
+                ),
+              ),
+              if (trend != null) ...[
+                const SizedBox(width: 3),
+                _buildTrendIcon(trend),
+              ],
+            ],
+          ),
         ),
       ],
     );
+  }
+
+  Widget _buildTrendIcon(MetricTrend trend) {
+    switch (trend) {
+      case MetricTrend.up:
+        return const Icon(Icons.arrow_upward_rounded, color: Color(0xFF22C55E), size: 14);
+      case MetricTrend.down:
+        return const Icon(Icons.arrow_downward_rounded, color: Color(0xFFF97316), size: 14);
+      case MetricTrend.stable:
+        return const Icon(Icons.remove_rounded, color: Colors.white30, size: 12);
+    }
   }
 
   String _formatPace(int sec) {
