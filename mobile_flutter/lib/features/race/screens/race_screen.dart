@@ -647,6 +647,13 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         _goFlashTimer?.cancel();
         if (mounted) setState(() => _showGoFlash = false);
       }
+      final shouldAutoHide = ref.read(bleFtmsServiceProvider).isVirtualRower &&
+          (next.phase == RacePhase.racing ||
+              (next.phase == RacePhase.solo &&
+                  next.offlineStatus == OfflineSessionStatus.running));
+      ref
+          .read(virtualControlsVisibilityProvider.notifier)
+          .syncAutoHideState(shouldAutoHide);
     });
 
     ref.listen<AsyncValue<UserProfile?>>(authControllerProvider, (prev, next) {
@@ -867,7 +874,20 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
           _resetToLobbyOrPop();
         }
       },
-      child: Scaffold(
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) {
+          final ble = ref.read(bleFtmsServiceProvider);
+          if (!ble.isVirtualRower) return;
+          final current = ref.read(raceControllerProvider);
+          final shouldAutoHide = current.phase == RacePhase.racing ||
+              (current.phase == RacePhase.solo &&
+                  current.offlineStatus == OfflineSessionStatus.running);
+          ref
+              .read(virtualControlsVisibilityProvider.notifier)
+              .onUserInteraction(shouldAutoHide: shouldAutoHide);
+        },
+        child: Scaffold(
         key: _scaffoldKey,
         backgroundColor: const Color(0xFF0F141E),
         drawer: RowerNavigationDrawer(
@@ -1352,7 +1372,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                   }
                 },
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );

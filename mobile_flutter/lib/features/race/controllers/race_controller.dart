@@ -954,6 +954,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   /// Initialise une session d'entraînement hors-ligne 100% locale en attente du bouton Start
   void startSoloSession({int targetDistance = 0}) {
+    _bleService.resumeVirtualRowerSimulation(resetEngine: true);
     _bleService.reTareToZero();
     _sessionChronometerSec = 0;
     _offlinePausedDistanceOffset = 0;
@@ -1007,6 +1008,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
     _offlinePausedDistanceOffset = state.myMetrics.totalDistance;
     _offlinePausedStrokesOffset = state.myMetrics.strokeCount;
+    _bleService.pauseVirtualRowerSimulation();
     HapticFeedback.lightImpact();
     state = state.copyWith(
       offlineStatus: OfflineSessionStatus.paused,
@@ -1026,6 +1028,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         state.offlineStatus != OfflineSessionStatus.paused) {
       return;
     }
+    _bleService.resumeVirtualRowerSimulation();
     _bleService.reTareToZero();
     HapticFeedback.mediumImpact();
     state = state.copyWith(
@@ -1035,6 +1038,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   /// Remet à zéro les compteurs locaux en mode hors-ligne et revient à l'écran Start
   void resetOfflineSession() {
+    _bleService.resumeVirtualRowerSimulation(resetEngine: true);
     _bleService.reTareToZero();
     _sessionChronometerSec = 0;
     _offlinePausedDistanceOffset = 0;
@@ -1159,6 +1163,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _garminStrokeAccumulator = 0.0;
     _garminSyntheticStrokeCount = 0;
     _clearGarminPinPushCache?.call();
+    _bleService.resumeVirtualRowerSimulation(resetEngine: true);
   }
 
   void reset() {
@@ -1168,6 +1173,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   void _onBleMetricsReceived(RowingMetrics metrics) {
     if (!mounted) return;
+    if (state.phase == RacePhase.finished ||
+        state.phase == RacePhase.abandoned) {
+      return;
+    }
     if (state.isReadOnlyViewer &&
         state.activeTelemetrySource == 'garmin' &&
         _bleService.currentStatus != BleConnectionStatus.connected) {
@@ -1555,6 +1564,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   /// Finalise la course et envoie le paquet final
   Future<void> _finishRace(RowingMetrics m) async {
     if (!mounted) return;
+    _bleService.pauseVirtualRowerSimulation();
     final targetDist = state.targetDistance > 0 ? state.targetDistance : m.totalDistance;
     final finalElapsed = _sessionChronometerSec > 0
         ? _sessionChronometerSec
@@ -1677,6 +1687,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       return;
     }
 
+    _bleService.pauseVirtualRowerSimulation();
     state = state.copyWith(
       phase: RacePhase.abandoned,
       isAbandoned: true,
@@ -2105,6 +2116,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         if (playerReachedFinish &&
             state.phase == RacePhase.racing &&
             !state.isAbandoned) {
+          _bleService.pauseVirtualRowerSimulation();
           nextPhase = RacePhase.finished;
           newlyFinishedByServer = true;
           final resolvedElapsed = (r.elapsedTime != null && r.elapsedTime! > 0)
@@ -2276,6 +2288,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       if (state.isAbandoned || state.phase == RacePhase.abandoned) {
         return;
       }
+      _bleService.pauseVirtualRowerSimulation();
       final frozenElapsed = _sessionChronometerSec > 0
           ? _sessionChronometerSec
           : state.elapsedTimeSeconds;
@@ -2356,6 +2369,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   Future<void> stopActiveRace() async {
     if (state.raceId.isEmpty) return;
     final uid = state.myUserId.isNotEmpty ? state.myUserId : await _storage.getUserId();
+    _bleService.pauseVirtualRowerSimulation();
     await _apiClient.stopRace(raceId: state.raceId, userId: uid);
     state = state.copyWith(
       phase: RacePhase.finished,
@@ -2555,6 +2569,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final resolvedRank = evRank > 0 ? evRank : (rankData?.myRank ?? state.myRank);
 
     final wasFinished = state.phase == RacePhase.finished;
+    _bleService.pauseVirtualRowerSimulation();
     state = state.copyWith(
       phase: RacePhase.finished,
       isAbandoned: false,
@@ -2578,6 +2593,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   }
 
   void dispose() {
+    _bleService.pauseVirtualRowerSimulation();
     _bleMetricsSub?.cancel();
     _socketLeaderboardSub?.cancel();
     _socketStatusSub?.cancel();

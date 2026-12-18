@@ -1,8 +1,89 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../ble/services/ble_ftms_service.dart';
+import '../controllers/race_controller.dart';
+import '../models/race_session_state.dart';
+
+/// Gère le masquage automatique des contrôles du Mode Test après inactivité
+/// afin de permettre des captures d'écran propres pendant la course, tout en
+/// les réaffichant immédiatement dès que l'utilisateur touche l'écran.
+final virtualControlsVisibilityProvider =
+    StateNotifierProvider.autoDispose<VirtualControlsVisibilityNotifier, bool>(
+  (ref) => VirtualControlsVisibilityNotifier(),
+);
+
+class VirtualControlsVisibilityNotifier extends StateNotifier<bool> {
+  final Duration inactivityTimeout;
+  Timer? _hideTimer;
+
+  VirtualControlsVisibilityNotifier({
+    this.inactivityTimeout = const Duration(seconds: 4),
+  }) : super(true);
+
+  void _startHideTimer() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(inactivityTimeout, () {
+      if (mounted) state = false;
+    });
+  }
+
+  void onUserInteraction({required bool shouldAutoHide}) {
+    _hideTimer?.cancel();
+    _hideTimer = null;
+    if (!state) state = true;
+    if (shouldAutoHide) {
+      _startHideTimer();
+    }
+  }
+
+  void syncAutoHideState(bool shouldAutoHide) {
+    if (!shouldAutoHide) {
+      _hideTimer?.cancel();
+      _hideTimer = null;
+      if (!state) state = true;
+      return;
+    }
+    if (_hideTimer == null && state) {
+      _startHideTimer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    super.dispose();
+  }
+}
+
+class _AutoHideVirtualControls extends StatelessWidget {
+  final bool visible;
+  final Widget child;
+
+  const _AutoHideVirtualControls({
+    required this.visible,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedCrossFade(
+        firstChild: child,
+        secondChild: const SizedBox.shrink(),
+        crossFadeState:
+            visible ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+        duration: const Duration(milliseconds: 240),
+        sizeCurve: Curves.easeInOut,
+        firstCurve: Curves.easeOut,
+        secondCurve: Curves.easeIn,
+      ),
+    );
+  }
+}
 
 /// Panneau de contrôle tactile affiché pendant la course lorsque le Rameur Virtuel (Mode Test) est actif.
 /// Permet au testeur de simuler des coups de rame manuels ou d'activer l'auto-rame à différentes allures.
@@ -14,9 +95,23 @@ class VirtualRowerControlBar extends ConsumerWidget {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
     final bleService = ref.watch(bleFtmsServiceProvider);
-    if (!bleService.isVirtualRower) return const SizedBox.shrink();
+    final isRaceEndedOrPaused = ref.watch(
+      raceControllerProvider.select(
+        (s) =>
+            s.phase == RacePhase.finished ||
+            s.phase == RacePhase.abandoned ||
+            (s.phase == RacePhase.solo &&
+                s.offlineStatus == OfflineSessionStatus.paused),
+      ),
+    );
+    if (!bleService.isVirtualRower || isRaceEndedOrPaused) {
+      return const SizedBox.shrink();
+    }
+    final isAutoVisible = ref.watch(virtualControlsVisibilityProvider);
 
-    return StreamBuilder<AutoRowPace?>(
+    return _AutoHideVirtualControls(
+      visible: isAutoVisible,
+      child: StreamBuilder<AutoRowPace?>(
       stream: bleService.autoRowPaceStream,
       initialData: bleService.autoRowPace,
       builder: (context, snap) {
@@ -115,6 +210,7 @@ class VirtualRowerControlBar extends ConsumerWidget {
           ),
         );
       },
+    ),
     );
   }
 }
@@ -137,9 +233,23 @@ class VirtualRower3DOverlay extends ConsumerWidget {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
     final bleService = ref.watch(bleFtmsServiceProvider);
-    if (!bleService.isVirtualRower) return const SizedBox.shrink();
+    final isRaceEndedOrPaused = ref.watch(
+      raceControllerProvider.select(
+        (s) =>
+            s.phase == RacePhase.finished ||
+            s.phase == RacePhase.abandoned ||
+            (s.phase == RacePhase.solo &&
+                s.offlineStatus == OfflineSessionStatus.paused),
+      ),
+    );
+    if (!bleService.isVirtualRower || isRaceEndedOrPaused) {
+      return const SizedBox.shrink();
+    }
+    final isAutoVisible = ref.watch(virtualControlsVisibilityProvider);
 
-    return StreamBuilder<AutoRowPace?>(
+    return _AutoHideVirtualControls(
+      visible: isAutoVisible,
+      child: StreamBuilder<AutoRowPace?>(
       stream: bleService.autoRowPaceStream,
       initialData: bleService.autoRowPace,
       builder: (context, snap) {
@@ -246,6 +356,7 @@ class VirtualRower3DOverlay extends ConsumerWidget {
           ],
         );
       },
+    ),
     );
   }
 }

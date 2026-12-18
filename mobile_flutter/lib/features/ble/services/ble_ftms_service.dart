@@ -114,6 +114,8 @@ class BleFtmsService {
   final VirtualRowerEngine _virtualEngine = VirtualRowerEngine();
   bool _isVirtualRower = false;
   bool get isVirtualRower => _isVirtualRower;
+  bool _isVirtualSimulationFrozen = false;
+  bool get isVirtualSimulationFrozen => _isVirtualSimulationFrozen;
   AutoRowPace? _autoRowPace;
   AutoRowPace? get autoRowPace => _autoRowPace;
   Timer? _virtualTickTimer;
@@ -878,6 +880,7 @@ class BleFtmsService {
     _stopVirtualRowerTimers();
     _hadPhysicalConnection = false;
     _isVirtualRower = false;
+    _isVirtualSimulationFrozen = false;
     _autoRowPace = null;
     if (!_autoRowPaceController.isClosed) {
       _autoRowPaceController.add(null);
@@ -926,6 +929,9 @@ class BleFtmsService {
   void reTareToZero() {
     _decoder.reTareToZero();
     _stabilizer.reset();
+    if (_isVirtualRower) {
+      _virtualEngine.reset();
+    }
     final alreadyZero = _currentMetrics.totalDistance == 0 &&
         _currentMetrics.strokeCount == 0 &&
         _currentMetrics.elapsedTime == 0 &&
@@ -964,12 +970,49 @@ class BleFtmsService {
     _virtualAutoStrokeTimer = null;
   }
 
+  void _startVirtualTickTimer() {
+    if (_virtualTickTimer != null && _virtualTickTimer!.isActive) return;
+    _virtualTickTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!_isVirtualRower ||
+          _isVirtualSimulationFrozen ||
+          _metricsController.isClosed) {
+        return;
+      }
+      _publishMetrics(_virtualEngine.tick(0.25));
+    });
+  }
+
+  /// Fige immédiatement la simulation virtuelle (fin de course / DNF / pause)
+  /// tout en gardant le rameur virtuel connecté pour une course suivante.
+  void pauseVirtualRowerSimulation() {
+    if (!_isVirtualRower) return;
+    _isVirtualSimulationFrozen = true;
+    _stopVirtualRowerTimers();
+    _autoRowPace = null;
+    if (!_autoRowPaceController.isClosed) {
+      _autoRowPaceController.add(null);
+    }
+  }
+
+  /// Reprend la simulation virtuelle (nouvelle course / reprise après pause).
+  void resumeVirtualRowerSimulation({bool resetEngine = false}) {
+    if (!_isVirtualRower) return;
+    _isVirtualSimulationFrozen = false;
+    if (resetEngine) {
+      _virtualEngine.reset();
+      _stabilizer.reset();
+      _publishMetrics(const RowingMetrics(), trackFtmsHr: false);
+    }
+    _startVirtualTickTimer();
+  }
+
   /// Active le rameur virtuel (Mode Test) sans appareil Bluetooth physique.
   Future<void> connectVirtualRower({String? deviceName}) async {
     await disconnect();
     _virtualEngine.reset();
     _stabilizer.reset();
     _isVirtualRower = true;
+    _isVirtualSimulationFrozen = false;
     _deviceName = (deviceName != null && deviceName.trim().isNotEmpty)
         ? deviceName.trim()
         : AppStrings.get('ble_device_virtual_test', 'en');
@@ -978,15 +1021,12 @@ class BleFtmsService {
     _currentStatus = BleConnectionStatus.connected;
     _statusController.add(_currentStatus);
 
-    _virtualTickTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      if (!_isVirtualRower || _metricsController.isClosed) return;
-      _publishMetrics(_virtualEngine.tick(0.25));
-    });
+    _startVirtualTickTimer();
   }
 
   /// Déclenche un coup de rame manuel sur le rameur virtuel.
   void triggerVirtualStroke({int targetWatts = 220}) {
-    if (!_isVirtualRower) return;
+    if (!_isVirtualRower || _isVirtualSimulationFrozen) return;
     _virtualEngine.triggerStroke(targetWatts: targetWatts);
     _publishMetrics(_virtualEngine.currentMetrics());
   }
@@ -999,12 +1039,12 @@ class BleFtmsService {
     if (!_autoRowPaceController.isClosed) {
       _autoRowPaceController.add(pace);
     }
-    if (pace == null || !_isVirtualRower) return;
+    if (pace == null || !_isVirtualRower || _isVirtualSimulationFrozen) return;
 
     // Coup initial immédiat puis cadence régulière
     triggerVirtualStroke(targetWatts: pace.targetWatts);
     _virtualAutoStrokeTimer = Timer.periodic(pace.strokeInterval, (_) {
-      if (!_isVirtualRower) return;
+      if (!_isVirtualRower || _isVirtualSimulationFrozen) return;
       triggerVirtualStroke(targetWatts: pace.targetWatts);
     });
   }
