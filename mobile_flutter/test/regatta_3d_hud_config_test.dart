@@ -259,7 +259,6 @@ void main() {
             phase: RacePhase.racing,
             targetDistance: 2000,
             localElapsedSeconds: 185,
-            elapsedTimeSeconds: 185,
             racers: const [
               LiveRacerMetric(
                 lane: 1,
@@ -292,7 +291,6 @@ void main() {
             strokeRate: 28.0,
             instantPace: 112,
             avgPace: 115,
-            speedKmh: 16.1,
             totalDistance: 850,
             heartRate: 164,
           );

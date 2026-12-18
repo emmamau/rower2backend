@@ -6,6 +6,13 @@ enum MetricTrend {
   stable,
 }
 
+typedef EffortEvaluation = ({
+  MetricTrend wattsTrend,
+  MetricTrend spmTrend,
+  MetricTrend paceTrend,
+  EffortZone zone,
+});
+
 enum EffortZone {
   rest,
   z1Recovery,
@@ -119,12 +126,7 @@ class MetricTrendTracker {
 
   void reset() => _samples.clear();
 
-  ({
-    MetricTrend wattsTrend,
-    MetricTrend spmTrend,
-    MetricTrend paceTrend,
-    EffortZone zone,
-  }) evaluate({
+  EffortEvaluation evaluate({
     required int currentWatts,
     required double currentSpm,
     required int currentPaceSec,
