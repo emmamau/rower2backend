@@ -156,7 +156,7 @@ test('2. Invitation par login (insensible a la casse) rattache le salon, autoris
     subscriptionTier: 'club_elite',
   });
   const guest = seedUser({
-    id: `guest_${suffix}`,
+    id: `player_${suffix}`,
     login: `RowChampion_${suffix}`,
     name: `Row Champion ${suffix}`,
     email: `champion_${suffix}@example.com`,
@@ -234,9 +234,9 @@ test('2. Invitation par login (insensible a la casse) rattache le salon, autoris
 
     // Si un second invité retire le salon de sa liste via /api/rooms/leave, il est détaché proprement
     const guest2 = seedUser({
-      id: `guest2_${suffix}`,
-      login: `Guest2_${suffix}`,
-      email: `guest2_${suffix}@example.com`,
+      id: `player2_${suffix}`,
+      login: `Player2_${suffix}`,
+      email: `player2_${suffix}@example.com`,
     });
     await fetch(`${baseUrl}/api/rooms/${encodeURIComponent(created.code)}/invite`, {
       method: 'POST',
@@ -272,9 +272,9 @@ test('3. Idempotence : re-inviter un utilisateur deja rattache ne cree pas de do
     subscriptionTier: 'club_elite',
   });
   const guest = seedUser({
-    id: `guest_${suffix}`,
-    login: `GuestIdem_${suffix}`,
-    email: `guestidem_${suffix}@example.com`,
+    id: `player_${suffix}`,
+    login: `PlayerIdem_${suffix}`,
+    email: `playeridem_${suffix}@example.com`,
   });
 
   const sentEmails = [];
