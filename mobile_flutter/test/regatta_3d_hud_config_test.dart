@@ -140,6 +140,37 @@ void main() {
         isTrue,
       );
     });
+
+    test('prevents duplicate metrics between left and right 3D HUD blocks', () {
+      final storage = _FakeStorageService();
+      final api = _FakeApiClient(storage);
+      final notifier = RegattaPreferencesNotifier(storage, api);
+
+      // Default right is [position, distRemaining]. Remove distRemaining so only [position] remains.
+      notifier.toggleHud3DRightMetric(RegattaMetricKey.distRemaining);
+      expect(notifier.state.hud3DRightMetrics, [RegattaMetricKey.position]);
+
+      // Move position (the sole right metric) to left slot 0 -> right gets a non-overlapping fallback.
+      notifier.setHud3DLeftSlot(0, RegattaMetricKey.position);
+      expect(notifier.state.hud3DLeftMetrics[0], RegattaMetricKey.position);
+      expect(
+        notifier.state.hud3DRightMetrics.contains(RegattaMetricKey.position),
+        isFalse,
+      );
+      expect(notifier.state.hud3DRightMetrics, isNotEmpty);
+
+      // Toggling a metric already in left on the right is ignored.
+      final rightBefore = List<RegattaMetricKey>.from(notifier.state.hud3DRightMetrics);
+      notifier.toggleHud3DRightMetric(RegattaMetricKey.position);
+      expect(notifier.state.hud3DRightMetrics, rightBefore);
+
+      // fromMap also deduplicates right against left.
+      final parsed = RegattaPreferences.fromMap({
+        'hud3DLeftMetrics': ['power', 'spm', 'pace'],
+        'hud3DRightMetrics': ['power', 'chrono'],
+      });
+      expect(parsed.hud3DRightMetrics, [RegattaMetricKey.chrono]);
+    });
   });
 
   group('RegattaSettingsSheet 2D/3D HUD tabs', () {

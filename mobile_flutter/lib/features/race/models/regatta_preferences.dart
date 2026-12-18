@@ -340,15 +340,27 @@ class RegattaPreferences {
   }
 
   static List<RegattaMetricKey> normalizeHud3DRightMetrics(
-      List<RegattaMetricKey> raw) {
+    List<RegattaMetricKey> raw, {
+    Iterable<RegattaMetricKey> exclude = const [],
+  }) {
+    final excluded = exclude.toSet();
     final normalized = <RegattaMetricKey>[];
     for (final k in raw) {
-      if (k != RegattaMetricKey.none && !normalized.contains(k)) {
+      if (k != RegattaMetricKey.none &&
+          !excluded.contains(k) &&
+          !normalized.contains(k)) {
         normalized.add(k);
         if (normalized.length == 3) break;
       }
     }
-    return normalized.isNotEmpty ? normalized : defaultRegatta3DRightMetrics;
+    if (normalized.isNotEmpty) return normalized;
+    for (final k in defaultRegatta3DRightMetrics) {
+      if (!excluded.contains(k)) return [k];
+    }
+    for (final opt in regattaMetricsCatalog) {
+      if (!excluded.contains(opt.key)) return [opt.key];
+    }
+    return defaultRegatta3DRightMetrics;
   }
 
   static int normalizeRadarRange(dynamic raw) {
@@ -432,21 +444,25 @@ class RegattaPreferences {
           parsedRight3D.add(k);
         }
       }
-      resolvedRight3D = normalizeHud3DRightMetrics(parsedRight3D);
+      resolvedRight3D = normalizeHud3DRightMetrics(
+        parsedRight3D,
+        exclude: resolvedLeft3D,
+      );
     } else if (metrics.isNotEmpty) {
       // Rétrocompatibilité : migre les métriques secondaires de l'ancienne clé unique
       final legacySecondary = metrics
-          .where((k) =>
-              k != RegattaMetricKey.spm &&
-              k != RegattaMetricKey.power &&
-              k != RegattaMetricKey.pace)
+          .where((k) => !resolvedLeft3D.contains(k))
           .take(3)
           .toList();
-      resolvedRight3D = legacySecondary.isNotEmpty
-          ? legacySecondary
-          : defaultRegatta3DRightMetrics;
+      resolvedRight3D = normalizeHud3DRightMetrics(
+        legacySecondary,
+        exclude: resolvedLeft3D,
+      );
     } else {
-      resolvedRight3D = defaultRegatta3DRightMetrics;
+      resolvedRight3D = normalizeHud3DRightMetrics(
+        defaultRegatta3DRightMetrics,
+        exclude: resolvedLeft3D,
+      );
     }
 
     return RegattaPreferences(
@@ -606,14 +622,30 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       current[existingIdx] = current[slotIndex];
     }
     current[slotIndex] = key;
-    state = state.copyWith(hud3DLeftMetrics: current);
+    final nextRight = state.hud3DRightMetrics.contains(key)
+        ? RegattaPreferences.normalizeHud3DRightMetrics(
+            state.hud3DRightMetrics,
+            exclude: current,
+          )
+        : state.hud3DRightMetrics;
+    state = state.copyWith(
+      hud3DLeftMetrics: current,
+      hud3DRightMetrics: nextRight,
+    );
     _save(syncBackend: false);
   }
 
   void toggleHud3DRightMetric(RegattaMetricKey key) {
     if (key == RegattaMetricKey.none) return;
+    final left = RegattaPreferences.normalizeHud3DLeftMetrics(
+      state.hud3DLeftMetrics,
+    );
+    if (left.contains(key)) return;
     final current = List<RegattaMetricKey>.from(
-      RegattaPreferences.normalizeHud3DRightMetrics(state.hud3DRightMetrics),
+      RegattaPreferences.normalizeHud3DRightMetrics(
+        state.hud3DRightMetrics,
+        exclude: left,
+      ),
     );
     if (current.contains(key)) {
       if (current.length <= 1) return;

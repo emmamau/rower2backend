@@ -600,7 +600,10 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
     if (sessionState.racers.isEmpty) return '--';
     final sorted = List<LiveRacerMetric>.from(sessionState.racers)
       ..sort((a, b) => b.exactDist.compareTo(a.exactDist));
-    final idx = sorted.indexWhere((r) => r.userId == myUserId);
+    final normalizedMyId = myUserId.trim().toLowerCase();
+    final idx = sorted.indexWhere(
+      (r) => r.userId.trim().toLowerCase() == normalizedMyId,
+    );
     if (idx < 0) return '--';
     final me = sorted[idx];
     if (key == RegattaMetricKey.distToLeader) {

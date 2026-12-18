@@ -80,10 +80,12 @@ class _RegattaSettingsSheetState extends ConsumerState<RegattaSettingsSheet> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              _buildHudModeSelector(i18n),
+              if (canAccess3D) ...[
+                const SizedBox(height: 8),
+                _buildHudModeSelector(i18n),
+              ],
               const SizedBox(height: 10),
-              if (!_configuring3DHud)
+              if (!canAccess3D || !_configuring3DHud)
                 _buildHud2DSection(prefs, notifier, i18n)
               else
                 _buildHud3DSection(prefs, notifier, i18n),
@@ -511,8 +513,10 @@ class _RegattaSettingsSheetState extends ConsumerState<RegattaSettingsSheet> {
   ) {
     final leftMetrics =
         RegattaPreferences.normalizeHud3DLeftMetrics(prefs.hud3DLeftMetrics);
-    final rightMetrics =
-        RegattaPreferences.normalizeHud3DRightMetrics(prefs.hud3DRightMetrics);
+    final rightMetrics = RegattaPreferences.normalizeHud3DRightMetrics(
+      prefs.hud3DRightMetrics,
+      exclude: leftMetrics,
+    );
     final activeSlotKey = leftMetrics[_selected3DLeftSlot];
 
     return Column(
@@ -594,19 +598,26 @@ class _RegattaSettingsSheetState extends ConsumerState<RegattaSettingsSheet> {
                 labelStyle: TextStyle(
                   color: rightMetrics.contains(opt.key)
                       ? const Color(0xFF060D1D)
-                      : Colors.white,
+                      : (leftMetrics.contains(opt.key)
+                          ? Colors.white38
+                          : Colors.white),
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
                 selectedColor: AppColors.cyan,
                 backgroundColor: const Color(0xFF1E2638),
+                disabledColor: const Color(0xFF151C2B),
                 checkmarkColor: const Color(0xFF060D1D),
                 side: BorderSide(
                   color: rightMetrics.contains(opt.key)
                       ? AppColors.cyan
-                      : Colors.white24,
+                      : (leftMetrics.contains(opt.key)
+                          ? Colors.white10
+                          : Colors.white24),
                 ),
-                onSelected: (_) => notifier.toggleHud3DRightMetric(opt.key),
+                onSelected: leftMetrics.contains(opt.key)
+                    ? null
+                    : (_) => notifier.toggleHud3DRightMetric(opt.key),
               ),
           ],
         ),
