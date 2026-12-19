@@ -18,6 +18,141 @@ const CLOSED_OR_INVALID_ROOM_STATUSES = new Set([
 export const SCHEDULED_ROOM_GRACE_MS = 2 * 60 * 60 * 1000; // 2 hours
 export const AUTO_JOIN_SCHEDULED_GRACE_MS = 5 * 60 * 1000; // 5 minutes
 export const ACCEPTED_DUEL_GRACE_MS = 30 * 60 * 1000; // 30 minutes
+export const DEFAULT_OPEN_BEFORE_START_MINUTES = 30;
+export const MIN_OPEN_BEFORE_START_MINUTES = 5;
+export const MAX_OPEN_BEFORE_START_MINUTES = 1440;
+
+export type PermanentRoomWindowState = 'before_window' | 'open' | 'locked';
+
+export interface PermanentRoomWindowEvaluation {
+  openBeforeStartMinutes: number;
+  opensAtMs: number;
+  lockedAtMs: number;
+  state: PermanentRoomWindowState;
+  isBeforeWindow: boolean;
+  isOpen: boolean;
+  isLocked: boolean;
+}
+
+/**
+ * Formate une durée d'ouverture en minutes : "30 min", "1h", "1h 30min".
+ */
+export function formatOpenWindowMinutes(minutes: number | null | undefined): string {
+  const safe = Math.max(0, Math.round(Number(minutes) || 0));
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  if (h === 0) return `${m} min`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${String(m).padStart(2, '0')}min`;
+}
+
+/**
+ * Normalise `openBeforeStartMinutes` (défaut 30 min si absent ou invalide).
+ */
+export function normalizeOpenBeforeStartMinutes(raw: unknown): number {
+  if (raw === null || raw === undefined || raw === '') {
+    return DEFAULT_OPEN_BEFORE_START_MINUTES;
+  }
+  const n = Number(raw);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < MIN_OPEN_BEFORE_START_MINUTES || n > MAX_OPEN_BEFORE_START_MINUTES) {
+    return DEFAULT_OPEN_BEFORE_START_MINUTES;
+  }
+  return n;
+}
+
+/**
+ * Calcule l'état de la fenêtre d'ouverture d'un salon permanent (aligné avec le backend).
+ * - `opensAt` = `nextStartAt`
+ * - `lockedAt` = `opensAt + openBeforeStartMinutes * 60 * 1000`
+ */
+export function computePermanentRoomWindow(
+  opensAtInput?: Date | string | number | null,
+  openBeforeStartMinutesRaw?: number | null,
+  nowMs: number = Date.now(),
+  raceStatus?: string | null
+): PermanentRoomWindowEvaluation {
+  const openBeforeStartMinutes = normalizeOpenBeforeStartMinutes(openBeforeStartMinutesRaw);
+  const opensAtMs = toTimestampMs(opensAtInput);
+  const hasValidOpensAt = !Number.isNaN(opensAtMs);
+  const lockedAtMs = hasValidOpensAt
+    ? opensAtMs + openBeforeStartMinutes * 60 * 1000
+    : Number.NaN;
+
+  const status = normalizeRoomStatus(raceStatus);
+  if (
+    status === 'COUNTDOWN' ||
+    status === 'RUNNING' ||
+    status === 'IN_PROGRESS' ||
+    COMPLETED_ROOM_STATUSES.has(status) ||
+    CLOSED_OR_INVALID_ROOM_STATUSES.has(status)
+  ) {
+    return {
+      openBeforeStartMinutes,
+      opensAtMs,
+      lockedAtMs,
+      state: 'locked',
+      isBeforeWindow: false,
+      isOpen: false,
+      isLocked: true,
+    };
+  }
+
+  if (!hasValidOpensAt || nowMs < opensAtMs) {
+    return {
+      openBeforeStartMinutes,
+      opensAtMs,
+      lockedAtMs,
+      state: 'before_window',
+      isBeforeWindow: true,
+      isOpen: false,
+      isLocked: false,
+    };
+  }
+
+  if (nowMs >= lockedAtMs) {
+    return {
+      openBeforeStartMinutes,
+      opensAtMs,
+      lockedAtMs,
+      state: 'locked',
+      isBeforeWindow: false,
+      isOpen: false,
+      isLocked: true,
+    };
+  }
+
+  return {
+    openBeforeStartMinutes,
+    opensAtMs,
+    lockedAtMs,
+    state: 'open',
+    isBeforeWindow: false,
+    isOpen: true,
+    isLocked: false,
+  };
+}
+
+/**
+ * Mappe un code d'erreur API de salon permanent (nouveaux codes + rétrocompatibilité)
+ * vers un message lisible côté front.
+ */
+export function resolvePermanentRoomErrorMessage(errorCode?: string | null, fallback?: string): string {
+  const code = String(errorCode ?? '').trim().toUpperCase();
+  switch (code) {
+    case 'ROOM_NOT_OPEN_YET':
+    case 'PERMANENT_ROOM_LOCKED':
+      return fallback || 'Ce salon n\'est pas encore ouvert.';
+    case 'ROOM_LOCKED_STARTED':
+    case 'PERMANENT_ROOM_IN_PROGRESS':
+      return fallback || 'La fenêtre d\'inscription est fermée ou la course a déjà démarré.';
+    case 'PERMANENT_ROOM_DISABLED':
+      return fallback || 'Ce salon permanent est temporairement désactivé.';
+    case 'PERMANENT_ROOM_FULL':
+      return fallback || 'Ce salon permanent est complet.';
+    default:
+      return fallback || '';
+  }
+}
 
 const TERMINAL_DUEL_STATUSES = new Set([
   'FINISHED',

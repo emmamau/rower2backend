@@ -1255,6 +1255,7 @@ const Map<String, String> stringsEs = {
   'perm_room_full': 'Sala llena: se ha alcanzado la capacidad máxima de participantes.',
   'perm_room_disabled': 'Este evento permanente está suspendido temporalmente.',
   'perm_room_in_progress': 'La carrera ya está en curso. Vuelve en la próxima sesión.',
+  'perm_room_locked_started': 'La inscripción está cerrada o la carrera ya ha comenzado. Vuelve en la próxima sesión.',
   'perm_room_wait_admin': 'Esperando la señal de salida del administrador (cuenta atrás obligatoria de 15 s).',
   'perm_room_admin_start': 'Iniciar carrera (15s)',
   'race_wait_connect_hardware_hint': 'Conecta primero tu reloj Garmin o tu remo BLE para unirte a la salida.',

@@ -13,6 +13,169 @@ export const PERMANENT_PIN_REGEX = /^[A-Z0-9]{5}$/;
 export const DEFAULT_PERMANENT_TIMEZONE = "Europe/Paris";
 export const PERMANENT_ROOM_MAX_PARTICIPANTS = 100;
 export const PERMANENT_ROOM_START_COUNTDOWN_SECONDS = 15;
+export const DEFAULT_OPEN_BEFORE_START_MINUTES = 30;
+export const MIN_OPEN_BEFORE_START_MINUTES = 5;
+export const MAX_OPEN_BEFORE_START_MINUTES = 1440;
+
+export type PermanentRoomWindowState = "before_window" | "open" | "locked";
+
+export interface PermanentRoomWindowEvaluation {
+  openBeforeStartMinutes: number;
+  opensAt: Date | null;
+  lockedAt: Date | null;
+  state: PermanentRoomWindowState;
+  isBeforeWindow: boolean;
+  isOpen: boolean;
+  isLocked: boolean;
+}
+
+/**
+ * Normalise une durée d'ouverture (rétrocompatibilité : défaut 30 min si null/undefined/invalide en lecture).
+ */
+export function normalizeOpenBeforeStartMinutes(raw: unknown): number {
+  if (raw === null || raw === undefined || raw === "") {
+    return DEFAULT_OPEN_BEFORE_START_MINUTES;
+  }
+  const n = Number(raw);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < MIN_OPEN_BEFORE_START_MINUTES || n > MAX_OPEN_BEFORE_START_MINUTES) {
+    return DEFAULT_OPEN_BEFORE_START_MINUTES;
+  }
+  return n;
+}
+
+/**
+ * Valide strictement `openBeforeStartMinutes` pour les entrées API (création / mise à jour).
+ * - absent / null -> valeur par défaut (30) si `useDefaultIfMissing` est vrai
+ * - entier strictement compris entre 5 et 1440 sinon erreur explicite
+ */
+export function validateOpenBeforeStartMinutes(
+  raw: unknown,
+  useDefaultIfMissing = true
+): { valid: boolean; value?: number; error?: string } {
+  if (raw === undefined || raw === null || raw === "") {
+    return useDefaultIfMissing
+      ? { valid: true, value: DEFAULT_OPEN_BEFORE_START_MINUTES }
+      : { valid: true, value: undefined };
+  }
+  if (typeof raw === "boolean") {
+    return {
+      valid: false,
+      error: `La fenêtre d'ouverture doit être un entier compris entre ${MIN_OPEN_BEFORE_START_MINUTES} et ${MAX_OPEN_BEFORE_START_MINUTES} minutes.`,
+    };
+  }
+  const num = Number(raw);
+  if (!Number.isFinite(num) || !Number.isInteger(num) || num < MIN_OPEN_BEFORE_START_MINUTES || num > MAX_OPEN_BEFORE_START_MINUTES) {
+    return {
+      valid: false,
+      error: `La fenêtre d'ouverture doit être un entier compris entre ${MIN_OPEN_BEFORE_START_MINUTES} et ${MAX_OPEN_BEFORE_START_MINUTES} minutes.`,
+    };
+  }
+  return { valid: true, value: num };
+}
+
+/**
+ * Formate une durée en minutes de manière lisible : "30 min", "1h", "1h 30min".
+ */
+export function formatOpenWindowMinutes(minutes: number): string {
+  const safe = Math.max(0, Math.round(Number(minutes) || 0));
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  if (h === 0) return `${m} min`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${String(m).padStart(2, "0")}min`;
+}
+
+/**
+ * Source de vérité temporelle pour la fenêtre d'ouverture d'un salon permanent.
+ * Compatibilité `nextStartAt` :
+ * - `opensAt` = `nextStartAt` (heure d'ouverture de l'occurrence)
+ * - `lockedAt` = `opensAt + openBeforeStartMinutes * 60 * 1000`
+ * - Ouvert si `now >= opensAt && now < lockedAt` et statut en LOBBY.
+ */
+export function computePermanentRoomWindow(
+  opensAtInput: Date | string | null | undefined,
+  openBeforeStartMinutesRaw: unknown,
+  now: Date = new Date(),
+  raceStatus?: string | null
+): PermanentRoomWindowEvaluation {
+  const openBeforeStartMinutes = normalizeOpenBeforeStartMinutes(openBeforeStartMinutesRaw);
+  const opensAt = opensAtInput ? new Date(opensAtInput) : null;
+  const hasValidOpensAt = Boolean(opensAt && !Number.isNaN(opensAt.getTime()));
+  const lockedAt = hasValidOpensAt
+    ? new Date(opensAt!.getTime() + openBeforeStartMinutes * 60 * 1000)
+    : null;
+
+  const normalizedStatus = String(raceStatus || "").trim().toUpperCase();
+  const isStartedOrFinished = [
+    "COUNTDOWN",
+    "RUNNING",
+    "IN_PROGRESS",
+    "COMPLETED",
+    "FINISHED",
+    "STOPPED",
+    "CANCELLED",
+    "ABANDONED",
+  ].includes(normalizedStatus);
+
+  if (isStartedOrFinished) {
+    return {
+      openBeforeStartMinutes,
+      opensAt: hasValidOpensAt ? opensAt : null,
+      lockedAt,
+      state: "locked",
+      isBeforeWindow: false,
+      isOpen: false,
+      isLocked: true,
+    };
+  }
+
+  if (!hasValidOpensAt || !lockedAt) {
+    return {
+      openBeforeStartMinutes,
+      opensAt: null,
+      lockedAt: null,
+      state: "before_window",
+      isBeforeWindow: true,
+      isOpen: false,
+      isLocked: false,
+    };
+  }
+
+  const nowMs = now.getTime();
+  if (nowMs < opensAt!.getTime()) {
+    return {
+      openBeforeStartMinutes,
+      opensAt,
+      lockedAt,
+      state: "before_window",
+      isBeforeWindow: true,
+      isOpen: false,
+      isLocked: false,
+    };
+  }
+
+  if (nowMs >= lockedAt.getTime()) {
+    return {
+      openBeforeStartMinutes,
+      opensAt,
+      lockedAt,
+      state: "locked",
+      isBeforeWindow: false,
+      isOpen: false,
+      isLocked: true,
+    };
+  }
+
+  return {
+    openBeforeStartMinutes,
+    opensAt,
+    lockedAt,
+    state: "open",
+    isBeforeWindow: false,
+    isOpen: true,
+    isLocked: false,
+  };
+}
 
 /**
  * Normalise et valide un code PIN permanent : strictement 5 caractères alphanumériques (A-Z, 0-9).

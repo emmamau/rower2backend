@@ -151,6 +151,14 @@
               style="padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc;" />
           </label>
           <label style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
+            Fenêtre d'ouverture (min, 5-1440)
+            <input type="number" min="5" max="1440" step="5" [(ngModel)]="permanentForm.openBeforeStartMinutes"
+              style="padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc;" />
+            <span style="color: #38bdf8; font-size: 0.78rem;">
+              Aperçu : {{ formatPermanentOpenWindow(permanentForm.openBeforeStartMinutes) }}
+            </span>
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
             Récurrence
             <select [(ngModel)]="permanentForm.recurrenceMode"
               style="padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc;">
@@ -224,14 +232,15 @@
               </span>
               <span
                 class="toggle-status-badge"
-                [ngClass]="room.isActive ? (room.currentRaceStatus === 'LOBBY' ? 'status-active' : 'status-active') : 'status-suspended'"
+                [ngClass]="room.isActive && getPermanentRoomWindowState(room) === 'open' ? 'status-active' : 'status-suspended'"
               >
-                {{ !room.isActive ? 'DÉSACTIVÉ' : (room.currentRaceStatus === 'LOBBY' ? 'OUVERT (EN ATTENTE)' : (room.currentRaceStatus || 'VERROUILLÉ')) }}
+                {{ getPermanentRoomStatusLabel(room) }}
               </span>
             </div>
             <div style="color: #94a3b8; font-size: 0.85rem; margin-top: 6px; display: flex; gap: 14px; flex-wrap: wrap;">
               <span>🌆 {{ room.scenery }}</span>
               <span>📏 {{ room.targetDistance }} m / ⏱ {{ room.maxDurationMinutes }} min</span>
+              <span>🕒 Fenêtre : <strong style="color: #e2e8f0;">{{ room.formattedOpenWindow || formatPermanentOpenWindow(room.openBeforeStartMinutes) }}</strong></span>
               <span>🔁 {{ getPermanentRoomRecurrenceLabel(room) }} ({{ room.timezone }})</span>
               <span>📅 Prochain : <strong style="color: #e2e8f0;">{{ room.formattedNextStart || '-' }}</strong></span>
             </div>

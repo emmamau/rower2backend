@@ -144,6 +144,7 @@ export interface RaceState {
   permanentNextStartAt?: Date;
   permanentTimezone?: string;
   permanentNoShowTimeoutMinutes?: number;
+  permanentOpenBeforeStartMinutes?: number;
   // Coach Mode (Club / Élite)
   coachMode?: "none" | "ghost" | "plan";
   coachPlanId?: string;

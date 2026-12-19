@@ -6,15 +6,21 @@ import socketGateway from "../websocket/socket.gateway";
 import { normalizeScenery } from "../utils/scenery.util";
 import { buildShareableRoomUrl } from "../utils/room-link.util";
 import {
+  DEFAULT_OPEN_BEFORE_START_MINUTES,
   DEFAULT_PERMANENT_TIMEZONE,
   PERMANENT_ROOM_MAX_PARTICIPANTS,
   PERMANENT_ROOM_START_COUNTDOWN_SECONDS,
   PermanentRecurrenceMode,
+  PermanentRoomWindowState,
   computeNextOccurrence,
+  computePermanentRoomWindow,
   formatOccurrenceDisplay,
+  formatOpenWindowMinutes,
   normalizeAndValidatePermanentPin,
+  normalizeOpenBeforeStartMinutes,
   normalizeTimezone,
   parseTimeOfDay,
+  validateOpenBeforeStartMinutes,
 } from "../utils/recurrence.util";
 
 const PermanentRooms = db.permanentRooms;
@@ -28,6 +34,7 @@ export interface PermanentRoomInput {
   maxDurationMinutes?: number;
   maxParticipants?: number;
   noShowTimeoutMinutes?: number;
+  openBeforeStartMinutes?: number | null;
   isActive?: boolean;
   recurrenceMode?: PermanentRecurrenceMode;
   weekdays?: number[];
@@ -38,10 +45,15 @@ export interface PermanentRoomInput {
 }
 
 export interface PermanentRoomDTO extends PermanentRoomAttributes {
+  openBeforeStartMinutes: number;
   connectedCount: number;
   currentRaceStatus: string | null;
   isOpenForJoin: boolean;
+  windowState: PermanentRoomWindowState;
+  opensAt: string | null;
+  lockedAt: string | null;
   formattedNextStart: string;
+  formattedOpenWindow: string;
   shareUrl: string;
   countdownSeconds: number;
 }
@@ -52,13 +64,16 @@ export interface PermanentJoinEvaluation {
   statusCode?: number;
   errorCode?:
     | "PERMANENT_ROOM_DISABLED"
-    | "PERMANENT_ROOM_LOCKED"
-    | "PERMANENT_ROOM_IN_PROGRESS"
+    | "ROOM_NOT_OPEN_YET"
+    | "ROOM_LOCKED_STARTED"
     | "PERMANENT_ROOM_FULL";
   message?: string;
   room?: PermanentRoomAttributes;
   race?: RaceState;
   nextStartAt?: string | null;
+  opensAt?: string | null;
+  lockedAt?: string | null;
+  openBeforeStartMinutes?: number;
   formattedNextStart?: string;
   timezone?: string;
   maxParticipants?: number;
@@ -111,6 +126,7 @@ export class PermanentRoomService {
         const normalizedPin = normalizeAndValidatePermanentPin(plain.pinCode);
         if (!normalizedPin) continue;
         plain.pinCode = normalizedPin;
+        plain.openBeforeStartMinutes = normalizeOpenBeforeStartMinutes(plain.openBeforeStartMinutes);
 
         this.cache.set(plain.id, plain);
         this.pinToRoomId.set(normalizedPin, plain.id);
@@ -212,19 +228,36 @@ export class PermanentRoomService {
       .map((room) => this.toDTO(room));
   }
 
-  public toDTO(room: PermanentRoomAttributes): PermanentRoomDTO {
+  public toDTO(room: PermanentRoomAttributes, now: Date = new Date()): PermanentRoomDTO {
     const live = room.currentRaceId ? this.raceManager.getRaceById(room.currentRaceId) : null;
     const isActiveLive = Boolean(live && !["COMPLETED", "STOPPED", "CANCELLED", "ABANDONED"].includes(live.status));
     const connectedCount = isActiveLive ? (live?.participants?.size || 0) : 0;
     const nextStartDate = room.nextStartAt ? new Date(room.nextStartAt) : null;
-    const isOpenForJoin = Boolean(room.isActive && isActiveLive && live?.status === "LOBBY");
+    const openBeforeStartMinutes = normalizeOpenBeforeStartMinutes(room.openBeforeStartMinutes);
+    const windowEval = computePermanentRoomWindow(
+      nextStartDate,
+      openBeforeStartMinutes,
+      now,
+      isActiveLive ? live?.status : null
+    );
+    const isOpenForJoin = Boolean(
+      room.isActive &&
+      isActiveLive &&
+      live?.status === "LOBBY" &&
+      windowEval.isOpen
+    );
 
     return {
       ...room,
+      openBeforeStartMinutes,
       connectedCount,
       currentRaceStatus: isActiveLive ? (live?.status || null) : null,
       isOpenForJoin,
+      windowState: room.isActive ? windowEval.state : "locked",
+      opensAt: windowEval.opensAt ? windowEval.opensAt.toISOString() : null,
+      lockedAt: windowEval.lockedAt ? windowEval.lockedAt.toISOString() : null,
       formattedNextStart: formatOccurrenceDisplay(nextStartDate, room.timezone),
+      formattedOpenWindow: formatOpenWindowMinutes(openBeforeStartMinutes),
       shareUrl: buildShareableRoomUrl(this.getPublicOrigin(), room.pinCode),
       countdownSeconds: PERMANENT_ROOM_START_COUNTDOWN_SECONDS,
     };
@@ -255,6 +288,13 @@ export class PermanentRoomService {
     const maxDurationMinutes = Math.max(5, Math.min(360, Math.round(Number(input.maxDurationMinutes) || 60)));
     const maxParticipants = Math.max(1, Math.min(PERMANENT_ROOM_MAX_PARTICIPANTS, Math.round(Number(input.maxParticipants) || 100)));
     const noShowTimeoutMinutes = Math.max(15, Math.min(720, Math.round(Number(input.noShowTimeoutMinutes) || 120)));
+    const openWindowCheck = validateOpenBeforeStartMinutes(input.openBeforeStartMinutes, true);
+    if (!openWindowCheck.valid) {
+      const err: any = new Error(openWindowCheck.error || "Fenêtre d'ouverture invalide.");
+      err.statusCode = 400;
+      throw err;
+    }
+    const openBeforeStartMinutes = openWindowCheck.value ?? DEFAULT_OPEN_BEFORE_START_MINUTES;
     const recurrenceMode: PermanentRecurrenceMode = input.recurrenceMode === "interval_days" ? "interval_days" : "weekly";
     const timeParsed = parseTimeOfDay(input.timeOfDay || "10:00");
     if (!timeParsed) {
@@ -296,6 +336,7 @@ export class PermanentRoomService {
       maxDurationMinutes,
       maxParticipants,
       noShowTimeoutMinutes,
+      openBeforeStartMinutes,
       isActive,
       recurrenceMode,
       weekdays,
@@ -350,6 +391,15 @@ export class PermanentRoomService {
     }
     if (input.noShowTimeoutMinutes !== undefined) {
       updated.noShowTimeoutMinutes = Math.max(15, Math.min(720, Math.round(Number(input.noShowTimeoutMinutes) || existing.noShowTimeoutMinutes)));
+    }
+    if (input.openBeforeStartMinutes !== undefined) {
+      const openWindowCheck = validateOpenBeforeStartMinutes(input.openBeforeStartMinutes, true);
+      if (!openWindowCheck.valid) {
+        const err: any = new Error(openWindowCheck.error || "Fenêtre d'ouverture invalide.");
+        err.statusCode = 400;
+        throw err;
+      }
+      updated.openBeforeStartMinutes = openWindowCheck.value ?? DEFAULT_OPEN_BEFORE_START_MINUTES;
     }
     if (input.isActive !== undefined) {
       updated.isActive = Boolean(input.isActive);
@@ -414,6 +464,7 @@ export class PermanentRoomService {
         live.maxParticipants = updated.maxParticipants;
         live.permanentTimezone = updated.timezone;
         live.permanentNoShowTimeoutMinutes = updated.noShowTimeoutMinutes;
+        live.permanentOpenBeforeStartMinutes = normalizeOpenBeforeStartMinutes(updated.openBeforeStartMinutes);
       }
     }
 
@@ -424,6 +475,7 @@ export class PermanentRoomService {
       maxDurationMinutes: updated.maxDurationMinutes,
       maxParticipants: updated.maxParticipants,
       noShowTimeoutMinutes: updated.noShowTimeoutMinutes,
+      openBeforeStartMinutes: normalizeOpenBeforeStartMinutes(updated.openBeforeStartMinutes),
       isActive: updated.isActive,
       recurrenceMode: updated.recurrenceMode,
       weekdays: updated.weekdays,
@@ -518,6 +570,7 @@ export class PermanentRoomService {
       permanentNextStartAt: scheduledStart,
       permanentTimezone: room.timezone,
       permanentNoShowTimeoutMinutes: room.noShowTimeoutMinutes,
+      permanentOpenBeforeStartMinutes: normalizeOpenBeforeStartMinutes(room.openBeforeStartMinutes),
       createdAt: now,
       participants: new Map(),
       pendingParticipants: new Map(),
@@ -677,6 +730,10 @@ export class PermanentRoomService {
 
     const nextStartDate = room.nextStartAt ? new Date(room.nextStartAt) : null;
     const formattedNextStart = formatOccurrenceDisplay(nextStartDate, room.timezone);
+    const openBeforeStartMinutes = normalizeOpenBeforeStartMinutes(room.openBeforeStartMinutes);
+    const windowEval = computePermanentRoomWindow(nextStartDate, openBeforeStartMinutes, now, null);
+    const opensAtIso = windowEval.opensAt ? windowEval.opensAt.toISOString() : null;
+    const lockedAtIso = windowEval.lockedAt ? windowEval.lockedAt.toISOString() : null;
 
     if (!room.isActive) {
       return {
@@ -687,6 +744,9 @@ export class PermanentRoomService {
         message: "Cet événement permanent est temporairement suspendu.",
         room,
         nextStartAt: nextStartDate?.toISOString() || null,
+        opensAt: opensAtIso,
+        lockedAt: lockedAtIso,
+        openBeforeStartMinutes,
         formattedNextStart,
         timezone: room.timezone,
       };
@@ -709,12 +769,15 @@ export class PermanentRoomService {
         matched: true,
         allowed: false,
         statusCode: 423,
-        errorCode: "PERMANENT_ROOM_LOCKED",
+        errorCode: "ROOM_NOT_OPEN_YET",
         message: formattedNextStart
           ? `Ce salon ouvrira le ${formattedNextStart}.`
           : "Ce salon n'est pas encore ouvert.",
         room,
         nextStartAt: nextStartDate?.toISOString() || null,
+        opensAt: opensAtIso,
+        lockedAt: lockedAtIso,
+        openBeforeStartMinutes,
         formattedNextStart,
         timezone: room.timezone,
         maxParticipants: room.maxParticipants,
@@ -729,25 +792,39 @@ export class PermanentRoomService {
       Array.from(live.participants.keys()).some((k) => k.trim().toLowerCase() === normalizedUser)
     );
 
-    // L'administrateur peut toujours entrer pour superviser
+    // L'administrateur et les joueurs déjà inscrits peuvent toujours entrer (supervision / reconnexion)
     if (alreadyIn || isAdmin) {
-      return { matched: true, allowed: true, room, race: live };
+      return { matched: true, allowed: true, room, race: live, opensAt: opensAtIso, lockedAt: lockedAtIso, openBeforeStartMinutes };
     }
 
-    // Départ déjà déclenché (COUNTDOWN ou RUNNING) : refuser les nouveaux entrants
-    if (live.status === "COUNTDOWN" || live.status === "RUNNING") {
+    // Calcul de la fenêtre sur l'occurrence courante (verrouillage dès lockedAt ou départ COUNTDOWN/RUNNING)
+    const liveWindow = computePermanentRoomWindow(
+      live.scheduledStartTime || nextStartDate,
+      openBeforeStartMinutes,
+      now,
+      live.status
+    );
+    if (liveWindow.isLocked || live.status === "COUNTDOWN" || live.status === "RUNNING") {
       const nextAfter = computeNextOccurrence(room, now);
       const formattedNextAfter = formatOccurrenceDisplay(nextAfter, room.timezone);
+      const isStarted = live.status === "COUNTDOWN" || live.status === "RUNNING";
       return {
         matched: true,
         allowed: false,
         statusCode: 409,
-        errorCode: "PERMANENT_ROOM_IN_PROGRESS",
-        message: formattedNextAfter
-          ? `La course est déjà en cours. Prochain rendez-vous : ${formattedNextAfter}.`
-          : "La course est déjà en cours.",
+        errorCode: "ROOM_LOCKED_STARTED",
+        message: isStarted
+          ? (formattedNextAfter
+            ? `La course est déjà en cours. Prochain rendez-vous : ${formattedNextAfter}.`
+            : "La course est déjà en cours.")
+          : (formattedNextAfter
+            ? `La fenêtre d'inscription est fermée. Prochain rendez-vous : ${formattedNextAfter}.`
+            : "La fenêtre d'inscription est fermée."),
         room,
         nextStartAt: nextAfter.toISOString(),
+        opensAt: liveWindow.opensAt ? liveWindow.opensAt.toISOString() : opensAtIso,
+        lockedAt: liveWindow.lockedAt ? liveWindow.lockedAt.toISOString() : lockedAtIso,
+        openBeforeStartMinutes,
         formattedNextStart: formattedNextAfter,
         timezone: room.timezone,
         maxParticipants: room.maxParticipants,
@@ -766,6 +843,9 @@ export class PermanentRoomService {
         message: `Salon complet (${currentCount}/${room.maxParticipants} participants).`,
         room,
         nextStartAt: nextStartDate?.toISOString() || null,
+        opensAt: liveWindow.opensAt ? liveWindow.opensAt.toISOString() : opensAtIso,
+        lockedAt: liveWindow.lockedAt ? liveWindow.lockedAt.toISOString() : lockedAtIso,
+        openBeforeStartMinutes,
         formattedNextStart,
         timezone: room.timezone,
         maxParticipants: room.maxParticipants,
@@ -773,7 +853,15 @@ export class PermanentRoomService {
       };
     }
 
-    return { matched: true, allowed: true, room, race: live };
+    return {
+      matched: true,
+      allowed: true,
+      room,
+      race: live,
+      opensAt: liveWindow.opensAt ? liveWindow.opensAt.toISOString() : opensAtIso,
+      lockedAt: liveWindow.lockedAt ? liveWindow.lockedAt.toISOString() : lockedAtIso,
+      openBeforeStartMinutes,
+    };
   }
 
   private async persistFields(id: string, patch: Partial<PermanentRoomAttributes>): Promise<void> {

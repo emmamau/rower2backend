@@ -1264,6 +1264,7 @@ const Map<String, String> stringsEn = {
   'perm_room_full': 'Room is full: maximum participant capacity has been reached.',
   'perm_room_disabled': 'This permanent event is temporarily suspended.',
   'perm_room_in_progress': 'The race is already in progress. Come back for the next session.',
+  'perm_room_locked_started': 'Registration is closed or the race has already started. Come back for the next session.',
   'perm_room_wait_admin': 'Waiting for the administrator to start the race (mandatory 15s countdown).',
   'perm_room_admin_start': 'Start race (15s)',
   'race_wait_connect_hardware_hint': 'Connect your Garmin watch or BLE rower first to enter the race.',

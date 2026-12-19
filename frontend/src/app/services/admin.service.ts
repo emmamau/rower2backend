@@ -637,6 +637,7 @@ export interface PermanentRoomPayload {
   maxDurationMinutes: number;
   maxParticipants: number;
   noShowTimeoutMinutes?: number;
+  openBeforeStartMinutes?: number;
   isActive?: boolean;
   recurrenceMode: 'weekly' | 'interval_days';
   weekdays?: number[];
@@ -652,6 +653,10 @@ export interface PermanentRoomItem extends PermanentRoomPayload {
   isActive: boolean;
   timezone: string;
   nextStartAt?: string | null;
+  opensAt?: string | null;
+  lockedAt?: string | null;
+  windowState?: 'before_window' | 'open' | 'locked';
+  formattedOpenWindow?: string;
   currentRaceId?: string | null;
   lastRaceId?: string | null;
   connectedCount: number;

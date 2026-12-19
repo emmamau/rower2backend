@@ -21,6 +21,14 @@ import {
 import { I18nService } from '../../services/i18n.service';
 import { RaceCanvasModeService, RaceCanvasMode, normalizeRaceCanvasMode } from '../../services/race-canvas-mode.service';
 import { setRobotsMetaTag } from '../../utils/seo.utils';
+import {
+  DEFAULT_OPEN_BEFORE_START_MINUTES,
+  MAX_OPEN_BEFORE_START_MINUTES,
+  MIN_OPEN_BEFORE_START_MINUTES,
+  computePermanentRoomWindow,
+  formatOpenWindowMinutes,
+  PermanentRoomWindowState,
+} from '../../utils/room-validation.util';
 
 @Component({
   selector: 'app-admin-dashboard',
@@ -58,6 +66,7 @@ export class AdminDashboardComponent implements OnInit {
     maxDurationMinutes: 60,
     maxParticipants: 100,
     noShowTimeoutMinutes: 120,
+    openBeforeStartMinutes: DEFAULT_OPEN_BEFORE_START_MINUTES,
     isActive: true,
     recurrenceMode: 'weekly',
     weekdays: [0],
@@ -1365,6 +1374,7 @@ export class AdminDashboardComponent implements OnInit {
       maxDurationMinutes: 60,
       maxParticipants: 100,
       noShowTimeoutMinutes: 120,
+      openBeforeStartMinutes: DEFAULT_OPEN_BEFORE_START_MINUTES,
       isActive: true,
       recurrenceMode: 'weekly',
       weekdays: [0],
@@ -1387,6 +1397,7 @@ export class AdminDashboardComponent implements OnInit {
       maxDurationMinutes: room.maxDurationMinutes,
       maxParticipants: room.maxParticipants,
       noShowTimeoutMinutes: room.noShowTimeoutMinutes || 120,
+      openBeforeStartMinutes: room.openBeforeStartMinutes ?? DEFAULT_OPEN_BEFORE_START_MINUTES,
       isActive: room.isActive,
       recurrenceMode: room.recurrenceMode,
       weekdays: Array.isArray(room.weekdays) ? [...room.weekdays] : [0],
@@ -1421,6 +1432,16 @@ export class AdminDashboardComponent implements OnInit {
 
   savePermanentRoom(): void {
     this.clearMessages();
+    const rawWindow = this.permanentForm.openBeforeStartMinutes ?? DEFAULT_OPEN_BEFORE_START_MINUTES;
+    if (
+      !Number.isInteger(Number(rawWindow)) ||
+      Number(rawWindow) < MIN_OPEN_BEFORE_START_MINUTES ||
+      Number(rawWindow) > MAX_OPEN_BEFORE_START_MINUTES
+    ) {
+      this.errorMessage = `La fenêtre d'ouverture doit être un entier compris entre ${MIN_OPEN_BEFORE_START_MINUTES} et ${MAX_OPEN_BEFORE_START_MINUTES} minutes.`;
+      return;
+    }
+    this.permanentForm.openBeforeStartMinutes = Number(rawWindow);
     if (!this.editingPermanentRoomId) {
       const cleanPin = (this.permanentForm.pinCode || '').trim().toUpperCase();
       if (!/^[A-Z0-9]{5}$/.test(cleanPin)) {
@@ -1534,6 +1555,32 @@ export class AdminDashboardComponent implements OnInit {
       this.feedbackMessage = `${label} : ${text}`;
       this.cdr.markForCheck();
     }
+  }
+
+  formatPermanentOpenWindow(minutes?: number | null): string {
+    return formatOpenWindowMinutes(minutes ?? DEFAULT_OPEN_BEFORE_START_MINUTES);
+  }
+
+  getPermanentRoomWindowState(room: PermanentRoomItem): PermanentRoomWindowState {
+    if (!room.isActive) return 'locked';
+    if (room.windowState) return room.windowState;
+    return computePermanentRoomWindow(
+      room.opensAt ?? room.nextStartAt,
+      room.openBeforeStartMinutes,
+      Date.now(),
+      room.currentRaceStatus
+    ).state;
+  }
+
+  getPermanentRoomStatusLabel(room: PermanentRoomItem): string {
+    if (!room.isActive) return 'DÉSACTIVÉ';
+    const state = this.getPermanentRoomWindowState(room);
+    if (room.currentRaceStatus === 'COUNTDOWN' || room.currentRaceStatus === 'RUNNING') {
+      return 'DÉPART DONNÉ';
+    }
+    if (state === 'open') return 'OUVERT (EN ATTENTE)';
+    if (state === 'before_window') return 'AVANT OUVERTURE';
+    return 'FERMÉ';
   }
 
   getPermanentRoomRecurrenceLabel(room: PermanentRoomItem): string {

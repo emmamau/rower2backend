@@ -301,8 +301,15 @@ class PrivateRoomSummary {
   final String? duelChallengeId;
   final bool isPermanent;
   final String? permanentRoomId;
+  final int openBeforeStartMinutes;
+  final DateTime? opensAt;
+  final DateTime? lockedAt;
   final List<PendingParticipant> pendingParticipants;
   final Map<String, dynamic> rawJson;
+
+  static const int defaultOpenBeforeStartMinutes = 30;
+  static const int minOpenBeforeStartMinutes = 5;
+  static const int maxOpenBeforeStartMinutes = 1440;
 
   static const Duration scheduledRoomGracePeriod = Duration(hours: 2);
   static const Set<String> _terminalRoomStatuses = {
@@ -341,6 +348,9 @@ class PrivateRoomSummary {
     this.duelChallengeId,
     this.isPermanent = false,
     this.permanentRoomId,
+    this.openBeforeStartMinutes = defaultOpenBeforeStartMinutes,
+    this.opensAt,
+    this.lockedAt,
     this.pendingParticipants = const [],
     required this.rawJson,
   });
@@ -423,6 +433,20 @@ class PrivateRoomSummary {
     final isBotDuel = json['isBotDuel'] == true || race['isBotDuel'] == true || gMode == 'bot_duel';
     final isDuel1v1 = json['isDuel1v1'] == true || race['isDuel1v1'] == true || gMode == 'duel_1v1';
 
+    final rawOpenWindow = race['openBeforeStartMinutes'] ?? json['openBeforeStartMinutes'];
+    final parsedOpenWindow = rawOpenWindow is num
+        ? rawOpenWindow.toInt()
+        : int.tryParse(rawOpenWindow?.toString() ?? '');
+    final safeOpenWindow = (parsedOpenWindow != null &&
+            parsedOpenWindow >= minOpenBeforeStartMinutes &&
+            parsedOpenWindow <= maxOpenBeforeStartMinutes)
+        ? parsedOpenWindow
+        : defaultOpenBeforeStartMinutes;
+    final rawOpensAt = (race['opensAt'] ?? json['opensAt'])?.toString().trim() ?? '';
+    final rawLockedAt = (race['lockedAt'] ?? json['lockedAt'])?.toString().trim() ?? '';
+    final parsedOpensAt = rawOpensAt.isNotEmpty ? DateTime.tryParse(rawOpensAt)?.toLocal() : null;
+    final parsedLockedAt = rawLockedAt.isNotEmpty ? DateTime.tryParse(rawLockedAt)?.toLocal() : null;
+
     return PrivateRoomSummary(
       id: id,
       code: code,
@@ -455,6 +479,9 @@ class PrivateRoomSummary {
       duelChallengeId: json['duelChallengeId']?.toString(),
       isPermanent: json['isPermanent'] == true || race['isPermanent'] == true,
       permanentRoomId: (race['permanentRoomId'] ?? json['permanentRoomId'])?.toString(),
+      openBeforeStartMinutes: safeOpenWindow,
+      opensAt: parsedOpensAt,
+      lockedAt: parsedLockedAt,
       pendingParticipants: pending,
       rawJson: json,
     );

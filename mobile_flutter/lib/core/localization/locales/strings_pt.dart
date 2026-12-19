@@ -1255,6 +1255,7 @@ const Map<String, String> stringsPt = {
   'perm_room_full': 'Sala cheia: a capacidade máxima de participantes foi atingida.',
   'perm_room_disabled': 'Este evento permanente está temporariamente suspenso.',
   'perm_room_in_progress': 'A corrida já está em andamento. Volte na próxima sessão.',
+  'perm_room_locked_started': 'As inscrições estão encerradas ou a corrida já começou. Volte na próxima sessão.',
   'perm_room_wait_admin': 'Aguardando o sinal de largada do administrador (contagem regressiva obrigatória de 15 s).',
   'perm_room_admin_start': 'Iniciar corrida (15s)',
   'race_wait_connect_hardware_hint': 'Conecte primeiro seu relógio Garmin ou seu remo BLE para entrar na largada.',

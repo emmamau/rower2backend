@@ -134,8 +134,11 @@ String? pinErrorCodeToI18nKey(String? errorCode, {int? statusCode}) {
       return 'auth_claim_err_solo_only_host';
     case 'ROOM_FULL':
       return 'auth_claim_err_room_full';
+    case 'ROOM_NOT_OPEN_YET':
     case 'PERMANENT_ROOM_LOCKED':
       return 'perm_room_locked';
+    case 'ROOM_LOCKED_STARTED':
+      return 'perm_room_locked_started';
     case 'PERMANENT_ROOM_FULL':
       return 'perm_room_full';
     case 'PERMANENT_ROOM_DISABLED':

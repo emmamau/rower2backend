@@ -5,6 +5,11 @@ const {
   normalizeAndValidatePermanentPin,
   computeNextOccurrence,
   parseTimeOfDay,
+  DEFAULT_OPEN_BEFORE_START_MINUTES,
+  validateOpenBeforeStartMinutes,
+  normalizeOpenBeforeStartMinutes,
+  formatOpenWindowMinutes,
+  computePermanentRoomWindow,
 } = require(path.join(__dirname, "..", "dist", "utils", "recurrence.util"));
 const { RaceManager } = require(path.join(__dirname, "..", "dist", "services", "race-manager.service"));
 const permanentRoomService = require(path.join(__dirname, "..", "dist", "services", "permanent-room.service")).default;
@@ -91,6 +96,7 @@ async function runTests() {
     maxDurationMinutes: 60,
     maxParticipants: 2,
     noShowTimeoutMinutes: 120,
+    openBeforeStartMinutes: 30,
     isActive: true,
     recurrenceMode: "weekly",
     weekdays: [0],
@@ -107,14 +113,42 @@ async function runTests() {
   permanentRoomService.pinToRoomId.set(testRoom.pinCode, testRoom.id);
   rm.reservePermanentPin(testRoom.pinCode);
 
-  // 6a. Locked before opening time
+  // 5b. openBeforeStartMinutes validation & formatting helpers
+  assert.strictEqual(DEFAULT_OPEN_BEFORE_START_MINUTES, 30);
+  assert.strictEqual(normalizeOpenBeforeStartMinutes(null), 30);
+  assert.strictEqual(normalizeOpenBeforeStartMinutes(undefined), 30);
+  assert.strictEqual(normalizeOpenBeforeStartMinutes(90), 90);
+  assert.deepStrictEqual(validateOpenBeforeStartMinutes(undefined), { valid: true, value: 30 });
+  assert.deepStrictEqual(validateOpenBeforeStartMinutes(null), { valid: true, value: 30 });
+  assert.deepStrictEqual(validateOpenBeforeStartMinutes(5), { valid: true, value: 5 });
+  assert.deepStrictEqual(validateOpenBeforeStartMinutes(1440), { valid: true, value: 1440 });
+  assert.strictEqual(validateOpenBeforeStartMinutes(4).valid, false);
+  assert.strictEqual(validateOpenBeforeStartMinutes(1441).valid, false);
+  assert.strictEqual(validateOpenBeforeStartMinutes(15.5).valid, false);
+  assert.strictEqual(validateOpenBeforeStartMinutes("abc").valid, false);
+  assert.strictEqual(validateOpenBeforeStartMinutes(true).valid, false);
+  assert.strictEqual(formatOpenWindowMinutes(30), "30 min");
+  assert.strictEqual(formatOpenWindowMinutes(60), "1h");
+  assert.strictEqual(formatOpenWindowMinutes(90), "1h 30min");
+  assert.strictEqual(formatOpenWindowMinutes(65), "1h 05min");
+  const wBefore = computePermanentRoomWindow(futureDate, 30, new Date(futureDate.getTime() - 1000), null);
+  assert.strictEqual(wBefore.state, "before_window");
+  const wOpen = computePermanentRoomWindow(futureDate, 30, new Date(futureDate.getTime() + 1000), "LOBBY");
+  assert.strictEqual(wOpen.state, "open");
+  const wLocked = computePermanentRoomWindow(futureDate, 30, new Date(futureDate.getTime() + 30 * 60 * 1000), "LOBBY");
+  assert.strictEqual(wLocked.state, "locked");
+  console.log("  [PASS] openBeforeStartMinutes validation, formatting & window helper");
+
+  // 6a. Locked before opening time (ROOM_NOT_OPEN_YET)
   const lockedEval = await permanentRoomService.evaluateJoinAccess("DIM10", "user_1", false, new Date());
   assert.strictEqual(lockedEval.matched, true);
   assert.strictEqual(lockedEval.allowed, false);
   assert.strictEqual(lockedEval.statusCode, 423);
-  assert.strictEqual(lockedEval.errorCode, "PERMANENT_ROOM_LOCKED");
+  assert.strictEqual(lockedEval.errorCode, "ROOM_NOT_OPEN_YET");
+  assert.strictEqual(lockedEval.opensAt, futureDate.toISOString());
+  assert.strictEqual(lockedEval.openBeforeStartMinutes, 30);
   assert.ok(lockedEval.formattedNextStart && lockedEval.formattedNextStart.length > 0);
-  console.log("  [PASS] Time-lock rejects early join with formatted next start");
+  console.log("  [PASS] Time-lock rejects early join with ROOM_NOT_OPEN_YET and opensAt");
 
   // 6b. Disabled room rejects join (PIN stays reserved!)
   testRoom.isActive = false;
@@ -148,6 +182,18 @@ async function runTests() {
   assert.strictEqual(reconnectEval.allowed, true);
   console.log("  [PASS] Capacity limit enforced; already-joined user can reconnect");
 
+  // 6c-bis. Auto-lock once now >= lockedAt even if race is still in LOBBY
+  const afterWindowTime = new Date(futureDate.getTime() + 30 * 60 * 1000);
+  const afterWindowEval = await permanentRoomService.evaluateJoinAccess("DIM10", "user_3", false, afterWindowTime);
+  assert.strictEqual(afterWindowEval.allowed, false);
+  assert.strictEqual(afterWindowEval.statusCode, 409);
+  assert.strictEqual(afterWindowEval.errorCode, "ROOM_LOCKED_STARTED");
+  assert.strictEqual(afterWindowEval.lockedAt, afterWindowTime.toISOString());
+  // Already-joined player & admin remain allowed after lockedAt
+  assert.strictEqual((await permanentRoomService.evaluateJoinAccess("DIM10", "user_1", false, afterWindowTime)).allowed, true);
+  assert.strictEqual((await permanentRoomService.evaluateJoinAccess("DIM10", "admin_1", true, afterWindowTime)).allowed, true);
+  console.log("  [PASS] Window auto-locks at lockedAt (ROOM_LOCKED_STARTED); already-in and admin allowed");
+
   // 6d. Admin-only start enforces mandatory 15-second countdown
   const nonAdminStart = rm.startOrResetPrivateRace(liveRace.id, { hostUserId: "user_1", isAdmin: false, countdownSeconds: 3 });
   assert.ok("error" in nonAdminStart);
@@ -158,12 +204,12 @@ async function runTests() {
   assert.strictEqual(liveRace.status, "COUNTDOWN");
   console.log("  [PASS] Admin-only start triggers mandatory 15s countdown");
 
-  // 6e. New players rejected during COUNTDOWN
+  // 6e. New players rejected during COUNTDOWN (ROOM_LOCKED_STARTED)
   const lateEval = await permanentRoomService.evaluateJoinAccess("DIM10", "user_4", false, openTime);
   assert.strictEqual(lateEval.allowed, false);
   assert.strictEqual(lateEval.statusCode, 409);
-  assert.strictEqual(lateEval.errorCode, "PERMANENT_ROOM_IN_PROGRESS");
-  console.log("  [PASS] New player rejected during COUNTDOWN");
+  assert.strictEqual(lateEval.errorCode, "ROOM_LOCKED_STARTED");
+  console.log("  [PASS] New player rejected during COUNTDOWN with ROOM_LOCKED_STARTED");
 
   // 6f. Auto-advance on finish schedules next occurrence & keeps PIN
   await permanentRoomService.onRaceFinished(testRoom.id, liveRace.id, "COMPLETED", openTime);
@@ -172,6 +218,23 @@ async function runTests() {
   assert.ok(new Date(testRoom.nextStartAt).getTime() > openTime.getTime());
   assert.strictEqual(rm.isPermanentPinReserved("DIM10"), true);
   console.log("  [PASS] Auto-advance on finish schedules next occurrence & keeps PIN");
+
+  // 6g. Strict validation on createRoom rejects invalid openBeforeStartMinutes with 400
+  let threw400 = false;
+  try {
+    await permanentRoomService.createRoom({ pinCode: "BAD01", openBeforeStartMinutes: 2 }, "admin_1");
+  } catch (err) {
+    threw400 = err && err.statusCode === 400;
+  }
+  assert.strictEqual(threw400, true);
+  let threwHigh400 = false;
+  try {
+    await permanentRoomService.createRoom({ pinCode: "BAD02", openBeforeStartMinutes: 2000 }, "admin_1");
+  } catch (err) {
+    threwHigh400 = err && err.statusCode === 400;
+  }
+  assert.strictEqual(threwHigh400, true);
+  console.log("  [PASS] createRoom rejects out-of-range openBeforeStartMinutes with HTTP 400");
 
   // Cleanup
   rm.unregisterPermanentRaceState(liveRace.id, testRoom.pinCode);
