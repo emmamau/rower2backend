@@ -104,18 +104,39 @@ function toTimestampMs(value?: Date | string | null): number {
   return Number.isFinite(ms) ? ms : Number.NaN;
 }
 
+export interface RoomObsolescenceInput {
+  status?: string | null;
+  internalStatus?: string | null;
+  startMode?: string | null;
+  scheduledStartTime?: Date | string | null;
+  isPermanent?: boolean | null;
+  permanentRoomId?: string | null;
+  race?: {
+    id?: string | null;
+    status?: string | null;
+    startTime?: Date | string | null;
+    isPermanent?: boolean | null;
+    permanentRoomId?: string | null;
+  } | null;
+}
+
 export function isPrivateRoomObsolete(
-  room?: PrivateRacePayload | null,
+  room?: PrivateRacePayload | RoomObsolescenceInput | null,
   nowMs: number = Date.now()
 ): boolean {
   if (!room || !room.race?.id) return true;
-  if (room.isPermanent || (room as any).permanentRoomId) {
+  if (
+    room.isPermanent ||
+    room.permanentRoomId ||
+    (room.race as { isPermanent?: boolean | null; permanentRoomId?: string | null }).isPermanent ||
+    (room.race as { isPermanent?: boolean | null; permanentRoomId?: string | null }).permanentRoomId
+  ) {
     return false;
   }
 
   const topStatus = normalizeRoomStatus(room.status);
   const raceStatus = normalizeRoomStatus(room.race?.status);
-  const internalStatus = normalizeRoomStatus((room as any).internalStatus);
+  const internalStatus = normalizeRoomStatus((room as RoomObsolescenceInput).internalStatus);
   if (
     topStatus === 'RUNNING' ||
     topStatus === 'IN_PROGRESS' ||
@@ -129,7 +150,14 @@ export function isPrivateRoomObsolete(
     return false;
   }
 
-  if (isRoomClosedOrInvalid(room) || isRoomCompleted(room)) {
+  if (
+    CLOSED_OR_INVALID_ROOM_STATUSES.has(topStatus) ||
+    CLOSED_OR_INVALID_ROOM_STATUSES.has(raceStatus) ||
+    CLOSED_OR_INVALID_ROOM_STATUSES.has(internalStatus) ||
+    COMPLETED_ROOM_STATUSES.has(topStatus) ||
+    COMPLETED_ROOM_STATUSES.has(raceStatus) ||
+    COMPLETED_ROOM_STATUSES.has(internalStatus)
+  ) {
     return true;
   }
 

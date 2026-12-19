@@ -216,6 +216,8 @@ export interface PrivateRacePayload extends NextRaceInfo {
   isAwaitingWatchPin?: boolean;
   hasPlayerJoinedWaterLane?: boolean;
   pinCode?: string;
+  isPermanent?: boolean;
+  permanentRoomId?: string | null;
 }
 
 export interface SavedPrivateSalon {
@@ -234,6 +236,8 @@ export interface SavedPrivateSalon {
   opponentLogin?: string;
   opponentEmail?: string;
   duelStatus?: string;
+  isPermanent?: boolean;
+  permanentRoomId?: string | null;
   challengerUserId?: string;
   challengerName?: string;
   challengerLogin?: string;

@@ -3468,7 +3468,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         const nowMs = Date.now();
         this.savedSalons = parsed.filter((item) => {
           if (!item || !item.id || !item.code) return false;
-          if ((item as any).isPermanent || (item as any).permanentRoomId) return true;
+          if (item.isPermanent || item.permanentRoomId) return true;
           if (item.isDuel1v1) {
             return !isDuelChallengeObsolete(
               {
@@ -3482,7 +3482,11 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
             return !isPrivateRoomObsolete(
               {
                 status: 'LOBBY',
+                startMode: item.startMode,
                 scheduledStartTime: item.scheduledStartTime,
+                isPermanent: item.isPermanent,
+                permanentRoomId: item.permanentRoomId,
+                race: { id: item.id, status: 'LOBBY' },
               },
               nowMs
             );
