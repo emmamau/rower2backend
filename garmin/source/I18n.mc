@@ -1090,6 +1090,14 @@ module I18n {
             if (_currentLang == LANG_PT) { return "Aguarde largada"; }
             return "Wait for start";
         }
+        if (key.equals("WARN_FINALIZING")) {
+            if (_currentLang == LANG_FR) { return "Finalisation..."; }
+            if (_currentLang == LANG_DE) { return "Abschluss..."; }
+            if (_currentLang == LANG_ES) { return "Finalizando..."; }
+            if (_currentLang == LANG_IT) { return "Finalizzazione..."; }
+            if (_currentLang == LANG_PT) { return "Finalizando..."; }
+            return "Finalizing...";
+        }
 
         // --- PAUSE & FINISH ---
         if (key.equals("PAUSED_TITLE")) {

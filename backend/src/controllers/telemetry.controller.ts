@@ -750,10 +750,6 @@ export class TelemetryController {
       );
       const isCoachPlanRace = matchedRaceForUser?.coachMode === "plan";
       const wasAlreadyFinished = prevStatus === "finished" || (!isCoachPlanRace && targetDist > 0 && prevNetDist >= targetDist);
-      const clientReportsFinished = !falseStartDetected && (
-        body.finished === true ||
-        ["completed", "finished"].includes(String(body.status || "").toLowerCase())
-      );
 
       let exactDistance = prevExactDist;
       let nextExactElapsed = prevExactElapsed;
@@ -836,13 +832,9 @@ export class TelemetryController {
       }
 
       if (!falseStartDetected && targetDist > 0 && (wasAlreadyFinished || body.status !== "abandoned")) {
-        const finishSnapMargin = Math.max(15, Math.ceil(c2Speed * 3), Math.ceil(targetDist * 0.05));
-        const inProgressFinishMargin = Math.max(3, Math.ceil(c2Speed));
         const raceIsClosing = Boolean(matchedRace && (matchedRace.status === "COMPLETED" || matchedRace.status === "STOPPED"));
         if (
           wasAlreadyFinished ||
-          (clientReportsFinished && (effectiveDistance >= targetDist - finishSnapMargin || (validatedWatchDistance >= targetDist && validation.isValid))) ||
-          (validatedWatchDistance >= targetDist && validation.isValid && effectiveDistance >= targetDist - inProgressFinishMargin) ||
           (raceIsClosing && (effectiveDistance >= targetDist - 5 || validatedWatchDistance >= targetDist - 5))
         ) {
           effectiveDistance = targetDist;

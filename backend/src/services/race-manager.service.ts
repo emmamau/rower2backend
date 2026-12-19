@@ -5700,49 +5700,8 @@ export class RaceManager {
       p?.status === "finished" ||
       memAct?.status === "finished" ||
       (race.targetDistance > 0 && currentDist >= race.targetDistance);
-    const isGarminNearFinish =
-      options?.forceAbandon !== true &&
-      (p?.activeTelemetrySource === "garmin" || Boolean(p?.lastGarminAtMs)) &&
-      race.targetDistance > 0 &&
-      currentDist >= race.targetDistance * 0.98;
 
-    if (isAlreadyFinished || isGarminNearFinish) {
-      if (isGarminNearFinish && !isAlreadyFinished) {
-        const nowDate = new Date();
-        if (p) {
-          p.status = "finished";
-          p.exactDistance = race.targetDistance;
-          p.hasLeft = false;
-        }
-        userStore.recordActivity({
-          id: `${race.id}_${resolvedKey}`,
-          activityId: race.id,
-          userId: resolvedKey,
-          status: "finished",
-          isDnf: false,
-          netDistance: race.targetDistance,
-          exactDistance: race.targetDistance,
-          progressPercent: 100,
-          finishedAt: nowDate,
-        });
-        (Activities as any).update(
-          {
-            status: "finished",
-            isDnf: false,
-            netDistance: race.targetDistance,
-            exactDistance: race.targetDistance,
-            progressPercent: 100,
-            finishedAt: nowDate,
-          },
-          { where: { activityId: race.id, userId: resolvedKey } }
-        ).catch(() => {});
-        socketGateway.broadcastPlayerFinished(race.id, {
-          userId: resolvedKey,
-          userName: p?.userName || p?.guestName || resolvedKey,
-          distance: race.targetDistance,
-          telemetrySource: p?.activeTelemetrySource || "garmin",
-        });
-      }
+    if (isAlreadyFinished) {
       const remainingParticipants = race.participants
         ? Array.from(race.participants.values()).filter((part) => !part.hasLeft && !RaceManager.isBotParticipant(part.userId, part)).length
         : 0;

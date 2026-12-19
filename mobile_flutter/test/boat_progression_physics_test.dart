@@ -246,5 +246,40 @@ void main() {
       expect(step.displayDist, 2000.0);
       expect(step.currentSpeedMs, 0.0);
     });
+
+    test('coasts smoothly with natural deceleration near finish line when watch stops emitting, without crossing until API confirms', () {
+      var dist = 1985.0; // >= 95% of 2000m
+      var speed = 4.0;
+      const packetDist = 1985.0;
+
+      // Simulate 3.5s of packet silence at 20 FPS
+      for (int i = 0; i < 70; i++) {
+        final t = i * 0.05;
+        final step = stepBoatProgression(
+          currentDisplayDist: dist,
+          targetPacketDist: packetDist,
+          currentSpeedMs: speed,
+          targetSpeedMs: 4.0,
+          watts: 180,
+          splitSec: 125,
+          spm: 26,
+          status: 'in_progress',
+          isBot: false,
+          isRaceActive: true,
+          targetRaceDistance: 2000.0,
+          timeSincePacketSec: t,
+          dt: 0.05,
+        );
+        expect(step.displayDist, greaterThanOrEqualTo(dist));
+        expect(step.displayDist, lessThanOrEqualTo(1999.8));
+        dist = step.displayDist;
+        speed = step.currentSpeedMs;
+      }
+
+      // Boat should have coasted beyond the 0.85s cap (~3.4m) while decelerating
+      expect(dist, greaterThan(packetDist + 4.0));
+      expect(dist, lessThan(2000.0));
+      expect(speed, lessThan(4.0));
+    });
   });
 }

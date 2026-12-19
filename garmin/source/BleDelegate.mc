@@ -101,6 +101,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _lastSentStrokeCount as Number = 0;
     private var _lastSentDistance as Number = 0;
     private var _serverConfirmedDistance as Number = 0;
+    private var _serverConfirmedFinish as Boolean = false;
     private var _finishWaitTicks as Number = 0;
     private var _pendingStrokeSync as Boolean = false;
     private var _lastFallbackSendSec as Number = 0;
@@ -1860,18 +1861,26 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         view.updateRowerData(_model, netDist, _progressPercent);
 
         if (_activityStatus.equals("in_progress") && _targetDistance > 0 && netDist >= _targetDistance) {
-            // Physiological sanity check: athlete cannot legitimately complete a race in under (_targetDistance / 8.5)s or < (_targetDistance / 25) strokes!
-            var minElapsed = (_targetDistance * 100) / 850;
-            if (minElapsed < 10) { minElapsed = 10; }
-            var minStrokes = (_targetDistance / 25);
-            if (minStrokes < 3) { minStrokes = 3; }
-            if (_model.elapsedTime >= minElapsed && _model.strokeCount >= minStrokes) {
-                var isOnlineRace = (_raceMode.equals("race") && _activityId.length() > 0 && _activityId.find("solo_") == null);
-                if (isOnlineRace && _serverConfirmedDistance > 0 && _serverConfirmedDistance < (_targetDistance - 6) && _finishWaitTicks < 3) {
-                    _finishWaitTicks += 1;
-                    _model.forceDistance(_targetDistance - 1);
-                    _progressPercent = _model.totalDistance.toFloat() / _targetDistance.toFloat();
-                    view.updateRowerData(_model, _model.totalDistance, _progressPercent);
+            var isOnlineRace = (_activityId.length() > 0 && _activityId.find("solo_") == null && (_raceMode.equals("race") || isInPrivateRace()));
+            if (isOnlineRace) {
+                if (_serverConfirmedFinish) {
+                    _finishWaitTicks = 0;
+                    _model.forceDistance(_targetDistance);
+                    _progressPercent = 1.0f;
+                    view.updateRowerData(_model, _targetDistance, 1.0f);
+                    vibrateVictory();
+                    saveAndExitSession();
+                    return true;
+                }
+                // Online race (public or private): NEVER auto-finish locally on watch estimate.
+                // Clamp displayed distance to targetDistance, show "Finalisation..." and keep telemetry flowing
+                // until the API explicitly confirms isFinished == true.
+                _finishWaitTicks += 1;
+                _progressPercent = 1.0f;
+                view.updateRowerData(_model, _targetDistance, 1.0f);
+                view.showWarning(I18n.getText("WARN_FINALIZING"), 2);
+                var secSinceSend = _tickCounter - _lastFallbackSendSec;
+                if (secSinceSend >= 1) {
                     _lastSentDistance = _model.totalDistance;
                     _lastFallbackSendSec = _tickCounter;
                     _syncManager.syncActivity(
@@ -1879,8 +1888,16 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                         _activityStatus, _targetDistance, _model,
                         _model.deviceName, false
                     );
-                    return false;
                 }
+                return false;
+            }
+
+            // Offline / local solo session: physiological sanity check before local auto-finish
+            var minElapsed = (_targetDistance * 100) / 850;
+            if (minElapsed < 10) { minElapsed = 10; }
+            var minStrokes = (_targetDistance / 25);
+            if (minStrokes < 3) { minStrokes = 3; }
+            if (_model.elapsedTime >= minElapsed && _model.strokeCount >= minStrokes) {
                 _finishWaitTicks = 0;
                 _model.forceDistance(_targetDistance);
                 _progressPercent = 1.0f;
@@ -2247,6 +2264,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         _lastSentStrokeCount = 0;
         _lastSentDistance = 0;
         _serverConfirmedDistance = 0;
+        _serverConfirmedFinish = false;
         _finishWaitTicks = 0;
         _pendingStrokeSync = false;
         _lastFallbackSendSec = _tickCounter;
@@ -2703,8 +2721,8 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
             (_view as RowerView).setLiveRank(rank, total, dLeader, dPrev, dNext);
 
-            if ((_targetDistance > 0 && _serverConfirmedDistance >= _targetDistance) ||
-                (data.hasKey("isFinished") && data.get("isFinished") == true)) {
+            if (data.hasKey("isFinished") && data.get("isFinished") == true) {
+                _serverConfirmedFinish = true;
                 if (_targetDistance > 0) {
                     _serverConfirmedDistance = _targetDistance;
                     _model.forceDistance(_targetDistance);

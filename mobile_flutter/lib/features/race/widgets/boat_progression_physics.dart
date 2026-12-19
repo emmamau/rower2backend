@@ -92,8 +92,17 @@ double smoothExp(double current, double target, double dt, double rate) {
     desiredSpeedMs *= math.exp(-silenceOverSec * 0.9);
   }
 
+  // Garde-fou anti-blocage près de la ligne d'arrivée (>= 95%, hors abandon/DNF) :
+  // prolonge l'inertie de glisse avec décélération exponentielle tant que l'API n'a pas confirmé,
+  // sans jamais dépasser targetRaceDistance avant le signal officiel.
+  final isNearFinishCoast = !isBot &&
+      status != 'abandoned' &&
+      targetRaceDistance > 0 &&
+      targetPacketDist >= targetRaceDistance * 0.95 &&
+      targetPacketDist < targetRaceDistance;
+
   // Projection cinématique bornée (dead-reckoning court) depuis l'état serveur
-  final maxProjectionSec = isBot ? 2.0 : 0.85;
+  final maxProjectionSec = isBot ? 2.0 : (isNearFinishCoast ? 6.0 : 0.85);
   final projectedElapsedSec = math.min(maxProjectionSec, math.max(0.0, timeSincePacketSec));
   final projectedTargetDist = targetRaceDistance > 0
       ? math.min(targetRaceDistance, targetPacketDist + desiredSpeedMs * projectedElapsedSec)
