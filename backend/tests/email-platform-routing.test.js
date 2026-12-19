@@ -59,6 +59,13 @@ test("resolveUserTargetPlatform: follows priority rules accurately", () => {
     resolveUserTargetPlatform({ registrationPlatform: "mobile", lastLoginPlatform: "web" }, now),
     "web"
   );
+
+  // fallbackPlatform: used for unknown/guest users when no explicit preference exists
+  assert.equal(resolveUserTargetPlatform(null, now, "mobile"), "mobile");
+  assert.equal(resolveUserTargetPlatform({}, now, "mobile"), "mobile");
+  assert.equal(resolveUserTargetPlatform({ lastLoginPlatform: "web" }, now, "mobile"), "web");
+  assert.equal(resolveUserTargetPlatform({ registrationPlatform: "web" }, now, "mobile"), "web");
+  assert.equal(resolveUserTargetPlatform({ lastLoginPlatform: "mobile" }, now, "web"), "mobile");
 });
 
 test("buildEmailActionUrl: generates correct Web and Mobile App Link URLs for all route types", () => {

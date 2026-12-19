@@ -15,25 +15,43 @@ void main() {
       expect(target.requiresAuth, isFalse);
     });
 
-    test('parses duel challenge App Link with challengeId, code and pin', () {
+    test('parses duel challenge App Link with challengeId, code, pin and email', () {
       final target = parseAppDeepLink(
-        Uri.parse('https://rowerrace.com/app/duels/duel_42?code=abc-def-ghi&pin=1234'),
+        Uri.parse(
+          'https://rowerrace.com/app/duels/duel_42?code=abc-def-ghi&pin=1234&email=op%40test.com',
+        ),
       );
       expect(target, isNotNull);
       expect(target!.route, AppDeepLinkRoute.duelChallenge);
       expect(target.challengeId, 'duel_42');
       expect(target.code, 'abc-def-ghi');
       expect(target.pin, '1234');
+      expect(target.email, 'op@test.com');
       expect(target.requiresAuth, isTrue);
     });
 
-    test('parses reset-password App Link with token', () {
+    test('parses duel invite App Link with code, duelInviteToken, email and pin', () {
       final target = parseAppDeepLink(
-        Uri.parse('https://rowerrace.com/app/reset-password?token=abc123tok'),
+        Uri.parse(
+          'https://rowerrace.com/app/r/abc-def-ghi?duelInviteToken=tok1&email=new%40test.com&pin=7777',
+        ),
+      );
+      expect(target, isNotNull);
+      expect(target!.route, AppDeepLinkRoute.room);
+      expect(target.code, 'abc-def-ghi');
+      expect(target.inviteToken, 'tok1');
+      expect(target.email, 'new@test.com');
+      expect(target.pin, '7777');
+      expect(target.requiresAuth, isFalse);
+    });
+
+    test('parses reset-password App Link with URL-encoded token', () {
+      final target = parseAppDeepLink(
+        Uri.parse('https://rowerrace.com/app/reset-password?token=abc%2B123%3Dtok'),
       );
       expect(target, isNotNull);
       expect(target!.route, AppDeepLinkRoute.resetPassword);
-      expect(target.token, 'abc123tok');
+      expect(target.token, 'abc+123=tok');
       expect(target.requiresAuth, isFalse);
     });
 

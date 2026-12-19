@@ -10,7 +10,7 @@ import socketGateway from "../websocket/socket.gateway";
 import subscriptionPlanService from "./subscription-plan.service";
 import { isEmmaAdminUser } from "./auth.service";
 import { resolveRoomScenery } from "../utils/scenery.util";
-import { resolveUserTargetPlatform } from "../utils/client-platform.util";
+import { resolveUserTargetPlatform, UserPlatform } from "../utils/client-platform.util";
 import { isDuelChallengeObsolete } from "../utils/room-cleanup.util";
 
 const DuelChallenges = db.duelChallenges;
@@ -265,7 +265,8 @@ export class DuelService {
 
   private async dispatchGuestInvitationEmail(
     challenge: StoredDuelChallenge,
-    lang: string = "fr"
+    lang: string = "fr",
+    targetPlatform: UserPlatform = "web"
   ): Promise<void> {
     if (!challenge.challengedEmail) return;
     await emailService
@@ -281,6 +282,7 @@ export class DuelService {
         roomPin: challenge.roomPin || "",
         inviteToken: challenge.inviteToken || "",
         lang,
+        targetPlatform,
       })
       .catch(() => {});
   }
@@ -742,6 +744,7 @@ export class DuelService {
     timezone?: string;
     title?: string;
     scenery?: string;
+    senderPlatform?: UserPlatform;
     now?: Date;
   }): Promise<{ challenge: StoredDuelChallenge } | { error: string; statusCode: number }> {
     const now = params.now || new Date();
@@ -918,8 +921,9 @@ export class DuelService {
 
     await this.persistChallenge(challenge);
 
+    const fallbackPlatform: UserPlatform = params.senderPlatform || "web";
     if (!challenged && targetEmail && inviteToken) {
-      await this.dispatchGuestInvitationEmail(challenge, challenger.language || "fr");
+      await this.dispatchGuestInvitationEmail(challenge, challenger.language || "fr", fallbackPlatform);
     } else if (challenged?.email) {
       await emailService.sendDuelChallengeEmail({
         to: challenged.email,
@@ -934,7 +938,7 @@ export class DuelService {
         roomCode: challenge.roomCode,
         roomPin: challenge.roomPin,
         lang: challenged.language || "fr",
-        targetPlatform: resolveUserTargetPlatform(challenged),
+        targetPlatform: resolveUserTargetPlatform(challenged, now, fallbackPlatform),
       }).catch(() => {});
     }
 

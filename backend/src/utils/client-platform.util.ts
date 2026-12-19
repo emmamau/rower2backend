@@ -70,17 +70,19 @@ export interface UserPlatformFields {
  * doivent cibler l'application mobile Flutter (`'mobile'`) ou le front web (`'web'`).
  *
  * Ordre de priorité :
- * 1. Utilisateur absent / invité externe → `'web'`
+ * 1. Utilisateur absent / invité externe → `fallbackPlatform` (par défaut `'web'`)
  * 2. `lastLoginPlatform === 'mobile'` → `'mobile'`
  * 3. `lastMobileSeenAt` présent et datant de moins de 30 jours → `'mobile'`
  * 4. `registrationPlatform === 'mobile'` et `lastLoginPlatform !== 'web'` → `'mobile'`
- * 5. Sinon → `'web'`
+ * 5. Préférence web explicite (`lastLoginPlatform === 'web'` ou `registrationPlatform === 'web'`) → `'web'`
+ * 6. Aucune préférence connue sur l'utilisateur → `fallbackPlatform` (par défaut `'web'`)
  */
 export function resolveUserTargetPlatform(
   user?: UserPlatformFields | null,
-  now: Date = new Date()
+  now: Date = new Date(),
+  fallbackPlatform: UserPlatform = "web"
 ): UserPlatform {
-  if (!user) return "web";
+  if (!user) return fallbackPlatform;
 
   const lastLogin = String(user.lastLoginPlatform ?? user.last_login_platform ?? "")
     .trim()
@@ -107,5 +109,9 @@ export function resolveUserTargetPlatform(
     return "mobile";
   }
 
-  return "web";
+  if (lastLogin === "web" || regPlatform === "web") {
+    return "web";
+  }
+
+  return fallbackPlatform;
 }

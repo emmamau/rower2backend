@@ -873,12 +873,15 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
       } else if (isFrenchCountry || acceptLang.startsWith("fr")) {
         userLang = "fr";
       }
+      const requestPlatform = detectRequestPlatform(req);
+      const targetPlatform =
+        requestPlatform === "mobile" ? "mobile" : resolveUserTargetPlatform(user);
       await emailService.sendPasswordResetEmail(
         user.email,
         user.login || user.id,
         resetToken,
         userLang,
-        resolveUserTargetPlatform(user)
+        targetPlatform
       );
     }
 

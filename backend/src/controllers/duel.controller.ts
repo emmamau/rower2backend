@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import duelService, { sanitizeDuelPreferences } from "../services/duel.service";
 import userStore from "../services/user-store.service";
+import { detectRequestPlatform } from "../utils/client-platform.util";
 
 function resolveRequestUserId(req: Request): string {
   const authUser = (req as any).user;
@@ -170,6 +171,7 @@ export class DuelController {
         timezone: body.timezone ? String(body.timezone) : undefined,
         title: body.title ? String(body.title) : undefined,
         scenery: body.scenery ? String(body.scenery) : undefined,
+        senderPlatform: detectRequestPlatform(req),
       });
 
       if ("error" in outcome) {

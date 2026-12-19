@@ -1812,6 +1812,7 @@ export class TelemetryController {
           isDuel: isDuel1v1,
           includeCalendarInvite: includeCal,
           organizerLang,
+          senderPlatform: detectRequestPlatform(req),
         });
         invitationsSummary = {
           count: dispatched.sentRecipients.length,

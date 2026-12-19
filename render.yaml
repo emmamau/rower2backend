@@ -38,6 +38,13 @@ services:
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist/frontend/browser
+    headers:
+      - path: /.well-known/assetlinks.json
+        name: Content-Type
+        value: application/json
+      - path: /.well-known/apple-app-site-association
+        name: Content-Type
+        value: application/json
     routes:
       - type: rewrite
         source: /*

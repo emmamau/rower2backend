@@ -15,7 +15,7 @@ import pushNotificationService from "../services/push-notification.service";
 import duelService from "../services/duel.service";
 import permanentRoomService from "../services/permanent-room.service";
 import { buildShareableRoomUrl } from "../utils/room-link.util";
-import { resolveUserTargetPlatform } from "../utils/client-platform.util";
+import { detectRequestPlatform, resolveUserTargetPlatform } from "../utils/client-platform.util";
 import {
   resolveRoomInvitees,
   detectOrganizerLang,
@@ -1101,6 +1101,7 @@ export class RoomController {
         includeCalendarInvite,
         organizerLang,
         identifierFallback: identifier,
+        senderPlatform: detectRequestPlatform(req),
       });
 
       res.status(200).json({

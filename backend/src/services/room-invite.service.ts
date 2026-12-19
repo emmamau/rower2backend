@@ -5,7 +5,7 @@ import { RaceManager } from "./race-manager.service";
 import socketGateway from "../websocket/socket.gateway";
 import { buildShareableRoomUrl } from "../utils/room-link.util";
 import { buildEmailActionUrl } from "../utils/email-link.util";
-import { resolveUserTargetPlatform } from "../utils/client-platform.util";
+import { resolveUserTargetPlatform, UserPlatform } from "../utils/client-platform.util";
 import {
   generateIcsCalendar,
   generateGoogleCalendarUrl,
@@ -292,6 +292,7 @@ export async function dispatchRoomInvitations(params: {
   includeCalendarInvite: boolean;
   organizerLang: string;
   identifierFallback?: string;
+  senderPlatform?: UserPlatform;
 }): Promise<{
   sentRecipients: string[];
   hasCalendarInvite: boolean;
@@ -305,6 +306,7 @@ export async function dispatchRoomInvitations(params: {
     includeCalendarInvite,
     organizerLang,
     identifierFallback,
+    senderPlatform = "web",
   } = params;
 
   const emailConfig = getEmailConfig();
@@ -370,7 +372,11 @@ export async function dispatchRoomInvitations(params: {
         }
       }
 
-      const recipientPlatform = resolveUserTargetPlatform(targetPlayer);
+      const recipientPlatform = resolveUserTargetPlatform(
+        targetPlayer,
+        new Date(),
+        senderPlatform
+      );
       const isRecipientFr = recipientLang.startsWith("fr");
 
       // Send email only if an email address is available
