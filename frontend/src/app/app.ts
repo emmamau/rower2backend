@@ -4118,19 +4118,35 @@ export class AppComponent implements OnInit, OnDestroy {
     } else {
       this.activeSeoLang = 'en';
     }
-    syncDocumentSeoMeta({
-      lang: this.activeSeoLang,
-      title: this.i18n.t('SEO_META_TITLE'),
-      description: this.i18n.t('SEO_META_DESCRIPTION'),
-      keywords: this.i18n.t('SEO_META_KEYWORDS'),
-      ogLocale: this.i18n.t('SEO_OG_LOCALE'),
-      ogDescription: this.i18n.t('SEO_OG_DESCRIPTION'),
-      twitterDescription: this.i18n.t('SEO_TWITTER_DESCRIPTION'),
-      imageAlt: this.i18n.t('SEO_IMAGE_ALT'),
-      garminAppUrl: this.i18n.t('GARMIN_APP_URL')
-    });
-    if (typeof document !== 'undefined' && !this.isLegalTermsPage && !this.activePrivateRoom) {
-      this.updateDocumentTitle();
+    const targetLang = this.activeSeoLang;
+    const applyMeta = () => {
+      if (this.activeSeoLang !== targetLang) return;
+      const faqItems = [1, 2, 3, 4, 5, 6].map((idx) => ({
+        question: this.i18n.t(`SEO_FAQ_Q${idx}`),
+        answer: this.i18n.t(`SEO_FAQ_A${idx}`)
+      }));
+      syncDocumentSeoMeta({
+        lang: targetLang,
+        title: this.i18n.t('SEO_META_TITLE'),
+        description: this.i18n.t('SEO_META_DESCRIPTION'),
+        keywords: this.i18n.t('SEO_META_KEYWORDS'),
+        ogLocale: this.i18n.t('SEO_OG_LOCALE'),
+        ogDescription: this.i18n.t('SEO_OG_DESCRIPTION'),
+        twitterDescription: this.i18n.t('SEO_TWITTER_DESCRIPTION'),
+        imageAlt: this.i18n.t('SEO_IMAGE_ALT'),
+        garminAppUrl: this.i18n.t('GARMIN_APP_URL'),
+        faqItems
+      });
+      if (typeof document !== 'undefined' && !this.isLegalTermsPage && !this.activePrivateRoom) {
+        this.updateDocumentTitle();
+      }
+    };
+    if (this.i18n.getCurrentLang() === targetLang) {
+      applyMeta();
+    } else {
+      void this.i18n.ensureLocaleLoaded(targetLang).then(() => {
+        applyMeta();
+      });
     }
   }
 

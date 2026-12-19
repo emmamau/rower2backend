@@ -88,7 +88,7 @@
       <article class="seo-article" *ngIf="activeSeoLang === 'fr'" lang="fr">
         <h3>Comment connecter votre rameur (connecté ou non connecté) et votre montre Garmin ?</h3>
         <p>
-          Rower Race est la plateforme e-sport et simulateur d'aviron indoor connectant en direct les moniteurs <strong>Concept2 PM5</strong>, les poulies et capteurs <strong>WaterRower SmartRow</strong>, les ergomètres Bluetooth standardisés <strong>FTMS</strong> et même les <strong>rameurs non connectés</strong> grâce à l'application <strong>Garmin Connect IQ de rowerrace.com</strong> qui estime les données FTMS depuis votre poignet. Profitez d'un accès invité instantané sans inscription, d'invitations 1-clic par email et d'un double affichage Régate 2D et Cockpit télémétrique.
+          RowerRace est la plateforme e-sport et simulateur d'aviron indoor connectant en direct les moniteurs <strong>Concept2 PM5</strong>, les poulies et capteurs <strong>WaterRower SmartRow</strong>, les ergomètres Bluetooth standardisés <strong>FTMS</strong> et même les <strong>rameurs non connectés</strong> grâce à l'application <strong>Garmin Connect IQ de RowerRace</strong> et son <strong>algorithme exclusif développé avec l'aide de l'IA</strong> qui estime la puissance instantanée (watts) au poignet et la convertit en vitesse en temps réel. Profitez d'un accès invité instantané sans inscription, d'invitations 1-clic par email et d'un double affichage Régate 2D et Cockpit télémétrique.
         </p>
         <div class="seo-features-grid">
           <div class="seo-card">
@@ -104,8 +104,8 @@
             <p>Suivi complet de chaque coup de rame : puissance moyenne et maximale, allure aux 500m, cadence de course, FC et calories. Historique sur 10 jours en compte gratuit, et <strong>analyses historiques illimitées</strong> pour les abonnés Club et Élite Pro.</p>
           </div>
           <div class="seo-card">
-            <h4>⌚ Rameurs Non Connectés & Appli Garmin FTMS</h4>
-            <p>Pas de rameur Bluetooth ? L'application Garmin de rowerrace.com estime les données FTMS (cadence SPM, puissance en watts, allure et distance) grâce à l'accéléromètre au poignet à la place du rameur, sans jamais écraser un capteur BLE/FTMS déjà connecté. <a href="https://apps.garmin.com/fr-FR/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Télécharger sur le Garmin Connect IQ Store →</a></p>
+            <h4>⌚ Rameurs Non Connectés & Algo IA Garmin</h4>
+            <p>Pas de rameur Bluetooth ? L'application Garmin Connect IQ de RowerRace embarque un algorithme exclusif conçu avec l'aide de l'IA qui estime la puissance instantanée (watts) au poignet et la convertit en vitesse en temps réel, sans jamais écraser un capteur BLE/FTMS déjà connecté. <a href="https://apps.garmin.com/fr-FR/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Télécharger sur le Garmin Connect IQ Store →</a></p>
           </div>
           <div class="seo-card">
             <h4>📘 Règles du Jeu & Barème des Points</h4>
@@ -120,28 +120,28 @@
         <div class="seo-faq-section">
           <h4>Foire Aux Questions (FAQ)</h4>
           <details class="seo-faq-item">
-            <summary>Quels rameurs et montres connectées sont compatibles avec Rower Race ?</summary>
-            <p>Tous les rameurs équipés du protocole Bluetooth FTMS, les moniteurs Concept2 PM5, les rameurs à eau WaterRower équipés du boîtier ou de la poulie SmartRow, les montres de sport Garmin via l'application Garmin Connect IQ (Fenix, Forerunner, Epix, Venu, etc.), ainsi que les rameurs non connectés grâce à l'estimation FTMS au poignet.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q1') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A1') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Rower Race fonctionne-t-il avec un rameur non connecté ?</summary>
-            <p>Oui ! Téléchargez <a href="https://apps.garmin.com/fr-FR/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">l'application Garmin de rowerrace.com sur le Garmin Connect IQ Store</a>. En mode rameur non connecté, votre montre estime les données FTMS (cadence SPM, watts, allure et distance) grâce à son accéléromètre au poignet à la place du rameur, sans écraser un capteur BLE/FTMS existant.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q2') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A2') }} <a [href]="i18n.t('GARMIN_APP_URL')" target="_blank" rel="noopener noreferrer" class="seo-email-link">Garmin Connect IQ Store →</a></p>
           </details>
           <details class="seo-faq-item">
-            <summary>Quelles sont les règles du jeu, les points et les ligues ?</summary>
-            <p>Toute course terminée (500m à 10 000m) rapporte des points selon le mode : DNF = 0 pt ; Bot/Solo = +10 pts (1er) ou +5 pts (2e+), max 3 courses/jour (heure de Paris) ; Duel 1v1 = +40 pts (victoire) ou +10 pts (défaite), bonus +25 pts (ligue supérieure) et +15 pts (palmarès supérieur) ; Multijoueur = +10 pts base, +10 pts par humain battu, podium (+20/+10/+5 pts) et ×1,25 si > 4 humains terminent. Chaque lundi, les ligues Bronze, Argent et Or sont mises à jour (Top 25%/20% promus, derniers 20% relégués selon l'effectif actif).</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q3') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A3') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Faut-il obligatoirement créer un compte pour utiliser Rower Race ?</summary>
-            <p>Non ! Le Mode Invité vous permet d'entrer directement dans une régate ou un duel sans inscription préalable. Il vous suffit d'ouvrir l'application Garmin sur votre montre et d'entrer le code PIN affiché à l'écran. Vous pourrez créer un compte gratuit ultérieurement si vous souhaitez conserver vos données et figurer au classement de la saison.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q4') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A4') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Comment inviter un ami à une course ou lancer un duel ?</summary>
-            <p>Créez un salon privé ou un duel 1v1, puis partagez l'URL ou envoyez une invitation par e-mail en 1 clic. Dès que votre invité clique sur le lien depuis son ordinateur, tablette ou smartphone, la course se charge automatiquement et le code PIN de sa montre est prêt à être appairé.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q5') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A5') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Quels sont les tarifs et comment mes données sont-elles protégées (RGPD) ?</summary>
-            <p>L'accès de base et le mode invité sont 100% gratuits avec 10 jours d'historique. Les formules Club (5,99 €/mois) et Élite Pro (8,99 €/mois) offrent le Mode Coach (duel contre votre Fantôme PR & plans guidés), des salons jusqu'à 10 rameurs et un historique illimité. Vos données de télémétrie sportive sont pseudonymisées et conformes au RGPD (Art. 17 droit à l'effacement en un clic dans votre profil ou via contact@rowerrace.com).</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q6') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A6') }}</p>
           </details>
         </div>
         <div class="seo-contact-box">
@@ -154,7 +154,7 @@
       <article class="seo-article" *ngIf="activeSeoLang === 'en'" lang="en">
         <h3>Connected & Non-Connected Indoor Rowing, Live Regattas & Garmin Sync</h3>
         <p>
-          Rower Race connects your <strong>Concept2 PM5</strong>, <strong>WaterRower SmartRow pulley</strong>, <strong>FTMS Bluetooth ergometers</strong> — and even <strong>non-connected rowing machines</strong> via the <strong>rowerrace.com Garmin Connect IQ app</strong> that estimates FTMS data from your wrist — for live 2D racing. Enjoy instant guest access with no sign-up required, 1-click email invitations, cockpit telemetry view and multiplayer races.
+          RowerRace connects your <strong>Concept2 PM5</strong>, <strong>WaterRower SmartRow</strong>, <strong>Bluetooth FTMS ergometers</strong> — and even <strong>any non-connected rowing machine</strong> via the <strong>RowerRace Garmin Connect IQ app</strong> and its <strong>exclusive AI-assisted algorithm</strong> that estimates instantaneous power (watts) at your wrist and converts it to real-time speed — for live 2D racing. Enjoy instant guest access with no sign-up required, 1-click email invitations, cockpit telemetry view and multiplayer races.
         </p>
         <div class="seo-features-grid">
           <div class="seo-card">
@@ -170,8 +170,8 @@
             <p>Deep telemetry analysis for every stroke: average and peak Watts, 500m pace curve, cadence, heart rate, and calories. Free accounts enjoy 10-day retention, while Club & Elite Pro subscribers get unlimited race archives and seasonal rankings.</p>
           </div>
           <div class="seo-card">
-            <h4>⌚ Non-Connected Rowers & Garmin FTMS App</h4>
-            <p>No Bluetooth rower? The rowerrace.com Garmin app estimates FTMS data (stroke rate SPM, watts, pace and distance) using your wrist accelerometer instead of the rower, without ever overwriting an existing BLE/FTMS sensor. <a href="https://apps.garmin.com/en-US/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Download on the Garmin Connect IQ Store →</a></p>
+            <h4>⌚ Non-Connected Rowers & Garmin AI Algo</h4>
+            <p>No Bluetooth rower? The RowerRace Garmin Connect IQ app uses an exclusive AI-assisted algorithm that estimates instantaneous power (watts) directly at your wrist and converts it into real-time speed, without ever overwriting a connected BLE/FTMS sensor. <a href="https://apps.garmin.com/en-US/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Download on the Garmin Connect IQ Store →</a></p>
           </div>
           <div class="seo-card">
             <h4>📘 Game Rules & Scoring System</h4>
@@ -186,28 +186,28 @@
         <div class="seo-faq-section">
           <h4>Frequently Asked Questions (FAQ)</h4>
           <details class="seo-faq-item">
-            <summary>Which rowing machines and smartwatches are compatible with Rower Race?</summary>
-            <p>All Bluetooth FTMS rowing ergometers, Concept2 PM5 monitors, WaterRower rowing machines equipped with SmartRow pulleys or modules, Garmin smartwatches running the companion Garmin Connect IQ app, and non-connected rowing machines via wrist FTMS estimation.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q1') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A1') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Does Rower Race work with a non-connected rowing machine?</summary>
-            <p>Yes! Install the <a href="https://apps.garmin.com/en-US/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">rowerrace.com Garmin app from the Garmin Connect IQ Store</a>. In standalone non-connected mode, your watch estimates FTMS data (cadence SPM, watts, pace and distance) via its wrist accelerometer instead of the rower, without overwriting an existing BLE/FTMS sensor.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q2') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A2') }} <a [href]="i18n.t('GARMIN_APP_URL')" target="_blank" rel="noopener noreferrer" class="seo-email-link">Garmin Connect IQ Store →</a></p>
           </details>
           <details class="seo-faq-item">
-            <summary>What are the game rules, scoring system and weekly leagues?</summary>
-            <p>Finished races (500m–10,000m) award points by mode: DNF = 0 pt; Bot/Solo = +10 pts (1st) or +5 pts (2nd+), max 3/day (Paris time); 1v1 Duel = +40 pts (win) or +10 pts (loss), plus +25 pts (higher league) and +15 pts (more career wins); Multiplayer = +10 base pts, +10 per human beaten, podium (+20/+10/+5 pts) and ×1.25 when > 4 humans finish. Weekly Bronze, Silver and Gold leagues update every Monday.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q3') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A3') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Do I need to create an account to start rowing on Rower Race?</summary>
-            <p>No! Guest Mode allows you to enter public races or private duels instantly without creating an account. Simply open the Rower Race app on your Garmin watch, type in the displayed PIN, and row. You can register later to preserve your personal stats.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q4') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A4') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>How can I invite a friend to a private race or duel?</summary>
-            <p>Create a private room or 1v1 duel, then share the direct link or send a 1-click email invitation. When your friend clicks the link on PC, tablet, or phone, the room and watch PIN configure automatically for an instant start.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q5') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A5') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>What are the subscription plans and how is GDPR privacy handled?</summary>
-            <p>Guest and basic access is free with 10 days of history. Club (€5.99/mo) and Elite Pro (€8.99/mo) tiers unlock Coach Mode (Ghost PR duels & guided plans), up to 10-player rooms, and unlimited historical stats. Data is fully pseudonymized and compliant with GDPR Article 17 (erasure in 1 click or via contact@rowerrace.com).</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q6') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A6') }}</p>
           </details>
         </div>
         <div class="seo-contact-box">
@@ -220,7 +220,7 @@
       <article class="seo-article" *ngIf="activeSeoLang === 'de'" lang="de">
         <h3>Vernetztes & nicht vernetztes Indoor-Rudern, Live-Regatten & Garmin-Sync</h3>
         <p>
-          Rower Race verbindet <strong>Concept2 PM5</strong>, <strong>WaterRower SmartRow Riemenscheiben</strong>, <strong>Bluetooth FTMS Rudergeräte</strong> — und sogar <strong>nicht vernetzte Rudergeräte</strong> über die <strong>Garmin-App von rowerrace.com</strong>, die FTMS-Daten am Handgelenk schätzt — für packende 2D-Wettkämpfe in Echtzeit. Profitieren Sie vom sofortigen Gastzugang ohne Registrierung, 1-Klick-E-Mail-Einladungen, Cockpit-Telemetrie und Duellen gegen Bots oder Freunde.
+          RowerRace verbindet <strong>Concept2 PM5</strong>, <strong>WaterRower SmartRow</strong>, <strong>Bluetooth FTMS Rudergeräte</strong> — und sogar <strong>nicht vernetzte Rudergeräte</strong> über die <strong>Garmin Connect IQ App von RowerRace</strong> und ihren <strong>exklusiven, mithilfe von KI entwickelten Algorithmus</strong>, der die Momentanleistung (Watt) am Handgelenk schätzt und in Echtzeit in Geschwindigkeit umrechnet — für packende 2D-Wettkämpfe. Profitieren Sie vom sofortigen Gastzugang ohne Registrierung, 1-Klick-E-Mail-Einladungen, Cockpit-Telemetrie und Duellen gegen Bots oder Freunde.
         </p>
         <div class="seo-features-grid">
           <div class="seo-card">
@@ -236,8 +236,8 @@
             <p>Detaillierte Telemetrie für jeden Ruderschlag: Durchschnitts- und Maximalleistung in Watt, Tempokurve, Frequenz und Kalorien. 10 Tage Verlauf bei kostenlosen Konten, unbegrenztes Archiv für Club- und Elite-Pro-Abonnenten.</p>
           </div>
           <div class="seo-card">
-            <h4>⌚ Nicht vernetzte Rudergeräte & Garmin FTMS-App</h4>
-            <p>Kein Bluetooth-Rudergerät? Die Garmin-App von rowerrace.com schätzt FTMS-Daten (Schlagzahl SPM, Watt, Tempo und Distanz) über den Beschleunigungssensor am Handgelenk anstelle des Rudergeräts, ohne einen vorhandenen BLE/FTMS-Sensor zu überschreiben. <a href="https://apps.garmin.com/de-DE/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Im Garmin Connect IQ Store laden →</a></p>
+            <h4>⌚ Nicht vernetzte Geräte & Garmin KI-Algo</h4>
+            <p>Kein Bluetooth-Rudergerät? Die Garmin Connect IQ App von RowerRace enthält einen exklusiven, KI-gestützten Algorithmus, der die Momentanleistung (Watt) am Handgelenk schätzt und in Echtzeit in Geschwindigkeit umrechnet, ohne einen verbundenen BLE/FTMS-Sensor zu überschreiben. <a href="https://apps.garmin.com/de-DE/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Im Garmin Connect IQ Store laden →</a></p>
           </div>
           <div class="seo-card">
             <h4>📘 Spielregeln & Punktesystem</h4>
@@ -252,28 +252,28 @@
         <div class="seo-faq-section">
           <h4>Häufig gestellte Fragen (FAQ)</h4>
           <details class="seo-faq-item">
-            <summary>Welche Rudergeräte und Uhren sind mit Rower Race kompatibel?</summary>
-            <p>Alle Bluetooth FTMS-kompatiblen Rudergeräte, Concept2 PM5 Monitore, WaterRower mit SmartRow-System, Garmin-Smartwatches über die Garmin Connect IQ App sowie nicht vernetzte Rudergeräte über die FTMS-Schätzung am Handgelenk.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q1') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A1') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Funktioniert Rower Race mit einem nicht vernetzten Rudergerät?</summary>
-            <p>Ja! Installieren Sie die <a href="https://apps.garmin.com/de-DE/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Garmin-App von rowerrace.com aus dem Garmin Connect IQ Store</a>. Im Modus für nicht vernetzte Rudergeräte schätzt Ihre Uhr die FTMS-Daten (SPM, Watt, Tempo/Distanz) über das Handgelenk anstelle des Geräts.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q2') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A2') }} <a [href]="i18n.t('GARMIN_APP_URL')" target="_blank" rel="noopener noreferrer" class="seo-email-link">Garmin Connect IQ Store →</a></p>
           </details>
           <details class="seo-faq-item">
-            <summary>Wie lauten die Spielregeln, Punkte und Ligen?</summary>
-            <p>DNF = 0 Pkt.; Bot/Solo = +10 (1.) / +5 (2.+), max. 3/Tag; 1v1-Duell = +40 (Sieg) / +10 (Niederlage) + Boni (+25 höhere Liga, +15 mehr Siege); Mehrspieler = +10 Basis, +10 pro geschlagenem Menschen, Podium (+20/+10/+5) und ×1,25 bei > 4 Finishern. Jeden Montag erfolgt der Auf- und Abstieg in Bronze, Silber und Gold.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q3') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A3') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Muss ich zwingend ein Konto erstellen, um zu rudern?</summary>
-            <p>Nein! Im Gastmodus können Sie sofort an Rennen und Duellen teilnehmen, ohne sich zu registrieren. Öffnen Sie einfach die Garmin-App auf Ihrer Uhr, geben Sie die PIN ein und legen Sie los.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q4') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A4') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Wie kann ich Freunde zu einem privaten Duell oder Rennen einladen?</summary>
-            <p>Erstellen Sie einen privaten Raum oder ein 1v1-Duell und teilen Sie den Link oder versenden Sie eine E-Mail-Einladung. Durch Klicken auf den Link wird das Rennen direkt geladen und die Uhr gekoppelt.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q5') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A5') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Welche Tarife gibt es und wie werden Daten geschützt (DSGVO)?</summary>
-            <p>Kostenlose Nutzung mit 10 Tagen Verlauf. Club (5,99 €/Monat) und Elite Pro (8,99 €/Monat) bieten den Coach-Modus (Duell gegen Ihren PR-Geist & geführte Pläne), bis zu 10 Teilnehmer und unbegrenzten Verlauf. Vollständige DSGVO-Konformität mit Löschung auf Knopfdruck oder via contact@rowerrace.com.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q6') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A6') }}</p>
           </details>
         </div>
         <div class="seo-contact-box">
@@ -286,7 +286,7 @@
       <article class="seo-article" *ngIf="activeSeoLang === 'es'" lang="es">
         <h3>Remo Indoor para Remos Conectados y No Conectados, Regatas y Garmin</h3>
         <p>
-          Rower Race conecta su monitor <strong>Concept2 PM5</strong>, la polea <strong>WaterRower SmartRow</strong>, remos Bluetooth <strong>FTMS</strong> — e incluso <strong>remos no conectados</strong> gracias a la <strong>aplicación Garmin de rowerrace.com</strong> que estima los datos FTMS desde la muñeca — para competir en regatas 2D en tiempo real. Disfrute de acceso inmediato como invitado sin registro, invitaciones por email en 1 clic, modo cockpit y duelos contra bots o amigos.
+          RowerRace conecta su monitor <strong>Concept2 PM5</strong>, la polea <strong>WaterRower SmartRow</strong>, remos Bluetooth <strong>FTMS</strong> — e incluso <strong>remos no conectados</strong> gracias a la <strong>app Garmin Connect IQ de RowerRace</strong> y su <strong>algoritmo exclusivo desarrollado con ayuda de la IA</strong> que estima la potencia instantánea (vatios) en la muñeca y la convierte en velocidad en tiempo real — para competir en regatas 2D. Disfrute de acceso inmediato como invitado sin registro, invitaciones por email en 1 clic, modo cockpit y duelos contra bots o amigos.
         </p>
         <div class="seo-features-grid">
           <div class="seo-card">
@@ -302,8 +302,8 @@
             <p>Métricas completas de cada palada: potencia media y pico en vatios, ritmo medio por 500m, cadencia, pulso y calorías. 10 días de historial gratis y análisis ilimitados para suscriptores Club y Élite Pro.</p>
           </div>
           <div class="seo-card">
-            <h4>⌚ Remos No Conectados y App Garmin FTMS</h4>
-            <p>¿No tiene remo Bluetooth? La aplicación Garmin de rowerrace.com estima los datos FTMS (cadencia SPM, vatios, ritmo y distancia) mediante el acelerómetro en la muñeca en lugar del remo, sin sobrescribir un sensor BLE/FTMS conectado. <a href="https://apps.garmin.com/es-ES/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Descargar en Garmin Connect IQ Store →</a></p>
+            <h4>⌚ Remos No Conectados & Algo IA Garmin</h4>
+            <p>¿No tiene remo Bluetooth? La app Garmin Connect IQ de RowerRace incluye un algoritmo exclusivo creado con ayuda de la IA que estima la potencia instantánea (vatios) en la muñeca y la convierte en velocidad en tiempo real, sin sobrescribir un sensor BLE/FTMS conectado. <a href="https://apps.garmin.com/es-ES/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Descargar en Garmin Connect IQ Store →</a></p>
           </div>
           <div class="seo-card">
             <h4>📘 Reglas del Juego y Sistema de Puntos</h4>
@@ -318,28 +318,28 @@
         <div class="seo-faq-section">
           <h4>Preguntas Frecuentes (FAQ)</h4>
           <details class="seo-faq-item">
-            <summary>¿Qué remos y relojes inteligentes son compatibles con Rower Race?</summary>
-            <p>Todos los remos con Bluetooth estándar FTMS, pantallas Concept2 PM5, WaterRower con polea SmartRow, relojes Garmin mediante la app Garmin Connect IQ y remos no conectados gracias a la estimación FTMS en la muñeca.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q1') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A1') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>¿Funciona Rower Race con un remo no conectado?</summary>
-            <p>¡Sí! Instale la <a href="https://apps.garmin.com/es-ES/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">app Garmin de rowerrace.com desde Garmin Connect IQ Store</a>. Su reloj estima los datos FTMS (cadencia SPM, vatios, ritmo y distancia) en lugar del remo.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q2') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A2') }} <a [href]="i18n.t('GARMIN_APP_URL')" target="_blank" rel="noopener noreferrer" class="seo-email-link">Garmin Connect IQ Store →</a></p>
           </details>
           <details class="seo-faq-item">
-            <summary>¿Cuáles son las reglas del juego, puntos y ligas?</summary>
-            <p>DNF = 0 pt; Bot/Solo = +10 (1º) / +5 (2º+), máx. 3/día; Duelo 1v1 = +40 (victoria) / +10 (derrota) + bonos (+25 liga superior, +15 más victorias); Multijugador = +10 base, +10 por humano superado, podio (+20/+10/+5) y ×1,25 si > 4 humanos terminan. Cada lunes se actualizan las ligas Bronce, Plata y Oro.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q3') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A3') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>¿Es obligatorio crear una cuenta para remar en Rower Race?</summary>
-            <p>¡No! El Modo Invitado le permite unirse a regatas públicas o duelos privados al instante sin registrarse. Solo necesita abrir la app en su Garmin e ingresar el PIN.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q4') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A4') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>¿Cómo puedo invitar a un amigo a una carrera o duelo?</summary>
-            <p>Cree una sala privada o duelo 1v1 y comparta el enlace o envíe una invitación por email en un clic. Al pulsar el enlace, la carrera se configura automáticamente en su navegador.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q5') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A5') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>¿Cuáles son los planes y cómo se protegen mis datos (RGPD)?</summary>
-            <p>Acceso gratuito con 10 días de historial. Planes Club (5,99 €/mes) y Élite Pro (8,99 €/mes) con Modo Coach (duelo contra tu Fantasma PR y planes guiados), hasta 10 remeros e historial ilimitado. Cumplimiento íntegro del RGPD con derecho de supresión inmediata (contact@rowerrace.com).</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q6') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A6') }}</p>
           </details>
         </div>
         <div class="seo-contact-box">
@@ -352,7 +352,7 @@
       <article class="seo-article" *ngIf="activeSeoLang === 'it'" lang="it">
         <h3>Canottaggio Indoor per Vogatori Connessi e Non Connessi, Regate e Garmin</h3>
         <p>
-          Rower Race connette il monitor <strong>Concept2 PM5</strong>, la puleggia brevettata <strong>WaterRower SmartRow</strong>, i vogatori Bluetooth <strong>FTMS</strong> — e anche i <strong>vogatori non connessi</strong> grazie all'<strong>app Garmin di rowerrace.com</strong> che stima i dati FTMS dal polso — per regate 2D in tempo reale. Approfitta dell'accesso ospite immediato senza registrazione, inviti via email in 1 clic, modalità cockpit e duelli contro bot o amici.
+          RowerRace connette il monitor <strong>Concept2 PM5</strong>, la puleggia brevettata <strong>WaterRower SmartRow</strong>, i vogatori Bluetooth <strong>FTMS</strong> — e anche i <strong>vogatori non connessi</strong> grazie all'<strong>app Garmin Connect IQ di RowerRace</strong> e al suo <strong>algoritmo esclusivo sviluppato con l'aiuto dell'IA</strong> che stima la potenza istantanea (watt) al polso e la converte in velocità in tempo reale — per regate 2D. Approfitta dell'accesso ospite immediato senza registrazione, inviti via email in 1 clic, modalità cockpit e duelli contro bot o amici.
         </p>
         <div class="seo-features-grid">
           <div class="seo-card">
@@ -368,8 +368,8 @@
             <p>Analisi completa di ogni remata: potenza media e di picco, curva del passo sui 500m, cadenza, cardio e calorie. Storico di 10 giorni gratuito e analisi illimitate per gli abbonati Club ed Elite Pro.</p>
           </div>
           <div class="seo-card">
-            <h4>⌚ Vogatori Non Connessi e App Garmin FTMS</h4>
-            <p>Nessun vogatore Bluetooth? L'app Garmin di rowerrace.com stima i dati FTMS (cadenza SPM, watt, passo e distanza) tramite l'accelerometro al polso al posto del vogatore, senza mai sovrascrivere un sensore BLE/FTMS connesso. <a href="https://apps.garmin.com/it-IT/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Scarica su Garmin Connect IQ Store →</a></p>
+            <h4>⌚ Vogatori Non Connessi & Algo IA Garmin</h4>
+            <p>Nessun vogatore Bluetooth? L'app Garmin Connect IQ di RowerRace integra un algoritmo esclusivo sviluppato con l'aiuto dell'IA che stima la potenza istantanea (watt) al polso e la converte in velocità in tempo reale, senza mai sovrascrivere un sensore BLE/FTMS connesso. <a href="https://apps.garmin.com/it-IT/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Scarica su Garmin Connect IQ Store →</a></p>
           </div>
           <div class="seo-card">
             <h4>📘 Regole del Gioco e Sistema a Punti</h4>
@@ -384,28 +384,28 @@
         <div class="seo-faq-section">
           <h4>Domande Frequenti (FAQ)</h4>
           <details class="seo-faq-item">
-            <summary>Quali vogatori e orologi sono compatibili con Rower Race?</summary>
-            <p>Tutti i vogatori con protocollo Bluetooth FTMS, monitor Concept2 PM5, WaterRower con modulo o puleggia SmartRow, orologi Garmin con app Garmin Connect IQ e vogatori non connessi tramite stima FTMS al polso.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q1') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A1') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Rower Race funziona con un vogatore non connesso?</summary>
-            <p>Sì! Installa l'<a href="https://apps.garmin.com/it-IT/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">app Garmin di rowerrace.com da Garmin Connect IQ Store</a>. L'orologio stima i dati FTMS (cadenza SPM, watt, passo e distanza) al posto del vogatore.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q2') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A2') }} <a [href]="i18n.t('GARMIN_APP_URL')" target="_blank" rel="noopener noreferrer" class="seo-email-link">Garmin Connect IQ Store →</a></p>
           </details>
           <details class="seo-faq-item">
-            <summary>Quali sono le regole del gioco, i punti e le leghe?</summary>
-            <p>DNF = 0 pt; Bot/Solo = +10 (1°) / +5 (2°+), max 3/giorno; Duello 1v1 = +40 (vittoria) / +10 (sconfitta) + bonus (+25 lega superiore, +15 più vittorie); Multigiocatore = +10 base, +10 per umano battuto, podio (+20/+10/+5) e ×1,25 se > 4 umani terminano. Ogni lunedì si aggiornano le leghe Bronzo, Argento e Oro.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q3') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A3') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>È obbligatorio registrarsi per iniziare a vogare?</summary>
-            <p>No! La modalità Ospite permette di entrare subito in gara o in un duello senza registrazione. Basta inserire il codice PIN sull'app dell'orologio Garmin per partire.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q4') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A4') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Come posso invitare un amico a una regata o a un duello?</summary>
-            <p>Crea una stanza privata o un duello 1v1 e invia un invito via email o condividi il link in 1 clic. Il link prepara automaticamente la sessione e il PIN orologio.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q5') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A5') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Quali sono le tariffe e come sono protetti i miei dati (GDPR)?</summary>
-            <p>Accesso base gratuito con 10 giorni di archivio. Piani Club (5,99 €/mese) ed Elite Pro (8,99 €/mese) con Modalità Coach (sfida il tuo Fantasma PR e piani guidati), fino a 10 vogatori e archivio illimitato. Conformità totale al GDPR con cancellazione in un clic o via contact@rowerrace.com.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q6') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A6') }}</p>
           </details>
         </div>
         <div class="seo-contact-box">
@@ -418,7 +418,7 @@
       <article class="seo-article" *ngIf="activeSeoLang === 'pt'" lang="pt">
         <h3>Remo Indoor para Remos Conectados e Não Conectados, Regatas e Garmin</h3>
         <p>
-          O Rower Race conecta monitores <strong>Concept2 PM5</strong>, roldanas <strong>WaterRower SmartRow</strong>, ergômetros Bluetooth <strong>FTMS</strong> — e até <strong>remos não conectados</strong> graças à <strong>aplicação Garmin de rowerrace.com</strong> que estima os dados FTMS a partir do pulso — para regatas 2D em tempo real. Aproveite o acesso imediato como convidado sem registo, convites por e-mail num clique, modo cockpit e duelos contra bots ou amigos.
+          O RowerRace conecta monitores <strong>Concept2 PM5</strong>, roldanas <strong>WaterRower SmartRow</strong>, ergômetros Bluetooth <strong>FTMS</strong> — e até <strong>remos não conectados</strong> graças à <strong>app Garmin Connect IQ do RowerRace</strong> e ao seu <strong>algoritmo exclusivo desenvolvido com ajuda da IA</strong> que estima a potência instantânea (watts) no pulso e a converte em velocidade em tempo real — para regatas 2D. Aproveite o acesso imediato como convidado sem registo, convites por e-mail num clique, modo cockpit e duelos contra bots ou amigos.
         </p>
         <div class="seo-features-grid">
           <div class="seo-card">
@@ -434,8 +434,8 @@
             <p>Análise detalhada de cada remada: potência média e máxima em Watts, ritmo por 500m, cadência, pulsação e calorias. 10 dias de histórico gratuito e análises ilimitadas para subscritores Club e Elite Pro.</p>
           </div>
           <div class="seo-card">
-            <h4>⌚ Remos Não Conectados e App Garmin FTMS</h4>
-            <p>Sem remo Bluetooth? A aplicação Garmin de rowerrace.com estima os dados FTMS (cadência SPM, watts, ritmo e distância) através do acelerómetro no pulso em vez do remo, sem substituir um sensor BLE/FTMS ligado. <a href="https://apps.garmin.com/pt-PT/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Descarregar na Garmin Connect IQ Store →</a></p>
+            <h4>⌚ Remos Não Conectados & Algo IA Garmin</h4>
+            <p>Sem remo Bluetooth? A app Garmin Connect IQ do RowerRace inclui um algoritmo exclusivo desenvolvido com ajuda da IA que estima a potência instantânea (watts) no pulso e converte-a em velocidade em tempo real, sem substituir um sensor BLE/FTMS ligado. <a href="https://apps.garmin.com/pt-PT/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Descarregar na Garmin Connect IQ Store →</a></p>
           </div>
           <div class="seo-card">
             <h4>📘 Regras do Jogo e Sistema de Pontos</h4>
@@ -450,28 +450,28 @@
         <div class="seo-faq-section">
           <h4>Perguntas Frequentes (FAQ)</h4>
           <details class="seo-faq-item">
-            <summary>Quais remos e relógios são compatíveis com o Rower Race?</summary>
-            <p>Todos os remos compatíveis com Bluetooth FTMS, monitores Concept2 PM5, WaterRower equipados com sistema SmartRow, relógios Garmin via aplicação Garmin Connect IQ e remos não conectados através da estimação FTMS no pulso.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q1') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A1') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>O Rower Race funciona com um remo não conectado?</summary>
-            <p>Sim! Instale a <a href="https://apps.garmin.com/pt-PT/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">app Garmin de rowerrace.com na Garmin Connect IQ Store</a>. O relógio estima os dados FTMS (cadência SPM, watts, ritmo e distância) em vez do remo.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q2') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A2') }} <a [href]="i18n.t('GARMIN_APP_URL')" target="_blank" rel="noopener noreferrer" class="seo-email-link">Garmin Connect IQ Store →</a></p>
           </details>
           <details class="seo-faq-item">
-            <summary>Quais são as regras do jogo, pontos e ligas?</summary>
-            <p>DNF = 0 pt; Bot/Solo = +10 (1º) / +5 (2º+), máx. 3/dia; Duelo 1v1 = +40 (vitória) / +10 (derrota) + bónus (+25 liga superior, +15 mais vitórias); Multijogador = +10 base, +10 por humano ultrapassado, pódio (+20/+10/+5) e ×1,25 se > 4 humanos terminarem. Todas as segundas-feiras atualizam-se as ligas Bronze, Prata e Ouro.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q3') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A3') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>É obrigatório criar conta para começar a remar?</summary>
-            <p>Não! O Modo Convidado permite participar em regatas ou duelos imediatamente sem registo prévio. Basta abrir a app no relógio Garmin, digitar o PIN e remar.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q4') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A4') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Como convidar um amigo para uma prova ou duelo privado?</summary>
-            <p>Crie uma sala privada ou duelo 1v1 e partilhe o link ou envie um convite por e-mail num clique. Ao abrir o link, a prova e o PIN do relógio são preparados automaticamente.</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q5') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A5') }}</p>
           </details>
           <details class="seo-faq-item">
-            <summary>Quais são os planos e como são protegidos os meus dados (RGPD)?</summary>
-            <p>Acesso básico gratuito com 10 dias de histórico. Planos Club (5,99 €/mês) e Elite Pro (8,99 €/mês) com Modo Coach (duelo contra o teu Fantasma PR e planos guiados), até 10 remadores e histórico ilimitado. Conformidade com o RGPD (Art. 17 com eliminação num clique ou via contact@rowerrace.com).</p>
+            <summary>{{ i18n.t('SEO_FAQ_Q6') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A6') }}</p>
           </details>
         </div>
         <div class="seo-contact-box">

@@ -25,6 +25,11 @@ export function setMetaTagByProperty(property: string, content: string): void {
   meta.content = content;
 }
 
+export interface SeoFaqItem {
+  question: string;
+  answer: string;
+}
+
 export interface DocumentSeoMetaOptions {
   lang: string;
   title: string;
@@ -35,6 +40,7 @@ export interface DocumentSeoMetaOptions {
   twitterDescription: string;
   imageAlt: string;
   garminAppUrl?: string;
+  faqItems?: SeoFaqItem[];
 }
 
 export function syncDocumentSeoMeta(options: DocumentSeoMetaOptions): void {
@@ -45,28 +51,50 @@ export function syncDocumentSeoMeta(options: DocumentSeoMetaOptions): void {
   setMetaTagByProperty('og:title', options.title);
   setMetaTagByProperty('og:description', options.ogDescription);
   setMetaTagByProperty('og:locale', options.ogLocale);
+  setMetaTagByProperty('og:site_name', 'RowerRace');
   setMetaTagByProperty('og:image:alt', options.imageAlt);
   setMetaTagByName('twitter:title', options.title);
   setMetaTagByName('twitter:description', options.twitterDescription);
   setMetaTagByName('twitter:image:alt', options.imageAlt);
 
-  if (options.garminAppUrl) {
-    const ldScript = document.querySelector<HTMLScriptElement>('script[type="application/ld+json"]');
-    if (ldScript?.textContent) {
-      try {
-        const data = JSON.parse(ldScript.textContent);
-        const appNode = Array.isArray(data?.['@graph'])
-          ? data['@graph'].find((n: any) => n?.['@type'] === 'WebApplication')
-          : null;
+  const ldScript = document.querySelector<HTMLScriptElement>('script[type="application/ld+json"]');
+  if (ldScript?.textContent) {
+    try {
+      const data = JSON.parse(ldScript.textContent);
+      if (Array.isArray(data?.['@graph'])) {
+        let changed = false;
+        const appNode = data['@graph'].find((n: any) => n?.['@type'] === 'WebApplication');
         if (appNode) {
-          appNode.downloadUrl = options.garminAppUrl;
-          appNode.installUrl = options.garminAppUrl;
+          appNode.name = 'RowerRace';
+          appNode.inLanguage = options.lang;
           appNode.description = options.description;
+          if (options.garminAppUrl) {
+            appNode.downloadUrl = options.garminAppUrl;
+            appNode.installUrl = options.garminAppUrl;
+          }
+          changed = true;
+        }
+        if (options.faqItems && options.faqItems.length > 0) {
+          const faqNode = data['@graph'].find((n: any) => n?.['@type'] === 'FAQPage');
+          if (faqNode) {
+            faqNode.inLanguage = options.lang;
+            faqNode.mainEntity = options.faqItems.map((item) => ({
+              '@type': 'Question',
+              name: item.question,
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: item.answer
+              }
+            }));
+            changed = true;
+          }
+        }
+        if (changed) {
           ldScript.textContent = JSON.stringify(data, null, 2);
         }
-      } catch {
-        // Ignore malformed JSON-LD in non-standard environments
       }
+    } catch {
+      // Ignore malformed JSON-LD in non-standard environments
     }
   }
 }
