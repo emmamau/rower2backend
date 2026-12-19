@@ -76,7 +76,7 @@ double smoothExp(double current, double target, double dt, double rate) {
     return (displayDist: currentDisplayDist, currentSpeedMs: currentSpeedMs);
   }
 
-  double desiredSpeedMs = targetSpeedMs > 0
+  double baseSpeedMs = targetSpeedMs > 0
       ? targetSpeedMs
       : computeFtmsTargetSpeedMs(
           watts: watts,
@@ -85,11 +85,14 @@ double smoothExp(double current, double target, double dt, double rate) {
           status: status,
           isBot: isBot,
         );
+  double desiredSpeedMs = baseSpeedMs;
 
   // Décélération hydrodynamique douce après 2.5s sans nouveau paquet
-  if (!isBot && timeSincePacketSec > 2.5) {
-    final silenceOverSec = timeSincePacketSec - 2.5;
-    desiredSpeedMs *= math.exp(-silenceOverSec * 0.9);
+  const coastHoldSec = 2.5;
+  const coastDecayRate = 0.9;
+  if (!isBot && timeSincePacketSec > coastHoldSec) {
+    final silenceOverSec = timeSincePacketSec - coastHoldSec;
+    desiredSpeedMs = baseSpeedMs * math.exp(-silenceOverSec * coastDecayRate);
   }
 
   // Garde-fou anti-blocage près de la ligne d'arrivée (>= 95%, hors abandon/DNF) :
@@ -101,12 +104,22 @@ double smoothExp(double current, double target, double dt, double rate) {
       targetPacketDist >= targetRaceDistance * 0.95 &&
       targetPacketDist < targetRaceDistance;
 
-  // Projection cinématique bornée (dead-reckoning court) depuis l'état serveur
+  // Projection cinématique bornée (dead-reckoning court) depuis l'état serveur.
+  // Pour la glisse de fin de course, on intègre la courbe de décélération exponentielle
+  // afin que la distance projetée reste strictement croissante (pas de recul après 2.5s).
   final maxProjectionSec = isBot ? 2.0 : (isNearFinishCoast ? 6.0 : 0.85);
   final projectedElapsedSec = math.min(maxProjectionSec, math.max(0.0, timeSincePacketSec));
+  final double projectedAdvanceM;
+  if (isNearFinishCoast && projectedElapsedSec > coastHoldSec) {
+    final decayElapsedSec = projectedElapsedSec - coastHoldSec;
+    projectedAdvanceM = baseSpeedMs * coastHoldSec +
+        (baseSpeedMs / coastDecayRate) * (1.0 - math.exp(-decayElapsedSec * coastDecayRate));
+  } else {
+    projectedAdvanceM = desiredSpeedMs * projectedElapsedSec;
+  }
   final projectedTargetDist = targetRaceDistance > 0
-      ? math.min(targetRaceDistance, targetPacketDist + desiredSpeedMs * projectedElapsedSec)
-      : targetPacketDist + desiredSpeedMs * projectedElapsedSec;
+      ? math.min(targetRaceDistance, targetPacketDist + projectedAdvanceM)
+      : targetPacketDist + projectedAdvanceM;
 
   final diff = targetPacketDist - currentDisplayDist;
   final trackingErrorM = projectedTargetDist - currentDisplayDist;
@@ -140,7 +153,8 @@ double smoothExp(double current, double target, double dt, double rate) {
 
   // Réconciliation bidirectionnelle douce : si l'affichage a dépassé la cible projetée
   // (ex: dérive ou paquet serveur corrigé), converger progressivement sans téléportation.
-  if (trackingErrorM < -0.25) {
+  // Hors phase de glisse finale où le kayak ne doit jamais reculer sur sa propre inertie.
+  if (!isNearFinishCoast && trackingErrorM < -0.25) {
     final overshootM = -trackingErrorM;
     final correctionRate = overshootM > 4.0 ? 4.5 : 2.2;
     final pullBack = math.min(overshootM, overshootM * (1.0 - math.exp(-correctionRate * dt)));
