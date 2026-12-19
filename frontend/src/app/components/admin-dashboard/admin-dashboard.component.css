@@ -648,6 +648,11 @@
   z-index: 9999;
 }
 
+/* Garantit que les modales de confirmation/édition s'affichent toujours au-dessus de la fiche détail */
+.modal-overlay.modal-secondary {
+  z-index: 10010;
+}
+
 .modal-dialog {
   background: #1e293b;
   border: 1px solid rgba(0, 240, 255, 0.3);
@@ -1162,6 +1167,93 @@
   justify-content: center;
   gap: 4px;
   flex: 1 1 auto;
+}
+
+/* Ligne utilisateur épurée et cliquable (mobile < 768px) */
+.admin-user-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  min-height: 56px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 12px;
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.admin-user-row:hover,
+.admin-user-row:focus-visible {
+  background: rgba(30, 41, 59, 0.92);
+  border-color: rgba(0, 240, 255, 0.45);
+  outline: none;
+}
+
+.admin-user-row:active {
+  transform: scale(0.99);
+}
+
+.admin-user-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-user-row-name {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #f8fafc;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-row-login {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #38bdf8;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-row-email {
+  font-size: 0.82rem;
+  color: #94a3b8;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.admin-user-row-chevron {
+  font-size: 1.4rem;
+  line-height: 1;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+/* Contrôles intégrés dans la fiche détail utilisateur */
+.details-control-select {
+  width: 100%;
+  max-width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
+}
+
+.details-tester-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .admin-mobile-empty {

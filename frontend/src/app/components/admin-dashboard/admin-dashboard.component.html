@@ -698,113 +698,21 @@
         </table>
       </div>
 
-      <!-- Cartes utilisateurs (mobile < 768px) -->
+      <!-- Liste épurée des utilisateurs (mobile < 768px) -->
       <div class="admin-mobile-only admin-mobile-card-list">
-        <div class="admin-mobile-card" *ngFor="let u of usersList">
-          <div class="admin-mobile-card-header">
-            <div class="admin-mobile-card-title-group">
-              <strong class="admin-mobile-card-title">{{ u.login || u.name }}</strong>
-              <span *ngIf="u.name && u.name !== u.login" class="admin-mobile-card-subtitle">{{ u.name }}</span>
-            </div>
-            <div class="admin-mobile-card-badges">
-              <span
-                class="table-badge"
-                [ngClass]="u.isRevoked ? 'badge-status-revoked' : 'badge-status-active'"
-              >
-                {{ u.isRevoked ? i18n.t('ADMIN_USERS_STATUS_REVOKED') : i18n.t('ADMIN_USERS_STATUS_ACTIVE') }}
-              </span>
-            </div>
-          </div>
-
-          <div class="admin-mobile-card-email">{{ u.email || '—' }}</div>
-
-          <div class="admin-mobile-card-controls">
-            <select
-              class="select-filter select-role"
-              [class.is-admin-role]="u.role === 'ADMIN'"
-              [ngModel]="u.role"
-              (ngModelChange)="openRoleModal(u, $event)"
-              [title]="i18n.t('ADMIN_USERS_ROLE_TIP')"
-            >
-              <option value="USER">👤 USER</option>
-              <option value="ADMIN">👑 ADMIN</option>
-            </select>
-            <select
-              class="select-filter select-plan"
-              [ngModel]="u.subscriptionTier || 'free'"
-              (ngModelChange)="changeUserPlan(u, $event)"
-              [title]="i18n.t('ADMIN_USERS_PLAN_TIP')"
-            >
-              <option *ngFor="let opt of availablePlanOptions" [value]="opt.code">
-                {{ opt.label }}
-              </option>
-            </select>
-          </div>
-
-          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
-            <span class="table-badge" style="background: rgba(255, 215, 0, 0.15); color: #ffd700;">
-              {{ u.currentLeague || 'BRONZE' }}
-            </span>
-            <button
-              type="button"
-              (click)="toggleUserTester(u)"
-              [style.background]="u.isTester ? 'rgba(16, 185, 129, 0.22)' : 'rgba(148, 163, 184, 0.12)'"
-              [style.color]="u.isTester ? '#34d399' : '#94a3b8'"
-              [style.border]="u.isTester ? '1px solid rgba(52, 211, 153, 0.45)' : '1px solid rgba(148, 163, 184, 0.25)'"
-              style="font-size: 0.76rem; padding: 5px 10px; border-radius: 999px; cursor: pointer; font-weight: 600; min-height: 32px;"
-              [title]="i18n.t('ADMIN_TESTER_TIP')"
-            >
-              🧪 {{ u.isTester ? i18n.t('ADMIN_TESTER_ACTIVE') : i18n.t('ADMIN_TESTER_INACTIVE') }}
-            </button>
-          </div>
-
-          <div class="quota-badge-cell" (click)="openQuotaModal(u)" [title]="i18n.t('ADMIN_USERS_QUOTA_TIP')">
-            <span class="quota-pill" [class.custom-override]="u.customConcurrentRooms !== null && u.customConcurrentRooms !== undefined">
-              ⚡ {{ (u.customConcurrentRooms !== null && u.customConcurrentRooms !== undefined) ? u.customConcurrentRooms : getDefaultConcurrent(u.subscriptionTier) }} {{ i18n.t('ADMIN_QUOTA_MAX_SUFFIX') }}
-            </span>
-            <span class="quota-pill" [class.custom-override]="u.customWeeklyRooms !== null && u.customWeeklyRooms !== undefined">
-              📅 {{ (u.customWeeklyRooms !== null && u.customWeeklyRooms !== undefined) ? u.customWeeklyRooms : getDefaultWeekly(u.subscriptionTier) }}{{ i18n.t('ADMIN_QUOTA_WEEK_SUFFIX') }}
-            </span>
-            <button class="btn-quota-edit" (click)="$event.stopPropagation(); openQuotaModal(u)" [title]="i18n.t('ADMIN_USERS_QUOTA_EDIT_TIP')">✏️</button>
-          </div>
-
-          <div class="admin-mobile-card-actions">
-            <button
-              class="btn-action btn-action-details"
-              (click)="openUserDetailsModal(u)"
-              [title]="i18n.t('ADMIN_VIEW_USER_TIP')"
-            >
-              📇 {{ i18n.t('ADMIN_USERS_BTN_DETAILS') }}
-            </button>
-            <button
-              class="btn-action"
-              [ngClass]="u.isRevoked ? 'btn-action-restore' : 'btn-action-revoke'"
-              (click)="openRevokeModal(u)"
-            >
-              {{ u.isRevoked ? i18n.t('ADMIN_USERS_BTN_RESTORE') : i18n.t('ADMIN_USERS_BTN_REVOKE') }}
-            </button>
-            <button
-              class="btn-action btn-action-pwd"
-              (click)="openPasswordModal(u)"
-            >
-              🔑 {{ i18n.t('ADMIN_USERS_BTN_PWD') }}
-            </button>
-            <button
-              class="btn-action btn-action-quota"
-              (click)="openQuotaModal(u)"
-              [title]="i18n.t('ADMIN_USERS_ROOMS_TIP')"
-            >
-              🏟️ {{ i18n.t('ADMIN_USERS_BTN_ROOMS') }}
-            </button>
-            <button
-              class="btn-action btn-action-delete"
-              (click)="openDeleteUserModal(u)"
-              [title]="i18n.t('ADMIN_DELETE_USER_TIP')"
-            >
-              🗑️ {{ i18n.t('ADMIN_USERS_BTN_DELETE') }}
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          class="admin-user-row"
+          *ngFor="let u of usersList"
+          (click)="openUserDetailsModal(u)"
+        >
+          <span class="admin-user-row-main">
+            <strong class="admin-user-row-name">{{ u.name || u.login }}</strong>
+            <span *ngIf="u.login && u.name && u.login !== u.name" class="admin-user-row-login">{{ u.login }}</span>
+            <span class="admin-user-row-email">{{ u.email || '—' }}</span>
+          </span>
+          <span class="admin-user-row-chevron" aria-hidden="true">›</span>
+        </button>
         <div *ngIf="usersList.length === 0" class="admin-mobile-empty">
           {{ isLoadingUsers ? i18n.t('ADMIN_USERS_LOADING') : i18n.t('ADMIN_USERS_EMPTY') }}
         </div>
@@ -1885,7 +1793,7 @@
   <!-- ===================================================================== -->
 
   <!-- Modale Confirmation Révocation -->
-  <div class="modal-overlay" *ngIf="isRevokeModalOpen">
+  <div class="modal-overlay modal-secondary" *ngIf="isRevokeModalOpen">
     <div class="modal-dialog">
       <h3 class="modal-title">
         {{ userToRevoke?.isRevoked ? i18n.t('ADMIN_REVOKE_TITLE_RESTORE') : i18n.t('ADMIN_REVOKE_TITLE_REVOKE') }}
@@ -1913,7 +1821,7 @@
   </div>
 
   <!-- Modale Confirmation Changement de Rôle -->
-  <div class="modal-overlay" *ngIf="isRoleModalOpen">
+  <div class="modal-overlay modal-secondary" *ngIf="isRoleModalOpen">
     <div class="modal-dialog">
       <h3 class="modal-title">
         {{ pendingNewRole === 'ADMIN' ? ('👑 ' + i18n.t('ADMIN_ROLE_TITLE_PROMOTE')) : ('👤 ' + i18n.t('ADMIN_ROLE_TITLE_DEMOTE')) }}
@@ -1944,7 +1852,7 @@
   </div>
 
   <!-- Modale Réinitialisation Mot de passe -->
-  <div class="modal-overlay" *ngIf="isPasswordModalOpen">
+  <div class="modal-overlay modal-secondary" *ngIf="isPasswordModalOpen">
     <div class="modal-dialog">
       <h3 class="modal-title">🔑 {{ i18n.t('ADMIN_PWD_TITLE') }}</h3>
       <p>
@@ -1968,7 +1876,7 @@
   </div>
 
   <!-- Modale Quotas Salons Personnalisés -->
-  <div class="modal-overlay" *ngIf="isQuotaModalOpen">
+  <div class="modal-overlay modal-secondary" *ngIf="isQuotaModalOpen">
     <div class="modal-dialog" style="max-width: 520px;">
       <h3 class="modal-title">🏟️ {{ i18n.t('ADMIN_QUOTA_MODAL_TITLE') }}</h3>
       <p style="color: #cbd5e1; font-size: 0.95rem; margin-bottom: 12px;">
@@ -2198,6 +2106,43 @@
               <span class="detail-label">{{ i18n.t('ADMIN_DETAILS_CREATED') }}</span>
               <span class="detail-val">{{ selectedUserDetail.createdAt ? (selectedUserDetail.createdAt | date:'mediumDate') : '-' }}</span>
             </div>
+            <div class="detail-item">
+              <span class="detail-label">{{ i18n.t('ADMIN_COL_STATUS') }}</span>
+              <span
+                class="table-badge"
+                style="width: fit-content;"
+                [ngClass]="selectedUserDetail.isRevoked ? 'badge-status-revoked' : 'badge-status-active'"
+              >
+                {{ selectedUserDetail.isRevoked ? i18n.t('ADMIN_USERS_STATUS_REVOKED') : i18n.t('ADMIN_USERS_STATUS_ACTIVE') }}
+              </span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">{{ i18n.t('ADMIN_COL_ROLE') }}</span>
+              <select
+                class="select-filter select-role details-control-select"
+                [class.is-admin-role]="selectedUserDetail.role === 'ADMIN'"
+                [ngModel]="selectedUserDetail.role"
+                (ngModelChange)="openRoleModal(selectedUserDetail, $event)"
+                [title]="i18n.t('ADMIN_USERS_ROLE_TIP')"
+              >
+                <option value="USER">👤 USER</option>
+                <option value="ADMIN">👑 ADMIN</option>
+              </select>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Testeur</span>
+              <button
+                type="button"
+                class="details-tester-btn"
+                (click)="toggleUserTester(selectedUserDetail)"
+                [style.background]="selectedUserDetail.isTester ? 'rgba(16, 185, 129, 0.22)' : 'rgba(148, 163, 184, 0.12)'"
+                [style.color]="selectedUserDetail.isTester ? '#34d399' : '#94a3b8'"
+                [style.border]="selectedUserDetail.isTester ? '1px solid rgba(52, 211, 153, 0.45)' : '1px solid rgba(148, 163, 184, 0.25)'"
+                [title]="i18n.t('ADMIN_TESTER_TIP')"
+              >
+                🧪 {{ selectedUserDetail.isTester ? i18n.t('ADMIN_TESTER_ACTIVE') : i18n.t('ADMIN_TESTER_INACTIVE') }}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -2232,9 +2177,16 @@
           <div class="details-grid">
             <div class="detail-item">
               <span class="detail-label">{{ i18n.t('ADMIN_DETAILS_TIER') }}</span>
-              <span class="table-badge badge-tier-{{ selectedUserDetail.subscriptionTier || 'free' }}">
-                {{ selectedUserDetail.subscriptionTier || 'free' }}
-              </span>
+              <select
+                class="select-filter select-plan details-control-select"
+                [ngModel]="selectedUserDetail.subscriptionTier || 'free'"
+                (ngModelChange)="changeUserPlan(selectedUserDetail, $event)"
+                [title]="i18n.t('ADMIN_USERS_PLAN_TIP')"
+              >
+                <option *ngFor="let opt of availablePlanOptions" [value]="opt.code">
+                  {{ opt.label }}
+                </option>
+              </select>
             </div>
             <div class="detail-item">
               <span class="detail-label">{{ i18n.t('ADMIN_DETAILS_STATUS') }}</span>
@@ -2324,7 +2276,7 @@
   </div>
 
   <!-- Modale Suppression Définitive Utilisateur -->
-  <div class="modal-overlay" *ngIf="isDeleteUserModalOpen">
+  <div class="modal-overlay modal-secondary" *ngIf="isDeleteUserModalOpen">
     <div class="modal-dialog" style="max-width: 520px; border-color: rgba(239, 68, 68, 0.4);">
       <h3 class="modal-title" style="color: #f87171;">🗑️ {{ i18n.t('ADMIN_DELETE_TITLE') }}</h3>
 

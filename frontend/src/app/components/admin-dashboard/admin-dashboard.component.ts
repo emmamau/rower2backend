@@ -521,7 +521,7 @@ export class AdminDashboardComponent implements OnInit {
     this.adminService.revokeUser(this.userToRevoke.id, targetState).subscribe({
       next: (res) => {
         if (res.success && this.userToRevoke) {
-          this.userToRevoke.isRevoked = targetState;
+          this.syncUserAcrossViews(this.userToRevoke.id, { isRevoked: targetState });
           this.feedbackMessage = res.message;
         }
         this.closeRevokeModal();
@@ -587,7 +587,7 @@ export class AdminDashboardComponent implements OnInit {
     this.adminService.updateUserRole(user.id, targetRole).subscribe({
       next: (res) => {
         if (res.success) {
-          user.role = targetRole;
+          this.syncUserAcrossViews(user.id, { role: targetRole });
           this.feedbackMessage = res.message;
           this.syncOwnProfileIfAffected(user.id, { role: targetRole });
         }
@@ -608,7 +608,7 @@ export class AdminDashboardComponent implements OnInit {
     this.adminService.updateUserPlan(user.id, cleanPlan).subscribe({
       next: (res) => {
         if (res.success) {
-          user.subscriptionTier = cleanPlan;
+          this.syncUserAcrossViews(user.id, { subscriptionTier: cleanPlan });
           this.feedbackMessage = res.message;
           this.syncOwnProfileIfAffected(user.id, { plan: cleanPlan });
         }
@@ -654,8 +654,10 @@ export class AdminDashboardComponent implements OnInit {
       next: (res) => {
         this.isSavingQuotas = false;
         if (res.success && res.user) {
-          user.customConcurrentRooms = res.user.customConcurrentRooms;
-          user.customWeeklyRooms = res.user.customWeeklyRooms;
+          this.syncUserAcrossViews(user.id, {
+            customConcurrentRooms: res.user.customConcurrentRooms,
+            customWeeklyRooms: res.user.customWeeklyRooms
+          });
           this.feedbackMessage = res.message;
         }
         this.closeQuotaModal();
@@ -787,6 +789,16 @@ export class AdminDashboardComponent implements OnInit {
     if (t === 'premium' || t === 'pro' || t === 'elite_pro') return 15;
     if (t === 'intermediate' || t === 'standard' || t === 'club') return 10;
     return 5;
+  }
+
+  private syncUserAcrossViews(userId: string, patch: Partial<AdminUserItem>): void {
+    const idx = this.usersList.findIndex(item => item.id === userId);
+    if (idx !== -1) {
+      Object.assign(this.usersList[idx], patch);
+    }
+    if (this.selectedUserDetail && this.selectedUserDetail.id === userId) {
+      Object.assign(this.selectedUserDetail, patch);
+    }
   }
 
   private syncOwnProfileIfAffected(affectedUserId: string, updates: { role?: string; plan?: string }): void {
@@ -1207,7 +1219,7 @@ export class AdminDashboardComponent implements OnInit {
     this.adminService.updateUserTester(user.id, nextIsTester).subscribe({
       next: (res) => {
         if (res.success) {
-          user.isTester = nextIsTester;
+          this.syncUserAcrossViews(user.id, { isTester: nextIsTester });
           this.feedbackMessage = res.message;
         }
         this.cdr.markForCheck();
