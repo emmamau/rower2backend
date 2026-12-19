@@ -31,11 +31,13 @@ function loadTranspiledModule(relPath) {
 const {
   ACTIVE_ROOM_STORAGE_KEYS,
   SCHEDULED_ROOM_GRACE_MS,
+  AUTO_JOIN_SCHEDULED_GRACE_MS,
   ACCEPTED_DUEL_GRACE_MS,
   isRoomClosedOrInvalid,
   isRoomCompleted,
   isRoomActive,
   isPrivateRoomObsolete,
+  isRoomEligibleForAutoJoin,
   isDuelChallengeObsolete,
   purgeActiveRoomStorage,
 } = loadTranspiledModule('src/app/utils/room-validation.util.ts');
@@ -117,7 +119,7 @@ test('app.ts clears transient UI on init, skips completed auto-restore on /, and
   assert.match(appSrc, /document\.addEventListener\('visibilitychange',\s*this\.resumeVisibilityListener\)/);
   assert.match(appSrc, /window\.removeEventListener\('pageshow',\s*this\.pageshowListener\)/);
   assert.match(appSrc, /document\.removeEventListener\('visibilitychange',\s*this\.resumeVisibilityListener\)/);
-  assert.match(appSrc, /if\s*\(active\s*&&\s*!isRoomClosedOrInvalid\(active\)\s*&&\s*!isRoomCompleted\(active\)\)/);
+  assert.match(appSrc, /if\s*\(active\s*&&\s*!isRoomClosedOrInvalid\(active\)\s*&&\s*!isRoomCompleted\(active\)\s*&&\s*isRoomEligibleForAutoJoin\(active\)\)/);
   assert.match(appSrc, /if\s*\(!isPreview\s*&&\s*!isRoomCompleted\(room\)\s*&&\s*!isRoomClosedOrInvalid\(room\)\s*&&\s*room\?\.race\?\.id\)/);
 });
 
@@ -244,4 +246,110 @@ test('room-validation.util: isPrivateRoomObsolete and isDuelChallengeObsolete en
     ),
     true
   );
+});
+
+test('room-validation.util: isRoomEligibleForAutoJoin rejects overdue private and permanent rooms while allowing live/future ones', () => {
+  const scheduledAt = Date.UTC(2026, 5, 1, 20, 0, 0); // 20:00 UTC
+
+  // 1. Future scheduled private room -> eligible
+  assert.equal(
+    isRoomEligibleForAutoJoin(
+      {
+        status: 'WAITING',
+        startMode: 'scheduled',
+        scheduledStartTime: new Date(scheduledAt).toISOString(),
+        race: { id: 'PRIV_FUT', status: 'WAITING' },
+      },
+      scheduledAt - 30 * 60 * 1000
+    ),
+    true
+  );
+
+  // 2. Future scheduled permanent room -> eligible
+  assert.equal(
+    isRoomEligibleForAutoJoin(
+      {
+        status: 'WAITING',
+        startMode: 'scheduled',
+        isPermanent: true,
+        permanentRoomId: 'perm_1',
+        scheduledStartTime: new Date(scheduledAt).toISOString(),
+        race: { id: 'PERM_FUT', status: 'WAITING', isPermanent: true, permanentRoomId: 'perm_1' },
+      },
+      scheduledAt - 10 * 60 * 1000
+    ),
+    true
+  );
+
+  // 3. Within 5-minute grace period -> still eligible
+  assert.equal(
+    isRoomEligibleForAutoJoin(
+      {
+        status: 'WAITING',
+        startMode: 'scheduled',
+        isPermanent: true,
+        scheduledStartTime: new Date(scheduledAt).toISOString(),
+        race: { id: 'PERM_GRACE', status: 'WAITING', isPermanent: true },
+      },
+      scheduledAt + (AUTO_JOIN_SCHEDULED_GRACE_MS - 1000)
+    ),
+    true
+  );
+
+  // 4. Overdue private room (20:00 start, 21:30 now) -> rejected
+  assert.equal(
+    isRoomEligibleForAutoJoin(
+      {
+        status: 'WAITING',
+        startMode: 'scheduled',
+        scheduledStartTime: new Date(scheduledAt).toISOString(),
+        race: { id: 'PRIV_LATE', status: 'WAITING' },
+      },
+      scheduledAt + 90 * 60 * 1000
+    ),
+    false
+  );
+
+  // 5. Overdue permanent room (20:00 start, 21:30 now) -> rejected for auto-join,
+  //    while isPrivateRoomObsolete() still keeps it in the room list
+  const overduePermanent = {
+    status: 'WAITING',
+    startMode: 'scheduled',
+    isPermanent: true,
+    permanentRoomId: 'perm_1',
+    scheduledStartTime: new Date(scheduledAt).toISOString(),
+    race: { id: 'PERM_LATE', status: 'WAITING', isPermanent: true, permanentRoomId: 'perm_1' },
+  };
+  assert.equal(isRoomEligibleForAutoJoin(overduePermanent, scheduledAt + 90 * 60 * 1000), false);
+  assert.equal(isPrivateRoomObsolete(overduePermanent, scheduledAt + 90 * 60 * 1000), false);
+
+  // 6. Overdue timestamp stored in race.scheduledStartTimeEpoch -> rejected
+  assert.equal(
+    isRoomEligibleForAutoJoin(
+      {
+        status: 'LOBBY',
+        isPermanent: true,
+        race: { id: 'PERM_EPOCH', status: 'LOBBY', scheduledStartTimeEpoch: scheduledAt },
+      },
+      scheduledAt + AUTO_JOIN_SCHEDULED_GRACE_MS + 1
+    ),
+    false
+  );
+
+  // 7. Live RUNNING / IN_PROGRESS / COUNTDOWN room past scheduledStartTime -> still eligible
+  for (const status of ['RUNNING', 'IN_PROGRESS', 'COUNTDOWN']) {
+    assert.equal(
+      isRoomEligibleForAutoJoin(
+        {
+          status,
+          startMode: 'scheduled',
+          isPermanent: true,
+          scheduledStartTime: new Date(scheduledAt).toISOString(),
+          race: { id: 'PERM_LIVE', status },
+        },
+        scheduledAt + 90 * 60 * 1000
+      ),
+      true
+    );
+  }
 });

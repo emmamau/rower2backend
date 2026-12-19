@@ -57,6 +57,7 @@ import {
   isPrivateRoomObsolete,
   isRoomClosedOrInvalid,
   isRoomCompleted,
+  isRoomEligibleForAutoJoin,
   purgeActiveRoomStorage,
 } from './utils/room-validation.util';
 import { interval, Subscription, of, Observable, Subject, forkJoin } from 'rxjs';
@@ -2828,6 +2829,15 @@ export class AppComponent implements OnInit, OnDestroy {
               this.isPostRaceRankingActive = true;
             }
           }
+          this.cdr.markForCheck();
+          return;
+        }
+        if (!isRoomEligibleForAutoJoin(room)) {
+          purgeActiveRoomStorage();
+          this.clearTransientRaceEndUi();
+          this.exitPrivateRoomToPublic(true, undefined, true);
+          this.initGameLoop();
+          this.setSiteView('home');
           this.cdr.markForCheck();
           return;
         }
@@ -5947,26 +5957,7 @@ export class AppComponent implements OnInit, OnDestroy {
         catchError(() => of({ activeRoom: null }))
       ).subscribe((res) => {
         const active = res?.activeRoom;
-        if (
-          active &&
-          active.race?.id &&
-          active.status !== 'STOPPED' &&
-          active.status !== 'CANCELLED' &&
-          active.status !== 'ABANDONED' &&
-          active.race?.status !== 'CANCELLED' &&
-          active.race?.status !== 'ABANDONED'
-        ) {
-          const isCompleted =
-            active.race?.status === 'COMPLETED' ||
-            active.status === 'COMPLETED' ||
-            active.status === 'finished';
-          if (isCompleted) {
-            this.isPrivateRoomCompleted = true;
-            this.isPostRaceRankingActive = true;
-            if (active.race?.id && !this.liveObservedRaceIds.has(active.race.id)) {
-              this.hydratedEndedRaceIds.add(active.race.id);
-            }
-          }
+        if (active && !isRoomClosedOrInvalid(active) && !isRoomCompleted(active) && isRoomEligibleForAutoJoin(active)) {
           if (active.lane) {
             this.myAssignedLane = active.lane;
           }
@@ -5985,6 +5976,12 @@ export class AppComponent implements OnInit, OnDestroy {
           } catch {}
           this.activatePrivateRoom(active, false, Boolean(active.isAwaitingWatchPin));
           this.cdr.markForCheck();
+        } else {
+          purgeActiveRoomStorage();
+          if (this.activePrivateRoom) {
+            this.exitPrivateRoomToPublic(true, undefined, true);
+            this.initGameLoop();
+          }
         }
       });
     }
@@ -8570,7 +8567,7 @@ export class AppComponent implements OnInit, OnDestroy {
         catchError(() => of({ activeRoom: null }))
       ).subscribe((res) => {
         const active = res?.activeRoom;
-        if (active && !isRoomClosedOrInvalid(active) && !isRoomCompleted(active)) {
+        if (active && !isRoomClosedOrInvalid(active) && !isRoomCompleted(active) && isRoomEligibleForAutoJoin(active)) {
           if (active.lane) {
             this.myAssignedLane = active.lane;
           }
