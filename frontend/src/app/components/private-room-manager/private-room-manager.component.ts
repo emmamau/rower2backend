@@ -95,6 +95,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   @Output() raceStartTriggered = new EventEmitter<{ countdownSeconds: number; isFirstStroke?: boolean }>();
   @Output() roomsOrDuelsCountChanged = new EventEmitter<void>();
   @Output() openSubscriptionModalRequest = new EventEmitter<void>();
+  @Output() leaveRoomRequest = new EventEmitter<void>();
 
   activeTab: PrivateModalTab = 'create';
   isBannerCollapsed = false;

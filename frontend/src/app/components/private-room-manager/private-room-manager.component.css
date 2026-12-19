@@ -126,6 +126,54 @@
   color: #ffffff;
 }
 
+.priv-btn-leave-banner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 34px;
+  padding: 0.3rem 0.72rem;
+  border-radius: 8px;
+  border: 1.5px solid rgba(251, 113, 133, 0.72);
+  background: rgba(244, 63, 94, 0.14);
+  color: #fda4af;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.priv-btn-leave-banner:hover,
+.priv-btn-leave-banner:active {
+  background: rgba(244, 63, 94, 0.28);
+  border-color: #fb7185;
+  color: #ffffff;
+}
+
+.priv-btn-leave-sm {
+  background: rgba(244, 63, 94, 0.16);
+  border: 1px solid rgba(251, 113, 133, 0.65);
+  color: #fda4af;
+  min-width: 30px;
+  min-height: 28px;
+  padding: 0.1rem 0.4rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.priv-btn-leave-sm:hover,
+.priv-btn-leave-sm:active {
+  background: rgba(244, 63, 94, 0.32);
+  border-color: #fb7185;
+  color: #ffffff;
+}
+
 .priv-btn-collapse-toggle.is-expand {
   min-height: 28px;
   padding: 0.18rem 0.55rem;
@@ -474,19 +522,31 @@
   flex: 1 1 280px;
   min-inline-size: 0;
   border-color: rgba(0, 240, 255, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   flex-wrap: nowrap;
   gap: 0.45rem;
 }
 
 .priv-code-box.url-highlight.is-expanded {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .priv-url-btn-row {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
   flex-shrink: 0;
+}
+
+.priv-url-btn-row .priv-btn-mini {
+  width: 100%;
+  min-height: 38px;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .priv-btn-gear-inline {
@@ -1118,7 +1178,12 @@
 @media (max-width: 767px) {
   .priv-active-banner {
     padding: 0.5rem 0.6rem;
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
     gap: 0.35rem;
+  }
+
+  .priv-active-banner.is-collapsed {
+    padding-bottom: 0.2rem;
   }
 
   .priv-banner-top {
@@ -1131,8 +1196,13 @@
     gap: 0.4rem;
   }
 
-  .priv-banner-nav .priv-btn-collapse-toggle {
+  .priv-banner-nav .priv-btn-leave-banner {
     flex: 1 1 auto;
+    min-height: 38px;
+  }
+
+  .priv-banner-nav .priv-btn-collapse-toggle {
+    flex: 0 1 auto;
     min-height: 38px;
   }
 

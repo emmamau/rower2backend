@@ -375,8 +375,12 @@ export class RowerService {
     });
   }
 
-  getUserLatestActivity(userId: string): Observable<RowerData> {
-    return this.http.get<RowerData>(`${this.apiUrl}/api/activity/latest?userId=${encodeURIComponent(userId)}`);
+  getUserLatestActivity(userId: string, activityId?: string): Observable<RowerData> {
+    let params = new HttpParams().set('userId', userId);
+    if (activityId && activityId.trim()) {
+      params = params.set('activityId', activityId.trim());
+    }
+    return this.http.get<RowerData>(`${this.apiUrl}/api/activity/latest`, { params });
   }
 
   getUserProfile(userId: string): Observable<UserProfileResponse> {

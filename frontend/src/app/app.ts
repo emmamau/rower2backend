@@ -58,6 +58,9 @@ import {
   isRoomClosedOrInvalid,
   isRoomCompleted,
   isRoomEligibleForAutoJoin,
+  isPrivateRoomDismissed,
+  markPrivateRoomDismissed,
+  clearPrivateRoomDismissed,
   purgeActiveRoomStorage,
 } from './utils/room-validation.util';
 import { interval, Subscription, of, Observable, Subject, forkJoin } from 'rxjs';
@@ -286,10 +289,27 @@ export class AppComponent implements OnInit, OnDestroy {
   activeDnfSummary: { distance: number; formattedText: string } | null = null;
   private dnfAutoExitTimer: any = null;
 
+  private resetRaceHudState(options?: { clearRacers?: boolean }): void {
+    this.myActivity = null;
+    this.myRank = null;
+    this.distToLeader = 0;
+    this.distToPrev = 0;
+    this.distToNext = 0;
+    this.selectedSpectatorUserId = '';
+    if (options?.clearRacers) {
+      this.racers = [];
+      this.liveMetricsList = [];
+      (this as any)._lastLeaderboardRaceId = '';
+      (this as any)._lastLeaderboardSeq = 0;
+      (this as any)._lastLeaderboardServerTsMs = 0;
+    }
+  }
+
   togglePublicRacePreview(): void {
     if (!this.activePrivateRoom) return;
     this.isPublicRacePreview = !this.isPublicRacePreview;
     if (this.isPublicRacePreview) {
+      this.resetRaceHudState({ clearRacers: true });
       this.rowerService.getNextRace().subscribe({
         next: (raceData) => {
           if (raceData) {
@@ -1818,6 +1838,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.dnfAutoExitTimer = null;
     }
     this.stopVirtualRowerTelemetryLoop();
+    this.resetRaceHudState({ clearRacers: true });
     this.virtualRowerService.deactivate();
     if (this.joinedSocketRaceId) {
       this.socketService.leaveRaceRoom(this.joinedSocketRaceId);
@@ -1908,6 +1929,7 @@ export class AppComponent implements OnInit, OnDestroy {
           if (isNewRaceInLoop) {
             this.goHoldUntilMs = 0;
             this.goTransitionLockUntilMs = 0;
+            this.resetRaceHudState({ clearRacers: true });
           }
           const inGoTransitionLoop = Date.now() < this.goTransitionLockUntilMs && !isNewRaceInLoop && (raceData.secondsRemaining ?? 0) <= 5;
           this.nextRaceInfo = raceData;
@@ -2230,16 +2252,35 @@ export class AppComponent implements OnInit, OnDestroy {
                 }
               }
               this.cdr.markForCheck();
-            } else if (!this.myActivity && !this.activePrivateRoom) {
-              // 2. Si AUCUNE donnée en mémoire, interroger son activité récente une seule fois
-              this.rowerService.getUserLatestActivity(this.activeUserId).pipe(
-                catchError(() => of(null))
-              ).subscribe((latest) => {
-                if (latest && !this.myActivity) {
-                  this.myActivity = latest;
-                  this.cdr.markForCheck();
-                }
-              });
+            } else if (!this.activePrivateRoom) {
+              // 2. Utilisateur non engagé dans la course publique active : purger tout résidu d'une autre course
+              //    (ne jamais restaurer une ancienne course abandonnée via /api/activity/latest sans activityId).
+              const currentRaceId = String(raceData.race?.id || '').trim();
+              const activityRaceId = String(this.myActivity?.activityId || '').trim();
+              const isStaleOtherRace = Boolean(
+                this.myActivity && activityRaceId && currentRaceId && activityRaceId !== currentRaceId
+              );
+              const isStaleAbandoned = Boolean(
+                this.myActivity && isAbandonedStatus(this.myActivity.status)
+              );
+              if (this.myActivity && (isStaleOtherRace || isRaceWaitingOrCountdown || isStaleAbandoned)) {
+                this.resetRaceHudState();
+              } else if (!this.myActivity && currentRaceId && !isRaceWaitingOrCountdown) {
+                this.rowerService.getUserLatestActivity(this.activeUserId, currentRaceId).pipe(
+                  catchError(() => of(null))
+                ).subscribe((latest) => {
+                  const latestRaceId = String(latest?.activityId || '').trim();
+                  if (
+                    latest &&
+                    !this.myActivity &&
+                    latestRaceId === currentRaceId &&
+                    !isAbandonedStatus(latest.status)
+                  ) {
+                    this.myActivity = latest;
+                    this.cdr.markForCheck();
+                  }
+                });
+              }
             }
           });
 
@@ -2837,7 +2878,7 @@ export class AppComponent implements OnInit, OnDestroy {
           this.cdr.markForCheck();
           return;
         }
-        if (!isRoomEligibleForAutoJoin(room)) {
+        if (!isRoomEligibleForAutoJoin(room) || isPrivateRoomDismissed(room)) {
           purgeActiveRoomStorage();
           this.clearTransientRaceEndUi();
           this.exitPrivateRoomToPublic(true, undefined, true);
@@ -4344,7 +4385,10 @@ export class AppComponent implements OnInit, OnDestroy {
       const roomCode = (leavingRoom.code || leavingRoom.race?.code || '').trim();
       const roomId = (leavingRoom.race?.id || '').trim();
       this.exitPrivateRoomToPublic(true, undefined, false, detachOnly, forceAbandon);
-      if (forceAbandon) {
+      if (detachOnly) {
+        markPrivateRoomDismissed(roomId, roomCode);
+      } else if (forceAbandon) {
+        clearPrivateRoomDismissed(roomId, roomCode);
         this.removeSavedSalonFromStorage(roomId, roomCode);
         this.refreshPendingPrivateAndDuels();
       }
@@ -5100,6 +5144,16 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.selectedSpectatorUserId && this.selectedSpectatorUserId !== this.activeUserId) {
       const found = this.racers.find(r => r.userId === this.selectedSpectatorUserId);
       if (found) return found;
+    }
+    if (!this.myActivity) return null;
+    const activeRaceId = String(
+      (!this.isPublicRacePreview && this.activePrivateRoom?.race?.id)
+        ? this.activePrivateRoom.race.id
+        : (this.nextRaceInfo?.race?.id || '')
+    ).trim();
+    const activityRaceId = String(this.myActivity.activityId || '').trim();
+    if (activeRaceId && activityRaceId && activityRaceId !== activeRaceId) {
+      return null;
     }
     return this.myActivity;
   }
@@ -5962,7 +6016,7 @@ export class AppComponent implements OnInit, OnDestroy {
         catchError(() => of({ activeRoom: null }))
       ).subscribe((res) => {
         const active = res?.activeRoom;
-        if (active && !isRoomClosedOrInvalid(active) && !isRoomCompleted(active) && isRoomEligibleForAutoJoin(active)) {
+        if (active && !isRoomClosedOrInvalid(active) && !isRoomCompleted(active) && isRoomEligibleForAutoJoin(active) && !isPrivateRoomDismissed(active)) {
           if (active.lane) {
             this.myAssignedLane = active.lane;
           }
@@ -6612,6 +6666,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   onPrivateRoomSelected(event: { payload: PrivateRacePayload; pushUrl: boolean; isPreview?: boolean }): void {
+    clearPrivateRoomDismissed(event.payload?.race?.id, event.payload?.code || event.payload?.race?.code);
     const isPreview = event.isPreview !== undefined ? event.isPreview : true;
     this.activeCoachState = event.payload?.coachLiveState || event.payload?.race?.coachLiveState || null;
     this.activatePrivateRoom(event.payload, event.pushUrl, isPreview);
@@ -8608,7 +8663,7 @@ export class AppComponent implements OnInit, OnDestroy {
         catchError(() => of({ activeRoom: null }))
       ).subscribe((res) => {
         const active = res?.activeRoom;
-        if (active && !isRoomClosedOrInvalid(active) && !isRoomCompleted(active) && isRoomEligibleForAutoJoin(active)) {
+        if (active && !isRoomClosedOrInvalid(active) && !isRoomCompleted(active) && isRoomEligibleForAutoJoin(active) && !isPrivateRoomDismissed(active)) {
           if (active.lane) {
             this.myAssignedLane = active.lane;
           }

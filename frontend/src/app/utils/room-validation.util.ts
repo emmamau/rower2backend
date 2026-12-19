@@ -5,6 +5,87 @@ export const ACTIVE_ROOM_STORAGE_KEYS = [
   'rower_active_private_room_code',
 ] as const;
 
+export const DISMISSED_ROOMS_STORAGE_KEY = 'rower_dismissed_private_room_ids';
+
+function getDefaultStorage(): Storage | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function readDismissedRoomIds(storage?: Pick<Storage, 'getItem'> | null): Set<string> {
+  const target = storage ?? getDefaultStorage();
+  if (!target) return new Set<string>();
+  try {
+    const raw = target.getItem(DISMISSED_ROOMS_STORAGE_KEY);
+    if (!raw) return new Set<string>();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set<string>();
+    return new Set(parsed.map((v) => String(v ?? '').trim()).filter(Boolean));
+  } catch {
+    return new Set<string>();
+  }
+}
+
+function writeDismissedRoomIds(ids: Set<string>, storage?: Pick<Storage, 'setItem' | 'removeItem'> | null): void {
+  const target = storage ?? getDefaultStorage();
+  if (!target) return;
+  try {
+    if (ids.size === 0) {
+      target.removeItem(DISMISSED_ROOMS_STORAGE_KEY);
+    } else {
+      target.setItem(DISMISSED_ROOMS_STORAGE_KEY, JSON.stringify(Array.from(ids)));
+    }
+  } catch {
+    // Ignore storage access errors (SSR / restricted WebView)
+  }
+}
+
+export function markPrivateRoomDismissed(
+  roomId?: string | null,
+  roomCode?: string | null,
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null
+): void {
+  const cleanId = String(roomId ?? '').trim();
+  const cleanCode = String(roomCode ?? '').trim().toUpperCase();
+  if (!cleanId && !cleanCode) return;
+  const ids = readDismissedRoomIds(storage);
+  if (cleanId) ids.add(cleanId);
+  if (cleanCode) ids.add(`code:${cleanCode}`);
+  writeDismissedRoomIds(ids, storage);
+}
+
+export function clearPrivateRoomDismissed(
+  roomId?: string | null,
+  roomCode?: string | null,
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null
+): void {
+  const cleanId = String(roomId ?? '').trim();
+  const cleanCode = String(roomCode ?? '').trim().toUpperCase();
+  if (!cleanId && !cleanCode) return;
+  const ids = readDismissedRoomIds(storage);
+  let changed = false;
+  if (cleanId && ids.delete(cleanId)) changed = true;
+  if (cleanCode && ids.delete(`code:${cleanCode}`)) changed = true;
+  if (changed) {
+    writeDismissedRoomIds(ids, storage);
+  }
+}
+
+export function isPrivateRoomDismissed(
+  room?: PrivateRacePayload | { race?: { id?: string | null; code?: string | null } | null; code?: string | null } | null,
+  storage?: Pick<Storage, 'getItem'> | null
+): boolean {
+  if (!room) return false;
+  const ids = readDismissedRoomIds(storage);
+  if (ids.size === 0) return false;
+  const cleanId = String(room.race?.id ?? '').trim();
+  const cleanCode = String(room.code ?? room.race?.code ?? '').trim().toUpperCase();
+  return Boolean((cleanId && ids.has(cleanId)) || (cleanCode && ids.has(`code:${cleanCode}`)));
+}
+
 const CLOSED_OR_INVALID_ROOM_STATUSES = new Set([
   'STOPPED',
   'CANCELLED',

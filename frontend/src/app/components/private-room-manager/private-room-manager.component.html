@@ -51,6 +51,14 @@
           }
           <button
             type="button"
+            class="priv-btn-mini priv-btn-leave-sm"
+            (click)="leaveRoomRequest.emit()"
+            [attr.aria-label]="i18n.t('BTN_LEAVE_ROOM_TO_PUBLIC')"
+            [title]="i18n.t('BTN_LEAVE_ROOM_TO_PUBLIC')">
+            🚪
+          </button>
+          <button
+            type="button"
             class="priv-btn-collapse-toggle is-expand"
             (click)="toggleBannerCollapse()"
             [attr.aria-expanded]="false"
@@ -100,6 +108,14 @@
               ⚙️
             </button>
           }
+          <button
+            type="button"
+            class="priv-btn-leave-banner"
+            (click)="leaveRoomRequest.emit()"
+            [attr.aria-label]="i18n.t('BTN_LEAVE_ROOM_TO_PUBLIC')"
+            [title]="i18n.t('BTN_LEAVE_ROOM_TO_PUBLIC')">
+            {{ i18n.t('BTN_LEAVE_ROOM_TO_PUBLIC') }}
+          </button>
           <button
             type="button"
             class="priv-btn-collapse-toggle"
