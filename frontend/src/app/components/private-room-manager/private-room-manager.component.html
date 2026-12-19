@@ -1962,6 +1962,11 @@
                             {{ statusChip.label }}
                           </span>
                         }
+                      } @else if (isSalonInvited(salon)) {
+                        <span class="priv-role-chip is-invited">
+                          {{ i18n.t('INVITED_TAG') }}
+                        </span>
+                        <strong class="priv-saved-name">{{ salon.title }}</strong>
                       } @else {
                         <span class="priv-role-chip" [class.is-host]="salon.isHost">
                           {{ salon.isHost ? i18n.t('HOST_TAG') : i18n.t('GUEST_TAG') }}
@@ -1991,12 +1996,14 @@
                       (click)="openSavedSalon(salon)">
                       {{ i18n.t('BTN_OPEN_ROOM') }}
                     </button>
-                    <button
-                      type="button"
-                      class="priv-btn-mini"
-                      (click)="copySavedSalonUrl(salon, $event)">
-                      {{ i18n.t('BTN_COPY_URL') }}
-                    </button>
+                    @if (!isSalonInvited(salon)) {
+                      <button
+                        type="button"
+                        class="priv-btn-mini"
+                        (click)="copySavedSalonUrl(salon, $event)">
+                        {{ i18n.t('BTN_COPY_URL') }}
+                      </button>
+                    }
                     <button
                       type="button"
                       class="priv-btn-mini priv-btn-mini-danger"

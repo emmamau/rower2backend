@@ -432,6 +432,7 @@ export const pt: Record<string, string> = {
   'BTN_OPEN_ROOM': 'Abrir',
   'HOST_TAG': 'ANFITRIÃO',
   'GUEST_TAG': 'CONVIDADO',
+  'INVITED_TAG': 'CONVITE',
   'INVITE_MSG_HEADER': 'Rower Race — Convite para Sala Privada',
 
   // Subscriptions & Pricing Modal

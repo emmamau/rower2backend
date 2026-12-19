@@ -552,6 +552,7 @@ const Map<String, String> stringsEs = {
   'room_list_empty': 'No hay salas privadas activas.',
   'room_list_manage_share': 'GESTIONAR / COMPARTIR',
   'room_list_join': 'UNIRSE',
+  'room_invited_badge': 'INVITACIÓN',
   'room_duel_empty': 'Aún no hay desafíos de Duelo 1v1.',
   'room_duel_from': 'Desafío de {opponent}',
   'room_duel_accept': 'ACEPTAR',

@@ -226,10 +226,10 @@ export class RowerService {
     );
   }
 
-  listPrivateRaces(hostUserId?: string, codes?: string[]): Observable<{ success: boolean; races: PrivateRacePayload[] }> {
+  listPrivateRaces(userId?: string, codes?: string[]): Observable<{ success: boolean; races: PrivateRacePayload[] }> {
     let params = this.withCacheBuster();
-    if (hostUserId && hostUserId.trim()) {
-      params = params.set('hostUserId', hostUserId.trim());
+    if (userId && userId.trim()) {
+      params = params.set('userId', userId.trim());
     }
     if (codes && codes.length > 0) {
       params = params.set('codes', codes.join(','));

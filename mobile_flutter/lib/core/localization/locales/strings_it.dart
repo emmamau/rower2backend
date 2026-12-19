@@ -552,6 +552,7 @@ const Map<String, String> stringsIt = {
   'room_list_empty': 'Nessuna stanza privata attiva.',
   'room_list_manage_share': 'GESTISCI / CONDIVIDI',
   'room_list_join': 'UNISCITI',
+  'room_invited_badge': 'INVITO',
   'room_duel_empty': 'Nessuna sfida Duello 1v1 al momento.',
   'room_duel_from': 'Sfida da {opponent}',
   'room_duel_accept': 'ACCETTA',

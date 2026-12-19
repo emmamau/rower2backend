@@ -218,6 +218,9 @@ export interface PrivateRacePayload extends NextRaceInfo {
   pinCode?: string;
   isPermanent?: boolean;
   permanentRoomId?: string | null;
+  myRole?: 'host' | 'participant' | 'pending' | 'invited' | 'duel_challenger' | 'duel_challenged' | string;
+  isInvited?: boolean;
+  invitationStatus?: 'INVITED' | 'ACCEPTED' | 'PENDING' | null;
 }
 
 export interface SavedPrivateSalon {
@@ -227,6 +230,9 @@ export interface SavedPrivateSalon {
   title: string;
   targetDistance: number;
   isHost: boolean;
+  myRole?: string;
+  isInvited?: boolean;
+  invitationStatus?: 'INVITED' | 'ACCEPTED' | 'PENDING' | null;
   savedAt: string;
   startMode?: 'manual' | 'scheduled';
   scheduledStartTime?: string;

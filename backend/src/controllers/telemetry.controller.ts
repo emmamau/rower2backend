@@ -2052,9 +2052,19 @@ export class TelemetryController {
         const serialized = [];
         for (const entry of combined) {
           const payload = await buildPrivateRacePayload(entry.race);
+          const isInvited = entry.role === "invited" || entry.isPendingDuelInvite;
+          const invitationStatus = isInvited
+            ? "INVITED"
+            : entry.role === "pending"
+              ? "PENDING"
+              : entry.role === "participant" || entry.role === "duel_challenged"
+                ? "ACCEPTED"
+                : null;
           serialized.push({
             ...payload,
             myRole: entry.role,
+            isInvited,
+            invitationStatus,
             isPendingDuelInvite: entry.isPendingDuelInvite,
             ...(entry.duelChallengeId ? { duelChallengeId: entry.duelChallengeId } : {}),
           });

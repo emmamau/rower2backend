@@ -173,6 +173,12 @@
   color: #ffe600;
 }
 
+.priv-role-chip.is-invited {
+  background: rgba(0, 229, 255, 0.16);
+  border-color: #00e5ff;
+  color: #67e8f9;
+}
+
 .priv-role-chip.is-duel-chip {
   background: rgba(255, 102, 0, 0.2);
   border-color: #ff6600;

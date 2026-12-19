@@ -297,6 +297,8 @@ class PrivateRoomSummary {
   final bool isDuel1v1;
   final String scenery;
   final String myRole;
+  final bool isInvited;
+  final String? invitationStatus;
   final bool isPendingDuelInvite;
   final String? duelChallengeId;
   final bool isPermanent;
@@ -344,6 +346,8 @@ class PrivateRoomSummary {
     required this.isDuel1v1,
     this.scenery = 'nature',
     this.myRole = '',
+    this.isInvited = false,
+    this.invitationStatus,
     this.isPendingDuelInvite = false,
     this.duelChallengeId,
     this.isPermanent = false,
@@ -363,6 +367,15 @@ class PrivateRoomSummary {
   }
 
   bool get isCompleted => status == 'completed' || status == 'finished';
+
+  bool get isInvitedRoom {
+    if (isDuel1v1) return false;
+    final roleNorm = myRole.toLowerCase().trim();
+    if (roleNorm == 'host') return false;
+    return isInvited ||
+        roleNorm == 'invited' ||
+        (invitationStatus ?? '').toUpperCase().trim() == 'INVITED';
+  }
 
   /// Retourne true si le salon est terminal ou dépassé au-delà de la grâce de 2h.
   /// Ne purge jamais un salon permanent ni une course en cours.
@@ -475,6 +488,10 @@ class PrivateRoomSummary {
       isDuel1v1: isDuel1v1,
       scenery: (json['scenery'] ?? race['scenery'] ?? 'nature').toString(),
       myRole: (json['myRole'] ?? '').toString(),
+      isInvited: json['isInvited'] == true ||
+          (json['myRole'] ?? '').toString().toLowerCase().trim() == 'invited' ||
+          json['isPendingDuelInvite'] == true,
+      invitationStatus: json['invitationStatus']?.toString(),
       isPendingDuelInvite: json['isPendingDuelInvite'] == true,
       duelChallengeId: json['duelChallengeId']?.toString(),
       isPermanent: json['isPermanent'] == true || race['isPermanent'] == true,

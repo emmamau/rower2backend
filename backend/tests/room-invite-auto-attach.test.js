@@ -128,6 +128,18 @@ test('1. Invitation d un utilisateur existant par e-mail (casse mixte) rattache 
     const found = listBody.races.find((r) => r.race.id === created.race.id);
     assert.ok(found, 'Le salon doit apparaître dans la liste de l utilisateur invité');
     assert.equal(found.myRole, 'invited');
+    assert.equal(found.isInvited, true);
+    assert.equal(found.invitationStatus, 'INVITED');
+
+    // Vérifier que l'organisateur continue de voir son salon normalement
+    const hostListRes = await fetch(`${baseUrl}/api/v1/races/private?userId=${encodeURIComponent(host.id)}`);
+    assert.equal(hostListRes.status, 200);
+    const hostListBody = await hostListRes.json();
+    const hostFound = hostListBody.races.find((r) => r.race.id === created.race.id);
+    assert.ok(hostFound, 'Le salon doit apparaître dans la liste de l organisateur');
+    assert.equal(hostFound.myRole, 'host');
+    assert.equal(hostFound.isInvited, false);
+    assert.equal(hostFound.invitationStatus, null);
 
     // Vérifier également /api/v1/races/user-enrolled
     const enrolledRes = await fetch(`${baseUrl}/api/v1/races/user-enrolled?userId=${encodeURIComponent(guest.id)}`);

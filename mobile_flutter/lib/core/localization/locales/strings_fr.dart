@@ -552,6 +552,7 @@ const Map<String, String> stringsFr = {
   'room_list_empty': 'Aucun salon privé actif.',
   'room_list_manage_share': 'GÉRER / PARTAGER',
   'room_list_join': 'REJOINDRE',
+  'room_invited_badge': 'INVITATION',
   'room_duel_empty': 'Aucun défi Duel 1v1 pour le moment.',
   'room_duel_from': 'Défi de {opponent}',
   'room_duel_accept': 'ACCEPTER',

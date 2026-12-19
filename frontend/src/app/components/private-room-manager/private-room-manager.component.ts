@@ -3380,6 +3380,12 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       return;
     }
 
+    const myRole = payload.myRole || (isHost ? 'host' : undefined);
+    const isInvited = Boolean(payload.isInvited || myRole === 'invited' || (payload as any)?.isPendingDuelInvite);
+    const invitationStatus: 'INVITED' | 'ACCEPTED' | 'PENDING' | null =
+      payload.invitationStatus ??
+      (isInvited ? 'INVITED' : myRole === 'pending' ? 'PENDING' : myRole === 'participant' ? 'ACCEPTED' : null);
+
     const entry: SavedPrivateSalon = {
       id: payload.race.id,
       code,
@@ -3387,6 +3393,9 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       title: payload.race.title,
       targetDistance: payload.race.targetDistance,
       isHost,
+      myRole,
+      isInvited,
+      invitationStatus,
       savedAt: new Date().toISOString(),
       startMode: startMode === 'scheduled' ? 'scheduled' : 'manual',
       scheduledStartTime: scheduledStartTime ? String(scheduledStartTime) : undefined,
@@ -3413,6 +3422,11 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       this.savedSalons = [entry, ...this.savedSalons].slice(0, 15);
     }
     this.persistSavedSalons();
+  }
+
+  isSalonInvited(salon: SavedPrivateSalon): boolean {
+    if (salon.isHost || this.isSalonDuel(salon)) return false;
+    return Boolean(salon.isInvited || salon.myRole === 'invited' || salon.invitationStatus === 'INVITED');
   }
 
   private removeSavedSalonLocal(raceId: string): void {

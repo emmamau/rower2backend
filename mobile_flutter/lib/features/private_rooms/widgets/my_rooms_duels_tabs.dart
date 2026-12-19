@@ -136,6 +136,25 @@ class MyRoomsTab extends ConsumerWidget {
               children: [
                 Row(
                   children: [
+                    if (room.isInvitedRoom) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        margin: const EdgeInsets.only(right: 8),
+                        decoration: BoxDecoration(
+                          color: AppColors.cyan.withOpacity(0.16),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: AppColors.cyan),
+                        ),
+                        child: Text(
+                          i18n.t('room_invited_badge'),
+                          style: const TextStyle(
+                            color: AppColors.cyan,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
                     Expanded(
                       child: Text(
                         room.title.isNotEmpty ? room.title : i18n.t('room_default_title'),
@@ -172,13 +191,15 @@ class MyRoomsTab extends ConsumerWidget {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => onSelectRoom(room),
-                        child: Text(i18n.t('room_list_manage_share'), style: const TextStyle(fontSize: 12)),
+                    if (!room.isInvitedRoom) ...[
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => onSelectRoom(room),
+                          child: Text(i18n.t('room_list_manage_share'), style: const TextStyle(fontSize: 12)),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
+                      const SizedBox(width: 8),
+                    ],
                     Expanded(
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(backgroundColor: AppColors.green, foregroundColor: Colors.black),
