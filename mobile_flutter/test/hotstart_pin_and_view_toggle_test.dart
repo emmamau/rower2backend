@@ -174,6 +174,7 @@ void main() {
                 startupContext: _memberContext(),
                 isJoiningPublic: false,
                 onJoinPublicRace: (_) {},
+                onWatchPublicRace: () {},
                 onOpenPrivateRooms: () {},
                 onOpenLogin: () {},
               ),
@@ -483,6 +484,7 @@ void main() {
                 startupContext: _memberContext(),
                 isJoiningPublic: false,
                 onJoinPublicRace: (_) {},
+                onWatchPublicRace: () {},
                 onOpenPrivateRooms: () {},
                 onOpenLogin: () {},
               ),
@@ -525,5 +527,119 @@ void main() {
     expect(scrollableState.position.maxScrollExtent, 0.0);
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Watch button works for guest and member, and quit button uses exit_to_app_rounded',
+      (tester) async {
+    final storage = _FakeStorageService();
+    await storage.saveLanguage('fr');
+    final api = _FakeApiClient(storage);
+    var watchCount = 0;
+    var joinCount = 0;
+
+    // Guest
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          secureStorageServiceProvider.overrideWithValue(storage),
+          apiClientProvider.overrideWithValue(api),
+          i18nProvider.overrideWith((ref) => I18nNotifier(storage)),
+          authControllerProvider.overrideWith(
+            (ref) => _FakeAuthController(
+              apiClient: api,
+              storage: storage,
+              ref: ref,
+              user: null,
+              isAuthenticatedMember: false,
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: HotStartContextOverlay(
+              startupContext: _guestContext(),
+              isJoiningPublic: false,
+              onJoinPublicRace: (_) => joinCount++,
+              onWatchPublicRace: () => watchCount++,
+              onOpenPrivateRooms: () {},
+              onOpenLogin: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byIcon(Icons.exit_to_app_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.close_rounded), findsNothing);
+    expect(find.byKey(const Key('hotstart_watch_public_btn')), findsOneWidget);
+    expect(find.text('Voir'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('hotstart_watch_public_btn')));
+    await tester.pump();
+    expect(watchCount, 1);
+    expect(joinCount, 0);
+
+    // Member
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          secureStorageServiceProvider.overrideWithValue(storage),
+          apiClientProvider.overrideWithValue(api),
+          i18nProvider.overrideWith((ref) => I18nNotifier(storage)),
+          authControllerProvider.overrideWith(
+            (ref) => _FakeAuthController(
+              apiClient: api,
+              storage: storage,
+              ref: ref,
+              user: _memberUser(),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: HotStartContextOverlay(
+              startupContext: _memberContext(),
+              isJoiningPublic: false,
+              onJoinPublicRace: (_) => joinCount++,
+              onWatchPublicRace: () => watchCount++,
+              onOpenPrivateRooms: () {},
+              onOpenLogin: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byIcon(Icons.exit_to_app_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.close_rounded), findsNothing);
+    await tester.tap(find.byKey(const Key('hotstart_watch_public_btn')));
+    await tester.pump();
+    expect(watchCount, 2);
+    expect(joinCount, 0);
+  });
+
+  test('spectator watch and join i18n keys exist in all 6 languages', () {
+    for (final lang in ['fr', 'en', 'de', 'es', 'it', 'pt']) {
+      expect(
+        AppStrings.get('hotstart_watch_public_cta', lang),
+        isNot('hotstart_watch_public_cta'),
+      );
+      expect(
+        AppStrings.get('hotstart_watch_public_tooltip', lang),
+        isNot('hotstart_watch_public_tooltip'),
+      );
+      expect(
+        AppStrings.get('race_spectator_pure_banner', lang),
+        isNot('race_spectator_pure_banner'),
+      );
+      expect(
+        AppStrings.get('race_spectator_join_cta', lang),
+        isNot('race_spectator_join_cta'),
+      );
+    }
   });
 }

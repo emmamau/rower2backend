@@ -1262,4 +1262,8 @@ const Map<String, String> stringsEs = {
   'garmin_pin_resend_tooltip': 'Reenviar código PIN al reloj Garmin',
   'garmin_pin_resend_success': 'Código PIN reenviado al reloj Garmin',
   'garmin_pin_resend_error': 'Error al enviar el PIN al reloj: {reason}',
+  'hotstart_watch_public_cta': 'Ver',
+  'hotstart_watch_public_tooltip': 'Ver la carrera pública como espectador',
+  'race_spectator_pure_banner': 'Modo espectador — Carrera pública en directo',
+  'race_spectator_join_cta': 'Unirse',
 };

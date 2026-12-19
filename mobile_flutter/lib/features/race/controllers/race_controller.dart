@@ -621,6 +621,104 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
   }
 
+  /// Ouvre la course publique courante ou à venir en mode spectateur pur
+  /// (sans inscription ni vérification matérielle BLE/Garmin).
+  Future<void> watchPublicRace() async {
+    final res = await _apiClient.getNextPublicRace();
+    if (res.statusCode == 200 && res.data is Map) {
+      final data = Map<String, dynamic>.from(res.data as Map);
+      final raceObj = data['race'] is Map
+          ? Map<String, dynamic>.from(data['race'] as Map)
+          : null;
+      final raceId = raceObj?['id']?.toString() ??
+          data['raceId']?.toString() ??
+          data['id']?.toString() ??
+          '';
+      final rawTarget = data['targetDistance'] ?? raceObj?['targetDistance'];
+      final target = rawTarget is num && rawTarget > 0 ? rawTarget.toInt() : 2000;
+      final rawCd = data['secondsRemaining'] ?? raceObj?['secondsRemaining'];
+      final cd = rawCd is num ? rawCd.toInt().clamp(0, 86400) : 0;
+      final rawRem = data['remainingSeconds'] ?? raceObj?['remainingSeconds'];
+      final remSec = rawRem is num && rawRem > 0 ? rawRem.toInt() : 3300;
+      final rawOvertake =
+          data['overtakeThresholdM'] ?? raceObj?['overtakeThresholdM'];
+      final overtakeM = rawOvertake is num ? rawOvertake.toInt() : 5;
+      final statusStr = raceObj?['status']?.toString().toLowerCase() ?? '';
+      final isRunning = statusStr == 'in_progress' ||
+          statusStr == 'running' ||
+          data['isRaceInProgress'] == true ||
+          data['currentRaceRunning'] == true;
+      final startAtMs = _extractStartAtServerMs(
+        data,
+        fallbackCountdownSec: (!isRunning && cd > 0) ? cd : null,
+      );
+      final syncedCd = startAtMs != null && !isRunning
+          ? computeDeterministicCountdownSeconds(
+              startAtMs,
+              _socketService.getSyncedServerNowMs(),
+            )
+          : cd;
+      final initialRacers = _parseParticipantsList(raceObj?['participants']);
+
+      _resetPerRaceTransientState(
+        leavePreviousSocketRoom: state.raceId.isNotEmpty && state.raceId != raceId,
+      );
+
+      state = state.copyWith(
+        phase: isRunning
+            ? RacePhase.racing
+            : (syncedCd > 0 && syncedCd <= 15
+                ? RacePhase.countdown15s
+                : RacePhase.lobbyWaiting),
+        raceId: raceId,
+        myUserId: '',
+        myAssignedLane: 1,
+        countdownSeconds: syncedCd,
+        startAtServerMs: startAtMs,
+        clearStartAtServerMs: startAtMs == null,
+        gameRemainingSeconds: remSec,
+        localElapsedSeconds: 0,
+        targetDistance: target,
+        isPrivateSalon: false,
+        scenery: Regatta3DScenery.nature,
+        privateRoomPin: '',
+        privateRoomCode: '',
+        isWatchConnectedInRoom: false,
+        clearScheduledStartTime: true,
+        isSpectatorOnly: true,
+        gameMode: 'multi',
+        isBleRowerReady: false,
+        isFalseStartWarningActive: false,
+        isFalseStartPenaltyLocked: false,
+        isAbandoned: false,
+        isRaceStoppedByOrganizer: false,
+        isReadOnlyViewer: false,
+        clearActiveTelemetrySource: true,
+        clearCoachState: true,
+        finalLeaderboard: const [],
+        podiumTop3: const [],
+        pointsEarned: 0,
+        myMetrics: const RowingMetrics(),
+        racers: initialRacers,
+        myRank: 0,
+        totalRacers: initialRacers.length,
+        distToLeader: 0,
+        distToPrev: 0,
+        distToNext: 0,
+        overtakeThresholdM: overtakeM,
+        waitingStatusMessage: _tr('race_spectator_pure_banner'),
+      );
+
+      _socketService.connect();
+      if (raceId.isNotEmpty) {
+        _socketService.joinRace(raceId);
+        _hydrateRacersFromLeaderboard(raceId);
+      }
+    } else {
+      throw Exception(_tr('race_err_join_public'));
+    }
+  }
+
   /// Hydrate la liste des concurrents (bots + humains) via GET /api/races/:id/leaderboard
   Future<void> _hydrateRacersFromLeaderboard(String raceId) async {
     if (raceId.isEmpty || raceId == 'offline_solo' || _isHydratingLeaderboard) return;

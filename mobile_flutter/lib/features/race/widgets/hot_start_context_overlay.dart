@@ -23,7 +23,9 @@ import 'view_mode_toggle_button.dart';
 class HotStartContextOverlay extends ConsumerStatefulWidget {
   final StartupContext startupContext;
   final bool isJoiningPublic;
+  final bool isWatchingPublic;
   final ValueChanged<String?> onJoinPublicRace;
+  final VoidCallback? onWatchPublicRace;
   final VoidCallback onOpenPrivateRooms;
   final VoidCallback? onOpenMyRooms;
   final ValueChanged<PinJoinResult>? onJoinRoomByPin;
@@ -36,7 +38,9 @@ class HotStartContextOverlay extends ConsumerStatefulWidget {
     super.key,
     required this.startupContext,
     required this.isJoiningPublic,
+    this.isWatchingPublic = false,
     required this.onJoinPublicRace,
+    this.onWatchPublicRace,
     required this.onOpenPrivateRooms,
     this.onOpenMyRooms,
     this.onJoinRoomByPin,
@@ -476,7 +480,7 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                             border: Border.all(color: Colors.white24),
                           ),
                           child: const Icon(
-                            Icons.close_rounded,
+                            Icons.exit_to_app_rounded,
                             color: Colors.white70,
                             size: 18,
                           ),
@@ -722,11 +726,14 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
       ),
     );
 
-    return SizedBox(
-      height: isCompactLandscape ? 54 : 62,
+    final buttonHeight = isCompactLandscape ? 54.0 : 62.0;
+    final busy = widget.isJoiningPublic || widget.isWatchingPublic;
+
+    final joinButton = SizedBox(
+      height: buttonHeight,
       child: ElevatedButton(
         key: const Key('hotstart_join_public_btn'),
-        onPressed: widget.isJoiningPublic
+        onPressed: busy
             ? null
             : () {
                 HapticFeedback.mediumImpact();
@@ -821,6 +828,70 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                 ],
               ),
       ),
+    );
+
+    if (widget.onWatchPublicRace == null) {
+      return joinButton;
+    }
+
+    final watchButton = Tooltip(
+      message: i18n.t('hotstart_watch_public_tooltip'),
+      child: SizedBox(
+        height: buttonHeight,
+        child: OutlinedButton(
+          key: const Key('hotstart_watch_public_btn'),
+          onPressed: busy
+              ? null
+              : () {
+                  HapticFeedback.lightImpact();
+                  widget.onWatchPublicRace?.call();
+                },
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.cyan,
+            side: BorderSide(
+              color: AppColors.cyan.withOpacity(0.65),
+              width: 1.4,
+            ),
+            backgroundColor: AppColors.cyan.withOpacity(0.10),
+            disabledForegroundColor: Colors.white38,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: widget.isWatchingPublic
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: AppColors.cyan,
+                  ),
+                )
+              : Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.visibility_rounded, size: 19),
+                    const SizedBox(height: 2),
+                    Text(
+                      i18n.t('hotstart_watch_public_cta'),
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+
+    return Row(
+      children: [
+        Expanded(child: joinButton),
+        const SizedBox(width: 8),
+        watchButton,
+      ],
     );
   }
 

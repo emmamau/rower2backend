@@ -87,6 +87,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   bool _webGl3DUnsupported = false;
   bool _isLandscapeLockedFor3D = false;
   bool _isJoiningPublic = false;
+  bool _isWatchingPublic = false;
   bool _isConnectingPrivate = false;
   StartupContext? _effectiveStartupContext;
   PostRaceConversionType? _activeConversionType;
@@ -481,6 +482,27 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 .read(bleFtmsServiceProvider)
                 .isHardwareReady(allowTestMode: canUseTestMode) ||
             ref.read(garminPairingProvider).isPaired);
+  }
+
+  Future<void> _handleHotStartWatchPublic() async {
+    if (_isWatchingPublic || _isJoiningPublic) return;
+    setState(() => _isWatchingPublic = true);
+    try {
+      await ref.read(raceControllerProvider.notifier).watchPublicRace();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: AppColors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isWatchingPublic = false);
+      }
+    }
   }
 
   Future<void> _handleHotStartJoinPublic([String? guestPseudo]) async {
@@ -1255,7 +1277,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               HotStartContextOverlay(
                 startupContext: _effectiveStartupContext!,
                 isJoiningPublic: _isJoiningPublic,
+                isWatchingPublic: _isWatchingPublic,
                 onJoinPublicRace: _handleHotStartJoinPublic,
+                onWatchPublicRace: _handleHotStartWatchPublic,
                 onOpenPrivateRooms: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
@@ -1955,6 +1979,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
 
   Widget _buildSpectatorBanner(RaceSessionState state) {
     final i18n = ref.read(i18nProvider.notifier);
+    final isPureSpectator = state.myUserId.isEmpty;
     return Container(
       width: double.infinity,
       color: const Color(0xFF281D0A),
@@ -1976,6 +2001,42 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (isPureSpectator) ...[
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 28,
+              child: ElevatedButton(
+                key: const Key('spectator_join_public_btn'),
+                onPressed: _isJoiningPublic ? null : _handleHotStartJoinPublic,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.cyan,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(0, 28),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: _isJoiningPublic
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.black,
+                        ),
+                      )
+                    : Text(
+                        i18n.t('race_spectator_join_cta'),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+              ),
+            ),
+          ],
         ],
       ),
     );
