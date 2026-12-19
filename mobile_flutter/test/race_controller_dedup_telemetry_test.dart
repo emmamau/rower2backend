@@ -632,6 +632,28 @@ void main() {
     expect(controller.state.myRank, 2);
 
     // Local player finishes: locks local race phase and distance
+    api.leaderboardResponse = [
+      {
+        'lane': 2,
+        'position': 1,
+        'userId': 'player2_id',
+        'name': 'Player2',
+        'dist': 1000,
+        'netDistance': 1000,
+        'elapsedTime': 210,
+        'status': 'finished',
+      },
+      {
+        'lane': 1,
+        'position': 2,
+        'userId': 'org_id',
+        'name': 'Org',
+        'dist': 1000,
+        'netDistance': 1000,
+        'elapsedTime': 220,
+        'status': 'finished',
+      },
+    ];
     socket.playerFinishedController.add({
       'raceId': 'race_sync_fin',
       'userId': 'org_id',
