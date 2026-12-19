@@ -2399,6 +2399,11 @@ select:autofill:focus {
     touch-action: pan-y !important;
   }
 
+  .modal-card.modal-admin-card .admin-tabs,
+  .modal-card.modal-admin-card .admin-tabs * {
+    touch-action: pan-x pan-y !important;
+  }
+
   /* Dégagement bas optimisé pour les boutons d'action (compte, duels, salons, stats, etc.) */
   .modal-buttons,
   .modal-footer-actions,
