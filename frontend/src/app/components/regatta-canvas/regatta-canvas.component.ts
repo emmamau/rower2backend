@@ -1433,6 +1433,18 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
           });
 
       let boat = this.boatsMap.get(r.userId);
+      let resolvedBoatKey = r.userId;
+      if (!boat) {
+        const lowerUid = String(r.userId || '').trim().toLowerCase();
+        for (const [k, b] of this.boatsMap.entries()) {
+          if (String(k || '').trim().toLowerCase() === lowerUid) {
+            boat = b;
+            resolvedBoatKey = k;
+            break;
+          }
+        }
+      }
+      activeIds.add(resolvedBoatKey);
       const racerKayak = (r.userId === this.activeUserId && this.myKayakCustomization)
         ? this.myKayakCustomization
         : r.kayak;
@@ -1720,7 +1732,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       }
 
       // 3. Projection cinématique bornée depuis le dernier paquet serveur (dead-reckoning court)
-      const maxProjectionSec = boat.isBot ? 2.0 : 1.2;
+      const maxProjectionSec = boat.isBot ? 2.0 : 0.85;
       const projectedElapsedSec = Math.min(maxProjectionSec, timeSincePacketSec);
       const projectedTargetDist = this.targetDistance > 0
         ? Math.min(this.targetDistance, boat.targetPacketDist + desiredSpeedMs * projectedElapsedSec)

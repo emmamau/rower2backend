@@ -25,6 +25,8 @@ export interface LiveRacerMetric {
   country?: string;
   status: string;
   elapsedTime?: number;
+  finishedAtMs?: number;
+  playerSeq?: number;
   ready?: boolean;
   pinValidated?: boolean;
   connectionState?: 'CONNECTED' | 'READY';
@@ -87,12 +89,25 @@ export interface PublicParticipantJoinedPayload {
   isPublicRace?: boolean;
 }
 
+export interface PlayerFinishedPayload {
+  raceId: string;
+  userId: string;
+  userName?: string;
+  rank?: number;
+  elapsedTime?: number;
+  finishedAtMs?: number;
+  distance: number;
+  telemetrySource?: string;
+  timestamp?: number;
+}
+
 @Injectable({
   providedIn: 'root'
 })
 export class SocketService {
   private socket: Socket | null = null;
   private leaderboardSubject = new Subject<LeaderboardUpdatePayload>();
+  private playerFinishedSubject = new Subject<PlayerFinishedPayload>();
   private statusSubject = new Subject<{ raceId: string; status: string; startAtServerMs?: number; serverNowMs?: number; details?: any }>();
   private privateRoomUpdateSubject = new Subject<PrivateRoomUpdatePayload>();
   private publicParticipantJoinedSubject = new Subject<PublicParticipantJoinedPayload>();
@@ -183,6 +198,10 @@ export class SocketService {
 
     this.socket.on('race:leaderboard_update', (data: LeaderboardUpdatePayload) => {
       this.leaderboardSubject.next(data);
+    });
+
+    this.socket.on('race:player_finished', (data: PlayerFinishedPayload) => {
+      this.playerFinishedSubject.next(data);
     });
 
     this.socket.on('race:status_change', (data: any) => {
@@ -335,6 +354,10 @@ export class SocketService {
 
   public onLeaderboardUpdate(): Observable<LeaderboardUpdatePayload> {
     return this.leaderboardSubject.asObservable();
+  }
+
+  public onPlayerFinished(): Observable<PlayerFinishedPayload> {
+    return this.playerFinishedSubject.asObservable();
   }
 
   public onRaceStatusChange(): Observable<{ raceId: string; status: string; startAtServerMs?: number; serverNowMs?: number; details?: any }> {

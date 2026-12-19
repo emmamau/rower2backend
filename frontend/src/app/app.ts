@@ -1334,6 +1334,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
 
   private socketSub?: Subscription;
+  private playerFinishedSub?: Subscription;
   private statusSub?: Subscription;
   private privateUpdateSub?: Subscription;
   private publicJoinSub?: Subscription;
@@ -1767,6 +1768,10 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.socketSub) {
       this.socketSub.unsubscribe();
       this.socketSub = undefined;
+    }
+    if (this.playerFinishedSub) {
+      this.playerFinishedSub.unsubscribe();
+      this.playerFinishedSub = undefined;
     }
     if (this.statusSub) {
       this.statusSub.unsubscribe();
@@ -6835,11 +6840,47 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.socketSub) {
       this.socketSub.unsubscribe();
     }
+    if (this.playerFinishedSub) {
+      this.playerFinishedSub.unsubscribe();
+    }
+    this.playerFinishedSub = this.socketService.onPlayerFinished().subscribe((ev) => {
+      const targetActiveRaceId = (!this.isPublicRacePreview && this.activePrivateRoom?.race?.id)
+        ? this.activePrivateRoom.race.id
+        : this.nextRaceInfo?.race?.id;
+      const evRaceIdLower = String(ev?.raceId || '').trim().toLowerCase();
+      const targetRaceIdLower = String(targetActiveRaceId || '').trim().toLowerCase();
+      if (!evRaceIdLower || !targetRaceIdLower || evRaceIdLower !== targetRaceIdLower) {
+        return;
+      }
+      const evUserLower = String(ev.userId || '').trim().toLowerCase();
+      if (!evUserLower) return;
+      const targetDist = this.activeTargetDistance || ev.distance || 0;
+      let changed = false;
+      this.liveMetricsList = this.liveMetricsList.map((m) => {
+        if (String(m.userId || '').trim().toLowerCase() !== evUserLower) return m;
+        changed = true;
+        const resolvedDist = targetDist > 0 ? targetDist : (m.exactDist ?? m.dist ?? 0);
+        return {
+          ...m,
+          dist: resolvedDist,
+          exactDist: resolvedDist,
+          speedMs: 0,
+          status: 'finished',
+          elapsedTime: typeof ev.elapsedTime === 'number' && ev.elapsedTime > 0 ? ev.elapsedTime : m.elapsedTime,
+          finishedAtMs: m.finishedAtMs ?? ev.finishedAtMs,
+        };
+      });
+      if (changed) {
+        this.cdr.detectChanges();
+      }
+    });
     this.socketSub = this.socketService.onLeaderboardUpdate().subscribe((update) => {
       const targetActiveRaceId = (!this.isPublicRacePreview && this.activePrivateRoom?.race?.id)
         ? this.activePrivateRoom.race.id
         : this.nextRaceInfo?.race?.id;
-      if (targetActiveRaceId && update.raceId === targetActiveRaceId) {
+      const incomingRaceIdLower = String(update?.raceId || '').trim().toLowerCase();
+      const targetRaceIdLower = String(targetActiveRaceId || '').trim().toLowerCase();
+      if (targetActiveRaceId && incomingRaceIdLower === targetRaceIdLower) {
         if ((this as any)._lastLeaderboardRaceId !== update.raceId) {
           (this as any)._lastLeaderboardRaceId = update.raceId;
           (this as any)._lastLeaderboardSeq = 0;
