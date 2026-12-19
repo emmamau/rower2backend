@@ -480,4 +480,170 @@ void main() {
     expect(p3.watts, 190);
     expect(p3.lane, 3);
   });
+
+  test('Rejects out-of-order leaderboard seq and locks remote/local players on player_finished', () async {
+    final api = _FakeApiClient();
+    final socket = _FakeSocketService();
+    final ble = _FakeBleService();
+    final storage = _FakeStorage();
+
+    api.leaderboardResponse = [
+      {
+        'lane': 1,
+        'userId': 'org_id',
+        'name': 'Org',
+        'dist': 0,
+        'exactDist': 0,
+        'watts': 0,
+        'spm': 0,
+        'split': 120,
+        'status': 'in_progress',
+      },
+      {
+        'lane': 2,
+        'userId': 'player2_id',
+        'name': 'Player2',
+        'dist': 0,
+        'exactDist': 0,
+        'watts': 0,
+        'spm': 0,
+        'split': 120,
+        'status': 'in_progress',
+      },
+    ];
+
+    final controller = RaceController(api, socket, ble, storage, 'Org');
+    addTearDown(() {
+      controller.dispose();
+      socket.dispose();
+      ble.dispose();
+    });
+
+    controller.setupFromPrivateRoom({
+      'raceId': 'race_sync_fin',
+      'userId': 'org_id',
+      'hostUserId': 'org_id',
+      'lane': 1,
+      'targetDistance': 1000,
+      'gameMode': 'multi',
+      'participants': const [],
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    socket.statusChangeController.add({
+      'raceId': 'race_sync_fin',
+      'status': 'RUNNING',
+      'startAtServerMs': DateTime.now().millisecondsSinceEpoch,
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    // seq 5 advances both players
+    socket.leaderboardController.add(
+      LeaderboardPayload(
+        raceId: 'race_sync_fin',
+        seq: 5,
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+        leaderboard: [
+          LiveRacerMetric(
+            lane: 1,
+            userId: 'org_id',
+            name: 'Org',
+            dist: 900,
+            exactDist: 900.5,
+            split: 118,
+            watts: 215,
+            spm: 27,
+            status: 'in_progress',
+          ),
+          LiveRacerMetric(
+            lane: 2,
+            userId: 'player2_id',
+            name: 'Player2',
+            dist: 992,
+            exactDist: 992.2,
+            split: 115,
+            watts: 235,
+            spm: 29,
+            status: 'in_progress',
+          ),
+        ],
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    // Stale seq 4 must be ignored (no rollback)
+    socket.leaderboardController.add(
+      LeaderboardPayload(
+        raceId: 'race_sync_fin',
+        seq: 4,
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+        leaderboard: [
+          LiveRacerMetric(
+            lane: 1,
+            userId: 'org_id',
+            name: 'Org',
+            dist: 820,
+            exactDist: 820.0,
+            split: 120,
+            watts: 200,
+            spm: 25,
+            status: 'in_progress',
+          ),
+          LiveRacerMetric(
+            lane: 2,
+            userId: 'player2_id',
+            name: 'Player2',
+            dist: 880,
+            exactDist: 880.0,
+            split: 120,
+            watts: 200,
+            spm: 25,
+            status: 'in_progress',
+          ),
+        ],
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(
+      controller.state.racers.firstWhere((r) => r.userId == 'org_id').exactDist,
+      closeTo(900.5, 0.01),
+    );
+
+    // Remote player finishes: must lock Player2 at 1000m with speedMs=0 without ending local race
+    socket.playerFinishedController.add({
+      'raceId': 'RACE_SYNC_FIN',
+      'userId': 'PLAYER2_ID',
+      'rank': 1,
+      'elapsedTime': 210,
+      'finishedAtMs': 1765024200150,
+      'distance': 1000,
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    final p2AfterFinish =
+        controller.state.racers.firstWhere((r) => r.userId.toLowerCase() == 'player2_id');
+    expect(controller.state.phase, RacePhase.racing);
+    expect(p2AfterFinish.status, 'finished');
+    expect(p2AfterFinish.exactDist, 1000.0);
+    expect(p2AfterFinish.speedMs, 0.0);
+    expect(p2AfterFinish.elapsedTime, 210);
+    expect(p2AfterFinish.finishedAtMs, 1765024200150);
+    expect(controller.state.myRank, 2);
+
+    // Local player finishes: locks local race phase and distance
+    socket.playerFinishedController.add({
+      'raceId': 'race_sync_fin',
+      'userId': 'org_id',
+      'rank': 2,
+      'elapsedTime': 220,
+      'finishedAtMs': 1765024210200,
+      'distance': 1000,
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(controller.state.phase, RacePhase.finished);
+    expect(controller.state.myMetrics.totalDistance, 1000);
+    expect(controller.state.myRank, 2);
+  });
 }

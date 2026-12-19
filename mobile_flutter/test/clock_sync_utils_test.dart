@@ -48,5 +48,15 @@ void main() {
       // 42.9 seconds into the race
       expect(computeDeterministicElapsedSeconds(serverStartMs, serverStartMs + 42900), 42);
     });
+
+    test('computeClockOffsetSample clamps negative RTT to zero', () {
+      final sample = computeClockOffsetSample(
+        clientSentAt: 100500,
+        serverTimeMs: 102000,
+        clientReceivedAt: 100400,
+      );
+      expect(sample.rttMs, 0);
+      expect(sample.offsetMs, 1600);
+    });
   });
 }

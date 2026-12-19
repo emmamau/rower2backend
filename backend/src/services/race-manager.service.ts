@@ -1074,9 +1074,17 @@ export class RaceManager {
       const dist = exactDistVal;
       const rawSplit = Number(getVal("lastPace")) || Number(getVal("avgPace")) || 120;
       const split = Number.isFinite(rawSplit) && rawSplit > 0 ? rawSplit : 120;
-      const rawWatts = Number(getVal("lastPower")) || Number(getVal("avgPower")) || 0;
+      const rawLastWatts = getVal("lastPower");
+      const rawWatts =
+        rawLastWatts !== undefined && rawLastWatts !== null && Number.isFinite(Number(rawLastWatts))
+          ? Number(rawLastWatts)
+          : Number(getVal("avgPower")) || 0;
       const watts = Number.isFinite(rawWatts) && rawWatts >= 0 ? rawWatts : 0;
-      const rawSpm = Number(getVal("lastStrokeRate")) || Number(getVal("avgStrokeRate")) || 0;
+      const rawLastSpm = getVal("lastStrokeRate");
+      const rawSpm =
+        rawLastSpm !== undefined && rawLastSpm !== null && Number.isFinite(Number(rawLastSpm))
+          ? Number(rawLastSpm)
+          : Number(getVal("avgStrokeRate")) || 0;
       const spm = Number.isFinite(rawSpm) && rawSpm >= 0 ? rawSpm : 0;
       const heartRate = (getVal("lastHeartRate") as number) || undefined;
       const rawCalories = Number(getVal("totalEnergy"));
@@ -1125,6 +1133,12 @@ export class RaceManager {
         inactivityRemainingSec = Number(Math.max(0, (thresholdMs - ageMs) / 1000).toFixed(1));
       }
 
+      const rawFinishedAt = getVal("finishedAt");
+      const finishedAtDate = rawFinishedAt ? new Date(rawFinishedAt) : null;
+      const finishedAtMs =
+        finishedAtDate && Number.isFinite(finishedAtDate.getTime())
+          ? finishedAtDate.getTime()
+          : undefined;
       return {
         lane,
         userId,
@@ -1140,6 +1154,8 @@ export class RaceManager {
         country,
         status,
         elapsedTime,
+        ...(finishedAtMs !== undefined ? { finishedAtMs } : {}),
+        ...(participantInfo?.lastTelemetrySeq !== undefined ? { playerSeq: participantInfo.lastTelemetrySeq } : {}),
         ready: isParticipantReady,
         connectionState,
         isBot,

@@ -12,6 +12,7 @@ class LiveRacerMetric {
   final String? country;
   final String status;
   final int? elapsedTime;
+  final int? finishedAtMs;
   final bool ready;
   final String connectionState; // 'CONNECTED' | 'READY'
   final bool isBot;
@@ -36,6 +37,7 @@ class LiveRacerMetric {
     this.country,
     required this.status,
     this.elapsedTime,
+    this.finishedAtMs,
     this.ready = true,
     this.connectionState = 'READY',
     this.isBot = false,
@@ -69,6 +71,7 @@ class LiveRacerMetric {
     String? country,
     String? status,
     int? elapsedTime,
+    int? finishedAtMs,
     bool? ready,
     String? connectionState,
     bool? isBot,
@@ -95,6 +98,7 @@ class LiveRacerMetric {
       country: country ?? this.country,
       status: status ?? this.status,
       elapsedTime: elapsedTime ?? this.elapsedTime,
+      finishedAtMs: finishedAtMs ?? this.finishedAtMs,
       ready: ready ?? this.ready,
       connectionState: connectionState ?? this.connectionState,
       isBot: isBot ?? this.isBot,
@@ -147,6 +151,7 @@ class LiveRacerMetric {
       country: map['country']?.toString(),
       status: map['status']?.toString() ?? 'waiting',
       elapsedTime: map['elapsedTime'] is num ? (map['elapsedTime'] as num).toInt() : null,
+      finishedAtMs: map['finishedAtMs'] is num ? (map['finishedAtMs'] as num).toInt() : null,
       ready: isReady,
       connectionState: connState,
       isBot: botFlag,

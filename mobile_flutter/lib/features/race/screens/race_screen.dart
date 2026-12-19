@@ -2,12 +2,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
+import '../../../core/utils/wakelock_service.dart';
 import '../../../core/widgets/exit_app_dialog.dart';
 import '../../../core/widgets/rower_navigation_drawer.dart';
 import '../../account/screens/account_screen.dart';
@@ -91,6 +91,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   bool _isConnectingPrivate = false;
   StartupContext? _effectiveStartupContext;
   PostRaceConversionType? _activeConversionType;
+  WakelockService? _wakelockService;
 
   bool get _isOffline => widget.mode == RaceEntryMode.offlineSolo;
 
@@ -117,7 +118,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     _isConnectingPrivate = widget.mode == RaceEntryMode.privateRoom &&
         widget.roomId.isNotEmpty &&
         ref.read(raceControllerProvider).raceId.isEmpty;
-    WakelockPlus.enable();
+    _wakelockService = ref.read(wakelockServiceProvider);
+    unawaited(_wakelockService!.enterRaceScreen());
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _syncOrientationFor3D(
       !_isOffline &&
@@ -173,7 +175,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     if (_isLandscapeLockedFor3D) {
       OrientationHelper.set3DLandscapeDesired(false);
     }
-    WakelockPlus.disable();
+    unawaited(_wakelockService?.exitRaceScreen());
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }

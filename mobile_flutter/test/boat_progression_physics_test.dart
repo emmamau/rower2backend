@@ -226,5 +226,25 @@ void main() {
       );
       expect(step.displayDist, lessThanOrEqualTo(1999.8));
     });
+
+    test('locks immediately at exact targetRaceDistance with 0 speed on finished status', () {
+      final step = stepBoatProgression(
+        currentDisplayDist: 1996.4,
+        targetPacketDist: 1998.0,
+        currentSpeedMs: 4.3,
+        targetSpeedMs: 4.3,
+        watts: 215,
+        splitSec: 116,
+        spm: 27,
+        status: 'finished',
+        isBot: false,
+        isRaceActive: true,
+        targetRaceDistance: 2000.0,
+        timeSincePacketSec: 0.2,
+        dt: 0.016,
+      );
+      expect(step.displayDist, 2000.0);
+      expect(step.currentSpeedMs, 0.0);
+    });
   });
 }

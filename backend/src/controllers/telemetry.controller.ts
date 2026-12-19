@@ -647,7 +647,7 @@ export class TelemetryController {
           incomingSeq !== undefined &&
           participantEntry.activeTelemetryClientId === incomingClientId &&
           participantEntry.lastTelemetrySeq !== undefined &&
-          incomingSeq < participantEntry.lastTelemetrySeq
+          incomingSeq <= participantEntry.lastTelemetrySeq
         ) {
           if (matchedRace?.type === "PRIVATE_INVITE") {
             console.warn(
@@ -1009,6 +1009,17 @@ export class TelemetryController {
           ? "solo"
           : "race";
 
+      const existingFinishedAtRaw =
+        (activity && typeof activity.get === "function" ? activity.get("finishedAt") : activity?.finishedAt) ||
+        (memActivity && typeof memActivity.get === "function" ? memActivity.get("finishedAt") : (memActivity as any)?.finishedAt);
+      const existingFinishedAtDate = existingFinishedAtRaw ? new Date(existingFinishedAtRaw) : null;
+      const officialFinishedAt = isFinished
+        ? (wasAlreadyFinished && existingFinishedAtDate && Number.isFinite(existingFinishedAtDate.getTime())
+            ? existingFinishedAtDate
+            : new Date(nowMs))
+        : (existingFinishedAtDate && Number.isFinite(existingFinishedAtDate.getTime()) ? existingFinishedAtDate : undefined);
+      const officialFinishedAtMs = officialFinishedAt ? officialFinishedAt.getTime() : undefined;
+
       if (!activity) {
         try {
           activity = await Activities.create({
@@ -1040,6 +1051,7 @@ export class TelemetryController {
             avgHeartRate: traceStats.avgHeartRate,
             maxHeartRate: traceStats.maxHeartRate,
             avgSpeedKmh: resolvedSpeedKmh,
+            finishedAt: officialFinishedAt,
             watchModel,
             rowerModel,
             isSimulated
@@ -1075,7 +1087,7 @@ export class TelemetryController {
             avgHeartRate: traceStats.avgHeartRate || (activity.get("avgHeartRate") as number) || 0,
             maxHeartRate: traceStats.maxHeartRate || (activity.get("maxHeartRate") as number) || 0,
             avgSpeedKmh: resolvedSpeedKmh,
-            finishedAt: isFinished ? new Date() : (activity.get("finishedAt") as Date),
+            finishedAt: officialFinishedAt,
             watchModel,
             rowerModel,
             ...(isSimulated ? { isSimulated: true } : {}),
@@ -1112,6 +1124,7 @@ export class TelemetryController {
           totalWorkKj: traceStats.totalWorkKj,
           avgHeartRate: traceStats.avgHeartRate,
           maxHeartRate: traceStats.maxHeartRate,
+          finishedAt: officialFinishedAt,
           status: activityStatus,
           isBot: false,
           isSimulated,
@@ -1238,8 +1251,9 @@ export class TelemetryController {
               if (field === "lastStrokeRate") return actualSpm;
               if (field === "lastHeartRate") return heartRate;
               if (field === "status") return activityStatus;
+              if (field === "finishedAt") return officialFinishedAt;
               if (field === "country") return country || (typeof r.get === "function" ? r.get("country") : r.country);
-              if (field === "elapsedTime") return currentElapsed;
+              if (field === "elapsedTime") return persistedElapsed;
               return typeof r.get === "function" ? r.get(field) : r[field];
             }
           };
@@ -1252,7 +1266,8 @@ export class TelemetryController {
           userId,
           userName: effectiveUserName,
           rank: myRank,
-          elapsedTime: currentElapsed,
+          elapsedTime: persistedElapsed,
+          finishedAtMs: officialFinishedAtMs,
           distance: effectiveDistance,
           telemetrySource: incomingSource,
         });

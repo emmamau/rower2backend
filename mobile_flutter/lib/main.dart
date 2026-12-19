@@ -8,6 +8,7 @@ import 'core/localization/i18n_service.dart';
 import 'core/navigation/deep_link_service.dart';
 import 'core/notifications/notification_service.dart';
 import 'core/utils/orientation_helper.dart';
+import 'core/utils/wakelock_service.dart';
 import 'features/ble/services/ble_ftms_broadcaster_service.dart';
 import 'features/splash/screens/esport_splash_screen.dart';
 
@@ -42,6 +43,7 @@ class RowerRaceApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(i18nProvider);
     ref.watch(bleFtmsBroadcasterProvider);
+    ref.watch(wakelockServiceProvider);
     ref.read(deepLinkProvider.notifier).initialize();
     ref.read(notificationServiceProvider).initialize();
 

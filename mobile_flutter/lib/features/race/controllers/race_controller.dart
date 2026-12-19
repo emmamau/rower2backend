@@ -40,6 +40,10 @@ int compareRacersForRanking(LiveRacerMetric a, LiveRacerMetric b) {
     return a.isFinished ? -1 : 1;
   }
   if (a.isFinished && b.isFinished) {
+    final fa = a.finishedAtMs;
+    final fb = b.finishedAtMs;
+    final hasFa = fa != null && fa > 0;
+    final hasFb = fb != null && fb > 0;
     final ta = a.finishTimeSeconds;
     final tb = b.finishTimeSeconds;
     final hasTa = ta != null && ta > 0;
@@ -47,8 +51,14 @@ int compareRacersForRanking(LiveRacerMetric a, LiveRacerMetric b) {
     if (hasTa && hasTb && ta != tb) {
       return ta.compareTo(tb);
     }
+    if (hasFa && hasFb && fa != fb) {
+      return fa.compareTo(fb);
+    }
     if (hasTa != hasTb) {
       return hasTa ? -1 : 1;
+    }
+    if (hasFa != hasFb) {
+      return hasFa ? -1 : 1;
     }
   }
   return b.exactDist.compareTo(a.exactDist);
@@ -2054,6 +2064,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         watts: wattsVal,
         split: c2Split,
         status: safeStatus,
+        finishedAtMs: existing?.finishedAtMs ?? m.finishedAtMs,
         inactivityRemainingSec: clearInactivity ? null : m.inactivityRemainingSec,
         clearInactivity: clearInactivity,
         telemetrySource: m.telemetrySource ?? existing?.telemetrySource,
@@ -2645,38 +2656,46 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   void _onPlayerFinishedReceived(Map<String, dynamic> data) {
     if (!mounted) return;
-    final evRaceId = data['raceId']?.toString() ?? '';
-    if (evRaceId.isNotEmpty && state.raceId.isNotEmpty && evRaceId != state.raceId) {
+    final evRaceId = data['raceId']?.toString().trim().toLowerCase() ?? '';
+    final curRaceId = state.raceId.trim().toLowerCase();
+    if (evRaceId.isNotEmpty && curRaceId.isNotEmpty && evRaceId != curRaceId) {
       return;
     }
-    final evUserId = data['userId']?.toString() ?? '';
-    if (evUserId.isEmpty || state.myUserId.isEmpty || !_isSameUserId(evUserId, state.myUserId)) {
+    final evUserId = data['userId']?.toString().trim() ?? '';
+    if (evUserId.isEmpty) {
       return;
     }
+    final isLocalPlayer =
+        state.myUserId.isNotEmpty && _isSameUserId(evUserId, state.myUserId);
+    final evFinishedAtMs =
+        data['finishedAtMs'] is num ? (data['finishedAtMs'] as num).toInt() : null;
     final targetDist = state.targetDistance > 0
         ? state.targetDistance
-        : ((data['distance'] is num) ? (data['distance'] as num).toInt() : state.myMetrics.totalDistance);
-    final evRank = data['rank'] is num ? (data['rank'] as num).toInt() : state.myRank;
+        : ((data['distance'] is num)
+            ? (data['distance'] as num).toInt()
+            : (isLocalPlayer ? state.myMetrics.totalDistance : 0));
     final evElapsed = data['elapsedTime'] is num && (data['elapsedTime'] as num) > 0
         ? (data['elapsedTime'] as num).toInt()
-        : (_sessionChronometerSec > 0
-            ? _sessionChronometerSec
-            : (state.elapsedTimeSeconds > 0
-                ? state.elapsedTimeSeconds
-                : state.myMetrics.elapsedTime));
-    final computedAvgPace = computeEffectiveAvgPaceSeconds(
-      elapsedSeconds: evElapsed,
-      distanceMeters: targetDist,
-      fallbackAvgPace: state.myMetrics.avgPace,
-    );
+        : (isLocalPlayer
+            ? (_sessionChronometerSec > 0
+                ? _sessionChronometerSec
+                : (state.elapsedTimeSeconds > 0
+                    ? state.elapsedTimeSeconds
+                    : state.myMetrics.elapsedTime))
+            : 0);
 
+    var foundInRacers = false;
     final updatedRacers = state.racers.map((r) {
-      if (_isSameUserId(r.userId, state.myUserId)) {
+      if (_isSameUserId(r.userId, evUserId)) {
+        foundInRacers = true;
+        final resolvedDist = targetDist > 0 ? targetDist : r.dist;
         return r.copyWith(
-          dist: targetDist,
-          exactDist: targetDist.toDouble(),
+          dist: resolvedDist,
+          exactDist: resolvedDist.toDouble(),
+          speedMs: 0.0,
           status: 'finished',
           elapsedTime: evElapsed > 0 ? evElapsed : r.elapsedTime,
+          finishedAtMs: r.finishedAtMs ?? evFinishedAtMs,
           clearInactivity: true,
         );
       }
@@ -2686,6 +2705,29 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final rankData = updatedRacers.isNotEmpty
         ? computeLiveRankAndGaps(updatedRacers, state.myUserId)
         : null;
+
+    if (!isLocalPlayer) {
+      if (foundInRacers) {
+        state = state.copyWith(
+          racers: updatedRacers,
+          myRank: state.phase == RacePhase.finished && state.finalLeaderboard.isNotEmpty
+              ? state.myRank
+              : (rankData?.myRank ?? state.myRank),
+          totalRacers: rankData?.totalRacers ?? state.totalRacers,
+          distToLeader: rankData?.distToLeader ?? state.distToLeader,
+          distToPrev: rankData?.distToPrev ?? state.distToPrev,
+          distToNext: rankData?.distToNext ?? state.distToNext,
+        );
+      }
+      return;
+    }
+
+    final evRank = data['rank'] is num ? (data['rank'] as num).toInt() : state.myRank;
+    final computedAvgPace = computeEffectiveAvgPaceSeconds(
+      elapsedSeconds: evElapsed,
+      distanceMeters: targetDist,
+      fallbackAvgPace: state.myMetrics.avgPace,
+    );
     final resolvedRank = evRank > 0 ? evRank : (rankData?.myRank ?? state.myRank);
 
     final wasFinished = state.phase == RacePhase.finished;

@@ -16,6 +16,8 @@ export interface LiveRacerMetric {
   country?: string;
   status: string;
   elapsedTime?: number;
+  finishedAtMs?: number;
+  playerSeq?: number;
   ready?: boolean;
   connectionState?: "CONNECTED" | "READY" | "PENDING_PIN";
   isBot?: boolean;
@@ -361,6 +363,7 @@ export class SocketGateway {
       userName?: string;
       rank?: number;
       elapsedTime?: number;
+      finishedAtMs?: number;
       distance: number;
       telemetrySource?: string;
     }
