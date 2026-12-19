@@ -9651,6 +9651,7 @@ app-cockpit-view {
     width: 100%;
     max-width: 100%;
     max-height: 94dvh;
+    overflow-x: hidden;
     border-radius: 20px 20px 0 0;
     border-inline: none;
     border-bottom: none;

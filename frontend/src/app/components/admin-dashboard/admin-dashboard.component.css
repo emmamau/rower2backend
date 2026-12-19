@@ -1025,30 +1025,715 @@
   line-height: 16px;
 }
 
-@media (max-width: 640px) {
+/* -------------------------------------------------------------------------- */
+/* RESPONSIVE UTILITIES & MOBILE CARDS (< 768px)                              */
+/* -------------------------------------------------------------------------- */
+.admin-desktop-only {
+  display: block;
+}
+
+.admin-mobile-only {
+  display: none;
+}
+
+.admin-inline-desktop {
+  display: inline;
+}
+
+.admin-mobile-card-list {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-mobile-card {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.admin-mobile-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-mobile-card-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-mobile-card-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #f8fafc;
+  overflow-wrap: anywhere;
+}
+
+.admin-mobile-card-subtitle {
+  font-size: 0.78rem;
+  color: #94a3b8;
+  overflow-wrap: anywhere;
+}
+
+.admin-mobile-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.admin-mobile-card-email {
+  font-size: 0.84rem;
+  color: #cbd5e1;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.admin-mobile-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.admin-mobile-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.admin-mobile-field-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #64748b;
+}
+
+.admin-mobile-field-value {
+  font-size: 0.84rem;
+  color: #e2e8f0;
+  overflow-wrap: anywhere;
+}
+
+.admin-mobile-card-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.admin-mobile-card-controls .select-filter,
+.admin-mobile-card-controls .select-plan,
+.admin-mobile-card-controls .select-role {
+  width: 100%;
+  max-width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
+}
+
+.admin-mobile-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.admin-mobile-card-actions .btn-action {
+  min-height: 38px;
+  padding: 8px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 1 1 auto;
+}
+
+.admin-mobile-empty {
+  text-align: center;
+  color: #94a3b8;
+  padding: 20px 12px;
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px dashed rgba(148, 163, 184, 0.25);
+  border-radius: 10px;
+  font-size: 0.88rem;
+}
+
+/* Helpers de structure compatibles desktop & mobile */
+.admin-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.admin-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.perm-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.perm-form-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+.perm-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.perm-card-count {
+  text-align: right;
+}
+
+.perm-card-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.plan-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.quota-modal-grid {
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.plan-modal-checkboxes {
+  display: flex;
+  gap: 20px;
+  margin: 16px 0;
+  flex-wrap: wrap;
+}
+
+.detail-span-2 {
+  grid-column: span 2;
+}
+
+.user-details-footer {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  justify-content: space-between;
+}
+
+.toggle-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.anticheat-key-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.anticheat-key-row code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.anticheat-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 767px) {
+  /* Bascule vues desktop / mobile */
+  .admin-desktop-only,
+  .admin-inline-desktop {
+    display: none !important;
+  }
+
+  .admin-mobile-only {
+    display: block;
+  }
+
+  .admin-mobile-card-list.admin-mobile-only {
+    display: flex;
+  }
+
+  /* Conteneur principal */
+  .admin-container {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    box-sizing: border-box;
+  }
+
+  /* En-tête compact sur une seule ligne */
   .admin-header {
-    padding: 12px 14px;
+    padding: 10px 12px;
+    flex-wrap: nowrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .admin-title-group {
+    min-width: 0;
+    flex: 1;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .admin-title {
+    font-size: 0.98rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .admin-badge {
+    font-size: 0.62rem;
+    padding: 3px 7px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    letter-spacing: 0.3px;
+  }
+
+  .admin-header .btn-close {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 6px 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.95rem;
+  }
+
+  /* Barre d'onglets scrollable horizontalement */
+  .admin-tabs {
+    display: flex;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 8px 12px;
+    gap: 8px;
+    justify-content: flex-start;
+  }
+
+  .admin-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab-btn {
+    padding: 8px 12px;
+    font-size: 0.82rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+    min-height: 38px;
+  }
+
+  /* Corps de l'onglet actif */
+  .admin-tab-body {
+    padding: 12px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    box-sizing: border-box;
+  }
+
+  .alert-banner {
+    padding: 10px 12px;
+    font-size: 0.84rem;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+
+  .card-section,
+  .card,
+  .admin-card {
+    padding: 14px 12px !important;
+    border-radius: 12px;
+    box-sizing: border-box;
+    min-width: 0;
+  }
+
+  .card-title {
+    font-size: 1.02rem;
+  }
+
+  /* En-têtes de section & boutons d'action */
+  .admin-section-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .admin-section-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .admin-section-actions > button {
+    width: 100%;
+    min-height: 40px;
+    justify-content: center;
+  }
+
+  .admin-section-actions > button:only-child,
+  .admin-section-header > button {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 40px;
+  }
+
+  /* Onglet Courses Publiques */
+  .toggle-box {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px 12px;
+  }
+
+  .toggle-actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .toggle-actions .btn-master-toggle,
+  .card-section .btn-submit {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .form-grid,
+  .perm-form-grid,
+  .canvas-mode-options,
+  .plans-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .form-input,
+  .select-filter,
+  .select-control {
+    min-height: 40px;
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+
+  /* Onglet Utilisateurs : recherche 100% + filtres 2 colonnes */
+  .filters-bar.users-filters-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .users-search-box {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .users-filters-grid .select-filter {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 10px;
+    font-size: 0.84rem;
+  }
+
+  .users-filter-btn,
+  .users-purge-btn {
+    width: 100%;
+    min-height: 40px;
+    margin-left: 0 !important;
+    padding: 8px 10px !important;
+    font-size: 0.84rem !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+  }
+
+  .users-purge-btn {
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.4);
+    color: #fbbf24;
+    border-radius: 8px;
+    font-weight: 600;
+  }
+
+  .quota-badge-cell {
+    flex-wrap: wrap;
+    padding: 4px 0;
+    gap: 6px;
+  }
+
+  /* Pagination compacte sur 1 ligne */
+  .pagination-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .pagination-btn {
+    min-width: 44px;
+    min-height: 40px;
+    padding: 8px 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .pagination-info {
+    font-size: 0.84rem;
+    text-align: center;
+    color: #cbd5e1;
+    overflow-wrap: anywhere;
+  }
+
+  /* Onglet Salons Permanents */
+  .perm-form-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .perm-form-actions button {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  .perm-card-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .perm-card-count {
+    text-align: left;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .perm-card-actions button {
+    min-height: 38px;
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+  }
+
+  /* Onglet Offres & Quotas */
+  .plan-card {
+    padding: 14px;
+  }
+
+  .plan-card-header {
     flex-wrap: wrap;
     gap: 8px;
   }
-  .admin-title {
-    font-size: 1.1rem;
+
+  .plan-card-actions button {
+    min-height: 40px;
+    flex: 1 1 100%;
   }
-  .admin-tabs {
+
+  /* Onglets Stats & Système : KPI 2 colonnes */
+  .metrics-grid,
+  .admin-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    margin-bottom: 16px !important;
+  }
+
+  .metric-card {
+    padding: 12px;
+    min-width: 0;
+  }
+
+  .metric-value {
+    font-size: 1.3rem;
+    overflow-wrap: anywhere;
+  }
+
+  .metric-label {
+    font-size: 0.78rem;
+  }
+
+  .stats-controls-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .stats-period-selector {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .btn-period {
+    flex: 1;
+    min-height: 36px;
+    padding: 6px 8px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+  }
+
+  .stats-metric-pills {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    padding: 6px 10px;
-    gap: 6px;
-    justify-content: flex-start;
+    flex-wrap: nowrap;
+    padding-bottom: 2px;
   }
-  .tab-btn {
-    padding: 6px 12px;
-    font-size: 0.8rem;
-    white-space: nowrap;
+
+  .metric-pill {
     flex-shrink: 0;
+    white-space: nowrap;
+    min-height: 34px;
   }
-  .admin-tab-body {
-    padding: 12px 14px;
+
+  .chart-bars-container {
+    height: 180px;
+    max-width: 100%;
+  }
+
+  /* Onglet Anti-Triche */
+  .anticheat-controls-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .anticheat-controls-row .select-control,
+  .anticheat-controls-row button {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  /* Modales secondaires */
+  .modal-overlay {
+    padding: 10px;
+    box-sizing: border-box;
+  }
+
+  .modal-dialog {
+    width: min(95vw, 560px) !important;
+    max-width: min(95vw, 560px) !important;
+    max-height: 90vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 14px;
+    box-sizing: border-box;
+  }
+
+  .modal-title {
+    font-size: 1.05rem;
+    overflow-wrap: anywhere;
+  }
+
+  .modal-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .modal-actions > button {
+    min-height: 40px;
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+  }
+
+  .quota-modal-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .plan-modal-checkboxes {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .details-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .detail-span-2 {
+    grid-column: auto !important;
+  }
+
+  .user-details-content {
+    max-height: 76vh;
+    padding-right: 0;
+  }
+
+  .user-details-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .user-details-footer > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .user-details-footer button {
+    min-height: 38px;
+    flex: 1 1 auto;
   }
 }
 

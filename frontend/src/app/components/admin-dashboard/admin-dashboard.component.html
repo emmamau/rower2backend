@@ -5,7 +5,7 @@
       <h2 class="admin-title">⚙️ {{ i18n.t('ADMIN_TITLE') }}</h2>
       <span class="admin-badge">{{ i18n.t('ADMIN_BADGE') }}</span>
     </div>
-    <button class="btn-close" (click)="onClose()">✕ {{ i18n.t('BTN_CLOSE') }}</button>
+    <button class="btn-close" (click)="onClose()" [attr.aria-label]="i18n.t('BTN_CLOSE')">✕<span class="admin-inline-desktop"> {{ i18n.t('BTN_CLOSE') }}</span></button>
   </header>
 
   <!-- Navigation par Onglets -->
@@ -84,7 +84,7 @@
     <!-- ONGLET SALONS PERMANENTS (ADMIN)                                      -->
     <!-- ===================================================================== -->
     <section *ngIf="activeTab === 'permanent'" style="display: flex; flex-direction: column; gap: 18px;">
-      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+      <div class="admin-section-header" style="margin-bottom: 0;">
         <div>
           <h3 style="margin: 0; color: #f8fafc;">📌 {{ i18n.t('PERM_ADMIN_TITLE') || 'Salons privés permanents' }}</h3>
           <p style="margin: 4px 0 0; color: #94a3b8; font-size: 0.9rem;">
@@ -105,7 +105,7 @@
         <h4 style="margin: 0 0 16px; color: #38bdf8;">
           {{ editingPermanentRoomId ? 'Modifier le salon permanent' : 'Créer un salon permanent' }}
         </h4>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px;">
+        <div class="perm-form-grid">
           <label style="display: flex; flex-direction: column; gap: 6px; color: #e2e8f0; font-size: 0.85rem;">
             Code PIN (5 car. A-Z / 0-9) *
             <input
@@ -204,7 +204,7 @@
           </div>
         </div>
 
-        <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;">
+        <div class="perm-form-actions">
           <button type="button" class="btn-close" (click)="cancelPermanentRoomForm()">Annuler</button>
           <button
             type="button"
@@ -223,7 +223,7 @@
       </div>
 
       <div *ngFor="let room of permanentRooms" style="background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px;">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+        <div class="perm-card-header">
           <div>
             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
               <strong style="font-size: 1.1rem; color: #f8fafc;">{{ room.title }}</strong>
@@ -245,7 +245,7 @@
               <span>📅 Prochain : <strong style="color: #e2e8f0;">{{ room.formattedNextStart || '-' }}</strong></span>
             </div>
           </div>
-          <div style="text-align: right;">
+          <div class="perm-card-count">
             <div style="font-size: 1.3rem; font-weight: 800; color: #38bdf8;">
               {{ room.connectedCount }} / {{ room.maxParticipants }}
             </div>
@@ -253,7 +253,7 @@
           </div>
         </div>
 
-        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+        <div class="perm-card-actions">
           <button
             *ngIf="room.currentRaceStatus === 'LOBBY'"
             type="button"
@@ -312,7 +312,7 @@
             </span>
           </p>
         </div>
-        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+        <div class="toggle-actions">
           <button
             type="button"
             class="btn-master-toggle"
@@ -526,8 +526,8 @@
     <!-- ===================================================================== -->
     <section *ngIf="activeTab === 'users'">
       <!-- Barre de recherche et filtres -->
-      <div class="filters-bar">
-        <div class="search-box">
+      <div class="filters-bar users-filters-grid">
+        <div class="search-box users-search-box">
           <input
             type="text"
             class="form-input"
@@ -554,12 +554,12 @@
           <option value="active">{{ i18n.t('ADMIN_USERS_STATUS_ACTIVE') }}</option>
           <option value="revoked">{{ i18n.t('ADMIN_USERS_STATUS_REVOKED') }}</option>
         </select>
-        <button class="btn-submit" style="padding: 10px 18px;" (click)="loadUsers(1)">
+        <button class="btn-submit users-filter-btn" style="padding: 10px 18px;" (click)="loadUsers(1)">
           🔍 {{ i18n.t('ADMIN_USERS_BTN_FILTER') }}
         </button>
         <button
           type="button"
-          class="btn-cancel"
+          class="btn-cancel users-purge-btn"
           style="padding: 10px 18px; margin-left: auto;"
           (click)="openPurgeModal()"
           [title]="i18n.t('ADMIN_USERS_BTN_PURGE_GUESTS')">
@@ -567,8 +567,8 @@
         </button>
       </div>
 
-      <!-- Tableau des utilisateurs -->
-      <div class="table-responsive table-users-container">
+      <!-- Tableau des utilisateurs (desktop >= 768px) -->
+      <div class="table-responsive table-users-container admin-desktop-only">
         <table class="admin-table table-users-sticky">
           <thead>
             <tr>
@@ -698,24 +698,138 @@
         </table>
       </div>
 
+      <!-- Cartes utilisateurs (mobile < 768px) -->
+      <div class="admin-mobile-only admin-mobile-card-list">
+        <div class="admin-mobile-card" *ngFor="let u of usersList">
+          <div class="admin-mobile-card-header">
+            <div class="admin-mobile-card-title-group">
+              <strong class="admin-mobile-card-title">{{ u.login || u.name }}</strong>
+              <span *ngIf="u.name && u.name !== u.login" class="admin-mobile-card-subtitle">{{ u.name }}</span>
+            </div>
+            <div class="admin-mobile-card-badges">
+              <span
+                class="table-badge"
+                [ngClass]="u.isRevoked ? 'badge-status-revoked' : 'badge-status-active'"
+              >
+                {{ u.isRevoked ? i18n.t('ADMIN_USERS_STATUS_REVOKED') : i18n.t('ADMIN_USERS_STATUS_ACTIVE') }}
+              </span>
+            </div>
+          </div>
+
+          <div class="admin-mobile-card-email">{{ u.email || '—' }}</div>
+
+          <div class="admin-mobile-card-controls">
+            <select
+              class="select-filter select-role"
+              [class.is-admin-role]="u.role === 'ADMIN'"
+              [ngModel]="u.role"
+              (ngModelChange)="openRoleModal(u, $event)"
+              [title]="i18n.t('ADMIN_USERS_ROLE_TIP')"
+            >
+              <option value="USER">👤 USER</option>
+              <option value="ADMIN">👑 ADMIN</option>
+            </select>
+            <select
+              class="select-filter select-plan"
+              [ngModel]="u.subscriptionTier || 'free'"
+              (ngModelChange)="changeUserPlan(u, $event)"
+              [title]="i18n.t('ADMIN_USERS_PLAN_TIP')"
+            >
+              <option *ngFor="let opt of availablePlanOptions" [value]="opt.code">
+                {{ opt.label }}
+              </option>
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+            <span class="table-badge" style="background: rgba(255, 215, 0, 0.15); color: #ffd700;">
+              {{ u.currentLeague || 'BRONZE' }}
+            </span>
+            <button
+              type="button"
+              (click)="toggleUserTester(u)"
+              [style.background]="u.isTester ? 'rgba(16, 185, 129, 0.22)' : 'rgba(148, 163, 184, 0.12)'"
+              [style.color]="u.isTester ? '#34d399' : '#94a3b8'"
+              [style.border]="u.isTester ? '1px solid rgba(52, 211, 153, 0.45)' : '1px solid rgba(148, 163, 184, 0.25)'"
+              style="font-size: 0.76rem; padding: 5px 10px; border-radius: 999px; cursor: pointer; font-weight: 600; min-height: 32px;"
+              [title]="i18n.t('ADMIN_TESTER_TIP')"
+            >
+              🧪 {{ u.isTester ? i18n.t('ADMIN_TESTER_ACTIVE') : i18n.t('ADMIN_TESTER_INACTIVE') }}
+            </button>
+          </div>
+
+          <div class="quota-badge-cell" (click)="openQuotaModal(u)" [title]="i18n.t('ADMIN_USERS_QUOTA_TIP')">
+            <span class="quota-pill" [class.custom-override]="u.customConcurrentRooms !== null && u.customConcurrentRooms !== undefined">
+              ⚡ {{ (u.customConcurrentRooms !== null && u.customConcurrentRooms !== undefined) ? u.customConcurrentRooms : getDefaultConcurrent(u.subscriptionTier) }} {{ i18n.t('ADMIN_QUOTA_MAX_SUFFIX') }}
+            </span>
+            <span class="quota-pill" [class.custom-override]="u.customWeeklyRooms !== null && u.customWeeklyRooms !== undefined">
+              📅 {{ (u.customWeeklyRooms !== null && u.customWeeklyRooms !== undefined) ? u.customWeeklyRooms : getDefaultWeekly(u.subscriptionTier) }}{{ i18n.t('ADMIN_QUOTA_WEEK_SUFFIX') }}
+            </span>
+            <button class="btn-quota-edit" (click)="$event.stopPropagation(); openQuotaModal(u)" [title]="i18n.t('ADMIN_USERS_QUOTA_EDIT_TIP')">✏️</button>
+          </div>
+
+          <div class="admin-mobile-card-actions">
+            <button
+              class="btn-action btn-action-details"
+              (click)="openUserDetailsModal(u)"
+              [title]="i18n.t('ADMIN_VIEW_USER_TIP')"
+            >
+              📇 {{ i18n.t('ADMIN_USERS_BTN_DETAILS') }}
+            </button>
+            <button
+              class="btn-action"
+              [ngClass]="u.isRevoked ? 'btn-action-restore' : 'btn-action-revoke'"
+              (click)="openRevokeModal(u)"
+            >
+              {{ u.isRevoked ? i18n.t('ADMIN_USERS_BTN_RESTORE') : i18n.t('ADMIN_USERS_BTN_REVOKE') }}
+            </button>
+            <button
+              class="btn-action btn-action-pwd"
+              (click)="openPasswordModal(u)"
+            >
+              🔑 {{ i18n.t('ADMIN_USERS_BTN_PWD') }}
+            </button>
+            <button
+              class="btn-action btn-action-quota"
+              (click)="openQuotaModal(u)"
+              [title]="i18n.t('ADMIN_USERS_ROOMS_TIP')"
+            >
+              🏟️ {{ i18n.t('ADMIN_USERS_BTN_ROOMS') }}
+            </button>
+            <button
+              class="btn-action btn-action-delete"
+              (click)="openDeleteUserModal(u)"
+              [title]="i18n.t('ADMIN_DELETE_USER_TIP')"
+            >
+              🗑️ {{ i18n.t('ADMIN_USERS_BTN_DELETE') }}
+            </button>
+          </div>
+        </div>
+        <div *ngIf="usersList.length === 0" class="admin-mobile-empty">
+          {{ isLoadingUsers ? i18n.t('ADMIN_USERS_LOADING') : i18n.t('ADMIN_USERS_EMPTY') }}
+        </div>
+      </div>
+
       <!-- Pagination -->
       <div class="pagination-controls" *ngIf="totalPages > 1">
         <button
           class="pagination-btn"
           [disabled]="currentPage <= 1"
           (click)="loadUsers(currentPage - 1)"
+          [attr.aria-label]="i18n.t('ADMIN_PAGINATION_PREV')"
         >
-          ← {{ i18n.t('ADMIN_PAGINATION_PREV') }}
+          ←<span class="admin-inline-desktop"> {{ i18n.t('ADMIN_PAGINATION_PREV') }}</span>
         </button>
-        <span style="color: #94a3b8; font-size: 0.9rem;">
+        <span class="pagination-info" style="color: #94a3b8; font-size: 0.9rem;">
           {{ i18n.t('ADMIN_PAGINATION_INFO', { page: currentPage, totalPages: totalPages, total: totalUsers }) }}
         </span>
         <button
           class="pagination-btn"
           [disabled]="currentPage >= totalPages"
           (click)="loadUsers(currentPage + 1)"
+          [attr.aria-label]="i18n.t('ADMIN_PAGINATION_NEXT')"
         >
-          {{ i18n.t('ADMIN_PAGINATION_NEXT') }} →
+          <span class="admin-inline-desktop">{{ i18n.t('ADMIN_PAGINATION_NEXT') }} </span>→
         </button>
       </div>
     </section>
@@ -724,12 +838,12 @@
     <!-- ONGLET 3 : SALONS -->
     <!-- ===================================================================== -->
     <section *ngIf="activeTab === 'rooms'">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
+      <div class="admin-section-header">
         <div>
           <h3 class="card-title" style="margin: 0;">🚣 {{ i18n.t('ADMIN_ROOMS_TITLE') }}</h3>
           <p style="margin: 4px 0 0 0; color: #94a3b8; font-size: 0.85rem;">{{ i18n.t('ADMIN_ROOMS_SUBTITLE') }}</p>
         </div>
-        <div style="display: flex; gap: 10px;">
+        <div class="admin-section-actions">
           <button class="btn-action btn-action-pwd" (click)="loadRooms()" [disabled]="isLoadingRooms">
             🔄 {{ i18n.t('ADMIN_ROOMS_BTN_REFRESH') }}
           </button>
@@ -747,7 +861,7 @@
           </h4>
         </div>
 
-        <div class="table-responsive">
+        <div class="table-responsive admin-desktop-only">
           <table class="admin-table">
             <thead>
               <tr>
@@ -806,6 +920,56 @@
             </tbody>
           </table>
         </div>
+
+        <!-- Cartes Salons Actifs (mobile < 768px) -->
+        <div class="admin-mobile-only admin-mobile-card-list">
+          <div class="admin-mobile-card" *ngFor="let room of activeRoomsList">
+            <div class="admin-mobile-card-header">
+              <div class="admin-mobile-card-title-group">
+                <strong class="admin-mobile-card-title">{{ room.title || i18n.t('ADMIN_PRIVATE_ROOM_FALLBACK') }}</strong>
+                <span class="admin-mobile-card-subtitle" style="color: #00f0ff; font-weight: 700;">{{ room.code || room.id }}</span>
+              </div>
+              <div class="admin-mobile-card-badges">
+                <span class="table-badge" [ngClass]="room.status === 'RUNNING' ? 'badge-status-active' : 'badge-status-revoked'">
+                  {{ room.status }}
+                </span>
+              </div>
+            </div>
+
+            <div class="admin-mobile-card-grid">
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">{{ i18n.t('ADMIN_ROOMS_COL_PIN') }}</span>
+                <span class="admin-mobile-field-value" style="color: #38bdf8; font-family: monospace; font-weight: 700;">{{ room.pin || '-' }}</span>
+              </div>
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">{{ i18n.t('ADMIN_ROOMS_COL_HOST') }}</span>
+                <span class="admin-mobile-field-value">{{ room.hostUserName || room.hostUserId || 'Anonyme' }}</span>
+              </div>
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">Distance</span>
+                <span class="admin-mobile-field-value">{{ room.targetDistance }}m ({{ room.gameMode || 'multi' }})</span>
+              </div>
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">{{ i18n.t('ADMIN_ROOMS_COL_PARTICIPANTS') }}</span>
+                <span class="admin-mobile-field-value">👤 {{ room.humansCount }} · 🤖 {{ room.botsCount }}</span>
+              </div>
+            </div>
+
+            <div class="admin-mobile-card-actions">
+              <button
+                class="btn-action btn-action-revoke"
+                (click)="terminateRoom(room)"
+                [disabled]="isTerminatingRoom"
+                [title]="i18n.t('ADMIN_CLOSE_ROOM_TIP')"
+              >
+                ⛔ {{ i18n.t('ADMIN_ROOMS_BTN_TERMINATE') }}
+              </button>
+            </div>
+          </div>
+          <div *ngIf="activeRoomsList.length === 0" class="admin-mobile-empty">
+            {{ isLoadingRooms ? i18n.t('ADMIN_USERS_LOADING') : i18n.t('ADMIN_ROOMS_NO_ACTIVE') }}
+          </div>
+        </div>
       </div>
 
       <!-- Historique des Salons Récents -->
@@ -813,7 +977,7 @@
         <h4 style="margin: 0 0 12px 0; color: #94a3b8; font-size: 0.95rem;">
           📜 {{ i18n.t('ADMIN_ROOMS_HISTORY_TITLE') }}
         </h4>
-        <div class="table-responsive">
+        <div class="table-responsive admin-desktop-only">
           <table class="admin-table">
             <thead>
               <tr>
@@ -846,6 +1010,40 @@
             </tbody>
           </table>
         </div>
+
+        <!-- Cartes Historique Salons (mobile < 768px) -->
+        <div class="admin-mobile-only admin-mobile-card-list">
+          <div class="admin-mobile-card" *ngFor="let h of roomsHistoryList">
+            <div class="admin-mobile-card-header">
+              <div class="admin-mobile-card-title-group">
+                <strong class="admin-mobile-card-title">{{ h.title || 'Course' }} ({{ h.targetDistance }}m)</strong>
+                <span class="admin-mobile-card-subtitle" style="font-family: monospace;">{{ h.id }}</span>
+              </div>
+              <div class="admin-mobile-card-badges">
+                <span class="table-badge" style="background: rgba(255, 255, 255, 0.08); color: #cbd5e1;">
+                  {{ h.status }}
+                </span>
+              </div>
+            </div>
+            <div class="admin-mobile-card-grid">
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">{{ i18n.t('ADMIN_ROOMS_COL_HOST') }}</span>
+                <span class="admin-mobile-field-value">{{ h.hostUserId || '-' }}</span>
+              </div>
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">Participants</span>
+                <span class="admin-mobile-field-value">{{ h.totalParticipants || 0 }}</span>
+              </div>
+              <div class="admin-mobile-field" style="grid-column: 1 / -1;">
+                <span class="admin-mobile-field-label">Date</span>
+                <span class="admin-mobile-field-value" style="color: #94a3b8;">{{ h.createdAt | date:'short' }}</span>
+              </div>
+            </div>
+          </div>
+          <div *ngIf="roomsHistoryList.length === 0" class="admin-mobile-empty">
+            {{ i18n.t('ADMIN_ROOMS_HIST_EMPTY') }}
+          </div>
+        </div>
       </div>
     </section>
 
@@ -853,7 +1051,7 @@
     <!-- ONGLET 4 : OFFRES & QUOTAS -->
     <!-- ===================================================================== -->
     <section *ngIf="activeTab === 'plans'">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+      <div class="admin-section-header">
         <h3 class="card-title" style="margin: 0;">💎 {{ i18n.t('ADMIN_PLANS_TITLE') }}</h3>
         <button class="btn-submit" (click)="openCreatePlanModal()">{{ i18n.t('ADMIN_PLANS_BTN_NEW') }}</button>
       </div>
@@ -915,7 +1113,7 @@
             </li>
           </ul>
 
-          <div style="display: flex; gap: 8px; margin-top: 10px;">
+          <div class="plan-card-actions">
             <ng-container *ngIf="p.code !== 'FREE'">
               <button
                 type="button"
@@ -947,7 +1145,7 @@
     <!-- ONGLET 5 : SUPERVISION & SYSTÈME -->
     <!-- ===================================================================== -->
     <section *ngIf="activeTab === 'system'">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
+      <div class="admin-section-header">
         <div>
           <h3 class="card-title" style="margin: 0;">⚡ {{ i18n.t('ADMIN_SYS_TITLE') }}</h3>
           <p style="margin: 4px 0 0 0; color: #94a3b8; font-size: 0.85rem;">{{ i18n.t('ADMIN_SYS_SUBTITLE') }}</p>
@@ -958,7 +1156,7 @@
       </div>
 
       <!-- Métriques Cartes -->
-      <div class="metrics-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px;">
+      <div class="metrics-grid admin-metrics-grid">
         <div class="metric-card">
           <div class="metric-icon">👥</div>
           <div class="metric-value">{{ systemMetrics?.sockets?.onlineUsersCount || 0 }}</div>
@@ -1154,14 +1352,14 @@
     <!-- ONGLET 6 : STATISTIQUES & ANALYTICS -->
     <!-- ===================================================================== -->
     <section *ngIf="activeTab === 'stats'">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
+      <div class="admin-section-header">
         <div>
           <h3 class="card-title" style="margin: 0;">📊 {{ i18n.t('ADMIN_STATS_TITLE') }}</h3>
           <p style="margin: 4px 0 0 0; color: #94a3b8; font-size: 0.85rem;">
             {{ i18n.t('ADMIN_STATS_SUBTITLE') }}
           </p>
         </div>
-        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <div class="admin-section-actions">
           <button
             class="btn-action"
             style="background: rgba(14, 165, 233, 0.15); color: #38bdf8; border-color: rgba(14, 165, 233, 0.3); padding: 8px 14px;"
@@ -1399,7 +1597,7 @@
           📋 {{ i18n.t('ADMIN_STATS_TABLE_TITLE') }}
         </h4>
 
-        <div class="table-responsive table-users-container">
+        <div class="table-responsive table-users-container admin-desktop-only">
           <table class="admin-table table-users-sticky">
             <thead>
               <tr>
@@ -1447,6 +1645,50 @@
             </tbody>
           </table>
         </div>
+
+        <!-- Cartes Chronologiques (mobile < 768px) -->
+        <div class="admin-mobile-only admin-mobile-card-list">
+          <div class="admin-mobile-card" *ngFor="let row of statsData?.timeline">
+            <div class="admin-mobile-card-header">
+              <div class="admin-mobile-card-title-group">
+                <strong class="admin-mobile-card-title">{{ row.label }}</strong>
+                <span class="admin-mobile-card-subtitle">{{ row.key }}</span>
+              </div>
+              <div class="admin-mobile-card-badges">
+                <span style="font-weight: 700; color: #00f0ff; font-size: 0.9rem;">{{ row.distanceKm }} km</span>
+              </div>
+            </div>
+            <div class="admin-mobile-card-grid">
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">{{ i18n.t('ADMIN_STATS_COL_NEW_USERS') }}</span>
+                <span class="admin-mobile-field-value" style="color: #38bdf8; font-weight: 700;">+{{ row.newUsers }}</span>
+              </div>
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">{{ i18n.t('ADMIN_STATS_COL_NEW_SUBS') }}</span>
+                <span class="admin-mobile-field-value" style="color: #c084fc; font-weight: 700;">+{{ row.newSubscribers }}</span>
+              </div>
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">{{ i18n.t('ADMIN_STATS_COL_PUBLIC_RACES') }}</span>
+                <span class="admin-mobile-field-value">{{ row.publicRaces }}</span>
+              </div>
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">{{ i18n.t('ADMIN_STATS_COL_PRIVATE_ROOMS') }}</span>
+                <span class="admin-mobile-field-value">{{ row.privateRooms }}</span>
+              </div>
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">{{ i18n.t('ADMIN_STATS_COL_DUELS') }}</span>
+                <span class="admin-mobile-field-value">{{ row.duelsCompleted }}</span>
+              </div>
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">{{ i18n.t('ADMIN_STATS_COL_PARTICIPANTS') }}</span>
+                <span class="admin-mobile-field-value">{{ row.participants }}</span>
+              </div>
+            </div>
+          </div>
+          <div *ngIf="!statsData?.timeline?.length" class="admin-mobile-empty">
+            {{ isLoadingStats ? i18n.t('ADMIN_STATS_LOADING') : i18n.t('ADMIN_STATS_EMPTY') }}
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1454,7 +1696,7 @@
     <!-- ONGLET 7 : ANTI-TRICHE & TESTS DE CHARGE -->
     <!-- ===================================================================== -->
     <section *ngIf="activeTab === 'anticheat'">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
+      <div class="admin-section-header">
         <div>
           <h3 class="card-title" style="margin: 0;">{{ i18n.t('ADMIN_ANTICHEAT_TITLE') }}</h3>
           <p style="margin: 4px 0 0 0; color: #94a3b8; font-size: 0.85rem;">
@@ -1514,7 +1756,7 @@
           <div style="font-size: 0.85rem; color: #fbbf24; font-weight: 700; margin-bottom: 6px;">
             {{ i18n.t('ADMIN_ANTICHEAT_SECRET_KEY_LBL') }}
           </div>
-          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <div class="anticheat-key-row">
             <code style="background: #020617; padding: 8px 14px; font-size: 1.1rem; color: #38bdf8; border-radius: 6px; font-weight: 700; border: 1px solid #1e293b; letter-spacing: 1px;">
               {{ antiCheatStatus?.loadTestKey }}
             </code>
@@ -1532,7 +1774,7 @@
           {{ i18n.t('ADMIN_ANTICHEAT_LOADTEST_TITLE') }}
         </h4>
 
-        <div *ngIf="!antiCheatStatus?.loadTestModeEnabled" style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+        <div *ngIf="!antiCheatStatus?.loadTestModeEnabled" class="anticheat-controls-row">
           <label style="font-size: 0.9rem; color: #cbd5e1;">{{ i18n.t('ADMIN_ANTICHEAT_DURATION_LBL') }}</label>
           <select [(ngModel)]="loadTestDurationMinutes" class="select-control" style="background: #0f172a; color: #fff; border: 1px solid #334155; padding: 8px 12px; border-radius: 6px;">
             <option [value]="30">{{ i18n.t('ADMIN_ANTICHEAT_DUR_30M') }}</option>
@@ -1551,7 +1793,7 @@
           </button>
         </div>
 
-        <div *ngIf="antiCheatStatus?.loadTestModeEnabled" style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+        <div *ngIf="antiCheatStatus?.loadTestModeEnabled" class="anticheat-controls-row">
           <button
             class="btn-action btn-action-revoke"
             style="font-size: 0.9rem; padding: 10px 20px;"
@@ -1578,7 +1820,7 @@
           </button>
         </div>
 
-        <div class="table-responsive">
+        <div class="table-responsive admin-desktop-only">
           <table class="data-table">
             <thead>
               <tr>
@@ -1604,6 +1846,35 @@
               </tr>
             </tbody>
           </table>
+        </div>
+
+        <!-- Cartes Journal Anti-Triche (mobile < 768px) -->
+        <div class="admin-mobile-only admin-mobile-card-list">
+          <div class="admin-mobile-card" *ngFor="let b of antiCheatStatus?.recentBlocked">
+            <div class="admin-mobile-card-header">
+              <div class="admin-mobile-card-title-group">
+                <strong class="admin-mobile-card-title" style="font-family: monospace; font-size: 0.85rem; color: #38bdf8;">{{ b.path }}</strong>
+                <span class="admin-mobile-card-subtitle" style="font-family: monospace;">{{ b.timestamp | date:'dd/MM/yyyy HH:mm:ss' }}</span>
+              </div>
+            </div>
+            <div class="admin-mobile-card-grid">
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">{{ i18n.t('ADMIN_ANTICHEAT_COL_IP') }}</span>
+                <span class="admin-mobile-field-value" style="font-family: monospace;">{{ b.ip }}</span>
+              </div>
+              <div class="admin-mobile-field">
+                <span class="admin-mobile-field-label">{{ i18n.t('ADMIN_ANTICHEAT_COL_DEVICE') }}</span>
+                <span class="admin-mobile-field-value" style="color: #f59e0b; font-weight: 700;">{{ b.deviceId || '—' }}</span>
+              </div>
+              <div class="admin-mobile-field" style="grid-column: 1 / -1;">
+                <span class="admin-mobile-field-label">{{ i18n.t('ADMIN_ANTICHEAT_COL_REASON') }}</span>
+                <span class="admin-mobile-field-value" style="color: #f87171;">{{ b.reason }}</span>
+              </div>
+            </div>
+          </div>
+          <div *ngIf="!antiCheatStatus?.recentBlocked?.length" class="admin-mobile-empty">
+            {{ i18n.t('ADMIN_ANTICHEAT_EMPTY') }}
+          </div>
         </div>
       </div>
     </section>
@@ -1716,7 +1987,7 @@
         </div>
       </div>
 
-      <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+      <div class="form-grid quota-modal-grid">
         <div class="form-group">
           <label>{{ i18n.t('ADMIN_QUOTA_CONCURRENT_LABEL') }}</label>
           <input
@@ -1856,7 +2127,7 @@
         </div>
       </div>
 
-      <div style="display: flex; gap: 20px; margin: 16px 0;">
+      <div class="plan-modal-checkboxes">
         <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
           <input type="checkbox" [(ngModel)]="editingPlan.canCreateDuel1v1" />
           {{ i18n.t('ADMIN_PLAN_CHECK_DUEL') }}
@@ -2012,7 +2283,7 @@
               <span class="detail-label">{{ i18n.t('ADMIN_DETAILS_WINS') }} / {{ i18n.t('ADMIN_DETAILS_PODIUMS') }}</span>
               <span class="detail-val">🥇 {{ selectedUserDetail.totalWins || 0 }} / 🏅 {{ selectedUserDetail.podiums || 0 }}</span>
             </div>
-            <div class="detail-item" style="grid-column: span 2;">
+            <div class="detail-item detail-span-2">
               <span class="detail-label">{{ i18n.t('ADMIN_DETAILS_DUELS') }}</span>
               <span class="detail-val">
                 {{ i18n.t('ADMIN_DETAILS_DUELS_RECORD', {
@@ -2027,7 +2298,7 @@
         </div>
 
         <!-- Actions Rapides -->
-        <div class="modal-actions" style="margin-top: 24px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); justify-content: space-between;">
+        <div class="modal-actions user-details-footer">
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <button class="btn-action btn-action-pwd" (click)="openPasswordModal(selectedUserDetail)">
               🔑 {{ i18n.t('ADMIN_USERS_BTN_PWD') }}
