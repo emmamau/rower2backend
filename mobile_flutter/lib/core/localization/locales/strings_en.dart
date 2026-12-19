@@ -223,7 +223,7 @@ const Map<String, String> stringsEn = {
   'acct_lb_title': 'Leaderboards',
   'acct_lb_tab_general': '🏆 General',
   'acct_lb_tab_duels': '⚔️ 1v1 Duels',
-  'acct_lb_all_leagues': 'All leagues',
+  'acct_lb_all_leagues': 'All categories',
   'acct_lb_all_genders': 'All',
   'acct_lb_men': 'Men',
   'acct_lb_women': 'Women',

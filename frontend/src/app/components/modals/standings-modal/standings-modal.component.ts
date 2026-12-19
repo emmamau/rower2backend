@@ -20,7 +20,6 @@ export class StandingsModalComponent {
   @Input() isIdentified = false;
   @Input() selectedLeagueTier: LeagueTier = 'BRONZE';
   @Input() activeGeneralLeague: LeagueTier = 'GOLD';
-  @Input() activeDuelLeague: LeagueTier = 'GOLD';
   @Input() leagueTotalActive = 0;
   @Input() isLoadingLeagueStandings = false;
   @Input() leagueStandings: LeagueStandingItem[] = [];

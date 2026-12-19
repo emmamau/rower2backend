@@ -20,7 +20,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
   String _selectedGender = 'all';
   String _selectedCategory = 'all';
   LeagueTier _activeGeneralLeague = LeagueTier.gold;
-  LeagueTier _activeDuelLeague = LeagueTier.gold;
 
   bool _loadingGeneral = true;
   bool _loadingDuels = true;
@@ -53,7 +52,10 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
   }
 
   Future<void> _fetchGeneral() async {
+    final user = ref.read(authControllerProvider).valueOrNull;
+    final targetLeague = user?.league ?? LeagueTier.gold;
     setState(() {
+      _activeGeneralLeague = targetLeague;
       _loadingGeneral = true;
       _errorGeneral = null;
     });
@@ -61,6 +63,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
       final res = await ref.read(apiClientProvider).getGeneralLeaderboard(
             gender: _selectedGender,
             ageCategory: _selectedCategory,
+            league: targetLeague.name.toUpperCase(),
           );
       if (res.statusCode == 200 && res.data is Map) {
         final rawActive = res.data['activeLeague']?.toString();
@@ -75,6 +78,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
           setState(() {
             if (rawActive != null && rawActive.isNotEmpty) {
               _activeGeneralLeague = LeagueTier.fromString(rawActive);
+            } else {
+              _activeGeneralLeague = targetLeague;
             }
             _generalPlayers = list;
             _loadingGeneral = false;
@@ -104,7 +109,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
             category: _selectedCategory,
           );
       if (res.statusCode == 200 && res.data is Map) {
-        final rawActive = res.data['activeLeague']?.toString();
         final rawList = res.data['players'] ?? [];
         final list = <Map<String, dynamic>>[];
         if (rawList is List) {
@@ -114,9 +118,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
         }
         if (mounted) {
           setState(() {
-            if (rawActive != null && rawActive.isNotEmpty) {
-              _activeDuelLeague = LeagueTier.fromString(rawActive);
-            }
             _duelPlayers = list;
             _loadingDuels = false;
           });
@@ -215,7 +216,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
   }
 
   Widget _buildFiltersBar(I18nNotifier i18n) {
-    final activeTier = _tabController.index == 1 ? _activeDuelLeague : _activeGeneralLeague;
+    final isDuelTab = _tabController.index == 1;
+    final activeTier = _activeGeneralLeague;
     final tierColor = _leagueColor(activeTier);
     final genders = [
       ('all', i18n.t('acct_lb_all_genders')),
@@ -242,24 +244,26 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            // Badge en lecture seule de la ligue active (connecté = sa ligue, invité = Or -> Argent -> Bronze)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              margin: const EdgeInsets.only(right: 10),
-              decoration: BoxDecoration(
-                color: tierColor.withOpacity(0.18),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: tierColor.withOpacity(0.7)),
-              ),
-              child: Text(
-                '${activeTier.badgeEmoji} ${i18n.t(activeTier.i18nKey)}',
-                style: TextStyle(
-                  color: tierColor,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
+            // Badge en lecture seule uniquement sur l'onglet Général (connecté = sa ligue, invité = Or).
+            // L'onglet Duels affiche tous les duels indépendamment de la ligue.
+            if (!isDuelTab)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                margin: const EdgeInsets.only(right: 10),
+                decoration: BoxDecoration(
+                  color: tierColor.withOpacity(0.18),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: tierColor.withOpacity(0.7)),
+                ),
+                child: Text(
+                  '${activeTier.badgeEmoji} ${i18n.t(activeTier.i18nKey)}',
+                  style: TextStyle(
+                    color: tierColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
               ),
-            ),
             for (final g in genders)
               Padding(
                 padding: const EdgeInsets.only(right: 6),

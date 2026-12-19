@@ -151,17 +151,6 @@
           {{ i18n.t('STANDINGS_DUEL_DESC') }}
         </p>
 
-        <div class="league-tier-selector-bar">
-          <div
-            class="btn-tier-tab active"
-            [class.btn-tier-gold]="activeDuelLeague === 'GOLD'"
-            [class.btn-tier-silver]="activeDuelLeague === 'SILVER'"
-            [class.btn-tier-bronze]="activeDuelLeague === 'BRONZE'"
-            style="cursor: default;">
-            {{ getLeagueBadgeForTier(activeDuelLeague) }} {{ getLeagueTierLabel(activeDuelLeague) }}
-          </div>
-        </div>
-
         <div class="leaderboard-filters-bar">
           <div class="filter-group">
             <label for="filter-duel-cat">🎂 {{ i18n.t('STANDINGS_FILTER_CATEGORY') }}</label>

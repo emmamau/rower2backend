@@ -383,11 +383,12 @@ export class RowerService {
     return this.http.get<UserProfileResponse>(`${this.apiUrl}/api/user/profile/${encodeURIComponent(userId)}`);
   }
 
-  getGeneralLeaderboard(filters?: { country?: string; gender?: string; ageCategory?: string }): Observable<GeneralLeaderboardResponse> {
+  getGeneralLeaderboard(filters?: { country?: string; gender?: string; ageCategory?: string; league?: string }): Observable<GeneralLeaderboardResponse> {
     let params = new HttpParams();
     if (filters?.country && filters.country !== 'all') params = params.set('country', filters.country);
     if (filters?.gender && filters.gender !== 'all') params = params.set('gender', filters.gender);
     if (filters?.ageCategory && filters.ageCategory !== 'all') params = params.set('ageCategory', filters.ageCategory);
+    if (filters?.league && filters.league !== 'all') params = params.set('league', filters.league);
     return this.http.get<GeneralLeaderboardResponse>(`${this.apiUrl}/api/user/leaderboard`, { params });
   }
 

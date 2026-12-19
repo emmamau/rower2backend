@@ -239,7 +239,6 @@ export class AppComponent implements OnInit, OnDestroy {
   // Système de Ligues Hebdomadaires & Mode Repos
   selectedLeagueTier: LeagueTier = 'BRONZE';
   activeGeneralLeague: LeagueTier = 'GOLD';
-  activeDuelLeague: LeagueTier = 'GOLD';
   leagueStandings: LeagueStandingItem[] = [];
   isLoadingLeagueStandings = false;
   leaguePromoThreshold = 0;
@@ -1045,9 +1044,6 @@ export class AppComponent implements OnInit, OnDestroy {
       catchError(() => of({ success: false, count: 0, players: [] as DuelLeaderboardItem[], activeLeague: undefined as LeagueTier | undefined }))
     ).subscribe((res) => {
       this.isLoadingDuelLeaderboard = false;
-      if (res?.activeLeague) {
-        this.activeDuelLeague = res.activeLeague;
-      }
       if (res && res.players) {
         this.duelLeaderboard = res.players;
       }
@@ -2381,7 +2377,14 @@ export class AppComponent implements OnInit, OnDestroy {
     });
   }
 
-  loadLeagueStandings(tier: LeagueTier = this.selectedLeagueTier): void {
+  get targetLeaderboardLeague(): LeagueTier {
+    if (this.isIdentified && this.currentUser) {
+      return this.currentUserLeague.tier;
+    }
+    return 'GOLD';
+  }
+
+  loadLeagueStandings(tier: LeagueTier = this.targetLeaderboardLeague): void {
     this.selectedLeagueTier = tier;
     this.isLoadingLeagueStandings = true;
     this.rowerService.getLeagueStandings(tier).pipe(
@@ -2507,10 +2510,13 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   loadGeneralLeaderboard(): void {
+    const targetLeague = this.targetLeaderboardLeague;
+    this.activeGeneralLeague = targetLeague;
     this.rowerService.getGeneralLeaderboard({
       country: this.leaderboardCountryFilter,
       gender: this.leaderboardGenderFilter,
-      ageCategory: this.leaderboardAgeCategoryFilter
+      ageCategory: this.leaderboardAgeCategoryFilter,
+      league: targetLeague
     }).pipe(
       catchError(() => of<GeneralLeaderboardResponse>({ success: false, players: [] }))
     ).subscribe((res) => {
@@ -6207,6 +6213,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.standingsActiveTab = tab;
     }
     this.isStandingsOpen = true;
+    this.loadLeagueStandings(this.targetLeaderboardLeague);
     this.loadGeneralLeaderboard();
     this.loadDuelLeaderboard();
     this.cdr.markForCheck();

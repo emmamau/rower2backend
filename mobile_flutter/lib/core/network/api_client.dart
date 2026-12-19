@@ -243,6 +243,7 @@ class ApiClient {
     String? country,
     String? gender,
     String? ageCategory,
+    String? league,
     String? sortBy,
   }) async {
     return _dio.get(
@@ -251,6 +252,7 @@ class ApiClient {
         if (country != null && country.isNotEmpty && country != 'all') 'country': country,
         if (gender != null && gender.isNotEmpty && gender != 'all') 'gender': gender,
         if (ageCategory != null && ageCategory.isNotEmpty && ageCategory != 'all') 'ageCategory': ageCategory,
+        if (league != null && league.isNotEmpty && league != 'all') 'league': league,
         if (sortBy != null && sortBy.isNotEmpty) 'sortBy': sortBy,
       },
     );
