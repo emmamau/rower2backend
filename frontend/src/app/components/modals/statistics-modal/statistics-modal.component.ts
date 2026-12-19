@@ -13,6 +13,12 @@ import {
 import { CommonModule } from '@angular/common';
 import { Chart, registerables } from 'chart.js';
 import { I18nService } from '../../../services/i18n.service';
+import {
+  CoachingAnalyticsResult,
+  CoachingInsightItem,
+  CoachingSessionTarget,
+  computeCoachingInsights
+} from '../../../utils/coaching-analytics.util';
 
 Chart.register(...registerables);
 
@@ -50,12 +56,16 @@ export class StatisticsModalComponent implements OnChanges, OnDestroy {
   aggregatePeriod: AggregatePeriod = 'weekly';
   aggregateGroup: AggregateMetricGroup = 'volume';
   filterDemographic = false;
+  coachingInsights: CoachingAnalyticsResult | null = null;
 
   private charts: Chart[] = [];
 
   constructor(public i18n: I18nService) {}
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['userStatisticsData']) {
+      this.recomputeCoachingInsights();
+    }
     if (
       changes['userStatisticsData'] ||
       changes['isStatisticsModalOpen'] ||
@@ -67,6 +77,45 @@ export class StatisticsModalComponent implements OnChanges, OnDestroy {
         this.destroyCharts();
       }
     }
+  }
+
+  private recomputeCoachingInsights(): void {
+    const data = this.userStatisticsData;
+    if (!data) {
+      this.coachingInsights = null;
+      return;
+    }
+    this.coachingInsights = computeCoachingInsights(data.summary, data.activities);
+  }
+
+  getMergedStrengths(): CoachingInsightItem[] {
+    const backend: CoachingInsightItem[] = Array.isArray(this.userStatisticsData?.coaching?.strengths)
+      ? this.userStatisticsData.coaching.strengths
+      : [];
+    const local = this.coachingInsights?.strengths ?? [];
+    const seen = new Set(backend.map((item) => item.code));
+    return [...backend, ...local.filter((item) => !seen.has(item.code))];
+  }
+
+  getMergedImprovements(): CoachingInsightItem[] {
+    const backend: CoachingInsightItem[] = Array.isArray(this.userStatisticsData?.coaching?.improvements)
+      ? this.userStatisticsData.coaching.improvements
+      : [];
+    const local = this.coachingInsights?.improvements ?? [];
+    const seen = new Set(backend.map((item) => item.code));
+    return [...backend, ...local.filter((item) => !seen.has(item.code))];
+  }
+
+  getEffectiveNextSession(): (CoachingSessionTarget & { targetHrMin?: number | null; targetHrMax?: number | null }) | null {
+    const backend = this.userStatisticsData?.coaching?.nextSession;
+    if (backend && backend.focusCode) return backend;
+    return this.coachingInsights?.fallbackSession ?? null;
+  }
+
+  formatSignedDelta(val: number | null | undefined): string {
+    if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+    const sign = val > 0 ? '+' : '';
+    return `${sign}${val.toFixed(1)}`;
   }
 
   ngOnDestroy(): void {

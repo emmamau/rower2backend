@@ -7,6 +7,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
+import '../models/coaching_analytics.dart';
 import 'subscription_screen.dart';
 
 class StatisticsScreen extends ConsumerStatefulWidget {
@@ -21,6 +22,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   String? _error;
   Map<String, dynamic>? _statsData;
   bool _filterDemographic = false;
+  String _historyFilter = 'all';
 
   @override
   void initState() {
@@ -86,11 +88,30 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   }
 
   String _formatPace(num? paceSec) {
-    if (paceSec == null || paceSec <= 0) return '—';
+    if (paceSec == null || !paceSec.isFinite || paceSec <= 0) return '—';
     final total = paceSec.round();
     final m = total ~/ 60;
     final s = total % 60;
     return '$m:${s.toString().padLeft(2, '0')} /500m';
+  }
+
+  String _formatDistanceKm(double km) {
+    if (!km.isFinite || km <= 0) return '0.0 km';
+    if (km >= 100) return '${km.toStringAsFixed(0)} km';
+    return '${km.toStringAsFixed(1)} km';
+  }
+
+  String _modeLabel(String mode, I18nNotifier i18n) {
+    switch (mode.toLowerCase()) {
+      case 'duel':
+        return i18n.t('acct_stats_mode_duel');
+      case 'private':
+        return i18n.t('acct_stats_mode_private');
+      case 'permanent':
+        return i18n.t('acct_stats_mode_permanent');
+      default:
+        return i18n.t('acct_stats_mode_race');
+    }
   }
 
   Map<String, dynamic> _asMap(dynamic value) {
@@ -200,8 +221,117 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     final olderLocked = _asInt(data['olderRacesLocked']);
     final historyDaysLimit = data['historyDaysLimit'];
     final summary = _asMap(data['summary']);
-    final activities = data['activities'] is List ? List<dynamic>.from(data['activities'] as List) : <dynamic>[];
-    final totalDistKm = _asDouble(summary['totalDistanceMeters']) / 1000.0;
+    final rawActivities = data['activities'] is List
+        ? List<dynamic>.from(data['activities'] as List)
+        : <dynamic>[];
+    final metrics = StatisticsSummaryMetrics.fromApiData(
+      summary: summary,
+      rawActivities: rawActivities,
+    );
+
+    final activeFilter = _isFilterValid(_historyFilter, metrics) ? _historyFilter : 'all';
+    final filteredActivities = _applyHistoryFilter(metrics.sortedActivities, activeFilter);
+
+    final racesSubParts = <String>[];
+    if (metrics.duelCount > 0) {
+      racesSubParts.add('${metrics.duelCount} ${i18n.t('acct_stats_mode_duel').toLowerCase()}');
+    }
+    if (metrics.privateCount > 0) {
+      racesSubParts.add('${metrics.privateCount} ${i18n.t('acct_stats_mode_private').toLowerCase()}');
+    }
+    if (metrics.dnfCount > 0) {
+      racesSubParts.add('${metrics.dnfCount} DNF');
+    }
+    if (racesSubParts.isEmpty && olderLocked > 0) {
+      racesSubParts.add('+$olderLocked');
+    }
+    final racesSub = racesSubParts.join(' • ');
+
+    final winsPodSub = metrics.totalRaces > 0
+        ? '${metrics.winRatePct ?? 0}% ${i18n.t('acct_stats_wins_short')} • ${metrics.podiumRatePct ?? 0}% ${i18n.t('acct_stats_podiums_short')}'
+        : null;
+
+    final distSubParts = <String>[];
+    if (metrics.avgDistanceMeters != null && metrics.avgDistanceMeters! > 0) {
+      distSubParts.add('${i18n.t('acct_stats_avg_short')} ${metrics.avgDistanceMeters}m');
+    }
+    if (metrics.totalWorkKj != null && metrics.totalWorkKj! > 0) {
+      distSubParts.add('${metrics.totalWorkKj!.round()} kJ');
+    } else if (metrics.totalCaloriesKcal != null && metrics.totalCaloriesKcal! > 0) {
+      distSubParts.add('${metrics.totalCaloriesKcal} kcal');
+    }
+    final distSub = distSubParts.join(' • ');
+
+    final timeSub = metrics.avgPaceSec != null && metrics.avgPaceSec! > 0
+        ? '${i18n.t('acct_stats_avg_short')} ${_formatPace(metrics.avgPaceSec)}'
+        : null;
+
+    final powerSubParts = <String>[];
+    if (metrics.avgStrokeRate != null && metrics.avgStrokeRate! > 0) {
+      powerSubParts.add('${metrics.avgStrokeRate} SPM');
+    }
+    if (metrics.avgHeartRateBpm != null && metrics.avgHeartRateBpm! > 0) {
+      powerSubParts.add('${metrics.avgHeartRateBpm} bpm');
+    }
+    final powerSub = powerSubParts.join(' • ');
+
+    final paceSubParts = <String>[];
+    if (metrics.currentPodiumStreak > 0) {
+      paceSubParts.add('${i18n.t('acct_stats_streak_short')} ${metrics.currentPodiumStreak}');
+    }
+    if (metrics.bestPodiumStreak > 0) {
+      paceSubParts.add('${i18n.t('acct_stats_best_short')} ${metrics.bestPodiumStreak}');
+    } else if (metrics.avgSpeedKmh != null && metrics.avgSpeedKmh! > 0) {
+      paceSubParts.add('${metrics.avgSpeedKmh!.toStringAsFixed(1)} km/h');
+    }
+    final paceSub = paceSubParts.join(' • ');
+
+    final kpiItems = <StatisticsKpiItem>[
+      StatisticsKpiItem(
+        label: i18n.t('acct_stats_races'),
+        value: '${metrics.totalRaces}',
+        subtitle: racesSub.isNotEmpty ? racesSub : null,
+        icon: Icons.flag,
+        color: AppColors.cyan,
+      ),
+      StatisticsKpiItem(
+        label: i18n.t('acct_stats_wins_podiums'),
+        value: '${metrics.totalWins} / ${metrics.podiums}',
+        subtitle: winsPodSub,
+        icon: Icons.emoji_events,
+        color: Colors.amberAccent,
+      ),
+      StatisticsKpiItem(
+        label: i18n.t('acct_stats_total_distance'),
+        value: _formatDistanceKm(metrics.totalDistanceKm),
+        subtitle: distSub.isNotEmpty ? distSub : null,
+        icon: Icons.straighten,
+        color: Colors.lightBlueAccent,
+      ),
+      StatisticsKpiItem(
+        label: i18n.t('acct_stats_total_time'),
+        value: _formatDuration(metrics.totalDurationSeconds),
+        subtitle: timeSub,
+        icon: Icons.timer,
+        color: Colors.purpleAccent,
+      ),
+      StatisticsKpiItem(
+        label: i18n.t('acct_stats_avg_power'),
+        value: metrics.avgPowerWatts != null && metrics.avgPowerWatts! > 0
+            ? '${metrics.avgPowerWatts} W'
+            : '—',
+        subtitle: powerSub.isNotEmpty ? powerSub : null,
+        icon: Icons.bolt,
+        color: Colors.orangeAccent,
+      ),
+      StatisticsKpiItem(
+        label: i18n.t('acct_stats_best_pace'),
+        value: _formatPace(metrics.bestPaceSec),
+        subtitle: paceSub.isNotEmpty ? paceSub : null,
+        icon: Icons.speed,
+        color: Colors.greenAccent,
+      ),
+    ];
 
     return RefreshIndicator(
       onRefresh: _fetchStats,
@@ -209,24 +339,24 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       child: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
-          12,
+          10,
           16,
-          32 + MediaQuery.paddingOf(context).bottom,
+          24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           if (!isSubscriber && (historyDaysLimit != null || olderLocked > 0))
             Container(
-              margin: const EdgeInsets.only(bottom: 14),
-              padding: const EdgeInsets.all(12),
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: Colors.amberAccent.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: Colors.amberAccent.withOpacity(0.4)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.lock_clock, color: Colors.amberAccent, size: 22),
-                  const SizedBox(width: 10),
+                  const Icon(Icons.lock_clock, color: Colors.amberAccent, size: 18),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       olderLocked > 0
@@ -237,7 +367,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                           : i18n.t('acct_stats_free_limit', {
                               'days': historyDaysLimit ?? 0,
                             }),
-                      style: const TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w600),
+                      style: const TextStyle(color: Colors.amberAccent, fontSize: 11.5, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ],
@@ -247,72 +377,45 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
             i18n.t('acct_stats_overall_summary'),
             style: const TextStyle(
               color: Colors.white54,
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: FontWeight.w800,
-              letterSpacing: 1.4,
+              letterSpacing: 1.3,
             ),
           ),
-          const SizedBox(height: 10),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: 1.85,
+          const SizedBox(height: 8),
+          StatisticsKpiGrid(items: kpiItems),
+          const SizedBox(height: 16),
+          Row(
             children: [
-              _KpiCard(
-                label: i18n.t('acct_stats_races'),
-                value: '${summary['totalRaces'] ?? 0}',
-                icon: Icons.flag,
-                color: AppColors.cyan,
+              Text(
+                i18n.t('acct_stats_recent_races'),
+                style: const TextStyle(
+                  color: Colors.white54,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.3,
+                ),
               ),
-              _KpiCard(
-                label: i18n.t('acct_stats_wins_podiums'),
-                value: '${summary['totalWins'] ?? 0} / ${summary['podiums'] ?? 0}',
-                icon: Icons.emoji_events,
-                color: Colors.amberAccent,
-              ),
-              _KpiCard(
-                label: i18n.t('acct_stats_total_distance'),
-                value: '${totalDistKm.toStringAsFixed(1)} km',
-                icon: Icons.straighten,
-                color: Colors.lightBlueAccent,
-              ),
-              _KpiCard(
-                label: i18n.t('acct_stats_total_time'),
-                value: _formatDuration(summary['totalDurationSeconds'] as num?),
-                icon: Icons.timer,
-                color: Colors.purpleAccent,
-              ),
-              _KpiCard(
-                label: i18n.t('acct_stats_avg_power'),
-                value: '${summary['avgPowerWatts'] ?? 0} W',
-                icon: Icons.bolt,
-                color: Colors.orangeAccent,
-              ),
-              _KpiCard(
-                label: i18n.t('acct_stats_best_pace'),
-                value: _formatPace(summary['bestPaceSec'] as num?),
-                icon: Icons.speed,
-                color: Colors.greenAccent,
-              ),
+              const SizedBox(width: 8),
+              if (metrics.sortedActivities.isNotEmpty)
+                Text(
+                  i18n.t('acct_stats_races_count', {'count': filteredActivities.length}),
+                  style: const TextStyle(
+                    color: Colors.white38,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: 22),
-          Text(
-            i18n.t('acct_stats_recent_races'),
-            style: const TextStyle(
-              color: Colors.white54,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.4,
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (activities.isEmpty)
+          if (metrics.sortedActivities.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _buildHistoryFilterBar(metrics, activeFilter, i18n),
+          ],
+          const SizedBox(height: 8),
+          if (metrics.sortedActivities.isEmpty)
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: AppColors.surface,
                 borderRadius: BorderRadius.circular(12),
@@ -321,14 +424,123 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               child: Center(
                 child: Text(
                   i18n.t('acct_stats_no_races'),
-                  style: const TextStyle(color: Colors.white54),
+                  style: const TextStyle(color: Colors.white54, fontSize: 12.5),
+                ),
+              ),
+            )
+          else if (filteredActivities.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white10),
+              ),
+              child: Center(
+                child: Text(
+                  i18n.t('acct_stats_no_filtered_races'),
+                  style: const TextStyle(color: Colors.white54, fontSize: 12.5),
                 ),
               ),
             )
           else
-            for (final rawAct in activities)
-              if (rawAct is Map) _buildActivityTile(Map<String, dynamic>.from(rawAct), i18n),
+            for (final act in filteredActivities)
+              _buildActivityTile(act, i18n),
         ],
+      ),
+    );
+  }
+
+  bool _isFilterValid(String filter, StatisticsSummaryMetrics metrics) {
+    if (filter == 'all' || filter == 'podiums') return true;
+    if (filter.startsWith('mode:')) {
+      return metrics.availableModes.contains(filter.substring(5));
+    }
+    if (filter.startsWith('dist:')) {
+      final d = int.tryParse(filter.substring(5));
+      return d != null && metrics.availableDistances.contains(d);
+    }
+    return false;
+  }
+
+  List<Map<String, dynamic>> _applyHistoryFilter(
+    List<Map<String, dynamic>> activities,
+    String filter,
+  ) {
+    if (filter == 'all') return activities;
+    if (filter == 'podiums') {
+      return activities.where((act) {
+        final rank = StatisticsActivityTile._parseInt(
+          act['finalRank'] ?? act['rank'] ?? act['position'],
+        );
+        return rank >= 1 && rank <= 3;
+      }).toList();
+    }
+    if (filter.startsWith('mode:')) {
+      final mode = filter.substring(5).toLowerCase();
+      return activities.where((act) {
+        final rawMode = (act['raceMode'] ?? 'race').toString().toLowerCase();
+        return rawMode == mode;
+      }).toList();
+    }
+    if (filter.startsWith('dist:')) {
+      final target = int.tryParse(filter.substring(5)) ?? 0;
+      return activities.where((act) {
+        final d = StatisticsActivityTile._parseInt(act['targetDistance']);
+        return d == target;
+      }).toList();
+    }
+    return activities;
+  }
+
+  Widget _buildHistoryFilterBar(
+    StatisticsSummaryMetrics metrics,
+    String activeFilter,
+    I18nNotifier i18n,
+  ) {
+    final chips = <Widget>[
+      _FilterChipPill(
+        label: i18n.t('acct_stats_filter_all'),
+        selected: activeFilter == 'all',
+        onTap: () => setState(() => _historyFilter = 'all'),
+      ),
+      if (metrics.podiums > 0)
+        _FilterChipPill(
+          label: i18n.t('acct_stats_filter_podiums'),
+          selected: activeFilter == 'podiums',
+          onTap: () => setState(() => _historyFilter = 'podiums'),
+        ),
+    ];
+
+    if (metrics.availableModes.length > 1) {
+      for (final mode in metrics.availableModes) {
+        chips.add(
+          _FilterChipPill(
+            label: _modeLabel(mode, i18n),
+            selected: activeFilter == 'mode:$mode',
+            onTap: () => setState(() => _historyFilter = 'mode:$mode'),
+          ),
+        );
+      }
+    }
+
+    for (final dist in metrics.availableDistances) {
+      chips.add(
+        _FilterChipPill(
+          label: '${dist}m',
+          selected: activeFilter == 'dist:$dist',
+          onTap: () => setState(() => _historyFilter = 'dist:$dist'),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 30,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: chips.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 6),
+        itemBuilder: (_, index) => chips[index],
       ),
     );
   }
@@ -369,16 +581,16 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       child: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
-          12,
+          10,
           16,
-          32 + MediaQuery.paddingOf(context).bottom,
+          24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: AppColors.surface,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: Colors.lightBlueAccent.withOpacity(0.35)),
             ),
             child: Column(
@@ -386,37 +598,38 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.groups, color: Colors.lightBlueAccent, size: 22),
-                    const SizedBox(width: 10),
+                    const Icon(Icons.groups, color: Colors.lightBlueAccent, size: 20),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             i18n.t('acct_stats_league', {'league': league}),
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15),
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14),
                           ),
                           Text(
                             i18n.t('acct_stats_sample_size', {'count': sampleSize}),
-                            style: const TextStyle(color: Colors.white54, fontSize: 12),
+                            style: const TextStyle(color: Colors.white54, fontSize: 11.5),
                           ),
                         ],
                       ),
                     ),
                   ],
                 ),
-                const Divider(color: Colors.white12, height: 20),
+                const Divider(color: Colors.white12, height: 14),
                 Row(
                   children: [
                     Expanded(
                       child: Text(
                         i18n.t('acct_stats_filter_demographic'),
-                        style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
+                        style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600),
                       ),
                     ),
                     Switch(
                       value: _filterDemographic,
                       activeColor: AppColors.cyan,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       onChanged: (val) {
                         setState(() => _filterDemographic = val);
                         _fetchStats();
@@ -427,7 +640,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
@@ -455,7 +668,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           _CategoryMetricBar(
             title: i18n.t('acct_stats_avg_power_title'),
             userValue: _asDouble(userMetrics['avgPowerWatts']),
@@ -517,27 +730,93 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       );
     }
 
+    final summary = _asMap(data['summary']);
+    final rawActivities = data['activities'] is List
+        ? List<dynamic>.from(data['activities'] as List)
+        : <dynamic>[];
+    final insights = CoachingAnalyticsResult.compute(
+      summary: summary,
+      rawActivities: rawActivities,
+    );
+
     final coaching = data['coaching'] is Map ? _asMap(data['coaching']) : null;
-    if (coaching == null || coaching.isEmpty) {
+    if ((coaching == null || coaching.isEmpty) && insights.validRacesCount == 0) {
       return _buildEmptyAnalyticsPanel(
         icon: Icons.psychology,
-        message: i18n.t('acct_stats_coach_empty'),
+        message: AppStrings.get('COACH_LOW_DATA_NOTICE', lang),
       );
     }
 
-    final readiness = _asInt(coaching['readinessScore']);
-    final loadTrend = (coaching['loadTrend']?.toString() ?? 'steady').toUpperCase();
-    final weeklyRatio = coaching['weeklyLoadRatio'] ?? 1;
-    final lastRace = coaching['lastRaceAnalysis'] is Map ? _asMap(coaching['lastRaceAnalysis']) : null;
-    final strengths = coaching['strengths'] is List ? List<dynamic>.from(coaching['strengths'] as List) : <dynamic>[];
-    final improvements = coaching['improvements'] is List ? List<dynamic>.from(coaching['improvements'] as List) : <dynamic>[];
-    final nextSession = coaching['nextSession'] is Map ? _asMap(coaching['nextSession']) : null;
+    final readiness = coaching != null ? _asInt(coaching['readinessScore']) : null;
+    final loadTrend = (coaching?['loadTrend']?.toString() ?? 'steady').toUpperCase();
+    final weeklyRatio = coaching?['weeklyLoadRatio'] ?? 1;
+    final lastRace = coaching?['lastRaceAnalysis'] is Map
+        ? _asMap(coaching!['lastRaceAnalysis'])
+        : null;
 
-    final readinessColor = readiness >= 75
-        ? Colors.greenAccent
-        : readiness >= 50
-            ? Colors.amberAccent
-            : Colors.redAccent;
+    // Merge backend + client-side strengths/improvements without duplicating codes
+    final backendStrengths = coaching?['strengths'] is List
+        ? List<dynamic>.from(coaching!['strengths'] as List)
+        : <dynamic>[];
+    final backendImprovements = coaching?['improvements'] is List
+        ? List<dynamic>.from(coaching!['improvements'] as List)
+        : <dynamic>[];
+
+    final strengthCodes = <String>{
+      for (final raw in backendStrengths)
+        if (raw is Map && raw['code'] != null) raw['code'].toString(),
+    };
+    final mergedStrengths = <CoachingInsightItem>[
+      for (final raw in backendStrengths)
+        if (raw is Map)
+          CoachingInsightItem(
+            code: raw['code']?.toString() ?? '',
+            params: raw['params'] is Map
+                ? Map<String, dynamic>.from(raw['params'] as Map)
+                : null,
+          ),
+      for (final item in insights.strengths)
+        if (!strengthCodes.contains(item.code)) item,
+    ];
+
+    final improvementCodes = <String>{
+      for (final raw in backendImprovements)
+        if (raw is Map && raw['code'] != null) raw['code'].toString(),
+    };
+    final mergedImprovements = <CoachingInsightItem>[
+      for (final raw in backendImprovements)
+        if (raw is Map)
+          CoachingInsightItem(
+            code: raw['code']?.toString() ?? '',
+            params: raw['params'] is Map
+                ? Map<String, dynamic>.from(raw['params'] as Map)
+                : null,
+          ),
+      for (final item in insights.improvements)
+        if (!improvementCodes.contains(item.code)) item,
+    ];
+
+    final backendNext = coaching?['nextSession'] is Map
+        ? _asMap(coaching!['nextSession'])
+        : null;
+    final hasBackendNext = backendNext != null &&
+        (backendNext['focusCode']?.toString().isNotEmpty ?? false);
+    final effectiveNext = hasBackendNext
+        ? backendNext
+        : (insights.fallbackSession != null
+            ? <String, dynamic>{
+                'focusCode': insights.fallbackSession!.focusCode,
+                'recommendedDistanceM': insights.fallbackSession!.recommendedDistanceM,
+                'durationMin': insights.fallbackSession!.durationMin,
+                'targetPowerWatts': insights.fallbackSession!.targetPowerWatts,
+                'targetPaceSec': insights.fallbackSession!.targetPaceSec,
+                'targetSpm': insights.fallbackSession!.targetSpm,
+              }
+            : null);
+
+    final signedDelta = insights.trendDeltaPct != null
+        ? '${insights.trendDeltaPct! > 0 ? '+' : ''}${insights.trendDeltaPct!.toStringAsFixed(1)}'
+        : null;
 
     return RefreshIndicator(
       onRefresh: _fetchStats,
@@ -545,56 +824,145 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       child: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
-          12,
+          10,
           16,
-          32 + MediaQuery.paddingOf(context).bottom,
+          24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          // 1. Indice de forme & charge
-          _CoachingCard(
-            icon: Icons.battery_charging_full,
-            iconColor: readinessColor,
-            title: AppStrings.get('COACH_READINESS_TITLE', lang),
-            child: Row(
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: readinessColor.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: readinessColor.withOpacity(0.5)),
+          if (!insights.hasEnoughDataForTrend)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: AppColors.cyan.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: AppColors.cyan.withOpacity(0.35)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline, color: AppColors.cyan, size: 16),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      AppStrings.get('COACH_LOW_DATA_NOTICE', lang),
+                      style: const TextStyle(color: Colors.white70, fontSize: 11.5),
+                    ),
                   ),
-                  child: Text(
-                    '$readiness',
-                    style: TextStyle(color: readinessColor, fontSize: 22, fontWeight: FontWeight.w900),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        AppStrings.get('COACH_LOAD_TREND_$loadTrend', lang),
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        AppStrings.get('COACH_WEEKLY_RATIO', lang, {'ratio': weeklyRatio}),
-                        style: const TextStyle(color: Colors.white54, fontSize: 12.5),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
+
+          // 1. Bandeau Profil & Forme (compact paysage)
+          StatisticsCoachingProfileBanner(
+            title: AppStrings.get('COACH_PROFILE_TITLE', lang),
+            trend: insights.trend,
+            trendLabel: AppStrings.get('COACH_TREND_${insights.trendKey}', lang),
+            trendDeltaLabel: signedDelta != null
+                ? AppStrings.get('COACH_TREND_DELTA', lang, {'pct': signedDelta})
+                : null,
+            readinessScore: readiness,
+            readinessSubtitle: readiness != null
+                ? '${AppStrings.get('COACH_LOAD_TREND_$loadTrend', lang)} • ${AppStrings.get('COACH_WEEKLY_RATIO', lang, {'ratio': weeklyRatio})}'
+                : null,
+            conversionLabel: AppStrings.get('COACH_CONVERSION_LABEL', lang),
+            conversionValue:
+                '${insights.winRatePct != null ? '${insights.winRatePct}%' : '—'} / ${insights.podiumRatePct != null ? '${insights.podiumRatePct}%' : '—'}',
+            regularityLabel: AppStrings.get('COACH_REGULARITY_LABEL', lang),
+            regularityValue: insights.paceCvPct != null
+                ? 'CV ${insights.paceCvPct!.toStringAsFixed(1)}%'
+                : '—',
+            finishLabel: AppStrings.get('COACH_FINISH_RATE_LABEL', lang),
+            finishValue: insights.finishRatePct != null
+                ? '${insights.finishRatePct}%'
+                : '—',
           ),
 
-          // 2. Analyse dernière course
+          // 2. Points forts & Axes de progression (2 colonnes en paysage)
+          const SizedBox(height: 10),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final strengthsCard = _CoachingCard(
+                icon: Icons.fitness_center,
+                iconColor: Colors.greenAccent,
+                title: AppStrings.get('COACH_STRENGTHS_TITLE', lang),
+                child: mergedStrengths.isEmpty
+                    ? Text(
+                        AppStrings.get('COACH_EMPTY_STRENGTHS', lang),
+                        style: const TextStyle(color: Colors.white54, fontSize: 12),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final item in mergedStrengths)
+                            _CoachingBullet(
+                              text: AppStrings.get(item.code, lang, item.params),
+                              color: Colors.greenAccent,
+                            ),
+                        ],
+                      ),
+              );
+
+              final improvementsCard = _CoachingCard(
+                icon: Icons.track_changes,
+                iconColor: Colors.amberAccent,
+                title: AppStrings.get('COACH_IMPROVEMENTS_TITLE', lang),
+                child: mergedImprovements.isEmpty
+                    ? Text(
+                        AppStrings.get('COACH_EMPTY_IMPROVEMENTS', lang),
+                        style: const TextStyle(color: Colors.white54, fontSize: 12),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final item in mergedImprovements)
+                            _CoachingBullet(
+                              text: AppStrings.get(item.code, lang, item.params),
+                              color: Colors.amberAccent,
+                            ),
+                        ],
+                      ),
+              );
+
+              if (constraints.maxWidth >= 560) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: strengthsCard),
+                    const SizedBox(width: 10),
+                    Expanded(child: improvementsCard),
+                  ],
+                );
+              }
+              return Column(
+                children: [
+                  strengthsCard,
+                  const SizedBox(height: 10),
+                  improvementsCard,
+                ],
+              );
+            },
+          ),
+
+          // 3. Records & moyennes par distance
+          if (insights.distanceRecords.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            StatisticsDistanceRecordsCard(
+              title: AppStrings.get('COACH_DIST_TITLE', lang),
+              records: insights.distanceRecords,
+              formatPace: _formatPace,
+              formatDuration: _formatDuration,
+              distColLabel: AppStrings.get('COACH_DIST_COL_DIST', lang),
+              racesColLabel: AppStrings.get('COACH_DIST_COL_RACES', lang),
+              bestColLabel: AppStrings.get('COACH_DIST_COL_BEST', lang),
+              avgColLabel: AppStrings.get('COACH_DIST_COL_AVG', lang),
+              gapColLabel: AppStrings.get('COACH_DIST_COL_GAP', lang),
+              timeColLabel: AppStrings.get('COACH_DIST_COL_TIME', lang),
+            ),
+          ],
+
+          // 4. Analyse dernière course (si fournie par le backend)
           if (lastRace != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             _CoachingCard(
               icon: Icons.flag,
               iconColor: AppColors.cyan,
@@ -625,65 +993,9 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
             ),
           ],
 
-          // 3. Points forts
-          const SizedBox(height: 12),
-          _CoachingCard(
-            icon: Icons.fitness_center,
-            iconColor: Colors.greenAccent,
-            title: AppStrings.get('COACH_STRENGTHS_TITLE', lang),
-            child: strengths.isEmpty
-                ? Text(
-                    AppStrings.get('COACH_EMPTY_STRENGTHS', lang),
-                    style: const TextStyle(color: Colors.white54, fontSize: 12.5),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final raw in strengths)
-                        if (raw is Map)
-                          _CoachingBullet(
-                            text: AppStrings.get(
-                              raw['code']?.toString() ?? '',
-                              lang,
-                              raw['params'] is Map ? Map<String, dynamic>.from(raw['params'] as Map) : null,
-                            ),
-                            color: Colors.greenAccent,
-                          ),
-                    ],
-                  ),
-          ),
-
-          // 4. Axes de progression
-          const SizedBox(height: 12),
-          _CoachingCard(
-            icon: Icons.track_changes,
-            iconColor: Colors.orangeAccent,
-            title: AppStrings.get('COACH_IMPROVEMENTS_TITLE', lang),
-            child: improvements.isEmpty
-                ? Text(
-                    AppStrings.get('COACH_EMPTY_IMPROVEMENTS', lang),
-                    style: const TextStyle(color: Colors.white54, fontSize: 12.5),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final raw in improvements)
-                        if (raw is Map)
-                          _CoachingBullet(
-                            text: AppStrings.get(
-                              raw['code']?.toString() ?? '',
-                              lang,
-                              raw['params'] is Map ? Map<String, dynamic>.from(raw['params'] as Map) : null,
-                            ),
-                            color: Colors.orangeAccent,
-                          ),
-                    ],
-                  ),
-          ),
-
-          // 5. Prochaine séance recommandée
-          if (nextSession != null) ...[
-            const SizedBox(height: 12),
+          // 5. Prochaine séance recommandée (backend ou repli calculé)
+          if (effectiveNext != null) ...[
+            const SizedBox(height: 10),
             _CoachingCard(
               icon: Icons.rowing,
               iconColor: AppColors.cyan,
@@ -692,50 +1004,62 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
                       color: AppColors.cyan.withOpacity(0.14),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      AppStrings.get(nextSession['focusCode']?.toString() ?? 'COACH_FOCUS_THRESHOLD', lang),
-                      style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w800, fontSize: 12.5),
+                      AppStrings.get(effectiveNext['focusCode']?.toString() ?? 'COACH_FOCUS_THRESHOLD', lang),
+                      style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w800, fontSize: 12),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
-                    childAspectRatio: 2.35,
-                    children: [
-                      _TargetPill(
-                        label: i18n.t('acct_stats_distance'),
-                        value: '${nextSession['recommendedDistanceM'] ?? 0} m',
-                      ),
-                      _TargetPill(
-                        label: i18n.t('acct_stats_duration'),
-                        value: '~${nextSession['durationMin'] ?? 0} min',
-                      ),
-                      _TargetPill(
-                        label: i18n.t('acct_stats_power'),
-                        value: '${nextSession['targetPowerWatts'] ?? 0} W',
-                      ),
-                      _TargetPill(
-                        label: i18n.t('acct_stats_target_pace'),
-                        value: _formatPace(nextSession['targetPaceSec'] as num?),
-                      ),
-                      _TargetPill(
-                        label: i18n.t('acct_stats_stroke_rate'),
-                        value: '${nextSession['targetSpm'] ?? 0} SPM',
-                      ),
-                      _TargetPill(
-                        label: i18n.t('acct_stats_hr_target'),
-                        value: '${nextSession['targetHrMin'] ?? '--'}-${nextSession['targetHrMax'] ?? '--'} bpm',
-                      ),
-                    ],
+                  const SizedBox(height: 10),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cols = constraints.maxWidth >= 560 ? 3 : 2;
+                      final hasHr = effectiveNext['targetHrMin'] != null ||
+                          effectiveNext['targetHrMax'] != null;
+                      final powerVal = effectiveNext['targetPowerWatts'];
+                      final spmVal = effectiveNext['targetSpm'];
+                      return GridView(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: cols,
+                          crossAxisSpacing: 8,
+                          mainAxisSpacing: 8,
+                          mainAxisExtent: 56,
+                        ),
+                        children: [
+                          _TargetPill(
+                            label: i18n.t('acct_stats_distance'),
+                            value: '${effectiveNext['recommendedDistanceM'] ?? 0} m',
+                          ),
+                          _TargetPill(
+                            label: i18n.t('acct_stats_duration'),
+                            value: '~${effectiveNext['durationMin'] ?? 0} min',
+                          ),
+                          _TargetPill(
+                            label: i18n.t('acct_stats_power'),
+                            value: powerVal != null ? '$powerVal W' : '—',
+                          ),
+                          _TargetPill(
+                            label: i18n.t('acct_stats_target_pace'),
+                            value: _formatPace(effectiveNext['targetPaceSec'] as num?),
+                          ),
+                          _TargetPill(
+                            label: i18n.t('acct_stats_stroke_rate'),
+                            value: spmVal != null ? '$spmVal SPM' : '—',
+                          ),
+                          if (hasHr)
+                            _TargetPill(
+                              label: i18n.t('acct_stats_hr_target'),
+                              value: '${effectiveNext['targetHrMin'] ?? '--'}-${effectiveNext['targetHrMax'] ?? '--'} bpm',
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),
@@ -832,11 +1156,389 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   }
 
   Widget _buildActivityTile(Map<String, dynamic> act, I18nNotifier i18n) {
+    final rawMode = (act['raceMode'] ?? '').toString().toLowerCase().trim();
+    final modeLabel = (rawMode.isNotEmpty && rawMode != 'race')
+        ? _modeLabel(rawMode, i18n)
+        : null;
+
     return StatisticsActivityTile(
       activity: act,
       fallbackTitle: i18n.t('acct_stats_race_fallback'),
       formatDuration: _formatDuration,
       formatPace: _formatPace,
+      modeLabel: modeLabel,
+      onTap: () => _openActivityDetail(act, i18n),
+    );
+  }
+
+  void _openActivityDetail(Map<String, dynamic> act, I18nNotifier i18n) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatisticsActivityDetailSheet(
+        activity: act,
+        fallbackTitle: i18n.t('acct_stats_race_fallback'),
+        modeLabel: _modeLabel((act['raceMode'] ?? 'race').toString(), i18n),
+        formatDuration: _formatDuration,
+        formatPace: _formatPace,
+        labels: {
+          'title': i18n.t('acct_stats_detail_title'),
+          'distance': i18n.t('acct_stats_distance'),
+          'duration': i18n.t('acct_stats_duration'),
+          'pace': i18n.t('acct_stats_detail_pace'),
+          'speed': i18n.t('acct_stats_detail_speed'),
+          'power': i18n.t('acct_stats_power'),
+          'spm': i18n.t('acct_stats_stroke_rate'),
+          'strokes': i18n.t('acct_stats_detail_strokes'),
+          'hr': i18n.t('acct_stats_detail_hr_avg_max'),
+          'work': i18n.t('acct_stats_detail_work'),
+          'calories': i18n.t('acct_stats_detail_calories'),
+          'device': i18n.t('acct_stats_detail_device'),
+          'status': i18n.t('acct_stats_detail_status'),
+          'finished': i18n.t('acct_stats_status_finished'),
+          'dnf': i18n.t('acct_stats_status_dnf'),
+        },
+      ),
+    );
+  }
+}
+
+/// Agrégats calculés côté client à partir du payload `/api/user/statistics/:userId`.
+/// Protège contre les `NaN`, valeurs nulles ou entrées corrompues.
+class StatisticsSummaryMetrics {
+  final int totalRaces;
+  final int totalWins;
+  final int podiums;
+  final int? winRatePct;
+  final int? podiumRatePct;
+  final double totalDistanceKm;
+  final int? avgDistanceMeters;
+  final int totalDurationSeconds;
+  final double? avgPaceSec;
+  final int? avgPowerWatts;
+  final int? avgStrokeRate;
+  final int? avgHeartRateBpm;
+  final double? avgSpeedKmh;
+  final double? bestPaceSec;
+  final int? totalCaloriesKcal;
+  final double? totalWorkKj;
+  final int dnfCount;
+  final int duelCount;
+  final int privateCount;
+  final int permanentCount;
+  final int currentPodiumStreak;
+  final int bestPodiumStreak;
+  final List<Map<String, dynamic>> sortedActivities;
+  final Set<String> availableModes;
+  final List<int> availableDistances;
+
+  const StatisticsSummaryMetrics({
+    required this.totalRaces,
+    required this.totalWins,
+    required this.podiums,
+    required this.winRatePct,
+    required this.podiumRatePct,
+    required this.totalDistanceKm,
+    required this.avgDistanceMeters,
+    required this.totalDurationSeconds,
+    required this.avgPaceSec,
+    required this.avgPowerWatts,
+    required this.avgStrokeRate,
+    required this.avgHeartRateBpm,
+    required this.avgSpeedKmh,
+    required this.bestPaceSec,
+    required this.totalCaloriesKcal,
+    required this.totalWorkKj,
+    required this.dnfCount,
+    required this.duelCount,
+    required this.privateCount,
+    required this.permanentCount,
+    required this.currentPodiumStreak,
+    required this.bestPodiumStreak,
+    required this.sortedActivities,
+    required this.availableModes,
+    required this.availableDistances,
+  });
+
+  static double _d(dynamic value) {
+    if (value is num && value.isFinite) return value.toDouble();
+    final parsed = double.tryParse(value?.toString() ?? '');
+    return (parsed != null && parsed.isFinite) ? parsed : 0.0;
+  }
+
+  static int _i(dynamic value) {
+    if (value is num && value.isFinite) return value.round();
+    final parsed = int.tryParse(value?.toString() ?? '');
+    if (parsed != null) return parsed;
+    final parsedD = double.tryParse(value?.toString() ?? '');
+    return (parsedD != null && parsedD.isFinite) ? parsedD.round() : 0;
+  }
+
+  static bool isDnfStatus(dynamic status) {
+    final s = (status ?? '').toString().toLowerCase().trim();
+    return s == 'dnf' || s == 'abandoned' || s == 'cancelled' || s == 'quit';
+  }
+
+  static DateTime? _parseDate(Map<String, dynamic> act) {
+    final raw = (act['createdAt'] ?? act['date'] ?? act['updatedAt'])?.toString();
+    if (raw == null || raw.isEmpty) return null;
+    return DateTime.tryParse(raw);
+  }
+
+  factory StatisticsSummaryMetrics.fromApiData({
+    required Map<String, dynamic> summary,
+    required List<dynamic> rawActivities,
+  }) {
+    final activities = <Map<String, dynamic>>[
+      for (final item in rawActivities)
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
+
+    activities.sort((a, b) {
+      final da = _parseDate(a);
+      final db = _parseDate(b);
+      if (da == null && db == null) return 0;
+      if (da == null) return 1;
+      if (db == null) return -1;
+      return db.compareTo(da);
+    });
+
+    final totalRaces = _i(summary['totalRaces']) > 0
+        ? _i(summary['totalRaces'])
+        : activities.length;
+    final totalWins = _i(summary['totalWins']);
+    final podiums = _i(summary['podiums']);
+    final totalDistMeters = _d(summary['totalDistanceMeters']);
+    final totalDurSec = _i(summary['totalDurationSeconds']);
+    final summaryAvgPower = _i(summary['avgPowerWatts']);
+    final summaryAvgHr = _i(summary['avgHeartRateBpm']);
+    final summaryAvgSpeed = _d(summary['avgSpeedKmh']);
+    final summaryBestPace = _d(summary['bestPaceSec']);
+    final totalCalories = _i(summary['totalCaloriesKcal']);
+    final totalWork = _d(summary['totalWorkKj']);
+
+    double sumSpm = 0;
+    int spmCount = 0;
+    double sumHr = 0;
+    int hrCount = 0;
+    double sumPwr = 0;
+    int pwrCount = 0;
+    double minPace = summaryBestPace > 0 ? summaryBestPace : 0;
+
+    int dnfCount = 0;
+    int duelCount = 0;
+    int privateCount = 0;
+    int permanentCount = 0;
+
+    final availableModes = <String>{};
+    final distanceSet = <int>{};
+
+    int currentStreak = 0;
+    bool streakOpen = true;
+    int runningStreak = 0;
+    int bestStreak = 0;
+
+    for (final act in activities) {
+      final spm = _d(act['avgStrokeRate'] ?? act['strokeRate']);
+      if (spm > 0) {
+        sumSpm += spm;
+        spmCount++;
+      }
+      final hr = _d(act['avgHeartRate'] ?? act['heartRate']);
+      if (hr > 0) {
+        sumHr += hr;
+        hrCount++;
+      }
+      final pwr = _d(act['avgPower'] ?? act['avgPowerWatts']);
+      if (pwr > 0) {
+        sumPwr += pwr;
+        pwrCount++;
+      }
+      final dist = _i(act['netDistance'] ?? act['distanceMeters'] ?? act['distance']);
+      final dur = _d(act['elapsedTime'] ?? act['durationSeconds'] ?? act['duration']);
+      final rawPace = _d(act['avgPace'] ?? act['avgPaceSec']);
+      final pace = rawPace > 0
+          ? rawPace
+          : (dist > 0 && dur > 0 ? (dur * 500.0) / dist : 0.0);
+      if (pace > 0 && (minPace == 0 || pace < minPace)) {
+        minPace = pace;
+      }
+
+      if (isDnfStatus(act['status'])) {
+        dnfCount++;
+      }
+
+      final mode = (act['raceMode'] ?? 'race').toString().toLowerCase().trim();
+      if (mode.isNotEmpty) {
+        availableModes.add(mode);
+        if (mode == 'duel') duelCount++;
+        if (mode == 'private') privateCount++;
+        if (mode == 'permanent') permanentCount++;
+      }
+
+      final targetDist = _i(act['targetDistance']);
+      if (targetDist > 0) {
+        distanceSet.add(targetDist);
+      }
+
+      final rank = _i(act['finalRank'] ?? act['rank'] ?? act['position']);
+      final isPodium = rank >= 1 && rank <= 3 && !isDnfStatus(act['status']);
+      if (isPodium) {
+        runningStreak++;
+        if (runningStreak > bestStreak) bestStreak = runningStreak;
+        if (streakOpen) currentStreak++;
+      } else {
+        runningStreak = 0;
+        streakOpen = false;
+      }
+    }
+
+    final availableDistances = distanceSet.toList()..sort();
+
+    final winRatePct = totalRaces > 0
+        ? ((totalWins * 100.0) / totalRaces).round().clamp(0, 100)
+        : null;
+    final podiumRatePct = totalRaces > 0
+        ? ((podiums * 100.0) / totalRaces).round().clamp(0, 100)
+        : null;
+    final avgDist = totalRaces > 0 && totalDistMeters > 0
+        ? (totalDistMeters / totalRaces).round()
+        : null;
+    final avgPace = totalDistMeters > 0 && totalDurSec > 0
+        ? (totalDurSec * 500.0) / totalDistMeters
+        : null;
+    final avgPower = summaryAvgPower > 0
+        ? summaryAvgPower
+        : (pwrCount > 0 ? (sumPwr / pwrCount).round() : null);
+    final avgSpm = spmCount > 0 ? (sumSpm / spmCount).round() : null;
+    final avgHr = summaryAvgHr > 0
+        ? summaryAvgHr
+        : (hrCount > 0 ? (sumHr / hrCount).round() : null);
+
+    return StatisticsSummaryMetrics(
+      totalRaces: totalRaces,
+      totalWins: totalWins,
+      podiums: podiums,
+      winRatePct: winRatePct,
+      podiumRatePct: podiumRatePct,
+      totalDistanceKm: totalDistMeters / 1000.0,
+      avgDistanceMeters: avgDist,
+      totalDurationSeconds: totalDurSec,
+      avgPaceSec: avgPace,
+      avgPowerWatts: avgPower,
+      avgStrokeRate: avgSpm,
+      avgHeartRateBpm: avgHr,
+      avgSpeedKmh: summaryAvgSpeed > 0 ? summaryAvgSpeed : null,
+      bestPaceSec: minPace > 0 ? minPace : null,
+      totalCaloriesKcal: totalCalories > 0 ? totalCalories : null,
+      totalWorkKj: totalWork > 0 ? totalWork : null,
+      dnfCount: dnfCount,
+      duelCount: duelCount,
+      privateCount: privateCount,
+      permanentCount: permanentCount,
+      currentPodiumStreak: currentStreak,
+      bestPodiumStreak: bestStreak,
+      sortedActivities: activities,
+      availableModes: availableModes,
+      availableDistances: availableDistances,
+    );
+  }
+}
+
+class StatisticsKpiItem {
+  final String label;
+  final String value;
+  final String? subtitle;
+  final IconData icon;
+  final Color color;
+
+  const StatisticsKpiItem({
+    required this.label,
+    required this.value,
+    this.subtitle,
+    required this.icon,
+    required this.color,
+  });
+}
+
+/// Grille KPI responsive pensée pour le paysage :
+/// 3 colonnes × 2 lignes en paysage (`>= 560 px`), 2 colonnes × 3 lignes en portrait,
+/// avec hauteur fixe `mainAxisExtent: 74` pour éviter tout vide vertical.
+class StatisticsKpiGrid extends StatelessWidget {
+  final List<StatisticsKpiItem> items;
+
+  const StatisticsKpiGrid({
+    super.key,
+    required this.items,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = constraints.maxWidth >= 560 ? 3 : 2;
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: items.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            crossAxisSpacing: 8,
+            mainAxisSpacing: 8,
+            mainAxisExtent: 74,
+          ),
+          itemBuilder: (_, index) {
+            final item = items[index];
+            return _KpiCard(
+              label: item.label,
+              value: item.value,
+              subtitle: item.subtitle,
+              icon: item.icon,
+              color: item.color,
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _FilterChipPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _FilterChipPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.cyan.withOpacity(0.18) : AppColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected ? AppColors.cyan : Colors.white12,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? AppColors.cyan : Colors.white70,
+            fontSize: 11,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -849,6 +1551,8 @@ class StatisticsActivityTile extends StatelessWidget {
   final String fallbackTitle;
   final String Function(num? seconds) formatDuration;
   final String Function(num? paceSec) formatPace;
+  final String? modeLabel;
+  final VoidCallback? onTap;
 
   const StatisticsActivityTile({
     super.key,
@@ -856,17 +1560,22 @@ class StatisticsActivityTile extends StatelessWidget {
     required this.fallbackTitle,
     required this.formatDuration,
     required this.formatPace,
+    this.modeLabel,
+    this.onTap,
   });
 
   static double _parseDouble(dynamic value) {
     if (value is num && value.isFinite) return value.toDouble();
-    return double.tryParse(value?.toString() ?? '') ?? 0.0;
+    final parsed = double.tryParse(value?.toString() ?? '');
+    return (parsed != null && parsed.isFinite) ? parsed : 0.0;
   }
 
   static int _parseInt(dynamic value) {
     if (value is num && value.isFinite) return value.round();
-    return int.tryParse(value?.toString() ?? '') ??
-        (double.tryParse(value?.toString() ?? '')?.round() ?? 0);
+    final parsed = int.tryParse(value?.toString() ?? '');
+    if (parsed != null) return parsed;
+    final parsedD = double.tryParse(value?.toString() ?? '');
+    return (parsedD != null && parsedD.isFinite) ? parsedD.round() : 0;
   }
 
   @override
@@ -884,6 +1593,8 @@ class StatisticsActivityTile extends StatelessWidget {
       activity['elapsedTime'] ?? activity['durationSeconds'] ?? activity['duration'],
     ).round();
     final avgPower = _parseInt(activity['avgPower'] ?? activity['avgPowerWatts']);
+    final avgSpm = _parseInt(activity['avgStrokeRate'] ?? activity['strokeRate']);
+    final avgHr = _parseInt(activity['avgHeartRate'] ?? activity['heartRate']);
     final rawPace = _parseDouble(activity['avgPace'] ?? activity['avgPaceSec']);
     final avgPace = rawPace > 0
         ? rawPace
@@ -891,6 +1602,9 @@ class StatisticsActivityTile extends StatelessWidget {
     final rank = _parseInt(
       activity['finalRank'] ?? activity['rank'] ?? activity['position'],
     );
+    final isDnf = StatisticsSummaryMetrics.isDnfStatus(activity['status']);
+    final watchModel = (activity['watchModel'] ?? '').toString().trim();
+    final rowerModel = (activity['rowerModel'] ?? '').toString().trim();
     final rawDate = (activity['date'] ?? activity['createdAt'])?.toString() ?? '';
     final dateShort = rawDate.length >= 10 ? rawDate.substring(0, 10) : rawDate;
 
@@ -903,7 +1617,9 @@ class StatisticsActivityTile extends StatelessWidget {
     ];
 
     Color rankColor = AppColors.cyan;
-    if (rank == 1) {
+    if (isDnf) {
+      rankColor = Colors.redAccent;
+    } else if (rank == 1) {
       rankColor = Colors.amberAccent;
     } else if (rank == 2) {
       rankColor = const Color(0xFFC0C0C0);
@@ -911,78 +1627,362 @@ class StatisticsActivityTile extends StatelessWidget {
       rankColor = const Color(0xFFCD7F32);
     }
 
+    final extraTelemetry = <String>[
+      if (avgSpm > 0) '$avgSpm SPM',
+      if (avgHr > 0) '$avgHr bpm',
+    ];
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 6),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.white10),
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: rankColor.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              rank > 0 ? '#$rank' : '🚣',
-              style: TextStyle(
-                color: rankColor,
-                fontWeight: FontWeight.w900,
-                fontSize: 13,
-              ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: rankColor.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    isDnf ? 'DNF' : (rank > 0 ? '#$rank' : '🚣'),
+                    style: TextStyle(
+                      color: rankColor,
+                      fontWeight: FontWeight.w900,
+                      fontSize: isDnf ? 10 : 12.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              title,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (modeLabel != null && modeLabel!.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: AppColors.cyan.withOpacity(0.14),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                modeLabel!,
+                                style: const TextStyle(
+                                  color: AppColors.cyan,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (watchModel.isNotEmpty || rowerModel.isNotEmpty) ...[
+                            const SizedBox(width: 5),
+                            Icon(
+                              watchModel.isNotEmpty ? Icons.watch : Icons.rowing,
+                              size: 12,
+                              color: Colors.white38,
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitleParts.join(' • '),
+                        style: const TextStyle(color: Colors.white54, fontSize: 11),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                if (avgPower > 0 || avgPace > 0 || extraTelemetry.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (avgPower > 0)
+                            Text(
+                              '${avgPower}W',
+                              style: const TextStyle(
+                                color: Colors.orangeAccent,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          if (avgPower > 0 && extraTelemetry.isNotEmpty)
+                            const SizedBox(width: 6),
+                          if (extraTelemetry.isNotEmpty)
+                            Text(
+                              extraTelemetry.join(' • '),
+                              style: const TextStyle(
+                                color: Colors.white54,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 10.5,
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (avgPace > 0)
+                        Text(
+                          formatPace(avgPace),
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                if (onTap != null) ...[
+                  const SizedBox(width: 4),
+                  const Icon(Icons.chevron_right, size: 16, color: Colors.white24),
+                ],
+              ],
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
+        ),
+      ),
+    );
+  }
+}
+
+/// Bottom sheet compacte affichant toutes les métriques disponibles pour une régate.
+class StatisticsActivityDetailSheet extends StatelessWidget {
+  final Map<String, dynamic> activity;
+  final String fallbackTitle;
+  final String modeLabel;
+  final String Function(num? seconds) formatDuration;
+  final String Function(num? paceSec) formatPace;
+  final Map<String, String> labels;
+
+  const StatisticsActivityDetailSheet({
+    super.key,
+    required this.activity,
+    required this.fallbackTitle,
+    required this.modeLabel,
+    required this.formatDuration,
+    required this.formatPace,
+    required this.labels,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final targetDist = StatisticsActivityTile._parseInt(activity['targetDistance']);
+    final dist = StatisticsActivityTile._parseInt(
+      activity['netDistance'] ?? activity['distanceMeters'] ?? activity['distance'],
+    );
+    final durSec = StatisticsActivityTile._parseDouble(
+      activity['elapsedTime'] ?? activity['durationSeconds'] ?? activity['duration'],
+    ).round();
+    final avgPower = StatisticsActivityTile._parseInt(activity['avgPower'] ?? activity['avgPowerWatts']);
+    final rawPace = StatisticsActivityTile._parseDouble(activity['avgPace'] ?? activity['avgPaceSec']);
+    final avgPace = rawPace > 0
+        ? rawPace
+        : (dist > 0 && durSec > 0 ? (durSec * 500.0) / dist : 0.0);
+    final avgSpeed = StatisticsActivityTile._parseDouble(activity['avgSpeedKmh']);
+    final avgSpm = StatisticsActivityTile._parseInt(activity['avgStrokeRate'] ?? activity['strokeRate']);
+    final totalStrokes = StatisticsActivityTile._parseInt(activity['totalStrokes']);
+    final avgHr = StatisticsActivityTile._parseInt(activity['avgHeartRate'] ?? activity['heartRate']);
+    final maxHr = StatisticsActivityTile._parseInt(activity['maxHeartRate']);
+    final workKj = StatisticsActivityTile._parseDouble(activity['totalWorkKj']);
+    final calories = StatisticsActivityTile._parseInt(activity['totalEnergy']);
+    final rank = StatisticsActivityTile._parseInt(
+      activity['finalRank'] ?? activity['rank'] ?? activity['position'],
+    );
+    final isDnf = StatisticsSummaryMetrics.isDnfStatus(activity['status']);
+    final watchModel = (activity['watchModel'] ?? '').toString().trim();
+    final rowerModel = (activity['rowerModel'] ?? '').toString().trim();
+    final rawDate = (activity['date'] ?? activity['createdAt'])?.toString() ?? '';
+    final dateDisplay = rawDate.length >= 16
+        ? '${rawDate.substring(0, 10)} ${rawDate.substring(11, 16)}'
+        : (rawDate.length >= 10 ? rawDate.substring(0, 10) : rawDate);
+
+    final rawTitle = (activity['raceName'] ?? activity['title'])?.toString().trim() ?? '';
+    final title = rawTitle.isNotEmpty
+        ? rawTitle
+        : (targetDist > 0 ? '$fallbackTitle • ${targetDist}m' : fallbackTitle);
+
+    final rankColor = isDnf
+        ? Colors.redAccent
+        : rank == 1
+            ? Colors.amberAccent
+            : rank == 2
+                ? const Color(0xFFC0C0C0)
+                : rank == 3
+                    ? const Color(0xFFCD7F32)
+                    : AppColors.cyan;
+
+    final hrText = avgHr > 0
+        ? (maxHr > avgHr ? '$avgHr / $maxHr bpm' : '$avgHr bpm')
+        : '—';
+
+    final pills = <MapEntry<String, String>>[
+      MapEntry(
+        labels['distance'] ?? 'Distance',
+        dist > 0
+            ? (targetDist > 0 && dist != targetDist ? '${dist}m / ${targetDist}m' : '${dist}m')
+            : '—',
+      ),
+      MapEntry(labels['duration'] ?? 'Duration', durSec > 0 ? formatDuration(durSec) : '—'),
+      MapEntry(labels['pace'] ?? 'Pace /500m', avgPace > 0 ? formatPace(avgPace) : '—'),
+      MapEntry(labels['speed'] ?? 'Avg speed', avgSpeed > 0 ? '${avgSpeed.toStringAsFixed(1)} km/h' : '—'),
+      MapEntry(labels['power'] ?? 'Power', avgPower > 0 ? '$avgPower W' : '—'),
+      MapEntry(labels['spm'] ?? 'Stroke rate', avgSpm > 0 ? '$avgSpm SPM' : '—'),
+      MapEntry(labels['strokes'] ?? 'Strokes', totalStrokes > 0 ? '$totalStrokes' : '—'),
+      MapEntry(labels['hr'] ?? 'HR avg / max', hrText),
+      MapEntry(labels['work'] ?? 'Work', workKj > 0 ? '${workKj.toStringAsFixed(1)} kJ' : '—'),
+      MapEntry(labels['calories'] ?? 'Calories', calories > 0 ? '$calories kcal' : '—'),
+      MapEntry(
+        labels['status'] ?? 'Status',
+        isDnf ? (labels['dnf'] ?? 'DNF') : (labels['finished'] ?? 'Finished'),
+      ),
+    ];
+
+    final deviceParts = <String>[
+      if (watchModel.isNotEmpty) watchModel,
+      if (rowerModel.isNotEmpty) rowerModel,
+    ];
+
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.88;
+
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Container(
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+            border: Border(top: BorderSide(color: Colors.white12)),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13),
-                  overflow: TextOverflow.ellipsis,
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white24,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitleParts.join(' • '),
-                  style: const TextStyle(color: Colors.white54, fontSize: 11.5),
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: rankColor.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        isDnf ? 'DNF' : (rank > 0 ? '#$rank' : '🚣'),
+                        style: TextStyle(
+                          color: rankColor,
+                          fontWeight: FontWeight.w900,
+                          fontSize: isDnf ? 11 : 14,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            [if (dateDisplay.isNotEmpty) dateDisplay, modeLabel].join(' • '),
+                            style: const TextStyle(color: Colors.white54, fontSize: 11.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close, color: Colors.white54, size: 20),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 12),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cols = constraints.maxWidth >= 520 ? 3 : 2;
+                    return GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: pills.length,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                        mainAxisExtent: 54,
+                      ),
+                      itemBuilder: (_, i) => _TargetPill(
+                        label: pills[i].key,
+                        value: pills[i].value,
+                      ),
+                    );
+                  },
+                ),
+                if (deviceParts.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Icon(Icons.sensors, color: Colors.white38, size: 15),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${labels['device'] ?? 'Device'}: ${deviceParts.join(' • ')}',
+                          style: const TextStyle(color: Colors.white54, fontSize: 11.5),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
-          if (avgPower > 0 || avgPace > 0) ...[
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (avgPower > 0)
-                  Text(
-                    '${avgPower}W',
-                    style: const TextStyle(
-                      color: Colors.orangeAccent,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 13,
-                    ),
-                  ),
-                if (avgPace > 0)
-                  Text(
-                    formatPace(avgPace),
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 11,
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -991,12 +1991,14 @@ class StatisticsActivityTile extends StatelessWidget {
 class _KpiCard extends StatelessWidget {
   final String label;
   final String value;
+  final String? subtitle;
   final IconData icon;
   final Color color;
 
   const _KpiCard({
     required this.label,
     required this.value,
+    this.subtitle,
     required this.icon,
     required this.color,
   });
@@ -1004,34 +2006,47 @@ class _KpiCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(11),
         border: Border.all(color: Colors.white10),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Row(
             children: [
-              Icon(icon, color: color, size: 16),
-              const SizedBox(width: 6),
+              Icon(icon, color: color, size: 14),
+              const SizedBox(width: 5),
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(color: Colors.white54, fontSize: 11, fontWeight: FontWeight.w600),
+                  style: const TextStyle(color: Colors.white54, fontSize: 10.5, fontWeight: FontWeight.w600),
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 4),
           Text(
             value,
-            style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
+            style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900, height: 1.05),
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
+          if (subtitle != null && subtitle!.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              subtitle!,
+              style: TextStyle(color: color.withOpacity(0.85), fontSize: 9.5, fontWeight: FontWeight.w700),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ],
       ),
     );
@@ -1052,23 +2067,24 @@ class _PercentileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: color.withOpacity(0.35)),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             value,
-            style: TextStyle(color: color, fontSize: 16, fontWeight: FontWeight.w900),
+            style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w900),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             label,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white60, fontSize: 11, fontWeight: FontWeight.w600),
+            style: const TextStyle(color: Colors.white60, fontSize: 10.5, fontWeight: FontWeight.w600),
           ),
         ],
       ),
@@ -1101,11 +2117,11 @@ class _CategoryMetricBar extends StatelessWidget {
     );
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.white10),
       ),
       child: Column(
@@ -1113,16 +2129,16 @@ class _CategoryMetricBar extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5),
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           _BarLine(
             label: AppStrings.get('acct_stats_you', lang),
             valueText: formatValue(userValue),
             ratio: (userValue / maxVal).clamp(0.0, 1.0),
             color: AppColors.cyan,
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           _BarLine(
             label: AppStrings.get('acct_stats_league_avg', lang),
             valueText: formatValue(avgValue),
@@ -1130,7 +2146,7 @@ class _CategoryMetricBar extends StatelessWidget {
             color: Colors.white38,
           ),
           if (top10Value != null && top10Value! > 0) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             _BarLine(
               label: AppStrings.get('acct_stats_top_10', lang),
               valueText: formatValue(top10Value!),
@@ -1163,14 +2179,14 @@ class _BarLine extends StatelessWidget {
       children: [
         SizedBox(
           width: 72,
-          child: Text(label, style: const TextStyle(color: Colors.white60, fontSize: 11.5)),
+          child: Text(label, style: const TextStyle(color: Colors.white60, fontSize: 11)),
         ),
         Expanded(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: ratio,
-              minHeight: 8,
+              minHeight: 7,
               backgroundColor: Colors.white10,
               valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
@@ -1182,7 +2198,7 @@ class _BarLine extends StatelessWidget {
           child: Text(
             valueText,
             textAlign: TextAlign.right,
-            style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 12),
+            style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 11.5),
           ),
         ),
       ],
@@ -1206,10 +2222,10 @@ class _CoachingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: iconColor.withOpacity(0.3)),
       ),
       child: Column(
@@ -1217,17 +2233,17 @@ class _CoachingCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, color: iconColor, size: 20),
-              const SizedBox(width: 8),
+              Icon(icon, color: iconColor, size: 18),
+              const SizedBox(width: 7),
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14),
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           child,
         ],
       ),
@@ -1249,19 +2265,19 @@ class _CoachingMetricRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(bottom: isLast ? 0 : 8),
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+            child: Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12)),
           ),
           const SizedBox(width: 8),
           Flexible(
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5),
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12),
             ),
           ),
         ],
@@ -1282,13 +2298,13 @@ class _CoachingBullet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: 5),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('• ', style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 14)),
+          Text('• ', style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 13)),
           Expanded(
-            child: Text(text, style: const TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.35)),
+            child: Text(text, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.3)),
           ),
         ],
       ),
@@ -1308,22 +2324,279 @@ class _TargetPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.04),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(9),
         border: Border.all(color: Colors.white10),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(label, style: const TextStyle(color: Colors.white54, fontSize: 10.5)),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white54, fontSize: 10),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           const SizedBox(height: 2),
           Text(
             value,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13.5),
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13),
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Bandeau supérieur compact de l'onglet Coaching :
+/// affiche la tendance récente, le score de forme (si backend présent)
+/// et les 3 mini-KPIs (Victoires/Podiums, Régularité CV%, Fiabilité finish).
+class StatisticsCoachingProfileBanner extends StatelessWidget {
+  final String title;
+  final CoachingTrend trend;
+  final String trendLabel;
+  final String? trendDeltaLabel;
+  final int? readinessScore;
+  final String? readinessSubtitle;
+  final String conversionLabel;
+  final String conversionValue;
+  final String regularityLabel;
+  final String regularityValue;
+  final String finishLabel;
+  final String finishValue;
+
+  const StatisticsCoachingProfileBanner({
+    super.key,
+    required this.title,
+    required this.trend,
+    required this.trendLabel,
+    this.trendDeltaLabel,
+    this.readinessScore,
+    this.readinessSubtitle,
+    required this.conversionLabel,
+    required this.conversionValue,
+    required this.regularityLabel,
+    required this.regularityValue,
+    required this.finishLabel,
+    required this.finishValue,
+  });
+
+  Color _trendColor() {
+    switch (trend) {
+      case CoachingTrend.improving:
+        return Colors.greenAccent;
+      case CoachingTrend.steady:
+        return AppColors.cyan;
+      case CoachingTrend.declining:
+        return Colors.amberAccent;
+      case CoachingTrend.insufficient:
+        return Colors.white60;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tColor = _trendColor();
+    final rScore = readinessScore;
+    final rColor = rScore == null
+        ? AppColors.cyan
+        : (rScore >= 75
+            ? Colors.greenAccent
+            : (rScore >= 50 ? Colors.amberAccent : Colors.redAccent));
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tColor.withOpacity(0.32)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (rScore != null) ...[
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: rColor.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(color: rColor.withOpacity(0.5)),
+                  ),
+                  child: Text(
+                    '$rScore',
+                    style: TextStyle(color: rColor, fontSize: 18, fontWeight: FontWeight.w900),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13.5,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: tColor.withOpacity(0.16),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: tColor.withOpacity(0.45)),
+                          ),
+                          child: Text(
+                            trendLabel,
+                            style: TextStyle(
+                              color: tColor,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (trendDeltaLabel != null || readinessSubtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          if (trendDeltaLabel != null) trendDeltaLabel!,
+                          if (readinessSubtitle != null) readinessSubtitle!,
+                        ].join(' • '),
+                        style: const TextStyle(color: Colors.white54, fontSize: 11),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _TargetPill(label: conversionLabel, value: conversionValue)),
+              const SizedBox(width: 8),
+              Expanded(child: _TargetPill(label: regularityLabel, value: regularityValue)),
+              const SizedBox(width: 8),
+              Expanded(child: _TargetPill(label: finishLabel, value: finishValue)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Carte compacte listant les records personnels et moyennes par distance courue.
+class StatisticsDistanceRecordsCard extends StatelessWidget {
+  final String title;
+  final List<DistanceRecord> records;
+  final String Function(num? paceSec) formatPace;
+  final String Function(num? seconds) formatDuration;
+  final String distColLabel;
+  final String racesColLabel;
+  final String bestColLabel;
+  final String avgColLabel;
+  final String gapColLabel;
+  final String timeColLabel;
+
+  const StatisticsDistanceRecordsCard({
+    super.key,
+    required this.title,
+    required this.records,
+    required this.formatPace,
+    required this.formatDuration,
+    required this.distColLabel,
+    required this.racesColLabel,
+    required this.bestColLabel,
+    required this.avgColLabel,
+    required this.gapColLabel,
+    required this.timeColLabel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.straighten, color: Colors.amberAccent, size: 17),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              headingRowHeight: 28,
+              dataRowMinHeight: 30,
+              dataRowMaxHeight: 34,
+              columnSpacing: 14,
+              horizontalMargin: 4,
+              columns: [
+                DataColumn(label: Text(distColLabel, style: const TextStyle(color: Colors.white54, fontSize: 10.5, fontWeight: FontWeight.w700))),
+                DataColumn(label: Text(racesColLabel, style: const TextStyle(color: Colors.white54, fontSize: 10.5, fontWeight: FontWeight.w700))),
+                DataColumn(label: Text(bestColLabel, style: const TextStyle(color: Colors.white54, fontSize: 10.5, fontWeight: FontWeight.w700))),
+                DataColumn(label: Text(avgColLabel, style: const TextStyle(color: Colors.white54, fontSize: 10.5, fontWeight: FontWeight.w700))),
+                DataColumn(label: Text(gapColLabel, style: const TextStyle(color: Colors.white54, fontSize: 10.5, fontWeight: FontWeight.w700))),
+                DataColumn(label: Text(timeColLabel, style: const TextStyle(color: Colors.white54, fontSize: 10.5, fontWeight: FontWeight.w700))),
+              ],
+              rows: [
+                for (final rec in records)
+                  DataRow(
+                    cells: [
+                      DataCell(Text('${rec.distanceM} m', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11.5))),
+                      DataCell(Text('${rec.count}', style: const TextStyle(color: Colors.white70, fontSize: 11.5))),
+                      DataCell(Text(formatPace(rec.bestPaceSec), style: const TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.w800, fontSize: 11.5))),
+                      DataCell(Text(formatPace(rec.avgPaceSec), style: const TextStyle(color: Colors.white70, fontSize: 11.5))),
+                      DataCell(Text(rec.gapToBestSec > 0 ? '+${rec.gapToBestSec}s' : 'PB', style: TextStyle(color: rec.gapToBestSec > 0 ? Colors.white60 : Colors.greenAccent, fontWeight: FontWeight.w700, fontSize: 11))),
+                      DataCell(Text(rec.bestTimeSec > 0 ? formatDuration(rec.bestTimeSec) : '—', style: const TextStyle(color: Colors.white70, fontSize: 11.5))),
+                    ],
+                  ),
+              ],
+            ),
           ),
         ],
       ),

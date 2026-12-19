@@ -300,24 +300,65 @@
             <p>{{ i18n.t('STATS_SUB_ONLY_DESC') }}</p>
             <button type="button" class="btn-upgrade-stats" (click)="openSubscriptionModalRequest.emit()">{{ i18n.t('STATS_UNLOCK_BTN') }}</button>
           </div>
-        } @else if (userStatisticsData.coaching) {
+        } @else if (!coachingInsights && !userStatisticsData.coaching) {
+          <div class="stats-locked-panel">
+            <h4>🧠 {{ i18n.t('COACH_PROFILE_TITLE') }}</h4>
+            <p>{{ i18n.t('COACH_LOW_DATA_NOTICE') }}</p>
+          </div>
+        } @else {
+          @if (coachingInsights && !coachingInsights.hasEnoughDataForTrend) {
+            <div class="coaching-notice-banner">
+              ℹ️ {{ i18n.t('COACH_LOW_DATA_NOTICE') }}
+            </div>
+          }
+
           <div class="coaching-grid">
-            <div class="coaching-card">
-              <h4>🔋 {{ i18n.t('COACH_READINESS_TITLE') }}</h4>
-              <div class="coaching-score-row">
-                <div class="coaching-score-badge">{{ userStatisticsData.coaching.readinessScore }}</div>
-                <div>
-                  <div><strong>{{ i18n.t('COACH_LOAD_TREND_' + userStatisticsData.coaching.loadTrend.toUpperCase()) }}</strong></div>
-                  <div class="kpi-sub">{{ i18n.t('COACH_WEEKLY_RATIO', { ratio: userStatisticsData.coaching.weeklyLoadRatio }) }}</div>
+            @if (userStatisticsData.coaching) {
+              <div class="coaching-card">
+                <h4>🔋 {{ i18n.t('COACH_READINESS_TITLE') }}</h4>
+                <div class="coaching-score-row">
+                  <div class="coaching-score-badge">{{ userStatisticsData.coaching.readinessScore }}</div>
+                  <div>
+                    <div><strong>{{ i18n.t('COACH_LOAD_TREND_' + (userStatisticsData.coaching.loadTrend || 'steady').toUpperCase()) }}</strong></div>
+                    <div class="kpi-sub">{{ i18n.t('COACH_WEEKLY_RATIO', { ratio: userStatisticsData.coaching.weeklyLoadRatio }) }}</div>
+                  </div>
                 </div>
               </div>
-            </div>
+            }
 
-            @if (userStatisticsData.coaching.lastRaceAnalysis) {
+            @if (coachingInsights) {
+              <div class="coaching-card">
+                <h4>📈 {{ i18n.t('COACH_PROFILE_TITLE') }}</h4>
+                <div class="coaching-profile-top">
+                  <span class="coaching-trend-badge" [class]="'trend-' + coachingInsights.trend">
+                    {{ i18n.t('COACH_TREND_' + coachingInsights.trend.toUpperCase()) }}
+                  </span>
+                  @if (coachingInsights.trendDeltaPct !== null) {
+                    <span class="kpi-sub">{{ i18n.t('COACH_TREND_DELTA', { pct: formatSignedDelta(coachingInsights.trendDeltaPct) }) }}</span>
+                  }
+                </div>
+                <div class="coaching-mini-kpis">
+                  <div class="coaching-mini-kpi">
+                    <span class="lbl">{{ i18n.t('COACH_CONVERSION_LABEL') }}</span>
+                    <span class="val">{{ coachingInsights.winRatePct !== null ? (coachingInsights.winRatePct + '%') : '—' }} / {{ coachingInsights.podiumRatePct !== null ? (coachingInsights.podiumRatePct + '%') : '—' }}</span>
+                  </div>
+                  <div class="coaching-mini-kpi">
+                    <span class="lbl">{{ i18n.t('COACH_REGULARITY_LABEL') }}</span>
+                    <span class="val">{{ coachingInsights.paceCvPct !== null ? ('CV ' + coachingInsights.paceCvPct + '%') : '—' }}</span>
+                  </div>
+                  <div class="coaching-mini-kpi">
+                    <span class="lbl">{{ i18n.t('COACH_FINISH_RATE_LABEL') }}</span>
+                    <span class="val">{{ coachingInsights.finishRatePct !== null ? (coachingInsights.finishRatePct + '%') : '—' }}</span>
+                  </div>
+                </div>
+              </div>
+            }
+
+            @if (userStatisticsData.coaching?.lastRaceAnalysis) {
               <div class="coaching-card">
                 <h4>🏁 {{ i18n.t('COACH_LAST_RACE_TITLE') }}</h4>
                 <ul class="coaching-list">
-                  <li>{{ i18n.t('COACH_PACING_STRATEGY') }}: <strong>{{ i18n.t('COACH_SPLIT_' + userStatisticsData.coaching.lastRaceAnalysis.pacingStrategy.toUpperCase()) }}</strong> ({{ userStatisticsData.coaching.lastRaceAnalysis.splitDeltaSec }}s)</li>
+                  <li>{{ i18n.t('COACH_PACING_STRATEGY') }}: <strong>{{ i18n.t('COACH_SPLIT_' + (userStatisticsData.coaching.lastRaceAnalysis.pacingStrategy || 'even_split').toUpperCase()) }}</strong> ({{ userStatisticsData.coaching.lastRaceAnalysis.splitDeltaSec }}s)</li>
                   <li>{{ i18n.t('COACH_POWER_STABILITY') }}: <strong>{{ userStatisticsData.coaching.lastRaceAnalysis.powerStabilityPct }}%</strong></li>
                   @if (userStatisticsData.coaching.lastRaceAnalysis.cardiacDriftPct !== null) {
                     <li>{{ i18n.t('COACH_CARDIAC_DRIFT') }}: <strong>{{ userStatisticsData.coaching.lastRaceAnalysis.cardiacDriftPct }}%</strong></li>
@@ -330,7 +371,7 @@
             <div class="coaching-card">
               <h4>💪 {{ i18n.t('COACH_STRENGTHS_TITLE') }}</h4>
               <ul class="coaching-list">
-                @for (s of userStatisticsData.coaching.strengths; track s.code) {
+                @for (s of getMergedStrengths(); track s.code) {
                   <li>{{ i18n.t(s.code, s.params) }}</li>
                 } @empty {
                   <li>{{ i18n.t('COACH_EMPTY_STRENGTHS') }}</li>
@@ -341,7 +382,7 @@
             <div class="coaching-card">
               <h4>🎯 {{ i18n.t('COACH_IMPROVEMENTS_TITLE') }}</h4>
               <ul class="coaching-list">
-                @for (imp of userStatisticsData.coaching.improvements; track imp.code) {
+                @for (imp of getMergedImprovements(); track imp.code) {
                   <li>{{ i18n.t(imp.code, imp.params) }}</li>
                 } @empty {
                   <li>{{ i18n.t('COACH_EMPTY_IMPROVEMENTS') }}</li>
@@ -350,35 +391,73 @@
             </div>
           </div>
 
-          <div class="coaching-next-session">
-            <h4>🚣 {{ i18n.t('COACH_NEXT_SESSION_TITLE') }} — {{ i18n.t(userStatisticsData.coaching.nextSession.focusCode) }}</h4>
-            <div class="coaching-targets-grid">
-              <div class="coaching-target-pill">
-                <span class="lbl">{{ i18n.t('STATS_COL_DISTANCE') }}</span>
-                <span class="val">{{ userStatisticsData.coaching.nextSession.recommendedDistanceM }} m</span>
-              </div>
-              <div class="coaching-target-pill">
-                <span class="lbl">{{ i18n.t('STATS_COL_TIME') }}</span>
-                <span class="val">~{{ userStatisticsData.coaching.nextSession.durationMin }} min</span>
-              </div>
-              <div class="coaching-target-pill">
-                <span class="lbl">{{ i18n.t('STATS_COL_POWER') }}</span>
-                <span class="val">{{ userStatisticsData.coaching.nextSession.targetPowerWatts }} W</span>
-              </div>
-              <div class="coaching-target-pill">
-                <span class="lbl">{{ i18n.t('STATS_COL_AVG_PACE') }}</span>
-                <span class="val">{{ formatPace(userStatisticsData.coaching.nextSession.targetPaceSec) }}</span>
-              </div>
-              <div class="coaching-target-pill">
-                <span class="lbl">{{ i18n.t('STATS_COL_CADENCE') }}</span>
-                <span class="val">{{ userStatisticsData.coaching.nextSession.targetSpm }} SPM</span>
-              </div>
-              <div class="coaching-target-pill">
-                <span class="lbl">{{ i18n.t('STATS_COL_HR') }}</span>
-                <span class="val">{{ userStatisticsData.coaching.nextSession.targetHrMin }}-{{ userStatisticsData.coaching.nextSession.targetHrMax }} bpm</span>
+          @if (coachingInsights && coachingInsights.distanceRecords.length > 0) {
+            <div class="coaching-card coaching-dist-card">
+              <h4>📏 {{ i18n.t('COACH_DIST_TITLE') }}</h4>
+              <div class="stats-table-wrapper">
+                <table class="stats-table coaching-dist-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ i18n.t('COACH_DIST_COL_DIST') }}</th>
+                      <th scope="col">{{ i18n.t('COACH_DIST_COL_RACES') }}</th>
+                      <th scope="col">{{ i18n.t('COACH_DIST_COL_BEST') }}</th>
+                      <th scope="col">{{ i18n.t('COACH_DIST_COL_AVG') }}</th>
+                      <th scope="col">{{ i18n.t('COACH_DIST_COL_GAP') }}</th>
+                      <th scope="col">{{ i18n.t('COACH_DIST_COL_TIME') }}</th>
+                      <th scope="col">{{ i18n.t('STATS_COL_POWER') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (rec of coachingInsights.distanceRecords; track rec.distanceM) {
+                      <tr>
+                        <td><strong>{{ rec.distanceM }} m</strong></td>
+                        <td>{{ rec.count }}</td>
+                        <td class="col-best">{{ formatPace(rec.bestPaceSec) }}</td>
+                        <td>{{ formatPace(rec.avgPaceSec) }}</td>
+                        <td>{{ rec.gapToBestSec > 0 ? ('+' + rec.gapToBestSec + 's') : 'PB' }}</td>
+                        <td>{{ formatTime(rec.bestTimeSec) }}</td>
+                        <td>{{ rec.avgPowerWatts !== null ? (rec.avgPowerWatts + ' W') : '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
               </div>
             </div>
-          </div>
+          }
+
+          @if (getEffectiveNextSession(); as nextSession) {
+            <div class="coaching-next-session">
+              <h4>🚣 {{ i18n.t('COACH_NEXT_SESSION_TITLE') }} — {{ i18n.t(nextSession.focusCode) }}</h4>
+              <div class="coaching-targets-grid">
+                <div class="coaching-target-pill">
+                  <span class="lbl">{{ i18n.t('STATS_COL_DISTANCE') }}</span>
+                  <span class="val">{{ nextSession.recommendedDistanceM }} m</span>
+                </div>
+                <div class="coaching-target-pill">
+                  <span class="lbl">{{ i18n.t('STATS_COL_TIME') }}</span>
+                  <span class="val">~{{ nextSession.durationMin }} min</span>
+                </div>
+                <div class="coaching-target-pill">
+                  <span class="lbl">{{ i18n.t('STATS_COL_POWER') }}</span>
+                  <span class="val">{{ nextSession.targetPowerWatts !== null && nextSession.targetPowerWatts !== undefined ? (nextSession.targetPowerWatts + ' W') : '—' }}</span>
+                </div>
+                <div class="coaching-target-pill">
+                  <span class="lbl">{{ i18n.t('STATS_COL_AVG_PACE') }}</span>
+                  <span class="val">{{ formatPace(nextSession.targetPaceSec) }}</span>
+                </div>
+                <div class="coaching-target-pill">
+                  <span class="lbl">{{ i18n.t('STATS_COL_CADENCE') }}</span>
+                  <span class="val">{{ nextSession.targetSpm !== null && nextSession.targetSpm !== undefined ? (nextSession.targetSpm + ' SPM') : '—' }}</span>
+                </div>
+                @if (nextSession.targetHrMin || nextSession.targetHrMax) {
+                  <div class="coaching-target-pill">
+                    <span class="lbl">{{ i18n.t('STATS_COL_HR') }}</span>
+                    <span class="val">{{ nextSession.targetHrMin || '--' }}-{{ nextSession.targetHrMax || '--' }} bpm</span>
+                  </div>
+                }
+              </div>
+            </div>
+          }
         }
       }
     }
