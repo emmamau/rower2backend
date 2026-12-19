@@ -205,6 +205,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   int _raceMaxDurationSeconds = 3300;
   int _lastSentDistance = -1;
   int _lastSentStrokeCount = -1;
+  int _telemetrySeq = 0;
   bool _isSendingBoost = false;
   bool _isHydratingLeaderboard = false;
   int _lastLeaderboardUpdateMs = 0;
@@ -329,6 +330,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         isFalseStartWarningActive: false,
       );
       _bleService.reTareToZero();
+      _bleService.resumeVirtualRowerSimulation();
       HapticFeedback.heavyImpact();
     } else {
       state = state.copyWith(
@@ -340,10 +342,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
       );
       if (!state.isSpectatorOnly) {
         _bleService.reTareToZero();
+        _bleService.resumeVirtualRowerSimulation();
       }
       HapticFeedback.heavyImpact();
       HapticFeedback.vibrate();
     }
+    _lastSentDistance = -1;
+    _lastSentStrokeCount = -1;
+    _isSendingBoost = false;
     _sessionChronometerSec = 0;
   }
 
@@ -1252,6 +1258,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _offlinePausedStrokesOffset = 0;
     _lastSentDistance = -1;
     _lastSentStrokeCount = -1;
+    _telemetrySeq = 0;
     _isSendingBoost = false;
     _isHydratingLeaderboard = false;
     _lastLeaderboardUpdateMs = 0;
@@ -1553,6 +1560,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
     _lastSentDistance = dist;
     _lastSentStrokeCount = strokes;
+    _telemetrySeq += 1;
+    final outgoingSeq = _telemetrySeq;
     _isSendingBoost = true;
 
     try {
@@ -1569,7 +1578,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'raceMode': state.gameMode == 'solo' ? 'solo' : 'race',
         'status': 'in_progress',
         'targetDistance': state.targetDistance,
-        'seq': strokes,
+        'seq': outgoingSeq,
         'timestamp': DateTime.now().millisecondsSinceEpoch,
         'elapsedTime': _sessionChronometerSec,
         'currentDistance': dist,
@@ -1601,12 +1610,21 @@ class RaceController extends StateNotifier<RaceSessionState> {
       if (!mounted) return;
       if (res.statusCode == 200 && res.data is Map) {
         final d = Map<String, dynamic>.from(res.data as Map);
+        if (d['accepted'] == false) {
+          debugPrint(
+            '[RaceController][TELEMETRY-DIAG] rejected race=${state.raceId} '
+            'user=$userId seq=$outgoingSeq dist=$dist '
+            'readOnly=${d['isReadOnlyViewer']} stale=${d['stalePacket']} '
+            'activeSrc=${d['activeTelemetrySource']}',
+          );
+        }
         _updateLiveRankFromBoost(d);
       }
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[RaceController] Telemetry sync error: $e');
-      }
+      debugPrint(
+        '[RaceController][TELEMETRY-DIAG] error race=${state.raceId} '
+        'user=${state.myUserId} seq=$outgoingSeq dist=$dist err=$e',
+      );
     } finally {
       _isSendingBoost = false;
     }
@@ -2374,7 +2392,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
         );
         if (!state.isSpectatorOnly) {
           _bleService.reTareToZero();
+          _bleService.resumeVirtualRowerSimulation();
         }
+        _lastSentDistance = -1;
+        _lastSentStrokeCount = -1;
+        _isSendingBoost = false;
         if (state.raceId.isNotEmpty) {
           _hydrateRacersFromLeaderboard(state.raceId);
         }

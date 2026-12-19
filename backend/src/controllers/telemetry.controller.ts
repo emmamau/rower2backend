@@ -462,6 +462,9 @@ export class TelemetryController {
       const isSimulated = Boolean(body.isSimulated === true || body.is_simulated === true);
       if (isSimulated) {
         if (!platformSettingsService.isTestModeEnabled()) {
+          console.warn(
+            `[TELEMETRY-DIAG] 403 TEST_MODE_DISABLED race=${raceId} user=${userId} rawUser=${body.userId || ""}`
+          );
           res.status(403).json({
             success: false,
             error: "TEST_MODE_DISABLED",
@@ -479,6 +482,9 @@ export class TelemetryController {
           testerUser && (testerUser.isTester ?? testerUser.is_tester ?? (typeof testerUser.get === "function" ? testerUser.get("isTester") : false))
         );
         if (!isAllowedTester) {
+          console.warn(
+            `[TELEMETRY-DIAG] 403 NOT_A_TESTER race=${raceId} user=${userId} rawUser=${body.userId || ""} found=${Boolean(testerUser)}`
+          );
           res.status(403).json({
             success: false,
             error: "NOT_A_TESTER",

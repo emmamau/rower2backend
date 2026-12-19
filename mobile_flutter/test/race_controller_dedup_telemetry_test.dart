@@ -343,4 +343,141 @@ void main() {
       reason: 'Must never inject a 3rd synthetic local kayak alongside server participants',
     );
   });
+
+  test('3-player multiplayer private room assigns unique lanes and advances all 3 kayaks', () async {
+    final api = _FakeApiClient();
+    final socket = _FakeSocketService();
+    final ble = _FakeBleService();
+    final storage = _FakeStorage();
+
+    api.leaderboardResponse = [
+      {
+        'lane': 1,
+        'userId': 'org_id',
+        'name': 'Org',
+        'dist': 0,
+        'exactDist': 0,
+        'watts': 0,
+        'spm': 0,
+        'split': 120,
+        'status': 'waiting',
+      },
+      {
+        'lane': 2,
+        'userId': 'player2_id',
+        'name': 'Player2',
+        'dist': 0,
+        'exactDist': 0,
+        'watts': 0,
+        'spm': 0,
+        'split': 120,
+        'status': 'waiting',
+      },
+      {
+        'lane': 0,
+        'userId': 'player3_id',
+        'name': 'Player3',
+        'dist': 0,
+        'exactDist': 0,
+        'watts': 0,
+        'spm': 0,
+        'split': 120,
+        'status': 'waiting',
+      },
+    ];
+
+    final controller = RaceController(api, socket, ble, storage, 'Org');
+    addTearDown(() {
+      controller.dispose();
+      socket.dispose();
+      ble.dispose();
+    });
+
+    controller.setupFromPrivateRoom({
+      'raceId': 'race_multi_3',
+      'userId': 'org_id',
+      'hostUserId': 'org_id',
+      'lane': 1,
+      'targetDistance': 2000,
+      'gameMode': 'multi',
+      'participants': const [],
+    });
+
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(controller.state.racers.length, 3);
+    final initialLanes = controller.state.racers.map((r) => r.lane).toSet();
+    expect(initialLanes.length, 3, reason: 'All 3 participants must have distinct lanes');
+    expect(initialLanes.every((l) => l > 0), isTrue);
+
+    socket.statusChangeController.add({
+      'raceId': 'race_multi_3',
+      'status': 'RUNNING',
+      'startAtServerMs': DateTime.now().millisecondsSinceEpoch,
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    socket.leaderboardController.add(
+      LeaderboardPayload(
+        raceId: 'race_multi_3',
+        seq: 1,
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+        leaderboard: [
+          LiveRacerMetric(
+            lane: 1,
+            userId: 'org_id',
+            name: 'Org',
+            dist: 120,
+            exactDist: 120.4,
+            split: 118,
+            watts: 215,
+            spm: 26,
+            status: 'in_progress',
+            isSimulated: true,
+          ),
+          LiveRacerMetric(
+            lane: 2,
+            userId: 'player2_id',
+            name: 'Player2',
+            dist: 112,
+            exactDist: 112.1,
+            split: 121,
+            watts: 200,
+            spm: 25,
+            status: 'in_progress',
+            isSimulated: true,
+          ),
+          LiveRacerMetric(
+            lane: 3,
+            userId: 'PLAYER3_ID',
+            name: 'Player3',
+            dist: 105,
+            exactDist: 105.7,
+            split: 123,
+            watts: 190,
+            spm: 24,
+            status: 'in_progress',
+            isSimulated: true,
+          ),
+        ],
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(controller.state.phase, RacePhase.racing);
+    expect(controller.state.racers.length, 3);
+    final updatedLanes = controller.state.racers.map((r) => r.lane).toSet();
+    expect(updatedLanes.length, 3, reason: 'All 3 boats must keep unique lanes after telemetry updates');
+
+    final org = controller.state.racers.firstWhere((r) => r.userId.toLowerCase() == 'org_id');
+    final p2 = controller.state.racers.firstWhere((r) => r.userId.toLowerCase() == 'player2_id');
+    final p3 = controller.state.racers.firstWhere((r) => r.userId.toLowerCase() == 'player3_id');
+
+    expect(org.exactDist, greaterThan(0));
+    expect(p2.exactDist, greaterThan(0));
+    expect(p3.exactDist, greaterThan(0), reason: '3rd player must advance and not stay frozen at 0m');
+    expect(p3.exactDist, closeTo(105.7, 0.01));
+    expect(p3.watts, 190);
+    expect(p3.lane, 3);
+  });
 }
