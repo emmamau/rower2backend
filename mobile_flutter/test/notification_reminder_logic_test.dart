@@ -223,7 +223,7 @@ void main() {
 
       final reconciliation = computeReminderReconciliation(
         activeItems: activeItems,
-        currentlyScheduledIds: [purgedRoomNotifId, purgedDuelNotifId, activeRoomNotifId],
+        currentlyScheduledIds: {purgedRoomNotifId, purgedDuelNotifId, activeRoomNotifId},
         now: now,
       );
 
