@@ -89,7 +89,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     private static const CAL_REF_ACCEL_MS2         = 5.60f;    // Reference drive kinetic intensity (steady-state median)
     private static const CAL_SPM_EXP               = 0.900f;    // Boat-speed cadence exponent (P ~ SPM^1.35)
     private static const CAL_ACCEL_EXP             = 0.052f;    // Damped kinetic exponent (preserves effort modulation, rejects wrist-angle spikes)
-    private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.046f;    // Weight on (effImpulse / driveSec) in aEff; peak weight = 1 - weight
+    private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.056f;    // Weight on (effImpulse / driveSec) in aEff; peak weight = 1 - weight
     private static const ERG_DRAG_CONST            = 2.80f;    // Concept2 standard P = 2.80 * v^3
     private static const MIN_DRIVE_ACCEL_MS2       = 1.50f;
     private static const MAX_DRIVE_ACCEL_MS2       = 18.00f;
@@ -107,7 +107,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     // Handle length (cm -> m) physiological bounds & EMA stabilization (85..125 cm)
     public static const MIN_HANDLE_LENGTH_M        = 0.85f;    // Physiological lower bound (85 cm)
     public static const MAX_HANDLE_LENGTH_M        = 1.25f;    // Physiological upper bound (125 cm)
-    private static const HANDLE_LEN_BASE_M         = 1.17f;    // Nominal handle length at CAL_REF_ACCEL_MS2 (SmartRow mean: 105.3 cm)
+    private static const HANDLE_LEN_BASE_M         = 1.15f;    // Nominal handle length at CAL_REF_ACCEL_MS2 (SmartRow mean: 105.3 cm)
     private static const HANDLE_LEN_REF_AEFF       = 5.60f;    // Reference a_eff (m/s^2, aligned with CAL_REF_ACCEL_MS2)
     private static const HANDLE_LEN_SLOPE          = 0.008f;   // Gentle pull-length modulation fed by normalized a_eff
     private static const HANDLE_LEN_EMA_ALPHA      = 0.10f;    // Slow EMA when cadence is steady (anti-drift)
