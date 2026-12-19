@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/clock_sync_utils.dart';
+import '../../../core/network/realtime_socket_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
@@ -28,6 +30,7 @@ class StartupContext {
   final String? activePrivateRoomTitle;
   final String? activePrivateRoomCode;
   final int? nextPublicCountdownSec;
+  final int? nextPublicStartAtServerMs;
   final int nextPublicTargetDistance;
   final int nextPublicParticipantsCount;
   final String? guestPseudo;
@@ -40,6 +43,7 @@ class StartupContext {
     this.activePrivateRoomTitle,
     this.activePrivateRoomCode,
     this.nextPublicCountdownSec,
+    this.nextPublicStartAtServerMs,
     this.nextPublicTargetDistance = 2000,
     this.nextPublicParticipantsCount = 0,
     this.guestPseudo,
@@ -165,11 +169,13 @@ class StartupBootstrapController extends StateNotifier<StartupBootstrapState> {
     );
 
     final api = _ref.read(apiClientProvider);
+    final socketService = _ref.read(realtimeSocketServiceProvider);
 
     String? privateRoomId;
     String? privateRoomTitle;
     String? privateRoomCode;
     int? nextCountdownSec;
+    int? nextStartAtServerMs;
     int nextTargetDist = 2000;
     int nextParticipantsCount = 0;
 
@@ -208,8 +214,24 @@ class StartupBootstrapController extends StateNotifier<StartupBootstrapState> {
               ? Map<String, dynamic>.from(data['race'] as Map)
               : null;
           final rawCd = data['secondsRemaining'] ?? raceObj?['secondsRemaining'];
-          if (rawCd is num) {
-            nextCountdownSec = rawCd.toInt();
+          final fallbackCd = rawCd is num ? rawCd.toInt() : null;
+          final timing = extractTimingFromPayload(
+            data,
+            syncedServerNowMs: socketService.getSyncedServerNowMs(),
+            fallbackCountdownSec: fallbackCd,
+            preferCountdownWhenPostRacePause: true,
+          );
+          if (timing.serverNowMs != null) {
+            socketService.seedClockOffsetFromServerNow(timing.serverNowMs);
+          }
+          nextStartAtServerMs = timing.startAtServerMs;
+          if (nextStartAtServerMs != null) {
+            nextCountdownSec = computeDeterministicCountdownSeconds(
+              nextStartAtServerMs!,
+              socketService.getSyncedServerNowMs(),
+            );
+          } else if (fallbackCd != null) {
+            nextCountdownSec = fallbackCd;
           }
           final rawDist = data['targetDistance'] ?? raceObj?['targetDistance'];
           if (rawDist is num && rawDist > 0) {
@@ -255,7 +277,13 @@ class StartupBootstrapController extends StateNotifier<StartupBootstrapState> {
       activePrivateRoomId: privateRoomId,
       activePrivateRoomTitle: privateRoomTitle,
       activePrivateRoomCode: privateRoomCode,
-      nextPublicCountdownSec: nextCountdownSec,
+      nextPublicCountdownSec: nextStartAtServerMs != null
+          ? computeDeterministicCountdownSeconds(
+              nextStartAtServerMs!,
+              socketService.getSyncedServerNowMs(),
+            )
+          : nextCountdownSec,
+      nextPublicStartAtServerMs: nextStartAtServerMs,
       nextPublicTargetDistance: nextTargetDist,
       nextPublicParticipantsCount: nextParticipantsCount,
       guestPseudo: guestPseudo,

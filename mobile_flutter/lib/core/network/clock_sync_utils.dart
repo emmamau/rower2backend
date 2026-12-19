@@ -55,3 +55,81 @@ int computeDeterministicElapsedSeconds(int startAtServerMs, int syncedServerNowM
   if (elapsedMs <= 0) return 0;
   return elapsedMs ~/ 1000;
 }
+
+/// Parse un timestamp serveur (ms) à partir d'un payload REST ou WebSocket :
+/// priorité à `startAtServerMs`, puis fallback ISO UTC (`lobbyEndsAt`, `startedAt`,
+/// `startTime`, `scheduledStartAt`), puis fallback relatif `secondsRemaining`.
+/// Retourne aussi `serverNowMs` s'il est présent afin d'initialiser l'offset d'horloge.
+({int? serverNowMs, int? startAtServerMs}) extractTimingFromPayload(
+  Map<String, dynamic> data, {
+  required int syncedServerNowMs,
+  int? fallbackCountdownSec,
+  bool preferCountdownWhenPostRacePause = false,
+}) {
+  final details = data['details'] is Map
+      ? Map<String, dynamic>.from(data['details'] as Map)
+      : null;
+  final raceObj = data['race'] is Map
+      ? Map<String, dynamic>.from(data['race'] as Map)
+      : null;
+
+  final rawServerNow =
+      data['serverNowMs'] ?? details?['serverNowMs'] ?? raceObj?['serverNowMs'];
+  final int? serverNowMs =
+      (rawServerNow is num && rawServerNow > 0) ? rawServerNow.toInt() : null;
+
+  final isPostRacePause = data['isPostRacePause'] == true ||
+      data['status']?.toString() == 'post_race_pause' ||
+      raceObj?['status']?.toString() == 'post_race_pause';
+
+  final effectiveNowMs = serverNowMs ?? syncedServerNowMs;
+
+  if (preferCountdownWhenPostRacePause && isPostRacePause) {
+    final rawPause = data['pauseRemainingSeconds'] ??
+        data['secondsRemaining'] ??
+        raceObj?['secondsRemaining'];
+    if (rawPause is num && rawPause > 0) {
+      return (
+        serverNowMs: serverNowMs,
+        startAtServerMs: effectiveNowMs + (rawPause.toDouble() * 1000).round(),
+      );
+    }
+  }
+
+  final rawStart = data['startAtServerMs'] ??
+      details?['startAtServerMs'] ??
+      raceObj?['startAtServerMs'];
+  if (rawStart is num && rawStart > 0) {
+    return (serverNowMs: serverNowMs, startAtServerMs: rawStart.toInt());
+  }
+
+  final isoCandidates = <dynamic>[
+    details?['lobbyEndsAt'],
+    details?['startedAt'],
+    data['lobbyEndsAt'],
+    data['scheduledStartAt'],
+    raceObj?['scheduledStartAt'],
+    data['startTime'],
+    raceObj?['startTime'],
+  ];
+  for (final rawIso in isoCandidates) {
+    if (rawIso != null) {
+      final parsed = DateTime.tryParse(rawIso.toString());
+      if (parsed != null) {
+        return (
+          serverNowMs: serverNowMs,
+          startAtServerMs: parsed.toUtc().millisecondsSinceEpoch,
+        );
+      }
+    }
+  }
+
+  if (fallbackCountdownSec != null && fallbackCountdownSec > 0) {
+    return (
+      serverNowMs: serverNowMs,
+      startAtServerMs: effectiveNowMs + fallbackCountdownSec * 1000,
+    );
+  }
+
+  return (serverNowMs: serverNowMs, startAtServerMs: null);
+}

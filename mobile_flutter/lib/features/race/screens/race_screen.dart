@@ -152,6 +152,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                     cur?.isAuthenticatedMember ??
                         ref.read(authControllerProvider.notifier).isAuthenticatedMember,
                 nextPublicCountdownSec: cur?.nextPublicCountdownSec,
+                nextPublicStartAtServerMs: cur?.nextPublicStartAtServerMs,
                 nextPublicTargetDistance: cur?.nextPublicTargetDistance ?? 2000,
                 nextPublicParticipantsCount: cur?.nextPublicParticipantsCount ?? 0,
                 guestPseudo: cur?.guestPseudo,
@@ -558,6 +559,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
           user: user,
           isAuthenticatedMember: true,
           nextPublicCountdownSec: cur?.nextPublicCountdownSec,
+          nextPublicStartAtServerMs: cur?.nextPublicStartAtServerMs,
           nextPublicTargetDistance: cur?.nextPublicTargetDistance ?? 2000,
           nextPublicParticipantsCount: cur?.nextPublicParticipantsCount ?? 0,
         );
@@ -698,6 +700,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               user: null,
               isAuthenticatedMember: false,
               nextPublicCountdownSec: cur.nextPublicCountdownSec,
+              nextPublicStartAtServerMs: cur.nextPublicStartAtServerMs,
               nextPublicTargetDistance: cur.nextPublicTargetDistance,
               nextPublicParticipantsCount: cur.nextPublicParticipantsCount,
               guestPseudo: cur.guestPseudo,
@@ -719,6 +722,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                   user: null,
                   isAuthenticatedMember: false,
                   nextPublicCountdownSec: latest.nextPublicCountdownSec,
+                  nextPublicStartAtServerMs: latest.nextPublicStartAtServerMs,
                   nextPublicTargetDistance: latest.nextPublicTargetDistance,
                   nextPublicParticipantsCount:
                       latest.nextPublicParticipantsCount,
@@ -736,6 +740,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             user: user,
             isAuthenticatedMember: true,
             nextPublicCountdownSec: cur.nextPublicCountdownSec,
+            nextPublicStartAtServerMs: cur.nextPublicStartAtServerMs,
             nextPublicTargetDistance: cur.nextPublicTargetDistance,
             nextPublicParticipantsCount: cur.nextPublicParticipantsCount,
           );
@@ -1391,6 +1396,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         user: user,
                         isAuthenticatedMember: true,
                         nextPublicCountdownSec: _effectiveStartupContext?.nextPublicCountdownSec,
+                        nextPublicStartAtServerMs: _effectiveStartupContext?.nextPublicStartAtServerMs,
                         nextPublicTargetDistance: _effectiveStartupContext?.nextPublicTargetDistance ?? 2000,
                         nextPublicParticipantsCount: _effectiveStartupContext?.nextPublicParticipantsCount ?? 0,
                       );

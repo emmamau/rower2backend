@@ -294,37 +294,15 @@ class RaceController extends StateNotifier<RaceSessionState> {
   /// Extrait le timestamp absolu autoritaire startAtServerMs (ms) d'un payload HTTP ou WebSocket
   /// et initialise l'offset d'horloge en fallback si serverNowMs est présent.
   int? _extractStartAtServerMs(Map<String, dynamic> data, {int? fallbackCountdownSec}) {
-    final details = data['details'] is Map ? Map<String, dynamic>.from(data['details'] as Map) : null;
-    final raceObj = data['race'] is Map ? Map<String, dynamic>.from(data['race'] as Map) : null;
-
-    final rawServerNow = data['serverNowMs'] ?? details?['serverNowMs'] ?? raceObj?['serverNowMs'];
-    if (rawServerNow is num && rawServerNow > 0) {
-      _socketService.seedClockOffsetFromServerNow(rawServerNow.toInt());
+    final timing = extractTimingFromPayload(
+      data,
+      syncedServerNowMs: _socketService.getSyncedServerNowMs(),
+      fallbackCountdownSec: fallbackCountdownSec,
+    );
+    if (timing.serverNowMs != null) {
+      _socketService.seedClockOffsetFromServerNow(timing.serverNowMs);
     }
-
-    final rawStart = data['startAtServerMs'] ?? details?['startAtServerMs'] ?? raceObj?['startAtServerMs'];
-    if (rawStart is num && rawStart > 0) {
-      return rawStart.toInt();
-    }
-
-    final isoCandidates = <dynamic>[
-      details?['lobbyEndsAt'],
-      details?['startedAt'],
-      data['lobbyEndsAt'],
-    ];
-    for (final rawIso in isoCandidates) {
-      if (rawIso != null) {
-        final parsed = DateTime.tryParse(rawIso.toString());
-        if (parsed != null) {
-          return parsed.millisecondsSinceEpoch;
-        }
-      }
-    }
-
-    if (fallbackCountdownSec != null && fallbackCountdownSec > 0) {
-      return _socketService.getSyncedServerNowMs() + fallbackCountdownSec * 1000;
-    }
-    return null;
+    return timing.startAtServerMs;
   }
 
   void _triggerSynchronizedRaceStart() {
@@ -477,6 +455,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         int cd = data['secondsRemaining'] is num ? (data['secondsRemaining'] as num).toInt() : 0;
         int overtakeM = 5;
         List<LiveRacerMetric> initialRacers = [];
+        int? nextStartAtMs;
         bool isRunning = data['currentRaceRunning'] == true;
 
         try {
@@ -498,8 +477,27 @@ class RaceController extends StateNotifier<RaceSessionState> {
             if (nextData['secondsRemaining'] is num) {
               cd = (nextData['secondsRemaining'] as num).toInt();
             }
+            final timing = extractTimingFromPayload(
+              nextData,
+              syncedServerNowMs: _socketService.getSyncedServerNowMs(),
+              fallbackCountdownSec: (!isRunning && cd > 0) ? cd : null,
+              preferCountdownWhenPostRacePause: true,
+            );
+            if (timing.serverNowMs != null) {
+              _socketService.seedClockOffsetFromServerNow(timing.serverNowMs);
+            }
+            if (!isRunning) {
+              nextStartAtMs = timing.startAtServerMs;
+            }
           }
         } catch (_) {}
+
+        final syncedWaitCd = (!isRunning && nextStartAtMs != null)
+            ? computeDeterministicCountdownSeconds(
+                nextStartAtMs,
+                _socketService.getSyncedServerNowMs(),
+              )
+            : cd;
 
         _resetPerRaceTransientState(
           leavePreviousSocketRoom:
@@ -511,8 +509,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
           raceId: runningRaceId,
           myUserId: canonicalUserId,
           myAssignedLane: 1,
-          countdownSeconds: cd,
-          clearStartAtServerMs: true,
+          countdownSeconds: syncedWaitCd,
+          startAtServerMs: !isRunning ? nextStartAtMs : null,
+          clearStartAtServerMs: isRunning || nextStartAtMs == null,
           gameRemainingSeconds: remSec > 0 ? remSec : 3300,
           localElapsedSeconds: 0,
           targetDistance: target,

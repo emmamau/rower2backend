@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/clock_sync_utils.dart';
+import '../../../core/network/realtime_socket_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/exit_app_dialog.dart';
@@ -55,8 +57,10 @@ class HotStartContextOverlay extends ConsumerStatefulWidget {
       _HotStartContextOverlayState();
 }
 
-class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay> {
+class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
+    with WidgetsBindingObserver {
   Timer? _countdownTimer;
+  int? _startAtServerMs;
   int? _remainingSeconds;
   late int _targetDistance;
   bool _isResyncingPublic = false;
@@ -70,7 +74,8 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
   @override
   void initState() {
     super.initState();
-    _remainingSeconds = widget.startupContext.nextPublicCountdownSec;
+    WidgetsBinding.instance.addObserver(this);
+    _syncTargetFromContext(widget.startupContext);
     _targetDistance = widget.startupContext.nextPublicTargetDistance;
     _guestPseudoController = TextEditingController(
       text: widget.startupContext.guestPseudo ?? '',
@@ -82,7 +87,55 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
     }
 
     _startCountdownTimer();
-    if (_remainingSeconds == null || _remainingSeconds! <= 0) {
+    if (_startAtServerMs == null || (_remainingSeconds ?? 0) <= 0) {
+      _resyncPublicRaceSchedule();
+    }
+  }
+
+  void _syncTargetFromContext(StartupContext ctx) {
+    final syncedNowMs = ref.read(realtimeSocketServiceProvider).getSyncedServerNowMs();
+    if (ctx.nextPublicStartAtServerMs != null && ctx.nextPublicStartAtServerMs! > 0) {
+      _startAtServerMs = ctx.nextPublicStartAtServerMs;
+      _remainingSeconds = computeDeterministicCountdownSeconds(
+        _startAtServerMs!,
+        syncedNowMs,
+      );
+    } else if (ctx.nextPublicCountdownSec != null) {
+      final sec = ctx.nextPublicCountdownSec!;
+      _remainingSeconds = sec;
+      _startAtServerMs = sec > 0 ? syncedNowMs + sec * 1000 : null;
+    } else {
+      _startAtServerMs = null;
+      _remainingSeconds = null;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted && !widget.isJoiningPublic) {
+      _recomputeRemainingFromClock();
+      _resyncPublicRaceSchedule();
+    }
+  }
+
+  void _recomputeRemainingFromClock() {
+    final startAtMs = _startAtServerMs;
+    if (startAtMs == null) return;
+    final syncedNowMs = ref.read(realtimeSocketServiceProvider).getSyncedServerNowMs();
+    final next = computeDeterministicCountdownSeconds(startAtMs, syncedNowMs);
+    if (next != _remainingSeconds && mounted) {
+      setState(() => _remainingSeconds = next);
+    }
+    if (next == 0) {
+      _maybeResyncExpiredSchedule();
+    }
+  }
+
+  void _maybeResyncExpiredSchedule() {
+    final now = DateTime.now();
+    if (!_isResyncingPublic &&
+        (_lastResyncAttemptAt == null ||
+            now.difference(_lastResyncAttemptAt!).inSeconds >= 3)) {
       _resyncPublicRaceSchedule();
     }
   }
@@ -90,9 +143,11 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
   @override
   void didUpdateWidget(covariant HotStartContextOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.startupContext.nextPublicCountdownSec !=
-        oldWidget.startupContext.nextPublicCountdownSec) {
-      _remainingSeconds = widget.startupContext.nextPublicCountdownSec;
+    if (widget.startupContext.nextPublicStartAtServerMs !=
+            oldWidget.startupContext.nextPublicStartAtServerMs ||
+        widget.startupContext.nextPublicCountdownSec !=
+            oldWidget.startupContext.nextPublicCountdownSec) {
+      _syncTargetFromContext(widget.startupContext);
     }
     if (widget.startupContext.nextPublicTargetDistance !=
         oldWidget.startupContext.nextPublicTargetDistance) {
@@ -115,7 +170,9 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
       _countdownTimer?.cancel();
       _countdownTimer = null;
     } else if (!widget.isJoiningPublic && oldWidget.isJoiningPublic) {
+      _recomputeRemainingFromClock();
       _startCountdownTimer();
+      _resyncPublicRaceSchedule();
     }
   }
 
@@ -131,23 +188,13 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
 
   void _startCountdownTimer() {
     _countdownTimer?.cancel();
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+    _countdownTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted || widget.isJoiningPublic) return;
 
-      final current = _remainingSeconds;
-      if (current != null && current > 0) {
-        final next = current - 1;
-        setState(() => _remainingSeconds = next);
-        if (next == 0) {
-          _resyncPublicRaceSchedule();
-        }
+      if (_startAtServerMs != null) {
+        _recomputeRemainingFromClock();
       } else {
-        final now = DateTime.now();
-        if (!_isResyncingPublic &&
-            (_lastResyncAttemptAt == null ||
-                now.difference(_lastResyncAttemptAt!).inSeconds >= 3)) {
-          _resyncPublicRaceSchedule();
-        }
+        _maybeResyncExpiredSchedule();
       }
     });
   }
@@ -168,10 +215,33 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
             ? Map<String, dynamic>.from(data['race'] as Map)
             : null;
         final rawCd = data['secondsRemaining'] ?? raceObj?['secondsRemaining'];
+        final fallbackCd =
+            rawCd is num ? rawCd.toInt().clamp(0, 86400) : null;
         final rawDist = data['targetDistance'] ?? raceObj?['targetDistance'];
+
+        final socketService = ref.read(realtimeSocketServiceProvider);
+        final timing = extractTimingFromPayload(
+          data,
+          syncedServerNowMs: socketService.getSyncedServerNowMs(),
+          fallbackCountdownSec: fallbackCd,
+          preferCountdownWhenPostRacePause: true,
+        );
+        if (timing.serverNowMs != null) {
+          socketService.seedClockOffsetFromServerNow(timing.serverNowMs);
+        }
+
+        final syncedNowMs = socketService.getSyncedServerNowMs();
+        final newStartAtMs = timing.startAtServerMs;
+        final newRemaining = newStartAtMs != null
+            ? computeDeterministicCountdownSeconds(newStartAtMs, syncedNowMs)
+            : fallbackCd;
+
         setState(() {
-          if (rawCd is num) {
-            _remainingSeconds = rawCd.toInt().clamp(0, 86400);
+          if (newStartAtMs != null) {
+            _startAtServerMs = newStartAtMs;
+          }
+          if (newRemaining != null) {
+            _remainingSeconds = newRemaining;
           }
           if (rawDist is num && rawDist > 0) {
             _targetDistance = rawDist.toInt();
@@ -187,6 +257,7 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _countdownTimer?.cancel();
     _countdownTimer = null;
     _guestPseudoController.dispose();

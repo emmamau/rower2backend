@@ -58,5 +58,55 @@ void main() {
       expect(sample.rttMs, 0);
       expect(sample.offsetMs, 1600);
     });
+
+    test('extractTimingFromPayload prioritizes startAtServerMs and serverNowMs', () {
+      final result = extractTimingFromPayload(
+        {
+          'startAtServerMs': 1765024200000,
+          'serverNowMs': 1765024140000,
+          'secondsRemaining': 55,
+          'race': {
+            'startTime': '2026-12-19T15:00:00.000Z',
+          },
+        },
+        syncedServerNowMs: 1765024100000,
+        fallbackCountdownSec: 55,
+      );
+
+      expect(result.serverNowMs, 1765024140000);
+      expect(result.startAtServerMs, 1765024200000);
+    });
+
+    test('extractTimingFromPayload falls back to UTC ISO startTime when startAtServerMs is missing', () {
+      final iso = '2026-12-19T16:00:00.000Z';
+      final expectedMs = DateTime.parse(iso).toUtc().millisecondsSinceEpoch;
+      final result = extractTimingFromPayload(
+        {
+          'race': {'startTime': iso},
+        },
+        syncedServerNowMs: expectedMs - 10000,
+      );
+
+      expect(result.serverNowMs, isNull);
+      expect(result.startAtServerMs, expectedMs);
+    });
+
+    test('extractTimingFromPayload handles post_race_pause using pause remaining seconds', () {
+      const serverNow = 1765024100000;
+      final result = extractTimingFromPayload(
+        {
+          'isPostRacePause': true,
+          'serverNowMs': serverNow,
+          'startAtServerMs': serverNow - 180000,
+          'pauseRemainingSeconds': 12,
+        },
+        syncedServerNowMs: serverNow - 5000,
+        preferCountdownWhenPostRacePause: true,
+      );
+
+      expect(result.serverNowMs, serverNow);
+      expect(result.startAtServerMs, serverNow + 12000);
+      expect(computeDeterministicCountdownSeconds(result.startAtServerMs!, serverNow), 12);
+    });
   });
 }
