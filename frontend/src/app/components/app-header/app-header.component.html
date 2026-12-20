@@ -222,6 +222,17 @@
       </button>
       <button
         type="button"
+        class="duh-nav-pill"
+        (click)="isIdentified ? openFriendsModalRequest.emit('friends') : openAccountModal('login')"
+        [title]="(i18n.getCurrentLang() || 'fr').toLowerCase().startsWith('fr') ? 'Amis & invitations' : 'Friends & requests'">
+        <span aria-hidden="true">👥</span>
+        <span>{{ (i18n.getCurrentLang() || 'fr').toLowerCase().startsWith('fr') ? 'Amis' : 'Friends' }}</span>
+        @if (pendingFriendsCount > 0) {
+          <span class="duh-badge-pending">{{ pendingFriendsCount }}</span>
+        }
+      </button>
+      <button
+        type="button"
         class="duh-nav-pill duh-nav-stats"
         (click)="isIdentified ? openStatisticsModal() : openAccountModal('login')"
         [title]="i18n.t('HEADER_STATS_TIP')">
@@ -927,6 +938,21 @@
           </div>
         </div>
         <span class="link-arrow">→</span>
+      </button>
+
+      <button type="button" class="btn-mobile-table-link landscape-link-card" (click)="isIdentified ? openFriendsModalRequest.emit('friends') : openAccountModal('login')">
+        <div class="mobile-link-left">
+          <span class="link-icon">👥</span>
+          <div class="link-text">
+            <strong>{{ (i18n.getCurrentLang() || 'fr').toLowerCase().startsWith('fr') ? 'Amis' : 'Friends' }}</strong>
+            <span>{{ pendingFriendsCount > 0 ? (pendingFriendsCount + ' ' + ((i18n.getCurrentLang() || 'fr').toLowerCase().startsWith('fr') ? 'en attente' : 'pending')) : ((i18n.getCurrentLang() || 'fr').toLowerCase().startsWith('fr') ? 'Liste, défis & invitations' : 'List, duels & requests') }}</span>
+          </div>
+        </div>
+        @if (pendingFriendsCount > 0) {
+          <span class="badge-pending">{{ pendingFriendsCount }}</span>
+        } @else {
+          <span class="link-arrow">→</span>
+        }
       </button>
 
       <button type="button" class="btn-mobile-table-link link-history landscape-link-card" (click)="openHistoryModalRequest.emit()">

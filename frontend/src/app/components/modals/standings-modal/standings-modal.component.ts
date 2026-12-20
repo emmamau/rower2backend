@@ -4,8 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { I18nService } from '../../../services/i18n.service';
 import { UserProfile, LeagueTier, LeagueStandingItem, DuelLeaderboardItem } from '../../../models/user.model';
 import { getLeagueByPoints } from '../../../utils/league.util';
+import { FriendsService } from '../../../services/friends.service';
+import { FriendsLeaderboardEntry, FriendsLeaderboardSort } from '../../../models/friends.model';
 
-export type StandingsTab = 'leagues' | 'general' | 'duels' | 'rules';
+export type StandingsTab = 'leagues' | 'general' | 'duels' | 'friends' | 'rules';
 
 @Component({
   selector: 'app-standings-modal',
@@ -56,7 +58,42 @@ export class StandingsModalComponent {
   @Output() resetDuelLeaderboardFiltersRequest = new EventEmitter<void>();
   @Output() challengePlayerRequest = new EventEmitter<string>();
 
-  constructor(public i18n: I18nService) {}
+  friendsLeaderboard: FriendsLeaderboardEntry[] = [];
+  isLoadingFriendsLeaderboard = false;
+  friendsSortBy: FriendsLeaderboardSort = 'points';
+
+  constructor(
+    public i18n: I18nService,
+    private friendsService: FriendsService
+  ) {}
+
+  get isFrLang(): boolean {
+    return (this.i18n.getCurrentLang() || 'fr').toLowerCase().startsWith('fr');
+  }
+
+  openFriendsTab(): void {
+    this.standingsActiveTab = 'friends';
+    this.standingsActiveTabChange.emit('friends');
+    this.loadFriendsLeaderboard();
+  }
+
+  loadFriendsLeaderboard(sortBy?: FriendsLeaderboardSort): void {
+    if (sortBy) this.friendsSortBy = sortBy;
+    if (!this.isIdentified) {
+      this.friendsLeaderboard = [];
+      return;
+    }
+    this.isLoadingFriendsLeaderboard = true;
+    this.friendsService.getLeaderboard(this.friendsSortBy).subscribe({
+      next: (res) => {
+        this.friendsLeaderboard = res.entries || [];
+        this.isLoadingFriendsLeaderboard = false;
+      },
+      error: () => {
+        this.isLoadingFriendsLeaderboard = false;
+      }
+    });
+  }
 
   getLeagueBadge(points?: number): string {
     return getLeagueByPoints(points || 0).badge;

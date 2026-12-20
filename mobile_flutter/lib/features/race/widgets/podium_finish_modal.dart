@@ -4,6 +4,7 @@ import '../../../core/localization/i18n_service.dart';
 import '../controllers/race_controller.dart';
 import '../models/race_session_state.dart';
 import '../models/live_racer_metric.dart';
+import '../../friends/widgets/post_race_add_friend_button.dart';
 
 /// Modal de fin de course avec podium, statistiques sécurisées (aucun NaN)
 /// et gain de points de ligue (+XX pts).
@@ -317,6 +318,8 @@ class PodiumFinishModal extends ConsumerWidget {
                                     ),
                                   ),
                                 ],
+                                if (!isMe && !isBot && uid.isNotEmpty)
+                                  PostRaceAddFriendButton(targetUserId: uid),
                               ],
                             ),
                           );

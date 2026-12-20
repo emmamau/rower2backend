@@ -74,6 +74,8 @@ import { CockpitViewComponent } from './components/cockpit-view/cockpit-view.com
 import { SeoFooterComponent } from './components/seo-footer/seo-footer.component';
 import { AccountModalComponent } from './components/modals/account-modal/account-modal.component';
 import { StandingsModalComponent } from './components/modals/standings-modal/standings-modal.component';
+import { FriendsModalComponent, FriendsModalTab } from './components/modals/friends-modal/friends-modal.component';
+import { FriendsService } from './services/friends.service';
 import { RaceHistoryModalComponent } from './components/modals/race-history-modal/race-history-modal.component';
 import { StatisticsModalComponent } from './components/modals/statistics-modal/statistics-modal.component';
 import { SubscriptionModalComponent } from './components/modals/subscription-modal/subscription-modal.component';
@@ -96,6 +98,7 @@ import { HowItWorksBannerComponent } from './components/how-it-works-banner/how-
     SeoFooterComponent,
     AccountModalComponent,
     StandingsModalComponent,
+    FriendsModalComponent,
     RaceHistoryModalComponent,
     StatisticsModalComponent,
     SubscriptionModalComponent,
@@ -249,7 +252,10 @@ export class AppComponent implements OnInit, OnDestroy {
   leagueRelegateThreshold = 0;
   leagueTotalActive = 0;
   isTogglingRestingMode = false;
-  standingsActiveTab: 'leagues' | 'general' | 'duels' | 'rules' = 'leagues';
+  standingsActiveTab: 'leagues' | 'general' | 'duels' | 'friends' | 'rules' = 'leagues';
+  isFriendsModalOpen = false;
+  friendsModalInitialTab: FriendsModalTab = 'friends';
+  pendingFriendsCount = 0;
 
   // Duels 1v1 : Classement, préférences et défi direct
   duelLeaderboard: DuelLeaderboardItem[] = [];
@@ -1487,8 +1493,33 @@ export class AppComponent implements OnInit, OnDestroy {
     private socketService: SocketService,
     private cdr: ChangeDetectorRef,
     public virtualRowerService: VirtualRowerService,
-    public notificationToasts: NotificationToastService
+    public notificationToasts: NotificationToastService,
+    private friendsService: FriendsService
   ) {
+    this.friendsService.pendingCount$.subscribe((count) => {
+      this.pendingFriendsCount = count;
+      this.cdr.markForCheck();
+    });
+    this.socketService.friendsEvent$.subscribe(() => {
+      if (this.isIdentified) {
+        this.friendsService.refreshPendingCount().subscribe({ error: () => {} });
+      }
+    });
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      const friendsParam = sp.get('friends');
+      if (friendsParam === 'received' || friendsParam === 'sent' || friendsParam === 'friends') {
+        this.friendsModalInitialTab = friendsParam;
+        setTimeout(() => {
+          if (this.isIdentified) {
+            this.openFriendsModal(friendsParam);
+          } else {
+            this.isFriendsModalOpen = true;
+            this.cdr.markForCheck();
+          }
+        }, 400);
+      }
+    }
     this.apiUrl = this.rowerService.getApiUrl();
     this.customApiUrlInput = this.apiUrl;
     this.wakeLockSupported = this.wakeLockService.isSupported();
@@ -4483,6 +4514,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.isUnifiedConfigOpen = false;
     this.isAdminDashboardOpen = false;
     this.isStandingsOpen = false;
+    this.isFriendsModalOpen = false;
     this.isLegalTermsOpen = false;
     this.isLegalTermsPage = false;
     this.isBotDuelModalOpen = false;
@@ -6279,7 +6311,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  openStandingsModal(tab?: 'leagues' | 'general' | 'duels' | 'rules'): void {
+  openStandingsModal(tab?: 'leagues' | 'general' | 'duels' | 'friends' | 'rules'): void {
     this.closeAllOverlayModals();
     if (tab) {
       this.standingsActiveTab = tab;
@@ -6288,6 +6320,16 @@ export class AppComponent implements OnInit, OnDestroy {
     this.loadLeagueStandings(this.targetLeaderboardLeague);
     this.loadGeneralLeaderboard();
     this.loadDuelLeaderboard();
+    this.cdr.markForCheck();
+  }
+
+  openFriendsModal(tab: FriendsModalTab = 'friends'): void {
+    this.closeAllOverlayModals();
+    this.friendsModalInitialTab = tab;
+    this.isFriendsModalOpen = true;
+    if (this.isIdentified) {
+      this.friendsService.refreshPendingCount().subscribe({ error: () => {} });
+    }
     this.cdr.markForCheck();
   }
 

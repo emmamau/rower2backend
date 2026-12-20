@@ -19,7 +19,8 @@ export type EmailRouteType =
   | "reset_password"
   | "account"
   | "subscription"
-  | "leaderboard";
+  | "leaderboard"
+  | "friends";
 
 export interface EmailActionUrlParams {
   code?: string;
@@ -28,6 +29,7 @@ export interface EmailActionUrlParams {
   challengeId?: string;
   inviteToken?: string;
   token?: string;
+  tab?: string;
 }
 
 function cleanOrigin(origin?: string): string {
@@ -79,6 +81,7 @@ export function buildEmailActionUrl(
   const challengeId = params.challengeId ? params.challengeId.trim() : undefined;
   const inviteToken = params.inviteToken ? params.inviteToken.trim() : undefined;
   const token = params.token ? params.token.trim() : undefined;
+  const tab = params.tab ? params.tab.trim() : undefined;
 
   if (targetPlatform === "mobile") {
     switch (routeType) {
@@ -134,6 +137,9 @@ export function buildEmailActionUrl(
 
       case "leaderboard":
         return `${base}/app/leaderboard`;
+
+      case "friends":
+        return appendQuery(`${base}/app/friends`, { tab: tab || "received" });
     }
   }
 
@@ -169,5 +175,8 @@ export function buildEmailActionUrl(
 
     case "reset_password":
       return appendQuery(`${base}/reset-password`, { token });
+
+    case "friends":
+      return appendQuery(base, { friends: tab || "received" });
   }
 }

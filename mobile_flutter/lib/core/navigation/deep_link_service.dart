@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/account/screens/account_screen.dart';
 import '../../features/account/screens/leaderboard_screen.dart';
+import '../../features/friends/screens/friends_screen.dart';
 import '../../features/account/screens/subscription_screen.dart';
 import '../../features/auth/controllers/auth_controller.dart';
 import '../../features/auth/widgets/login_modal.dart';
@@ -30,6 +31,7 @@ enum AppDeepLinkRoute {
   account,
   subscription,
   leaderboard,
+  friends,
 }
 
 class AppDeepLinkTarget {
@@ -57,6 +59,7 @@ class AppDeepLinkTarget {
       route == AppDeepLinkRoute.duels ||
       route == AppDeepLinkRoute.duelChallenge ||
       route == AppDeepLinkRoute.account ||
+      route == AppDeepLinkRoute.friends ||
       route == AppDeepLinkRoute.subscription;
 }
 
@@ -157,6 +160,14 @@ AppDeepLinkTarget? parseAppDeepLink(Uri uri) {
 
   if (first == 'leaderboard') {
     return const AppDeepLinkTarget(route: AppDeepLinkRoute.leaderboard);
+  }
+
+  if (first == 'friends') {
+    final tab = qp['tab']?.trim().toLowerCase();
+    return AppDeepLinkTarget(
+      route: AppDeepLinkRoute.friends,
+      token: tab,
+    );
   }
 
   return null;
@@ -328,6 +339,17 @@ class DeepLinkNotifier extends StateNotifier<DeepLinkState> {
 
       case AppDeepLinkRoute.leaderboard:
         nav.push(MaterialPageRoute(builder: (_) => const LeaderboardScreen()));
+        return;
+
+      case AppDeepLinkRoute.friends:
+        final tabIdx = target.token == 'received'
+            ? 1
+            : (target.token == 'sent' ? 2 : 0);
+        nav.push(
+          MaterialPageRoute(
+            builder: (_) => FriendsScreen(initialTabIndex: tabIdx),
+          ),
+        );
         return;
 
       case AppDeepLinkRoute.resetPassword:

@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
+import '../../friends/widgets/friends_leaderboard_tab.dart';
 
 class LeaderboardScreen extends ConsumerStatefulWidget {
   const LeaderboardScreen({super.key});
@@ -33,7 +34,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
   void initState() {
     super.initState();
     OrientationHelper.enterFlexibleModal();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
@@ -168,6 +169,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
           tabs: [
             Tab(text: i18n.t('acct_lb_tab_general')),
             Tab(text: i18n.t('acct_lb_tab_duels')),
+            Tab(text: i18n.currentLocale.languageCode == 'fr' ? 'Amis' : 'Friends'),
           ],
         ),
       ),
@@ -196,6 +198,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
                   i18n: i18n,
                   onRefresh: _fetchDuels,
                 ),
+                const FriendsLeaderboardTab(),
               ],
             ),
           ),

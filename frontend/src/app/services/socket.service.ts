@@ -112,6 +112,8 @@ export class SocketService {
   private privateRoomUpdateSubject = new Subject<PrivateRoomUpdatePayload>();
   private publicParticipantJoinedSubject = new Subject<PublicParticipantJoinedPayload>();
   private duelEventSubject = new Subject<DuelSocketEventPayload>();
+  private friendsEventSubject = new Subject<{ eventType: string; [key: string]: any }>();
+  public readonly friendsEvent$ = this.friendsEventSubject.asObservable();
   private roomInvitationSubject = new Subject<{
     roomId?: string;
     roomCode?: string;
@@ -242,6 +244,22 @@ export class SocketService {
 
     this.socket.on('room:cancelled', (data: any) => {
       this.roomCancelledSubject.next(data || {});
+    });
+
+    this.socket.on('friends:request', (data: any) => {
+      this.friendsEventSubject.next({ ...(data || {}), eventType: 'request' });
+    });
+
+    this.socket.on('friends:accepted', (data: any) => {
+      this.friendsEventSubject.next({ ...(data || {}), eventType: 'accepted' });
+    });
+
+    this.socket.on('friends:removed', (data: any) => {
+      this.friendsEventSubject.next({ ...(data || {}), eventType: 'removed' });
+    });
+
+    this.socket.on('friends:request_updated', (data: any) => {
+      this.friendsEventSubject.next({ ...(data || {}), eventType: 'request_updated' });
     });
 
     this.socket.on('garmin:paired', (data: any) => {

@@ -25,10 +25,12 @@ import '../widgets/share_manage_room_tab.dart';
 
 class PrivateRoomManagerScreen extends ConsumerStatefulWidget {
   final int initialTabIndex;
+  final String? prefilledDuelLogin;
 
   const PrivateRoomManagerScreen({
     super.key,
     this.initialTabIndex = 0,
+    this.prefilledDuelLogin,
   });
 
   @override

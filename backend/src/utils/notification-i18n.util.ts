@@ -4,12 +4,15 @@ export type PushNotificationType =
   | "INVITATION_ROOM"
   | "INVITATION_DUEL"
   | "ROOM_CANCELLED"
-  | "DUEL_CANCELLED";
+  | "DUEL_CANCELLED"
+  | "FRIEND_REQUEST"
+  | "FRIEND_ACCEPTED";
 
 export interface NotificationTemplateParams {
   hostName?: string;
   challengerName?: string;
   opponentName?: string;
+  friendName?: string;
   title?: string;
   distance?: number;
 }
@@ -67,6 +70,14 @@ const NOTIFICATION_TEMPLATES: Record<
       title: "Duel annulé",
       body: "{opponentName} a annulé votre duel sur {distance} m.",
     },
+    FRIEND_REQUEST: {
+      title: "Nouvelle demande d'ami",
+      body: "{friendName} souhaite vous ajouter en ami sur RowerRace.",
+    },
+    FRIEND_ACCEPTED: {
+      title: "Demande d'ami acceptée",
+      body: "{friendName} a accepté votre demande d'ami.",
+    },
   },
   en: {
     INVITATION_ROOM: {
@@ -84,6 +95,14 @@ const NOTIFICATION_TEMPLATES: Record<
     DUEL_CANCELLED: {
       title: "Duel cancelled",
       body: "{opponentName} cancelled your {distance} m duel.",
+    },
+    FRIEND_REQUEST: {
+      title: "New friend request",
+      body: "{friendName} wants to add you as a friend on RowerRace.",
+    },
+    FRIEND_ACCEPTED: {
+      title: "Friend request accepted",
+      body: "{friendName} accepted your friend request.",
     },
   },
   de: {
@@ -103,6 +122,14 @@ const NOTIFICATION_TEMPLATES: Record<
       title: "Duell abgesagt",
       body: "{opponentName} hat euer Duell über {distance} m abgesagt.",
     },
+    FRIEND_REQUEST: {
+      title: "Neue Freundschaftsanfrage",
+      body: "{friendName} möchte dich bei RowerRace als Freund hinzufügen.",
+    },
+    FRIEND_ACCEPTED: {
+      title: "Freundschaftsanfrage angenommen",
+      body: "{friendName} hat deine Freundschaftsanfrage angenommen.",
+    },
   },
   es: {
     INVITATION_ROOM: {
@@ -120,6 +147,14 @@ const NOTIFICATION_TEMPLATES: Record<
     DUEL_CANCELLED: {
       title: "Duelo cancelado",
       body: "{opponentName} canceló tu duelo de {distance} m.",
+    },
+    FRIEND_REQUEST: {
+      title: "Nueva solicitud de amistad",
+      body: "{friendName} quiere agregarte como amigo en RowerRace.",
+    },
+    FRIEND_ACCEPTED: {
+      title: "Solicitud de amistad aceptada",
+      body: "{friendName} aceptó tu solicitud de amistad.",
     },
   },
   it: {
@@ -139,6 +174,14 @@ const NOTIFICATION_TEMPLATES: Record<
       title: "Duello annullato",
       body: "{opponentName} ha annullato il tuo duello su {distance} m.",
     },
+    FRIEND_REQUEST: {
+      title: "Nuova richiesta di amicizia",
+      body: "{friendName} vuole aggiungerti agli amici su RowerRace.",
+    },
+    FRIEND_ACCEPTED: {
+      title: "Richiesta di amicizia accettata",
+      body: "{friendName} ha accettato la tua richiesta di amicizia.",
+    },
   },
   pt: {
     INVITATION_ROOM: {
@@ -157,6 +200,14 @@ const NOTIFICATION_TEMPLATES: Record<
       title: "Duelo cancelado",
       body: "{opponentName} cancelou o seu duelo de {distance} m.",
     },
+    FRIEND_REQUEST: {
+      title: "Novo pedido de amizade",
+      body: "{friendName} quer adicionar você como amigo no RowerRace.",
+    },
+    FRIEND_ACCEPTED: {
+      title: "Pedido de amizade aceito",
+      body: "{friendName} aceitou seu pedido de amizade.",
+    },
   },
 };
 
@@ -174,6 +225,7 @@ export function renderPushNotificationText(
     hostName: params.hostName?.trim() || "RowerRace",
     challengerName: params.challengerName?.trim() || "RowerRace",
     opponentName: params.opponentName?.trim() || "RowerRace",
+    friendName: params.friendName?.trim() || "RowerRace",
     title: params.title?.trim() || "RowerRace",
     distance: params.distance ?? 2000,
   };

@@ -14,6 +14,7 @@ import adminRoutes from "./admin.routes";
 import duelRoutes from "./duel.routes";
 import coachRoutes from "./coach.routes";
 import notificationRoutes from "./notification.routes";
+import friendRoutes from "./friend.routes";
 
 export default (app: Application): void => {
   authRoutes(app);
@@ -31,4 +32,5 @@ export default (app: Application): void => {
   duelRoutes(app);
   coachRoutes(app);
   notificationRoutes(app);
+  friendRoutes(app);
 };

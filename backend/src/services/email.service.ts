@@ -1971,6 +1971,74 @@ export class EmailService {
     return res.success;
   }
 
+  public async sendFriendRequestEmail(params: {
+    to: string;
+    recipientName?: string;
+    requesterName: string;
+    requesterLogin?: string;
+    lang?: string;
+    targetPlatform?: UserPlatform;
+  }): Promise<boolean> {
+    const config = getEmailConfig();
+    const isFr = !params.lang || params.lang.toLowerCase().startsWith("fr");
+    const isMobile = params.targetPlatform === "mobile";
+    const actionUrl = buildEmailActionUrl(
+      "friends",
+      { tab: "received" },
+      params.targetPlatform || "web",
+      config.frontendUrl
+    );
+    const safeRecipient = escapeHtml(params.recipientName || (isFr ? "Rameur" : "Rower"));
+    const safeRequester = escapeHtml(params.requesterName || "RowerRace");
+    const safeLogin = params.requesterLogin ? ` (@${escapeHtml(params.requesterLogin)})` : "";
+
+    const subject = isFr
+      ? `Rower Race - ${params.requesterName} vous a envoyé une demande d'ami`
+      : `Rower Race - ${params.requesterName} sent you a friend request`;
+
+    const bodyContentHtml = isFr
+      ? `
+        <h2 style="color: #ffffff; font-size: 20px; margin-top: 0;">
+          Bonjour <span style="color: #00f0ff;">${safeRecipient}</span>,
+        </h2>
+        <p style="color: #cbd5e1;">
+          <strong>${safeRequester}</strong>${safeLogin} souhaite vous ajouter à sa liste d'amis sur <strong>Rower Race</strong>.
+        </p>
+        <p style="color: #94a3b8;">
+          Acceptez cette invitation pour suivre votre classement entre amis, consulter vos statistiques face-à-face et lancer des duels en un clic.
+        </p>
+      `
+      : `
+        <h2 style="color: #ffffff; font-size: 20px; margin-top: 0;">
+          Hello <span style="color: #00f0ff;">${safeRecipient}</span>,
+        </h2>
+        <p style="color: #cbd5e1;">
+          <strong>${safeRequester}</strong>${safeLogin} wants to add you as a friend on <strong>Rower Race</strong>.
+        </p>
+        <p style="color: #94a3b8;">
+          Accept this request to compare your friends leaderboard, track head-to-head stats, and launch duels in one click.
+        </p>
+      `;
+
+    const html = renderCyberEmailHtml({
+      title: subject,
+      preheader: subject,
+      bodyContentHtml,
+      ctaText: isMobile
+        ? (isFr ? "Voir mes invitations dans l'app" : "View invitations in the app")
+        : (isFr ? "Voir mes invitations" : "View invitations"),
+      ctaUrl: actionUrl,
+      lang: isFr ? "fr" : "en",
+    });
+
+    const text = isFr
+      ? `Bonjour ${params.recipientName || "Rameur"},\n\n${params.requesterName}${params.requesterLogin ? ` (@${params.requesterLogin})` : ""} souhaite vous ajouter en ami sur Rower Race.\n\nConsultez et gérez vos invitations : ${actionUrl}`
+      : `Hello ${params.recipientName || "Rower"},\n\n${params.requesterName}${params.requesterLogin ? ` (@${params.requesterLogin})` : ""} wants to add you as a friend on Rower Race.\n\nView and manage your invitations: ${actionUrl}`;
+
+    const res = await this.sendEmail({ to: params.to, subject, text, html });
+    return res.success;
+  }
+
   public getSentEmails(): EmailPayload[] {
     return [...this.sentEmailsLog];
   }

@@ -6,6 +6,8 @@ import '../../features/account/screens/account_screen.dart';
 import '../../features/account/screens/leaderboard_screen.dart';
 import '../../features/account/screens/statistics_screen.dart';
 import '../../features/account/screens/subscription_screen.dart';
+import '../../features/friends/screens/friends_screen.dart';
+import '../../features/friends/services/friends_service.dart';
 import '../../features/auth/controllers/auth_controller.dart';
 import '../../features/auth/widgets/claim_code_modal.dart';
 import '../../features/auth/widgets/kayak_customizer_modal.dart';
@@ -43,6 +45,7 @@ class RowerNavigationDrawer extends ConsumerWidget {
     final bleStatus = ref.watch(bleConnectionStatusProvider).valueOrNull ??
         BleConnectionStatus.disconnected;
     final isBleConnected = bleStatus == BleConnectionStatus.connected;
+    final pendingFriendsCount = ref.watch(pendingFriendsCountProvider);
 
     return Drawer(
       backgroundColor: const Color(0xFF0D1424),
@@ -155,6 +158,28 @@ class RowerNavigationDrawer extends ConsumerWidget {
                     onTap: () {
                       Navigator.of(context).pop();
                       KayakCustomizerModal.show(context);
+                    },
+                  ),
+                  _DrawerItem(
+                    icon: Icons.people_rounded,
+                    iconColor: AppColors.cyan,
+                    title: i18n.currentLocale.languageCode == 'fr' ? 'Amis' : 'Friends',
+                    subtitle: pendingFriendsCount > 0
+                        ? (i18n.currentLocale.languageCode == 'fr'
+                            ? '$pendingFriendsCount invitation(s) en attente'
+                            : '$pendingFriendsCount pending request(s)')
+                        : (i18n.currentLocale.languageCode == 'fr'
+                            ? 'Liste, défis & invitations'
+                            : 'List, duels & requests'),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      if (isMember) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const FriendsScreen()),
+                        );
+                      } else {
+                        LoginModal.show(context);
+                      }
                     },
                   ),
                   _DrawerItem(

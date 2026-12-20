@@ -15,6 +15,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription, interval } from 'rxjs';
 import { RowerService } from '../../services/rower.service';
+import { FriendsService } from '../../services/friends.service';
+import { FriendListEntry } from '../../models/friends.model';
 import { I18nService } from '../../services/i18n.service';
 import { SocketService } from '../../services/socket.service';
 import { PrivateRacePayload, SavedPrivateSalon, RoomCreationQuotaInfo, CoachPlan, CoachBlock, GhostPrResult, UserSearchResult } from '../../models/rower-data.model';
@@ -434,10 +436,45 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
 
   constructor(
     private rowerService: RowerService,
+    private friendsService: FriendsService,
     public i18n: I18nService,
     private socketService: SocketService,
     private cdr: ChangeDetectorRef
   ) {}
+
+  myFriends: FriendListEntry[] = [];
+
+  loadMyFriends(): void {
+    if (!this.isRegisteredUser) {
+      this.myFriends = [];
+      return;
+    }
+    this.friendsService.getFriends().subscribe({
+      next: (res) => {
+        this.myFriends = res.friends || [];
+        this.cdr.markForCheck();
+      },
+      error: () => {}
+    });
+  }
+
+  addFriendToCreateInvite(friend: FriendListEntry): void {
+    this.selectCreateSuggestion({
+      id: friend.userId,
+      login: friend.login,
+      name: friend.name,
+      currentLeague: friend.currentLeague,
+      country: friend.country
+    } as UserSearchResult);
+  }
+
+  isFriendAlreadyInvited(friend: FriendListEntry): boolean {
+    const fid = (friend.userId || '').toLowerCase();
+    const flogin = (friend.login || '').toLowerCase();
+    return this.createInvitees.some(
+      (e) => e.value.toLowerCase() === fid || e.label.toLowerCase() === flogin
+    );
+  }
 
   ngOnInit(): void {
     this.canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
@@ -515,6 +552,8 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       if (this.isOpen) {
         this.refreshMyRooms();
         this.refreshMyDuels();
+        this.loadMyFriends();
+        this.loadMyFriends();
       }
       this.cdr.markForCheck();
     }
@@ -571,6 +610,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
         this.triggerAutoCleanup();
         this.refreshMyRooms();
         this.refreshMyDuels();
+        this.loadMyFriends();
         this.refreshActiveRoom();
         this.autoPushPinIfEligible();
         this.startModalPolling();

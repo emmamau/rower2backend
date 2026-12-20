@@ -43,6 +43,13 @@
         </button>
         <button
           type="button"
+          class="btn-standings-tab"
+          [class.active]="standingsActiveTab === 'friends'"
+          (click)="openFriendsTab()">
+          👥 {{ isFrLang ? 'Amis' : 'Friends' }}
+        </button>
+        <button
+          type="button"
           class="btn-standings-tab btn-standings-tab-rules"
           [class.active]="standingsActiveTab === 'rules'"
           (click)="openRulesTab()">
@@ -260,6 +267,86 @@
                 } @empty {
                   <tr class="empty-row">
                     <td colspan="10" class="text-center">{{ i18n.t('STANDINGS_DUELS_EMPTY') }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </div>
+      } @else if (standingsActiveTab === 'friends') {
+        <div class="league-tier-selector-bar" style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
+          <span style="color:#cbd5e1; font-size:0.85rem;">
+            {{ isFrLang ? 'Classement et statistiques face-à-face entre amis' : 'Friends leaderboard & head-to-head stats' }}
+          </span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <label style="font-size:0.8rem; color:#94a3b8;">{{ isFrLang ? 'Trier par :' : 'Sort by:' }}</label>
+            <select
+              class="filter-select"
+              [ngModel]="friendsSortBy"
+              (ngModelChange)="loadFriendsLeaderboard($event)">
+              <option value="points">{{ isFrLang ? 'Points carrière' : 'Career points' }}</option>
+              <option value="winRate">{{ isFrLang ? '% victoires H2H' : 'H2H win rate' }}</option>
+              <option value="wins">{{ isFrLang ? 'Victoires H2H' : 'H2H wins' }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div tabindex="0" role="region" class="standings-table-container">
+          @if (!isIdentified) {
+            <div class="leaderboard-empty-box">
+              <p>{{ isFrLang ? 'Connectez-vous pour consulter le classement entre amis.' : 'Sign in to view your friends leaderboard.' }}</p>
+            </div>
+          } @else if (isLoadingFriendsLeaderboard) {
+            <div class="leaderboard-loading-box">
+              <span class="loading-spinner"></span>
+              <span>{{ isFrLang ? 'Chargement du classement amis…' : 'Loading friends leaderboard…' }}</span>
+            </div>
+          } @else if (friendsLeaderboard.length <= 1) {
+            <div class="leaderboard-empty-box">
+              <p>{{ isFrLang ? 'Ajoutez des amis pour comparer vos résultats et vos face-à-face.' : 'Add friends to compare your rankings and head-to-head stats.' }}</p>
+            </div>
+          } @else {
+            <table class="standings-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="col-rank">#</th>
+                  <th scope="col" class="col-name">{{ i18n.t('STANDINGS_COL_ATHLETE') }}</th>
+                  <th scope="col" class="col-pts">{{ isFrLang ? 'Points' : 'Points' }}</th>
+                  <th scope="col">{{ isFrLang ? 'Courses ens.' : 'Together' }}</th>
+                  <th scope="col">{{ isFrLang ? 'Gagnées' : 'Won' }}</th>
+                  <th scope="col">{{ isFrLang ? 'Perdues' : 'Lost' }}</th>
+                  <th scope="col">% V</th>
+                  <th scope="col"></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (entry of friendsLeaderboard; track entry.userId) {
+                  <tr [class.current-user-row]="entry.isMe">
+                    <td class="col-rank">#{{ entry.rank }}</td>
+                    <td class="col-name">
+                      <strong>{{ entry.name }}</strong>
+                      @if (entry.isMe) {
+                        <span style="margin-left:6px; font-size:0.72rem; color:#00f0ff;">({{ isFrLang ? 'Moi' : 'You' }})</span>
+                      }
+                      <div style="font-size:0.75rem; color:#94a3b8;">
+                        @{{ entry.login }} · {{ getLeagueTierLabel(entry.currentLeague) }}
+                      </div>
+                    </td>
+                    <td class="col-pts font-mono">{{ entry.totalCareerPoints }} pts</td>
+                    <td class="font-mono">{{ entry.isMe ? '—' : (entry.headToHead?.racesTogether ?? 0) }}</td>
+                    <td class="font-mono" style="color:#6ee7b7;">{{ entry.isMe ? '—' : (entry.headToHead?.wins ?? 0) }}</td>
+                    <td class="font-mono" style="color:#fda4af;">{{ entry.isMe ? '—' : (entry.headToHead?.losses ?? 0) }}</td>
+                    <td class="font-mono">{{ entry.isMe ? '—' : ((entry.headToHead?.winRate ?? 0) + '%') }}</td>
+                    <td>
+                      @if (!entry.isMe) {
+                        <button
+                          type="button"
+                          class="btn-action-duel"
+                          (click)="challengePlayerRequest.emit(entry.login || entry.userId)">
+                          ⚔️ {{ isFrLang ? 'Défier' : 'Duel' }}
+                        </button>
+                      }
+                    </td>
                   </tr>
                 }
               </tbody>

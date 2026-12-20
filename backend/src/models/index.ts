@@ -14,6 +14,7 @@ import defineLastRaceTraces, { LastRaceTraceModel } from "./last-race-trace.mode
 import defineCoachTrainingPlans, { CoachTrainingPlanModel } from "./coach-training-plan.model";
 import definePushTokens, { PushDeviceTokenModel } from "./push-token.model";
 import definePermanentRooms, { PermanentRoomModel } from "./permanent-room.model";
+import defineFriendships, { FriendshipModel } from "./friendship.model";
 
 const connectionUrl =
   process.env.DATABASE_URL ||
@@ -58,6 +59,7 @@ export interface Database {
   coachTrainingPlans: CoachTrainingPlanModel;
   pushTokens: PushDeviceTokenModel;
   permanentRooms: PermanentRoomModel;
+  friendships: FriendshipModel;
 }
 
 export const db: Database = {
@@ -77,6 +79,7 @@ export const db: Database = {
   coachTrainingPlans: defineCoachTrainingPlans(sequelize, DataTypes),
   pushTokens: definePushTokens(sequelize, DataTypes),
   permanentRooms: definePermanentRooms(sequelize, DataTypes),
+  friendships: defineFriendships(sequelize, DataTypes),
 };
 
 export default db;

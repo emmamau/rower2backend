@@ -1322,6 +1322,22 @@
                 </div>
               }
 
+              @if (myFriends.length > 0) {
+                <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:8px;">
+                  <span style="font-size:0.75rem; color:#94a3b8;">👥 {{ (i18n.getCurrentLang() || 'fr').toLowerCase().startsWith('fr') ? 'Mes amis :' : 'My friends:' }}</span>
+                  @for (friend of myFriends; track friend.userId) {
+                    <button
+                      type="button"
+                      class="priv-btn priv-btn-outline"
+                      style="padding:3px 9px; font-size:0.75rem; border-radius:999px;"
+                      [disabled]="isCreating || isFriendAlreadyInvited(friend) || remainingCreateInvitationsCount === 0"
+                      (click)="addFriendToCreateInvite(friend)">
+                      {{ isFriendAlreadyInvited(friend) ? '✓ ' : '+ ' }}{{ friend.name }}
+                    </button>
+                  }
+                </div>
+              }
+
               <div class="priv-invite-autocomplete-wrap">
                 <div class="priv-invite-input-row">
                   <input

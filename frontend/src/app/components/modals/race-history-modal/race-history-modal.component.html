@@ -80,6 +80,9 @@
                 <th>{{ i18n.t('HIST_COL_DISTANCE') }}</th>
                 <th>{{ i18n.t('HIST_COL_POINTS') }}</th>
                 <th>{{ i18n.t('HIST_COL_STATUS') }}</th>
+                @if (isIdentified) {
+                  <th>{{ isFrLang ? 'Ami' : 'Friend' }}</th>
+                }
               </tr>
             </thead>
             <tbody>
@@ -118,6 +121,42 @@
                       {{ entry.status === 'finished' ? i18n.t('HIST_ENTRY_FINISHED') : (entry.status === 'abandoned' ? i18n.t('HIST_ABANDONED') : i18n.t('HIST_ENTRY_IN_PROGRESS')) }}
                     </span>
                   </td>
+                  @if (isIdentified) {
+                    <td class="col-friend">
+                      @if (!entry.isBot && entry.userId && getFriendState(entry) !== 'self') {
+                        @switch (getFriendState(entry)) {
+                          @case ('accepted') {
+                            <span class="status-chip status-finished">✓ {{ isFrLang ? 'Ami' : 'Friend' }}</span>
+                          }
+                          @case ('pending_sent') {
+                            <span class="status-chip">{{ isFrLang ? 'Invitation envoyée' : 'Request sent' }}</span>
+                          }
+                          @case ('pending_received') {
+                            <button
+                              type="button"
+                              class="btn-friend-accept"
+                              style="padding:4px 8px; font-size:0.75rem; border-radius:6px; cursor:pointer;"
+                              [disabled]="isFriendActionBusy(entry)"
+                              (click)="acceptFriendInvite(entry)">
+                              ✓ {{ isFrLang ? 'Accepter' : 'Accept' }}
+                            </button>
+                          }
+                          @default {
+                            <button
+                              type="button"
+                              class="btn-friend-primary"
+                              style="padding:4px 8px; font-size:0.75rem; border-radius:6px; cursor:pointer;"
+                              [disabled]="isFriendActionBusy(entry)"
+                              (click)="sendFriendInvite(entry)">
+                              + {{ isFrLang ? 'Ajouter' : 'Add friend' }}
+                            </button>
+                          }
+                        }
+                      } @else {
+                        <span style="color:#64748b;">—</span>
+                      }
+                    </td>
+                  }
                 </tr>
               }
             </tbody>

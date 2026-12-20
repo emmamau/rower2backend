@@ -158,6 +158,7 @@
     [totalPendingPrivateAndDuelsCount]="totalPendingPrivateAndDuelsCount"
     [pendingPrivateSalonsCount]="pendingPrivateSalonsCount"
     [pendingDuelsCount]="pendingDuelsCount"
+    [pendingFriendsCount]="pendingFriendsCount"
     [isPublicRaceSuspended]="isPublicRaceSuspended"
     [canUseVirtualRower]="canUseVirtualRower"
     [isVirtualRowerActive]="virtualRowerService.isActive()"
@@ -180,6 +181,7 @@
     (openStatisticsModalRequest)="openStatisticsModal()"
     (openSubscriptionModalRequest)="openSubscriptionModal()"
     (openStandingsModalRequest)="openStandingsModal($event)"
+    (openFriendsModalRequest)="openFriendsModal($event)"
     (openHistoryModalRequest)="openHistoryModal()"
     (openBotDuelModalRequest)="openBotDuelModal()"
     (headerLogoClick)="onHeaderLogoClick()">
@@ -319,6 +321,7 @@
       [selectedRaceLeaderboard]="selectedRaceLeaderboard"
       [activePrivateRoom]="activePrivateRoom"
       [isIdentified]="isIdentified"
+      [activeUserId]="activeUserId"
       (closeHistoryModalRequest)="isHistoryOpen = false"
       (openRaceLeaderboardRequest)="openRaceLeaderboard($event)"
       (closeRaceLeaderboardModalRequest)="closeRaceLeaderboardModal()"
@@ -389,6 +392,15 @@
       (challengePlayerRequest)="openDuelChallengeForPlayer($event)">
     </app-standings-modal>
   }
+
+  <app-friends-modal
+    [isOpen]="isFriendsModalOpen"
+    [initialTab]="friendsModalInitialTab"
+    [isIdentified]="isIdentified"
+    (closeRequest)="isFriendsModalOpen = false"
+    (challengeFriendRequest)="openDuelChallengeForPlayer($event)"
+    (pendingCountChanged)="pendingFriendsCount = $event">
+  </app-friends-modal>
 
   @defer (when isLegalTermsOpen || isLegalTermsPage || isWatchGuidanceModalOpen || isWeeklySummaryModalOpen; prefetch on idle) {
     <app-legal-terms-modal

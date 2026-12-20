@@ -1,0 +1,154 @@
+@if (isOpen) {
+  <div class="modal-overlay" (click)="closeRequest.emit()">
+    <div class="modal-card friends-modal-card" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h3>👥 {{ t('Mes amis', 'Friends') }}</h3>
+        <button type="button" class="btn-close" (click)="closeRequest.emit()" [attr.aria-label]="i18n.t('BTN_CLOSE')">✕</button>
+      </div>
+
+      @if (!isIdentified) {
+        <div class="friends-empty">
+          {{ t('Connectez-vous pour gérer votre liste d\'amis et vos invitations.', 'Sign in to manage your friends and invitations.') }}
+        </div>
+      } @else {
+        <!-- Ajout rapide par pseudo/login -->
+        <form class="friends-add-row" (ngSubmit)="sendFriendRequest()">
+          <input
+            type="text"
+            class="friends-add-input"
+            [(ngModel)]="addInput"
+            name="friendPseudo"
+            [placeholder]="t('Ajouter un ami par pseudo ou login…', 'Add a friend by username or login…')" />
+          <button
+            type="submit"
+            class="btn-friend-primary"
+            [disabled]="!addInput.trim() || isSubmitting">
+            + {{ t('Ajouter', 'Add') }}
+          </button>
+        </form>
+
+        @if (feedbackMessage) {
+          <div class="friends-feedback" [class.is-error]="feedbackError">
+            {{ feedbackMessage }}
+          </div>
+        }
+
+        <!-- Onglets -->
+        <div class="friends-tabs">
+          <button
+            type="button"
+            class="friends-tab"
+            [class.active]="activeTab === 'friends'"
+            (click)="activeTab = 'friends'">
+            {{ t('Amis', 'Friends') }} ({{ friends.length }})
+          </button>
+          <button
+            type="button"
+            class="friends-tab"
+            [class.active]="activeTab === 'received'"
+            (click)="activeTab = 'received'">
+            {{ t('Reçues', 'Received') }}
+            @if (receivedRequests.length > 0) {
+              <span class="friends-tab-badge">{{ receivedRequests.length }}</span>
+            }
+          </button>
+          <button
+            type="button"
+            class="friends-tab"
+            [class.active]="activeTab === 'sent'"
+            (click)="activeTab = 'sent'">
+            {{ t('Envoyées', 'Sent') }} ({{ sentRequests.length }})
+          </button>
+        </div>
+
+        <div class="friends-list-body">
+          @if (isLoading && friends.length === 0 && receivedRequests.length === 0 && sentRequests.length === 0) {
+            <div class="friends-empty">{{ t('Chargement…', 'Loading…') }}</div>
+          } @else if (activeTab === 'friends') {
+            @if (friends.length === 0) {
+              <div class="friends-empty">
+                {{ t('Aucun ami pour le moment. Ajoutez un concurrent en fin de course ou par son pseudo.', 'No friends yet. Add opponents after a race or by username.') }}
+              </div>
+            } @else {
+              @for (friend of friends; track friend.userId) {
+                <div class="friend-row">
+                  <div class="friend-info">
+                    <div class="friend-name">
+                      {{ friend.name }}
+                      <span class="friend-league-chip">{{ friend.currentLeague }}</span>
+                    </div>
+                    <div class="friend-meta">
+                      @{{ friend.login }} · {{ friend.totalCareerPoints }} pts
+                      @if (!friend.acceptsDuels || friend.isAbsent) {
+                        · <span class="friend-unavail">{{ t('Duels indispo', 'Duels unavailable') }}</span>
+                      }
+                    </div>
+                  </div>
+                  <div class="friend-actions">
+                    <button
+                      type="button"
+                      class="btn-friend-duel"
+                      (click)="challengeFriend(friend)"
+                      [title]="t('Lancer un duel', 'Challenge to a duel')">
+                      ⚔️ {{ t('Défier', 'Duel') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-friend-remove"
+                      (click)="removeFriend(friend)"
+                      [title]="t('Retirer cet ami', 'Remove friend')">
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              }
+            }
+          } @else if (activeTab === 'received') {
+            @if (receivedRequests.length === 0) {
+              <div class="friends-empty">
+                {{ t('Aucune invitation reçue en attente.', 'No pending friend requests.') }}
+              </div>
+            } @else {
+              @for (req of receivedRequests; track req.id) {
+                <div class="friend-row">
+                  <div class="friend-info">
+                    <div class="friend-name">{{ req.user.name }}</div>
+                    <div class="friend-meta">@{{ req.user.login }} · {{ req.user.currentLeague }}</div>
+                  </div>
+                  <div class="friend-actions">
+                    <button type="button" class="btn-friend-accept" (click)="acceptRequest(req)">
+                      ✓ {{ t('Accepter', 'Accept') }}
+                    </button>
+                    <button type="button" class="btn-friend-remove" (click)="declineRequest(req)">
+                      {{ t('Refuser', 'Decline') }}
+                    </button>
+                  </div>
+                </div>
+              }
+            }
+          } @else {
+            @if (sentRequests.length === 0) {
+              <div class="friends-empty">
+                {{ t('Aucune invitation envoyée en attente.', 'No pending sent requests.') }}
+              </div>
+            } @else {
+              @for (req of sentRequests; track req.id) {
+                <div class="friend-row">
+                  <div class="friend-info">
+                    <div class="friend-name">{{ req.user.name }}</div>
+                    <div class="friend-meta">@{{ req.user.login }} · {{ t('En attente', 'Pending') }}</div>
+                  </div>
+                  <div class="friend-actions">
+                    <button type="button" class="btn-friend-remove" (click)="declineRequest(req)">
+                      {{ t('Annuler', 'Cancel') }}
+                    </button>
+                  </div>
+                </div>
+              }
+            }
+          }
+        </div>
+      }
+    </div>
+  </div>
+}

@@ -58,6 +58,7 @@ export class AppHeaderComponent {
   @Input() totalPendingPrivateAndDuelsCount = 0;
   @Input() pendingPrivateSalonsCount = 0;
   @Input() pendingDuelsCount = 0;
+  @Input() pendingFriendsCount = 0;
   @Input() isPublicRaceSuspended = false;
   @Input() canUseVirtualRower = false;
   @Input() isVirtualRowerActive = false;
@@ -79,7 +80,8 @@ export class AppHeaderComponent {
   @Output() headerLogoClick = new EventEmitter<void>();
   @Output() openStatisticsModalRequest = new EventEmitter<void>();
   @Output() openSubscriptionModalRequest = new EventEmitter<void>();
-  @Output() openStandingsModalRequest = new EventEmitter<'leagues' | 'general' | 'duels' | 'rules' | undefined>();
+  @Output() openStandingsModalRequest = new EventEmitter<'leagues' | 'general' | 'duels' | 'friends' | 'rules' | undefined>();
+  @Output() openFriendsModalRequest = new EventEmitter<'friends' | 'received' | 'sent' | undefined>();
   @Output() openHistoryModalRequest = new EventEmitter<void>();
   @Output() openBotDuelModalRequest = new EventEmitter<void>();
   @Output() togglePublicRacePreviewRequest = new EventEmitter<void>();
