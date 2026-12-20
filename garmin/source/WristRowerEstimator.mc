@@ -26,7 +26,10 @@ class WristRowerEstimator {
     private static const GRAVITY_TAU_SEC           = 0.65f;    // Nominal gravity tracking time constant (s)
     private static const GRAVITY_TAU_DRIVE_SEC     = 2.00f;    // Slower gravity tracking during pulls
     private static const GRAVITY_TAU_REORIENT_SEC  = 0.35f;    // Fast gravity tracking on >20 deg wrist turn
-    private static const GRAVITY_REORIENT_COS      = 0.94f;    // cos(~20.0 deg) threshold
+    private static const GRAVITY_REORIENT_COS2     = 0.8836f;  // cos^2(~20.0 deg) = 0.94^2 (squared-norm test)
+    private static const PULL_AXIS_EMA_ALPHA       = 0.08f;    // O(1) EMA tracking horizontal pull axis
+    private static const PULL_AXIS_UPDATE_MIN      = 2.20f;    // Min horizontal accel (m/s^2) to update pull axis
+    private static const MAX_RAW_ACCEL_AXIS_MG     = 4000.0f;  // 4 g per-axis hardware glitch clamp (mG)
     private static const MIN_EFFECTIVE_RATE_HZ     = 20.0f;    // Bounds for System.getTimer() sample-rate calibration
     private static const MAX_EFFECTIVE_RATE_HZ     = 32.0f;
     private static const RATE_CAL_EMA_ALPHA        = 0.05f;    // Slow EMA tracking real hardware sample rate
@@ -48,7 +51,7 @@ class WristRowerEstimator {
     public static const MAX_SPM                    = 36.0f;    // Realistic sprint cadence ceiling (60 / 1.65s)
     private static const MIN_CYCLE_SEC             = MIN_STROKE_INTERVAL_MS.toFloat() / 1000.0f; // 1.65 s
     private static const MAX_CYCLE_SEC             = 6.00f;    // 60 / 10 SPM
-    private static const MIN_DRIVE_SEC             = 0.24f;    // Reject brief wrist shocks / flicks (< 240 ms)
+    private static const MIN_DRIVE_SEC             = 0.26f;    // Reject brief wrist shocks & 2 Hz shakes (<= 0.24 s)
     private static const MAX_DRIVE_SEC             = 1.80f;    // Reject continuous shaking / non-rowing
     private static const MIN_RECOVERY_SEC          = 0.15f;    // Minimum recovery gap between drives
     private static const MAX_DRIVE_RATIO           = 0.78f;    // Max T_lobe / T_cycle
@@ -152,6 +155,13 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     private var _gx as Float = 0.0f;
     private var _gy as Float = 0.0f;
     private var _gz as Float = 1000.0f;
+
+    // Adaptive horizontal pull-axis unit vector (O(1))
+    private var _ux as Float = 0.0f;
+    private var _uy as Float = 0.0f;
+    private var _uz as Float = 0.0f;
+    private var _pullAxisInit as Boolean = false;
+    private var _prevNegBraking as Boolean = false;
 
     // Pre-allocated 4-sample FIR moving-average ring buffer for dynamic acceleration norm (m/s^2)
     private var _smoothBuf as Array<Float>;
@@ -415,6 +425,11 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         _gx = 0.0f;
         _gy = 0.0f;
         _gz = 1000.0f;
+        _ux = 0.0f;
+        _uy = 0.0f;
+        _uz = 0.0f;
+        _pullAxisInit = false;
+        _prevNegBraking = false;
 
         for (var s = 0; s < SMOOTH_WINDOW; s++) {
             _smoothBuf[s] = 0.0f;
@@ -478,6 +493,11 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     }
 
     private function clearRhythmState() as Void {
+        _ux = 0.0f;
+        _uy = 0.0f;
+        _uz = 0.0f;
+        _pullAxisInit = false;
+        _prevNegBraking = false;
         _consecutiveStrokes = 0;
         _refPeriodSec = 0.0f;
         _outlierRun = 0;
@@ -548,7 +568,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         var dt = 1.0f / rate;
 
         var maxDriveSamples = ((MAX_DRIVE_SEC * rate) + 0.5f).toNumber();
-        var endHoldSamples = ((DRIVE_END_HOLD_SAMPLES * _sampleRateHz) / TARGET_SAMPLE_RATE_HZ);
+        var endHoldSamples = (((DRIVE_END_HOLD_SAMPLES.toFloat() * rate) / TARGET_SAMPLE_RATE_HZ.toFloat()) + 0.5f).toNumber();
         if (endHoldSamples < 2) { endHoldSamples = 2; }
 
         _strokeDetectedThisBatch = false;
@@ -559,24 +579,34 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
             var fx = x[i].toFloat();
             var fy = y[i].toFloat();
             var fz = z[i].toFloat();
+            var isRawSpike = (fx > MAX_RAW_ACCEL_AXIS_MG || fx < -MAX_RAW_ACCEL_AXIS_MG
+                || fy > MAX_RAW_ACCEL_AXIS_MG || fy < -MAX_RAW_ACCEL_AXIS_MG
+                || fz > MAX_RAW_ACCEL_AXIS_MG || fz < -MAX_RAW_ACCEL_AXIS_MG);
+            if (fx > MAX_RAW_ACCEL_AXIS_MG) { fx = MAX_RAW_ACCEL_AXIS_MG; }
+            else if (fx < -MAX_RAW_ACCEL_AXIS_MG) { fx = -MAX_RAW_ACCEL_AXIS_MG; }
+            if (fy > MAX_RAW_ACCEL_AXIS_MG) { fy = MAX_RAW_ACCEL_AXIS_MG; }
+            else if (fy < -MAX_RAW_ACCEL_AXIS_MG) { fy = -MAX_RAW_ACCEL_AXIS_MG; }
+            if (fz > MAX_RAW_ACCEL_AXIS_MG) { fz = MAX_RAW_ACCEL_AXIS_MG; }
+            else if (fz < -MAX_RAW_ACCEL_AXIS_MG) { fz = -MAX_RAW_ACCEL_AXIS_MG; }
 
-            // 1. Adaptive 3D gravity vector tracking (mG)
+            // 1. Adaptive 3D gravity vector tracking (mG); skip corrupted >4g spikes
             if (!_gravityInitialized) {
                 _gx = fx;
                 _gy = fy;
                 _gz = fz;
                 _gravityInitialized = true;
-            } else {
-                var rawMagMg = Math.sqrt((fx * fx) + (fy * fy) + (fz * fz)).toFloat();
+            } else if (!isRawSpike) {
+                var rawMag2 = (fx * fx) + (fy * fy) + (fz * fz);
+                var rawMagMg = Math.sqrt(rawMag2).toFloat();
                 var magErrMg = absFloat(rawMagMg - 1000.0f);
                 var tauG = GRAVITY_TAU_SEC;
-                if (_inDrive || magErrMg > 180.0f) {
+                if (_inDrive || _prevNegBraking || magErrMg > 180.0f) {
                     tauG = GRAVITY_TAU_DRIVE_SEC;
-                } else if (magErrMg <= 140.0f && rawMagMg > 200.0f) {
-                    var gNorm = Math.sqrt((_gx * _gx) + (_gy * _gy) + (_gz * _gz)).toFloat();
-                    if (gNorm > 200.0f) {
-                        var cosAngle = ((fx * _gx) + (fy * _gy) + (fz * _gz)) / (rawMagMg * gNorm);
-                        if (cosAngle < GRAVITY_REORIENT_COS) {
+                } else if (magErrMg <= 140.0f && rawMag2 > 40000.0f) {
+                    var gNorm2Check = (_gx * _gx) + (_gy * _gy) + (_gz * _gz);
+                    if (gNorm2Check > 40000.0f) {
+                        var dotG = (fx * _gx) + (fy * _gy) + (fz * _gz);
+                        if (dotG <= 0.0f || (dotG * dotG) < (GRAVITY_REORIENT_COS2 * rawMag2 * gNorm2Check)) {
                             tauG = GRAVITY_TAU_REORIENT_SEC;
                         }
                     }
@@ -588,16 +618,95 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
                 _gz += (fz - _gz) * alphaG;
             }
 
-            // Dynamic 3D acceleration norm (m/s^2) - orientation-independent
+            // Dynamic acceleration projected onto horizontal plane perpendicular to gravity (m/s^2)
             var dx = (fx - _gx) * MG_TO_MS2;
             var dy = (fy - _gy) * MG_TO_MS2;
             var dz = (fz - _gz) * MG_TO_MS2;
-            var dynNorm = Math.sqrt((dx * dx) + (dy * dy) + (dz * dz)).toFloat();
+            var gNorm2 = (_gx * _gx) + (_gy * _gy) + (_gz * _gz);
+            var gxU = 0.0f;
+            var gyU = 0.0f;
+            var gzU = 0.0f;
+            var hasGUnit = false;
+            var hx = dx;
+            var hy = dy;
+            var hz = dz;
+            if (gNorm2 > 40000.0f) {
+                var invG = 1.0f / Math.sqrt(gNorm2).toFloat();
+                gxU = _gx * invG;
+                gyU = _gy * invG;
+                gzU = _gz * invG;
+                hasGUnit = true;
+                var aDotG = (dx * gxU) + (dy * gyU) + (dz * gzU);
+                hx = dx - (aDotG * gxU);
+                hy = dy - (aDotG * gyU);
+                hz = dz - (aDotG * gzU);
+            }
+            var hNorm = Math.sqrt((hx * hx) + (hy * hy) + (hz * hz)).toFloat();
+            var proj = 0.0f;
+
+            // O(1) adaptive signed horizontal pull-axis tracking
+            if (!_pullAxisInit) {
+                if (!isRawSpike && hNorm >= PULL_AXIS_UPDATE_MIN) {
+                    _ux = hx / hNorm;
+                    _uy = hy / hNorm;
+                    _uz = hz / hNorm;
+                    _pullAxisInit = true;
+                    proj = hNorm;
+                }
+            } else {
+                proj = (hx * _ux) + (hy * _uy) + (hz * _uz);
+                if (!isRawSpike && hNorm >= PULL_AXIS_UPDATE_MIN) {
+                    var hux = hx / hNorm;
+                    var huy = hy / hNorm;
+                    var huz = hz / hNorm;
+                    var elapsedSinceStrokeSec = (_lastDriveCenterSample > 0.0f)
+                        ? ((_sampleCounter.toFloat() - _lastDriveCenterSample) / rate)
+                        : 0.0f;
+                    var canReanchor = (!_inDrive && (_secondsSinceStroke >= 3 || elapsedSinceStrokeSec >= 3.0f));
+                    var reanchored = false;
+                    if (canReanchor && (proj < -PULL_AXIS_UPDATE_MIN || absFloat(proj) < (0.35f * hNorm))) {
+                        _ux = hux;
+                        _uy = huy;
+                        _uz = huz;
+                        proj = hNorm;
+                        reanchored = true;
+                    } else if (proj > 0.0f) {
+                        var keep = 1.0f - PULL_AXIS_EMA_ALPHA;
+                        _ux = (keep * _ux) + (PULL_AXIS_EMA_ALPHA * hux);
+                        _uy = (keep * _uy) + (PULL_AXIS_EMA_ALPHA * huy);
+                        _uz = (keep * _uz) + (PULL_AXIS_EMA_ALPHA * huz);
+                    }
+                    if (reanchored || proj > 0.0f) {
+                        if (hasGUnit) {
+                            var uDotG = (_ux * gxU) + (_uy * gyU) + (_uz * gzU);
+                            _ux -= uDotG * gxU;
+                            _uy -= uDotG * gyU;
+                            _uz -= uDotG * gzU;
+                        }
+                        var uNorm2 = (_ux * _ux) + (_uy * _uy) + (_uz * _uz);
+                        if (uNorm2 > 0.000001f) {
+                            var invU = 1.0f / Math.sqrt(uNorm2).toFloat();
+                            _ux *= invU;
+                            _uy *= invU;
+                            _uz *= invU;
+                            proj = (hx * _ux) + (hy * _uy) + (hz * _uz);
+                        } else {
+                            _pullAxisInit = false;
+                            _prevNegBraking = false;
+                            proj = 0.0f;
+                        }
+                    }
+                }
+            }
+            if (!isRawSpike) {
+                _prevNegBraking = (_pullAxisInit && proj < -1.80f);
+            }
+            var aPull = _pullAxisInit ? ((proj > 0.0f) ? proj : 0.0f) : hNorm;
 
             // 2. 4-sample FIR moving-average filter
             _smoothSum -= _smoothBuf[_smoothIdx];
-            _smoothBuf[_smoothIdx] = dynNorm;
-            _smoothSum += dynNorm;
+            _smoothBuf[_smoothIdx] = aPull;
+            _smoothSum += aPull;
             _smoothIdx = (_smoothIdx + 1) % SMOOTH_WINDOW;
             if (_smoothCount < SMOOTH_WINDOW) {
                 _smoothCount += 1;
@@ -613,7 +722,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
                     _inDrive = true;
                     _driveStartSample = _sampleCounter;
                     _driveSamples = 1;
-                    _rawActiveDriveSamples = (dynNorm >= 1.80f) ? 1 : 0;
+                    _rawActiveDriveSamples = (aPull >= 1.80f) ? 1 : 0;
                     _driveImpulse = aSmooth * dt;
                     _drivePeakMs2 = aSmooth;
                     var w0 = aSmooth * aSmooth;
@@ -629,7 +738,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
                 }
             } else {
                 _driveSamples += 1;
-                if (dynNorm >= 1.80f) {
+                if (aPull >= 1.80f) {
                     _rawActiveDriveSamples += 1;
                 }
                 _driveImpulse += aSmooth * dt;
@@ -641,7 +750,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
                 if (endThresh < DRIVE_END_THRESH_MS2) {
                     endThresh = DRIVE_END_THRESH_MS2;
                 }
-                var sprintExit = (_drivePeakMs2 > 14.0f && _driveSamples >= 10 && dynNorm < (endThresh * 0.85f));
+                var sprintExit = (_drivePeakMs2 > 14.0f && _driveSamples >= 10 && aPull < (endThresh * 0.85f));
                 if (aSmooth < endThresh || sprintExit) {
                     _belowEndCount += 1;
                     _belowEndImpulse += aSmooth * dt;
@@ -698,7 +807,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         }
 
         if (motionSamplesInBatch >= 4) {
-            var motionSec = (motionSamplesInBatch / _sampleRateHz) + 1;
+            var motionSec = (motionSamplesInBatch.toFloat() / rate).toNumber() + 1;
             if (_strokeDetectedThisBatch) {
                 if (motionSec > 2) { motionSec = 2; }
             } else {

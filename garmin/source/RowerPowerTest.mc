@@ -2099,4 +2099,135 @@ function testWristCalibrationTelemetryGettersAndShadowMode(logger as Logger) as 
     return true;
 }
 
+//! Task 2 test 65: horizontal signed projection rejects vertical noise (+320 mG sin on Z)
+//! and ignores the opposite braking lobe (-680 mG on X) instead of merging push+brake.
+(:test)
+function testWristHorizontalSignedRejectsVerticalNoiseAndBrakingLobe(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.setRaceLocked(false);
+
+    // 0.5 s quiet lead with gravity on +Z
+    wristSilence(est, 25, 0.5f);
+
+    // 20 s at 25 Hz (500 samples), cycle = 2.3 s (~26.1 SPM)
+    var rate = 25;
+    var n = 500;
+    var periodSec = 2.30f;
+    var xs = new [n] as Array<Number>;
+    var ys = new [n] as Array<Number>;
+    var zs = new [n] as Array<Number>;
+    var twoPi = 2.0f * Math.PI.toFloat();
+    for (var i = 0; i < n; i++) {
+        var t = i.toFloat() / rate.toFloat();
+        var cycIdx = (t / periodSec).toNumber();
+        var u = t - (cycIdx.toFloat() * periodSec);
+        if (u < 0.65f) {
+            xs[i] = 720;
+        } else if (u < 1.15f) {
+            xs[i] = -680;
+        } else {
+            xs[i] = 0;
+        }
+        ys[i] = 0;
+        var vertNoise = 320.0f * Math.sin(twoPi * u).toFloat();
+        zs[i] = 1000 + ((vertNoise >= 0.0f) ? (vertNoise + 0.5f).toNumber() : (vertNoise - 0.5f).toNumber());
+    }
+    est.processAccelSamples(xs, ys, zs);
+
+    logger.debug("T65 HorizSigned: strokes=" + model.strokeCount + " drvMs=" + est.getLastDriveMs()
+        + " imp=" + est.getLastDriveImpulseMs() + " SPM=" + model.strokeRate + " W=" + model.instantPower);
+    Test.assert(est.getLastDriveMs() >= 420 && est.getLastDriveMs() <= 880);
+    Test.assert(model.strokeRate >= 24.5f && model.strokeRate <= 27.5f);
+    return true;
+}
+
+//! Task 2 test 66: O(1) horizontal pull-axis tracking reconverges after a 90 deg rotation
+//! in the horizontal plane (+X -> +Y, gravity on +Z) without dropping to 0 W.
+(:test)
+function testWristHorizontalAxisSurvives90DegWristReorientation(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.start();
+    est.setSampleRateHz(25);
+    est.setRaceLocked(false);
+
+    // 6 strokes along +X (gravity on +Z)
+    for (var s = 0; s < 6; s++) {
+        wristFeed(est, 25, 1, 2.40f, 0.80f, 1.35f, { :axis => [1.0f, 0.0f, 0.0f] as Array<Float>, :lead => (s == 0) });
+        est.onOneSecondTick();
+        est.onOneSecondTick();
+    }
+    var strokesBefore = model.strokeCount;
+    var powerBefore = model.instantPower;
+    Test.assert(strokesBefore >= 4);
+    Test.assert(powerBefore > 0);
+
+    // Rotate 90 deg in the horizontal plane: 8 strokes along +Y (gravity stays on +Z)
+    var zeroDrops = 0;
+    for (var s = 0; s < 8; s++) {
+        wristFeed(est, 25, 1, 2.40f, 0.80f, 1.35f, { :axis => [0.0f, 1.0f, 0.0f] as Array<Float>, :lead => false });
+        est.onOneSecondTick();
+        est.onOneSecondTick();
+        if (model.instantPower == 0) {
+            zeroDrops += 1;
+        }
+    }
+    est.stop();
+
+    logger.debug("T66 Horiz90deg: before=" + strokesBefore + " after=" + model.strokeCount
+        + " zeroDrops=" + zeroDrops + " W=" + model.instantPower + " SPM=" + model.strokeRate);
+    Test.assertEqual(0, zeroDrops);
+    Test.assert(model.strokeCount >= strokesBefore + 4);
+    Test.assert(model.instantPower > 0);
+    Test.assert(model.strokeRate >= 23.0f && model.strokeRate <= 28.0f);
+    return true;
+}
+
+//! Task 2 test 67: 4 g per-axis hardware spike clamp prevents 100 g SensorLogger-like glitches
+//! from corrupting gravity or blowing up drive impulse.
+(:test)
+function testWristHardwareSpikeClampPrevents100gCorruption(logger as Logger) as Boolean {
+    var model = newWristModel();
+    var est = new WristRowerEstimator(model, null);
+    est.setRaceLocked(false);
+
+    // 3 normal baseline strokes at 25 SPM (2.40 s)
+    wristFeed(est, 25, 3, 2.40f, 0.80f, 1.35f, null);
+    var spmBefore = model.strokeRate;
+    var wBefore = model.instantPower;
+    Test.assert(model.strokeCount >= 2);
+    Test.assert(wBefore > 0);
+
+    // Cycle 4: inject 3 corrupted 100000 mG (100 g) samples in the middle of the drive
+    var cyc = wristCycle(25, 2.40f, 0.80f, 1.35f, [1.0f, 0.0f, 0.0f] as Array<Float>, false, 0.0f);
+    var cx = cyc.get(:x) as Array<Number>;
+    var cy = cyc.get(:y) as Array<Number>;
+    var cz = cyc.get(:z) as Array<Number>;
+    for (var k = 4; k <= 6; k++) {
+        cx[k] = 100000;
+        cy[k] = 100000;
+        cz[k] = 100000;
+    }
+    est.processAccelSamples(cx, cy, cz);
+    var impAfterSpike = est.getLastDriveImpulseMs();
+
+    // 2 more clean strokes to verify gravity and cadence stayed intact
+    wristFeed(est, 25, 2, 2.40f, 0.80f, 1.35f, { :lead => false });
+    var impFinal = est.getLastDriveImpulseMs();
+    var spmAfter = model.strokeRate;
+    var wAfter = model.instantPower;
+
+    logger.debug("T67 SpikeClamp: impSpike=" + impAfterSpike + " impFinal=" + impFinal
+        + " spm=" + spmBefore + "->" + spmAfter + " W=" + wBefore + "->" + wAfter);
+    Test.assert(impAfterSpike < 15.0f);
+    Test.assert(impFinal < 15.0f);
+    Test.assert(spmAfter >= 22.0f && spmAfter <= 28.0f);
+    Test.assert(wAfter > 0);
+    var wDiff = wAfter - wBefore;
+    if (wDiff < 0) { wDiff = -wDiff; }
+    Test.assert(wDiff <= 30);
+    return true;
+}
+
 
