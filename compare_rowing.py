@@ -66,8 +66,10 @@ DEFAULT_ALGO: Dict[str, float] = {
     "HANDLE_LEN_SLOPE": 0.008,
     "CAL_REF_IMPULSE_MS": 5.65,
     "CAL_IMPULSE_EXP": 0.00,
+    "IMPULSE_RATIO_MIN": 0.50,
+    "IMPULSE_RATIO_MAX": 1.50,
     "HANDLE_LEN_IMPULSE_SLOPE": 0.000,
-    "MIN_HANDLE_LENGTH_M": 0.85,
+    "MIN_HANDLE_LENGTH_M": 0.55,
     "MAX_HANDLE_LENGTH_M": 1.25,
     "FORCE_FORM_FACTOR": 0.618,
     "FORCE_CALIBRATION_GAIN": 1.00,
@@ -672,7 +674,17 @@ def load_fit_accelerometer_25hz(path: Path) -> Optional[pd.DataFrame]:
             rows.append((t_rel, float(xs[i]) * scale, float(ys[i]) * scale, float(zs[i]) * scale))
     if not rows:
         return None
-    return pd.DataFrame(rows, columns=["t_s", "x_mg", "y_mg", "z_mg"]).sort_values("t_s").reset_index(drop=True)
+    df = pd.DataFrame(rows, columns=["t_s", "x_mg", "y_mg", "z_mg"]).sort_values("t_s").reset_index(drop=True)
+    if len(df) >= 50:
+        diffs = np.diff(df["t_s"].to_numpy(dtype=float))
+        pos_diffs = diffs[diffs > 1e-6]
+        if len(pos_diffs) > 0:
+            med_dt = float(np.median(pos_diffs))
+            if med_dt < 0.025:
+                step = max(1, int(round((1.0 / med_dt) / 25.0)))
+                if step > 1:
+                    df = df.iloc[::step].reset_index(drop=True)
+    return df
 
 
 def replay_wrist_estimator_25hz(
@@ -1562,13 +1574,15 @@ def _simulate_variant(
     base_min = float(c.get("AEFF_SESSION_BASE_MIN", 2.00))
 
     imp_safe: Optional[np.ndarray] = None
+    imp_ref_safe = max(float(impulse_ref), 1.0)
     if aeff_norm_mode == "impulse_absolute":
         if impulse_series is None:
             raise ValueError("impulse_series est requis en mode aeff_norm_mode='impulse_absolute'.")
         imp_arr = np.asarray(impulse_series, dtype=float)
-        imp_ref_safe = max(float(impulse_ref), 1.0)
-        imp_safe = np.where(np.isfinite(imp_arr) & (imp_arr > 0), imp_arr, float(impulse_ref))
-        imp_ratio = np.clip(imp_safe / imp_ref_safe, 0.60, 1.50)
+        imp_safe = np.where(np.isfinite(imp_arr) & (imp_arr > 0), imp_arr, imp_ref_safe)
+        imp_ratio_min = float(c.get("IMPULSE_RATIO_MIN", 0.50))
+        imp_ratio_max = float(c.get("IMPULSE_RATIO_MAX", 1.50))
+        imp_ratio = np.clip(imp_safe / imp_ref_safe, imp_ratio_min, imp_ratio_max)
         v_boat = (
             ref_boat_speed
             * ((spm / c["CAL_REF_SPM"]) ** spm_exp)
@@ -1618,7 +1632,7 @@ def _simulate_variant(
 
     # Longueur de tirage (cm)
     if aeff_norm_mode == "impulse_absolute" and imp_safe is not None:
-        len_m = handle_base_m + (imp_safe - impulse_ref) * handle_impulse_slope
+        len_m = handle_base_m + (imp_safe - imp_ref_safe) * handle_impulse_slope
     else:
         len_m = (
             handle_base_m
@@ -2893,8 +2907,26 @@ def simulate_wrist_improvements(
         hr_profile=eff_hr_profile,
     )
 
-    variants = [
-        _simulate_variant(
+    use_impulse_current = float(c.get("CAL_IMPULSE_EXP", 0.0)) > 0.0 and _has_impulse_series(aligned)
+    if use_impulse_current:
+        v0_current = _simulate_variant(
+            aligned, aeff,
+            name="0. Actuel (WristRowerEstimator.mc)",
+            power_cal_factor=c["POWER_CALIBRATION_FACTOR"],
+            ref_boat_speed=c["CAL_REF_BOAT_SPEED_MS"],
+            spm_exp=c["CAL_SPM_EXP"],
+            accel_exp=0.0,
+            aeff_norm_mode="impulse_absolute",
+            impulse_series=_extract_impulse_series(aligned, c),
+            impulse_ref=float(c.get("CAL_REF_IMPULSE_MS", 5.60)),
+            impulse_exp=float(c.get("CAL_IMPULSE_EXP", 0.34)),
+            handle_base_m=c["HANDLE_LEN_BASE_M"],
+            handle_impulse_slope=float(c.get("HANDLE_LEN_IMPULSE_SLOPE", 0.066)),
+            force_form_factor=c["FORCE_FORM_FACTOR"],
+            algo=c,
+        )
+    else:
+        v0_current = _simulate_variant(
             aligned, aeff,
             name="0. Actuel (WristRowerEstimator.mc)",
             power_cal_factor=c["POWER_CALIBRATION_FACTOR"],
@@ -2907,7 +2939,10 @@ def simulate_wrist_improvements(
             handle_slope=c["HANDLE_LEN_SLOPE"],
             force_form_factor=c["FORCE_FORM_FACTOR"],
             algo=c,
-        ),
+        )
+
+    variants = [
+        v0_current,
         _simulate_variant(
             aligned, aeff,
             name=f"1. Gain seul recalé (POWER_CAL={opt_cal_spm_only:.3f})",
@@ -3591,6 +3626,16 @@ def optimize_ftms_calibration_multi(
         aeff = s["aeff"]
         spm, active_mask = _extract_effective_spm(aligned, algo)
         weight = max(1.0, float(int(active_mask.sum())))
+        cadence_mistracked = False
+        if "sr_spm" in aligned.columns and active_mask.any():
+            sr_spm_arr = aligned["sr_spm"].to_numpy(dtype=float)[active_mask]
+            gm_spm_arr = spm[active_mask]
+            valid_c = np.isfinite(sr_spm_arr) & (sr_spm_arr > 5.0) & np.isfinite(gm_spm_arr) & (gm_spm_arr > 0.0)
+            if valid_c.sum() >= 10:
+                sr_m = float(np.mean(sr_spm_arr[valid_c]))
+                gm_m = float(np.mean(gm_spm_arr[valid_c]))
+                if abs(gm_m - sr_m) / max(sr_m, 1.0) > 0.25:
+                    cadence_mistracked = True
         precomp.append(
             {
                 "aligned": aligned,
@@ -3603,11 +3648,14 @@ def optimize_ftms_calibration_multi(
                 "sr_pace": aligned["sr_pace_s"].to_numpy(dtype=float),
                 "sr_final_dist": float(aligned["sr_distance_m_tared"].iloc[-1]),
                 "has_drive_components": _has_drive_components(aligned),
+                "cadence_mistracked": cadence_mistracked,
             }
         )
 
-    optimize_w_mean = any(item["has_drive_components"] for item in precomp)
-    total_weight = float(sum(item["weight"] for item in precomp))
+    clean_precomp = [item for item in precomp if not item["cadence_mistracked"]]
+    opt_precomp = clean_precomp if len(clean_precomp) >= 2 else precomp
+    optimize_w_mean = any(item["has_drive_components"] for item in opt_precomp)
+    total_weight = float(sum(item["weight"] for item in opt_precomp))
 
     bounds = [
         (0.25, 1.50),    # POWER_CALIBRATION_FACTOR
@@ -3623,7 +3671,7 @@ def optimize_ftms_calibration_multi(
         p_cal, v_ref, spm_exp, acc_exp, base_alpha = [float(v) for v in x[:5]]
         w_mean = float(x[5]) if optimize_w_mean else None
         loss_sum = 0.0
-        for item in precomp:
+        for item in opt_precomp:
             aeff_cur = (
                 _compute_aeff_from_components(item["aligned"], w_mean, algo)
                 if (w_mean is not None and item["has_drive_components"])
@@ -3762,15 +3810,38 @@ def optimize_ftms_calibration_multi(
         eff_hr_profile,
     )
     ab_impulse_variant = _optimize_ab_impulse_absolute_candidate_multi(
-        precomp,
+        opt_precomp,
         algo,
         handle_base_m=handle_base_m,
         force_form_factor=force_form_factor,
     )
 
+    # Promote impulse_absolute constants into recommended_constants (--apply) when active in .mc and superior
+    opt_loss_final = float(best_res.fun)
+    if (
+        float(algo.get("CAL_IMPULSE_EXP", 0.0)) > 0.0
+        and ab_impulse_variant is not None
+        and ab_impulse_variant.get("params")
+        and float(ab_impulse_variant.get("loss", {}).get("total_loss", float("inf")))
+        < float(agg_opt_variant.get("loss", {}).get("total_loss", float("inf")))
+    ):
+        ip = ab_impulse_variant["params"]
+        recommended_constants = {
+            "POWER_CALIBRATION_FACTOR": round(float(ip["POWER_CALIBRATION_FACTOR"]), 3),
+            "CAL_REF_BOAT_SPEED_MS": round(float(ip["CAL_REF_BOAT_SPEED_MS"]), 3),
+            "CAL_SPM_EXP": round(float(ip["CAL_SPM_EXP"]), 3),
+            "CAL_REF_IMPULSE_MS": round(float(ip["CAL_REF_IMPULSE_MS"]), 2),
+            "CAL_IMPULSE_EXP": round(float(ip["CAL_IMPULSE_EXP"]), 3),
+            "HANDLE_LEN_BASE_M": round(float(ip["HANDLE_LEN_BASE_M"]), 2),
+            "HANDLE_LEN_IMPULSE_SLOPE": round(float(ip["HANDLE_LEN_IMPULSE_SLOPE"]), 3),
+        }
+        if any("sr_stroke_quality_pct" in item["aligned"].columns for item in precomp):
+            recommended_constants["FORCE_FORM_FACTOR"] = round(force_form_factor, 3)
+        opt_loss_final = float(ab_impulse_variant["loss"]["total_loss"])
+
     return {
         "converged": bool(best_res.success),
-        "optimizer_loss": float(best_res.fun),
+        "optimizer_loss": opt_loss_final,
         "recommended_constants": recommended_constants,
         "variant": agg_opt_variant,
         "per_session_variants": per_session_opt,
@@ -3946,11 +4017,38 @@ def simulate_wrist_improvements_multi(
 
     agg_variants: List[Dict[str, Any]] = []
     per_session_current_mc: List[Dict[str, Any]] = []
+    use_impulse_current = float(c.get("CAL_IMPULSE_EXP", 0.0)) > 0.0
     for idx_v, (v_name, v_kwargs) in enumerate(variant_specs):
-        per_s_v = [
-            _simulate_variant(s["aligned"], s["aeff"], name=v_name, algo=c, **v_kwargs)
-            for s in valid_sessions
-        ]
+        if idx_v == 0 and use_impulse_current:
+            per_s_v = []
+            for s in valid_sessions:
+                if _has_impulse_series(s["aligned"]):
+                    per_s_v.append(
+                        _simulate_variant(
+                            s["aligned"],
+                            s["aeff"],
+                            name=v_name,
+                            power_cal_factor=c["POWER_CALIBRATION_FACTOR"],
+                            ref_boat_speed=c["CAL_REF_BOAT_SPEED_MS"],
+                            spm_exp=c["CAL_SPM_EXP"],
+                            accel_exp=0.0,
+                            aeff_norm_mode="impulse_absolute",
+                            impulse_series=_extract_impulse_series(s["aligned"], c),
+                            impulse_ref=float(c.get("CAL_REF_IMPULSE_MS", 5.60)),
+                            impulse_exp=float(c.get("CAL_IMPULSE_EXP", 0.34)),
+                            handle_base_m=c["HANDLE_LEN_BASE_M"],
+                            handle_impulse_slope=float(c.get("HANDLE_LEN_IMPULSE_SLOPE", 0.066)),
+                            force_form_factor=c["FORCE_FORM_FACTOR"],
+                            algo=c,
+                        )
+                    )
+                else:
+                    per_s_v.append(_simulate_variant(s["aligned"], s["aeff"], name=v_name, algo=c, **v_kwargs))
+        else:
+            per_s_v = [
+                _simulate_variant(s["aligned"], s["aeff"], name=v_name, algo=c, **v_kwargs)
+                for s in valid_sessions
+            ]
         if idx_v == 0:
             per_session_current_mc = per_s_v
         agg_variants.append(_aggregate_variant_results(v_name, per_s_v, weights))

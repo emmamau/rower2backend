@@ -209,6 +209,10 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         onModelUpdated();
     }
 
+    public function applyWristDistanceCalibration(actualDistM as Number, estimatedDistM as Number) as Float {
+        return _wristEstimator.applyPostSessionDistanceCalibration(actualDistM, estimatedDistM);
+    }
+
     // =========================================================================
     // 1. BLE PROFILE REGISTRATION, SCANNING & SMARTROW V3 HANDSHAKE (rower.iq)
     // =========================================================================

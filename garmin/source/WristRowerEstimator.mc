@@ -37,19 +37,23 @@ class WristRowerEstimator {
     private static const PI_F                      = 3.14159265f;
 
     // Drive / Recovery segmentation thresholds (m/s^2)
-    private static const DRIVE_START_THRESH_MS2    = 2.00f;    // Dynamic accel to enter Drive phase
+    private static const DRIVE_START_THRESH_MS2    = 2.00f;    // Dynamic accel to enter Drive phase (startup anti-false-start)
+    private static const DRIVE_START_STEADY_MS2    = 1.55f;    // Relaxed entry once rhythm locked (>= 3 strokes) for soft pulls
     private static const DRIVE_END_THRESH_MS2      = 1.15f;    // Minimum floor to exit Drive phase
     private static const DRIVE_END_PEAK_FRAC       = 0.38f;    // Adaptive exit: 38% of drive peak accel (handles wrist rotation)
     private static const DRIVE_END_HOLD_SAMPLES    = 2;        // 80 ms @ 25 Hz below exit threshold
     private static const MIN_DRIVE_PEAK_MS2        = 3.00f;    // Minimum peak dynamic accel for a real pull (rejects micro-flicks)
+    private static const MIN_DRIVE_PEAK_STEADY_MS2 = 2.30f;    // Relaxed peak floor once rhythm locked (<95 W soft strokes)
+    private static const RAW_ACTIVE_THRESH_INIT_MS2   = 1.80f;
+    private static const RAW_ACTIVE_THRESH_STEADY_MS2 = 1.40f;
     private static const MIN_DRIVE_IMPULSE_MS      = 0.50f;    // Minimum drive velocity impulse (m/s) for a real stroke
     private static const ACTIVE_MOTION_THRESH_MS2  = 0.95f;    // Motion floor distinguishing slow rowing from immobile wrist
 
-    // Cadence bounds & stroke validation (strict anti-bounce cooldown)
-    public static const MIN_STROKE_INTERVAL_MS     = 1650;     // Refractory cooldown between valid strokes (~36.36 SPM max)
+    // Cadence bounds & stroke validation (anti-bounce cooldown supporting sprint cadences up to 44 SPM)
+    public static const MIN_STROKE_INTERVAL_MS     = 1350;     // Refractory cooldown between valid strokes (~44.44 SPM max)
     public static const MIN_SPM                    = 10.0f;    // Below 10 SPM -> 0 W (stop / pause)
-    public static const MAX_SPM                    = 36.0f;    // Realistic sprint cadence ceiling (60 / 1.65s)
-    private static const MIN_CYCLE_SEC             = MIN_STROKE_INTERVAL_MS.toFloat() / 1000.0f; // 1.65 s
+    public static const MAX_SPM                    = 44.0f;    // Realistic sprint cadence ceiling (60 / 1.35s)
+    private static const MIN_CYCLE_SEC             = MIN_STROKE_INTERVAL_MS.toFloat() / 1000.0f; // 1.35 s
     private static const MAX_CYCLE_SEC             = 6.00f;    // 60 / 10 SPM
     private static const MIN_DRIVE_SEC             = 0.26f;    // Reject brief wrist shocks & 2 Hz shakes (<= 0.24 s)
     private static const MAX_DRIVE_SEC             = 1.80f;    // Reject continuous shaking / non-rowing
@@ -59,16 +63,16 @@ class WristRowerEstimator {
 
     // Missed-stroke harmonic recovery window
     private static const HARMONIC_MAX_N            = 3;        // Recover up to 2 consecutive missed strokes (cycle = 2x or 3x period)
-private static const HARMONIC_RATIO_TOL        = 0.30f;    // |cycle/ref - n| tolerance to accept an n-multiple gap
-private static const REF_PERIOD_EMA_ALPHA      = 0.10f;    // Slow long-term reference period (anti period-spiral)
-private static const REF_PERIOD_TOL            = 0.35f;    // Non-harmonic cycles > ref*(1+tol) are outliers (period not updated)
-private static const REF_OUTLIER_RUN_ACCEPT    = 3;        // After 3 consecutive outliers the cadence change is considered real
-public static const MISSED_STROKE_IMPUTE       = true;     // Add missed (harmonic) strokes to the stroke counter
-private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / reject-reason println (simulator / cable debugging)
+    private static const HARMONIC_RATIO_TOL        = 0.30f;    // |cycle/ref - n| tolerance to accept an n-multiple gap
+    private static const REF_PERIOD_EMA_ALPHA      = 0.10f;    // Slow long-term reference period (anti period-spiral)
+    private static const REF_PERIOD_TOL            = 0.35f;    // Non-harmonic cycles > ref*(1+tol) are outliers (period not updated)
+    private static const REF_OUTLIER_RUN_ACCEPT    = 3;        // After 3 consecutive outliers the cadence change is considered real
+    public static const MISSED_STROKE_IMPUTE       = true;     // Add missed (harmonic) strokes to the stroke counter
+    private static const DEBUG_STROKE_LOG          = false;    // Per-stroke println disabled in release to avoid heap allocations
 
     // Period smoothing (3-stroke median + EMA) & fast startup convergence
     private static const MEDIAN_WINDOW             = 3;
-    private static const PERIOD_EMA_STEADY         = 0.38f;    // Responsive steady tracking up to 33+ SPM
+    private static const PERIOD_EMA_STEADY         = 0.38f;    // Responsive steady tracking up to 44 SPM
     private static const PERIOD_EMA_FAST           = 0.58f;
     private static const STEADY_SPM_TOL            = 1.45f;
     private static const STARTUP_STROKES           = 5;        // Fast convergence window on first 5 strokes
@@ -77,49 +81,54 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     // -------------------------------------------------------------------------
     // Dynamic Kinetic Ergometer Power Calibration (edit here to tune)
     // -------------------------------------------------------------------------
-    // a_eff  = 0.55 * (effImpulse / driveSec) + 0.45 * drivePeakMs2  (lobe-invariant m/s^2)
     // v_boat = CAL_REF_BOAT_SPEED_MS * (spm / CAL_REF_SPM)^CAL_SPM_EXP
-    //                                * (a_eff / CAL_REF_ACCEL_MS2)^CAL_ACCEL_EXP
-    // P = 2.80 * v_boat^3  (Concept2 ergometer drag law)
-    //
-    // Calibration guide:
-    //   - Increase/decrease CAL_REF_BOAT_SPEED_MS by +/-5% to shift all Watts by +/-15%.
-    //   - Increase CAL_ACCEL_EXP to make Watts more sensitive to pull strength/amplitude.
-    //   - Increase CAL_SPM_EXP to make Watts more sensitive to stroke rate (SPM).
-    public static const POWER_CALIBRATION_FACTOR   = 0.636f;   // Empirical WaterRower SmartRow alignment factor (recalibrated vs SmartRow)
-    private static const CAL_REF_BOAT_SPEED_MS     = 3.839f;    // Reference boat speed at CAL_REF_SPM
+    //                                * clamp(impulse / CAL_REF_IMPULSE_MS)^CAL_IMPULSE_EXP
+    // P = 2.80 * v_boat^3 * POWER_CALIBRATION_FACTOR * _userPowerGain
+    public static const POWER_CALIBRATION_FACTOR   = 0.618f;   // Empirical WaterRower SmartRow alignment factor (7-session impulse_absolute)
+    private static const CAL_REF_BOAT_SPEED_MS     = 3.815f;   // Reference boat speed at CAL_REF_SPM
     private static const CAL_REF_SPM               = 24.0f;    // Reference endurance cadence (SPM)
-    private static const CAL_REF_ACCEL_MS2         = 5.60f;    // Reference drive kinetic intensity (steady-state median)
-    private static const CAL_SPM_EXP               = 0.900f;    // Boat-speed cadence exponent (P ~ SPM^1.35)
-    private static const CAL_ACCEL_EXP             = 0.052f;    // Damped kinetic exponent (preserves effort modulation, rejects wrist-angle spikes)
-    private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.056f;    // Weight on (effImpulse / driveSec) in aEff; peak weight = 1 - weight
+    private static const CAL_REF_ACCEL_MS2         = 5.60f;    // Legacy reference drive kinetic intensity (telemetry/compat)
+    private static const CAL_SPM_EXP               = 0.825f;   // Boat-speed cadence exponent
+    private static const CAL_ACCEL_EXP             = 0.062f;   // Legacy damped kinetic exponent (used by estimateDynamicPower)
+    private static const CAL_REF_IMPULSE_MS        = 5.60f;    // Reference horizontal drive impulse (m/s, 7-session median)
+    private static const CAL_IMPULSE_EXP           = 0.340f;   // Boat-speed absolute impulse exponent (P ~ impulse^(3*exp))
+    private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.166f;   // Weight on (effImpulse / driveSec) in aEff telemetry
     private static const ERG_DRAG_CONST            = 2.80f;    // Concept2 standard P = 2.80 * v^3
     private static const MIN_DRIVE_ACCEL_MS2       = 1.50f;
     private static const MAX_DRIVE_ACCEL_MS2       = 18.00f;
 
-    // Drive intensity (a_eff) median + smoothing + slow adaptive session baseline (anti wrist-angle drift)
+    // Absolute drive impulse (m/s) 3-stroke median + EMA + step cap
+    private static const IMPULSE_MEDIAN_WINDOW     = 3;
+    private static const IMPULSE_EMA_ALPHA         = 0.25f;
+    private static const IMPULSE_STARTUP_EMA_ALPHA = 0.55f;
+    private static const MAX_IMPULSE_STEP_MS       = 0.55f;
+    private static const IMPULSE_RATIO_MIN         = 0.50f;
+    private static const IMPULSE_RATIO_MAX         = 1.50f;
+
+    // Drive intensity (a_eff) median + smoothing (retained for FIT calibration telemetry)
     private static const AEFF_MEDIAN_WINDOW        = 3;        // 3-stroke median filter rejecting isolated accel spikes
     private static const AEFF_EMA_ALPHA            = 0.20f;    // Steady EMA for drive intensity (damps wrist-tilt humps)
     private static const AEFF_STARTUP_EMA_ALPHA    = 0.55f;    // Faster tracking during first 5 strokes
     private static const MAX_AEFF_STEP_MS2         = 0.60f;    // Max +/-0.60 m/s^2 jump per stroke
-    private static const AEFF_SESSION_BASE_ALPHA   = 0.0453f;    // Slow per-stroke EMA (~125s @ 25 SPM) tracking wrist-angle baseline
+    private static const AEFF_SESSION_BASE_ALPHA   = 0.0381f;  // Legacy telemetry baseline EMA
     private static const AEFF_SESSION_BASE_MIN     = 2.00f;    // Floor preventing division instability
     private static const AEFF_RATIO_MIN            = 0.80f;    // Lower clamp on normalized a_eff ratio
     private static const AEFF_RATIO_MAX            = 1.25f;    // Upper clamp on normalized a_eff ratio
 
-    // Handle length (cm -> m) physiological bounds & EMA stabilization (85..125 cm)
-    public static const MIN_HANDLE_LENGTH_M        = 0.85f;    // Physiological lower bound (85 cm)
+    // Handle length (cm -> m) physiological bounds & impulse-driven EMA stabilization (55..125 cm)
+    public static const MIN_HANDLE_LENGTH_M        = 0.55f;    // Covers short/arm-only strokes (~60 cm)
     public static const MAX_HANDLE_LENGTH_M        = 1.25f;    // Physiological upper bound (125 cm)
-    private static const HANDLE_LEN_BASE_M         = 1.15f;    // Nominal handle length at CAL_REF_ACCEL_MS2 (SmartRow mean: 105.3 cm)
-    private static const HANDLE_LEN_REF_AEFF       = 5.60f;    // Reference a_eff (m/s^2, aligned with CAL_REF_ACCEL_MS2)
-    private static const HANDLE_LEN_SLOPE          = 0.008f;   // Gentle pull-length modulation fed by normalized a_eff
+    private static const HANDLE_LEN_BASE_M         = 1.13f;    // Nominal handle length at CAL_REF_IMPULSE_MS
+    private static const HANDLE_LEN_REF_AEFF       = 5.60f;    // Legacy reference a_eff
+    private static const HANDLE_LEN_SLOPE          = 0.008f;   // Legacy a_eff slope (compat)
+    private static const HANDLE_LEN_IMPULSE_SLOPE  = 0.066f;   // Pull-length sensitivity to absolute drive impulse (m per m/s)
     private static const HANDLE_LEN_EMA_ALPHA      = 0.10f;    // Slow EMA when cadence is steady (anti-drift)
     private static const HANDLE_LEN_EMA_FAST_ALPHA = 0.20f;    // More responsive EMA when cadence changes
     private static const MAX_HANDLE_LEN_STEP_M     = 0.03f;    // Max +/-3 cm change per stroke
 
-    // Force-curve form factor & peak force calibration (SmartRow empirical curve = 0.618)
-    public static const FORCE_FORM_FACTOR          = 0.614f;   // Work = 0.618 * PeakForce * HandleLength_m
-    private static const FORCE_CALIBRATION_GAIN    = 1.00f;    // Effective Work/(Force*Length_m) = 0.618 (matches SmartRow)
+    // Force-curve form factor & peak force calibration (SmartRow empirical curve ~0.616)
+    public static const FORCE_FORM_FACTOR          = 0.616f;   // Work = 0.616 * PeakForce * HandleLength_m
+    private static const FORCE_CALIBRATION_GAIN    = 1.00f;
 
     public static const MIN_WATTS                  = 0;
     public static const MAX_WATTS                  = 250;      // Realistic sprint ceiling (200-250 W max)
@@ -130,12 +139,18 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     private static const WATTS_DROP_CLAMP_RATIO    = 0.90f;    // Fallback ratio for a single isolated drop
     private static const WATTS_DROP_MIN_REF        = 40.0f;    // Only guard above 40 W steady rowing
 
-    // Inertia coasting & idle timeout (clean return to 0 W on stop, immune to single missed stroke)
-    private static const IMMOBILE_COAST_START_SEC  = 5;        // Avoid premature -23% drop on a single missed stroke (~4.3s @ 28 SPM)
-    private static const IMMOBILE_IDLE_TIMEOUT_SEC = 7;        // Halt to 0 W at 7s when wrist is immobile
+    // Inertia coasting & idle timeout (fast 3s immobile coast, 5s+ grace while wrist still moves)
+    private static const IMMOBILE_COAST_START_SEC  = 3;        // Start decelerating at 3s when wrist is immobile
+    private static const IMMOBILE_IDLE_TIMEOUT_SEC = 5;        // Halt to 0 W at 5s when wrist is immobile
     private static const ACTIVE_IDLE_TIMEOUT_SEC   = 9;        // Extended grace when wrist is still moving slowly
     private static const COAST_GRACE_TICKS_ACTIVE  = 2;        // Extra 2s hold while wrist moves to avoid 1-tick cliffs
-    private static const COAST_DRAG_COEFF          = 0.08f;    // Gentler decay (1st tick -14% instead of -23%)
+    private static const COAST_DRAG_COEFF          = 0.08f;    // Gentle decay (1st tick -14%)
+
+    // Shadow BLE auto-calibration constants
+    private static const SHADOW_AUTOCAL_MIN_STROKES = 30;
+    private static const SHADOW_AUTOCAL_EMA_ALPHA   = 0.30f;
+    private static const SHADOW_AUTOCAL_MIN_REF_W   = 50;
+    private static const SHADOW_AUTOCAL_MAX_REF_W   = 250;
 
     // =========================================================================
     // Instance State (pre-allocated primitives & fixed buffers)
@@ -179,6 +194,11 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     private var _aEffIdx as Number = 0;
     private var _aEffCount as Number = 0;
 
+    // Pre-allocated 3-stroke drive impulse (m/s) median circular buffer
+    private var _impBuf as Array<Float>;
+    private var _impIdx as Number = 0;
+    private var _impCount as Number = 0;
+
     // Segmentation state (Drive vs Recovery + sub-sample energy centroid)
     private var _inDrive as Boolean = false;
     private var _driveSamples as Number = 0;
@@ -206,8 +226,10 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     private var _smoothedSpm as Float = 0.0f;
     private var _smoothedWatts as Float = 0.0f;
     private var _smoothedAEff as Float = 0.0f;
+    private var _smoothedImpulseMs as Float = 0.0f;
     private var _aEffSessionBase as Float = 0.0f;
     private var _smoothedLenM as Float = 0.0f;
+    private var _userPowerGain as Float = 1.0f;
     private var _lastSpmGap as Float = 0.0f;
     private var _singleDropPending as Boolean = false;
     private var _publishedWatts as Number = 0;
@@ -223,14 +245,18 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     private var _lastDriveMs as Number = 0;
     private var _lastTiltDeg as Float = 0.0f;
 
-    // Shadow mode statistics (BLE rower connected): 3 power bands (<100, 100-200, >200 W)
+    // Shadow mode statistics (BLE rower connected): 3 power bands (<100, 100-200, >200 W) + auto-cal accumulators
     private var _shadowN as Array<Number> = [0, 0, 0] as Array<Number>;
     private var _shadowDiff as Array<Float> = [0.0f, 0.0f, 0.0f] as Array<Float>;
     private var _shadowAbs as Array<Float> = [0.0f, 0.0f, 0.0f] as Array<Float>;
+    private var _shadowTotalN as Number = 0;
+    private var _shadowRefSum as Float = 0.0f;
+    private var _shadowBaseEstSum as Float = 0.0f;
 
     public function initialize(model as RowerDataModel, delegate as BleDelegate?) {
         _model = model;
         _delegate = delegate;
+        _userPowerGain = UserManager.getWristUserPowerGain();
         _smoothBuf = new [SMOOTH_WINDOW] as Array<Float>;
         for (var s = 0; s < SMOOTH_WINDOW; s++) {
             _smoothBuf[s] = 0.0f;
@@ -242,6 +268,10 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         _aEffBuf = new [AEFF_MEDIAN_WINDOW] as Array<Float>;
         for (var k = 0; k < AEFF_MEDIAN_WINDOW; k++) {
             _aEffBuf[k] = 0.0f;
+        }
+        _impBuf = new [IMPULSE_MEDIAN_WINDOW] as Array<Float>;
+        for (var m = 0; m < IMPULSE_MEDIAN_WINDOW; m++) {
+            _impBuf[m] = 0.0f;
         }
     }
 
@@ -307,6 +337,30 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         return watts;
     }
 
+    //! Estimates rowing power (Watts) directly from cadence (SPM) and absolute smoothed drive impulse (m/s).
+    public static function estimateDynamicPowerFromImpulse(
+        spm as Float,
+        impulseMs as Float
+    ) as Float {
+        if (spm < MIN_SPM || impulseMs <= 0.0f) {
+            return 0.0f;
+        }
+        var effSpm = (spm > MAX_SPM) ? MAX_SPM : spm;
+        var impRatio = impulseMs / CAL_REF_IMPULSE_MS;
+        if (impRatio < IMPULSE_RATIO_MIN) { impRatio = IMPULSE_RATIO_MIN; }
+        if (impRatio > IMPULSE_RATIO_MAX) { impRatio = IMPULSE_RATIO_MAX; }
+
+        var spmFactor = Math.pow(effSpm / CAL_REF_SPM, CAL_SPM_EXP).toFloat();
+        var impFactor = Math.pow(impRatio, CAL_IMPULSE_EXP).toFloat();
+        var vBoat = CAL_REF_BOAT_SPEED_MS * spmFactor * impFactor;
+        var watts = ERG_DRAG_CONST * vBoat * vBoat * vBoat * POWER_CALIBRATION_FACTOR;
+
+        if (watts < 0.0f) { watts = 0.0f; }
+        var maxW = MAX_WATTS.toFloat();
+        if (watts > maxW) { watts = maxW; }
+        return watts;
+    }
+
     // =========================================================================
     // Lifecycle & Sensor Registration (25 Hz Accelerometer)
     // =========================================================================
@@ -326,6 +380,8 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         }
         _publishEnabled = publish;
         resetState();
+        _userPowerGain = UserManager.getWristUserPowerGain();
+        resetShadowStats();
         _sampleRateHz = TARGET_SAMPLE_RATE_HZ;
         _effectiveRateHz = TARGET_SAMPLE_RATE_HZ.toFloat();
         _lastBatchTimerMs = 0;
@@ -382,6 +438,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         } catch (e) {
         }
         if (!_publishEnabled) {
+            persistShadowAutoCalibration();
             logShadowSummary();
         }
         resetState();
@@ -450,6 +507,12 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         _aEffIdx = 0;
         _aEffCount = 0;
 
+        for (var m = 0; m < IMPULSE_MEDIAN_WINDOW; m++) {
+            _impBuf[m] = 0.0f;
+        }
+        _impIdx = 0;
+        _impCount = 0;
+
         _inDrive = false;
         _driveSamples = 0;
         _rawActiveDriveSamples = 0;
@@ -475,6 +538,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         _smoothedSpm = 0.0f;
         _smoothedWatts = 0.0f;
         _smoothedAEff = 0.0f;
+        _smoothedImpulseMs = 0.0f;
         _aEffSessionBase = 0.0f;
         _smoothedLenM = 0.0f;
         _lastSpmGap = 0.0f;
@@ -506,6 +570,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         _smoothedSpm = 0.0f;
         _smoothedWatts = 0.0f;
         _smoothedAEff = 0.0f;
+        _smoothedImpulseMs = 0.0f;
         _aEffSessionBase = 0.0f;
         _smoothedLenM = 0.0f;
         _lastSpmGap = 0.0f;
@@ -516,6 +581,8 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         _periodCount = 0;
         _aEffIdx = 0;
         _aEffCount = 0;
+        _impIdx = 0;
+        _impCount = 0;
         _lastRawAEff = 0.0f;
         _lastDrivePeakMs2 = 0.0f;
         _lastDriveImpulseMs = 0.0f;
@@ -716,13 +783,15 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
                 motionSamplesInBatch += 1;
             }
 
-            // 3. Drive vs Recovery segmentation
+            // 3. Drive vs Recovery segmentation (relaxed thresholds once rhythm locked >= 3 strokes)
+            var startThresh = (_consecutiveStrokes >= 3) ? DRIVE_START_STEADY_MS2 : DRIVE_START_THRESH_MS2;
+            var rawActThresh = (_consecutiveStrokes >= 3) ? RAW_ACTIVE_THRESH_STEADY_MS2 : RAW_ACTIVE_THRESH_INIT_MS2;
             if (!_inDrive) {
-                if (aSmooth >= DRIVE_START_THRESH_MS2) {
+                if (aSmooth >= startThresh) {
                     _inDrive = true;
                     _driveStartSample = _sampleCounter;
                     _driveSamples = 1;
-                    _rawActiveDriveSamples = (aPull >= 1.80f) ? 1 : 0;
+                    _rawActiveDriveSamples = (aPull >= rawActThresh) ? 1 : 0;
                     _driveImpulse = aSmooth * dt;
                     _drivePeakMs2 = aSmooth;
                     var w0 = aSmooth * aSmooth;
@@ -738,7 +807,7 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
                 }
             } else {
                 _driveSamples += 1;
-                if (aPull >= 1.80f) {
+                if (aPull >= rawActThresh) {
                     _rawActiveDriveSamples += 1;
                 }
                 _driveImpulse += aSmooth * dt;
@@ -779,8 +848,9 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
                     _driveWeightedSampleSum += _sampleCounter.toFloat() * w;
                     _driveWeightSum += w;
                     if (_driveSamples > maxDriveSamples) {
+                        var minPeakFallback = (_consecutiveStrokes >= 3) ? MIN_DRIVE_PEAK_STEADY_MS2 : MIN_DRIVE_PEAK_MS2;
                         var finalizedAtMax = false;
-                        if (_drivePeakMs2 >= MIN_DRIVE_PEAK_MS2 && aSmooth < (_drivePeakMs2 * 0.55f)) {
+                        if (_drivePeakMs2 >= minPeakFallback && aSmooth < (_drivePeakMs2 * 0.55f)) {
                             var centerFallback = (_driveWeightSum > 0.0f)
                                 ? (_driveWeightedSampleSum / _driveWeightSum)
                                 : (_driveStartSample.toFloat() + (_driveSamples.toFloat() * 0.5f));
@@ -854,7 +924,8 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
             logReject("duration", driveSec);
             return false;
         }
-        if (_drivePeakMs2 < MIN_DRIVE_PEAK_MS2 || effImpulse < MIN_DRIVE_IMPULSE_MS) {
+        var minPeak = (_consecutiveStrokes >= 3) ? MIN_DRIVE_PEAK_STEADY_MS2 : MIN_DRIVE_PEAK_MS2;
+        if (_drivePeakMs2 < minPeak || effImpulse < MIN_DRIVE_IMPULSE_MS) {
             logReject("peak/impulse", _drivePeakMs2);
             return false;
         }
@@ -1044,7 +1115,34 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
             _lastTiltDeg = Math.acos(cosTilt).toFloat() * (180.0f / PI_F);
         }
 
-        // Slow session baseline EMA on _smoothedAEff to cancel mid-session wrist-angle / grip drift
+        // 3-stroke median filter + EMA on absolute drive impulse (m/s)
+        _impBuf[_impIdx] = effImpulse;
+        _impIdx = (_impIdx + 1) % IMPULSE_MEDIAN_WINDOW;
+        if (_impCount < IMPULSE_MEDIAN_WINDOW) {
+            _impCount += 1;
+        }
+        var impMed = effImpulse;
+        if (_impCount == 2) {
+            impMed = (_impBuf[0] + _impBuf[1]) * 0.5f;
+        } else if (_impCount >= 3) {
+            impMed = median3(_impBuf[0], _impBuf[1], _impBuf[2]);
+        }
+        if (_consecutiveStrokes <= 2 || _smoothedImpulseMs <= 0.0f) {
+            _smoothedImpulseMs = impMed;
+        } else if (_consecutiveStrokes <= STARTUP_STROKES) {
+            _smoothedImpulseMs = (IMPULSE_STARTUP_EMA_ALPHA * impMed) + ((1.0f - IMPULSE_STARTUP_EMA_ALPHA) * _smoothedImpulseMs);
+        } else {
+            var emaImp = (IMPULSE_EMA_ALPHA * impMed) + ((1.0f - IMPULSE_EMA_ALPHA) * _smoothedImpulseMs);
+            var impDelta = emaImp - _smoothedImpulseMs;
+            if (impDelta > MAX_IMPULSE_STEP_MS) {
+                emaImp = _smoothedImpulseMs + MAX_IMPULSE_STEP_MS;
+            } else if (impDelta < -MAX_IMPULSE_STEP_MS) {
+                emaImp = _smoothedImpulseMs - MAX_IMPULSE_STEP_MS;
+            }
+            _smoothedImpulseMs = emaImp;
+        }
+
+        // Legacy session baseline EMA on _smoothedAEff (retained for telemetry continuity)
         if (_consecutiveStrokes <= 2 || _aEffSessionBase <= 0.0f) {
             _aEffSessionBase = _smoothedAEff;
         } else {
@@ -1054,13 +1152,12 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         if (_aEffSessionBase < AEFF_SESSION_BASE_MIN) {
             _aEffSessionBase = AEFF_SESSION_BASE_MIN;
         }
-        var aEffRatio = _smoothedAEff / _aEffSessionBase;
-        if (aEffRatio < AEFF_RATIO_MIN) { aEffRatio = AEFF_RATIO_MIN; }
-        if (aEffRatio > AEFF_RATIO_MAX) { aEffRatio = AEFF_RATIO_MAX; }
-        var normAEff = CAL_REF_ACCEL_MS2 * aEffRatio;
 
-        // Compute dynamic power from smoothed cadence (Float SPM) + baseline-normalized drive intensity
-        var rawWatts = estimateDynamicPowerFromIntensity(_smoothedSpm, normAEff);
+        // Compute dynamic power from smoothed cadence (Float SPM) + absolute drive impulse
+        var baseWatts = estimateDynamicPowerFromImpulse(_smoothedSpm, _smoothedImpulseMs);
+        var rawWatts = baseWatts * _userPowerGain;
+        var maxWCap = MAX_WATTS.toFloat();
+        if (rawWatts > maxWCap) { rawWatts = maxWCap; }
         if (rawWatts <= 0.0f) {
             _smoothedWatts = 0.0f;
             _publishedWatts = 0;
@@ -1113,12 +1210,12 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         _publishedSpm = outSpm;
 
         if (!_publishEnabled) {
-            recordShadow(_publishedWatts.toFloat());
+            recordShadow(baseWatts, _publishedWatts.toFloat());
             return true;
         }
 
-        // Stabilized handle_length (85..125 cm) with EMA + per-stroke +/-3 cm step limit
-        var rawLenM = HANDLE_LEN_BASE_M + ((normAEff - HANDLE_LEN_REF_AEFF) * HANDLE_LEN_SLOPE);
+        // Stabilized handle_length (55..125 cm) driven by absolute drive impulse + EMA + +/-3 cm step cap
+        var rawLenM = HANDLE_LEN_BASE_M + ((_smoothedImpulseMs - CAL_REF_IMPULSE_MS) * HANDLE_LEN_IMPULSE_SLOPE);
         if (rawLenM < MIN_HANDLE_LENGTH_M) { rawLenM = MIN_HANDLE_LENGTH_M; }
         if (rawLenM > MAX_HANDLE_LENGTH_M) { rawLenM = MAX_HANDLE_LENGTH_M; }
         if (_consecutiveStrokes <= 2 || _smoothedLenM <= 0.0f) {
@@ -1253,6 +1350,32 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
         return _lastDriveImpulseMs;
     }
 
+    public function getSmoothedImpulseMs() as Float {
+        return _smoothedImpulseMs;
+    }
+
+    public function getUserPowerGain() as Float {
+        return _userPowerGain;
+    }
+
+    //! Adjusts and persists user power gain from rower-vs-watch session distance via exact cubic law:
+    //! gain_new = gain_old * (actualDistM / estimatedDistM)^3, clamped to [0.70, 1.35].
+    public function applyPostSessionDistanceCalibration(
+        actualDistM as Number,
+        estimatedDistM as Number
+    ) as Float {
+        var curGain = UserManager.getWristUserPowerGain();
+        if (actualDistM < 250 || estimatedDistM < 250) {
+            _userPowerGain = curGain;
+            return curGain;
+        }
+        var ratio = actualDistM.toFloat() / estimatedDistM.toFloat();
+        var newGain = curGain * ratio * ratio * ratio;
+        UserManager.setWristUserPowerGain(newGain);
+        _userPowerGain = UserManager.getWristUserPowerGain();
+        return _userPowerGain;
+    }
+
     public function getLastDriveMs() as Number {
         return _lastDriveMs;
     }
@@ -1265,17 +1388,45 @@ private static const DEBUG_STROKE_LOG          = true;     // Per-stroke aEff / 
     // Shadow Mode (wrist vs BLE rower calibration)
     // =========================================================================
 
-    private function recordShadow(wristWatts as Float) as Void {
+    private function resetShadowStats() as Void {
+        for (var b = 0; b < 3; b++) {
+            _shadowN[b] = 0;
+            _shadowDiff[b] = 0.0f;
+            _shadowAbs[b] = 0.0f;
+        }
+        _shadowTotalN = 0;
+        _shadowRefSum = 0.0f;
+        _shadowBaseEstSum = 0.0f;
+    }
+
+    private function recordShadow(baseWristWatts as Float, publishedWristWatts as Float) as Void {
         var ref = _model.instantPower;
         if (ref <= 0) {
             return;
         }
         var band = 0;
         if (ref >= 200) { band = 2; } else if (ref >= 100) { band = 1; }
-        var diff = wristWatts - ref.toFloat();
+        var diff = publishedWristWatts - ref.toFloat();
         _shadowN[band] = _shadowN[band] + 1;
         _shadowDiff[band] = _shadowDiff[band] + diff;
         _shadowAbs[band] = _shadowAbs[band] + ((diff < 0.0f) ? -diff : diff);
+
+        if (ref >= SHADOW_AUTOCAL_MIN_REF_W && ref <= SHADOW_AUTOCAL_MAX_REF_W && baseWristWatts >= 20.0f) {
+            _shadowTotalN += 1;
+            _shadowRefSum += ref.toFloat();
+            _shadowBaseEstSum += baseWristWatts;
+        }
+    }
+
+    private function persistShadowAutoCalibration() as Void {
+        if (_shadowTotalN < SHADOW_AUTOCAL_MIN_STROKES || _shadowBaseEstSum <= 0.0f) {
+            return;
+        }
+        var sessionGain = _shadowRefSum / _shadowBaseEstSum;
+        var oldGain = UserManager.getWristUserPowerGain();
+        var blendedGain = ((1.0f - SHADOW_AUTOCAL_EMA_ALPHA) * oldGain) + (SHADOW_AUTOCAL_EMA_ALPHA * sessionGain);
+        UserManager.setWristUserPowerGain(blendedGain);
+        _userPowerGain = UserManager.getWristUserPowerGain();
     }
 
     public function getShadowSummary() as Dictionary {

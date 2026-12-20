@@ -157,6 +157,32 @@ class UserManager {
         Storage.deleteValue("rowerModeChoice");
     }
 
+    // Persistent per-user wrist power calibration gain (Shadow BLE auto-cal & cubic distance cal)
+    static const WRIST_GAIN_MIN = 0.70f;
+    static const WRIST_GAIN_MAX = 1.35f;
+
+    static function getWristUserPowerGain() as Float {
+        var v = Storage.getValue("wristUserPowerGain");
+        if (v != null && (v instanceof Float || v instanceof Number)) {
+            var f = v.toFloat();
+            if (f >= WRIST_GAIN_MIN && f <= WRIST_GAIN_MAX) {
+                return f;
+            }
+        }
+        return 1.0f;
+    }
+
+    static function setWristUserPowerGain(gain as Float) as Void {
+        var g = gain;
+        if (g < WRIST_GAIN_MIN) { g = WRIST_GAIN_MIN; }
+        if (g > WRIST_GAIN_MAX) { g = WRIST_GAIN_MAX; }
+        Storage.setValue("wristUserPowerGain", g);
+    }
+
+    static function resetWristCalibration() as Void {
+        Storage.deleteValue("wristUserPowerGain");
+    }
+
     // Alias for explicit user login display
     static function getUserLogin() as String {
         return getUserId();

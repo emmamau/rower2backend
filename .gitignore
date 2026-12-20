@@ -34,6 +34,10 @@ dist-ssr/
 .env.*.local
 !.env.example
 
+# Workout Fetcher Tokens & Downloaded Data
+tokens/
+data/
+
 # OS & Editor Artifacts
 .DS_Store
 Thumbs.db
