@@ -64,6 +64,9 @@ DEFAULT_ALGO: Dict[str, float] = {
     "HANDLE_LEN_BASE_M": 1.05,
     "HANDLE_LEN_REF_AEFF": 5.60,
     "HANDLE_LEN_SLOPE": 0.008,
+    "CAL_REF_IMPULSE_MS": 5.65,
+    "CAL_IMPULSE_EXP": 0.00,
+    "HANDLE_LEN_IMPULSE_SLOPE": 0.000,
     "MIN_HANDLE_LENGTH_M": 0.85,
     "MAX_HANDLE_LENGTH_M": 1.25,
     "FORCE_FORM_FACTOR": 0.618,
@@ -131,6 +134,9 @@ def apply_calibration_to_mc(
         "AEFF_SESSION_BASE_ALPHA": 4,
         "HANDLE_LEN_BASE_M": 2,
         "HANDLE_LEN_SLOPE": 3,
+        "CAL_REF_IMPULSE_MS": 2,
+        "CAL_IMPULSE_EXP": 3,
+        "HANDLE_LEN_IMPULSE_SLOPE": 3,
         "FORCE_FORM_FACTOR": 3,
     }
 
@@ -672,14 +678,19 @@ def load_fit_accelerometer_25hz(path: Path) -> Optional[pd.DataFrame]:
 def replay_wrist_estimator_25hz(
     accel_df: pd.DataFrame,
     algo: Optional[Dict[str, float]] = None,
+    mode: str = "legacy",
 ) -> Dict[str, Any]:
     """
     Rejoue fidèlement en Python la détection de coups de WristRowerEstimator.processAccelSamples()
     sur un flux accéléromètre 25 Hz (Mode 2 SensorLogger).
+    Supporte mode='legacy' (norme 3D dynamique) et mode='horizontal_signed'
+    (projection horizontale perpendiculaire à g + suivi O(1) de l'axe principal de tirage).
     """
+    if mode not in ("legacy", "horizontal_signed"):
+        raise ValueError(f"Mode replay invalide : {mode}")
     c = algo if algo is not None else CURRENT_ALGO
     if accel_df is None or len(accel_df) < 25:
-        return {"status": "empty", "n_samples": 0}
+        return {"status": "empty", "mode": mode, "n_samples": 0}
 
     t = accel_df["t_s"].to_numpy(dtype=float)
     x = accel_df["x_mg"].to_numpy(dtype=float)
@@ -696,6 +707,9 @@ def replay_wrist_estimator_25hz(
     max_aeff = float(c.get("MAX_DRIVE_ACCEL_MS2", 18.00))
 
     gx, gy, gz = float(x[0]), float(y[0]), float(z[0])
+    has_u = False
+    ux, uy, uz = 0.0, 0.0, 0.0
+    last_stroke_t = float(t[0])
     smooth_buf = [0.0] * 4
     smooth_idx = 0
     smooth_count = 0
@@ -730,7 +744,51 @@ def replay_wrist_estimator_25hz(
         gy += (fy - gy) * alpha_g
         gz += (fz - gz) * alpha_g
 
-        dyn = math.sqrt(((fx - gx) * mg_to_ms2) ** 2 + ((fy - gy) * mg_to_ms2) ** 2 + ((fz - gz) * mg_to_ms2) ** 2)
+        dx = (fx - gx) * mg_to_ms2
+        dy = (fy - gy) * mg_to_ms2
+        dz = (fz - gz) * mg_to_ms2
+        if mode == "horizontal_signed":
+            gn = math.sqrt(gx * gx + gy * gy + gz * gz)
+            if gn > 200.0:
+                ghx, ghy, ghz = gx / gn, gy / gn, gz / gn
+                d_dot_g = dx * ghx + dy * ghy + dz * ghz
+                hx = dx - d_dot_g * ghx
+                hy = dy - d_dot_g * ghy
+                hz = dz - d_dot_g * ghz
+            else:
+                ghx, ghy, ghz = 0.0, 0.0, 0.0
+                hx, hy, hz = dx, dy, dz
+            h_norm = math.sqrt(hx * hx + hy * hy + hz * hz)
+            if h_norm >= 2.20:
+                if not has_u:
+                    ux, uy, uz = hx / h_norm, hy / h_norm, hz / h_norm
+                    has_u = True
+                else:
+                    proj = hx * ux + hy * uy + hz * uz
+                    if proj < -2.20 and (float(t[idx]) - last_stroke_t) >= 3.0:
+                        ux, uy, uz = -ux, -uy, -uz
+                        proj = -proj
+                    if proj > 0.0:
+                        nhx, nhy, nhz = hx / h_norm, hy / h_norm, hz / h_norm
+                        ux = 0.92 * ux + 0.08 * nhx
+                        uy = 0.92 * uy + 0.08 * nhy
+                        uz = 0.92 * uz + 0.08 * nhz
+                        if gn > 200.0:
+                            u_dot_g = ux * ghx + uy * ghy + uz * ghz
+                            ux -= u_dot_g * ghx
+                            uy -= u_dot_g * ghy
+                            uz -= u_dot_g * ghz
+                        un = math.sqrt(ux * ux + uy * uy + uz * uz)
+                        if un > 1e-6:
+                            ux /= un
+                            uy /= un
+                            uz /= un
+                        else:
+                            has_u = False
+            dyn = max(0.0, hx * ux + hy * uy + hz * uz) if has_u else h_norm
+        else:
+            dyn = math.sqrt(dx * dx + dy * dy + dz * dz)
+
         smooth_sum -= smooth_buf[smooth_idx]
         smooth_buf[smooth_idx] = dyn
         smooth_sum += dyn
@@ -789,6 +847,7 @@ def replay_wrist_estimator_25hz(
                                 "tilt_deg": tilt_deg,
                             })
                             last_center = center
+                            last_stroke_t = float(t[idx])
                     in_drive = False
             else:
                 below_end = 0
@@ -802,12 +861,14 @@ def replay_wrist_estimator_25hz(
     spms = [s["spm"] for s in strokes if np.isfinite(s["spm"])]
     return {
         "status": "ok",
+        "mode": mode,
         "n_samples": int(len(t)),
         "duration_s": duration_s,
         "est_rate_hz": round(rate, 2),
         "strokes_detected": len(strokes),
         "mean_spm": float(np.mean(spms)) if spms else float("nan"),
         "mean_aeff": float(np.mean([s["aeff"] for s in strokes])) if strokes else float("nan"),
+        "mean_impulse": float(np.mean([s["impulse"] for s in strokes])) if strokes else float("nan"),
         "mean_drive_ms": float(np.mean([s["drive_ms"] for s in strokes])) if strokes else float("nan"),
         "mean_tilt_deg": float(np.mean([s["tilt_deg"] for s in strokes])) if strokes else float("nan"),
     }
@@ -1442,6 +1503,29 @@ def _compute_sensor_correlations(
     return out
 
 
+def _has_impulse_series(aligned: pd.DataFrame) -> bool:
+    if "gm_wrist_drive_impulse" not in aligned.columns:
+        return False
+    imp = aligned["gm_wrist_drive_impulse"].to_numpy(dtype=float)
+    valid = np.isfinite(imp) & (imp > 0)
+    return int(valid.sum()) >= 10
+
+
+def _extract_impulse_series(
+    aligned: pd.DataFrame,
+    default_ref: float = 5.65,
+) -> np.ndarray:
+    n = len(aligned)
+    if "gm_wrist_drive_impulse" not in aligned.columns:
+        return np.full(n, float(default_ref), dtype=float)
+    raw = aligned["gm_wrist_drive_impulse"].to_numpy(dtype=float)
+    valid = np.isfinite(raw) & (raw > 0)
+    if int(valid.sum()) == 0:
+        return np.full(n, float(default_ref), dtype=float)
+    med = float(np.median(raw[valid]))
+    return pd.Series(np.where(valid, raw, np.nan)).ffill().bfill().fillna(med).to_numpy(dtype=float)
+
+
 def _simulate_variant(
     aligned: pd.DataFrame,
     aeff: np.ndarray,
@@ -1451,7 +1535,7 @@ def _simulate_variant(
     ref_boat_speed: float,
     spm_exp: float,
     accel_exp: float,
-    aeff_norm_mode: str = "adaptive_ema",  # "raw" | "clamp" | "adaptive_ema"
+    aeff_norm_mode: str = "adaptive_ema",  # "raw" | "clamp" | "adaptive_ema" | "impulse_absolute"
     aeff_clamp: Tuple[float, float] = (4.0, 7.0),
     aeff_session_base_alpha: float = 0.02,  # alpha par coup (WristRowerEstimator.AEFF_SESSION_BASE_ALPHA)
     handle_base_m: float = 1.05,
@@ -1459,11 +1543,15 @@ def _simulate_variant(
     handle_spm_slope: float = 0.0,
     force_form_factor: float = 0.618,
     force_gain: float = 1.00,
+    impulse_series: Optional[np.ndarray] = None,
+    impulse_ref: float = 5.65,
+    impulse_exp: float = 0.0,
+    handle_impulse_slope: float = 0.0,
     algo: Optional[Dict[str, float]] = None,
 ) -> Dict[str, Any]:
     """
     Simule en Python une variante embarquée de WristRowerEstimator.mc + RowerDataModel.mc
-    sur les entrées Garmin (spm et aEff reconstruit) et compare à la vérité terrain SmartRow.
+    sur les entrées Garmin (spm et aEff reconstruit ou impulse absolue) et compare à la vérité terrain SmartRow.
     """
     c = algo if algo is not None else CURRENT_ALGO
     spm, active_mask = _extract_effective_spm(aligned, c)
@@ -1473,30 +1561,45 @@ def _simulate_variant(
     ratio_max = float(c.get("AEFF_RATIO_MAX", 1.25))
     base_min = float(c.get("AEFF_SESSION_BASE_MIN", 2.00))
 
-    if aeff_norm_mode == "clamp":
-        aeff_eff = np.clip(aeff, aeff_clamp[0], aeff_clamp[1])
-        aeff_ratio = aeff_eff / c["CAL_REF_ACCEL_MS2"]
-    elif aeff_norm_mode == "adaptive_ema":
-        # Normalisation en ligne O(1) fidèle à WristRowerEstimator.mc (L909-922) :
-        # convertit l'alpha par coup en pas 1 Hz via alpha_1hz = alpha_stroke * (spm / 60).
-        base = np.empty(n, dtype=float)
-        b = float(aeff[0])
-        for i in range(n):
-            if active_mask[i]:
-                alpha_1hz = min(0.5, max(1e-4, aeff_session_base_alpha * (float(spm[i]) / 60.0)))
-                b = (1.0 - alpha_1hz) * b + alpha_1hz * float(aeff[i])
-            base[i] = max(b, base_min)
-        aeff_ratio = np.clip(aeff / base, ratio_min, ratio_max)
-        aeff_eff = c["CAL_REF_ACCEL_MS2"] * aeff_ratio
-    else:
+    imp_safe: Optional[np.ndarray] = None
+    if aeff_norm_mode == "impulse_absolute":
+        if impulse_series is None:
+            raise ValueError("impulse_series est requis en mode aeff_norm_mode='impulse_absolute'.")
+        imp_arr = np.asarray(impulse_series, dtype=float)
+        imp_ref_safe = max(float(impulse_ref), 1.0)
+        imp_safe = np.where(np.isfinite(imp_arr) & (imp_arr > 0), imp_arr, float(impulse_ref))
+        imp_ratio = np.clip(imp_safe / imp_ref_safe, 0.60, 1.50)
+        v_boat = (
+            ref_boat_speed
+            * ((spm / c["CAL_REF_SPM"]) ** spm_exp)
+            * (imp_ratio ** impulse_exp)
+        )
         aeff_eff = aeff
-        aeff_ratio = aeff_eff / c["CAL_REF_ACCEL_MS2"]
+    else:
+        if aeff_norm_mode == "clamp":
+            aeff_eff = np.clip(aeff, aeff_clamp[0], aeff_clamp[1])
+            aeff_ratio = aeff_eff / c["CAL_REF_ACCEL_MS2"]
+        elif aeff_norm_mode == "adaptive_ema":
+            # Normalisation en ligne O(1) fidèle à WristRowerEstimator.mc (L909-922) :
+            # convertit l'alpha par coup en pas 1 Hz via alpha_1hz = alpha_stroke * (spm / 60).
+            base = np.empty(n, dtype=float)
+            b = float(aeff[0])
+            for i in range(n):
+                if active_mask[i]:
+                    alpha_1hz = min(0.5, max(1e-4, aeff_session_base_alpha * (float(spm[i]) / 60.0)))
+                    b = (1.0 - alpha_1hz) * b + alpha_1hz * float(aeff[i])
+                base[i] = max(b, base_min)
+            aeff_ratio = np.clip(aeff / base, ratio_min, ratio_max)
+            aeff_eff = c["CAL_REF_ACCEL_MS2"] * aeff_ratio
+        else:
+            aeff_eff = aeff
+            aeff_ratio = aeff_eff / c["CAL_REF_ACCEL_MS2"]
 
-    v_boat = (
-        ref_boat_speed
-        * ((spm / c["CAL_REF_SPM"]) ** spm_exp)
-        * (aeff_ratio ** accel_exp)
-    )
+        v_boat = (
+            ref_boat_speed
+            * ((spm / c["CAL_REF_SPM"]) ** spm_exp)
+            * (aeff_ratio ** accel_exp)
+        )
     watts_raw = np.clip(c["ERG_DRAG_CONST"] * (v_boat ** 3) * power_cal_factor, 0.0, c["MAX_WATTS"])
     watts = np.where(active_mask, watts_raw, 0.0)
     watts_int = np.floor(watts + 0.5)
@@ -1514,11 +1617,14 @@ def _simulate_variant(
     dist_tared = np.cumsum(c2_speed) - c2_speed[0]
 
     # Longueur de tirage (cm)
-    len_m = (
-        handle_base_m
-        + (aeff_eff - c["HANDLE_LEN_REF_AEFF"]) * handle_slope
-        + (spm - c["CAL_REF_SPM"]) * handle_spm_slope
-    )
+    if aeff_norm_mode == "impulse_absolute" and imp_safe is not None:
+        len_m = handle_base_m + (imp_safe - impulse_ref) * handle_impulse_slope
+    else:
+        len_m = (
+            handle_base_m
+            + (aeff_eff - c["HANDLE_LEN_REF_AEFF"]) * handle_slope
+            + (spm - c["CAL_REF_SPM"]) * handle_spm_slope
+        )
     len_m = np.clip(len_m, c["MIN_HANDLE_LENGTH_M"], c["MAX_HANDLE_LENGTH_M"])
     len_cm = np.floor(len_m * 100.0 + 0.5)
 
@@ -1558,18 +1664,24 @@ def _simulate_variant(
         final_dist_sim,
     )
 
+    params_out: Dict[str, float] = {
+        "POWER_CALIBRATION_FACTOR": round(float(power_cal_factor), 3),
+        "CAL_REF_BOAT_SPEED_MS": round(float(ref_boat_speed), 3),
+        "CAL_SPM_EXP": round(float(spm_exp), 3),
+        "CAL_ACCEL_EXP": round(float(accel_exp), 3),
+        "AEFF_SESSION_BASE_ALPHA": round(float(aeff_session_base_alpha), 4),
+        "HANDLE_LEN_BASE_M": round(float(handle_base_m), 2),
+        "HANDLE_LEN_SLOPE": round(float(handle_slope), 3),
+        "FORCE_FORM_FACTOR": round(float(force_form_factor), 3),
+    }
+    if aeff_norm_mode == "impulse_absolute":
+        params_out["CAL_REF_IMPULSE_MS"] = round(float(impulse_ref), 2)
+        params_out["CAL_IMPULSE_EXP"] = round(float(impulse_exp), 3)
+        params_out["HANDLE_LEN_IMPULSE_SLOPE"] = round(float(handle_impulse_slope), 3)
+
     return {
         "name": name,
-        "params": {
-            "POWER_CALIBRATION_FACTOR": round(float(power_cal_factor), 3),
-            "CAL_REF_BOAT_SPEED_MS": round(float(ref_boat_speed), 3),
-            "CAL_SPM_EXP": round(float(spm_exp), 3),
-            "CAL_ACCEL_EXP": round(float(accel_exp), 3),
-            "AEFF_SESSION_BASE_ALPHA": round(float(aeff_session_base_alpha), 4),
-            "HANDLE_LEN_BASE_M": round(float(handle_base_m), 2),
-            "HANDLE_LEN_SLOPE": round(float(handle_slope), 3),
-            "FORCE_FORM_FACTOR": round(float(force_form_factor), 3),
-        },
+        "params": params_out,
         "loss": loss_info,
         "metrics": metrics,
         "final_dist_sr_m": final_dist_sr,
@@ -2205,6 +2317,268 @@ def _optimize_ab_hr_candidate_multi(
     )
 
 
+def _fit_handle_impulse_params(
+    imp_list: List[np.ndarray],
+    sr_len_list: List[Optional[np.ndarray]],
+    active_list: List[np.ndarray],
+    impulse_ref: float,
+    default_base_m: float,
+    algo: Dict[str, float],
+) -> Tuple[float, float]:
+    """Ajuste (HANDLE_LEN_BASE_M, HANDLE_LEN_IMPULSE_SLOPE) sur la longueur SmartRow."""
+    min_len = float(algo["MIN_HANDLE_LENGTH_M"])
+    max_len = float(algo["MAX_HANDLE_LENGTH_M"])
+    xs: List[np.ndarray] = []
+    ys: List[np.ndarray] = []
+    for imp, sr_len_cm, act in zip(imp_list, sr_len_list, active_list):
+        if sr_len_cm is None:
+            continue
+        m = act & np.isfinite(imp) & (imp > 0) & np.isfinite(sr_len_cm) & (sr_len_cm > 0)
+        if int(m.sum()) >= 5:
+            xs.append(imp[m])
+            ys.append(sr_len_cm[m] / 100.0)
+    if not xs:
+        return round(float(np.clip(default_base_m, min_len, max_len)), 2), 0.0
+
+    imp_all = np.concatenate(xs)
+    len_all = np.concatenate(ys)
+
+    def _len_obj(p: np.ndarray) -> float:
+        base_m, slope = float(p[0]), float(p[1])
+        pred = np.clip(base_m + (imp_all - impulse_ref) * slope, min_len, max_len)
+        return float(np.mean((pred - len_all) ** 2))
+
+    x0 = np.array([float(np.clip(np.mean(len_all), min_len, max_len)), 0.05], dtype=float)
+    bounds = [(min_len, max_len), (0.00, 0.50)]
+    res = minimize(_len_obj, x0, method="L-BFGS-B", bounds=bounds, options={"maxiter": 200})
+    return round(float(res.x[0]), 2), round(float(res.x[1]), 3)
+
+
+def _optimize_ab_impulse_absolute_candidate(
+    aligned: pd.DataFrame,
+    aeff: np.ndarray,
+    algo: Dict[str, float],
+    *,
+    handle_base_m: float,
+    force_form_factor: float,
+) -> Optional[Dict[str, Any]]:
+    """
+    Modèle candidat A/B 'impulse_absolute' (mono-séance) utilisant directement
+    gm_wrist_drive_impulse sans EMA auto-normalisante.
+    Optimise (power_cal_factor, spm_exp, impulse_exp, handle_base_m, handle_impulse_slope).
+    """
+    if not _has_impulse_series(aligned):
+        return None
+
+    spm, active_mask = _extract_effective_spm(aligned, algo)
+    imp_raw = aligned["gm_wrist_drive_impulse"].to_numpy(dtype=float)
+    valid_imp = active_mask & np.isfinite(imp_raw) & (imp_raw > 0)
+    if int(valid_imp.sum()) < 10:
+        return None
+    impulse_ref = round(float(np.median(imp_raw[valid_imp])), 2)
+    imp_series = _extract_impulse_series(aligned, default_ref=impulse_ref)
+
+    sr_power = aligned["sr_power_w"].to_numpy(dtype=float)
+    sr_pace = aligned["sr_pace_s"].to_numpy(dtype=float)
+    sr_final_dist = float(aligned["sr_distance_m_tared"].iloc[-1])
+
+    drag = float(algo["ERG_DRAG_CONST"])
+    v_ref = float(algo["CAL_REF_BOAT_SPEED_MS"])
+    ref_spm = float(algo["CAL_REF_SPM"])
+    max_w = float(algo["MAX_WATTS"])
+    imp_ratio = np.clip(imp_series / max(impulse_ref, 1.0), 0.60, 1.50)
+
+    bounds = [
+        (0.25, 1.50),  # power_cal_factor
+        (0.15, 0.90),  # spm_exp
+        (0.00, 1.20),  # impulse_exp
+    ]
+
+    def _obj(x: np.ndarray) -> float:
+        p_cal, spm_exp, imp_exp = [float(v) for v in x]
+        v_boat = v_ref * ((spm / ref_spm) ** spm_exp) * (imp_ratio ** imp_exp)
+        watts = np.where(active_mask, np.clip(drag * (v_boat ** 3) * p_cal, 0.0, max_w), 0.0)
+        pace = np.where(watts > 0, 500.0 * ((drag / np.maximum(watts, 1.0)) ** (1.0 / 3.0)), np.nan)
+        speed = np.minimum(np.where(watts > 0, (watts / drag) ** (1.0 / 3.0), 0.0), 8.33)
+        final_dist = float(np.sum(speed) - speed[0])
+        return _compute_rowerrace_loss(sr_power, sr_pace, sr_final_dist, watts, pace, final_dist)["total_loss"]
+
+    p_cal_init = float(np.clip(algo["POWER_CALIBRATION_FACTOR"], 0.25, 1.50))
+    best_res = None
+    for x0 in (
+        [p_cal_init, float(np.clip(algo["CAL_SPM_EXP"], 0.15, 0.90)), 0.20],
+        [p_cal_init, 0.50, 0.40],
+    ):
+        rp = minimize(_obj, np.array(x0, dtype=float), method="Powell", bounds=bounds, options={"maxiter": 500, "ftol": 1e-5})
+        rl = minimize(_obj, rp.x, method="L-BFGS-B", bounds=bounds, options={"maxiter": 200})
+        cand = rl if rl.fun <= rp.fun else rp
+        if best_res is None or cand.fun < best_res.fun:
+            best_res = cand
+
+    opt_p_cal = round(float(best_res.x[0]), 3)
+    opt_spm_exp = round(float(best_res.x[1]), 3)
+    opt_imp_exp = round(float(best_res.x[2]), 3)
+    sr_len_arr = aligned["sr_stroke_length_cm"].to_numpy(dtype=float) if "sr_stroke_length_cm" in aligned.columns else None
+    opt_handle_base_m, opt_handle_imp_slope = _fit_handle_impulse_params(
+        [imp_series], [sr_len_arr], [active_mask], impulse_ref, handle_base_m, algo
+    )
+
+    name = f"8. Candidat A/B Impulse absolu (exp={opt_imp_exp:.2f}, ref={impulse_ref:.2f})"
+    return _simulate_variant(
+        aligned,
+        aeff,
+        name=name,
+        power_cal_factor=opt_p_cal,
+        ref_boat_speed=v_ref,
+        spm_exp=opt_spm_exp,
+        accel_exp=0.0,
+        aeff_norm_mode="impulse_absolute",
+        handle_base_m=opt_handle_base_m,
+        handle_slope=0.0,
+        force_form_factor=force_form_factor,
+        impulse_series=imp_series,
+        impulse_ref=impulse_ref,
+        impulse_exp=opt_imp_exp,
+        handle_impulse_slope=opt_handle_imp_slope,
+        algo=algo,
+    )
+
+
+def _optimize_ab_impulse_absolute_candidate_multi(
+    precomp: List[Dict[str, Any]],
+    algo: Dict[str, float],
+    *,
+    handle_base_m: float,
+    force_form_factor: float,
+) -> Optional[Dict[str, Any]]:
+    """
+    Modèle candidat A/B 'impulse_absolute' global sur l'ensemble des séances.
+    Les séances sans gm_wrist_drive_impulse utilisent imp_ratio = 1.0 (repli neutre).
+    """
+    all_valid_imp: List[np.ndarray] = []
+    sessions_with_imp = 0
+    for item in precomp:
+        aligned = item["aligned"]
+        if _has_impulse_series(aligned):
+            raw = aligned["gm_wrist_drive_impulse"].to_numpy(dtype=float)
+            valid = item["active_mask"] & np.isfinite(raw) & (raw > 0)
+            if int(valid.sum()) >= 10:
+                sessions_with_imp += 1
+                all_valid_imp.append(raw[valid])
+
+    if sessions_with_imp == 0:
+        return None
+
+    impulse_ref = round(float(np.median(np.concatenate(all_valid_imp))), 2)
+    imp_series_list: List[np.ndarray] = []
+    imp_ratio_list: List[np.ndarray] = []
+    sr_len_list: List[Optional[np.ndarray]] = []
+    for item in precomp:
+        aligned = item["aligned"]
+        if _has_impulse_series(aligned):
+            imp_s = _extract_impulse_series(aligned, default_ref=impulse_ref)
+        else:
+            imp_s = np.full(item["n"], impulse_ref, dtype=float)
+        imp_series_list.append(imp_s)
+        imp_ratio_list.append(np.clip(imp_s / max(impulse_ref, 1.0), 0.60, 1.50))
+        sr_len_list.append(
+            aligned["sr_stroke_length_cm"].to_numpy(dtype=float)
+            if (_has_impulse_series(aligned) and "sr_stroke_length_cm" in aligned.columns)
+            else None
+        )
+
+    drag = float(algo["ERG_DRAG_CONST"])
+    v_ref = float(algo["CAL_REF_BOAT_SPEED_MS"])
+    ref_spm = float(algo["CAL_REF_SPM"])
+    max_w = float(algo["MAX_WATTS"])
+    weights = [item["weight"] for item in precomp]
+    total_weight = float(sum(weights))
+
+    bounds = [
+        (0.25, 1.50),  # power_cal_factor
+        (0.15, 0.90),  # spm_exp
+        (0.00, 1.20),  # impulse_exp
+    ]
+
+    def _obj(x: np.ndarray) -> float:
+        p_cal, spm_exp, imp_exp = [float(v) for v in x]
+        loss_sum = 0.0
+        for item, imp_ratio in zip(precomp, imp_ratio_list):
+            spm = item["spm"]
+            active_mask = item["active_mask"]
+            v_boat = v_ref * ((spm / ref_spm) ** spm_exp) * (imp_ratio ** imp_exp)
+            watts = np.where(active_mask, np.clip(drag * (v_boat ** 3) * p_cal, 0.0, max_w), 0.0)
+            pace = np.where(watts > 0, 500.0 * ((drag / np.maximum(watts, 1.0)) ** (1.0 / 3.0)), np.nan)
+            speed = np.minimum(np.where(watts > 0, (watts / drag) ** (1.0 / 3.0), 0.0), 8.33)
+            final_dist = float(np.sum(speed) - speed[0])
+            loss_s = _compute_rowerrace_loss(
+                item["sr_power"], item["sr_pace"], item["sr_final_dist"], watts, pace, final_dist
+            )["total_loss"]
+            loss_sum += item["weight"] * loss_s
+        return loss_sum / max(total_weight, 1.0)
+
+    p_cal_init = float(np.clip(algo["POWER_CALIBRATION_FACTOR"], 0.25, 1.50))
+    best_res = None
+    for x0 in (
+        [p_cal_init, float(np.clip(algo["CAL_SPM_EXP"], 0.15, 0.90)), 0.20],
+        [p_cal_init, 0.50, 0.40],
+    ):
+        rp = minimize(_obj, np.array(x0, dtype=float), method="Powell", bounds=bounds, options={"maxiter": 500, "ftol": 1e-5})
+        rl = minimize(_obj, rp.x, method="L-BFGS-B", bounds=bounds, options={"maxiter": 200})
+        cand = rl if rl.fun <= rp.fun else rp
+        if best_res is None or cand.fun < best_res.fun:
+            best_res = cand
+
+    opt_p_cal = round(float(best_res.x[0]), 3)
+    opt_spm_exp = round(float(best_res.x[1]), 3)
+    opt_imp_exp = round(float(best_res.x[2]), 3)
+    opt_handle_base_m, opt_handle_imp_slope = _fit_handle_impulse_params(
+        imp_series_list,
+        sr_len_list,
+        [item["active_mask"] for item in precomp],
+        impulse_ref,
+        handle_base_m,
+        algo,
+    )
+
+    name = f"8. Candidat A/B Impulse absolu (exp={opt_imp_exp:.2f}, ref={impulse_ref:.2f})"
+    per_session_variants: List[Dict[str, Any]] = []
+    for item, imp_s in zip(precomp, imp_series_list):
+        per_session_variants.append(
+            _simulate_variant(
+                item["aligned"],
+                item["aeff"],
+                name=name,
+                power_cal_factor=opt_p_cal,
+                ref_boat_speed=v_ref,
+                spm_exp=opt_spm_exp,
+                accel_exp=0.0,
+                aeff_norm_mode="impulse_absolute",
+                handle_base_m=opt_handle_base_m,
+                handle_slope=0.0,
+                force_form_factor=force_form_factor,
+                impulse_series=imp_s,
+                impulse_ref=impulse_ref,
+                impulse_exp=opt_imp_exp,
+                handle_impulse_slope=opt_handle_imp_slope,
+                algo=algo,
+            )
+        )
+
+    params_out = {
+        "POWER_CALIBRATION_FACTOR": opt_p_cal,
+        "CAL_REF_BOAT_SPEED_MS": round(v_ref, 3),
+        "CAL_SPM_EXP": opt_spm_exp,
+        "CAL_REF_IMPULSE_MS": impulse_ref,
+        "CAL_IMPULSE_EXP": opt_imp_exp,
+        "HANDLE_LEN_BASE_M": opt_handle_base_m,
+        "HANDLE_LEN_IMPULSE_SLOPE": opt_handle_imp_slope,
+        "AB_IMPULSE_SESSIONS_WITH_IMPULSE": sessions_with_imp,
+        "AB_IMPULSE_TOTAL_SESSIONS": len(precomp),
+    }
+    return _aggregate_variant_results(name, per_session_variants, weights, params=params_out)
+
+
 def optimize_ftms_calibration(
     aligned: pd.DataFrame,
     aeff: np.ndarray,
@@ -2370,6 +2744,13 @@ def optimize_ftms_calibration(
         algo,
         eff_hr_profile,
     )
+    ab_impulse_variant = _optimize_ab_impulse_absolute_candidate(
+        aligned,
+        aeff_for_opt,
+        algo,
+        handle_base_m=handle_base_m,
+        force_form_factor=force_form_factor,
+    )
 
     return {
         "converged": bool(best_res.success),
@@ -2378,6 +2759,7 @@ def optimize_ftms_calibration(
         "variant": opt_variant,
         "ab_variant": ab_variant,
         "ab_hr_variant": ab_hr_variant,
+        "ab_impulse_variant": ab_impulse_variant,
     }
 
 
@@ -2587,6 +2969,8 @@ def simulate_wrist_improvements(
         variants.append(opt_result["ab_variant"])
     if opt_result.get("ab_hr_variant") is not None:
         variants.append(opt_result["ab_hr_variant"])
+    if opt_result.get("ab_impulse_variant") is not None:
+        variants.append(opt_result["ab_impulse_variant"])
 
     return {
         "status": "ok",
@@ -2774,13 +3158,24 @@ def print_report(
                 )
         if replay_25hz and replay_25hz.get("status") == "ok":
             print(
-                f"  Replay 25 Hz (SensorLogger) : {replay_25hz['n_samples']} éch. "
+                f"  Replay 25 Hz legacy         : {replay_25hz['n_samples']} éch. "
                 f"({replay_25hz['est_rate_hz']:.1f} Hz, {replay_25hz['duration_s']:.0f}s) | "
                 f"Coups={replay_25hz['strokes_detected']} | "
                 f"SPM moy={_fmt(replay_25hz.get('mean_spm'), 1)} | "
                 f"aEff moy={_fmt(replay_25hz.get('mean_aeff'), 2)} m/s² | "
+                f"Imp moy={_fmt(replay_25hz.get('mean_impulse'), 2)} m/s | "
                 f"Drive moy={_fmt(replay_25hz.get('mean_drive_ms'), 0)} ms"
             )
+            r_horiz = replay_25hz.get("horizontal_signed")
+            if r_horiz and r_horiz.get("status") == "ok":
+                print(
+                    f"  Replay 25 Hz horiz_signed   : "
+                    f"Coups={r_horiz['strokes_detected']} | "
+                    f"SPM moy={_fmt(r_horiz.get('mean_spm'), 1)} | "
+                    f"aEff moy={_fmt(r_horiz.get('mean_aeff'), 2)} m/s² | "
+                    f"Imp moy={_fmt(r_horiz.get('mean_impulse'), 2)} m/s | "
+                    f"Drive moy={_fmt(r_horiz.get('mean_drive_ms'), 0)} ms"
+                )
         len_str = f"{ae['sr_mean_length_m']*100:.1f} cm" if ae.get("sr_mean_length_m") is not None else "N/A"
         ff_str = f"{ae['sr_mean_form_factor']:.3f}" if ae.get("sr_mean_form_factor") is not None else "N/A"
         print(
@@ -3366,6 +3761,12 @@ def optimize_ftms_calibration_multi(
         algo,
         eff_hr_profile,
     )
+    ab_impulse_variant = _optimize_ab_impulse_absolute_candidate_multi(
+        precomp,
+        algo,
+        handle_base_m=handle_base_m,
+        force_form_factor=force_form_factor,
+    )
 
     return {
         "converged": bool(best_res.success),
@@ -3374,6 +3775,7 @@ def optimize_ftms_calibration_multi(
         "variant": agg_opt_variant,
         "per_session_variants": per_session_opt,
         "ab_hr_variant": ab_hr_variant,
+        "ab_impulse_variant": ab_impulse_variant,
         "hr_profile": eff_hr_profile,
     }
 
@@ -3556,6 +3958,8 @@ def simulate_wrist_improvements_multi(
     agg_variants.append(opt_result["variant"])
     if opt_result.get("ab_hr_variant") is not None:
         agg_variants.append(opt_result["ab_hr_variant"])
+    if opt_result.get("ab_impulse_variant") is not None:
+        agg_variants.append(opt_result["ab_impulse_variant"])
 
     per_session_summary: List[Dict[str, Any]] = []
     for idx_s, s in enumerate(valid_sessions):
@@ -3664,6 +4068,17 @@ def print_global_report(
         )
 
     cal = global_sim.get("calibration")
+    imp_variants = [v for v in global_sim.get("variants", []) if v["name"].startswith("8. Candidat A/B Impulse absolu")]
+    if imp_variants and imp_variants[0].get("params"):
+        ip = imp_variants[0]["params"]
+        print("\n  Constantes optimales A/B Impulse absolu (hors --apply) :")
+        print(
+            f"    Séances avec wrist_drive_impulse : {ip.get('AB_IMPULSE_SESSIONS_WITH_IMPULSE')}/{ip.get('AB_IMPULSE_TOTAL_SESSIONS')} | "
+            f"POWER_CAL={ip.get('POWER_CALIBRATION_FACTOR'):.3f} | V_REF={ip.get('CAL_REF_BOAT_SPEED_MS'):.3f} | "
+            f"SPM_EXP={ip.get('CAL_SPM_EXP'):.3f} | REF_IMP={ip.get('CAL_REF_IMPULSE_MS'):.2f} m/s | "
+            f"IMP_EXP={ip.get('CAL_IMPULSE_EXP'):.3f} | LEN_BASE={ip.get('HANDLE_LEN_BASE_M'):.2f} m | "
+            f"LEN_IMP_SLOPE={ip.get('HANDLE_LEN_IMPULSE_SLOPE'):.3f}"
+        )
     if cal:
         print("\n[G3] RECALIBRATION FTMS GLOBALE RECOMMANDÉE POUR WristRowerEstimator.mc (rowerrace.com)")
         if estimator_meta is not None:
@@ -3817,7 +4232,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             if gm_path.suffix.lower() == ".fit":
                 accel_df = load_fit_accelerometer_25hz(gm_path)
                 if accel_df is not None:
-                    replay_25hz_s = replay_wrist_estimator_25hz(accel_df, algo=algo)
+                    replay_25hz_s = replay_wrist_estimator_25hz(accel_df, algo=algo, mode="legacy")
+                    replay_25hz_s["horizontal_signed"] = replay_wrist_estimator_25hz(
+                        accel_df, algo=algo, mode="horizontal_signed"
+                    )
 
             metrics_s = compute_all_metrics(aligned)
             hr_profile_s = resolve_hr_profile(
@@ -3954,7 +4372,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         aligned = align_series(sr_df, gm_df, lag_s=0, align_mode="utc")
         accel_df = load_fit_accelerometer_25hz(args.shadow_fit)
         if accel_df is not None:
-            replay_25hz = replay_wrist_estimator_25hz(accel_df, algo=algo)
+            replay_25hz = replay_wrist_estimator_25hz(accel_df, algo=algo, mode="legacy")
+            replay_25hz["horizontal_signed"] = replay_wrist_estimator_25hz(
+                accel_df, algo=algo, mode="horizontal_signed"
+            )
     else:
         sr_path = args.smartrow if args.smartrow is not None else _resolve_default_path(
             ["data/smartRow.fit", "data/smartrow.fit", "data/smartrow.csv"]
@@ -3977,7 +4398,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         if gm_path.suffix.lower() == ".fit":
             accel_df = load_fit_accelerometer_25hz(gm_path)
             if accel_df is not None:
-                replay_25hz = replay_wrist_estimator_25hz(accel_df, algo=algo)
+                replay_25hz = replay_wrist_estimator_25hz(accel_df, algo=algo, mode="legacy")
+                replay_25hz["horizontal_signed"] = replay_wrist_estimator_25hz(
+                    accel_df, algo=algo, mode="horizontal_signed"
+                )
 
     metrics = compute_all_metrics(aligned)
     single_hr_profile = resolve_hr_profile(

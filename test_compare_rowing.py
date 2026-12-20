@@ -289,8 +289,8 @@ class TestWristTraceAndShadowMode(unittest.TestCase):
         corrs = sim["aeff_stats"]["sensor_correlations"]
         for s_key in ("wrist_spm", "wrist_aeff", "wrist_drive_impulse", "wrist_drive_peak", "wrist_mean_accel", "wrist_drive_ms", "wrist_tilt_deg"):
             self.assertIn(s_key, corrs)
-        # 6 base variants (0..5) + Variant 6 A/B candidate
-        self.assertEqual(len(sim["variants"]), 7)
+        # 6 base variants (0..5) + Variant 6 A/B (drive/tilt) + Variant 8 A/B (impulse_absolute)
+        self.assertEqual(len(sim["variants"]), 8)
         cal = sim["calibration"]
         self.assertIn("DRIVE_MEAN_ACCEL_WEIGHT", cal["recommended_constants"])
         self.assertLess(cal["optimizer_loss"], cal["current_mc_loss"])
@@ -579,6 +579,156 @@ class TestHeartRateSupport(unittest.TestCase):
             # HR A/B candidate improves or matches global optimized loss without altering --apply constants
             self.assertLessEqual(hr_variants[0]["loss"]["total_loss"], gsim["calibration"]["optimizer_loss"] + 1e-3)
             self.assertNotIn("AB_HR_HRR_K", gsim["calibration"]["recommended_constants"])
+
+
+class TestImpulseAbsoluteAndHorizontalSigned(unittest.TestCase):
+    def test_simulate_variant_impulse_absolute_distinguishes_effort_at_same_spm(self) -> None:
+        n = 60
+        aligned = pd.DataFrame({
+            "gm_spm": np.full(n, 26.0),
+            "gm_power_w": np.full(n, 110.0),
+            "sr_power_w": np.full(n, 110.0),
+            "sr_pace_s": np.full(n, 145.0),
+            "sr_distance_m_tared": np.cumsum(np.full(n, 3.4)),
+            "sr_stroke_length_cm": np.full(n, 105.0),
+        })
+        aeff_dummy = np.full(n, 5.60)
+        soft = cr._simulate_variant(
+            aligned,
+            aeff_dummy,
+            name="soft",
+            power_cal_factor=0.556,
+            ref_boat_speed=3.93,
+            spm_exp=0.45,
+            accel_exp=0.0,
+            aeff_norm_mode="impulse_absolute",
+            impulse_series=np.full(n, 4.76),
+            impulse_ref=5.65,
+            impulse_exp=0.35,
+            handle_base_m=1.05,
+            handle_impulse_slope=0.14,
+        )
+        hard = cr._simulate_variant(
+            aligned,
+            aeff_dummy,
+            name="hard",
+            power_cal_factor=0.556,
+            ref_boat_speed=3.93,
+            spm_exp=0.45,
+            accel_exp=0.0,
+            aeff_norm_mode="impulse_absolute",
+            impulse_series=np.full(n, 6.12),
+            impulse_ref=5.65,
+            impulse_exp=0.35,
+            handle_base_m=1.05,
+            handle_impulse_slope=0.14,
+        )
+        soft_power = soft["metrics"]["power_w"]["gm_mean"]
+        hard_power = hard["metrics"]["power_w"]["gm_mean"]
+        soft_len = soft["metrics"]["stroke_length_cm"]["gm_mean"]
+        hard_len = hard["metrics"]["stroke_length_cm"]["gm_mean"]
+        self.assertGreater(hard_power, soft_power + 25.0)
+        self.assertGreater(hard_len, soft_len + 12.0)
+
+    def test_replay_horizontal_signed_separates_drive_from_braking(self) -> None:
+        rate = 25.0
+        duration_s = 20.0
+        n = int(duration_s * rate)
+        t = np.arange(n) / rate
+        x = np.zeros(n, dtype=float)
+        y = np.zeros(n, dtype=float)
+        z = np.full(n, 1000.0, dtype=float)
+
+        for k in range(8):
+            t_start = 0.5 + k * 2.3
+            drive_mask = (t >= t_start) & (t < t_start + 0.65)
+            brake_mask = (t >= t_start + 0.65) & (t < t_start + 1.15)
+            if drive_mask.any():
+                phase_d = (t[drive_mask] - t_start) / 0.65
+                x[drive_mask] = 700.0 * np.sin(np.pi * phase_d)
+                z[drive_mask] += 300.0 * np.sin(np.pi * phase_d)
+            if brake_mask.any():
+                phase_b = (t[brake_mask] - (t_start + 0.65)) / 0.50
+                x[brake_mask] = -650.0 * np.sin(np.pi * phase_b)
+                z[brake_mask] += 300.0 * np.sin(np.pi * phase_b)
+
+        accel_df = pd.DataFrame({"t_s": t, "x_mg": x, "y_mg": y, "z_mg": z})
+        res = cr.replay_wrist_estimator_25hz(accel_df, mode="horizontal_signed")
+        self.assertEqual(res["status"], "ok")
+        self.assertGreaterEqual(res["strokes_detected"], 6)
+        self.assertGreaterEqual(res["mean_drive_ms"], 450.0)
+        self.assertLessEqual(res["mean_drive_ms"], 850.0)
+        self.assertGreater(res["mean_impulse"], 0.0)
+
+        res_legacy = cr.replay_wrist_estimator_25hz(accel_df, mode="legacy")
+        self.assertEqual(res_legacy["status"], "ok")
+        self.assertIn("mean_impulse", res_legacy)
+        self.assertGreater(res_legacy["mean_impulse"], 0.0)
+
+    def test_ab_impulse_absolute_variant_and_defaults(self) -> None:
+        for key in ("CAL_REF_IMPULSE_MS", "CAL_IMPULSE_EXP", "HANDLE_LEN_IMPULSE_SLOPE"):
+            self.assertIn(key, cr.DEFAULT_ALGO)
+
+        n = 120
+        ts = pd.date_range("2026-12-16T10:00:00Z", periods=n, freq="1s")
+        # Constant SPM=24 while effort (impulse) varies strongly between halves
+        spm = np.full(n, 24.0)
+        imp = np.concatenate([np.full(n // 2, 4.70), np.full(n - n // 2, 6.40)])
+        v_true = 3.93 * ((imp / 5.65) ** 0.35)
+        sr_power = np.round(2.80 * (v_true ** 3) * 0.556)
+        sr_pace = np.round(500.0 * ((2.80 / sr_power) ** (1.0 / 3.0)))
+        sr_speed = (sr_power / 2.80) ** (1.0 / 3.0)
+        sr_len_cm = np.round((1.05 + (imp - 5.65) * 0.14) * 100.0)
+
+        aligned = pd.DataFrame(
+            {
+                "sr_spm": spm,
+                "sr_power_w": sr_power,
+                "sr_pace_s": sr_pace,
+                "sr_distance_m_tared": np.cumsum(sr_speed) - sr_speed[0],
+                "sr_stroke_length_cm": sr_len_cm,
+                "gm_spm": spm,
+                "gm_wrist_spm": spm,
+                "gm_power_w": np.full(n, 100.0),
+                "gm_pace_s": np.full(n, 152.0),
+                "gm_distance_m_tared": np.cumsum(np.full(n, 3.3)) - 3.3,
+                "gm_wrist_aeff": np.full(n, 5.60),
+                "gm_wrist_drive_impulse": imp,
+            },
+            index=ts,
+        )
+        sim = cr.simulate_wrist_improvements(aligned)
+        self.assertEqual(sim["status"], "ok")
+        v8 = [v for v in sim["variants"] if v["name"].startswith("8. Candidat A/B Impulse absolu")]
+        self.assertEqual(len(v8), 1)
+        self.assertLess(v8[0]["loss"]["total_loss"], sim["variants"][0]["loss"]["total_loss"])
+        self.assertIn("CAL_IMPULSE_EXP", v8[0]["params"])
+        self.assertIn("HANDLE_LEN_IMPULSE_SLOPE", v8[0]["params"])
+
+        session_entry = {
+            "sr_path": Path("smartRow-20261216-1000.csv"),
+            "gm_path": Path("garmin-20261216-1000.fit"),
+            "gm_meta": None,
+            "start_utc": ts[0].isoformat(),
+            "applied_lag_s": 0,
+            "aligned": aligned,
+            "sim": sim,
+        }
+        gsim = cr.simulate_wrist_improvements_multi([session_entry])
+        self.assertEqual(gsim["status"], "ok")
+        gv8 = [v for v in gsim["variants"] if v["name"].startswith("8. Candidat A/B Impulse absolu")]
+        self.assertEqual(len(gv8), 1)
+        self.assertLess(gv8[0]["loss"]["total_loss"], gsim["variants"][0]["loss"]["total_loss"])
+        for k in (
+            "POWER_CALIBRATION_FACTOR",
+            "CAL_REF_BOAT_SPEED_MS",
+            "CAL_SPM_EXP",
+            "CAL_REF_IMPULSE_MS",
+            "CAL_IMPULSE_EXP",
+            "HANDLE_LEN_BASE_M",
+            "HANDLE_LEN_IMPULSE_SLOPE",
+        ):
+            self.assertIn(k, gv8[0]["params"])
 
 
 if __name__ == "__main__":
