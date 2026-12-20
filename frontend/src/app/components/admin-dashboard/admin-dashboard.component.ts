@@ -67,6 +67,7 @@ export class AdminDashboardComponent implements OnInit {
     maxParticipants: 100,
     noShowTimeoutMinutes: 120,
     openBeforeStartMinutes: DEFAULT_OPEN_BEFORE_START_MINUTES,
+    autoStartEnabled: false,
     isActive: true,
     recurrenceMode: 'weekly',
     weekdays: [0],
@@ -75,6 +76,8 @@ export class AdminDashboardComponent implements OnInit {
     anchorDate: new Date().toISOString().slice(0, 10),
     timezone: 'Europe/Paris'
   };
+  private permanentCountdownTimer: any = null;
+  permanentNowMs = Date.now();
 
   // Feedback notifications
   feedbackMessage = '';
@@ -237,6 +240,10 @@ export class AdminDashboardComponent implements OnInit {
       clearInterval(this.permanentRoomRefreshTimer);
       this.permanentRoomRefreshTimer = null;
     }
+    if (this.permanentCountdownTimer && tab !== 'permanent') {
+      clearInterval(this.permanentCountdownTimer);
+      this.permanentCountdownTimer = null;
+    }
     if (tab === 'public') {
       this.loadPublicSettings();
     } else if (tab === 'users') {
@@ -248,8 +255,15 @@ export class AdminDashboardComponent implements OnInit {
       this.loadRooms();
     } else if (tab === 'permanent') {
       this.loadPermanentRooms();
+      this.permanentNowMs = Date.now();
       if (!this.permanentRoomRefreshTimer) {
         this.permanentRoomRefreshTimer = setInterval(() => this.loadPermanentRooms(true), 10000);
+      }
+      if (!this.permanentCountdownTimer) {
+        this.permanentCountdownTimer = setInterval(() => {
+          this.permanentNowMs = Date.now();
+          this.cdr.markForCheck();
+        }, 1000);
       }
     } else if (tab === 'plans') {
       this.loadPlans();
@@ -1387,6 +1401,7 @@ export class AdminDashboardComponent implements OnInit {
       maxParticipants: 100,
       noShowTimeoutMinutes: 120,
       openBeforeStartMinutes: DEFAULT_OPEN_BEFORE_START_MINUTES,
+      autoStartEnabled: false,
       isActive: true,
       recurrenceMode: 'weekly',
       weekdays: [0],
@@ -1410,6 +1425,7 @@ export class AdminDashboardComponent implements OnInit {
       maxParticipants: room.maxParticipants,
       noShowTimeoutMinutes: room.noShowTimeoutMinutes || 120,
       openBeforeStartMinutes: room.openBeforeStartMinutes ?? DEFAULT_OPEN_BEFORE_START_MINUTES,
+      autoStartEnabled: Boolean(room.autoStartEnabled),
       isActive: room.isActive,
       recurrenceMode: room.recurrenceMode,
       weekdays: Array.isArray(room.weekdays) ? [...room.weekdays] : [0],
@@ -1602,5 +1618,33 @@ export class AdminDashboardComponent implements OnInit {
     const dayNames: Record<number, string> = { 0: 'Dim', 1: 'Lun', 2: 'Mar', 3: 'Mer', 4: 'Jeu', 5: 'Ven', 6: 'Sam' };
     const days = (room.weekdays || []).map((d) => dayNames[d] ?? d).join(', ');
     return `${days} à ${room.timeOfDay}`;
+  }
+
+  getPermanentAutoStartLocalTime(room: PermanentRoomItem): string {
+    if (!room.autoStartEnabled || !room.lockedAt) return '';
+    const d = new Date(room.lockedAt);
+    if (Number.isNaN(d.getTime())) return '';
+    try {
+      return new Intl.DateTimeFormat('fr-FR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(d);
+    } catch {
+      return '';
+    }
+  }
+
+  getPermanentAutoStartCountdown(room: PermanentRoomItem): string {
+    if (!room.autoStartEnabled || room.currentRaceStatus !== 'LOBBY' || !room.lockedAt) return '';
+    const lockedMs = new Date(room.lockedAt).getTime();
+    if (Number.isNaN(lockedMs)) return '';
+    const remainingSec = Math.ceil((lockedMs - this.permanentNowMs) / 1000);
+    if (remainingSec <= 0) return 'imminent';
+    const h = Math.floor(remainingSec / 3600);
+    const m = Math.floor((remainingSec % 3600) / 60);
+    const s = remainingSec % 60;
+    if (h > 0) return `dans ${h}h ${String(m).padStart(2, '0')}m`;
+    if (m > 0) return `dans ${m}m ${String(s).padStart(2, '0')}s`;
+    return `dans ${s}s`;
   }
 }

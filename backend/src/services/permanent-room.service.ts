@@ -26,6 +26,8 @@ import {
 const PermanentRooms = db.permanentRooms;
 const Races = db.races;
 
+export const PERMANENT_ROOM_AUTO_START_GRACE_MS = 5 * 60 * 1000; // 5 minutes grace period after lockedAt
+
 export interface PermanentRoomInput {
   pinCode?: string;
   title?: string;
@@ -35,6 +37,7 @@ export interface PermanentRoomInput {
   maxParticipants?: number;
   noShowTimeoutMinutes?: number;
   openBeforeStartMinutes?: number | null;
+  autoStartEnabled?: boolean;
   isActive?: boolean;
   recurrenceMode?: PermanentRecurrenceMode;
   weekdays?: number[];
@@ -46,6 +49,7 @@ export interface PermanentRoomInput {
 
 export interface PermanentRoomDTO extends PermanentRoomAttributes {
   openBeforeStartMinutes: number;
+  autoStartEnabled: boolean;
   connectedCount: number;
   currentRaceStatus: string | null;
   isOpenForJoin: boolean;
@@ -74,6 +78,7 @@ export interface PermanentJoinEvaluation {
   opensAt?: string | null;
   lockedAt?: string | null;
   openBeforeStartMinutes?: number;
+  autoStartEnabled?: boolean;
   formattedNextStart?: string;
   timezone?: string;
   maxParticipants?: number;
@@ -127,6 +132,7 @@ export class PermanentRoomService {
         if (!normalizedPin) continue;
         plain.pinCode = normalizedPin;
         plain.openBeforeStartMinutes = normalizeOpenBeforeStartMinutes(plain.openBeforeStartMinutes);
+        plain.autoStartEnabled = Boolean(plain.autoStartEnabled);
 
         this.cache.set(plain.id, plain);
         this.pinToRoomId.set(normalizedPin, plain.id);
@@ -182,8 +188,35 @@ export class PermanentRoomService {
             continue;
           }
 
-          // Expiration automatique si l'admin ne déclenche jamais le départ
+          // Départ automatique ou expiration no-show en LOBBY
           if (live.status === "LOBBY") {
+            const openBeforeStartMinutes = normalizeOpenBeforeStartMinutes(room.openBeforeStartMinutes);
+            const opensAtBase = live.scheduledStartTime || room.nextStartAt || live.createdAt || now;
+            const lockedAt = live.permanentLockedAt
+              ? new Date(live.permanentLockedAt)
+              : new Date(new Date(opensAtBase).getTime() + openBeforeStartMinutes * 60 * 1000);
+
+            if (room.autoStartEnabled && !Number.isNaN(lockedAt.getTime()) && now.getTime() >= lockedAt.getTime()) {
+              const participantCount = live.participants?.size || 0;
+              if (participantCount === 0) {
+                console.log(`[PermanentRoomService] Auto-start skipped (0 participant) for ${room.pinCode} (${room.id}). Advancing to next occurrence.`);
+                await this.skipToNextOccurrence(room.id, now);
+                continue;
+              }
+              if (now.getTime() > lockedAt.getTime() + PERMANENT_ROOM_AUTO_START_GRACE_MS) {
+                console.log(`[PermanentRoomService] Auto-start grace period expired (> 5 min) for ${room.pinCode} (${room.id}). Advancing to next occurrence.`);
+                await this.skipToNextOccurrence(room.id, now);
+                continue;
+              }
+              console.log(`[PermanentRoomService] Auto-start triggered at lockedAt for ${room.pinCode} (${room.id}) with ${participantCount} participant(s).`);
+              try {
+                await this.triggerStart(room.id);
+              } catch (startErr) {
+                console.warn(`[PermanentRoomService] Auto-start skipped for ${room.pinCode}:`, startErr);
+              }
+              continue;
+            }
+
             const openedAtMs = (live.permanentOpenedAt || live.createdAt || now).getTime();
             const timeoutMs = Math.max(15, Number(room.noShowTimeoutMinutes) || 120) * 60 * 1000;
             if (now.getTime() >= openedAtMs + timeoutMs) {
@@ -250,6 +283,7 @@ export class PermanentRoomService {
     return {
       ...room,
       openBeforeStartMinutes,
+      autoStartEnabled: Boolean(room.autoStartEnabled),
       connectedCount,
       currentRaceStatus: isActiveLive ? (live?.status || null) : null,
       isOpenForJoin,
@@ -314,6 +348,7 @@ export class PermanentRoomService {
       : null;
     const timezone = normalizeTimezone(input.timezone || DEFAULT_PERMANENT_TIMEZONE);
     const isActive = input.isActive !== false;
+    const autoStartEnabled = Boolean(input.autoStartEnabled);
 
     const nextStartAt = computeNextOccurrence(
       {
@@ -337,6 +372,7 @@ export class PermanentRoomService {
       maxParticipants,
       noShowTimeoutMinutes,
       openBeforeStartMinutes,
+      autoStartEnabled,
       isActive,
       recurrenceMode,
       weekdays,
@@ -400,6 +436,9 @@ export class PermanentRoomService {
         throw err;
       }
       updated.openBeforeStartMinutes = openWindowCheck.value ?? DEFAULT_OPEN_BEFORE_START_MINUTES;
+    }
+    if (input.autoStartEnabled !== undefined) {
+      updated.autoStartEnabled = Boolean(input.autoStartEnabled);
     }
     if (input.isActive !== undefined) {
       updated.isActive = Boolean(input.isActive);
@@ -465,6 +504,12 @@ export class PermanentRoomService {
         live.permanentTimezone = updated.timezone;
         live.permanentNoShowTimeoutMinutes = updated.noShowTimeoutMinutes;
         live.permanentOpenBeforeStartMinutes = normalizeOpenBeforeStartMinutes(updated.openBeforeStartMinutes);
+        live.permanentAutoStartEnabled = Boolean(updated.autoStartEnabled);
+        if (live.scheduledStartTime) {
+          live.permanentLockedAt = new Date(
+            live.scheduledStartTime.getTime() + live.permanentOpenBeforeStartMinutes * 60 * 1000
+          );
+        }
       }
     }
 
@@ -476,6 +521,7 @@ export class PermanentRoomService {
       maxParticipants: updated.maxParticipants,
       noShowTimeoutMinutes: updated.noShowTimeoutMinutes,
       openBeforeStartMinutes: normalizeOpenBeforeStartMinutes(updated.openBeforeStartMinutes),
+      autoStartEnabled: Boolean(updated.autoStartEnabled),
       isActive: updated.isActive,
       recurrenceMode: updated.recurrenceMode,
       weekdays: updated.weekdays,
@@ -539,6 +585,8 @@ export class PermanentRoomService {
 
     const raceId = `PERM_RACE_${room.pinCode}_${now.toISOString().replace(/[-:TZ.]/g, "").slice(0, 14)}`;
     const scheduledStart = room.nextStartAt ? new Date(room.nextStartAt) : now;
+    const openBeforeStartMinutes = normalizeOpenBeforeStartMinutes(room.openBeforeStartMinutes);
+    const permanentLockedAt = new Date(scheduledStart.getTime() + openBeforeStartMinutes * 60 * 1000);
 
     const raceState: RaceState = {
       id: raceId,
@@ -570,7 +618,9 @@ export class PermanentRoomService {
       permanentNextStartAt: scheduledStart,
       permanentTimezone: room.timezone,
       permanentNoShowTimeoutMinutes: room.noShowTimeoutMinutes,
-      permanentOpenBeforeStartMinutes: normalizeOpenBeforeStartMinutes(room.openBeforeStartMinutes),
+      permanentOpenBeforeStartMinutes: openBeforeStartMinutes,
+      permanentAutoStartEnabled: Boolean(room.autoStartEnabled),
+      permanentLockedAt,
       createdAt: now,
       participants: new Map(),
       pendingParticipants: new Map(),
@@ -794,7 +844,16 @@ export class PermanentRoomService {
 
     // L'administrateur et les joueurs déjà inscrits peuvent toujours entrer (supervision / reconnexion)
     if (alreadyIn || isAdmin) {
-      return { matched: true, allowed: true, room, race: live, opensAt: opensAtIso, lockedAt: lockedAtIso, openBeforeStartMinutes };
+      return {
+        matched: true,
+        allowed: true,
+        room,
+        race: live,
+        opensAt: opensAtIso,
+        lockedAt: lockedAtIso,
+        openBeforeStartMinutes,
+        autoStartEnabled: Boolean(room.autoStartEnabled),
+      };
     }
 
     // Calcul de la fenêtre sur l'occurrence courante (verrouillage dès lockedAt ou départ COUNTDOWN/RUNNING)
@@ -861,6 +920,7 @@ export class PermanentRoomService {
       opensAt: liveWindow.opensAt ? liveWindow.opensAt.toISOString() : opensAtIso,
       lockedAt: liveWindow.lockedAt ? liveWindow.lockedAt.toISOString() : lockedAtIso,
       openBeforeStartMinutes,
+      autoStartEnabled: Boolean(room.autoStartEnabled),
     };
   }
 

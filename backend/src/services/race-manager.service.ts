@@ -145,6 +145,8 @@ export interface RaceState {
   permanentTimezone?: string;
   permanentNoShowTimeoutMinutes?: number;
   permanentOpenBeforeStartMinutes?: number;
+  permanentAutoStartEnabled?: boolean;
+  permanentLockedAt?: Date;
   // Coach Mode (Club / Élite)
   coachMode?: "none" | "ghost" | "plan";
   coachPlanId?: string;
@@ -349,6 +351,21 @@ export function getWaitingStatusMessage(race: RaceState, now: Date = new Date())
       const durationStr = formatDetailedCountdown(msUntilStart);
       return `Départ dans ${durationStr}`;
     }
+  }
+  if (race.isPermanent && race.permanentAutoStartEnabled && race.permanentLockedAt) {
+    const targetTz = race.permanentTimezone || race.timezone || "Europe/Paris";
+    const timeStr = new Intl.DateTimeFormat("fr-FR", {
+      timeZone: targetTz,
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(race.permanentLockedAt);
+    const tzLabel = formatTimezoneAbbr(race.permanentLockedAt, targetTz);
+    const msUntilStart = race.permanentLockedAt.getTime() - now.getTime();
+    if (msUntilStart <= 0) {
+      return `Départ automatique imminent (prévu à ${timeStr}${tzLabel})`;
+    }
+    const durationStr = formatDetailedCountdown(msUntilStart);
+    return `Départ automatique prévu à ${timeStr}${tzLabel} (dans ${durationStr})`;
   }
   return "En attente du signal de départ de l'organisateur...";
 }

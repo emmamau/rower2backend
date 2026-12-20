@@ -638,6 +638,7 @@ export interface PermanentRoomPayload {
   maxParticipants: number;
   noShowTimeoutMinutes?: number;
   openBeforeStartMinutes?: number;
+  autoStartEnabled?: boolean;
   isActive?: boolean;
   recurrenceMode: 'weekly' | 'interval_days';
   weekdays?: number[];

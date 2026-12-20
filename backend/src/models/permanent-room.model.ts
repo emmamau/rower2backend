@@ -12,6 +12,7 @@ export interface PermanentRoomAttributes {
   maxParticipants: number;      // 1..100
   noShowTimeoutMinutes: number; // auto-expire if admin never starts (default 120)
   openBeforeStartMinutes?: number | null; // opening window duration in minutes before lock (default 30, 5..1440)
+  autoStartEnabled?: boolean;   // if true, auto-starts at lockedAt (opensAt + openBeforeStartMinutes)
   isActive: boolean;
   recurrenceMode: RecurrenceMode;
   weekdays: number[];           // 0 = Sunday .. 6 = Saturday (for 'weekly')
@@ -76,6 +77,11 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Per
         type: DataTypes.INTEGER,
         allowNull: false,
         defaultValue: 30,
+      },
+      autoStartEnabled: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
       },
       isActive: {
         type: DataTypes.BOOLEAN,

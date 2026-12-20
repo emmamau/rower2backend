@@ -11,7 +11,7 @@ const {
   formatOpenWindowMinutes,
   computePermanentRoomWindow,
 } = require(path.join(__dirname, "..", "dist", "utils", "recurrence.util"));
-const { RaceManager } = require(path.join(__dirname, "..", "dist", "services", "race-manager.service"));
+const { RaceManager, getWaitingStatusMessage } = require(path.join(__dirname, "..", "dist", "services", "race-manager.service"));
 const permanentRoomService = require(path.join(__dirname, "..", "dist", "services", "permanent-room.service")).default;
 
 async function runTests() {
@@ -236,11 +236,120 @@ async function runTests() {
   assert.strictEqual(threwHigh400, true);
   console.log("  [PASS] createRoom rejects out-of-range openBeforeStartMinutes with HTTP 400");
 
-  // Cleanup
+  // Cleanup first test room
   rm.unregisterPermanentRaceState(liveRace.id, testRoom.pinCode);
   rm.releasePermanentPin(testRoom.pinCode);
   permanentRoomService.cache.delete(testRoom.id);
   permanentRoomService.pinToRoomId.delete(testRoom.pinCode);
+
+  // 7. Auto-start optional feature tests
+  const baseOpen = new Date("2026-12-20T09:00:00.000Z");
+  const baseLocked = new Date(baseOpen.getTime() + 30 * 60 * 1000); // +30m
+
+  const makeAutoRoom = (id, pin, autoStartEnabled) => ({
+    id,
+    pinCode: pin,
+    title: "Auto Start Test",
+    scenery: "paris",
+    targetDistance: 5000,
+    maxDurationMinutes: 60,
+    maxParticipants: 20,
+    noShowTimeoutMinutes: 120,
+    openBeforeStartMinutes: 30,
+    autoStartEnabled,
+    isActive: true,
+    recurrenceMode: "weekly",
+    weekdays: [0],
+    intervalDays: null,
+    timeOfDay: "10:00",
+    anchorDate: null,
+    timezone: "Europe/Paris",
+    nextStartAt: baseOpen,
+    currentRaceId: null,
+    lastRaceId: null,
+    createdByUserId: "admin_1",
+  });
+
+  // 7a. Default DTO has autoStartEnabled: false
+  const manualRoom = makeAutoRoom("PERM_AUTO_OFF", "AUT00", false);
+  assert.strictEqual(permanentRoomService.toDTO(manualRoom, baseOpen).autoStartEnabled, false);
+  console.log("  [PASS] DTO exposes autoStartEnabled: false by default");
+
+  // 7b. Auto-start triggers COUNTDOWN at lockedAt with >= 1 participant
+  const autoRoom = makeAutoRoom("PERM_AUTO_ON", "AUT01", true);
+  permanentRoomService.cache.set(autoRoom.id, autoRoom);
+  permanentRoomService.pinToRoomId.set(autoRoom.pinCode, autoRoom.id);
+  rm.reservePermanentPin(autoRoom.pinCode);
+  const autoRace = await permanentRoomService.openOccurrence(autoRoom, baseOpen);
+  assert.strictEqual(autoRace.permanentAutoStartEnabled, true);
+  assert.strictEqual(autoRace.permanentLockedAt.toISOString(), baseLocked.toISOString());
+  const msgBefore = getWaitingStatusMessage(autoRace, new Date(baseLocked.getTime() - 60 * 1000));
+  assert.ok(msgBefore.includes("Départ automatique"), `Expected auto-start waiting message, got: ${msgBefore}`);
+
+  autoRace.participants.set("u1", { userId: "u1", name: "Rower 1", lane: 1 });
+  // Tick BEFORE lockedAt -> stays in LOBBY
+  await permanentRoomService.tick(new Date(baseLocked.getTime() - 1000));
+  assert.strictEqual(autoRace.status, "LOBBY");
+  // Tick AT lockedAt -> enters COUNTDOWN (15s)
+  await permanentRoomService.tick(baseLocked);
+  assert.strictEqual(autoRace.status, "COUNTDOWN");
+  assert.strictEqual(autoRace.manualStartTriggered, true);
+  const firstStartAt = autoRace.startAtServerMs;
+  // Subsequent tick -> idempotent, does not alter startAtServerMs
+  await permanentRoomService.tick(new Date(baseLocked.getTime() + 15000));
+  assert.strictEqual(autoRace.startAtServerMs, firstStartAt);
+  rm.unregisterPermanentRaceState(autoRace.id, autoRoom.pinCode);
+  rm.releasePermanentPin(autoRoom.pinCode);
+  permanentRoomService.cache.delete(autoRoom.id);
+  permanentRoomService.pinToRoomId.delete(autoRoom.pinCode);
+  console.log("  [PASS] Auto-start triggers COUNTDOWN at lockedAt with participants and is idempotent");
+
+  // 7c. Auto-start with 0 participant skips to next occurrence
+  const emptyAutoRoom = makeAutoRoom("PERM_AUTO_EMPTY", "AUT02", true);
+  permanentRoomService.cache.set(emptyAutoRoom.id, emptyAutoRoom);
+  permanentRoomService.pinToRoomId.set(emptyAutoRoom.pinCode, emptyAutoRoom.id);
+  rm.reservePermanentPin(emptyAutoRoom.pinCode);
+  await permanentRoomService.openOccurrence(emptyAutoRoom, baseOpen);
+  await permanentRoomService.tick(baseLocked);
+  assert.strictEqual(emptyAutoRoom.currentRaceId, null);
+  assert.ok(new Date(emptyAutoRoom.nextStartAt).getTime() > baseLocked.getTime());
+  rm.releasePermanentPin(emptyAutoRoom.pinCode);
+  permanentRoomService.cache.delete(emptyAutoRoom.id);
+  permanentRoomService.pinToRoomId.delete(emptyAutoRoom.pinCode);
+  console.log("  [PASS] Auto-start with 0 participant skips to next occurrence");
+
+  // 7d. Auto-start past 5-minute grace window skips to next occurrence
+  const lateAutoRoom = makeAutoRoom("PERM_AUTO_LATE", "AUT03", true);
+  permanentRoomService.cache.set(lateAutoRoom.id, lateAutoRoom);
+  permanentRoomService.pinToRoomId.set(lateAutoRoom.pinCode, lateAutoRoom.id);
+  rm.reservePermanentPin(lateAutoRoom.pinCode);
+  const lateAutoRace = await permanentRoomService.openOccurrence(lateAutoRoom, baseOpen);
+  lateAutoRace.participants.set("u1", { userId: "u1", name: "Rower 1", lane: 1 });
+  await permanentRoomService.tick(new Date(baseLocked.getTime() + 6 * 60 * 1000));
+  assert.strictEqual(lateAutoRoom.currentRaceId, null);
+  assert.ok(new Date(lateAutoRoom.nextStartAt).getTime() > baseLocked.getTime());
+  rm.releasePermanentPin(lateAutoRoom.pinCode);
+  permanentRoomService.cache.delete(lateAutoRoom.id);
+  permanentRoomService.pinToRoomId.delete(lateAutoRoom.pinCode);
+  console.log("  [PASS] Auto-start beyond 5-minute grace period skips to next occurrence");
+
+  // 7e. Early manual start prevents auto-start from re-triggering
+  const earlyRoom = makeAutoRoom("PERM_AUTO_EARLY", "AUT04", true);
+  permanentRoomService.cache.set(earlyRoom.id, earlyRoom);
+  permanentRoomService.pinToRoomId.set(earlyRoom.pinCode, earlyRoom.id);
+  rm.reservePermanentPin(earlyRoom.pinCode);
+  const earlyRace = await permanentRoomService.openOccurrence(earlyRoom, baseOpen);
+  earlyRace.participants.set("u1", { userId: "u1", name: "Rower 1", lane: 1 });
+  const manualTrigger = await permanentRoomService.triggerStart(earlyRoom.id, "admin_1");
+  assert.strictEqual(earlyRace.status, "COUNTDOWN");
+  await permanentRoomService.tick(baseLocked);
+  assert.strictEqual(earlyRace.status, "COUNTDOWN");
+  assert.strictEqual(earlyRace.startAtServerMs, manualTrigger.startAtServerMs);
+  rm.unregisterPermanentRaceState(earlyRace.id, earlyRoom.pinCode);
+  rm.releasePermanentPin(earlyRoom.pinCode);
+  permanentRoomService.cache.delete(earlyRoom.id);
+  permanentRoomService.pinToRoomId.delete(earlyRoom.pinCode);
+  console.log("  [PASS] Early manual start prevents auto-start double trigger");
 
   console.log("=== ALL PERMANENT ROOM TESTS PASSED ===");
   process.exit(0);

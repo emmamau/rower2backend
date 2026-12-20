@@ -204,6 +204,19 @@
           </div>
         </div>
 
+        <div style="margin-top: 14px; padding: 12px; border-radius: 8px; background: rgba(30, 41, 59, 0.7); border: 1px solid #334155;">
+          <label style="display: flex; align-items: center; gap: 10px; color: #e2e8f0; font-size: 0.9rem; cursor: pointer;">
+            <input type="checkbox" [(ngModel)]="permanentForm.autoStartEnabled" style="width: 16px; height: 16px; accent-color: #22c55e;" />
+            <span>
+              <strong>Départ automatique à la fermeture de la fenêtre</strong>
+              <span style="color: #94a3b8; font-weight: 400;"> (optionnel)</span>
+            </span>
+          </label>
+          <p style="margin: 6px 0 0 26px; color: #94a3b8; font-size: 0.78rem;">
+            Si activé, la course démarre automatiquement (décompte 15 s) à la fin des {{ formatPermanentOpenWindow(permanentForm.openBeforeStartMinutes) }} d'ouverture si au moins 1 participant est inscrit. Un départ manuel reste possible à tout moment avant l'échéance.
+          </p>
+        </div>
+
         <div class="perm-form-actions">
           <button type="button" class="btn-close" (click)="cancelPermanentRoomForm()">Annuler</button>
           <button
@@ -235,6 +248,18 @@
                 [ngClass]="room.isActive && getPermanentRoomWindowState(room) === 'open' ? 'status-active' : 'status-suspended'"
               >
                 {{ getPermanentRoomStatusLabel(room) }}
+              </span>
+              <span
+                *ngIf="room.autoStartEnabled"
+                style="background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.45); border-radius: 6px; padding: 2px 8px; font-size: 0.75rem; font-weight: 700;"
+              >
+                ⏱ Départ auto
+                <ng-container *ngIf="getPermanentAutoStartLocalTime(room) as localTime">
+                  à {{ localTime }}
+                </ng-container>
+                <ng-container *ngIf="getPermanentAutoStartCountdown(room) as countdown">
+                  ({{ countdown }})
+                </ng-container>
               </span>
             </div>
             <div style="color: #94a3b8; font-size: 0.85rem; margin-top: 6px; display: flex; gap: 14px; flex-wrap: wrap;">
