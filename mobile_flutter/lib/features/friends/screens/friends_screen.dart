@@ -47,8 +47,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen>
     super.dispose();
   }
 
-  bool get _isFr =>
-      ref.read(i18nProvider.notifier).currentLocale.languageCode == 'fr';
+  bool get _isFr => ref.read(i18nProvider) == 'fr';
 
   String _tr(String fr, String en) => _isFr ? fr : en;
 

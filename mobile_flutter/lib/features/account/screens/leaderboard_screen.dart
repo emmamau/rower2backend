@@ -147,7 +147,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(i18nProvider);
+    final lang = ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
     final user = ref.watch(authControllerProvider).valueOrNull;
 
@@ -169,7 +169,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
           tabs: [
             Tab(text: i18n.t('acct_lb_tab_general')),
             Tab(text: i18n.t('acct_lb_tab_duels')),
-            Tab(text: i18n.currentLocale.languageCode == 'fr' ? 'Amis' : 'Friends'),
+            Tab(text: lang == 'fr' ? 'Amis' : 'Friends'),
           ],
         ),
       ),

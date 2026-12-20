@@ -25,8 +25,7 @@ class _FriendsLeaderboardTabState extends ConsumerState<FriendsLeaderboardTab> {
     _load();
   }
 
-  bool get _isFr =>
-      ref.read(i18nProvider.notifier).currentLocale.languageCode == 'fr';
+  bool get _isFr => ref.read(i18nProvider) == 'fr';
 
   String _tr(String fr, String en) => _isFr ? fr : en;
 

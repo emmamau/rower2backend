@@ -37,7 +37,7 @@ class RowerNavigationDrawer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(i18nProvider);
+    final lang = ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
     final authState = ref.watch(authControllerProvider);
     final user = authState.valueOrNull;
@@ -163,12 +163,12 @@ class RowerNavigationDrawer extends ConsumerWidget {
                   _DrawerItem(
                     icon: Icons.people_rounded,
                     iconColor: AppColors.cyan,
-                    title: i18n.currentLocale.languageCode == 'fr' ? 'Amis' : 'Friends',
+                    title: lang == 'fr' ? 'Amis' : 'Friends',
                     subtitle: pendingFriendsCount > 0
-                        ? (i18n.currentLocale.languageCode == 'fr'
+                        ? (lang == 'fr'
                             ? '$pendingFriendsCount invitation(s) en attente'
                             : '$pendingFriendsCount pending request(s)')
-                        : (i18n.currentLocale.languageCode == 'fr'
+                        : (lang == 'fr'
                             ? 'Liste, défis & invitations'
                             : 'List, duels & requests'),
                     onTap: () {

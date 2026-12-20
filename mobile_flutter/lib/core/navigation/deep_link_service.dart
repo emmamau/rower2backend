@@ -163,7 +163,7 @@ AppDeepLinkTarget? parseAppDeepLink(Uri uri) {
   }
 
   if (first == 'friends') {
-    final tab = qp['tab']?.trim().toLowerCase();
+    final tab = q['tab']?.trim().toLowerCase();
     return AppDeepLinkTarget(
       route: AppDeepLinkRoute.friends,
       token: tab,
