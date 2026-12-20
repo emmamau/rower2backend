@@ -1,10 +1,13 @@
-import { Component, Input, Output, EventEmitter, ViewEncapsulation } from '@angular/core';
+import { Component, Input, Output, EventEmitter, ViewEncapsulation, OnInit, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
 import { I18nService } from '../../services/i18n.service';
-import { LiveRacerMetric } from '../../services/socket.service';
+import { FriendsService } from '../../services/friends.service';
+import { SocketService, LiveRacerMetric } from '../../services/socket.service';
 import { NextRaceInfo, PastRaceResult } from '../../models/rower-data.model';
 import { UserProfile, UserLastRaceSummary, KayakCustomization, RegattaPreferences } from '../../models/user.model';
+import { FriendsLeaderboardEntry, FriendsLeaderboardSort } from '../../models/friends.model';
 import { LeagueInfo, getLeagueByPoints } from '../../utils/league.util';
 import { RegattaCanvasComponent } from '../regatta-canvas/regatta-canvas.component';
 import { PrivateModalTab } from '../../models/private-room.model';
@@ -16,7 +19,7 @@ import { PrivateModalTab } from '../../models/private-room.model';
   templateUrl: './home-dashboard.component.html',
   encapsulation: ViewEncapsulation.None
 })
-export class HomeDashboardComponent {
+export class HomeDashboardComponent implements OnInit, OnChanges, OnDestroy {
   @Input() isMobileFullscreenOnly = false;
   @Input() isSmartphone = false;
   @Input() isIdentified = false;
@@ -89,7 +92,129 @@ export class HomeDashboardComponent {
   @Output() resetLeaderboardFiltersRequest = new EventEmitter<void>();
   @Output() challengePlayerRequest = new EventEmitter<string>();
 
-  constructor(public i18n: I18nService) {}
+  standingsPanelTab: 'general' | 'friends' = 'general';
+  friendsCount = 0;
+  friendsLeaderboard: FriendsLeaderboardEntry[] = [];
+  friendsSortBy: FriendsLeaderboardSort = 'points';
+  isLoadingFriendsLeaderboard = false;
+  private friendsEventSub?: Subscription;
+
+  constructor(
+    public i18n: I18nService,
+    private friendsService: FriendsService,
+    private socketService: SocketService
+  ) {}
+
+  get isFrLang(): boolean {
+    return (this.i18n.getCurrentLang() || 'fr').toLowerCase().startsWith('fr');
+  }
+
+  get canShowFriendsStandingsTab(): boolean {
+    return this.isIdentified && this.friendsCount > 0;
+  }
+
+  ngOnInit(): void {
+    this.friendsEventSub = this.socketService.friendsEvent$.subscribe((evt) => {
+      if (!this.isIdentified) return;
+      if (evt.eventType === 'accepted' || evt.eventType === 'removed') {
+        this.refreshFriendsState();
+      }
+    });
+    if (this.isIdentified) {
+      this.refreshFriendsState();
+    }
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['isIdentified'] || changes['activeUserId']) {
+      if (!this.isIdentified) {
+        this.resetFriendsState();
+      } else {
+        this.refreshFriendsState();
+      }
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.friendsEventSub?.unsubscribe();
+  }
+
+  private resetFriendsState(): void {
+    this.friendsCount = 0;
+    this.friendsLeaderboard = [];
+    this.isLoadingFriendsLeaderboard = false;
+    this.standingsPanelTab = 'general';
+  }
+
+  refreshFriendsState(): void {
+    if (!this.isIdentified) {
+      this.resetFriendsState();
+      return;
+    }
+    this.friendsService.getFriends().subscribe({
+      next: (res) => {
+        if (!this.isIdentified) {
+          this.resetFriendsState();
+          return;
+        }
+        this.friendsCount = res?.friends?.length ?? 0;
+        if (this.friendsCount === 0) {
+          this.friendsLeaderboard = [];
+          if (this.standingsPanelTab === 'friends') {
+            this.standingsPanelTab = 'general';
+          }
+        } else if (this.standingsPanelTab === 'friends') {
+          this.loadFriendsLeaderboard(this.friendsSortBy);
+        }
+      },
+      error: () => {
+        this.friendsCount = 0;
+        this.friendsLeaderboard = [];
+        if (this.standingsPanelTab === 'friends') {
+          this.standingsPanelTab = 'general';
+        }
+      }
+    });
+  }
+
+  selectStandingsPanelTab(tab: 'general' | 'friends'): void {
+    if (tab === 'friends') {
+      if (!this.canShowFriendsStandingsTab) {
+        this.standingsPanelTab = 'general';
+        return;
+      }
+      this.standingsPanelTab = 'friends';
+      this.loadFriendsLeaderboard(this.friendsSortBy);
+      return;
+    }
+    this.standingsPanelTab = 'general';
+  }
+
+  loadFriendsLeaderboard(sortBy: FriendsLeaderboardSort = 'points'): void {
+    this.friendsSortBy = sortBy;
+    if (!this.isIdentified) {
+      this.resetFriendsState();
+      return;
+    }
+    this.isLoadingFriendsLeaderboard = true;
+    this.friendsService.getLeaderboard(sortBy).subscribe({
+      next: (res) => {
+        this.friendsLeaderboard = res?.entries || [];
+        this.isLoadingFriendsLeaderboard = false;
+      },
+      error: () => {
+        this.friendsLeaderboard = [];
+        this.isLoadingFriendsLeaderboard = false;
+      }
+    });
+  }
+
+  getLeagueTierLabel(tier?: string): string {
+    const clean = (tier || 'BRONZE').toUpperCase();
+    if (clean === 'GOLD') return this.isFrLang ? 'Or' : 'Gold';
+    if (clean === 'SILVER') return this.isFrLang ? 'Argent' : 'Silver';
+    return 'Bronze';
+  }
 
   scrollToNextRace(): void {
     this.scrollToNextRaceRequest.emit();

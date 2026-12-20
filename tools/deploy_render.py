@@ -50,8 +50,8 @@ def load_dotenv(path: Path) -> None:
 
 
 def log(msg: str, json_mode: bool) -> None:
-    stream = sys.stderr if json_mode else sys.stdout
-    print(msg, file=stream, flush=True)
+    # Keep stdout clean for either JSON or the compact Telegram summary.
+    print(msg, file=sys.stderr, flush=True)
 
 
 def run_cmd(
@@ -90,6 +90,9 @@ def check_git(target_branch: str, allow_dirty: bool = False) -> dict[str, Any]:
     sha_res = run_cmd(["git", "rev-parse", "HEAD"], REPO_ROOT, timeout=30)
     commit_sha = sha_res.stdout.strip() if sha_res.returncode == 0 else ""
 
+    subject_res = run_cmd(["git", "log", "-1", "--pretty=%s"], REPO_ROOT, timeout=30)
+    commit_subject = subject_res.stdout.strip() if subject_res.returncode == 0 else ""
+
     remote_res = run_cmd(["git", "remote", "get-url", "origin"], REPO_ROOT, timeout=30)
     remote_url = remote_res.stdout.strip() if remote_res.returncode == 0 else ""
 
@@ -111,6 +114,7 @@ def check_git(target_branch: str, allow_dirty: bool = False) -> dict[str, Any]:
         "expected_branch": target_branch,
         "commit": commit_sha,
         "short_commit": commit_sha[:7] if commit_sha else "",
+        "commit_subject": commit_subject,
         "remote": remote_url,
         "dirty_count": len(dirty_files),
         "dirty_sample": dirty_files[:10],
@@ -569,14 +573,99 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def format_telegram_summary(summary: dict[str, Any]) -> str:
+    """Format a compact, UTF-8 summary suitable for Telegram messages."""
+    mode_labels = {
+        "deploy": "Deploy Render",
+        "dry_run": "Deploy Render (DRY-RUN)",
+        "status": "Statut Render",
+    }
+    title = mode_labels.get(summary.get("mode", "deploy"), "Deploy Render")
+    overall = "OK" if summary.get("ok") else "ERREUR"
+    lines: list[str] = [f"=== {title} ({overall}) ==="]
+
+    if summary.get("error"):
+        lines.append(f"Erreur : {summary['error']}")
+
+    git_info = summary.get("git")
+    if isinstance(git_info, dict):
+        tag = "OK" if git_info.get("ok") else "ERREUR"
+        short = git_info.get("short_commit") or "?"
+        branch = git_info.get("branch") or "?"
+        subject = git_info.get("commit_subject") or ""
+        head = f"[GIT] {tag} — {branch} @ {short}"
+        if subject:
+            head += f" ({subject})"
+        lines.append(f"\n{head}")
+        if git_info.get("dirty_count"):
+            lines.append(f"  Fichiers non propres : {git_info['dirty_count']}")
+
+    checks = summary.get("checks")
+    if isinstance(checks, dict):
+        if checks.get("skipped"):
+            lines.append("\n[CHECKS] IGNORÉS")
+        else:
+            tag = "OK" if checks.get("ok") else "ERREUR"
+            lines.append(f"\n[CHECKS] {tag}")
+            for target, info in (checks.get("targets") or {}).items():
+                step_summary = ", ".join(
+                    f"{s['step']}={'OK' if s['ok'] else 'KO'}"
+                    for s in info.get("steps", [])
+                )
+                lines.append(f"  - {target}: {step_summary}")
+
+    push_info = summary.get("push")
+    if isinstance(push_info, dict):
+        if push_info.get("skipped"):
+            lines.append(f"\n[PUSH] IGNORÉ ({push_info.get('reason', 'skip')})")
+        else:
+            tag = "OK" if push_info.get("ok") else "ERREUR"
+            lines.append(f"\n[PUSH] {tag} (origin/{push_info.get('branch', '?')})")
+
+    deploy = summary.get("deploy")
+    if isinstance(deploy, dict) and not deploy.get("skipped") and deploy:
+        for target in summary.get("targets", list(deploy.keys())):
+            dep = deploy.get(target)
+            if not isinstance(dep, dict):
+                continue
+            tag = "OK" if dep.get("ok") else "ERREUR"
+            via = "auto-deploy" if dep.get("reused_auto_deploy") else "manuel"
+            dep_id = dep.get("deploy_id") or "?"
+            status = dep.get("status") or "?"
+            lines.append(f"\n[RENDER {target.upper()}] {tag} ({via}, {status})")
+            lines.append(f"  ID : {dep_id}")
+            if dep.get("error"):
+                lines.append(f"  {dep['error']}")
+            logs_tail = dep.get("logs_tail")
+            if isinstance(logs_tail, list) and logs_tail:
+                lines.append("  Logs :")
+                for log_line in logs_tail[-5:]:
+                    lines.append(f"    {log_line[:180]}")
+
+    health = summary.get("health")
+    if isinstance(health, dict) and not health.get("skipped") and health:
+        lines.append("\n[HEALTH]")
+        for target in summary.get("targets", list(health.keys())):
+            hl = health.get(target)
+            if not isinstance(hl, dict):
+                continue
+            if hl.get("skipped"):
+                lines.append(f"  - {target}: IGNORÉ ({hl.get('reason', '')})")
+            elif hl.get("ok"):
+                lines.append(f"  - {target}: OK ({hl.get('url', '')})")
+            else:
+                lines.append(
+                    f"  - {target}: ERREUR ({hl.get('url', '')}) — {hl.get('error', '')}"
+                )
+
+    return "\n".join(lines)
+
+
 def emit(summary: dict[str, Any], json_mode: bool, exit_code: int) -> int:
     if json_mode:
         print(json.dumps(summary, indent=2, ensure_ascii=False))
     else:
-        status_label = "SUCCESS" if summary.get("ok") else "FAILED"
-        print(f"\n=== Render Deploy: {status_label} ===")
-        if summary.get("error"):
-            print(f"Error: {summary['error']}")
+        print(format_telegram_summary(summary))
     return exit_code
 
 
@@ -650,14 +739,22 @@ def main() -> int:
             summary["error"] = str(exc)
             return emit(summary, json_mode, 1)
 
-    # 1. Git checks
-    git_info = check_git(branch, allow_dirty=args.allow_dirty)
+    # 1. Git checks (when --no-push is used, local uncommitted files won't be pushed)
+    git_info = check_git(branch, allow_dirty=args.allow_dirty or args.no_push)
     summary["git"] = git_info
     if not git_info["ok"]:
         summary["error"] = git_info["error"]
         return emit(summary, json_mode, 1)
     commit_sha = git_info.get("commit", "")
-    log(f"[git] Branch '{branch}' clean at {git_info.get('short_commit')}.", json_mode)
+    dirty_count = git_info.get("dirty_count", 0)
+    if dirty_count:
+        log(
+            f"[git] Branch '{branch}' at {git_info.get('short_commit')} "
+            f"(ignoring {dirty_count} dirty path(s)).",
+            json_mode,
+        )
+    else:
+        log(f"[git] Branch '{branch}' clean at {git_info.get('short_commit')}.", json_mode)
 
     # 2. Optional version bump
     if args.version:

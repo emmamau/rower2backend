@@ -32,6 +32,10 @@ Configure `.env` (see `.env.example`; never commit `.env`):
      ```powershell
      .\run_deploy_render.bat --json
      ```
+   - Latest commit deploy (no git push, compact Telegram summary on stdout):
+     ```powershell
+     .\run_deploy_latest_render.bat
+     ```
    - Safe validation without pushing or triggering Render:
      ```powershell
      .\run_deploy_render.bat --json --dry-run

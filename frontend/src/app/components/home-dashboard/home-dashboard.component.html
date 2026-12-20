@@ -436,11 +436,123 @@
         <span class="panel-icon">🏅</span>
         <h3 class="panel-title">{{ i18n.t('MODAL_STANDINGS_TITLE') }}</h3>
       </div>
-      <span class="panel-badge">{{ i18n.t('HOME_ROWERS_BADGE', { count: generalLeaderboard.length }) }}</span>
+      @if (standingsPanelTab === 'friends' && canShowFriendsStandingsTab) {
+        <span class="panel-badge">{{ friendsCount }} {{ isFrLang ? (friendsCount > 1 ? 'amis' : 'ami') : (friendsCount > 1 ? 'friends' : 'friend') }}</span>
+      } @else {
+        <span class="panel-badge">{{ i18n.t('HOME_ROWERS_BADGE', { count: generalLeaderboard.length }) }}</span>
+      }
       <span class="panel-updated" *ngIf="lastHomeRefreshAt">{{ i18n.t('HOME_UPDATED_AT') }} {{ lastHomeRefreshAt | date:'HH:mm:ss' }}</span>
     </div>
     <p class="panel-subdesc">{{ i18n.t('MODAL_STANDINGS_DESC') }}</p>
 
+    @if (canShowFriendsStandingsTab) {
+      <div class="standings-mode-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          class="btn-standings-tab"
+          [class.active]="standingsPanelTab === 'general'"
+          [attr.aria-selected]="standingsPanelTab === 'general'"
+          (click)="selectStandingsPanelTab('general')">
+          🌍 {{ i18n.t('STANDINGS_TAB_GENERAL') }}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="btn-standings-tab"
+          [class.active]="standingsPanelTab === 'friends'"
+          [attr.aria-selected]="standingsPanelTab === 'friends'"
+          (click)="selectStandingsPanelTab('friends')">
+          👥 {{ isFrLang ? 'Amis' : 'Friends' }} ({{ friendsCount }})
+        </button>
+      </div>
+    }
+
+    @if (standingsPanelTab === 'friends' && canShowFriendsStandingsTab) {
+      <div class="leaderboard-filters-bar">
+        <span style="color:#cbd5e1; font-size:0.85rem;">
+          {{ isFrLang ? 'Classement et statistiques face-à-face entre amis' : 'Friends leaderboard & head-to-head stats' }}
+        </span>
+        <div class="filter-group">
+          <label for="filter-friends-sort-p">{{ isFrLang ? 'Trier par :' : 'Sort by:' }}</label>
+          <select
+            id="filter-friends-sort-p"
+            class="filter-select"
+            [ngModel]="friendsSortBy"
+            (ngModelChange)="loadFriendsLeaderboard($event)">
+            <option value="points">{{ isFrLang ? 'Points carrière' : 'Career points' }}</option>
+            <option value="winRate">{{ isFrLang ? '% victoires H2H' : 'H2H win rate' }}</option>
+            <option value="wins">{{ isFrLang ? 'Victoires H2H' : 'H2H wins' }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="scroll-elevator-container" tabindex="0">
+        @if (isLoadingFriendsLeaderboard) {
+          <div class="leaderboard-loading-box">
+            <span class="loading-spinner"></span>
+            <span>{{ isFrLang ? 'Chargement du classement amis…' : 'Loading friends leaderboard…' }}</span>
+          </div>
+        } @else {
+          <table class="standings-table">
+            <thead>
+              <tr>
+                <th scope="col" class="col-rank">#</th>
+                <th scope="col" class="col-name">{{ i18n.t('STANDINGS_COL_ATHLETE') }}</th>
+                <th scope="col" class="col-pts">{{ isFrLang ? 'Points' : 'Points' }}</th>
+                <th scope="col">{{ isFrLang ? 'Courses ens.' : 'Together' }}</th>
+                <th scope="col">{{ isFrLang ? 'Gagnées' : 'Won' }}</th>
+                <th scope="col">{{ isFrLang ? 'Perdues' : 'Lost' }}</th>
+                <th scope="col">% V</th>
+                <th scope="col"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (entry of friendsLeaderboard; track entry.userId) {
+                <tr [class.is-current-user]="entry.isMe" [class.current-user-row]="entry.isMe">
+                  <td class="col-rank">
+                    <span class="rank-medal" *ngIf="entry.rank === 1">🥇</span>
+                    <span class="rank-medal" *ngIf="entry.rank === 2">🥈</span>
+                    <span class="rank-medal" *ngIf="entry.rank === 3">🥉</span>
+                    #{{ entry.rank }}
+                  </td>
+                  <th scope="row" class="col-name">
+                    <strong>{{ entry.name }}</strong>
+                    @if (entry.isMe) {
+                      <span style="margin-left:6px; font-size:0.72rem; color:#00f0ff;">({{ isFrLang ? 'Moi' : 'You' }})</span>
+                    }
+                    <div style="font-size:0.75rem; color:#94a3b8; font-weight:400;">
+                      @{{ entry.login }} · {{ getLeagueTierLabel(entry.currentLeague) }}
+                    </div>
+                  </th>
+                  <td class="col-pts font-mono">{{ entry.totalCareerPoints }} pts</td>
+                  <td class="font-mono">{{ entry.isMe ? '—' : (entry.headToHead?.racesTogether ?? 0) }}</td>
+                  <td class="font-mono" style="color:#6ee7b7;">{{ entry.isMe ? '—' : (entry.headToHead?.wins ?? 0) }}</td>
+                  <td class="font-mono" style="color:#fda4af;">{{ entry.isMe ? '—' : (entry.headToHead?.losses ?? 0) }}</td>
+                  <td class="font-mono">{{ entry.isMe ? '—' : ((entry.headToHead?.winRate ?? 0) + '%') }}</td>
+                  <td class="col-duel-action">
+                    @if (!entry.isMe) {
+                      <button
+                        type="button"
+                        class="btn-challenge-player"
+                        (click)="challengePlayerRequest.emit(entry.login || entry.userId)">
+                        ⚔️ {{ isFrLang ? 'Défier' : 'Duel' }}
+                      </button>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr class="empty-row">
+                  <td colspan="8" class="text-center">
+                    {{ isFrLang ? 'Ajoutez des amis pour comparer vos résultats et vos face-à-face.' : 'Add friends to compare your rankings and head-to-head stats.' }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    } @else {
     <!-- Filtres Pays, Sexe et Catégorie d'âge -->
     <div class="leaderboard-filters-bar">
       <div class="filter-group">
@@ -546,6 +658,7 @@
         </tbody>
       </table>
     </div>
+    }
   </div>
 
   <!-- VUE 2 : RÉSULTATS PRÉCÉDENTS AVEC ASCENSEUR -->
