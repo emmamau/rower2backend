@@ -379,6 +379,29 @@ export class SocketGateway {
     this.io.emit("race:player_finished", payload);
   }
 
+  public broadcastFalseStart(
+    raceId: string,
+    data: {
+      userId: string;
+      userName?: string;
+      telemetrySource?: string;
+      powerWatts?: number;
+      strokeRate?: number;
+      soundAlert?: string;
+    }
+  ): void {
+    if (!this.io) return;
+    const payload = {
+      raceId,
+      timestamp: Date.now(),
+      falseStart: true,
+      soundAlert: data.soundAlert || "false_start",
+      ...data,
+    };
+    this.io.to(`race:${raceId}`).emit("race:false_start", payload);
+    this.io.emit("race:false_start", payload);
+  }
+
   public broadcastRaceStatus(raceId: string, status: string, details?: any): void {
     if (!this.io) return;
     const serverNowMs = Date.now();

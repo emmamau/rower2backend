@@ -866,6 +866,9 @@ export class RoomController {
       }
 
       const { race, participant, countdownTriggered, allReady, waitingStatusMessage } = outcome;
+      const ftmsEstimated = Boolean(body.ftmsEstimated === true || String(body.source || "").toLowerCase() === "garmin_wrist");
+      const telemetrySource = body.source ? String(body.source).trim() : (ftmsEstimated ? "garmin_wrist" : undefined);
+      const entryAuthorized = true;
 
       // Mettre à jour et diffuser le leaderboard live avec l'état READY (fusion mémoire + SQL + participants)
       try {
@@ -892,6 +895,9 @@ export class RoomController {
         lane: participant?.lane || 1,
         totalParticipants,
         ready: Boolean(ready),
+        entryAuthorized,
+        ftmsEstimated,
+        ...(telemetrySource ? { telemetrySource } : {}),
         connectionState: ready ? "READY" : "CONNECTED",
         allReady,
         allHumansReady: allReady,

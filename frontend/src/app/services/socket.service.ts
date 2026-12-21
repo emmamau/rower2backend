@@ -108,6 +108,7 @@ export class SocketService {
   private socket: Socket | null = null;
   private leaderboardSubject = new Subject<LeaderboardUpdatePayload>();
   private playerFinishedSubject = new Subject<PlayerFinishedPayload>();
+  private falseStartSubject = new Subject<{ raceId: string; userId?: string; userName?: string; telemetrySource?: string; powerWatts?: number; strokeRate?: number; soundAlert?: string; timestamp?: number }>();
   private statusSubject = new Subject<{ raceId: string; status: string; startAtServerMs?: number; serverNowMs?: number; details?: any }>();
   private privateRoomUpdateSubject = new Subject<PrivateRoomUpdatePayload>();
   private publicParticipantJoinedSubject = new Subject<PublicParticipantJoinedPayload>();
@@ -204,6 +205,10 @@ export class SocketService {
 
     this.socket.on('race:player_finished', (data: PlayerFinishedPayload) => {
       this.playerFinishedSubject.next(data);
+    });
+
+    this.socket.on('race:false_start', (data: any) => {
+      this.falseStartSubject.next(data);
     });
 
     this.socket.on('race:status_change', (data: any) => {
@@ -376,6 +381,10 @@ export class SocketService {
 
   public onPlayerFinished(): Observable<PlayerFinishedPayload> {
     return this.playerFinishedSubject.asObservable();
+  }
+
+  public onFalseStart(): Observable<{ raceId: string; userId?: string; userName?: string; telemetrySource?: string; powerWatts?: number; strokeRate?: number; soundAlert?: string; timestamp?: number }> {
+    return this.falseStartSubject.asObservable();
   }
 
   public onRaceStatusChange(): Observable<{ raceId: string; status: string; startAtServerMs?: number; serverNowMs?: number; details?: any }> {

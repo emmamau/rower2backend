@@ -489,6 +489,7 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
       userId,
       userName: cleanUserName,
       lane: assignedLane,
+      entryAuthorized: true,
       isPaired: identity.isPaired,
       deviceToken: deviceToken || undefined,
       race: payload.race,

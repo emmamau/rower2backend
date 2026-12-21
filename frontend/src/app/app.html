@@ -66,6 +66,15 @@
     (rejectPlayer)="rejectPendingPlayer($event)">
   </app-race-overlays>
 
+  <!-- Alerte anti-faux départ (avant le top départ officiel serveur) -->
+  <div
+    *ngIf="falseStartWarningActive"
+    role="alert"
+    aria-live="assertive"
+    style="position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:9999;background:rgba(211,47,47,0.95);color:#fff;padding:12px 24px;border-radius:10px;font-weight:700;font-size:1.05rem;box-shadow:0 8px 28px rgba(0,0,0,0.45);border:2px solid #ffcdd2;text-align:center;max-width:92vw;pointer-events:none;">
+    ⚠️ Attention : ne ramez pas avant le départ !
+  </div>
+
   <!-- Notifications temps réel (invitations / annulations) -->
   <div
     class="rr-notif-toast-stack"

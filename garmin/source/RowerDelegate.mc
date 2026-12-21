@@ -268,6 +268,13 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
                 }
             }
             return true;
+        } else if (state == RowerView.STATE_SAVE_MENU) {
+            if (_view.getSaveMenuIndex() == 0) {
+                _bleDelegate.savePendingSession();
+            } else {
+                _bleDelegate.discardPendingSession();
+            }
+            return true;
         } else if (state == RowerView.STATE_FINISHED) {
             _view.setAppState(RowerView.STATE_MENU);
             return true;
@@ -315,6 +322,9 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         } else if (state == RowerView.STATE_PAUSED) {
             _view.nextPauseMenu();
             return true;
+        } else if (state == RowerView.STATE_SAVE_MENU) {
+            _view.nextSaveMenu();
+            return true;
         } else if (state == RowerView.STATE_FINISHED) {
             _view.nextFinishPage();
             return true;
@@ -354,6 +364,9 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             return true;
         } else if (state == RowerView.STATE_PAUSED) {
             _view.prevPauseMenu();
+            return true;
+        } else if (state == RowerView.STATE_SAVE_MENU) {
+            _view.prevSaveMenu();
             return true;
         } else if (state == RowerView.STATE_FINISHED) {
             _view.nextFinishPage();
@@ -471,6 +484,9 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             return true;
         } else if (state == RowerView.STATE_HISTORY) {
             _view.setAppState(RowerView.STATE_SUBMENU_MORE);
+            return true;
+        } else if (state == RowerView.STATE_SAVE_MENU) {
+            // Rester sur le menu de fin de course jusqu'au choix explicite Sauvegarder / Annuler
             return true;
         } else if (state == RowerView.STATE_FINISHED) {
             _view.setAppState(RowerView.STATE_MENU);

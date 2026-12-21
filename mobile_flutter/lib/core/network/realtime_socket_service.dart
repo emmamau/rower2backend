@@ -36,6 +36,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
   final _publicParticipantJoinedController = StreamController<Map<String, dynamic>>.broadcast();
   final _garminPairedController = StreamController<Map<String, dynamic>>.broadcast();
   final _playerFinishedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _falseStartController = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<bool> get isConnectedStream => _connectionStateController.stream;
   Stream<LeaderboardPayload> get leaderboardStream => _leaderboardController.stream;
@@ -44,6 +45,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
   Stream<Map<String, dynamic>> get publicParticipantJoinedStream => _publicParticipantJoinedController.stream;
   Stream<Map<String, dynamic>> get garminPairedStream => _garminPairedController.stream;
   Stream<Map<String, dynamic>> get playerFinishedStream => _playerFinishedController.stream;
+  Stream<Map<String, dynamic>> get falseStartStream => _falseStartController.stream;
 
   bool get isConnected => _socket?.connected ?? false;
   String? get socketId => _socket?.id;
@@ -213,6 +215,13 @@ class RealtimeSocketService with WidgetsBindingObserver {
       }
     });
 
+    // Écoute de l'alerte anti-faux départ diffusée par le backend
+    _socket!.on('race:false_start', (data) {
+      if (data is Map) {
+        _falseStartController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
     _socket!.on('session_claimed', (data) {
       if (data is Map && data['deviceToken'] != null) {
         final mapped = Map<String, dynamic>.from(data);
@@ -294,6 +303,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
     _publicParticipantJoinedController.close();
     _garminPairedController.close();
     _playerFinishedController.close();
+    _falseStartController.close();
   }
 }
 

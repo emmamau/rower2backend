@@ -112,6 +112,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _isBleRowerReady as Boolean = false;
     private var _isWaitingForReadyOrHost as Boolean = false;
     private var _isRaceEngaged as Boolean = false;
+    private var _entryAuthorized as Boolean = false;
+    private var _pendingFinalRank as Number = 1;
+    private var _pendingFinalPodium as Array<Dictionary> = [] as Array<Dictionary>;
     private var _isWristMode as Boolean = false;
     private var _wristEstimator as WristRowerEstimator;
 
@@ -1202,17 +1205,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             }
         }
 
-        // 2-minute post-race pause management & automatic reset to next race lobby
-        if (state == RowerView.STATE_FINISHED) {
-            var pauseSec = view.getPostRacePauseSec();
-            if (pauseSec > 0) {
-                view.setPostRacePauseSec(pauseSec - 1);
-                if (pauseSec - 1 <= 0) {
-                    waitNextRaceSlot();
-                }
-            }
-        }
-
+        // Post-race screen stays open until the player explicitly exits (no automatic timeout exit).
         // Countdown & synchronous 5s start management
         if (state == RowerView.STATE_LOBBY || state == RowerView.STATE_WAITING_START || state == RowerView.STATE_COUNTDOWN_5S) {
             var isPriv = isInPrivateRace();
@@ -1227,30 +1220,39 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 _syncManager.fetchNextRace();
             }
 
+            // En mode montre déconnectée (estimation FTMS), envoyer l'état au serveur dès la préparation
+            // afin d'obtenir l'autorisation explicite d'entrée en compétition.
+            if (_isWristMode && !_isBleRowerReady && _isRaceEngaged && _activityId.length() > 0) {
+                _isBleRowerReady = true;
+                _syncManager.notifyRoomReadyWithSource(_activityId, true, _userId, "garmin_wrist", true);
+                view.setWaitingStatusMessage(I18n.getText("BLE_READY_WAIT_START"));
+            }
+
             var isRowing = (_model.strokeRate > 0 || _model.instantPower > 0);
 
-            // Règle 1 : En salon Solo (ou Duel Bot hors décompte), le premier coup de rame déclenche immédiatement le départ
-            // STRICTEMENT réservé au mode solo ou bot duel (JAMAIS en course multijoueur en ligne)
-            if (_raceMode.equals("solo") || view.getPrivateGameMode().equals("solo") || (_isBotDuel && _isWaitingForReadyOrHost)) {
-                if (isRowing && _activityStatus.equals("waiting")) {
-                    handleRaceStartTrigger(view, false);
-                    return;
-                }
+            // Départ strictement piloté par le serveur en ligne (public, privé, duels bots).
+            // Seul le solo hors-ligne pur peut démarrer au premier coup de rame.
+            var isPureOfflineSolo = (!_isRaceEngaged && (_raceMode.equals("solo") || _activityId.find("solo_") != null));
+            if (isPureOfflineSolo && isRowing && _activityStatus.equals("waiting")) {
+                handleRaceStartTrigger(view, false);
+                return;
             }
 
             if (!_isBleRowerReady && isRowing && _activityId.length() > 0) {
                 _isBleRowerReady = true;
-                _syncManager.notifyRoomReady(_activityId, true, _userId);
+                _syncManager.notifyRoomReadyWithSource(
+                    _activityId, true, _userId,
+                    _isWristMode ? "garmin_wrist" : "garmin",
+                    _isWristMode
+                );
                 view.setWaitingStatusMessage(I18n.getText("BLE_READY_WAIT_START"));
             }
-            if (!_isWaitingForReadyOrHost && cd <= 15 && cd > 0) {
-                if (isRowing) {
-                    view.setFalseStartLocked(true);
-                    view.showWarning(I18n.getText("WARN_FALSE_START"), 2);
-                    vibrateContinuousAlert();
-                } else if (view.isFalseStartLocked() && !_isFalseStartPenalized) {
-                    view.setFalseStartLocked(false);
-                }
+            if ((_isWaitingForReadyOrHost || (cd <= 15 && cd > 0)) && isRowing) {
+                view.setFalseStartLocked(true);
+                view.showWarning(I18n.getText("WARN_FALSE_START"), 2);
+                vibrateContinuousAlert();
+            } else if (!isRowing && view.isFalseStartLocked() && !_isFalseStartPenalized) {
+                view.setFalseStartLocked(false);
             }
 
             if (cd <= 3 && cd > 0) {
@@ -1264,13 +1266,10 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                     view.set5sCountdown(cd);
                     vibrateSingleTick(false);
                 }
-            } else if (state == RowerView.STATE_COUNTDOWN_5S) {
-                if (cd <= 0) {
-                    handleRaceStartTrigger(view, isRowing);
-                }
             } else if (cd > 3) {
                 _isRaceBlePrewarmed = false;
             }
+            // Note: aucun départ local sur cd <= 0 ! La montre attend obligatoirement le signal RUNNING du serveur.
         }
 
 
@@ -1767,16 +1766,20 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             var isMoving = (_model.strokeRate > 0 || _model.instantPower > 0 || _model.liveMovementDetected);
             if (!_isBleRowerReady && isMoving && _isRaceEngaged && _activityId.length() > 0) {
                 _isBleRowerReady = true;
-                _syncManager.notifyRoomReady(_activityId, true, _userId);
+                _syncManager.notifyRoomReadyWithSource(
+                    _activityId, true, _userId,
+                    _isWristMode ? "garmin_wrist" : "garmin",
+                    _isWristMode
+                );
                 view.setWaitingStatusMessage(I18n.getText("BLE_READY_WAIT_START"));
             }
-            // En mode Solo ou Duel contre un Bot (départ au 1er coup de rame), lancer immédiatement la session dès la détection du 1er coup
-            var isFirstStrokeAutoStart = !_botStartMode.equals("countdown") && (_raceMode.equals("solo") || view.getPrivateGameMode().equals("solo") || (_isBotDuel && _isWaitingForReadyOrHost));
-            if (isFirstStrokeAutoStart && isMoving && _activityStatus.equals("waiting") && state != RowerView.STATE_COUNTDOWN_5S) {
+            // Seul le solo hors-ligne pur peut démarrer au premier coup de rame ; en ligne, seul le serveur donne le départ.
+            var isPureOfflineSolo = (!_isRaceEngaged && (_raceMode.equals("solo") || _activityId.find("solo_") != null));
+            if (isPureOfflineSolo && isMoving && _activityStatus.equals("waiting") && state != RowerView.STATE_COUNTDOWN_5S) {
                 handleRaceStartTrigger(view, false);
                 return;
             }
-            if (!_isWaitingForReadyOrHost && cd <= 15 && cd > 0 && isMoving) {
+            if ((_isWaitingForReadyOrHost || (cd <= 15 && cd > 0)) && isMoving) {
                 view.setFalseStartLocked(true);
                 view.showWarning(I18n.getText("WARN_FALSE_START"), 2);
                 vibrateContinuousAlert();
@@ -1873,7 +1876,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                     _progressPercent = 1.0f;
                     view.updateRowerData(_model, _targetDistance, 1.0f);
                     vibrateVictory();
-                    saveAndExitSession();
+                    enterFinishSaveMenu();
                     return true;
                 }
                 // Online race (public or private): NEVER auto-finish locally on watch estimate.
@@ -2166,6 +2169,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             var view = _view as RowerView;
             var isWaitNext = (data.hasKey("action") && data.get("action") != null && data.get("action").toString().equals("wait_next"));
             _isRaceEngaged = !isWaitNext;
+            if (data.hasKey("entryAuthorized") && data.get("entryAuthorized") == true) {
+                _entryAuthorized = true;
+            }
             if (data.hasKey("userId") && data.get("userId") != null) {
                 var resolvedId = data.get("userId").toString();
                 if (resolvedId.length() > 0 && !resolvedId.equals("anonymous")) {
@@ -2421,6 +2427,79 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
+    // Arrête l'enregistrement sur confirmation serveur de fin de course SANS sauvegarder ni supprimer le .fit,
+    // puis ouvre le menu dédié (Sauvegarder / Annuler).
+    public function enterFinishSaveMenu() as Void {
+        populateFitSessionFields();
+
+        if (_session != null) {
+            try {
+                if ((_session as ActivityRecording.Session).isRecording()) {
+                    (_session as ActivityRecording.Session).stop();
+                }
+            } catch (e) {
+            }
+        }
+        _model.workoutStarted = false;
+        _model.isPaused = false;
+        _activityStatus = "completed";
+        _pendingFinalRank = (_view != null) ? (_view as RowerView).getCurrentRank() : 1;
+        _pendingFinalPodium = [] as Array<Dictionary>;
+
+        var actId = _activityId;
+        if (_view != null) {
+            (_view as RowerView).resetSaveMenu();
+            (_view as RowerView).setAppState(RowerView.STATE_SAVE_MENU);
+        }
+        if ((_raceMode.equals("race") || isInPrivateRace()) && actId.length() > 0) {
+            _syncManager.syncActivity(
+                actId, _userId, UserManager.getDisplayPseudo(), _raceMode,
+                "completed", _targetDistance, _model,
+                _model.deviceName, true
+            );
+        }
+    }
+
+    public function savePendingSession() as Void {
+        if (_session != null) {
+            try {
+                if ((_session as ActivityRecording.Session).isRecording()) {
+                    (_session as ActivityRecording.Session).stop();
+                }
+                (_session as ActivityRecording.Session).save();
+            } catch (e) {
+            }
+            _session = null;
+            _sensorLogger = null;
+            clearWristFitFields();
+        }
+        _activityId = "";
+        if (_view != null) {
+            (_view as RowerView).setFinishResultsEx(_pendingFinalRank, _pendingFinalPodium, false);
+        }
+    }
+
+    public function discardPendingSession() as Void {
+        if (_session != null) {
+            try {
+                if ((_session as ActivityRecording.Session).isRecording()) {
+                    (_session as ActivityRecording.Session).stop();
+                }
+                (_session as ActivityRecording.Session).discard();
+            } catch (e) {
+            }
+            _session = null;
+            _sensorLogger = null;
+            clearWristFitFields();
+        }
+        _model.resetMetrics();
+        _activityStatus = "abandoned";
+        _activityId = "";
+        if (_view != null) {
+            (_view as RowerView).setFinishResultsEx(99, [] as Array<Dictionary>, true);
+        }
+    }
+
     public function saveAndExitSession() as Void {
         populateFitSessionFields();
 
@@ -2658,7 +2737,13 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 podium = data.get("top3") as Array<Dictionary>;
             }
         }
+        _pendingFinalRank = rank;
+        _pendingFinalPodium = podium;
         if (_view != null) {
+            // Si la session .fit est encore en attente de décision (STATE_SAVE_MENU), ne pas fermer le menu !
+            if ((_view as RowerView).getAppState() == RowerView.STATE_SAVE_MENU) {
+                return;
+            }
             var isAb = _activityStatus.equals("abandoned");
             (_view as RowerView).setFinishResultsEx(rank, podium, isAb);
         }
@@ -3044,6 +3129,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     public function onRoomReadyConfirmed(data as Dictionary) as Void {
         if (_view != null && data != null) {
             var view = _view as RowerView;
+            if (data.hasKey("entryAuthorized") && data.get("entryAuthorized") == true) {
+                _entryAuthorized = true;
+            }
             if (data.hasKey("waitingStatusMessage") && data.get("waitingStatusMessage") != null) {
                 view.setWaitingStatusMessage(data.get("waitingStatusMessage").toString());
             } else {

@@ -33,6 +33,7 @@ class RowerView extends WatchUi.View {
     public static const STATE_PRIVATE_ROOM_PROMPT = 22; // Salon prive detecte automatiquement (1 clic)
     public static const STATE_PRIVATE_ROOM_WAIT   = 23; // Attente active de reception automatique du PIN
     public static const STATE_PRIVATE_PAIRING_REQUIRED = 24; // Invite appairage ou PIN si montre non appairee
+    public static const STATE_SAVE_MENU                = 25; // Menu fin de course : Sauvegarder (.fit) ou Annuler
 
     // Garmin Pro Dark Carbon Palette (64-color MIP & AMOLED compatible)
     private static const COL_BG        = Graphics.COLOR_BLACK;
@@ -53,6 +54,7 @@ class RowerView extends WatchUi.View {
     private var _mainMenuIndex as Number = 0;   // 0..3
     private var _subMenuIndex as Number = 0;    // 0..2
     private var _pauseMenuIndex as Number = 0;  // 0..2
+    private var _saveMenuIndex as Number = 0;   // 0 = Sauvegarder, 1 = Annuler
     private var _choiceMenuIndex as Number = 0; // 0..1 (Late choice & Bots prompt)
     private var _racePage as Number = 0;        // 0 = Main 2x2 Race Grid, 1 = Gaps & Averages 2x2 Grid
     private var _finishPage as Number = 0;      // 0 = Finish Stats 2x2 Grid, 1 = Official Top 3 Podium
@@ -351,6 +353,24 @@ class RowerView extends WatchUi.View {
 
     public function getGameRemainingSeconds() as Number {
         return _gameRemainingSeconds;
+    }
+
+    public function getSaveMenuIndex() as Number {
+        return _saveMenuIndex;
+    }
+
+    public function nextSaveMenu() as Void {
+        _saveMenuIndex = (_saveMenuIndex + 1) % 2;
+        WatchUi.requestUpdate();
+    }
+
+    public function prevSaveMenu() as Void {
+        _saveMenuIndex = (_saveMenuIndex + 1) % 2;
+        WatchUi.requestUpdate();
+    }
+
+    public function resetSaveMenu() as Void {
+        _saveMenuIndex = 0;
     }
 
     public function setFinishResults(rank as Number, podium as Array<Dictionary>) as Void {
@@ -844,6 +864,19 @@ class RowerView extends WatchUi.View {
             drawG6RacingCockpit(dc, w, h);
         } else if (_currentState == STATE_FINISHED) {
             drawG8Finished(dc, w, h);
+        } else if (_currentState == STATE_SAVE_MENU) {
+            var saveItems = ["Sauvegarder (.fit)", "Annuler"] as Array<String>;
+            if (_saveMenuIndex >= saveItems.size()) {
+                _saveMenuIndex = 0;
+            }
+            drawGarminMenuScreen(
+                dc,
+                I18n.getText("FINISH_TITLE"),
+                COL_GOOD,
+                _model.formatTime(_model.elapsedTime) + "  |  " + _netDistance + "m",
+                saveItems,
+                _saveMenuIndex
+            );
         } else if (_currentState == STATE_HISTORY) {
             drawG9History(dc, w, h);
         } else if (_currentState == STATE_PAUSED) {

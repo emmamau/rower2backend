@@ -562,6 +562,10 @@ class RestSyncManager {
 
     // Machine à États BLE : Notification READY du rameur au serveur (POST /api/rooms/:roomId/status)
     function notifyRoomReady(roomId as String, ready as Boolean, userId as String) as Void {
+        notifyRoomReadyWithSource(roomId, ready, userId, "garmin", false);
+    }
+
+    function notifyRoomReadyWithSource(roomId as String, ready as Boolean, userId as String, source as String, ftmsEstimated as Boolean) as Void {
         if (roomId == null || roomId.length() == 0) {
             return;
         }
@@ -569,7 +573,9 @@ class RestSyncManager {
         var devToken = UserManager.getDeviceToken();
         var payload = {
             "ready" => ready,
-            "userId" => userId
+            "userId" => userId,
+            "source" => source,
+            "ftmsEstimated" => ftmsEstimated
         };
         if (devToken != null && (devToken as String).length() > 0) {
             payload.put("deviceToken", devToken);

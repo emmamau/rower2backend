@@ -209,6 +209,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
   StreamSubscription? _socketPrivateSub;
   StreamSubscription? _socketPublicJoinedSub;
   StreamSubscription? _socketPlayerFinishedSub;
+  StreamSubscription? _socketFalseStartSub;
+  Timer? _falseStartClearTimer;
 
   Timer? _oneSecondTimer;
   Timer? _highFreqTimer;
@@ -283,6 +285,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
     // 5b. Écoute de l'événement explicite de franchissement de ligne d'arrivée
     _socketPlayerFinishedSub =
         _socketService.playerFinishedStream.listen(_onPlayerFinishedReceived);
+
+    // 5c. Écoute de l'alerte anti-faux départ serveur (ex. rame depuis la montre avant le départ)
+    _socketFalseStartSub =
+        _socketService.falseStartStream.listen(_onFalseStartReceived);
 
     // 6. Cadenceur régulier 1 Hz (mode solo hors-ligne, hydratation lobby, fallback HTTP)
     _oneSecondTimer = Timer.periodic(const Duration(seconds: 1), (_) => _onOneSecondTick());
@@ -1338,23 +1344,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
     state = state.copyWith(myMetrics: metrics);
     if (state.isSpectatorOnly) return;
 
-    // 0. Départ optimiste au 1er coup de rame en mode Solo / Duel Bot (first_stroke)
-    if (state.phase == RacePhase.lobbyWaiting &&
-        state.isFirstStrokeMode &&
-        hasStrokeActivity) {
-      _sessionChronometerSec = 0;
-      HapticFeedback.vibrate();
-      state = state.copyWith(
-        phase: RacePhase.racing,
-        countdownSeconds: 0,
-        isBleRowerReady: true,
-        isFalseStartWarningActive: false,
-        isFalseStartPenaltyLocked: false,
-      );
-      _notifyServerRowerReady(true);
-      _checkDistanceProgressAndSync(metrics);
-      return;
-    }
+    // 0. En ligne (public, privé, duel bot), aucun départ local optimiste avant le signal RUNNING du serveur.
+    // On marque simplement le rameur READY côté serveur et on affiche l'alerte anti-faux départ.
 
     // 1. Passage automatique CONNECTED -> READY au premier coup de rame (public ou privé)
     if (isRowingAwake && !state.isBleRowerReady && state.raceId.isNotEmpty) {
@@ -1367,16 +1358,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
       }
     }
 
-    // 1b. En salle d'attente (avant les 15s), la distance doit rester strictement à 0 m
-    if (state.phase == RacePhase.lobbyWaiting) {
-      if (metrics.totalDistance > 0 || metrics.strokeCount > 0) {
-        _bleService.reTareToZero();
-      }
-      return;
-    }
-
-    // 2. Anti-Triche pendant les 15 secondes précédant le départ (0 < T <= 15s)
-    if (state.phase == RacePhase.countdown15s && state.countdownSeconds > 0 && state.countdownSeconds <= 15) {
+    // 1b. En salle d'attente (WAITING / LOBBY) ou pendant le décompte (COUNTDOWN),
+    // aucune avancée locale ni départ local : on affiche immédiatement l'alerte anti-faux départ
+    // dès qu'un coup de rame / puissance / cadence est détecté.
+    if (state.phase == RacePhase.lobbyWaiting ||
+        (state.phase == RacePhase.countdown15s && state.countdownSeconds > 0 && state.countdownSeconds <= 15)) {
       if (isRowingAwake) {
         if (!state.isFalseStartWarningActive) {
           state = state.copyWith(isFalseStartWarningActive: true);
@@ -2753,6 +2739,30 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
   }
 
+  void _onFalseStartReceived(Map<String, dynamic> data) {
+    if (state.phase != RacePhase.lobbyWaiting && state.phase != RacePhase.countdown15s) {
+      return;
+    }
+    final evRaceId = data['raceId']?.toString() ?? '';
+    if (evRaceId.isNotEmpty && state.raceId.isNotEmpty && evRaceId != state.raceId) {
+      return;
+    }
+    if (!state.isFalseStartWarningActive) {
+      state = state.copyWith(isFalseStartWarningActive: true);
+    }
+    try {
+      HapticFeedback.heavyImpact();
+    } catch (_) {}
+    _falseStartClearTimer?.cancel();
+    _falseStartClearTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted &&
+          (state.phase == RacePhase.lobbyWaiting || state.phase == RacePhase.countdown15s) &&
+          state.isFalseStartWarningActive) {
+        state = state.copyWith(isFalseStartWarningActive: false);
+      }
+    });
+  }
+
   void dispose() {
     _bleService.pauseVirtualRowerSimulation();
     _bleMetricsSub?.cancel();
@@ -2761,6 +2771,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _socketPrivateSub?.cancel();
     _socketPublicJoinedSub?.cancel();
     _socketPlayerFinishedSub?.cancel();
+    _socketFalseStartSub?.cancel();
+    _falseStartClearTimer?.cancel();
     _oneSecondTimer?.cancel();
     _highFreqTimer?.cancel();
   }

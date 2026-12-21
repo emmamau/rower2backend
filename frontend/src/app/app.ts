@@ -1365,6 +1365,9 @@ export class AppComponent implements OnInit, OnDestroy {
   private privateUpdateSub?: Subscription;
   private publicJoinSub?: Subscription;
   private duelEventSub?: Subscription;
+  private falseStartSub?: Subscription;
+  public falseStartWarningActive = false;
+  private falseStartClearTimer: ReturnType<typeof setTimeout> | null = null;
   private roomInvitationSub?: Subscription;
   private roomCancelledSub?: Subscription;
   private countdownTickerSub?: Subscription;
@@ -8030,10 +8033,39 @@ export class AppComponent implements OnInit, OnDestroy {
           this.loadNextRaceInfo();
         }
         this.installKayakOnWaterLane(data.lane || 1, data.userId, data.userName || data.userId, data.raceId);
+        // Assurer l'adaptation immédiate du mode régate (portrait vertical / paysage horizontal libre sur mobile/tablette)
+        this.triggerMultiStageLayoutResync();
       } else if (!this.activePrivateRoom && this.nextRaceInfo?.race?.id === data.raceId) {
         // Un autre participant vient de rejoindre la course publique : rafraîchir le plan d'eau
         this.loadNextRaceInfo();
       }
+    });
+
+    if (this.falseStartSub) {
+      this.falseStartSub.unsubscribe();
+    }
+    this.falseStartSub = this.socketService.onFalseStart().subscribe((data) => {
+      if (!data) return;
+      const myIds = new Set(
+        [
+          this.activeUserId,
+          this.currentUser?.id,
+          this.currentUser?.login,
+          this.currentUser?.watchUserId,
+          this.guestSessionId,
+        ]
+          .filter(Boolean)
+          .map((x) => String(x).trim().toLowerCase())
+      );
+      const isMe = !data.userId || myIds.has(String(data.userId).trim().toLowerCase());
+      if (!isMe) return;
+      this.falseStartWarningActive = true;
+      if (this.falseStartClearTimer) clearTimeout(this.falseStartClearTimer);
+      this.falseStartClearTimer = setTimeout(() => {
+        this.falseStartWarningActive = false;
+        this.cdr.markForCheck();
+      }, 3000);
+      this.cdr.markForCheck();
     });
 
     if (this.duelEventSub) {
@@ -9276,10 +9308,11 @@ export class AppComponent implements OnInit, OnDestroy {
         return;
       }
 
-      // Transition vers le départ de la course -> remise à zéro à 0m
+      // Transition vers le départ de la course -> remise à zéro à 0m et masquage de l'alerte faux départ
       if (isRunning && !this.virtualRowerWasRunning) {
         this.virtualRowerWasRunning = true;
         this.virtualRowerFinished = false;
+        this.falseStartWarningActive = false;
         this.virtualRowerStartTimeMs = Date.now();
         this.virtualRowerService.resetToZero();
         this.cdr.markForCheck();
@@ -9289,12 +9322,26 @@ export class AppComponent implements OnInit, OnDestroy {
       // Transition fin de course -> arrêt auto-rame
       if (!isRunning && this.virtualRowerWasRunning) {
         this.virtualRowerWasRunning = false;
+        this.falseStartWarningActive = false;
         this.virtualRowerService.stopAutoRow();
         this.cdr.markForCheck();
         return;
       }
 
-      if (!isRunning || this.virtualRowerFinished) {
+      if (!isRunning) {
+        const pre = this.virtualRowerService.metrics();
+        const isRowingBeforeStart = pre.instantPower > 0 || pre.strokeRate > 0 || pre.totalDistance > 0;
+        if (isRowingBeforeStart) {
+          this.falseStartWarningActive = true;
+          this.cdr.markForCheck();
+        } else if (this.falseStartWarningActive) {
+          this.falseStartWarningActive = false;
+          this.cdr.markForCheck();
+        }
+        return;
+      }
+
+      if (this.virtualRowerFinished) {
         return;
       }
 

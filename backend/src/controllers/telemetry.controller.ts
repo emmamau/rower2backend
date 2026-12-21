@@ -618,9 +618,10 @@ export class TelemetryController {
       );
       const participantEntry = matchedRace?.participants?.get(userId);
       const rawSource = String(body.source || body.telemetrySource || "").trim().toLowerCase();
+      const ftmsEstimated = Boolean(body.ftmsEstimated === true || rawSource === "garmin_wrist");
       const isGarminPath = String(req.originalUrl || req.path || "").includes("/boost");
       const incomingSource: "garmin" | "ftms" | "web_ble" | "simulator" =
-        rawSource === "garmin"
+        rawSource === "garmin" || rawSource === "garmin_wrist"
           ? "garmin"
           : (rawSource === "ftms" || rawSource === "flutter_ftms")
             ? "ftms"
@@ -631,6 +632,18 @@ export class TelemetryController {
                 : (isGarminPath || isTelemetryPaired)
                   ? "garmin"
                   : "ftms";
+      if (falseStartDetected && matchedRace?.id) {
+        try {
+          socketGateway.broadcastFalseStart(matchedRace.id, {
+            userId,
+            userName: String(body.userName || body.pseudo || participantEntry?.userName || userId),
+            telemetrySource: ftmsEstimated ? "garmin_wrist" : incomingSource,
+            powerWatts: actualPower,
+            strokeRate: actualSpm,
+            soundAlert: "false_start",
+          });
+        } catch {}
+      }
       const incomingClientId = String(body.clientId || body.socketId || rawDeviceId || incomingSource).trim();
       const incomingSeqRaw = Number(body.seq);
       const incomingSeq = Number.isFinite(incomingSeqRaw) && incomingSeqRaw > 0 ? Math.floor(incomingSeqRaw) : undefined;
@@ -1387,8 +1400,10 @@ export class TelemetryController {
         soundAlert: falseStartDetected ? "false_start" : undefined,
         status: (matchedRace?.status === "RUNNING" ? "RUNNING" : matchedRace?.status) || "RUNNING",
         accepted: true,
+        entryAuthorized: true,
+        ftmsEstimated,
         isReadOnlyViewer: false,
-        activeTelemetrySource: incomingSource,
+        activeTelemetrySource: ftmsEstimated ? "garmin_wrist" : incomingSource,
         activeTelemetryClientId: incomingClientId,
         pointsEarned,
         pointsBreakdown: pointsBreakdownDesc,
