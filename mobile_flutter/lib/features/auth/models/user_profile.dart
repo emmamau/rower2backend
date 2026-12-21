@@ -88,6 +88,7 @@ class UserProfile {
   final String? deviceToken;
   final KayakCustomization kayakCustomization;
   final DuelPreferences duelPreferences;
+  final bool allowFriendRequests;
   final RegattaPreferences? regattaPreferences;
 
   const UserProfile({
@@ -118,6 +119,7 @@ class UserProfile {
     this.deviceToken,
     this.kayakCustomization = const KayakCustomization(),
     this.duelPreferences = const DuelPreferences(),
+    this.allowFriendRequests = true,
     this.regattaPreferences,
   });
 
@@ -188,6 +190,7 @@ class UserProfile {
     String? deviceToken,
     KayakCustomization? kayakCustomization,
     DuelPreferences? duelPreferences,
+    bool? allowFriendRequests,
     RegattaPreferences? regattaPreferences,
   }) {
     return UserProfile(
@@ -218,6 +221,7 @@ class UserProfile {
       deviceToken: deviceToken ?? this.deviceToken,
       kayakCustomization: kayakCustomization ?? this.kayakCustomization,
       duelPreferences: duelPreferences ?? this.duelPreferences,
+      allowFriendRequests: allowFriendRequests ?? this.allowFriendRequests,
       regattaPreferences: regattaPreferences ?? this.regattaPreferences,
     );
   }
@@ -275,6 +279,8 @@ class UserProfile {
       duelPreferences: rawDuelPrefs is Map
           ? DuelPreferences.fromMap(Map<String, dynamic>.from(rawDuelPrefs))
           : const DuelPreferences(),
+      allowFriendRequests: userMap['allowFriendRequests'] != false &&
+          userMap['allow_friend_requests'] != false,
       regattaPreferences: rawRegattaPrefs is Map
           ? RegattaPreferences.fromMap(Map<String, dynamic>.from(rawRegattaPrefs))
           : null,

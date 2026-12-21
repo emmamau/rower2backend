@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
@@ -19,13 +20,16 @@ class FriendsScreen extends ConsumerStatefulWidget {
 class _FriendsScreenState extends ConsumerState<FriendsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  final TextEditingController _addController = TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
 
   List<FriendListEntry> _friends = [];
   List<FriendRequestEntry> _received = [];
   List<FriendRequestEntry> _sent = [];
+  List<FriendSearchResult> _searchResults = [];
+  bool _isSearching = false;
+  bool _hasSearched = false;
   bool _isLoading = true;
-  bool _isSubmitting = false;
   String? _feedback;
   bool _isError = false;
 
@@ -42,8 +46,9 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen>
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _tabController.dispose();
-    _addController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -74,37 +79,96 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen>
     }
   }
 
-  Future<void> _sendRequest() async {
-    final clean = _addController.text.trim();
-    if (clean.isEmpty || _isSubmitting) return;
+  void _onSearchChanged(String raw) {
+    _searchDebounce?.cancel();
+    final clean = raw.trim();
+    if (clean.length < 2) {
+      setState(() {
+        _searchResults = [];
+        _isSearching = false;
+        _hasSearched = false;
+      });
+      return;
+    }
     setState(() {
-      _isSubmitting = true;
+      _isSearching = true;
+      _hasSearched = false;
+    });
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final results = await ref.read(friendsServiceProvider).searchUsers(clean);
+        if (!mounted || _searchController.text.trim() != clean) return;
+        setState(() {
+          _searchResults = results;
+          _isSearching = false;
+          _hasSearched = true;
+        });
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _searchResults = [];
+          _isSearching = false;
+          _hasSearched = true;
+        });
+      }
+    });
+  }
+
+  Future<void> _sendFromSearch(FriendSearchResult target) async {
+    if (target.busy || !target.allowFriendRequests || target.relationshipStatus != FriendRelationState.none) {
+      return;
+    }
+    setState(() {
+      target.busy = true;
       _feedback = null;
       _isError = false;
     });
     try {
-      final res = await ref.read(friendsServiceProvider).sendRequest(clean);
+      final res = await ref.read(friendsServiceProvider).sendRequest(target.userId);
       if (!mounted) return;
-      _addController.clear();
       setState(() {
-        _isSubmitting = false;
+        target.busy = false;
+        target.relationshipStatus = res.autoAccepted
+            ? FriendRelationState.accepted
+            : FriendRelationState.pendingSent;
+        target.requestId = res.friendshipId;
         _isError = false;
         _feedback = res.autoAccepted
             ? _tr('Demande réciproque : vous êtes maintenant amis !',
                 'Mutual request: you are now friends!')
-            : _tr('Invitation envoyée.', 'Friend request sent.');
+            : _tr('Demande envoyée à ${target.name}.',
+                'Friend request sent to ${target.name}.');
       });
       await _loadAll();
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _isSubmitting = false;
+        target.busy = false;
         _isError = true;
         _feedback = ApiClient.extractUserFriendlyError(
           e,
           tr: (k) => ref.read(i18nProvider.notifier).t(k),
         );
       });
+    }
+  }
+
+  Future<void> _acceptFromSearch(FriendSearchResult target) async {
+    if (target.busy || target.requestId == null) return;
+    setState(() => target.busy = true);
+    try {
+      await ref.read(friendsServiceProvider).acceptRequest(target.requestId!);
+      if (!mounted) return;
+      setState(() {
+        target.busy = false;
+        target.relationshipStatus = FriendRelationState.accepted;
+        _isError = false;
+        _feedback = _tr('${target.name} fait partie de vos amis.',
+            '${target.name} is now your friend.');
+      });
+      await _loadAll();
+    } catch (_) {
+      if (mounted) setState(() => target.busy = false);
     }
   }
 
@@ -203,40 +267,93 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen>
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-            child: Row(
+            child: Column(
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: _addController,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: InputDecoration(
-                      hintText: _tr('Ajouter par pseudo ou login…',
-                          'Add by username or login…'),
-                      hintStyle: const TextStyle(color: Colors.white38),
-                      filled: true,
-                      fillColor: const Color(0xFF121C30),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 10),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide:
-                            BorderSide(color: AppColors.cyan.withOpacity(0.35)),
-                      ),
+                TextField(
+                  controller: _searchController,
+                  onChanged: _onSearchChanged,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search, color: Colors.white54),
+                    suffixIcon: _searchController.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, color: Colors.white54),
+                            onPressed: () {
+                              _searchController.clear();
+                              _onSearchChanged('');
+                            },
+                          )
+                        : null,
+                    hintText: _tr('Rechercher par pseudo ou login…',
+                        'Search by username or login…'),
+                    hintStyle: const TextStyle(color: Colors.white38),
+                    filled: true,
+                    fillColor: const Color(0xFF121C30),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide:
+                          BorderSide(color: AppColors.cyan.withOpacity(0.35)),
                     ),
-                    onSubmitted: (_) => _sendRequest(),
                   ),
                 ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: _isSubmitting ? null : _sendRequest,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.cyan,
-                    foregroundColor: const Color(0xFF060913),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
+                if (_searchController.text.trim().length >= 2) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    constraints: const BoxConstraints(maxHeight: 220),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0D1424),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.cyan.withOpacity(0.25)),
+                    ),
+                    child: _isSearching
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: Center(
+                              child: SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                            ),
+                          )
+                        : (_hasSearched && _searchResults.isEmpty)
+                            ? Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Text(
+                                  _tr('Aucun joueur trouvé.', 'No players found.'),
+                                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                                ),
+                              )
+                            : ListView.separated(
+                                shrinkWrap: true,
+                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                itemCount: _searchResults.length,
+                                separatorBuilder: (_, __) =>
+                                    const Divider(height: 1, color: Colors.white10),
+                                itemBuilder: (context, idx) {
+                                  final r = _searchResults[idx];
+                                  return ListTile(
+                                    dense: true,
+                                    title: Text(
+                                      r.name,
+                                      style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13),
+                                    ),
+                                    subtitle: Text(
+                                      '@${r.login} · ${r.currentLeague}',
+                                      style: const TextStyle(
+                                          color: Colors.white54, fontSize: 11),
+                                    ),
+                                    trailing: _buildSearchTrailing(r),
+                                  );
+                                },
+                              ),
                   ),
-                  child: Text(_tr('+ Ajouter', '+ Add')),
-                ),
+                ],
               ],
             ),
           ),
@@ -271,6 +388,60 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen>
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSearchTrailing(FriendSearchResult r) {
+    if (r.relationshipStatus == FriendRelationState.accepted) {
+      return Text(
+        _tr('Déjà ami', 'Already friends'),
+        style: const TextStyle(
+            color: Colors.greenAccent, fontSize: 11, fontWeight: FontWeight.w700),
+      );
+    }
+    if (r.relationshipStatus == FriendRelationState.pendingSent) {
+      return Text(
+        _tr('Demande envoyée', 'Request sent'),
+        style: const TextStyle(
+            color: AppColors.cyan, fontSize: 11, fontWeight: FontWeight.w600),
+      );
+    }
+    if (r.relationshipStatus == FriendRelationState.pendingReceived) {
+      return ElevatedButton(
+        onPressed: r.busy ? null : () => _acceptFromSearch(r),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.greenAccent,
+          foregroundColor: const Color(0xFF060913),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        child: Text(
+          _tr('Accepter', 'Accept'),
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+        ),
+      );
+    }
+    if (!r.allowFriendRequests) {
+      return Text(
+        _tr('N\'accepte pas\nles demandes', 'Not accepting\nrequests'),
+        textAlign: TextAlign.right,
+        style: const TextStyle(color: Colors.white38, fontSize: 10),
+      );
+    }
+    return ElevatedButton(
+      onPressed: r.busy ? null : () => _sendFromSearch(r),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.cyan,
+        foregroundColor: const Color(0xFF060913),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: Text(
+        _tr('+ Ajouter', '+ Add'),
+        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
       ),
     );
   }

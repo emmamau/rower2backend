@@ -119,6 +119,7 @@ export interface UserAttributes {
   kayakCustomization?: KayakCustomization;
   regattaPreferences?: RegattaPreferences;
   duelPreferences?: DuelPreferences;
+  allowFriendRequests?: boolean;
   duelsWon?: number;
   duelsLost?: number;
   duelsDrawn?: number;
@@ -375,6 +376,12 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Use
       duelPreferences: {
         type: DataTypes.JSON,
         allowNull: true,
+      },
+      allowFriendRequests: {
+        type: DataTypes.BOOLEAN,
+        field: "allow_friend_requests",
+        allowNull: false,
+        defaultValue: true,
       },
       duelsWon: {
         type: DataTypes.INTEGER,

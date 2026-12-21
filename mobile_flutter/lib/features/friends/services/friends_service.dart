@@ -127,4 +127,32 @@ class FriendsService {
         .map((e) => FriendsLeaderboardEntry.fromJson(Map<String, dynamic>.from(e)))
         .toList();
   }
+
+  Future<List<FriendSearchResult>> searchUsers(
+    String query, {
+    int limit = 10,
+  }) async {
+    final clean = query.trim();
+    if (clean.length < 2) return [];
+    final res = await _apiClient.rawDio.get(
+      '/api/friends/search',
+      queryParameters: {'q': clean, 'limit': limit},
+    );
+    final data = res.data as Map<String, dynamic>? ?? const {};
+    final list =
+        (data['results'] ?? data['users']) as List<dynamic>? ?? const [];
+    return list
+        .whereType<Map>()
+        .map((e) => FriendSearchResult.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  Future<bool> updateFriendPreferences(bool allowFriendRequests) async {
+    final res = await _apiClient.rawDio.put(
+      '/api/user/friend-preferences',
+      data: {'allowFriendRequests': allowFriendRequests},
+    );
+    final data = res.data as Map<String, dynamic>? ?? const {};
+    return data['allowFriendRequests'] != false;
+  }
 }

@@ -174,3 +174,72 @@
   font-size: 0.88rem;
   padding: 20px 10px;
 }
+
+.friends-search-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.friends-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(6, 12, 26, 0.72);
+  border: 1px solid rgba(0, 240, 255, 0.22);
+}
+
+.friends-search-status {
+  text-align: center;
+  color: #94a3b8;
+  font-size: 0.82rem;
+  padding: 8px;
+}
+
+.friend-search-row {
+  padding: 8px 10px;
+}
+
+.friend-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.friend-status-chip.is-accepted {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.friend-status-chip.is-pending {
+  background: rgba(0, 240, 255, 0.12);
+  color: #67e8f9;
+  border: 1px solid rgba(0, 240, 255, 0.35);
+}
+
+.friend-status-chip.is-disabled {
+  background: rgba(148, 163, 184, 0.14);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+@media (max-width: 520px) {
+  .friend-row {
+    flex-wrap: wrap;
+  }
+
+  .friend-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

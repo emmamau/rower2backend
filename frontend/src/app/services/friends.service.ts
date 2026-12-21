@@ -5,6 +5,7 @@ import { RowerService } from './rower.service';
 import {
   FriendListEntry,
   FriendRequestEntry,
+  FriendSearchResult,
   FriendsLeaderboardEntry,
   FriendsLeaderboardSort,
   FriendUserSummary,
@@ -148,5 +149,39 @@ export class FriendsService {
       headers: this.getHeaders(),
       params
     });
+  }
+
+  searchUsers(query: string, limit = 10): Observable<{
+    success: boolean;
+    results: FriendSearchResult[];
+    users: FriendSearchResult[];
+  }> {
+    const params = new HttpParams().set('q', query.trim()).set('limit', String(limit));
+    return this.http.get<{
+      success: boolean;
+      results: FriendSearchResult[];
+      users: FriendSearchResult[];
+    }>(`${this.baseUrl}/search`, {
+      headers: this.getHeaders(),
+      params
+    });
+  }
+
+  updateFriendPreferences(allowFriendRequests: boolean): Observable<{
+    success: boolean;
+    allowFriendRequests: boolean;
+    message?: string;
+    user?: any;
+  }> {
+    return this.http.put<{
+      success: boolean;
+      allowFriendRequests: boolean;
+      message?: string;
+      user?: any;
+    }>(
+      `${this.rowerService.getApiUrl()}/api/user/friend-preferences`,
+      { allowFriendRequests },
+      { headers: this.getHeaders() }
+    );
   }
 }

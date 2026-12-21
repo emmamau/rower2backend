@@ -1,11 +1,11 @@
-import { Component, Input, Output, EventEmitter, ViewEncapsulation } from '@angular/core';
+import { Component, Input, Output, EventEmitter, ViewEncapsulation, OnChanges, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { I18nService } from '../../../services/i18n.service';
 import { UserProfile, LeagueTier, LeagueStandingItem, DuelLeaderboardItem } from '../../../models/user.model';
 import { getLeagueByPoints } from '../../../utils/league.util';
 import { FriendsService } from '../../../services/friends.service';
-import { FriendsLeaderboardEntry, FriendsLeaderboardSort } from '../../../models/friends.model';
+import { FriendRelationState, FriendsLeaderboardEntry, FriendsLeaderboardSort } from '../../../models/friends.model';
 
 export type StandingsTab = 'leagues' | 'general' | 'duels' | 'friends' | 'rules';
 
@@ -16,7 +16,7 @@ export type StandingsTab = 'leagues' | 'general' | 'duels' | 'friends' | 'rules'
   templateUrl: './standings-modal.component.html',
   encapsulation: ViewEncapsulation.None
 })
-export class StandingsModalComponent {
+export class StandingsModalComponent implements OnChanges {
   @Input() isStandingsOpen = false;
   @Input() standingsActiveTab: StandingsTab = 'leagues';
   @Input() isIdentified = false;
@@ -61,11 +61,123 @@ export class StandingsModalComponent {
   friendsLeaderboard: FriendsLeaderboardEntry[] = [];
   isLoadingFriendsLeaderboard = false;
   friendsSortBy: FriendsLeaderboardSort = 'points';
+  friendStatuses: Record<string, { status: FriendRelationState; requestId?: string; allowFriendRequests: boolean; busy?: boolean }> = {};
 
   constructor(
     public i18n: I18nService,
     private friendsService: FriendsService
   ) {}
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (
+      this.isStandingsOpen &&
+      this.isIdentified &&
+      (changes['isStandingsOpen'] ||
+        changes['isIdentified'] ||
+        changes['leagueStandings'] ||
+        changes['filteredGeneralLeaderboard'] ||
+        changes['duelLeaderboard'])
+    ) {
+      this.refreshFriendStatuses();
+    }
+  }
+
+  private refreshFriendStatuses(): void {
+    const idSet = new Set<string>();
+    for (const e of this.leagueStandings || []) {
+      if (e?.user_id) idSet.add(String(e.user_id));
+    }
+    for (const p of this.filteredGeneralLeaderboard || []) {
+      if (p?.id) idSet.add(String(p.id));
+    }
+    for (const d of this.duelLeaderboard || []) {
+      if (d?.id) idSet.add(String(d.id));
+    }
+    const ids = Array.from(idSet).slice(0, 100);
+    if (ids.length === 0) return;
+
+    this.friendsService.getStatuses(ids).subscribe({
+      next: (res) => {
+        const nextMap: Record<string, { status: FriendRelationState; requestId?: string; allowFriendRequests: boolean; busy?: boolean }> = { ...this.friendStatuses };
+        for (const item of res.statuses || []) {
+          nextMap[item.userId] = {
+            status: item.status,
+            requestId: item.requestId,
+            allowFriendRequests: item.allowFriendRequests !== false,
+            busy: false
+          };
+        }
+        this.friendStatuses = nextMap;
+      },
+      error: () => {}
+    });
+  }
+
+  getFriendState(userId?: string): FriendRelationState {
+    if (!userId) return 'self';
+    const uid = String(userId);
+    const myId = String(this.activeUserId || this.currentUser?.id || '').toLowerCase();
+    const myLogin = String(this.currentUser?.login || '').toLowerCase();
+    if ((myId && uid.toLowerCase() === myId) || (myLogin && uid.toLowerCase() === myLogin)) {
+      return 'self';
+    }
+    return this.friendStatuses[uid]?.status || 'none';
+  }
+
+  allowsFriendRequests(userId?: string, explicitFlag?: boolean): boolean {
+    if (!userId) return false;
+    const info = this.friendStatuses[String(userId)];
+    if (info && typeof info.allowFriendRequests === 'boolean') {
+      return info.allowFriendRequests;
+    }
+    return explicitFlag !== false;
+  }
+
+  isFriendActionBusy(userId?: string): boolean {
+    return Boolean(userId && this.friendStatuses[String(userId)]?.busy);
+  }
+
+  sendFriendInvite(userId?: string): void {
+    const uid = String(userId || '').trim();
+    if (!uid || this.isFriendActionBusy(uid)) return;
+    this.friendStatuses[uid] = {
+      ...(this.friendStatuses[uid] || { status: 'none', allowFriendRequests: true }),
+      busy: true
+    };
+    this.friendsService.sendRequest(uid).subscribe({
+      next: (res) => {
+        this.friendStatuses[uid] = {
+          status: res.autoAccepted ? 'accepted' : 'pending_sent',
+          requestId: res.friendship?.id,
+          allowFriendRequests: true,
+          busy: false
+        };
+      },
+      error: (err) => {
+        const disabled = err?.status === 403 || err?.error?.code === 'FRIEND_REQUESTS_DISABLED';
+        this.friendStatuses[uid] = {
+          ...(this.friendStatuses[uid] || { status: 'none', allowFriendRequests: !disabled }),
+          ...(disabled ? { allowFriendRequests: false } : {}),
+          busy: false
+        };
+      }
+    });
+  }
+
+  acceptFriendInvite(userId?: string): void {
+    const uid = String(userId || '').trim();
+    const requestId = this.friendStatuses[uid]?.requestId;
+    if (!uid || !requestId || this.isFriendActionBusy(uid)) return;
+    this.friendStatuses[uid] = { ...this.friendStatuses[uid], busy: true };
+    this.friendsService.acceptRequest(requestId).subscribe({
+      next: () => {
+        this.friendStatuses[uid] = { ...this.friendStatuses[uid], status: 'accepted', busy: false };
+      },
+      error: () => {
+        this.friendStatuses[uid] = { ...this.friendStatuses[uid], busy: false };
+      }
+    });
+  }
 
   get isFrLang(): boolean {
     return (this.i18n.getCurrentLang() || 'fr').toLowerCase().startsWith('fr');

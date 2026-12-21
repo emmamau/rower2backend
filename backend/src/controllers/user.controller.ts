@@ -209,6 +209,7 @@ function sanitizeUser(user: any): Record<string, any> {
   plain.isSubscriber = Boolean(plain.isAdmin || (isPaidTier && (plain.isSubscriber ?? true)));
   plain.regattaPreferences = sanitizeRegattaPreferences(plain.regattaPreferences);
   plain.duelPreferences = sanitizeDuelPreferences(plain.duelPreferences);
+  plain.allowFriendRequests = plain.allowFriendRequests !== false && plain.allow_friend_requests !== false;
   plain.duelsWon = Number(plain.duelsWon || 0);
   plain.duelsLost = Number(plain.duelsLost || 0);
   plain.duelsDrawn = Number(plain.duelsDrawn || 0);
@@ -1329,6 +1330,7 @@ export const getGeneralLeaderboard = async (req: Request, res: Response): Promis
         duelsDrawn: u.duelsDrawn || 0,
         duelPoints: u.duelPoints || 0,
         acceptsDuels: duelPrefs.acceptsDuels,
+        allowFriendRequests: u.allowFriendRequests !== false && (u as any).allow_friend_requests !== false,
         isSubscriber: u.isSubscriber,
         isAdmin: u.isAdmin,
         country: u.country || u.pays || "",
@@ -1956,6 +1958,53 @@ export const updateDuelPreferences = async (req: Request, res: Response): Promis
 };
 
 /**
+ * PUT /api/user/friend-preferences
+ * Met à jour les préférences de confidentialité liées aux demandes d'amitié.
+ */
+export const updateFriendPreferences = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const body = req.body || {};
+    const cleanUserId = String(body.userId || (req as any).user?.id || (req as any).user?.login || "").trim();
+
+    if (!cleanUserId) {
+      res.status(400).json({ success: false, message: "L'identifiant utilisateur est requis." });
+      return;
+    }
+
+    if (!isAuthorizedForUser(req, cleanUserId)) {
+      res.status(403).json({ success: false, message: "Accès refusé : vous ne pouvez modifier que vos propres préférences." });
+      return;
+    }
+
+    const rawValue = body.allowFriendRequests ?? body.allow_friend_requests ?? body.acceptFriendRequests;
+    if (typeof rawValue !== "boolean") {
+      res.status(400).json({
+        success: false,
+        message: "Le paramètre allowFriendRequests doit être un booléen.",
+      });
+      return;
+    }
+
+    const user = (await userStore.getUserById(cleanUserId)) || (await userStore.findUser(cleanUserId));
+    if (!user) {
+      res.status(404).json({ success: false, message: "Utilisateur introuvable." });
+      return;
+    }
+
+    const updated = await userStore.updateUser(user.id, { allowFriendRequests: rawValue });
+    res.status(200).json({
+      success: true,
+      message: "Préférences d'amitié enregistrées avec succès.",
+      allowFriendRequests: rawValue,
+      user: sanitizeUser(updated || { ...user, allowFriendRequests: rawValue }),
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    res.status(500).json({ success: false, message: "Erreur mise à jour préférences d'amitié: " + message });
+  }
+};
+
+/**
  * GET /api/users/search?q=<pseudo>&limit=10
  * Recherche publique authentifiée de joueurs par pseudo (login ou nom d'affichage).
  * Ne retourne JAMAIS l'adresse e-mail privée des utilisateurs.
@@ -2007,5 +2056,6 @@ export default {
   updateKayakCustomization,
   updateRegattaPreferences,
   updateDuelPreferences,
+  updateFriendPreferences,
   updateUserLanguage,
 };

@@ -276,6 +276,7 @@ export interface UserProfile {
   duelPoints?: number;
   duelPreferences?: DuelPreferences;
   acceptsDuels?: boolean;
+  allowFriendRequests?: boolean;
   referredBy?: string;
   createdAt?: string;
   updatedAt?: string;

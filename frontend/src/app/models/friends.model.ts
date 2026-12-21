@@ -20,6 +20,7 @@ export interface FriendUserSummary {
   podiums: number;
   acceptsDuels: boolean;
   isAbsent: boolean;
+  allowFriendRequests?: boolean;
 }
 
 export interface FriendListEntry extends FriendUserSummary {
@@ -53,4 +54,17 @@ export interface RelationshipStatusItem {
   userId: string;
   status: FriendRelationState;
   requestId?: string;
+  allowFriendRequests?: boolean;
+}
+
+export interface FriendSearchResult {
+  userId: string;
+  login: string;
+  name: string;
+  currentLeague: string;
+  country?: string;
+  allowFriendRequests: boolean;
+  relationshipStatus: FriendRelationState;
+  requestId?: string;
+  busy?: boolean;
 }

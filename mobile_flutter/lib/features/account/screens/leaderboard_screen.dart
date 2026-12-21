@@ -6,6 +6,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
+import '../../friends/models/friend_models.dart';
+import '../../friends/services/friends_service.dart';
 import '../../friends/widgets/friends_leaderboard_tab.dart';
 
 class LeaderboardScreen extends ConsumerStatefulWidget {
@@ -29,6 +31,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
 
   List<Map<String, dynamic>> _generalPlayers = [];
   List<Map<String, dynamic>> _duelPlayers = [];
+  final Map<String, RelationshipStatusItem> _friendStatuses = {};
+  final Set<String> _busyFriendIds = {};
 
   @override
   void initState() {
@@ -85,6 +89,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
             _generalPlayers = list;
             _loadingGeneral = false;
           });
+          _refreshFriendStatuses(list);
         }
         return;
       }
@@ -122,6 +127,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
             _duelPlayers = list;
             _loadingDuels = false;
           });
+          _refreshFriendStatuses(list);
         }
         return;
       }
@@ -134,6 +140,118 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
         });
       }
     }
+  }
+
+  Future<void> _refreshFriendStatuses(List<Map<String, dynamic>> list) async {
+    final isMember =
+        ref.read(authControllerProvider.notifier).isAuthenticatedMember;
+    if (!isMember || list.isEmpty) return;
+    final ids = list
+        .map((p) => (p['id'] ?? '').toString())
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .take(100)
+        .toList();
+    if (ids.isEmpty) return;
+    try {
+      final map = await ref.read(friendsServiceProvider).getStatuses(ids);
+      if (!mounted) return;
+      setState(() => _friendStatuses.addAll(map));
+    } catch (_) {}
+  }
+
+  Future<void> _sendFriendInvite(String userId) async {
+    if (_busyFriendIds.contains(userId)) return;
+    setState(() => _busyFriendIds.add(userId));
+    try {
+      final res = await ref.read(friendsServiceProvider).sendRequest(userId);
+      if (!mounted) return;
+      setState(() {
+        _friendStatuses[userId] = RelationshipStatusItem(
+          userId: userId,
+          status: res.autoAccepted
+              ? FriendRelationState.accepted
+              : FriendRelationState.pendingSent,
+          requestId: res.friendshipId,
+          allowFriendRequests: true,
+        );
+      });
+    } catch (e) {
+      if (e.toString().contains('403') ||
+          e.toString().contains('FRIEND_REQUESTS_DISABLED')) {
+        if (mounted) {
+          setState(() {
+            _friendStatuses[userId] = RelationshipStatusItem(
+              userId: userId,
+              status: FriendRelationState.none,
+              allowFriendRequests: false,
+            );
+          });
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _busyFriendIds.remove(userId));
+    }
+  }
+
+  Future<void> _acceptFriendInvite(String userId, String requestId) async {
+    if (_busyFriendIds.contains(userId)) return;
+    setState(() => _busyFriendIds.add(userId));
+    try {
+      await ref.read(friendsServiceProvider).acceptRequest(requestId);
+      if (!mounted) return;
+      setState(() {
+        _friendStatuses[userId] = RelationshipStatusItem(
+          userId: userId,
+          status: FriendRelationState.accepted,
+          requestId: requestId,
+        );
+      });
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _busyFriendIds.remove(userId));
+    }
+  }
+
+  Widget _buildLeaderboardFriendAction(Map<String, dynamic> p, bool isMe) {
+    final isMember =
+        ref.read(authControllerProvider.notifier).isAuthenticatedMember;
+    if (!isMember || isMe) return const SizedBox.shrink();
+    final uid = (p['id'] ?? '').toString();
+    if (uid.isEmpty) return const SizedBox.shrink();
+    final info = _friendStatuses[uid];
+    final state = info?.status ?? FriendRelationState.none;
+    final allow = info?.allowFriendRequests ?? (p['allowFriendRequests'] != false);
+    final busy = _busyFriendIds.contains(uid);
+
+    if (state == FriendRelationState.accepted) {
+      return const Padding(
+        padding: EdgeInsets.only(right: 6),
+        child: Icon(Icons.how_to_reg, size: 16, color: Colors.greenAccent),
+      );
+    }
+    if (state == FriendRelationState.pendingSent) {
+      return const Padding(
+        padding: EdgeInsets.only(right: 6),
+        child: Icon(Icons.hourglass_top, size: 16, color: Colors.white54),
+      );
+    }
+    if (state == FriendRelationState.pendingReceived && info?.requestId != null) {
+      return IconButton(
+        padding: const EdgeInsets.only(right: 4),
+        constraints: const BoxConstraints(),
+        icon: const Icon(Icons.check_circle_outline,
+            size: 18, color: Colors.greenAccent),
+        onPressed: busy ? null : () => _acceptFriendInvite(uid, info!.requestId!),
+      );
+    }
+    if (!allow) return const SizedBox.shrink();
+    return IconButton(
+      padding: const EdgeInsets.only(right: 4),
+      constraints: const BoxConstraints(),
+      icon: const Icon(Icons.person_add_alt_1, size: 18, color: AppColors.cyan),
+      onPressed: busy ? null : () => _sendFriendInvite(uid),
+    );
   }
 
   bool _isCurrentUser(Map<String, dynamic> player, UserProfile? user) {
@@ -482,6 +600,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
                     ],
                   ),
                 ),
+                _buildLeaderboardFriendAction(p, isMe),
                 Text(
                   isDuel ? '${p['duelPoints'] ?? 0} pts' : '${p['points'] ?? 0} pts',
                   style: const TextStyle(

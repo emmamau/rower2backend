@@ -11,21 +11,68 @@
           {{ t('Connectez-vous pour gérer votre liste d\'amis et vos invitations.', 'Sign in to manage your friends and invitations.') }}
         </div>
       } @else {
-        <!-- Ajout rapide par pseudo/login -->
-        <form class="friends-add-row" (ngSubmit)="sendFriendRequest()">
-          <input
-            type="text"
-            class="friends-add-input"
-            [(ngModel)]="addInput"
-            name="friendPseudo"
-            [placeholder]="t('Ajouter un ami par pseudo ou login…', 'Add a friend by username or login…')" />
-          <button
-            type="submit"
-            class="btn-friend-primary"
-            [disabled]="!addInput.trim() || isSubmitting">
-            + {{ t('Ajouter', 'Add') }}
-          </button>
-        </form>
+        <!-- Recherche en temps réel par pseudo/login -->
+        <div class="friends-search-block">
+          <div class="friends-add-row">
+            <input
+              type="search"
+              class="friends-add-input"
+              [ngModel]="searchQuery"
+              (ngModelChange)="onSearchInput($event)"
+              name="friendSearch"
+              [placeholder]="t('Rechercher un joueur par pseudo ou login…', 'Search a player by username or login…')" />
+            @if (searchQuery) {
+              <button type="button" class="btn-friend-remove" (click)="clearSearch()" [title]="t('Effacer', 'Clear')">✕</button>
+            }
+          </div>
+
+          @if (searchQuery.trim().length >= 2) {
+            <div class="friends-search-results">
+              @if (isSearching) {
+                <div class="friends-search-status">{{ t('Recherche…', 'Searching…') }}</div>
+              } @else if (hasSearched && searchResults.length === 0) {
+                <div class="friends-search-status">{{ t('Aucun joueur trouvé.', 'No players found.') }}</div>
+              } @else {
+                @for (res of searchResults; track res.userId) {
+                  <div class="friend-row friend-search-row">
+                    <div class="friend-info">
+                      <div class="friend-name">
+                        {{ res.name }}
+                        <span class="friend-league-chip">{{ res.currentLeague }}</span>
+                      </div>
+                      <div class="friend-meta">@{{ res.login }}</div>
+                    </div>
+                    <div class="friend-actions">
+                      @if (res.relationshipStatus === 'accepted') {
+                        <span class="friend-status-chip is-accepted">✓ {{ t('Déjà ami', 'Already friends') }}</span>
+                      } @else if (res.relationshipStatus === 'pending_sent') {
+                        <span class="friend-status-chip is-pending">{{ t('Demande envoyée', 'Request sent') }}</span>
+                      } @else if (res.relationshipStatus === 'pending_received') {
+                        <button
+                          type="button"
+                          class="btn-friend-accept"
+                          [disabled]="res.busy"
+                          (click)="acceptRequestFromSearch(res)">
+                          ✓ {{ t('Accepter', 'Accept') }}
+                        </button>
+                      } @else if (!res.allowFriendRequests) {
+                        <span class="friend-status-chip is-disabled">{{ t('N\'accepte pas les demandes', 'Not accepting requests') }}</span>
+                      } @else {
+                        <button
+                          type="button"
+                          class="btn-friend-primary"
+                          [disabled]="res.busy"
+                          (click)="sendFriendRequestFromSearch(res)">
+                          + {{ t('Ajouter', 'Add') }}
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
+              }
+            </div>
+          }
+        </div>
 
         @if (feedbackMessage) {
           <div class="friends-feedback" [class.is-error]="feedbackError">

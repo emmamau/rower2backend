@@ -2,6 +2,7 @@ import { Component, Input, Output, EventEmitter, ViewChild, ElementRef, OnDestro
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { I18nService } from '../../../services/i18n.service';
+import { FriendsService } from '../../../services/friends.service';
 import {
   UserProfile,
   KayakPattern,
@@ -252,7 +253,54 @@ export class AccountModalComponent implements OnChanges, OnDestroy {
     }
   }
 
-  constructor(public i18n: I18nService) {}
+  isSavingFriendPreferences = false;
+  friendPreferencesFeedback = '';
+  friendPreferencesError = '';
+
+  constructor(
+    public i18n: I18nService,
+    private friendsService: FriendsService
+  ) {}
+
+  get isFrLang(): boolean {
+    return (this.i18n.getCurrentLang() || 'fr').toLowerCase().startsWith('fr');
+  }
+
+  get allowFriendRequestsValue(): boolean {
+    return this.currentUser?.allowFriendRequests !== false;
+  }
+
+  onToggleAllowFriendRequests(nextValue: boolean): void {
+    if (this.isSavingFriendPreferences || !this.isIdentified) return;
+    this.isSavingFriendPreferences = true;
+    this.friendPreferencesFeedback = '';
+    this.friendPreferencesError = '';
+    const previous = this.allowFriendRequestsValue;
+    if (this.currentUser) {
+      this.currentUser.allowFriendRequests = nextValue;
+    }
+
+    this.friendsService.updateFriendPreferences(nextValue).subscribe({
+      next: (res) => {
+        this.isSavingFriendPreferences = false;
+        if (this.currentUser) {
+          this.currentUser.allowFriendRequests = res.allowFriendRequests;
+        }
+        this.friendPreferencesFeedback = this.isFrLang
+          ? (res.allowFriendRequests ? 'Les demandes d\'amitié sont autorisées.' : 'Les demandes d\'amitié sont désactivées.')
+          : (res.allowFriendRequests ? 'Friend requests are enabled.' : 'Friend requests are disabled.');
+      },
+      error: (err) => {
+        this.isSavingFriendPreferences = false;
+        if (this.currentUser) {
+          this.currentUser.allowFriendRequests = previous;
+        }
+        this.friendPreferencesError = err?.error?.message || err?.error?.error || (this.isFrLang
+          ? 'Impossible de mettre à jour ce paramètre.'
+          : 'Could not update this setting.');
+      }
+    });
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (

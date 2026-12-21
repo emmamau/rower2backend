@@ -569,6 +569,29 @@
               }
             </div>
 
+            <!-- Carte Confidentialité : Demandes d'amitié -->
+            <div class="profile-duel-card" style="margin-top: 12px;">
+              <div class="profile-duel-header">
+                <h5>👥 {{ isFrLang ? 'Confidentialité des amis' : 'Friends privacy' }}</h5>
+              </div>
+              <div class="duel-config-grid">
+                <label class="duel-checkbox-line">
+                  <input
+                    type="checkbox"
+                    [checked]="allowFriendRequestsValue"
+                    [disabled]="isSavingFriendPreferences"
+                    (change)="onToggleAllowFriendRequests($any($event.target).checked)" />
+                  <span>{{ isFrLang ? 'Autoriser les demandes d\'amitié' : 'Allow friend requests' }}</span>
+                </label>
+              </div>
+              @if (friendPreferencesFeedback) {
+                <div class="account-alert success">{{ friendPreferencesFeedback }}</div>
+              }
+              @if (friendPreferencesError) {
+                <div class="account-alert error">{{ friendPreferencesError }}</div>
+              }
+            </div>
+
             <!-- Carte Mon Kayak personnalisé -->
             <div class="profile-kayak-card">
               <div class="profile-kayak-header">

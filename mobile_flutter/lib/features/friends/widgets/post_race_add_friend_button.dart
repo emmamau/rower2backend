@@ -18,6 +18,7 @@ class _PostRaceAddFriendButtonState
     extends ConsumerState<PostRaceAddFriendButton> {
   FriendRelationState _state = FriendRelationState.none;
   String? _requestId;
+  bool _allowFriendRequests = true;
   bool _busy = false;
 
   @override
@@ -39,6 +40,7 @@ class _PostRaceAddFriendButtonState
       setState(() {
         _state = item.status;
         _requestId = item.requestId;
+        _allowFriendRequests = item.allowFriendRequests;
       });
     } catch (_) {}
   }
@@ -63,7 +65,11 @@ class _PostRaceAddFriendButtonState
           _requestId = res.friendshipId;
         });
       }
-    } catch (_) {
+    } catch (e) {
+      if (e.toString().contains('403') ||
+          e.toString().contains('FRIEND_REQUESTS_DISABLED')) {
+        if (mounted) setState(() => _allowFriendRequests = false);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -74,6 +80,9 @@ class _PostRaceAddFriendButtonState
     final isMember =
         ref.read(authControllerProvider.notifier).isAuthenticatedMember;
     if (!isMember || _state == FriendRelationState.self) {
+      return const SizedBox.shrink();
+    }
+    if (_state == FriendRelationState.none && !_allowFriendRequests) {
       return const SizedBox.shrink();
     }
 

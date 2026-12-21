@@ -21,6 +21,7 @@ export default (app: Application): void => {
   router.put("/kayak", requireAuth, userController.updateKayakCustomization);
   router.put("/regatta-preferences", requireAuth, userController.updateRegattaPreferences);
   router.put("/duel-preferences", requireAuth, userController.updateDuelPreferences);
+  router.put("/friend-preferences", requireAuth, userController.updateFriendPreferences);
   router.put("/language", requireAuth, userController.updateUserLanguage);
 
   // Espace Statistiques & Analyses de courses (abonnés = illimité, gratuits = 10 jours)

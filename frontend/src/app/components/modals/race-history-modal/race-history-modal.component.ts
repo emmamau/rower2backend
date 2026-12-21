@@ -29,7 +29,7 @@ export class RaceHistoryModalComponent implements OnChanges {
   @Output() leaveCompletedPrivateRoomRequest = new EventEmitter<void>();
   @Output() saveGuestStatsRegisterRequest = new EventEmitter<void>();
 
-  friendStatuses: Record<string, { status: FriendRelationState; requestId?: string; busy?: boolean }> = {};
+  friendStatuses: Record<string, { status: FriendRelationState; requestId?: string; allowFriendRequests?: boolean; busy?: boolean }> = {};
 
   constructor(
     public i18n: I18nService,
@@ -60,14 +60,28 @@ export class RaceHistoryModalComponent implements OnChanges {
 
     this.friendsService.getStatuses(ids).subscribe({
       next: (res) => {
-        const nextMap: Record<string, { status: FriendRelationState; requestId?: string }> = {};
+        const nextMap: Record<string, { status: FriendRelationState; requestId?: string; allowFriendRequests?: boolean }> = {};
         for (const item of res.statuses || []) {
-          nextMap[item.userId] = { status: item.status, requestId: item.requestId };
+          nextMap[item.userId] = {
+            status: item.status,
+            requestId: item.requestId,
+            allowFriendRequests: item.allowFriendRequests !== false
+          };
         }
         this.friendStatuses = nextMap;
       },
       error: () => {}
     });
+  }
+
+  allowsFriendRequests(entry: any): boolean {
+    if (!entry || entry.isBot || !entry.userId) return false;
+    const uid = String(entry.userId);
+    const info = this.friendStatuses[uid];
+    if (info && typeof info.allowFriendRequests === 'boolean') {
+      return info.allowFriendRequests;
+    }
+    return true;
   }
 
   getFriendState(entry: any): FriendRelationState {
@@ -96,8 +110,13 @@ export class RaceHistoryModalComponent implements OnChanges {
           busy: false
         };
       },
-      error: () => {
-        this.friendStatuses[uid] = { ...(this.friendStatuses[uid] || { status: 'none' }), busy: false };
+      error: (err) => {
+        const disabled = err?.status === 403 || err?.error?.code === 'FRIEND_REQUESTS_DISABLED';
+        this.friendStatuses[uid] = {
+          ...(this.friendStatuses[uid] || { status: 'none' }),
+          ...(disabled ? { allowFriendRequests: false } : {}),
+          busy: false
+        };
       }
     });
   }

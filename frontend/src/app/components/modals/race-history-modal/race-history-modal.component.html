@@ -142,14 +142,18 @@
                             </button>
                           }
                           @default {
-                            <button
-                              type="button"
-                              class="btn-friend-primary"
-                              style="padding:4px 8px; font-size:0.75rem; border-radius:6px; cursor:pointer;"
-                              [disabled]="isFriendActionBusy(entry)"
-                              (click)="sendFriendInvite(entry)">
-                              + {{ isFrLang ? 'Ajouter' : 'Add friend' }}
-                            </button>
+                            @if (allowsFriendRequests(entry)) {
+                              <button
+                                type="button"
+                                class="btn-friend-primary"
+                                style="padding:4px 8px; font-size:0.75rem; border-radius:6px; cursor:pointer;"
+                                [disabled]="isFriendActionBusy(entry)"
+                                (click)="sendFriendInvite(entry)">
+                                + {{ isFrLang ? 'Ajouter' : 'Add friend' }}
+                              </button>
+                            } @else {
+                              <span style="color:#64748b;">—</span>
+                            }
                           }
                         }
                       } @else {

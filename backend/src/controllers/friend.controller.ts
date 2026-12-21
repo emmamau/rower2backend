@@ -138,6 +138,18 @@ export const getLeaderboard = async (req: AuthenticatedUserRequest, res: Respons
   }
 };
 
+export const searchUsers = async (req: AuthenticatedUserRequest, res: Response): Promise<void> => {
+  try {
+    const userId = getAuthUserId(req);
+    const rawQuery = String(req.query.q || req.query.query || "").trim();
+    const rawLimit = Number(req.query.limit) || 10;
+    const results = await friendService.searchUsers(userId, rawQuery, rawLimit);
+    res.status(200).json({ success: true, results, users: results });
+  } catch (err) {
+    handleError(res, err);
+  }
+};
+
 export default {
   getFriends,
   getRequests,
@@ -148,4 +160,5 @@ export default {
   removeFriend,
   getStatuses,
   getLeaderboard,
+  searchUsers,
 };

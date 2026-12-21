@@ -23,6 +23,7 @@ export interface StoredUser {
   country?: string;
   pays?: string;
   language?: string;
+  allowFriendRequests?: boolean;
   passwordHash?: string;
   passwordSalt?: string;
   isSubscriber: boolean;
@@ -97,6 +98,7 @@ export interface PublicUserSearchResult {
   name: string;
   currentLeague: string;
   country?: string;
+  allowFriendRequests: boolean;
 }
 
 export class UserStoreService {
@@ -1021,7 +1023,7 @@ export class UserStoreService {
             { name: { [Op.iLike]: pattern } },
           ],
         },
-        attributes: ["id", "login", "name", "currentLeague", "league", "points", "country", "isRevoked"],
+        attributes: ["id", "login", "name", "currentLeague", "league", "points", "country", "isRevoked", "allowFriendRequests"],
         limit: maxResults * 3,
       });
       for (const d of dbUsers) {
@@ -1077,6 +1079,7 @@ export class UserStoreService {
         login: u.login || u.id,
         name: u.name || u.login || u.id,
         currentLeague: String(derivedLeague).toUpperCase(),
+        allowFriendRequests: u.allowFriendRequests !== false && (u as any).allow_friend_requests !== false,
       };
       if (u.country) {
         result.country = u.country;

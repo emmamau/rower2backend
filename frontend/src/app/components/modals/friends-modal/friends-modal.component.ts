@@ -10,11 +10,12 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subscription } from 'rxjs';
+import { Subscription, Subject, of } from 'rxjs';
+import { debounceTime, distinctUntilChanged, switchMap, catchError } from 'rxjs/operators';
 import { FriendsService } from '../../../services/friends.service';
 import { SocketService } from '../../../services/socket.service';
 import { I18nService } from '../../../services/i18n.service';
-import { FriendListEntry, FriendRequestEntry } from '../../../models/friends.model';
+import { FriendListEntry, FriendRequestEntry, FriendSearchResult } from '../../../models/friends.model';
 
 export type FriendsModalTab = 'friends' | 'received' | 'sent';
 
@@ -40,12 +41,17 @@ export class FriendsModalComponent implements OnChanges, OnDestroy {
   receivedRequests: FriendRequestEntry[] = [];
   sentRequests: FriendRequestEntry[] = [];
   isLoading = false;
-  addInput = '';
+  searchQuery = '';
+  searchResults: FriendSearchResult[] = [];
+  isSearching = false;
+  hasSearched = false;
   feedbackMessage = '';
   feedbackError = false;
   isSubmitting = false;
 
   private socketSub?: Subscription;
+  private searchSub?: Subscription;
+  private searchQuery$ = new Subject<string>();
 
   constructor(
     private friendsService: FriendsService,
@@ -55,8 +61,35 @@ export class FriendsModalComponent implements OnChanges, OnDestroy {
     this.socketSub = this.socketService.friendsEvent$.subscribe(() => {
       if (this.isOpen && this.isIdentified) {
         this.loadAll();
+        if (this.searchQuery.trim().length >= 2) {
+          this.searchQuery$.next(this.searchQuery.trim());
+        }
       }
     });
+
+    this.searchSub = this.searchQuery$
+      .pipe(
+        debounceTime(300),
+        distinctUntilChanged(),
+        switchMap((query) => {
+          const clean = query.trim();
+          if (clean.length < 2) {
+            this.isSearching = false;
+            this.hasSearched = false;
+            return of({ success: true, results: [] as FriendSearchResult[], users: [] as FriendSearchResult[] });
+          }
+          this.isSearching = true;
+          this.hasSearched = false;
+          return this.friendsService.searchUsers(clean).pipe(
+            catchError(() => of({ success: false, results: [] as FriendSearchResult[], users: [] as FriendSearchResult[] }))
+          );
+        })
+      )
+      .subscribe((res) => {
+        this.isSearching = false;
+        this.hasSearched = this.searchQuery.trim().length >= 2;
+        this.searchResults = res.results || res.users || [];
+      });
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -67,6 +100,10 @@ export class FriendsModalComponent implements OnChanges, OnDestroy {
       this.activeTab = this.initialTab || 'friends';
       this.feedbackMessage = '';
       this.feedbackError = false;
+      this.searchQuery = '';
+      this.searchResults = [];
+      this.isSearching = false;
+      this.hasSearched = false;
       if (this.isIdentified) {
         this.loadAll();
       }
@@ -75,6 +112,7 @@ export class FriendsModalComponent implements OnChanges, OnDestroy {
 
   ngOnDestroy(): void {
     this.socketSub?.unsubscribe();
+    this.searchSub?.unsubscribe();
   }
 
   get isFr(): boolean {
@@ -107,27 +145,68 @@ export class FriendsModalComponent implements OnChanges, OnDestroy {
     });
   }
 
-  sendFriendRequest(): void {
-    const clean = this.addInput.trim();
-    if (!clean || this.isSubmitting) return;
-    this.isSubmitting = true;
+  onSearchInput(value: string): void {
+    this.searchQuery = value;
+    const clean = value.trim();
+    if (clean.length < 2) {
+      this.searchResults = [];
+      this.isSearching = false;
+      this.hasSearched = false;
+    }
+    this.searchQuery$.next(clean);
+  }
+
+  clearSearch(): void {
+    this.searchQuery = '';
+    this.searchResults = [];
+    this.isSearching = false;
+    this.hasSearched = false;
+    this.searchQuery$.next('');
+  }
+
+  sendFriendRequestFromSearch(result: FriendSearchResult): void {
+    if (!result || result.busy || !result.allowFriendRequests || result.relationshipStatus !== 'none') return;
+    result.busy = true;
     this.feedbackMessage = '';
     this.feedbackError = false;
 
-    this.friendsService.sendRequest(clean).subscribe({
+    this.friendsService.sendRequest(result.userId).subscribe({
       next: (res) => {
-        this.isSubmitting = false;
-        this.addInput = '';
+        result.busy = false;
+        result.relationshipStatus = res.autoAccepted ? 'accepted' : 'pending_sent';
+        result.requestId = res.friendship?.id;
         this.feedbackError = false;
         this.feedbackMessage = res.autoAccepted
           ? this.t('Demande réciproque : vous êtes maintenant amis !', 'Mutual request: you are now friends!')
-          : this.t('Invitation envoyée.', 'Friend request sent.');
+          : this.t(`Demande envoyée à ${result.name}.`, `Friend request sent to ${result.name}.`);
         this.loadAll();
       },
       error: (err) => {
-        this.isSubmitting = false;
+        result.busy = false;
         this.feedbackError = true;
         this.feedbackMessage = err?.error?.error || this.t('Impossible d\'envoyer la demande.', 'Could not send request.');
+      }
+    });
+  }
+
+  acceptRequestFromSearch(result: FriendSearchResult): void {
+    if (!result || result.busy || !result.requestId) return;
+    result.busy = true;
+    this.friendsService.acceptRequest(result.requestId).subscribe({
+      next: () => {
+        result.busy = false;
+        result.relationshipStatus = 'accepted';
+        this.feedbackError = false;
+        this.feedbackMessage = this.t(
+          `${result.name} fait maintenant partie de vos amis.`,
+          `${result.name} is now your friend.`
+        );
+        this.loadAll();
+      },
+      error: (err) => {
+        result.busy = false;
+        this.feedbackError = true;
+        this.feedbackMessage = err?.error?.error || this.t('Erreur lors de l\'acceptation.', 'Error accepting request.');
       }
     });
   }

@@ -128,6 +128,24 @@
                         } @else if (entry.weekly_races_count === 0) {
                           <span class="tag-inactive-pill" [title]="i18n.t('STANDINGS_TAG_INACTIVE_TIP')">💤 {{ i18n.t('STANDINGS_TAG_INACTIVE') }}</span>
                         }
+                        @if (isIdentified && getFriendState(entry.user_id) !== 'self') {
+                          @switch (getFriendState(entry.user_id)) {
+                            @case ('accepted') {
+                              <span class="friend-status-chip is-accepted" style="font-size:0.68rem; padding:2px 6px;">✓ {{ isFrLang ? 'Ami' : 'Friend' }}</span>
+                            }
+                            @case ('pending_sent') {
+                              <span class="friend-status-chip is-pending" style="font-size:0.68rem; padding:2px 6px;">{{ isFrLang ? 'Envoyée' : 'Sent' }}</span>
+                            }
+                            @case ('pending_received') {
+                              <button type="button" class="btn-friend-accept" style="font-size:0.68rem; padding:2px 6px;" [disabled]="isFriendActionBusy(entry.user_id)" (click)="acceptFriendInvite(entry.user_id)">✓ {{ isFrLang ? 'Accepter' : 'Accept' }}</button>
+                            }
+                            @default {
+                              @if (allowsFriendRequests(entry.user_id)) {
+                                <button type="button" class="btn-friend-primary" style="font-size:0.68rem; padding:2px 6px;" [disabled]="isFriendActionBusy(entry.user_id)" (click)="sendFriendInvite(entry.user_id)" [title]="isFrLang ? 'Ajouter en ami' : 'Add friend'">+</button>
+                              }
+                            }
+                          }
+                        }
                       </div>
                     </th>
                     <td class="col-pts">
@@ -241,7 +259,29 @@
                       <span class="rank-medal" *ngIf="idx === 2">🥉</span>
                       #{{ p.rank }}
                     </td>
-                    <th scope="row" class="col-name">{{ p.name || p.login }}</th>
+                    <th scope="row" class="col-name">
+                      <div class="athlete-name-wrap">
+                        <span>{{ p.name || p.login }}</span>
+                        @if (isIdentified && getFriendState(p.id) !== 'self') {
+                          @switch (getFriendState(p.id)) {
+                            @case ('accepted') {
+                              <span class="friend-status-chip is-accepted" style="font-size:0.68rem; padding:2px 6px;">✓ {{ isFrLang ? 'Ami' : 'Friend' }}</span>
+                            }
+                            @case ('pending_sent') {
+                              <span class="friend-status-chip is-pending" style="font-size:0.68rem; padding:2px 6px;">{{ isFrLang ? 'Envoyée' : 'Sent' }}</span>
+                            }
+                            @case ('pending_received') {
+                              <button type="button" class="btn-friend-accept" style="font-size:0.68rem; padding:2px 6px;" [disabled]="isFriendActionBusy(p.id)" (click)="acceptFriendInvite(p.id)">✓ {{ isFrLang ? 'Accepter' : 'Accept' }}</button>
+                            }
+                            @default {
+                              @if (allowsFriendRequests(p.id)) {
+                                <button type="button" class="btn-friend-primary" style="font-size:0.68rem; padding:2px 6px;" [disabled]="isFriendActionBusy(p.id)" (click)="sendFriendInvite(p.id)" [title]="isFrLang ? 'Ajouter en ami' : 'Add friend'">+</button>
+                              }
+                            }
+                          }
+                        }
+                      </div>
+                    </th>
                     <td>{{ getLeagueLabelFromTier(p.currentLeague) }}</td>
                     <td class="col-country">{{ getCountryFlag(p.country) }} {{ p.country || '--' }}</td>
                     <td>{{ p.gender || '--' }}{{ p.age ? (' • ' + p.age + ' ' + i18n.t('STANDINGS_YEARS_SUFFIX')) : '' }}</td>
@@ -597,8 +637,28 @@
                     #{{ pIdx + 1 }}
                   </td>
                   <th scope="row" class="col-name">
-                    <span class="user-league-badge-tag" [title]="getLeagueName(player.points)">{{ getLeagueBadge(player.points) }}</span>
-                    {{ player.name || player.id }}
+                    <div class="athlete-name-wrap">
+                      <span class="user-league-badge-tag" [title]="getLeagueName(player.points)">{{ getLeagueBadge(player.points) }}</span>
+                      <span>{{ player.name || player.id }}</span>
+                      @if (isIdentified && getFriendState(player.id) !== 'self') {
+                        @switch (getFriendState(player.id)) {
+                          @case ('accepted') {
+                            <span class="friend-status-chip is-accepted" style="font-size:0.68rem; padding:2px 6px;">✓ {{ isFrLang ? 'Ami' : 'Friend' }}</span>
+                          }
+                          @case ('pending_sent') {
+                            <span class="friend-status-chip is-pending" style="font-size:0.68rem; padding:2px 6px;">{{ isFrLang ? 'Envoyée' : 'Sent' }}</span>
+                          }
+                          @case ('pending_received') {
+                            <button type="button" class="btn-friend-accept" style="font-size:0.68rem; padding:2px 6px;" [disabled]="isFriendActionBusy(player.id)" (click)="acceptFriendInvite(player.id)">✓ {{ isFrLang ? 'Accepter' : 'Accept' }}</button>
+                          }
+                          @default {
+                            @if (allowsFriendRequests(player.id, player.allowFriendRequests)) {
+                              <button type="button" class="btn-friend-primary" style="font-size:0.68rem; padding:2px 6px;" [disabled]="isFriendActionBusy(player.id)" (click)="sendFriendInvite(player.id)" [title]="isFrLang ? 'Ajouter en ami' : 'Add friend'">+</button>
+                            }
+                          }
+                        }
+                      }
+                    </div>
                   </th>
                   <td class="col-country">{{ getCountryFlag(player.country) }} {{ player.country || '--' }}</td>
                   <td class="col-category">{{ getAgeCategoryLabel(player.birthYear) }}</td>

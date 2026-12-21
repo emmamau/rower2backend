@@ -325,3 +325,58 @@ test("friend request lifecycle: send, email, self-block, duplicate-block, recipr
     mock.restore();
   }
 });
+
+test("allowFriendRequests privacy flag: 403 on incoming request, outgoing allowed, reciprocal auto-accept, search & status enrichment", async () => {
+  const mock = setupMocks();
+  const userStore = require("../dist/services/user-store.service").default;
+  const origSearch = userStore.searchUsersByPseudo.bind(userStore);
+  try {
+    mock.seedUser({ id: "alice", name: "Alice", login: "alice", allowFriendRequests: true });
+    mock.seedUser({ id: "private_bob", name: "Private Bob", login: "private_bob", allowFriendRequests: false });
+    mock.seedUser({ id: "carol", name: "Carol", login: "carol", allowFriendRequests: true });
+
+    // Incoming request to user with allowFriendRequests = false -> 403 Forbidden
+    await assert.rejects(
+      () => friendService.sendFriendRequest("alice", "private_bob"),
+      (err) =>
+        err instanceof FriendServiceError &&
+        err.statusCode === 403 &&
+        err.code === "FRIEND_REQUESTS_DISABLED"
+    );
+
+    // Outgoing request from user with allowFriendRequests = false -> allowed
+    const outgoing = await friendService.sendFriendRequest("private_bob", "alice");
+    assert.equal(outgoing.autoAccepted, false);
+    assert.equal(outgoing.friendship.status, "PENDING");
+
+    // Reciprocal request from Alice to Private Bob auto-accepts existing pending request
+    const autoAcc = await friendService.sendFriendRequest("alice", "private_bob");
+    assert.equal(autoAcc.autoAccepted, true);
+    assert.equal(autoAcc.friendship.status, "ACCEPTED");
+
+    // Statuses include allowFriendRequests
+    const statuses = await friendService.getRelationshipStatuses("alice", ["alice", "private_bob", "carol"]);
+    assert.equal(statuses.find((s) => s.userId === "alice").allowFriendRequests, false);
+    assert.equal(statuses.find((s) => s.userId === "private_bob").allowFriendRequests, false);
+    assert.equal(statuses.find((s) => s.userId === "private_bob").status, "accepted");
+    assert.equal(statuses.find((s) => s.userId === "carol").allowFriendRequests, true);
+    assert.equal(statuses.find((s) => s.userId === "carol").status, "none");
+
+    // Search enrichment via friendService.searchUsers
+    userStore.searchUsersByPseudo = async () => [
+      { id: "private_bob", login: "private_bob", name: "Private Bob", currentLeague: "BRONZE", allowFriendRequests: false },
+      { id: "carol", login: "carol", name: "Carol", currentLeague: "SILVER", allowFriendRequests: true },
+    ];
+    const searchRes = await friendService.searchUsers("alice", "bo");
+    assert.equal(searchRes.length, 2);
+    assert.equal(searchRes[0].userId, "private_bob");
+    assert.equal(searchRes[0].allowFriendRequests, false);
+    assert.equal(searchRes[0].relationshipStatus, "accepted");
+    assert.equal(searchRes[1].userId, "carol");
+    assert.equal(searchRes[1].allowFriendRequests, true);
+    assert.equal(searchRes[1].relationshipStatus, "none");
+  } finally {
+    userStore.searchUsersByPseudo = origSearch;
+    mock.restore();
+  }
+});

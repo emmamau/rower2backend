@@ -29,6 +29,7 @@ export interface FriendUserSummary {
   podiums: number;
   acceptsDuels: boolean;
   isAbsent: boolean;
+  allowFriendRequests: boolean;
 }
 
 export interface FriendListEntry extends FriendUserSummary {
@@ -61,6 +62,18 @@ export interface FriendsLeaderboardEntry extends FriendUserSummary {
 export interface RelationshipStatusItem {
   userId: string;
   status: FriendRelationState;
+  requestId?: string;
+  allowFriendRequests: boolean;
+}
+
+export interface FriendSearchResult {
+  userId: string;
+  login: string;
+  name: string;
+  currentLeague: string;
+  country?: string;
+  allowFriendRequests: boolean;
+  relationshipStatus: FriendRelationState;
   requestId?: string;
 }
 
@@ -103,6 +116,7 @@ function toSummary(rawUser: any, fallbackId = ""): FriendUserSummary {
     podiums: Number(u.podiums ?? 0),
     acceptsDuels: duelPrefs.acceptsDuels !== false,
     isAbsent: Boolean(duelPrefs.isAbsent),
+    allowFriendRequests: u.allowFriendRequests !== false && u.allow_friend_requests !== false,
   };
 }
 
@@ -367,6 +381,16 @@ class FriendService {
       );
     }
 
+    const targetAllowsRequests =
+      tgtPlain.allowFriendRequests !== false && tgtPlain.allow_friend_requests !== false;
+    if (!targetAllowsRequests) {
+      throw new FriendServiceError(
+        "FRIEND_REQUESTS_DISABLED",
+        "Ce joueur n'accepte pas les demandes d'amitié.",
+        403
+      );
+    }
+
     const id = `fr_${crypto.randomBytes(12).toString("hex")}`;
     const created = await this.Friendships.create({
       id,
@@ -594,9 +618,9 @@ class FriendService {
     if (cleanTargets.length === 0) return [];
 
     const nonSelf = cleanTargets.filter((id) => normalizeId(id) !== meKey);
-    const rows =
+    const [rows, usersMap] = await Promise.all([
       nonSelf.length > 0
-        ? await this.Friendships.findAll({
+        ? this.Friendships.findAll({
             where: {
               [Op.or]: [
                 { requesterUserId: currentUserId, recipientUserId: { [Op.in]: nonSelf } },
@@ -604,7 +628,9 @@ class FriendService {
               ],
             },
           })
-        : [];
+        : Promise.resolve([]),
+      nonSelf.length > 0 ? this.loadUsersMap(nonSelf) : Promise.resolve(new Map<string, any>()),
+    ]);
 
     const byOther = new Map<string, FriendshipAttributes>();
     for (const r of rows) {
@@ -619,17 +645,30 @@ class FriendService {
     return cleanTargets.map((targetId) => {
       const key = normalizeId(targetId);
       if (key === meKey) {
-        return { userId: targetId, status: "self" as FriendRelationState };
+        return {
+          userId: targetId,
+          status: "self" as FriendRelationState,
+          allowFriendRequests: false,
+        };
       }
+      const targetUser = usersMap.get(key);
+      const allowFriendRequests = targetUser
+        ? targetUser.allowFriendRequests !== false && targetUser.allow_friend_requests !== false
+        : true;
       const rel = byOther.get(key);
       if (!rel) {
-        return { userId: targetId, status: "none" as FriendRelationState };
+        return {
+          userId: targetId,
+          status: "none" as FriendRelationState,
+          allowFriendRequests,
+        };
       }
       if (rel.status === "ACCEPTED") {
         return {
           userId: targetId,
           status: "accepted" as FriendRelationState,
           requestId: rel.id,
+          allowFriendRequests,
         };
       }
       return {
@@ -638,6 +677,43 @@ class FriendService {
           ? "pending_sent"
           : "pending_received") as FriendRelationState,
         requestId: rel.id,
+        allowFriendRequests,
+      };
+    });
+  }
+
+  public async searchUsers(
+    currentUserId: string,
+    query: string,
+    limit: number = 10
+  ): Promise<FriendSearchResult[]> {
+    const trimmed = String(query || "").trim();
+    if (trimmed.length < 2) return [];
+
+    const maxResults = Math.min(20, Math.max(1, Number(limit) || 10));
+    const matches = await userStore.searchUsersByPseudo(trimmed, currentUserId, maxResults);
+    if (matches.length === 0) return [];
+
+    const statuses = await this.getRelationshipStatuses(
+      currentUserId,
+      matches.map((m) => m.id)
+    );
+    const statusMap = new Map<string, RelationshipStatusItem>();
+    for (const s of statuses) {
+      statusMap.set(normalizeId(s.userId), s);
+    }
+
+    return matches.map((m) => {
+      const st = statusMap.get(normalizeId(m.id));
+      return {
+        userId: m.id,
+        login: m.login,
+        name: m.name,
+        currentLeague: m.currentLeague,
+        ...(m.country ? { country: m.country } : {}),
+        allowFriendRequests: m.allowFriendRequests !== false,
+        relationshipStatus: st?.status || "none",
+        ...(st?.requestId ? { requestId: st.requestId } : {}),
       };
     });
   }
@@ -705,6 +781,7 @@ class FriendService {
         podiums: f.podiums,
         acceptsDuels: f.acceptsDuels,
         isAbsent: f.isAbsent,
+        allowFriendRequests: f.allowFriendRequests,
         rank: 0,
         isMe: false,
         headToHead: h2hMap.get(normalizeId(f.userId)) || {

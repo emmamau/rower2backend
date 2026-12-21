@@ -10,6 +10,7 @@ import '../../auth/models/user_profile.dart';
 import '../../auth/widgets/kayak_customizer_modal.dart';
 import '../../auth/widgets/login_modal.dart';
 import '../../legal/screens/legal_terms_screen.dart';
+import '../../friends/services/friends_service.dart';
 import '../../race/models/regatta_preferences.dart';
 import '../../race/widgets/regatta_settings_sheet.dart';
 import 'duel_availability_screen.dart';
@@ -27,6 +28,7 @@ class AccountScreen extends ConsumerStatefulWidget {
 }
 
 class _AccountScreenState extends ConsumerState<AccountScreen> {
+  bool _savingFriendPrivacy = false;
   @override
   void initState() {
     super.initState();
@@ -302,6 +304,44 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     .read(notificationsEnabledProvider.notifier)
                     .setEnabled(!current);
               },
+            ),
+            const SizedBox(height: 10),
+
+            _AccountMenuTile(
+              icon: Icons.people_outline,
+              accentColor: AppColors.cyan,
+              title: currentLang == 'fr'
+                  ? 'Autoriser les demandes d\'amitié'
+                  : 'Allow friend requests',
+              subtitle: user.allowFriendRequests
+                  ? (currentLang == 'fr' ? 'Activé' : 'Enabled')
+                  : (currentLang == 'fr' ? 'Désactivé' : 'Disabled'),
+              subtitleColor: user.allowFriendRequests
+                  ? Colors.greenAccent
+                  : Colors.orangeAccent,
+              trailingWidget: Switch(
+                value: user.allowFriendRequests,
+                activeColor: AppColors.cyan,
+                onChanged: _savingFriendPrivacy
+                    ? null
+                    : (val) async {
+                        setState(() => _savingFriendPrivacy = true);
+                        try {
+                          await ref
+                              .read(friendsServiceProvider)
+                              .updateFriendPreferences(val);
+                          await ref
+                              .read(authControllerProvider.notifier)
+                              .refreshProfile();
+                        } catch (_) {
+                        } finally {
+                          if (mounted) {
+                            setState(() => _savingFriendPrivacy = false);
+                          }
+                        }
+                      },
+              ),
+              onTap: () {},
             ),
 
             const SizedBox(height: 24),

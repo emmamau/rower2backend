@@ -32,6 +32,7 @@ class FriendUserSummary {
   final int totalWins;
   final bool acceptsDuels;
   final bool isAbsent;
+  final bool allowFriendRequests;
 
   const FriendUserSummary({
     required this.userId,
@@ -44,6 +45,7 @@ class FriendUserSummary {
     required this.totalWins,
     this.acceptsDuels = true,
     this.isAbsent = false,
+    this.allowFriendRequests = true,
   });
 
   factory FriendUserSummary.fromJson(Map<String, dynamic> json) {
@@ -60,6 +62,8 @@ class FriendUserSummary {
       totalWins: (json['totalWins'] as num?)?.toInt() ?? 0,
       acceptsDuels: json['acceptsDuels'] != false,
       isAbsent: json['isAbsent'] == true,
+      allowFriendRequests: json['allowFriendRequests'] != false &&
+          json['allow_friend_requests'] != false,
     );
   }
 }
@@ -201,17 +205,59 @@ class RelationshipStatusItem {
   final String userId;
   final FriendRelationState status;
   final String? requestId;
+  final bool allowFriendRequests;
 
   const RelationshipStatusItem({
     required this.userId,
     required this.status,
     this.requestId,
+    this.allowFriendRequests = true,
   });
 
   factory RelationshipStatusItem.fromJson(Map<String, dynamic> json) {
     return RelationshipStatusItem(
       userId: (json['userId'] ?? '').toString(),
       status: FriendRelationState.fromApi(json['status']?.toString()),
+      requestId: json['requestId']?.toString(),
+      allowFriendRequests: json['allowFriendRequests'] != false &&
+          json['allow_friend_requests'] != false,
+    );
+  }
+}
+
+class FriendSearchResult {
+  final String userId;
+  final String login;
+  final String name;
+  final String currentLeague;
+  final String? country;
+  final bool allowFriendRequests;
+  FriendRelationState relationshipStatus;
+  String? requestId;
+  bool busy;
+
+  FriendSearchResult({
+    required this.userId,
+    required this.login,
+    required this.name,
+    required this.currentLeague,
+    this.country,
+    this.allowFriendRequests = true,
+    this.relationshipStatus = FriendRelationState.none,
+    this.requestId,
+    this.busy = false,
+  });
+
+  factory FriendSearchResult.fromJson(Map<String, dynamic> json) {
+    return FriendSearchResult(
+      userId: (json['userId'] ?? json['id'] ?? '').toString(),
+      login: (json['login'] ?? json['userId'] ?? '').toString(),
+      name: (json['name'] ?? json['login'] ?? json['userId'] ?? 'Rower').toString(),
+      currentLeague: (json['currentLeague'] ?? 'BRONZE').toString().toUpperCase(),
+      country: json['country']?.toString(),
+      allowFriendRequests: json['allowFriendRequests'] != false &&
+          json['allow_friend_requests'] != false,
+      relationshipStatus: FriendRelationState.fromApi(json['relationshipStatus']?.toString()),
       requestId: json['requestId']?.toString(),
     );
   }
