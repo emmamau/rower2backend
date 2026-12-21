@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:rowerrace_mobile/core/network/api_client.dart';
-import 'package:rowerrace_mobile/core/storage/secure_storage_service.dart';
-import 'package:rowerrace_mobile/features/private_rooms/models/room_creation_prefs.dart';
-import 'package:rowerrace_mobile/features/private_rooms/widgets/invitee_autocomplete_field.dart';
+import 'package:rower_race_mobile/core/network/api_client.dart';
+import 'package:rower_race_mobile/core/storage/secure_storage_service.dart';
+import 'package:rower_race_mobile/features/private_rooms/models/room_creation_prefs.dart';
+import 'package:rower_race_mobile/features/private_rooms/widgets/invitee_autocomplete_field.dart';
 
 class _FakeApiClient extends ApiClient {
   final List<Map<String, dynamic>> calls = [];
