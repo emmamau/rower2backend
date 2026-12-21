@@ -3,16 +3,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:rower_race_mobile/core/localization/i18n_service.dart';
 import 'package:rower_race_mobile/core/network/api_client.dart';
 import 'package:rower_race_mobile/core/storage/secure_storage_service.dart';
 import 'package:rower_race_mobile/features/private_rooms/models/room_creation_prefs.dart';
 import 'package:rower_race_mobile/features/private_rooms/widgets/invitee_autocomplete_field.dart';
 
+class _FakeSecureStorageService extends SecureStorageService {
+  @override
+  Future<String?> getLanguage() async => 'fr';
+
+  @override
+  Future<void> saveLanguage(String lang) async {}
+}
+
+class _FixedFrI18nNotifier extends I18nNotifier {
+  _FixedFrI18nNotifier(super.storage) {
+    state = 'fr';
+  }
+}
+
 class _FakeApiClient extends ApiClient {
   final List<Map<String, dynamic>> calls = [];
   List<Map<String, dynamic>> nextUsers = const [];
 
-  _FakeApiClient() : super(SecureStorageService());
+  _FakeApiClient(super.storage);
 
   @override
   Future<Response> searchUsersByPseudo(
@@ -45,7 +60,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final fakeApi = _FakeApiClient()
+      final fakeStorage = _FakeSecureStorageService();
+      final fakeApi = _FakeApiClient(fakeStorage)
         ..nextUsers = [
           {
             'id': 'u_alice',
@@ -76,6 +92,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            secureStorageServiceProvider.overrideWithValue(fakeStorage),
+            i18nProvider.overrideWith((ref) => _FixedFrI18nNotifier(fakeStorage)),
             apiClientProvider.overrideWithValue(fakeApi),
           ],
           child: MaterialApp(
