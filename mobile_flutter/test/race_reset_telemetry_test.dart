@@ -39,6 +39,7 @@ class _FakeSocketService implements RealtimeSocketService {
   final privateUpdateController = StreamController<Map<String, dynamic>>.broadcast();
   final publicJoinedController = StreamController<Map<String, dynamic>>.broadcast();
   final playerFinishedController = StreamController<Map<String, dynamic>>.broadcast();
+  final falseStartController = StreamController<Map<String, dynamic>>.broadcast();
 
   final List<String> joinedRaces = [];
   final List<String> leftRaces = [];
@@ -58,6 +59,9 @@ class _FakeSocketService implements RealtimeSocketService {
 
   @override
   Stream<Map<String, dynamic>> get playerFinishedStream => playerFinishedController.stream;
+
+  @override
+  Stream<Map<String, dynamic>> get falseStartStream => falseStartController.stream;
 
   @override
   String? get socketId => 'sock_test_1';
@@ -90,6 +94,7 @@ class _FakeSocketService implements RealtimeSocketService {
     privateUpdateController.close();
     publicJoinedController.close();
     playerFinishedController.close();
+    falseStartController.close();
   }
 
   @override
