@@ -1,10 +1,12 @@
 ﻿<resources>
     <string id="AppName">Rower Race</string>
-    <string id="AppVersion">1.6.0</string>
+    <string id="AppVersion">1.6.1</string>
     <string id="UserLoginTitle">Login / Name</string>
     <string id="UserLoginPrompt">Spielername oder Gast-ID</string>
     <string id="WristDragTitle">Handgelenk-Modus - Luftwiderstand</string>
     <string id="WristDragPrompt">Virtueller Schwungrad-Widerstand (60-250, Standard 120). In Rennen auf 120 festgelegt.</string>
+    <string id="WristPowerGainTitle">Handgelenk-Modus - Leistungsfaktor (%)</string>
+    <string id="WristPowerGainPrompt">Persoenliche Leistungskalibrierung (70-135%, Standard 100%).</string>
     <string id="WristTraceTitle">Kalibrierungs-Trace (.fit)</string>
     <string id="WristTracePrompt">Speichert interne Handgelenk-Sensordaten in der .fit-Datei zur Kalibrierung.</string>
     <string id="OptWristTraceOff">Aus (Standard)</string>

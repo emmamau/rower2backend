@@ -1,10 +1,12 @@
 ﻿<resources>
     <string id="AppName">Rower Race</string>
-    <string id="AppVersion">1.6.0</string>
+    <string id="AppVersion">1.6.1</string>
     <string id="UserLoginTitle">Login / Apelido</string>
     <string id="UserLoginPrompt">Apelido do jogador ou ID convidado</string>
     <string id="WristDragTitle">Modo pulso - fator de arrasto</string>
     <string id="WristDragPrompt">Arrasto virtual do volante (60-250, padrao 120). Forcado a 120 em corrida.</string>
+    <string id="WristPowerGainTitle">Modo pulso - ganho potencia (%)</string>
+    <string id="WristPowerGainPrompt">Calibracao pessoal de potencia (70-135%, padrao 100%).</string>
     <string id="WristTraceTitle">Traco calibracao pulso (.fit)</string>
     <string id="WristTracePrompt">Registra sinais internos do sensor no .fit para calibracao offline.</string>
     <string id="OptWristTraceOff">Desativado (padrao)</string>

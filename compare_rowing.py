@@ -717,6 +717,18 @@ def replay_wrist_estimator_25hz(
     w_mean = float(c.get("DRIVE_MEAN_ACCEL_WEIGHT", 0.55))
     min_aeff = float(c.get("MIN_DRIVE_ACCEL_MS2", 1.50))
     max_aeff = float(c.get("MAX_DRIVE_ACCEL_MS2", 18.00))
+    drive_start_thresh = float(c.get("DRIVE_START_THRESH_MS2", 2.00))
+    raw_active_thresh = float(c.get("RAW_ACTIVE_THRESH_INIT_MS2", 1.80))
+    drive_end_thresh = float(c.get("DRIVE_END_THRESH_MS2", 1.15))
+    drive_end_peak_frac = float(c.get("DRIVE_END_PEAK_FRAC", 0.38))
+    drive_end_hold = max(1, int(c.get("DRIVE_END_HOLD_SAMPLES", 2)))
+    min_drive_s = float(c.get("MIN_DRIVE_SEC", 0.24))
+    max_drive_s = float(c.get("MAX_DRIVE_SEC", 1.80))
+    min_drive_peak = float(c.get("MIN_DRIVE_PEAK_MS2", 3.00))
+    min_drive_imp = float(c.get("MIN_DRIVE_IMPULSE_MS", 0.50))
+    min_cycle_s = float(c.get("MIN_CYCLE_SEC", float(c.get("MIN_STROKE_INTERVAL_MS", 1650.0)) / 1000.0))
+    max_cycle_s = float(c.get("MAX_CYCLE_SEC", 6.00))
+    min_raw_act_s = float(c.get("MIN_RAW_ACTIVE_SEC", 0.16))
 
     gx, gy, gz = float(x[0]), float(y[0]), float(z[0])
     has_u = False
@@ -810,11 +822,11 @@ def replay_wrist_estimator_25hz(
         a_sm = smooth_sum / float(smooth_count)
 
         if not in_drive:
-            if a_sm >= 2.00:
+            if a_sm >= drive_start_thresh:
                 in_drive = True
                 drive_start = idx + 1
                 drive_samples = 1
-                raw_active = 1 if dyn >= 1.80 else 0
+                raw_active = 1 if dyn >= raw_active_thresh else 0
                 drive_impulse = a_sm * dt
                 drive_peak = a_sm
                 w0 = a_sm * a_sm
@@ -824,16 +836,16 @@ def replay_wrist_estimator_25hz(
                 below_imp = 0.0
         else:
             drive_samples += 1
-            if dyn >= 1.80:
+            if dyn >= raw_active_thresh:
                 raw_active += 1
             drive_impulse += a_sm * dt
             if a_sm > drive_peak:
                 drive_peak = a_sm
-            end_thresh = max(1.15, drive_peak * 0.38)
+            end_thresh = max(drive_end_thresh, drive_peak * drive_end_peak_frac)
             if a_sm < end_thresh:
                 below_end += 1
                 below_imp += a_sm * dt
-                if below_end >= 2:
+                if below_end >= drive_end_hold:
                     eff_samples = max(1, drive_samples - below_end)
                     eff_imp = drive_impulse - below_imp
                     if eff_imp < 0.05:
@@ -841,14 +853,14 @@ def replay_wrist_estimator_25hz(
                     drive_s = eff_samples * dt
                     raw_act_s = raw_active * dt
                     center = (w_sample_sum / w_sum) if w_sum > 0 else (drive_start + eff_samples * 0.5)
-                    if 0.24 <= drive_s <= 1.80 and raw_act_s >= 0.16 and drive_peak >= 3.00 and eff_imp >= 0.50:
+                    if min_drive_s <= drive_s <= max_drive_s and raw_act_s >= min_raw_act_s and drive_peak >= min_drive_peak and eff_imp >= min_drive_imp:
                         cycle_s = ((center - last_center) / rate) if last_center > 0 else 0.0
-                        if last_center == 0.0 or cycle_s >= 1.65:
+                        if last_center == 0.0 or cycle_s >= min_cycle_s:
                             mean_acc = eff_imp / drive_s
                             aeff_val = float(np.clip(w_mean * mean_acc + (1.0 - w_mean) * drive_peak, min_aeff, max_aeff))
                             gn = math.sqrt(gx * gx + gy * gy + gz * gz)
                             tilt_deg = math.degrees(math.acos(max(-1.0, min(1.0, gz / gn)))) if gn > 200.0 else 0.0
-                            spm_val = (60.0 / cycle_s) if (1.65 <= cycle_s <= 6.00) else float("nan")
+                            spm_val = (60.0 / cycle_s) if (min_cycle_s <= cycle_s <= max_cycle_s) else float("nan")
                             strokes.append({
                                 "t_s": float(t[idx]),
                                 "spm": spm_val,

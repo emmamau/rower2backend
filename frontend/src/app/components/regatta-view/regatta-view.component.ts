@@ -10,6 +10,7 @@ import {
   RegattaMetricKey,
   RegattaMetricOption,
   REGATTA_METRICS_CATALOG,
+  DEFAULT_REGATTA_METRICS,
   RegattaPreferences
 } from '../../models/user.model';
 import { RegattaCanvasComponent } from '../regatta-canvas/regatta-canvas.component';
@@ -64,6 +65,36 @@ export class RegattaViewComponent implements OnChanges {
   @Input() regattaPreferences?: RegattaPreferences;
   @Input() raceElapsedTimeSeconds = 0;
   @Input() visibleRegattaMetrics: RegattaMetricKey[] = [];
+
+  /**
+   * Données rendues dans le DOM du HUD sous le canevas.
+   * Conserve exactement `visibleRegattaMetrics` pour desktop/paysage (les cartes
+   * additionnelles portent `.is-portrait-only-metric`) et garantit au moins 6 métriques
+   * uniques en mode portrait (complétées temporairement via DEFAULT_REGATTA_METRICS
+   * sans altérer les préférences sauvegardées).
+   */
+  get hudMetrics(): RegattaMetricKey[] {
+    const result: RegattaMetricKey[] = [];
+    const appendUnique = (items?: RegattaMetricKey[]) => {
+      if (!Array.isArray(items)) return;
+      for (const k of items) {
+        if (k && !result.includes(k)) {
+          result.push(k);
+        }
+      }
+    };
+    appendUnique(this.visibleRegattaMetrics);
+    appendUnique(this.regattaPreferences?.selectedMetrics);
+    if (result.length < 6) {
+      for (const fallbackKey of DEFAULT_REGATTA_METRICS) {
+        if (!result.includes(fallbackKey)) {
+          result.push(fallbackKey);
+        }
+        if (result.length >= 6) break;
+      }
+    }
+    return result;
+  }
   @Input() isPreStartCountdown = false;
   @Input() formattedGameRemaining = '55m 00s';
   @Input() formattedPreRaceCountdown = '0m 00s';

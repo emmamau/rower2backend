@@ -2,6 +2,7 @@
     <properties>
         <property id="userLogin" type="string"></property>
         <property id="wristDragFactor" type="number">120</property>
+        <property id="wristPowerGainPct" type="number">100</property>
         <property id="wristCalibrationTrace" type="number">0</property>
 
         <!-- Page 1 Grid Slots & Footer -->
@@ -26,6 +27,10 @@
 
         <setting propertyKey="@Properties.wristDragFactor" title="@Strings.WristDragTitle" prompt="@Strings.WristDragPrompt">
             <settingConfig type="numeric" min="60" max="250" />
+        </setting>
+
+        <setting propertyKey="@Properties.wristPowerGainPct" title="@Strings.WristPowerGainTitle" prompt="@Strings.WristPowerGainPrompt">
+            <settingConfig type="numeric" min="70" max="135" />
         </setting>
 
         <setting propertyKey="@Properties.wristCalibrationTrace" title="@Strings.WristTraceTitle" prompt="@Strings.WristTracePrompt">

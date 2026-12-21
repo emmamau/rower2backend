@@ -84,14 +84,14 @@ class WristRowerEstimator {
     // v_boat = CAL_REF_BOAT_SPEED_MS * (spm / CAL_REF_SPM)^CAL_SPM_EXP
     //                                * clamp(impulse / CAL_REF_IMPULSE_MS)^CAL_IMPULSE_EXP
     // P = 2.80 * v_boat^3 * POWER_CALIBRATION_FACTOR * _userPowerGain
-    public static const POWER_CALIBRATION_FACTOR   = 0.618f;   // Empirical WaterRower SmartRow alignment factor (7-session impulse_absolute)
+    public static const POWER_CALIBRATION_FACTOR   = 0.626f;   // Empirical WaterRower SmartRow alignment factor (9-session impulse_absolute)
     private static const CAL_REF_BOAT_SPEED_MS     = 3.815f;   // Reference boat speed at CAL_REF_SPM
     private static const CAL_REF_SPM               = 24.0f;    // Reference endurance cadence (SPM)
     private static const CAL_REF_ACCEL_MS2         = 5.60f;    // Legacy reference drive kinetic intensity (telemetry/compat)
-    private static const CAL_SPM_EXP               = 0.825f;   // Boat-speed cadence exponent
+    private static const CAL_SPM_EXP               = 0.746f;   // Boat-speed cadence exponent
     private static const CAL_ACCEL_EXP             = 0.062f;   // Legacy damped kinetic exponent (used by estimateDynamicPower)
-    private static const CAL_REF_IMPULSE_MS        = 5.60f;    // Reference horizontal drive impulse (m/s, 7-session median)
-    private static const CAL_IMPULSE_EXP           = 0.340f;   // Boat-speed absolute impulse exponent (P ~ impulse^(3*exp))
+    private static const CAL_REF_IMPULSE_MS        = 5.520f;   // Reference horizontal drive impulse (m/s, 9-session median)
+    private static const CAL_IMPULSE_EXP           = 0.307f;   // Boat-speed absolute impulse exponent (P ~ impulse^(3*exp))
     private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.166f;   // Weight on (effImpulse / driveSec) in aEff telemetry
     private static const ERG_DRAG_CONST            = 2.80f;    // Concept2 standard P = 2.80 * v^3
     private static const MIN_DRIVE_ACCEL_MS2       = 1.50f;
@@ -102,7 +102,7 @@ class WristRowerEstimator {
     private static const IMPULSE_EMA_ALPHA         = 0.25f;
     private static const IMPULSE_STARTUP_EMA_ALPHA = 0.55f;
     private static const MAX_IMPULSE_STEP_MS       = 0.55f;
-    private static const IMPULSE_RATIO_MIN         = 0.50f;
+    private static const IMPULSE_RATIO_MIN         = 0.75f;    // Guard against truncated-drive impulse collapses (< 4.14 m/s)
     private static const IMPULSE_RATIO_MAX         = 1.50f;
 
     // Drive intensity (a_eff) median + smoothing (retained for FIT calibration telemetry)
@@ -121,13 +121,13 @@ class WristRowerEstimator {
     private static const HANDLE_LEN_BASE_M         = 1.13f;    // Nominal handle length at CAL_REF_IMPULSE_MS
     private static const HANDLE_LEN_REF_AEFF       = 5.60f;    // Legacy reference a_eff
     private static const HANDLE_LEN_SLOPE          = 0.008f;   // Legacy a_eff slope (compat)
-    private static const HANDLE_LEN_IMPULSE_SLOPE  = 0.066f;   // Pull-length sensitivity to absolute drive impulse (m per m/s)
+    private static const HANDLE_LEN_IMPULSE_SLOPE  = 0.059f;   // Pull-length sensitivity to absolute drive impulse (m per m/s)
     private static const HANDLE_LEN_EMA_ALPHA      = 0.10f;    // Slow EMA when cadence is steady (anti-drift)
     private static const HANDLE_LEN_EMA_FAST_ALPHA = 0.20f;    // More responsive EMA when cadence changes
     private static const MAX_HANDLE_LEN_STEP_M     = 0.03f;    // Max +/-3 cm change per stroke
 
-    // Force-curve form factor & peak force calibration (SmartRow empirical curve ~0.616)
-    public static const FORCE_FORM_FACTOR          = 0.616f;   // Work = 0.616 * PeakForce * HandleLength_m
+    // Force-curve form factor & peak force calibration (SmartRow empirical curve ~0.614)
+    public static const FORCE_FORM_FACTOR          = 0.614f;   // Work = 0.614 * PeakForce * HandleLength_m
     private static const FORCE_CALIBRATION_GAIN    = 1.00f;
 
     public static const MIN_WATTS                  = 0;

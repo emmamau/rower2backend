@@ -1,10 +1,12 @@
 ﻿<resources>
     <string id="AppName">Rower Race</string>
-    <string id="AppVersion">1.6.0</string>
+    <string id="AppVersion">1.6.1</string>
     <string id="UserLoginTitle">Login / Nickname</string>
     <string id="UserLoginPrompt">Nickname giocatore o ID ospite</string>
     <string id="WristDragTitle">Modalita polso - drag factor</string>
     <string id="WristDragPrompt">Resistenza volano virtuale (60-250, default 120). Forzata a 120 in gara.</string>
+    <string id="WristPowerGainTitle">Modalita polso - gain potenza (%)</string>
+    <string id="WristPowerGainPrompt">Calibrazione personale potenza (70-135%, default 100%).</string>
     <string id="WristTraceTitle">Traccia calibrazione polso (.fit)</string>
     <string id="WristTracePrompt">Registra i segnali del sensore polso nel file .fit per calibrazione offline.</string>
     <string id="OptWristTraceOff">Disattivato (default)</string>

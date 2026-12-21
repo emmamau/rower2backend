@@ -503,10 +503,11 @@
   [style.--regatta-cols]="visibleRegattaMetrics.length"
   [attr.aria-label]="i18n.t('REGATTA_HUD_ARIA')">
   <div class="regatta-hud-grid" [style.grid-template-columns]="'repeat(' + visibleRegattaMetrics.length + ', minmax(0, 1fr))'">
-    @for (metricKey of visibleRegattaMetrics; track metricKey) {
+    @for (metricKey of hudMetrics; track metricKey; let idx = $index) {
       @let metric = getRegattaMetricDisplay(metricKey);
       <div
         class="hud-mini-card"
+        [class.is-portrait-only-metric]="idx >= visibleRegattaMetrics.length"
         [class.hud-power]="metric.key === 'power' || metric.key === 'avgPower'"
         [class.hud-pace]="metric.key === 'pace' || metric.key === 'avgPace'"
         [class.hud-spm]="metric.key === 'force' || metric.key === 'work'"

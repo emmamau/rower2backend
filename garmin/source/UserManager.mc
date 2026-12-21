@@ -181,6 +181,28 @@ class UserManager {
 
     static function resetWristCalibration() as Void {
         Storage.deleteValue("wristUserPowerGain");
+        Storage.deleteValue("wristLastSettingGainPct");
+    }
+
+    //! Applies the Garmin Connect "wristPowerGainPct" setting (70..135%) only when
+    //! changed by the user, so Shadow BLE / post-session auto-calibration is preserved.
+    static function applyWristPowerGainSettingIfChanged() as Void {
+        try {
+            var raw = Properties.getValue("wristPowerGainPct");
+            if (raw == null || !(raw instanceof Number || raw instanceof Float)) {
+                return;
+            }
+            var pct = raw.toNumber();
+            if (pct < 70) { pct = 70; }
+            if (pct > 135) { pct = 135; }
+            var last = Storage.getValue("wristLastSettingGainPct");
+            var lastPct = (last != null && last instanceof Number) ? (last as Number) : 100;
+            if (pct != lastPct) {
+                setWristUserPowerGain(pct.toFloat() / 100.0f);
+                Storage.setValue("wristLastSettingGainPct", pct);
+            }
+        } catch (ex) {
+        }
     }
 
     // Alias for explicit user login display

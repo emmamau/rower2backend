@@ -1,10 +1,12 @@
 ﻿<resources>
     <string id="AppName">Rower Race</string>
-    <string id="AppVersion">1.6.0</string>
+    <string id="AppVersion">1.6.1</string>
     <string id="UserLoginTitle">Login / Handle</string>
     <string id="UserLoginPrompt">Player handle or guest ID</string>
     <string id="WristDragTitle">Wrist mode - drag factor</string>
     <string id="WristDragPrompt">Virtual flywheel drag (60-250, default 120). Forced to 120 in races.</string>
+    <string id="WristPowerGainTitle">Wrist mode - power gain (%)</string>
+    <string id="WristPowerGainPrompt">Personal power calibration (70-135%, default 100%). Use rower/watch ratio cubed if needed.</string>
     <string id="WristTraceTitle">Wrist calibration trace (.fit)</string>
     <string id="WristTracePrompt">Log internal wrist sensor telemetry into the .fit file for offline calibration.</string>
     <string id="OptWristTraceOff">Off (default)</string>

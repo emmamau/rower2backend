@@ -5665,14 +5665,16 @@ app-cockpit-view {
     width: 100% !important;
   }
   .regatta-hud-grid {
-    grid-template-columns: repeat(min(3, var(--regatta-cols, 3)), minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     gap: 0.28rem !important;
   }
   .hud-mini-card {
-    padding: 0.28rem 0.4rem !important;
+    padding: 0.26rem 0.28rem !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
   }
   .hud-mini-card .hm-val {
-    font-size: calc(1rem * (1 + (var(--regatta-zoom, 1) - 1) * 0.35)) !important;
+    font-size: clamp(0.95rem, 4.3vw, 1.05rem) !important;
   }
   .regatta-nav-timer,
   .game-container:has(app-regatta-view) .prestart-countdown-overlay,
@@ -9821,6 +9823,170 @@ app-cockpit-view {
 
 .regatta-under-canvas-hud .hud-mini-card .hm-sub {
   font-size: calc(0.62rem + (var(--regatta-zoom, 1) - 1) * 0.06rem);
+}
+
+/* Cartes ajoutées uniquement pour garantir 6 données (multiple de 3) en mode portrait mobile */
+.regatta-under-canvas-hud .hud-mini-card.is-portrait-only-metric {
+  display: none !important;
+}
+
+/* Mode portrait mobile : grille stricte multiple de 3 (6 cartes à zoom <= 2, 3 cartes à zoom > 2)
+   et progression typographique lisible sans débordement sur 360px–430px */
+@media (orientation: portrait) and (max-width: 768px) {
+  .regatta-under-canvas-hud .regatta-hud-grid {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.28rem !important;
+  }
+
+  .regatta-under-canvas-hud .regatta-hud-grid .hud-mini-card,
+  .regatta-under-canvas-hud .regatta-hud-grid .hud-mini-card.is-portrait-only-metric {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  .regatta-under-canvas-hud .regatta-hud-grid .hud-mini-card .hm-lbl,
+  .regatta-under-canvas-hud .regatta-hud-grid .hud-mini-card .hm-val,
+  .regatta-under-canvas-hud .regatta-hud-grid .hud-mini-card .hm-sub {
+    max-width: 100% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  /* Zoom <= 2 : 3 colonnes x 2 lignes (6 données max) */
+  .regatta-under-canvas-hud .regatta-hud-grid .hud-mini-card:nth-child(n + 7) {
+    display: none !important;
+  }
+
+  /* Zoom > 2 : 3 colonnes x 1 ligne (3 données max) */
+  .regatta-under-canvas-hud[data-zoom="2.5"] .regatta-hud-grid .hud-mini-card:nth-child(n + 4),
+  .regatta-under-canvas-hud[data-zoom="3"] .regatta-hud-grid .hud-mini-card:nth-child(n + 4),
+  .regatta-under-canvas-hud[data-zoom="3.5"] .regatta-hud-grid .hud-mini-card:nth-child(n + 4),
+  .regatta-under-canvas-hud[data-zoom="4"] .regatta-hud-grid .hud-mini-card:nth-child(n + 4) {
+    display: none !important;
+  }
+
+  /* Palier zoom 1 : 6 données (2x3), police de base + sous-texte compact */
+  .regatta-under-canvas-hud[data-zoom="1"] .regatta-hud-grid .hud-mini-card {
+    padding: 0.26rem 0.28rem !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="1"] .regatta-hud-grid .hud-mini-card .hm-lbl {
+    font-size: 0.56rem !important;
+    letter-spacing: 0.35px !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="1"] .regatta-hud-grid .hud-mini-card .hm-val {
+    font-size: clamp(0.95rem, 4.3vw, 1.05rem) !important;
+    line-height: 1.08 !important;
+    font-weight: 900 !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="1"] .regatta-hud-grid .hud-mini-card .hm-unit {
+    font-size: 0.58rem !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="1"] .regatta-hud-grid .hud-mini-card .hm-sub {
+    display: block !important;
+    font-size: 0.54rem !important;
+    line-height: 1.1 !important;
+  }
+
+  /* Palier zoom 1.5 : 6 données (2x3), police intermédiaire + sous-texte compact */
+  .regatta-under-canvas-hud[data-zoom="1.5"] .regatta-hud-grid .hud-mini-card {
+    padding: 0.30rem 0.28rem !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="1.5"] .regatta-hud-grid .hud-mini-card .hm-lbl {
+    font-size: 0.60rem !important;
+    letter-spacing: 0.35px !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="1.5"] .regatta-hud-grid .hud-mini-card .hm-val {
+    font-size: clamp(1.06rem, 4.8vw, 1.18rem) !important;
+    line-height: 1.08 !important;
+    font-weight: 900 !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="1.5"] .regatta-hud-grid .hud-mini-card .hm-unit {
+    font-size: 0.62rem !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="1.5"] .regatta-hud-grid .hud-mini-card .hm-sub {
+    display: block !important;
+    font-size: 0.56rem !important;
+    line-height: 1.1 !important;
+  }
+
+  /* Palier zoom 2 : 6 données (2x3), police max en 2 lignes, sous-texte masqué */
+  .regatta-under-canvas-hud[data-zoom="2"] .regatta-hud-grid .hud-mini-card {
+    padding: 0.36rem 0.28rem !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="2"] .regatta-hud-grid .hud-mini-card .hm-lbl {
+    font-size: 0.65rem !important;
+    letter-spacing: 0.35px !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="2"] .regatta-hud-grid .hud-mini-card .hm-val {
+    font-size: clamp(1.18rem, 5.4vw, 1.32rem) !important;
+    line-height: 1.06 !important;
+    font-weight: 900 !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="2"] .regatta-hud-grid .hud-mini-card .hm-unit {
+    font-size: 0.66rem !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="2"] .regatta-hud-grid .hud-mini-card .hm-sub {
+    display: none !important;
+  }
+
+  /* Palier zoom 2.5 : 3 données (1x3), police agrandie, sous-texte masqué */
+  .regatta-under-canvas-hud[data-zoom="2.5"] .regatta-hud-grid .hud-mini-card {
+    padding: 0.44rem 0.30rem !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="2.5"] .regatta-hud-grid .hud-mini-card .hm-lbl {
+    font-size: 0.72rem !important;
+    letter-spacing: 0.4px !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="2.5"] .regatta-hud-grid .hud-mini-card .hm-val {
+    font-size: clamp(1.34rem, 6.1vw, 1.50rem) !important;
+    line-height: 1.05 !important;
+    font-weight: 900 !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="2.5"] .regatta-hud-grid .hud-mini-card .hm-unit {
+    font-size: 0.70rem !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="2.5"] .regatta-hud-grid .hud-mini-card .hm-sub {
+    display: none !important;
+  }
+
+  /* Palier zoom 3 (+ garde-fou 3.5/4) : 3 données (1x3), police maximale, sous-texte masqué */
+  .regatta-under-canvas-hud[data-zoom="3"] .regatta-hud-grid .hud-mini-card,
+  .regatta-under-canvas-hud[data-zoom="3.5"] .regatta-hud-grid .hud-mini-card,
+  .regatta-under-canvas-hud[data-zoom="4"] .regatta-hud-grid .hud-mini-card {
+    padding: 0.50rem 0.30rem !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="3"] .regatta-hud-grid .hud-mini-card .hm-lbl,
+  .regatta-under-canvas-hud[data-zoom="3.5"] .regatta-hud-grid .hud-mini-card .hm-lbl,
+  .regatta-under-canvas-hud[data-zoom="4"] .regatta-hud-grid .hud-mini-card .hm-lbl {
+    font-size: 0.78rem !important;
+    letter-spacing: 0.4px !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="3"] .regatta-hud-grid .hud-mini-card .hm-val,
+  .regatta-under-canvas-hud[data-zoom="3.5"] .regatta-hud-grid .hud-mini-card .hm-val,
+  .regatta-under-canvas-hud[data-zoom="4"] .regatta-hud-grid .hud-mini-card .hm-val {
+    font-size: clamp(1.50rem, 6.8vw, 1.70rem) !important;
+    line-height: 1.05 !important;
+    font-weight: 900 !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="3"] .regatta-hud-grid .hud-mini-card .hm-unit,
+  .regatta-under-canvas-hud[data-zoom="3.5"] .regatta-hud-grid .hud-mini-card .hm-unit,
+  .regatta-under-canvas-hud[data-zoom="4"] .regatta-hud-grid .hud-mini-card .hm-unit {
+    font-size: 0.74rem !important;
+  }
+  .regatta-under-canvas-hud[data-zoom="3"] .regatta-hud-grid .hud-mini-card .hm-sub,
+  .regatta-under-canvas-hud[data-zoom="3.5"] .regatta-hud-grid .hud-mini-card .hm-sub,
+  .regatta-under-canvas-hud[data-zoom="4"] .regatta-hud-grid .hud-mini-card .hm-sub {
+    display: none !important;
+  }
 }
 
 .regatta-quick-zoom-group {

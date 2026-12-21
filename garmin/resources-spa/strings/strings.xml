@@ -1,10 +1,12 @@
 ﻿<resources>
     <string id="AppName">Rower Race</string>
-    <string id="AppVersion">1.6.0</string>
+    <string id="AppVersion">1.6.1</string>
     <string id="UserLoginTitle">Login / Apodo</string>
     <string id="UserLoginPrompt">Apodo de jugador o ID invitado</string>
     <string id="WristDragTitle">Modo muneca - factor de arrastre</string>
     <string id="WristDragPrompt">Arrastre virtual del volante (60-250, defecto 120). Forzado a 120 en carrera.</string>
+    <string id="WristPowerGainTitle">Modo muneca - ganancia potencia (%)</string>
+    <string id="WristPowerGainPrompt">Calibracion personal de potencia (70-135%, defecto 100%).</string>
     <string id="WristTraceTitle">Traza calibracion muneca (.fit)</string>
     <string id="WristTracePrompt">Registra senales internas del sensor en el .fit para calibracion offline.</string>
     <string id="OptWristTraceOff">Desactivado (defecto)</string>
