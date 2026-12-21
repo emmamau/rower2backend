@@ -110,6 +110,9 @@ export class DuelController {
         return;
       }
 
+      const rawFriendsOnly = String(req.query.friendsOnly || "").trim().toLowerCase();
+      const friendsOnly = rawFriendsOnly === "true" || rawFriendsOnly === "1";
+
       const players = await duelService.findAvailablePlayersForSlot({
         slotStart,
         slotEnd,
@@ -121,6 +124,7 @@ export class DuelController {
         ageCategory: (req.query.category || req.query.ageCategory)
           ? String(req.query.category || req.query.ageCategory)
           : undefined,
+        friendsOnly,
       });
 
       res.status(200).json({

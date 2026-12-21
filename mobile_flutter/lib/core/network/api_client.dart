@@ -478,12 +478,14 @@ class ApiClient {
   Future<Response> searchUsersByPseudo(
     String query, {
     int limit = 10,
+    bool friendsOnly = false,
   }) async {
     return _dio.get(
       '/api/users/search',
       queryParameters: {
         'q': query.trim(),
         'limit': limit,
+        if (friendsOnly) 'friendsOnly': 'true',
       },
     );
   }
@@ -555,6 +557,7 @@ class ApiClient {
     String? league,
     String? country,
     String? gender,
+    bool friendsOnly = false,
   }) async {
     return _dio.get(
       '/api/duels/available-players',
@@ -566,6 +569,7 @@ class ApiClient {
         if (league != null && league != 'all') 'league': league,
         if (country != null && country.isNotEmpty && country != 'all') 'country': country,
         if (gender != null && gender != 'all') 'gender': gender,
+        if (friendsOnly) 'friendsOnly': 'true',
       },
     );
   }

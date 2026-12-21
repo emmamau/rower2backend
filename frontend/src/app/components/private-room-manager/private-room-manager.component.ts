@@ -373,6 +373,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   duelSuggestions: UserSearchResult[] = [];
   duelIsSearching = false;
   duelShowNoResults = false;
+  duelInviteFriendsOnly = false;
   private duelSearchTimer?: ReturnType<typeof setTimeout>;
 
   multiInviteEntries: InviteEntry[] = [];
@@ -380,6 +381,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   multiSuggestions: UserSearchResult[] = [];
   multiIsSearching = false;
   multiShowNoResults = false;
+  multiFriendsOnly = false;
   private multiSearchTimer?: ReturnType<typeof setTimeout>;
 
   // Invitations lors de la création (mode multi)
@@ -389,6 +391,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   createIsSearching = false;
   createShowNoResults = false;
   createInviteError = '';
+  createFriendsOnly = false;
   private createSearchTimer?: ReturnType<typeof setTimeout>;
 
   includeCalendarInvite = true;
@@ -416,6 +419,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   duelFindLeague = 'all';
   duelFindCountry = '';
   duelFindGender = 'all';
+  duelFindFriendsOnly = false;
   isSearchingAvailablePlayers = false;
   hasSearchedAvailablePlayers = false;
   availableDuelPlayers: AvailableDuelPlayer[] = [];
@@ -1139,6 +1143,9 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       if (typeof prefs.duelFilterGender === 'string') {
         this.duelFindGender = prefs.duelFilterGender;
       }
+      if (typeof prefs.friendsOnly === 'boolean') {
+        this.duelFindFriendsOnly = prefs.friendsOnly;
+      }
       if (typeof prefs.selectedTimezone === 'string' && prefs.selectedTimezone.trim()) {
         this.selectedTimezone = prefs.selectedTimezone;
       }
@@ -1174,6 +1181,9 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       }
       this.requireApproval = Boolean(prefs.requireApproval);
       this.includeCalendarInvite = Boolean(prefs.includeCalendarInvite);
+      if (typeof prefs.friendsOnly === 'boolean') {
+        this.createFriendsOnly = prefs.friendsOnly;
+      }
       if (Array.isArray(prefs.invitees)) {
         const maxInvites = Math.max(0, this.maxParticipants - (this.isUserAdmin ? 0 : 1));
         this.createInvitees = prefs.invitees
@@ -1206,6 +1216,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       base.duelFilterLeague = this.duelFindLeague;
       base.duelFilterGender = this.duelFindGender;
       base.selectedTimezone = this.selectedTimezone;
+      base.friendsOnly = this.duelFindFriendsOnly;
     } else if (mode === 'multi') {
       base.maxParticipants = Number(this.maxParticipants) || this.maxParticipantsAllowed;
       base.startMode = this.startMode;
@@ -1221,6 +1232,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       base.requireApproval = this.requireApproval;
       base.includeCalendarInvite = this.includeCalendarInvite;
       base.invitees = this.createInvitees.map((e) => ({ ...e }));
+      base.friendsOnly = this.createFriendsOnly;
     }
 
     saveRoomCreationModePrefs(this.activeUserId, mode, base);
@@ -2951,9 +2963,62 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     );
   }
 
+  private isFriendsOnlyForScope(scope: 'create' | 'multi' | 'duel'): boolean {
+    if (scope === 'create') return this.createFriendsOnly;
+    if (scope === 'multi') return this.multiFriendsOnly;
+    return this.duelInviteFriendsOnly;
+  }
+
+  setCreateFriendsOnly(friendsOnly: boolean): void {
+    if (this.createFriendsOnly === friendsOnly) return;
+    this.createFriendsOnly = friendsOnly;
+    this.createInviteError = '';
+    this.persistCurrentModePrefs();
+    this.triggerUserSearch('create', this.createInviteInput, true);
+  }
+
+  setMultiFriendsOnly(friendsOnly: boolean): void {
+    if (this.multiFriendsOnly === friendsOnly) return;
+    this.multiFriendsOnly = friendsOnly;
+    this.inviteErrorMessage = '';
+    this.triggerUserSearch('multi', this.multiEmailInput, true);
+  }
+
+  setDuelInviteFriendsOnly(friendsOnly: boolean): void {
+    if (this.duelInviteFriendsOnly === friendsOnly) return;
+    this.duelInviteFriendsOnly = friendsOnly;
+    this.inviteErrorMessage = '';
+    this.triggerUserSearch('duel', this.duelInviteEmail, true);
+  }
+
+  setDuelFindFriendsOnly(friendsOnly: boolean): void {
+    if (this.duelFindFriendsOnly === friendsOnly) return;
+    this.duelFindFriendsOnly = friendsOnly;
+    this.duelChallengeError = '';
+    this.persistCurrentModePrefs();
+    this.searchAvailableDuelPlayers();
+  }
+
+  isUserAlreadyInCreateInvitees(user: UserSearchResult): boolean {
+    const uid = (user.id || '').toLowerCase();
+    const ulogin = (user.login || '').toLowerCase();
+    return this.createInvitees.some(
+      (e) => e.value.toLowerCase() === uid || (ulogin && e.label.toLowerCase() === ulogin)
+    );
+  }
+
+  isUserAlreadyInMultiInvitees(user: UserSearchResult): boolean {
+    const uid = (user.id || '').toLowerCase();
+    const ulogin = (user.login || '').toLowerCase();
+    return this.multiInviteEntries.some(
+      (e) => e.value.toLowerCase() === uid || (ulogin && e.label.toLowerCase() === ulogin)
+    );
+  }
+
   private triggerUserSearch(
     scope: 'create' | 'multi' | 'duel',
-    rawInput: string
+    rawInput: string,
+    immediate: boolean = false
   ): void {
     const clearState = () => {
       if (scope === 'create') {
@@ -2974,34 +3039,49 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       }
     };
 
+    const friendsOnly = this.isFriendsOnlyForScope(scope);
     const q = (rawInput || '').trim();
-    if (q.length < 2 || q.includes('@')) {
+    if (!friendsOnly && (q.length < 2 || q.includes('@'))) {
       clearState();
       this.cdr.markForCheck();
       return;
     }
 
+    const delayMs = immediate ? 0 : 250;
     if (scope === 'create') {
       if (this.createSearchTimer) clearTimeout(this.createSearchTimer);
       this.createIsSearching = true;
       this.createShowNoResults = false;
-      this.createSearchTimer = setTimeout(() => this.runUserSearch('create', q), 300);
+      if (delayMs === 0) {
+        this.runUserSearch('create', q, friendsOnly);
+      } else {
+        this.createSearchTimer = setTimeout(() => this.runUserSearch('create', q, friendsOnly), delayMs);
+      }
     } else if (scope === 'multi') {
       if (this.multiSearchTimer) clearTimeout(this.multiSearchTimer);
       this.multiIsSearching = true;
       this.multiShowNoResults = false;
-      this.multiSearchTimer = setTimeout(() => this.runUserSearch('multi', q), 300);
+      if (delayMs === 0) {
+        this.runUserSearch('multi', q, friendsOnly);
+      } else {
+        this.multiSearchTimer = setTimeout(() => this.runUserSearch('multi', q, friendsOnly), delayMs);
+      }
     } else {
       if (this.duelSearchTimer) clearTimeout(this.duelSearchTimer);
       this.duelIsSearching = true;
       this.duelShowNoResults = false;
-      this.duelSearchTimer = setTimeout(() => this.runUserSearch('duel', q), 300);
+      if (delayMs === 0) {
+        this.runUserSearch('duel', q, friendsOnly);
+      } else {
+        this.duelSearchTimer = setTimeout(() => this.runUserSearch('duel', q, friendsOnly), delayMs);
+      }
     }
     this.cdr.markForCheck();
   }
 
-  private runUserSearch(scope: 'create' | 'multi' | 'duel', query: string): void {
-    this.rowerService.searchUsersByPseudo(query, 10).subscribe({
+  private runUserSearch(scope: 'create' | 'multi' | 'duel', query: string, friendsOnly: boolean = false): void {
+    const limit = friendsOnly ? 100 : 10;
+    this.rowerService.searchUsersByPseudo(query, limit, friendsOnly).subscribe({
       next: (res) => {
         const users = Array.isArray(res?.users) ? res.users : [];
         if (scope === 'create') {
@@ -3121,7 +3201,9 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   onCreateInviteKeyDown(event: KeyboardEvent): void {
     if (event.key === 'Enter' || event.key === ',' || event.key === ';') {
       event.preventDefault();
-      this.addCreateInvite();
+      if (!this.createFriendsOnly) {
+        this.addCreateInvite();
+      }
     }
   }
 
@@ -3201,7 +3283,9 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   onMultiEmailKeyDown(event: KeyboardEvent): void {
     if (event.key === 'Enter' || event.key === ',' || event.key === ';') {
       event.preventDefault();
-      this.addMultiEmail();
+      if (!this.multiFriendsOnly) {
+        this.addMultiEmail();
+      }
     }
   }
 
@@ -3652,7 +3736,8 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       requesterId: this.activeUserId || undefined,
       league: this.duelFindLeague,
       country: this.duelFindCountry.trim() || undefined,
-      gender: this.duelFindGender
+      gender: this.duelFindGender,
+      friendsOnly: this.duelFindFriendsOnly
     }).subscribe({
       next: (res) => {
         this.isSearchingAvailablePlayers = false;

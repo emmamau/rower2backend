@@ -152,6 +152,7 @@ export interface UserSearchResult {
   name: string;
   currentLeague: string;
   country?: string;
+  isFriend?: boolean;
 }
 
 export interface CreatePrivateRaceRequest {

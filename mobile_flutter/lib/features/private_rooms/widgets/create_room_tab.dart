@@ -85,6 +85,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
   int _botMinPace = 165;
   bool _requireApproval = false;
   List<SelectedInvitee> _multiInvitees = [];
+  bool _multiFriendsOnly = false;
 
   // Duel 1v1
   final _duelTargetController = TextEditingController();
@@ -92,6 +93,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
   int _duelDurationMinutes = 60;
   String _duelFilterLeague = 'all';
   String _duelFilterGender = 'all';
+  bool _duelFindFriendsOnly = false;
   bool _isSearchingPlayers = false;
   List<AvailableDuelPlayerModel> _availablePlayers = [];
   bool _hasSearchedPlayers = false;
@@ -187,6 +189,9 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
       if (prefs.duelFilterGender != null && prefs.duelFilterGender!.isNotEmpty) {
         _duelFilterGender = prefs.duelFilterGender!;
       }
+      if (prefs.friendsOnly != null) {
+        _duelFindFriendsOnly = prefs.friendsOnly!;
+      }
       if (prefs.selectedTimezone != null && prefs.selectedTimezone!.isNotEmpty) {
         _selectedTimezone = prefs.selectedTimezone!;
       }
@@ -221,6 +226,9 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
       }
       if (prefs.requireApproval != null) {
         _requireApproval = prefs.requireApproval!;
+      }
+      if (prefs.friendsOnly != null) {
+        _multiFriendsOnly = prefs.friendsOnly!;
       }
       if (prefs.invitees != null) {
         final maxInv = (_maxParticipants - (widget.quota.isUserAdmin ? 0 : 1)).clamp(0, 100);
@@ -263,6 +271,9 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
       invitees: mode == PrivateGameMode.multi
           ? _multiInvitees.map(SavedInviteeEntry.fromSelected).toList()
           : null,
+      friendsOnly: mode == PrivateGameMode.duel1v1
+          ? _duelFindFriendsOnly
+          : (mode == PrivateGameMode.multi ? _multiFriendsOnly : null),
     );
     final updatedModes = Map<String, RoomCreationModePrefs>.from(_prefsStore?.modes ?? {})
       ..[mode.apiValue] = prefs;
@@ -375,6 +386,7 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             requesterId: widget.user.id,
             league: _duelFilterLeague,
             gender: _duelFilterGender,
+            friendsOnly: _duelFindFriendsOnly,
           );
       final data = res.data;
       final list = <AvailableDuelPlayerModel>[];
@@ -1682,6 +1694,66 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           Row(
             children: [
               Expanded(
+                child: ChoiceChip(
+                  label: SizedBox(
+                    width: double.infinity,
+                    child: Text(
+                      i18n.t('room_invite_filter_all'),
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: !_duelFindFriendsOnly ? AppColors.background : Colors.white70,
+                      ),
+                    ),
+                  ),
+                  selected: !_duelFindFriendsOnly,
+                  selectedColor: AppColors.cyan,
+                  backgroundColor: AppColors.background,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) {
+                    if (!_duelFindFriendsOnly) return;
+                    setState(() => _duelFindFriendsOnly = false);
+                    _saveCurrentModePrefs();
+                    _searchAvailablePlayers();
+                  },
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: ChoiceChip(
+                  label: SizedBox(
+                    width: double.infinity,
+                    child: Text(
+                      i18n.t('room_invite_filter_friends'),
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: _duelFindFriendsOnly ? AppColors.background : Colors.white70,
+                      ),
+                    ),
+                  ),
+                  selected: _duelFindFriendsOnly,
+                  selectedColor: AppColors.cyan,
+                  backgroundColor: AppColors.background,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) {
+                    if (_duelFindFriendsOnly) return;
+                    setState(() => _duelFindFriendsOnly = true);
+                    _saveCurrentModePrefs();
+                    _searchAvailablePlayers();
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
                 child: DropdownButtonFormField<String>(
                   value: _duelFilterLeague,
                   dropdownColor: AppColors.surface,
@@ -1738,7 +1810,9 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             const SizedBox(height: 8),
             if (_availablePlayers.isEmpty)
               Text(
-                i18n.t('room_create_no_players'),
+                _duelFindFriendsOnly
+                    ? i18n.t('room_invite_no_friend_found')
+                    : i18n.t('room_create_no_players'),
                 style: const TextStyle(color: Colors.white54, fontSize: 12),
               )
             else
@@ -1751,7 +1825,39 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
                     backgroundColor: AppColors.surfaceLight,
                     child: Icon(Icons.person, size: 16, color: AppColors.cyan),
                   ),
-                  title: Text('@${p.login}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                  title: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          '@${p.login}',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      if (!_duelFindFriendsOnly && p.isFriend) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF22C55E).withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: const Color(0xFF22C55E).withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: Text(
+                            i18n.t('room_invite_friend_badge'),
+                            style: const TextStyle(
+                              color: Color(0xFF86EFAC),
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                   subtitle: Text('${i18n.t(LeagueTier.fromString(p.league).i18nKey)} · ${p.duelPoints} pts', style: const TextStyle(color: Colors.white54, fontSize: 11)),
                   trailing: TextButton(
                     onPressed: () => setState(
@@ -1932,6 +2038,11 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
             onChanged: (list) => setState(() => _multiInvitees = list),
             maxInvitees: (maxP - (widget.quota.isUserAdmin ? 0 : 1)).clamp(1, 100),
             enabled: !_isSubmitting,
+            initialFriendsOnly: _multiFriendsOnly,
+            onFriendsOnlyChanged: (val) {
+              _multiFriendsOnly = val;
+              _saveCurrentModePrefs();
+            },
           ),
           if (widget.quota.canUpgrade && widget.quota.hasSubscriberRights) ...[
             const SizedBox(height: 6),

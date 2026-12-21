@@ -346,6 +346,7 @@ export interface AvailableDuelPlayer {
   gender?: string;
   birthYear?: number | null;
   currentLeague?: string;
+  isFriend?: boolean;
   duelsWon: number;
   duelsLost: number;
   duelsDrawn: number;

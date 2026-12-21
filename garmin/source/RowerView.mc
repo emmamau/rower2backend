@@ -871,11 +871,12 @@ class RowerView extends WatchUi.View {
             }
             drawGarminMenuScreen(
                 dc,
-                I18n.getText("FINISH_TITLE"),
+                I18n.getText("FINISHED_TITLE"),
                 COL_GOOD,
                 _model.formatTime(_model.elapsedTime) + "  |  " + _netDistance + "m",
                 saveItems,
-                _saveMenuIndex
+                _saveMenuIndex,
+                I18n.getText("NAV_CHOICE_OK")
             );
         } else if (_currentState == STATE_HISTORY) {
             drawG9History(dc, w, h);

@@ -512,6 +512,7 @@ class AvailableDuelPlayerModel {
   final String league;
   final String country;
   final int duelPoints;
+  final bool isFriend;
 
   const AvailableDuelPlayerModel({
     required this.userId,
@@ -520,6 +521,7 @@ class AvailableDuelPlayerModel {
     this.league = 'BRONZE',
     this.country = '',
     this.duelPoints = 0,
+    this.isFriend = false,
   });
 
   factory AvailableDuelPlayerModel.fromJson(Map<String, dynamic> json) {
@@ -530,6 +532,7 @@ class AvailableDuelPlayerModel {
       league: (json['currentLeague'] ?? json['league'] ?? 'BRONZE').toString(),
       country: (json['country'] ?? '').toString(),
       duelPoints: (json['duelPoints'] as num?)?.toInt() ?? 0,
+      isFriend: json['isFriend'] == true,
     );
   }
 }

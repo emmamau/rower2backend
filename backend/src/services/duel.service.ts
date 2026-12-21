@@ -4,6 +4,7 @@ import { DuelPreferences, DuelTimeWindow } from "../models/user.model";
 import { DuelChallengeAttributes, DuelChallengeStatus } from "../models/duel-challenge.model";
 import userStore, { StoredUser } from "./user-store.service";
 import emailService from "./email.service";
+import friendService from "./friend.service";
 import pushNotificationService from "./push-notification.service";
 import raceManager from "./race-manager.service";
 import socketGateway from "../websocket/socket.gateway";
@@ -646,6 +647,7 @@ export class DuelService {
     country?: string;
     gender?: string;
     ageCategory?: string;
+    friendsOnly?: boolean;
     now?: Date;
   }): Promise<any[]> {
     const now = params.now || new Date();
@@ -661,8 +663,17 @@ export class DuelService {
       throw new Error("Créneau de fin invalide.");
     }
 
-    const allUsers = await userStore.getAllUsers();
-    const requester = params.requesterId ? await userStore.findUser(params.requesterId) : null;
+    if (params.friendsOnly && !params.requesterId) {
+      return [];
+    }
+
+    const [allUsers, requester, friendIdSet] = await Promise.all([
+      userStore.getAllUsers(),
+      params.requesterId ? userStore.findUser(params.requesterId) : Promise.resolve(null),
+      params.requesterId
+        ? friendService.getAcceptedFriendIds(params.requesterId).catch(() => new Set<string>())
+        : Promise.resolve(new Set<string>()),
+    ]);
     const currentYear = now.getFullYear();
 
     const availableList: any[] = [];
@@ -676,6 +687,9 @@ export class DuelService {
       ) {
         continue;
       }
+
+      const isFriend = friendIdSet.has(String(u.id || "").trim().toLowerCase());
+      if (params.friendsOnly && !isFriend) continue;
 
       if (params.league && params.league !== "all") {
         const userTier = String(u.currentLeague || u.league || "BRONZE").toUpperCase();
@@ -726,6 +740,7 @@ export class DuelService {
           duelsLost: u.duelsLost || 0,
           duelsDrawn: u.duelsDrawn || 0,
           duelPoints: u.duelPoints || 0,
+          isFriend,
           duelPreferences: sanitizeDuelPreferences(u.duelPreferences),
         });
       }

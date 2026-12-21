@@ -111,10 +111,17 @@ export class RowerService {
     return this.http.post<PrivateRacePayload>(`${this.apiUrl}/api/v1/races/private`, payload);
   }
 
-  searchUsersByPseudo(query: string, limit: number = 10): Observable<{ success: boolean; users: UserSearchResult[] }> {
-    const params = new HttpParams()
+  searchUsersByPseudo(
+    query: string,
+    limit: number = 10,
+    friendsOnly: boolean = false
+  ): Observable<{ success: boolean; users: UserSearchResult[] }> {
+    let params = new HttpParams()
       .set('q', query.trim())
       .set('limit', String(limit));
+    if (friendsOnly) {
+      params = params.set('friendsOnly', 'true');
+    }
     return this.http.get<{ success: boolean; users: UserSearchResult[] }>(
       `${this.apiUrl}/api/users/search`,
       { params, headers: this.getAuthHeaders() }
@@ -736,6 +743,7 @@ export class RowerService {
     country?: string;
     gender?: string;
     category?: string;
+    friendsOnly?: boolean;
   }): Observable<{ success: boolean; count: number; players: AvailableDuelPlayer[] }> {
     let params = new HttpParams().set('slotStart', filters.slotStart);
     if (filters.slotEnd) params = params.set('slotEnd', filters.slotEnd);
@@ -745,9 +753,10 @@ export class RowerService {
     if (filters.country && filters.country !== 'all') params = params.set('country', filters.country);
     if (filters.gender && filters.gender !== 'all') params = params.set('gender', filters.gender);
     if (filters.category && filters.category !== 'all') params = params.set('category', filters.category);
+    if (filters.friendsOnly) params = params.set('friendsOnly', 'true');
     return this.http.get<{ success: boolean; count: number; players: AvailableDuelPlayer[] }>(
       `${this.apiUrl}/api/duels/available-players`,
-      { params }
+      { params, headers: this.getAuthHeaders() }
     );
   }
 

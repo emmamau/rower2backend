@@ -150,3 +150,39 @@ test('PrivateRoomManagerComponent integrates room creation persistence and clear
   assert.match(htmlSource, /clearCreateInvitees\(\)/);
   assert.match(htmlSource, /INVITE_CLEAR_LIST/);
 });
+
+test('friendsOnly preference persists and all 4 web search views expose the filter toggle', () => {
+  const storage = createMemoryStorage();
+  saveRoomCreationModePrefs(
+    'alice',
+    'duel_1v1',
+    { duelTargetLogin: 'bob', friendsOnly: true },
+    storage
+  );
+  saveRoomCreationModePrefs(
+    'alice',
+    'multi',
+    { maxParticipants: 6, friendsOnly: true },
+    storage
+  );
+
+  const loaded = loadRoomCreationPrefs('alice', storage);
+  assert.equal(loaded.modes.duel_1v1.friendsOnly, true);
+  assert.equal(loaded.modes.multi.friendsOnly, true);
+
+  const resolvedWithoutFlag = resolveRestoredModePrefs({ targetDistance: 2000 });
+  assert.equal(resolvedWithoutFlag.friendsOnly, undefined);
+
+  const tsSource = fs.readFileSync(componentTsPath, 'utf8');
+  const htmlSource = fs.readFileSync(componentHtmlPath, 'utf8');
+  assert.match(tsSource, /setDuelFindFriendsOnly/);
+  assert.match(tsSource, /setCreateFriendsOnly/);
+  assert.match(tsSource, /setDuelInviteFriendsOnly/);
+  assert.match(tsSource, /setMultiFriendsOnly/);
+
+  const toggleMatches = htmlSource.match(/priv-player-filter-toggle/g) || [];
+  assert.equal(toggleMatches.length, 4, 'All 4 Duel 1v1 and Multi search/invite views must render the filter toggle');
+  assert.match(htmlSource, /INVITE_FRIEND_BADGE/);
+  assert.match(htmlSource, /INVITE_NO_FRIEND_FOUND/);
+  assert.match(htmlSource, /INVITE_ALREADY_SELECTED/);
+});

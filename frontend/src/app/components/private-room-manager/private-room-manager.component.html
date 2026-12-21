@@ -981,6 +981,23 @@
                   </div>
                 </div>
 
+                <div class="priv-player-filter-toggle" role="group">
+                  <button
+                    type="button"
+                    class="priv-filter-pill"
+                    [class.is-active]="!duelFindFriendsOnly"
+                    (click)="setDuelFindFriendsOnly(false)">
+                    {{ i18n.t('INVITE_FILTER_ALL') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="priv-filter-pill"
+                    [class.is-active]="duelFindFriendsOnly"
+                    (click)="setDuelFindFriendsOnly(true)">
+                    👥 {{ i18n.t('INVITE_FILTER_FRIENDS') }}
+                  </button>
+                </div>
+
                 <div class="priv-duel-actions-row">
                   <button
                     type="button"
@@ -1022,13 +1039,16 @@
                 @if (hasSearchedAvailablePlayers) {
                   <div class="priv-duel-available-list">
                     @if (availableDuelPlayers.length === 0) {
-                      <p class="priv-hint">{{ i18n.t('PRIV_DUEL_NO_AVAILABLE') }}</p>
+                      <p class="priv-hint">{{ duelFindFriendsOnly ? i18n.t('INVITE_NO_FRIEND_FOUND') : i18n.t('PRIV_DUEL_NO_AVAILABLE') }}</p>
                     } @else {
                       @for (p of availableDuelPlayers; track p.id) {
                         <div class="priv-duel-player-row">
                           <div class="priv-duel-player-meta">
                             <strong>{{ p.name }}</strong>
                             <span>(&#64;{{ p.login }})</span>
+                            @if (!duelFindFriendsOnly && p.isFriend) {
+                              <span class="priv-suggest-friend-badge">{{ i18n.t('INVITE_FRIEND_BADGE') }}</span>
+                            }
                             <span class="priv-meta-chip">{{ p.currentLeague || 'BRONZE' }}</span>
                             <span>🏆 {{ p.duelsWon }}V • {{ p.duelPoints }} pts</span>
                             @if (p.country) {
@@ -1322,21 +1342,24 @@
                 </div>
               }
 
-              @if (myFriends.length > 0) {
-                <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:8px;">
-                  <span style="font-size:0.75rem; color:#94a3b8;">👥 {{ (i18n.getCurrentLang() || 'fr').toLowerCase().startsWith('fr') ? 'Mes amis :' : 'My friends:' }}</span>
-                  @for (friend of myFriends; track friend.userId) {
-                    <button
-                      type="button"
-                      class="priv-btn priv-btn-outline"
-                      style="padding:3px 9px; font-size:0.75rem; border-radius:999px;"
-                      [disabled]="isCreating || isFriendAlreadyInvited(friend) || remainingCreateInvitationsCount === 0"
-                      (click)="addFriendToCreateInvite(friend)">
-                      {{ isFriendAlreadyInvited(friend) ? '✓ ' : '+ ' }}{{ friend.name }}
-                    </button>
-                  }
-                </div>
-              }
+              <div class="priv-player-filter-toggle" role="group">
+                <button
+                  type="button"
+                  class="priv-filter-pill"
+                  [class.is-active]="!createFriendsOnly"
+                  [disabled]="isCreating"
+                  (click)="setCreateFriendsOnly(false)">
+                  {{ i18n.t('INVITE_FILTER_ALL') }}
+                </button>
+                <button
+                  type="button"
+                  class="priv-filter-pill"
+                  [class.is-active]="createFriendsOnly"
+                  [disabled]="isCreating"
+                  (click)="setCreateFriendsOnly(true)">
+                  👥 {{ i18n.t('INVITE_FILTER_FRIENDS') }}
+                </button>
+              </div>
 
               <div class="priv-invite-autocomplete-wrap">
                 <div class="priv-invite-input-row">
@@ -1344,19 +1367,21 @@
                     type="text"
                     class="priv-input"
                     name="createInviteInput"
-                    [placeholder]="i18n.t('INVITE_PSEUDO_OR_EMAIL_PLACEHOLDER')"
+                    [placeholder]="createFriendsOnly ? i18n.t('INVITE_FILTER_FRIENDS_PLACEHOLDER') : i18n.t('INVITE_PSEUDO_OR_EMAIL_PLACEHOLDER')"
                     [ngModel]="createInviteInput"
                     (ngModelChange)="onCreateInviteInputChange($event)"
                     (keydown)="onCreateInviteKeyDown($event)"
                     [disabled]="isCreating || remainingCreateInvitationsCount === 0"
                     autocomplete="off" />
-                  <button
-                    type="button"
-                    class="priv-btn priv-btn-outline"
-                    [disabled]="isCreating || !createInviteInput.trim() || remainingCreateInvitationsCount === 0"
-                    (click)="addCreateInvite()">
-                    {{ i18n.t('BTN_ADD_EMAIL') }}
-                  </button>
+                  @if (!createFriendsOnly) {
+                    <button
+                      type="button"
+                      class="priv-btn priv-btn-outline"
+                      [disabled]="isCreating || !createInviteInput.trim() || remainingCreateInvitationsCount === 0"
+                      (click)="addCreateInvite()">
+                      {{ i18n.t('BTN_ADD_EMAIL') }}
+                    </button>
+                  }
                 </div>
 
                 @if (createIsSearching) {
@@ -1369,9 +1394,18 @@
                       <button
                         type="button"
                         class="priv-suggest-item"
+                        [class.is-selected]="isUserAlreadyInCreateInvitees(u)"
                         (click)="selectCreateSuggestion(u)">
-                        <span class="priv-suggest-name">{{ u.login || u.name }}</span>
+                        <span class="priv-suggest-name">
+                          {{ u.login || u.name }}
+                          @if (!createFriendsOnly && u.isFriend) {
+                            <span class="priv-suggest-friend-badge">{{ i18n.t('INVITE_FRIEND_BADGE') }}</span>
+                          }
+                        </span>
                         <span class="priv-suggest-meta">
+                          @if (isUserAlreadyInCreateInvitees(u)) {
+                            <span class="priv-suggest-selected-tag">✓ {{ i18n.t('INVITE_ALREADY_SELECTED') }}</span>
+                          }
                           @if (u.country) {
                             <span class="priv-suggest-country">{{ u.country }}</span>
                           }
@@ -1382,7 +1416,7 @@
                   </div>
                 } @else if (createShowNoResults) {
                   <div class="priv-suggest-dropdown">
-                    <div class="priv-suggest-status">{{ i18n.t('INVITE_NO_PLAYER_FOUND') }}</div>
+                    <div class="priv-suggest-status">{{ createFriendsOnly ? i18n.t('INVITE_NO_FRIEND_FOUND') : i18n.t('INVITE_NO_PLAYER_FOUND') }}</div>
                   </div>
                 }
               </div>
@@ -1523,12 +1557,31 @@
 
           <!-- Duel 1v1 Single Pseudo or Email Invite -->
           @if (isDuelRoom) {
+            <div class="priv-player-filter-toggle" role="group">
+              <button
+                type="button"
+                class="priv-filter-pill"
+                [class.is-active]="!duelInviteFriendsOnly"
+                [disabled]="isSendingInvites"
+                (click)="setDuelInviteFriendsOnly(false)">
+                {{ i18n.t('INVITE_FILTER_ALL') }}
+              </button>
+              <button
+                type="button"
+                class="priv-filter-pill"
+                [class.is-active]="duelInviteFriendsOnly"
+                [disabled]="isSendingInvites"
+                (click)="setDuelInviteFriendsOnly(true)">
+                👥 {{ i18n.t('INVITE_FILTER_FRIENDS') }}
+              </button>
+            </div>
+
             <div class="priv-invite-autocomplete-wrap">
               <div class="priv-invite-input-row">
                 <input
                   type="text"
                   class="priv-input"
-                  [placeholder]="i18n.t('INVITE_PSEUDO_OR_EMAIL_PLACEHOLDER')"
+                  [placeholder]="duelInviteFriendsOnly ? i18n.t('INVITE_FILTER_FRIENDS_PLACEHOLDER') : i18n.t('INVITE_PSEUDO_OR_EMAIL_PLACEHOLDER')"
                   [ngModel]="duelInviteEmail"
                   (ngModelChange)="onDuelInputChange($event)"
                   (keydown.enter)="sendDuelInvite()"
@@ -1554,7 +1607,12 @@
                       type="button"
                       class="priv-suggest-item"
                       (click)="selectDuelSuggestion(u)">
-                      <span class="priv-suggest-name">{{ u.login || u.name }}</span>
+                      <span class="priv-suggest-name">
+                        {{ u.login || u.name }}
+                        @if (!duelInviteFriendsOnly && u.isFriend) {
+                          <span class="priv-suggest-friend-badge">{{ i18n.t('INVITE_FRIEND_BADGE') }}</span>
+                        }
+                      </span>
                       <span class="priv-suggest-meta">
                         @if (u.country) {
                           <span class="priv-suggest-country">{{ u.country }}</span>
@@ -1566,7 +1624,7 @@
                 </div>
               } @else if (duelShowNoResults) {
                 <div class="priv-suggest-dropdown">
-                  <div class="priv-suggest-status">{{ i18n.t('INVITE_NO_PLAYER_FOUND') }}</div>
+                  <div class="priv-suggest-status">{{ duelInviteFriendsOnly ? i18n.t('INVITE_NO_FRIEND_FOUND') : i18n.t('INVITE_NO_PLAYER_FOUND') }}</div>
                 </div>
               }
             </div>
@@ -1611,24 +1669,45 @@
               </div>
             }
 
+            <div class="priv-player-filter-toggle" role="group">
+              <button
+                type="button"
+                class="priv-filter-pill"
+                [class.is-active]="!multiFriendsOnly"
+                [disabled]="isSendingInvites"
+                (click)="setMultiFriendsOnly(false)">
+                {{ i18n.t('INVITE_FILTER_ALL') }}
+              </button>
+              <button
+                type="button"
+                class="priv-filter-pill"
+                [class.is-active]="multiFriendsOnly"
+                [disabled]="isSendingInvites"
+                (click)="setMultiFriendsOnly(true)">
+                👥 {{ i18n.t('INVITE_FILTER_FRIENDS') }}
+              </button>
+            </div>
+
             <div class="priv-invite-autocomplete-wrap">
               <div class="priv-invite-input-row">
                 <input
                   type="text"
                   class="priv-input"
-                  [placeholder]="i18n.t('INVITE_PSEUDO_OR_EMAIL_PLACEHOLDER')"
+                  [placeholder]="multiFriendsOnly ? i18n.t('INVITE_FILTER_FRIENDS_PLACEHOLDER') : i18n.t('INVITE_PSEUDO_OR_EMAIL_PLACEHOLDER')"
                   [ngModel]="multiEmailInput"
                   (ngModelChange)="onMultiInputChange($event)"
                   (keydown)="onMultiEmailKeyDown($event)"
                   [disabled]="isSendingInvites || remainingInvitationsCount === 0"
                   autocomplete="off" />
-                <button
-                  type="button"
-                  class="priv-btn priv-btn-outline"
-                  [disabled]="isSendingInvites || !multiEmailInput.trim() || remainingInvitationsCount === 0"
-                  (click)="addMultiEmail()">
-                  {{ i18n.t('BTN_ADD_EMAIL') }}
-                </button>
+                @if (!multiFriendsOnly) {
+                  <button
+                    type="button"
+                    class="priv-btn priv-btn-outline"
+                    [disabled]="isSendingInvites || !multiEmailInput.trim() || remainingInvitationsCount === 0"
+                    (click)="addMultiEmail()">
+                    {{ i18n.t('BTN_ADD_EMAIL') }}
+                  </button>
+                }
               </div>
 
               @if (multiIsSearching) {
@@ -1641,9 +1720,18 @@
                     <button
                       type="button"
                       class="priv-suggest-item"
+                      [class.is-selected]="isUserAlreadyInMultiInvitees(u)"
                       (click)="selectMultiSuggestion(u)">
-                      <span class="priv-suggest-name">{{ u.login || u.name }}</span>
+                      <span class="priv-suggest-name">
+                        {{ u.login || u.name }}
+                        @if (!multiFriendsOnly && u.isFriend) {
+                          <span class="priv-suggest-friend-badge">{{ i18n.t('INVITE_FRIEND_BADGE') }}</span>
+                        }
+                      </span>
                       <span class="priv-suggest-meta">
+                        @if (isUserAlreadyInMultiInvitees(u)) {
+                          <span class="priv-suggest-selected-tag">✓ {{ i18n.t('INVITE_ALREADY_SELECTED') }}</span>
+                        }
                         @if (u.country) {
                           <span class="priv-suggest-country">{{ u.country }}</span>
                         }
@@ -1654,7 +1742,7 @@
                 </div>
               } @else if (multiShowNoResults) {
                 <div class="priv-suggest-dropdown">
-                  <div class="priv-suggest-status">{{ i18n.t('INVITE_NO_PLAYER_FOUND') }}</div>
+                  <div class="priv-suggest-status">{{ multiFriendsOnly ? i18n.t('INVITE_NO_FRIEND_FOUND') : i18n.t('INVITE_NO_PLAYER_FOUND') }}</div>
                 </div>
               }
             </div>

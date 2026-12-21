@@ -39,6 +39,7 @@ export interface RoomCreationModePrefs {
   requireApproval?: boolean;
   includeCalendarInvite?: boolean;
   invitees?: SavedInviteEntry[];
+  friendsOnly?: boolean;
 }
 
 export interface RoomCreationPrefsStore {

@@ -24,6 +24,7 @@ import promoTrialService from "../services/promo-trial.service";
 import { detectRequestPlatform, resolveUserTargetPlatform } from "../utils/client-platform.util";
 import pushNotificationService from "../services/push-notification.service";
 import { normalizeNotificationLang } from "../utils/notification-i18n.util";
+import friendService from "../services/friend.service";
 
 const Activities = db.activities;
 
@@ -2012,11 +2013,30 @@ export const updateFriendPreferences = async (req: Request, res: Response): Prom
 export const searchUsers = async (req: Request, res: Response): Promise<void> => {
   try {
     const rawQuery = String(req.query.q || req.query.query || "").trim();
-    const rawLimit = Number(req.query.limit) || 10;
-    const limit = Math.min(20, Math.max(1, rawLimit));
+    const rawFriendsOnly = String(req.query.friendsOnly || "").trim().toLowerCase();
+    const friendsOnly = rawFriendsOnly === "true" || rawFriendsOnly === "1";
 
     const currentUser = (req as any).user;
     const excludeUserId = String(currentUser?.id || currentUser?.userId || currentUser?.login || "").trim();
+
+    if (friendsOnly) {
+      if (!excludeUserId) {
+        res.status(200).json({ success: true, users: [], results: [] });
+        return;
+      }
+      const rawLimit = Number(req.query.limit) || 100;
+      const limit = Math.min(100, Math.max(1, rawLimit));
+      const friends = await friendService.searchAcceptedFriends(excludeUserId, rawQuery, limit);
+      res.status(200).json({
+        success: true,
+        users: friends,
+        results: friends,
+      });
+      return;
+    }
+
+    const rawLimit = Number(req.query.limit) || 10;
+    const limit = Math.min(20, Math.max(1, rawLimit));
 
     if (rawQuery.length < 2) {
       res.status(200).json({
@@ -2027,7 +2047,16 @@ export const searchUsers = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const users = await userStore.searchUsersByPseudo(rawQuery, excludeUserId, limit);
+    const [rawUsers, friendIdSet] = await Promise.all([
+      userStore.searchUsersByPseudo(rawQuery, excludeUserId, limit),
+      excludeUserId
+        ? friendService.getAcceptedFriendIds(excludeUserId).catch(() => new Set<string>())
+        : Promise.resolve(new Set<string>()),
+    ]);
+    const users = rawUsers.map((u) => ({
+      ...u,
+      isFriend: friendIdSet.has(String(u.id || "").trim().toLowerCase()),
+    }));
     res.status(200).json({
       success: true,
       users,

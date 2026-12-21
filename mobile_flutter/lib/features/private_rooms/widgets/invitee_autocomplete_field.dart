@@ -13,6 +13,7 @@ class PublicUserSuggestion {
   final String name;
   final String currentLeague;
   final String? country;
+  final bool isFriend;
 
   const PublicUserSuggestion({
     required this.id,
@@ -20,6 +21,7 @@ class PublicUserSuggestion {
     required this.name,
     required this.currentLeague,
     this.country,
+    this.isFriend = false,
   });
 
   factory PublicUserSuggestion.fromJson(Map<String, dynamic> json) {
@@ -29,6 +31,7 @@ class PublicUserSuggestion {
       name: (json['name'] ?? json['login'] ?? '').toString(),
       currentLeague: (json['currentLeague'] ?? 'BRONZE').toString().toUpperCase(),
       country: json['country']?.toString(),
+      isFriend: json['isFriend'] == true,
     );
   }
 
@@ -56,6 +59,8 @@ class InviteeAutocompleteField extends ConsumerStatefulWidget {
   final bool enabled;
   final String? hintText;
   final bool allowManualAdd;
+  final bool initialFriendsOnly;
+  final ValueChanged<bool>? onFriendsOnlyChanged;
 
   const InviteeAutocompleteField({
     super.key,
@@ -65,6 +70,8 @@ class InviteeAutocompleteField extends ConsumerStatefulWidget {
     this.enabled = true,
     this.hintText,
     this.allowManualAdd = true,
+    this.initialFriendsOnly = false,
+    this.onFriendsOnlyChanged,
   });
 
   @override
@@ -79,9 +86,31 @@ class _InviteeAutocompleteFieldState
   List<PublicUserSuggestion> _suggestions = [];
   bool _isSearching = false;
   bool _showNoResults = false;
+  late bool _friendsOnly;
   String? _inlineError;
 
   static final _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+
+  @override
+  void initState() {
+    super.initState();
+    _friendsOnly = widget.initialFriendsOnly;
+    if (_friendsOnly) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _executeSearch('', friendsOnly: true);
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant InviteeAutocompleteField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialFriendsOnly != oldWidget.initialFriendsOnly &&
+        widget.initialFriendsOnly != _friendsOnly) {
+      _friendsOnly = widget.initialFriendsOnly;
+      _onTextChanged(_controller.text, immediate: true);
+    }
+  }
 
   @override
   void dispose() {
@@ -90,13 +119,59 @@ class _InviteeAutocompleteFieldState
     super.dispose();
   }
 
-  void _onTextChanged(String raw) {
+  void _setFriendsOnly(bool value) {
+    if (_friendsOnly == value) return;
+    setState(() {
+      _friendsOnly = value;
+      _inlineError = null;
+    });
+    widget.onFriendsOnlyChanged?.call(value);
+    _onTextChanged(_controller.text, immediate: true);
+  }
+
+  Future<void> _executeSearch(String q, {required bool friendsOnly}) async {
+    setState(() {
+      _isSearching = true;
+      _showNoResults = false;
+    });
+    try {
+      final res = await ref.read(apiClientProvider).searchUsersByPseudo(
+            q,
+            limit: friendsOnly ? 100 : 10,
+            friendsOnly: friendsOnly,
+          );
+      if (!mounted) return;
+      final data = res.data;
+      final rawList = (data is Map && data['users'] is List)
+          ? data['users'] as List
+          : const [];
+      final parsed = rawList
+          .whereType<Map>()
+          .map((m) => PublicUserSuggestion.fromJson(Map<String, dynamic>.from(m)))
+          .where((u) => u.id.isNotEmpty)
+          .toList();
+      setState(() {
+        _isSearching = false;
+        _suggestions = parsed;
+        _showNoResults = parsed.isEmpty;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSearching = false;
+        _suggestions = [];
+        _showNoResults = false;
+      });
+    }
+  }
+
+  void _onTextChanged(String raw, {bool immediate = false}) {
     _debounce?.cancel();
     if (_inlineError != null) {
       setState(() => _inlineError = null);
     }
     final q = raw.trim();
-    if (q.length < 2 || q.contains('@')) {
+    if (!_friendsOnly && (q.length < 2 || q.contains('@'))) {
       setState(() {
         _suggestions = [];
         _isSearching = false;
@@ -105,38 +180,27 @@ class _InviteeAutocompleteFieldState
       return;
     }
 
+    if (immediate) {
+      _executeSearch(q, friendsOnly: _friendsOnly);
+      return;
+    }
+
     setState(() {
       _isSearching = true;
       _showNoResults = false;
     });
 
-    _debounce = Timer(const Duration(milliseconds: 300), () async {
-      try {
-        final res = await ref.read(apiClientProvider).searchUsersByPseudo(q, limit: 10);
-        if (!mounted) return;
-        final data = res.data;
-        final rawList = (data is Map && data['users'] is List)
-            ? data['users'] as List
-            : const [];
-        final parsed = rawList
-            .whereType<Map>()
-            .map((m) => PublicUserSuggestion.fromJson(Map<String, dynamic>.from(m)))
-            .where((u) => u.id.isNotEmpty)
-            .toList();
-        setState(() {
-          _isSearching = false;
-          _suggestions = parsed;
-          _showNoResults = parsed.isEmpty;
-        });
-      } catch (_) {
-        if (!mounted) return;
-        setState(() {
-          _isSearching = false;
-          _suggestions = [];
-          _showNoResults = false;
-        });
-      }
+    _debounce = Timer(const Duration(milliseconds: 250), () {
+      _executeSearch(q, friendsOnly: _friendsOnly);
     });
+  }
+
+  bool _isUserAlreadySelected(PublicUserSuggestion user) {
+    final uid = user.id.toLowerCase();
+    final ulabel = user.displayName.toLowerCase();
+    return widget.invitees.any(
+      (e) => e.value.toLowerCase() == uid || e.label.toLowerCase() == ulabel,
+    );
   }
 
   bool _isDuplicate(SelectedInvitee candidate) {
@@ -319,6 +383,30 @@ class _InviteeAutocompleteFieldState
           ),
           const SizedBox(height: 8),
         ],
+        // Filter toggle: All players vs Friends only
+        Row(
+          children: [
+            Expanded(
+              child: _FilterTogglePill(
+                label: i18n.t('room_invite_filter_all'),
+                selected: !_friendsOnly,
+                enabled: widget.enabled,
+                onTap: () => _setFriendsOnly(false),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: _FilterTogglePill(
+                label: i18n.t('room_invite_filter_friends'),
+                icon: Icons.group,
+                selected: _friendsOnly,
+                enabled: widget.enabled,
+                onTap: () => _setFriendsOnly(true),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
@@ -328,9 +416,13 @@ class _InviteeAutocompleteFieldState
                 style: const TextStyle(color: Colors.white, fontSize: 14),
                 textInputAction: TextInputAction.done,
                 onChanged: _onTextChanged,
-                onSubmitted: (_) => _addManual(),
+                onSubmitted: (_) {
+                  if (!_friendsOnly) _addManual();
+                },
                 decoration: InputDecoration(
-                  hintText: widget.hintText ?? i18n.t('room_invite_pseudo_or_email_hint'),
+                  hintText: _friendsOnly
+                      ? i18n.t('room_invite_filter_friends_hint')
+                      : (widget.hintText ?? i18n.t('room_invite_pseudo_or_email_hint')),
                   hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
                   filled: true,
                   fillColor: AppColors.background,
@@ -340,19 +432,21 @@ class _InviteeAutocompleteFieldState
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            ElevatedButton(
-              onPressed: widget.enabled && widget.invitees.length < widget.maxInvitees
-                  ? _addManual
-                  : null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.surfaceLight,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            if (!_friendsOnly && widget.allowManualAdd) ...[
+              const SizedBox(width: 8),
+              ElevatedButton(
+                onPressed: widget.enabled && widget.invitees.length < widget.maxInvitees
+                    ? _addManual
+                    : null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.surfaceLight,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Icon(Icons.add, size: 18),
               ),
-              child: const Icon(Icons.add, size: 18),
-            ),
+            ],
           ],
         ),
         if (_isSearching)
@@ -395,30 +489,74 @@ class _InviteeAutocompleteFieldState
               separatorBuilder: (_, __) => const Divider(color: Colors.white10, height: 1),
               itemBuilder: (context, index) {
                 final u = _suggestions[index];
+                final alreadySelected = _isUserAlreadySelected(u);
                 return InkWell(
                   onTap: () => _addSuggestion(u),
-                  child: Padding(
+                  child: Container(
+                    color: alreadySelected
+                        ? AppColors.cyan.withValues(alpha: 0.1)
+                        : Colors.transparent,
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            u.displayName,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  u.displayName,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                              if (!_friendsOnly && u.isFriend) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF22C55E).withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: const Color(0xFF22C55E).withValues(alpha: 0.5),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    i18n.t('room_invite_friend_badge'),
+                                    style: const TextStyle(
+                                      color: Color(0xFF86EFAC),
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
+                        if (alreadySelected) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            '✓ ${i18n.t('room_invite_already_selected')}',
+                            style: const TextStyle(
+                              color: AppColors.cyan,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                         if (u.country != null && u.country!.isNotEmpty) ...[
+                          const SizedBox(width: 6),
                           Text(
                             u.country!,
                             style: const TextStyle(color: Colors.white54, fontSize: 11),
                           ),
-                          const SizedBox(width: 6),
                         ],
+                        const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
@@ -451,7 +589,9 @@ class _InviteeAutocompleteFieldState
               border: Border.all(color: Colors.white12),
             ),
             child: Text(
-              i18n.t('room_invite_no_player_found'),
+              _friendsOnly
+                  ? i18n.t('room_invite_no_friend_found')
+                  : i18n.t('room_invite_no_player_found'),
               style: const TextStyle(color: Colors.white60, fontSize: 12, fontStyle: FontStyle.italic),
             ),
           ),
@@ -463,6 +603,68 @@ class _InviteeAutocompleteFieldState
           ),
         ],
       ],
+    );
+  }
+}
+
+class _FilterTogglePill extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  const _FilterTogglePill({
+    required this.label,
+    this.icon,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final borderColor = selected
+        ? AppColors.cyan.withValues(alpha: 0.8)
+        : Colors.white24;
+    final bgColor = selected
+        ? AppColors.cyan.withValues(alpha: 0.18)
+        : AppColors.background;
+    final fgColor = selected ? AppColors.cyan : Colors.white70;
+
+    return InkWell(
+      onTap: enabled ? onTap : null,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 13, color: fgColor),
+              const SizedBox(width: 4),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+                style: TextStyle(
+                  color: fgColor,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

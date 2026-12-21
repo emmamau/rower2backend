@@ -1,6 +1,6 @@
 ﻿<resources>
     <string id="AppName">Rower Race</string>
-    <string id="AppVersion">1.5.13</string>
+    <string id="AppVersion">1.6.0</string>
     <string id="UserLoginTitle">Login / Pseudo</string>
     <string id="UserLoginPrompt">Pseudo ou login invite</string>
     <string id="WristDragTitle">Mode poignet - facteur de traînée</string>

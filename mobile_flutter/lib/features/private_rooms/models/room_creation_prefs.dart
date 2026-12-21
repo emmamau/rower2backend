@@ -82,6 +82,7 @@ class RoomCreationModePrefs {
   final int? botMinPace;
   final bool? requireApproval;
   final List<SavedInviteeEntry>? invitees;
+  final bool? friendsOnly;
 
   const RoomCreationModePrefs({
     this.roomTitle,
@@ -106,6 +107,7 @@ class RoomCreationModePrefs {
     this.botMinPace,
     this.requireApproval,
     this.invitees,
+    this.friendsOnly,
   });
 
   factory RoomCreationModePrefs.fromJson(Map<String, dynamic> json) {
@@ -141,6 +143,7 @@ class RoomCreationModePrefs {
       botMinPace: (json['botMinPace'] as num?)?.toInt(),
       requireApproval: json['requireApproval'] as bool?,
       invitees: parsedInvitees,
+      friendsOnly: json['friendsOnly'] as bool?,
     );
   }
 
@@ -168,6 +171,7 @@ class RoomCreationModePrefs {
       if (botMinPace != null) 'botMinPace': botMinPace,
       if (requireApproval != null) 'requireApproval': requireApproval,
       if (invitees != null) 'invitees': invitees!.map((e) => e.toJson()).toList(),
+      if (friendsOnly != null) 'friendsOnly': friendsOnly,
     };
   }
 
@@ -222,6 +226,7 @@ class RoomCreationModePrefs {
       botMinPace: botMinPace,
       requireApproval: requireApproval,
       invitees: invitees,
+      friendsOnly: friendsOnly,
     );
   }
 }

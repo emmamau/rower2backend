@@ -551,6 +551,112 @@ class FriendService {
     return { friends, pendingReceivedCount };
   }
 
+  public async getAcceptedFriendIds(currentUserId: string): Promise<Set<string>> {
+    const meId = String(currentUserId || "").trim();
+    if (!meId) return new Set<string>();
+    const meKey = normalizeId(meId);
+    const rows = await this.Friendships.findAll({
+      where: {
+        status: "ACCEPTED",
+        [Op.or]: [
+          { requesterUserId: meId },
+          { recipientUserId: meId },
+        ],
+      },
+      attributes: ["requesterUserId", "recipientUserId"],
+    });
+    const ids = new Set<string>();
+    for (const r of rows) {
+      const plain = toPlain<FriendshipAttributes>(r);
+      const otherId =
+        normalizeId(plain.requesterUserId) === meKey
+          ? plain.recipientUserId
+          : plain.requesterUserId;
+      const otherKey = normalizeId(otherId);
+      if (otherKey && otherKey !== meKey) {
+        ids.add(otherKey);
+      }
+    }
+    return ids;
+  }
+
+  public async searchAcceptedFriends(
+    currentUserId: string,
+    query: string,
+    limit: number = 100
+  ): Promise<
+    Array<{
+      id: string;
+      login: string;
+      name: string;
+      currentLeague: string;
+      country?: string;
+      allowFriendRequests: boolean;
+      isFriend: boolean;
+    }>
+  > {
+    const meId = String(currentUserId || "").trim();
+    if (!meId) return [];
+    const meKey = normalizeId(meId);
+    const qLower = String(query || "").trim().toLowerCase();
+    const maxResults = Math.min(100, Math.max(1, Number(limit) || 100));
+
+    const friendIdSet = await this.getAcceptedFriendIds(meId);
+    if (friendIdSet.size === 0) return [];
+
+    const friendIds = Array.from(friendIdSet);
+    const usersMap = await this.loadUsersMap(friendIds);
+
+    const results: Array<{
+      id: string;
+      login: string;
+      name: string;
+      currentLeague: string;
+      country?: string;
+      allowFriendRequests: boolean;
+      isFriend: boolean;
+    }> = [];
+
+    for (const fk of friendIds) {
+      if (fk === meKey) continue;
+      const rawUser = usersMap.get(fk);
+      if (!rawUser) continue;
+      const plain = toPlain<any>(rawUser);
+      if (!plain || plain.isRevoked || plain.is_revoked) continue;
+      const id = String(plain.id || "").trim();
+      if (!id) continue;
+      const idLower = normalizeId(id);
+      if (idLower === meKey) continue;
+      const login = String(plain.login || id).trim();
+      const name = String(plain.name || login).trim();
+      const loginLower = login.toLowerCase();
+      const nameLower = name.toLowerCase();
+
+      if (qLower && !loginLower.includes(qLower) && !nameLower.includes(qLower)) {
+        continue;
+      }
+
+      results.push({
+        id,
+        login,
+        name,
+        currentLeague: String(plain.currentLeague || plain.league || "BRONZE").toUpperCase(),
+        ...(plain.country || plain.pays ? { country: String(plain.country || plain.pays) } : {}),
+        allowFriendRequests:
+          plain.allowFriendRequests !== false && plain.allow_friend_requests !== false,
+        isFriend: true,
+      });
+    }
+
+    results.sort((a, b) => {
+      const aKey = (a.login || a.name).toLowerCase();
+      const bKey = (b.login || b.name).toLowerCase();
+      return aKey.localeCompare(bKey);
+    });
+
+    return results.slice(0, maxResults);
+  }
+
   public async getRequests(currentUserId: string): Promise<{
     received: FriendRequestEntry[];
     sent: FriendRequestEntry[];
