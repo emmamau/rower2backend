@@ -92,8 +92,34 @@ Le moteur applique fidèlement la physique officielle Concept2 intégrée au bac
 | `engine.py` | Moteur asynchrone haute performance (`aiohttp`) simulant les 30 montres |
 | `store.py` | Gestion de l'état des montres, calculs physiques et persistance JSON |
 | `test_users_seeder.py` | Automatisation de la création et de l'appairage des comptes de test |
+| `guest_swarm.py` | Simulateur CLI d'invités temporaires (1 à 100) via code PIN + Socket.IO |
 | `templates/index.html` | Interface Web responsive temps réel (thème Dark Pro Carbon) |
 | `virtual_watches.json` | Fichier local contenant les tokens et réglages des montres |
 | `start_simulator.bat` | Lanceur Windows en un double-clic |
+
+---
+
+## 👥 Simulateur CLI d'invités temporaires (`guest_swarm.py`, 1 à 100)
+
+Permet de lancer de **1 à 100 invités temporaires** (`SimGuest_001` à `SimGuest_100`) qui rejoignent une course via son code PIN, ouvrent une vraie connexion Socket.IO, restent passifs sans émettre de télémétrie pendant `WAITING` / `COUNTDOWN`, rament dès le départ officiel (`RUNNING`), puis quittent proprement le salon et révoquent leur jeton à l'arrivée (`FINISHED`) ou sur `Ctrl+C`.
+
+### Installation de la dépendance WebSocket
+```bash
+cd simulator
+python -m pip install -r requirements.txt
+```
+
+### Exemples de commandes
+**10 invités** (allures réparties linéairement de `1:55` à `3:30 / 500m`) :
+```bash
+python simulator/guest_swarm.py --pin A8K9Z --count 10 --max-pace 1:55
+```
+
+**100 invités** (allures réparties linéairement de `1:45` à `3:30 / 500m`, avec clé anti-triche de prod) :
+```bash
+python simulator/guest_swarm.py --pin PERM1 --count 100 --max-pace 1:45 --backend-url https://rower-api-service.onrender.com --load-test-key LTK-XXXX --stagger-ms 100
+```
+
+Options disponibles : `--pin` (obligatoire), `--count` (`1`–`100`), `--max-pace` (`1:45`–`3:30`, défaut `3:30`), `--backend-url`, `--load-test-key`, `--spoof-signature`, `--stagger-ms` (défaut `100`), `--no-ready`.
 
 URL de prod : https://rower-api-service.onrender.com
