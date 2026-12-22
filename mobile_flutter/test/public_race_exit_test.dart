@@ -87,6 +87,7 @@ class _FakeApiClient implements ApiClient {
   @override
   Future<Response> getGarminPairingStatus({
     String? userId,
+    String? pairingCode,
     String? deviceToken,
   }) async {
     return Response(
