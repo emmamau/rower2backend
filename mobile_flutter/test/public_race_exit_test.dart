@@ -347,7 +347,15 @@ void main() {
         regattaPreferencesProvider.overrideWith((ref) => _TestRegattaPrefsNotifier(storage, api)),
       ],
     );
-    addTearDown(container.dispose);
+    var containerDisposed = false;
+    addTearDown(() {
+      if (!containerDisposed) {
+        containerDisposed = true;
+        container.dispose();
+      }
+      socket.dispose();
+      ble.dispose();
+    });
 
     // Simule l'entrée en course publique via GarminPublicRaceAutoJoinService (pile vide, pas de startupContext)
     await tester.pumpWidget(
@@ -389,6 +397,12 @@ void main() {
       'userId': 'user_exit',
     });
     expect(rejoined, isFalse);
+
+    // Démonte l'arbre avant la vérification !timersPending (timers de HotStartContextOverlay / RaceController)
+    await tester.pumpWidget(const SizedBox.shrink());
+    containerDisposed = true;
+    container.dispose();
+    await tester.pump();
   });
 
   testWidgets(
@@ -409,7 +423,15 @@ void main() {
         regattaPreferencesProvider.overrideWith((ref) => _TestRegattaPrefsNotifier(storage, api)),
       ],
     );
-    addTearDown(container.dispose);
+    var containerDisposed = false;
+    addTearDown(() {
+      if (!containerDisposed) {
+        containerDisposed = true;
+        container.dispose();
+      }
+      socket.dispose();
+      ble.dispose();
+    });
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -453,5 +475,11 @@ void main() {
           .isRaceManuallyLeft('pub_exit_1'),
       isTrue,
     );
+
+    // Démonte l'arbre avant la vérification !timersPending (timers de HotStartContextOverlay / RaceController)
+    await tester.pumpWidget(const SizedBox.shrink());
+    containerDisposed = true;
+    container.dispose();
+    await tester.pump();
   });
 }
