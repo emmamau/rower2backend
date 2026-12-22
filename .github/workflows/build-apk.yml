@@ -52,6 +52,19 @@ jobs:
           cat ../test_results.txt >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           if [ $TEST_EXIT_CODE -ne 0 ]; then
+            python3 - << 'PY'
+          with open('../test_results.txt', 'r', encoding='utf-8', errors='replace') as f:
+            lines = [l.rstrip('\n') for l in f]
+          interesting = []
+          for i, l in enumerate(lines):
+            if any(k in l for k in ('[E]', 'EXCEPTION CAUGHT', 'Expected:', 'Actual:', 'NoSuchMethodError', '══╡', 'Some tests failed', 'overflowed', 'Timer is still pending', 'pumpAndSettle')):
+              snippet = lines[max(0, i-1):min(len(lines), i+4)]
+              interesting.extend(snippet)
+              interesting.append('---')
+          msg = '\n'.join(interesting[:120] if interesting else lines[-60:])
+          msg = msg.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print(f"::error title=Flutter Test Failure::{msg}")
+          PY
             echo "::error::Unit tests failed with exit code $TEST_EXIT_CODE!"
             exit $TEST_EXIT_CODE
           fi
