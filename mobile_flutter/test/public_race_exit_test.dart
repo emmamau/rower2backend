@@ -210,6 +210,12 @@ class _FakeBleService implements BleFtmsService {
   bool get isPhysicalRowerConnected => false;
 
   @override
+  bool get hasLostSignal => false;
+
+  @override
+  Future<void> disconnect() async {}
+
+  @override
   bool isHardwareReady({bool allowTestMode = false}) => true;
 
   @override
