@@ -68,6 +68,35 @@ class _FakeApiClient implements ApiClient {
   }
 
   @override
+  Future<Response> getNextPublicRace() async {
+    return Response(
+      requestOptions: RequestOptions(path: '/api/race/next'),
+      statusCode: 200,
+      data: {
+        'race': {
+          'id': 'pub_next_1',
+          'targetDistance': 2000,
+          'participants': const [],
+        },
+        'secondsRemaining': 120,
+        'remainingSeconds': 1800,
+      },
+    );
+  }
+
+  @override
+  Future<Response> getGarminPairingStatus({
+    String? userId,
+    String? deviceToken,
+  }) async {
+    return Response(
+      requestOptions: RequestOptions(path: '/api/garmin/pairing-status'),
+      statusCode: 200,
+      data: {'paired': false},
+    );
+  }
+
+  @override
   Future<Response> getRaceLeaderboard(String raceId) async {
     return Response(
       requestOptions: RequestOptions(path: '/api/races/$raceId/leaderboard'),
@@ -219,6 +248,18 @@ class _FakeStorage implements SecureStorageService {
   Future<String?> getDisplayPseudo() async => 'EmmaTest';
 
   @override
+  Future<void> saveDisplayPseudo(String pseudo) async {}
+
+  @override
+  Future<void> saveDeviceToken(String token) async {}
+
+  @override
+  Future<String?> getGuestPseudo() async => 'Guest123';
+
+  @override
+  Future<void> saveGuestPseudo(String pseudo) async {}
+
+  @override
   Future<String> getOrCreateGuestPseudo() async => 'Guest123';
 
   @override
@@ -228,28 +269,28 @@ class _FakeStorage implements SecureStorageService {
   Future<String?> getLanguage() async => 'fr';
 
   @override
-  Future<String?> getGarminPairingCode() async => null;
+  Future<void> saveLanguage(String lang) async {}
 
   @override
-  Future<String?> getGarminDeviceModel() async => null;
+  Future<bool> getGarminWatchPaired() async => false;
+
+  @override
+  Future<String?> getGarminWatchDeviceId() async => null;
 
   @override
   Future<String?> getCustomApiUrl() async => null;
-
-  @override
-  Future<Map<String, dynamic>?> getRegattaPreferences() async => {'enable3DView': false};
-
-  @override
-  Future<void> saveRegattaPreferences(Map<String, dynamic> prefs) async {}
-
-  @override
-  Future<void> saveLanguage(String lang) async {}
 
   @override
   Future<String?> readString(String key) async => null;
 
   @override
   Future<void> writeString(String key, String value) async {}
+
+  @override
+  Future<String?> readValue(String key) async => null;
+
+  @override
+  Future<void> writeValue(String key, String value) async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -269,6 +310,14 @@ class _TestRegattaPrefsNotifier extends RegattaPreferencesNotifier {
   _TestRegattaPrefsNotifier(SecureStorageService storage, ApiClient apiClient)
       : super(storage, apiClient) {
     state = const RegattaPreferences(enable3DView: false);
+  }
+}
+
+/// Pump borné : RegattaWaterView utilise un AnimationController..repeat(),
+/// donc pumpAndSettle() ne termine jamais et sature les logs de test.
+Future<void> _pumpUi(WidgetTester tester, {int steps = 8}) async {
+  for (var i = 0; i < steps; i++) {
+    await tester.pump(const Duration(milliseconds: 80));
   }
 }
 
@@ -306,7 +355,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     expect(container.read(raceControllerProvider).phase, RacePhase.lobbyWaiting);
     expect(container.read(raceControllerProvider).raceId, 'pub_exit_1');
@@ -316,7 +365,7 @@ void main() {
     expect(closeBtn, findsOneWidget);
 
     await tester.tap(closeBtn);
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     // L'utilisateur est revenu sur la modale principale d'attente / accueil
     expect(find.byType(HotStartContextOverlay), findsOneWidget);
@@ -367,19 +416,19 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     expect(container.read(raceControllerProvider).phase, RacePhase.racing);
 
     await tester.tap(find.byIcon(Icons.close));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     final i18n = container.read(i18nProvider.notifier);
     final abandonBtn = find.text(i18n.t('race_quit_abandon'));
     expect(abandonBtn, findsOneWidget);
 
     await tester.tap(abandonBtn);
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     // Retour immédiat sur la modale principale d'attente / accueil
     expect(find.byType(HotStartContextOverlay), findsOneWidget);
