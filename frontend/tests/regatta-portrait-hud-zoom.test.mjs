@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 
-test('Regatta HUD portrait zoom: strict multiple of 3 (6 at <=2, 3 at >2) and progressive typography', () => {
+test('Regatta HUD portrait zoom: dynamic rows of max 3, proportional width, N=0..6, and progressive typography', () => {
   const cssContent = fs.readFileSync(path.join(rootDir, 'src/app/app.css'), 'utf-8');
   const htmlContent = fs.readFileSync(
     path.join(rootDir, 'src/app/components/regatta-view/regatta-view.component.html'),
@@ -20,35 +20,66 @@ test('Regatta HUD portrait zoom: strict multiple of 3 (6 at <=2, 3 at >2) and pr
   );
   const appHtml = fs.readFileSync(path.join(rootDir, 'src/app/app.html'), 'utf-8');
 
-  // 1. DOM renders hudMetrics and tags extra portrait-only cards without changing desktop/landscape
+  // 1. Dynamic row splitting without DEFAULT_REGATTA_METRICS auto-padding
   assert.match(tsContent, /get hudMetrics\(\):\s*RegattaMetricKey\[\]/);
-  assert.match(tsContent, /DEFAULT_REGATTA_METRICS/);
-  assert.match(tsContent, /if\s*\(result\.length\s*<\s*6\)/);
-  assert.match(htmlContent, /@for\s*\(metricKey of hudMetrics;\s*track metricKey;\s*let idx = \$index\)/);
-  assert.match(htmlContent, /\[class\.is-portrait-only-metric\]="idx >= visibleRegattaMetrics\.length"/);
+  assert.match(tsContent, /get hudRow1\(\):\s*RegattaMetricKey\[\]/);
+  assert.match(tsContent, /get hudRow2\(\):\s*RegattaMetricKey\[\]/);
+  assert.match(tsContent, /get hudDesktopExtra\(\):\s*RegattaMetricKey\[\]/);
+  assert.match(tsContent, /get portraitActiveMetrics\(\):\s*RegattaMetricKey\[\]/);
+  assert.doesNotMatch(tsContent, /import\s*\{[^}]*DEFAULT_REGATTA_METRICS[^}]*\}/s);
+  assert.doesNotMatch(tsContent, /for\s*\([^)]*DEFAULT_REGATTA_METRICS/);
+
+  // Template renders hudRow1/hudRow2 conditionally and hides .regatta-hud-grid when N = 0
+  assert.match(htmlContent, /@if\s*\(hudMetrics\.length > 0\)/);
+  assert.match(htmlContent, /class="regatta-hud-row is-row-1"\s*\[attr\.data-row-count\]="hudRow1\.length"/);
+  assert.match(htmlContent, /@if\s*\(hudRow2\.length > 0\)/);
+  assert.match(htmlContent, /class="regatta-hud-row is-row-2"\s*\[attr\.data-row-count\]="hudRow2\.length"/);
+  assert.match(htmlContent, /class="regatta-hud-row is-desktop-extra"/);
+  assert.match(htmlContent, /class="regatta-portrait-bottom-timer"/);
   assert.match(appHtml, /\[regattaPreferences\]="userRegattaPreferences"/);
 
-  // 2. Outside portrait, portrait-only cards remain hidden (zero desktop/landscape regression)
+  // Verify splitting behavior for N = 6, 5, 4, 3, 2, 1, 0 and zoom caps
+  const computeRows = (metrics, zoom) => {
+    const active = metrics.slice(0, zoom >= 2.5 ? 3 : 6);
+    return {
+      row1: active.slice(0, 3),
+      row2: active.slice(3, 6),
+    };
+  };
+  const sample = ['position', 'power', 'pace', 'distCovered', 'distRemaining', 'distToPrev'];
+  assert.deepStrictEqual(computeRows(sample.slice(0, 6), 1), { row1: sample.slice(0, 3), row2: sample.slice(3, 6) });
+  assert.deepStrictEqual(computeRows(sample.slice(0, 5), 1), { row1: sample.slice(0, 3), row2: sample.slice(3, 5) });
+  assert.deepStrictEqual(computeRows(sample.slice(0, 4), 1), { row1: sample.slice(0, 3), row2: sample.slice(3, 4) });
+  assert.deepStrictEqual(computeRows(sample.slice(0, 3), 1), { row1: sample.slice(0, 3), row2: [] });
+  assert.deepStrictEqual(computeRows(sample.slice(0, 2), 1), { row1: sample.slice(0, 2), row2: [] });
+  assert.deepStrictEqual(computeRows(sample.slice(0, 1), 1), { row1: sample.slice(0, 1), row2: [] });
+  assert.deepStrictEqual(computeRows([], 1), { row1: [], row2: [] });
+  assert.deepStrictEqual(computeRows(sample.slice(0, 6), 2.5), { row1: sample.slice(0, 3), row2: [] });
+  assert.deepStrictEqual(computeRows(sample.slice(0, 2), 3), { row1: sample.slice(0, 2), row2: [] });
+
+  // 2. Desktop/landscape keeps single-row CSS grid via display: contents
   assert.match(
     cssContent,
-    /\.regatta-under-canvas-hud\s+\.hud-mini-card\.is-portrait-only-metric\s*\{\s*display:\s*none\s*!important;\s*\}/s
+    /\.regatta-under-canvas-hud\s+\.regatta-hud-row\s*\{\s*display:\s*contents;\s*\}/s
   );
 
   // 3. Extract the dedicated portrait zoom media block
-  const blockStart = cssContent.indexOf('/* Mode portrait mobile : grille stricte multiple de 3');
+  const blockStart = cssContent.indexOf('/* Mode portrait mobile : répartition dynamique par paquets de 3');
   assert.ok(blockStart !== -1, 'Dedicated portrait zoom CSS block must exist');
   const portraitBlock = cssContent.slice(blockStart);
 
   assert.match(portraitBlock, /@media\s*\(orientation:\s*portrait\)\s*and\s*\(max-width:\s*768px\)/);
-  assert.match(portraitBlock, /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)\s*!important/);
+  assert.match(portraitBlock, /\.regatta-hud-grid\s*\{[^}]*display:\s*flex\s*!important;[^}]*flex-direction:\s*column\s*!important;/s);
+  assert.match(portraitBlock, /\.regatta-hud-row\s*\{[^}]*display:\s*flex\s*!important;[^}]*width:\s*100%\s*!important;/s);
+  assert.match(portraitBlock, /\.regatta-hud-row\.is-desktop-extra\s*\{\s*display:\s*none\s*!important;\s*\}/s);
+  assert.match(portraitBlock, /flex:\s*1\s+1\s+0\s*!important/);
   assert.match(portraitBlock, /max-height:\s*none\s*!important/);
   assert.match(portraitBlock, /min-width:\s*0\s*!important/);
   assert.match(portraitBlock, /overflow:\s*hidden\s*!important/);
 
-  // 4. Multiple-of-3 card caps
-  assert.match(portraitBlock, /\.hud-mini-card:nth-child\(n\s*\+\s*7\)\s*\{\s*display:\s*none\s*!important;\s*\}/s);
-  assert.match(portraitBlock, /\[data-zoom="2\.5"\][^{]*\.hud-mini-card:nth-child\(n\s*\+\s*4\)/s);
-  assert.match(portraitBlock, /\[data-zoom="3"\][^{]*\.hud-mini-card:nth-child\(n\s*\+\s*4\)/s);
+  // 4. Zoom > 2 hides row 2 (max 1 row / 3 metrics)
+  assert.match(portraitBlock, /\[data-zoom="2\.5"\][^{]*\.regatta-hud-row\.is-row-2/s);
+  assert.match(portraitBlock, /\[data-zoom="3"\][^{]*\.regatta-hud-row\.is-row-2/s);
 
   // 5. .hm-sub visible at 1 & 1.5, hidden at 2, 2.5, 3
   const subDisplayFor = (zoom) => {

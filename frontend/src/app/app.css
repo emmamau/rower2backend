@@ -9825,23 +9825,36 @@ app-cockpit-view {
   font-size: calc(0.62rem + (var(--regatta-zoom, 1) - 1) * 0.06rem);
 }
 
-/* Cartes ajoutées uniquement pour garantir 6 données (multiple de 3) en mode portrait mobile */
-.regatta-under-canvas-hud .hud-mini-card.is-portrait-only-metric {
-  display: none !important;
+/* Desktop / paysage : les conteneurs de lignes sont transparents pour conserver la grille sur 1 ligne */
+.regatta-under-canvas-hud .regatta-hud-row {
+  display: contents;
 }
 
-/* Mode portrait mobile : grille stricte multiple de 3 (6 cartes à zoom <= 2, 3 cartes à zoom > 2)
-   et progression typographique lisible sans débordement sur 360px–430px */
+/* Mode portrait mobile : répartition dynamique par paquets de 3 avec occupation proportionnelle
+   (1 → 100%, 2 → 50/50, 3 → 33.3% chacune), 6 données max à zoom <= 2 et 3 max à zoom > 2,
+   progression typographique lisible sans débordement sur 360px–430px */
 @media (orientation: portrait) and (max-width: 768px) {
   .regatta-under-canvas-hud .regatta-hud-grid {
-    display: grid !important;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    display: flex !important;
+    flex-direction: column !important;
     gap: 0.28rem !important;
+    width: 100% !important;
   }
 
-  .regatta-under-canvas-hud .regatta-hud-grid .hud-mini-card,
-  .regatta-under-canvas-hud .regatta-hud-grid .hud-mini-card.is-portrait-only-metric {
+  .regatta-under-canvas-hud .regatta-hud-row {
     display: flex !important;
+    width: 100% !important;
+    gap: 0.28rem !important;
+    min-width: 0 !important;
+  }
+
+  .regatta-under-canvas-hud .regatta-hud-row.is-desktop-extra {
+    display: none !important;
+  }
+
+  .regatta-under-canvas-hud .regatta-hud-grid .hud-mini-card {
+    display: flex !important;
+    flex: 1 1 0 !important;
     flex-direction: column !important;
     align-items: center !important;
     justify-content: center !important;
@@ -9861,16 +9874,11 @@ app-cockpit-view {
     white-space: nowrap !important;
   }
 
-  /* Zoom <= 2 : 3 colonnes x 2 lignes (6 données max) */
-  .regatta-under-canvas-hud .regatta-hud-grid .hud-mini-card:nth-child(n + 7) {
-    display: none !important;
-  }
-
-  /* Zoom > 2 : 3 colonnes x 1 ligne (3 données max) */
-  .regatta-under-canvas-hud[data-zoom="2.5"] .regatta-hud-grid .hud-mini-card:nth-child(n + 4),
-  .regatta-under-canvas-hud[data-zoom="3"] .regatta-hud-grid .hud-mini-card:nth-child(n + 4),
-  .regatta-under-canvas-hud[data-zoom="3.5"] .regatta-hud-grid .hud-mini-card:nth-child(n + 4),
-  .regatta-under-canvas-hud[data-zoom="4"] .regatta-hud-grid .hud-mini-card:nth-child(n + 4) {
+  /* Zoom > 2 : 1 ligne (3 données max) */
+  .regatta-under-canvas-hud[data-zoom="2.5"] .regatta-hud-row.is-row-2,
+  .regatta-under-canvas-hud[data-zoom="3"] .regatta-hud-row.is-row-2,
+  .regatta-under-canvas-hud[data-zoom="3.5"] .regatta-hud-row.is-row-2,
+  .regatta-under-canvas-hud[data-zoom="4"] .regatta-hud-row.is-row-2 {
     display: none !important;
   }
 

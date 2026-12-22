@@ -502,28 +502,77 @@
   [style.--regatta-zoom]="regattaZoomLevel"
   [style.--regatta-cols]="visibleRegattaMetrics.length"
   [attr.aria-label]="i18n.t('REGATTA_HUD_ARIA')">
-  <div class="regatta-hud-grid" [style.grid-template-columns]="'repeat(' + visibleRegattaMetrics.length + ', minmax(0, 1fr))'">
-    @for (metricKey of hudMetrics; track metricKey; let idx = $index) {
-      @let metric = getRegattaMetricDisplay(metricKey);
-      <div
-        class="hud-mini-card"
-        [class.is-portrait-only-metric]="idx >= visibleRegattaMetrics.length"
-        [class.hud-power]="metric.key === 'power' || metric.key === 'avgPower'"
-        [class.hud-pace]="metric.key === 'pace' || metric.key === 'avgPace'"
-        [class.hud-spm]="metric.key === 'force' || metric.key === 'work'"
-        [class.hud-dist]="metric.key === 'distRemaining' || metric.key === 'distCovered'"
-        [class.hud-chrono]="metric.key === 'speed' || metric.key === 'avgSpeed'"
-        [class.hud-rank]="metric.key === 'position'"
-        [class.hud-hr]="metric.key === 'heartRate'"
-        [class.hud-calories]="metric.key === 'calories'">
-        <span class="hm-lbl">{{ metric.icon }} {{ metric.label }}</span>
-        <span class="hm-val font-mono" [class.rank-glow]="metric.key === 'position'">
-          {{ metric.value }}<span class="hm-unit" *ngIf="metric.unit">{{ metric.unit }}</span>
-        </span>
-        <span class="hm-sub">{{ metric.sub }}</span>
+  @if (hudMetrics.length > 0) {
+    <div class="regatta-hud-grid" [style.grid-template-columns]="'repeat(' + hudMetrics.length + ', minmax(0, 1fr))'">
+      <div class="regatta-hud-row is-row-1" [attr.data-row-count]="hudRow1.length">
+        @for (metricKey of hudRow1; track metricKey) {
+          @let metric = getRegattaMetricDisplay(metricKey);
+          <div
+            class="hud-mini-card"
+            [class.hud-power]="metric.key === 'power' || metric.key === 'avgPower'"
+            [class.hud-pace]="metric.key === 'pace' || metric.key === 'avgPace'"
+            [class.hud-spm]="metric.key === 'force' || metric.key === 'work'"
+            [class.hud-dist]="metric.key === 'distRemaining' || metric.key === 'distCovered'"
+            [class.hud-chrono]="metric.key === 'speed' || metric.key === 'avgSpeed'"
+            [class.hud-rank]="metric.key === 'position'"
+            [class.hud-hr]="metric.key === 'heartRate'"
+            [class.hud-calories]="metric.key === 'calories'">
+            <span class="hm-lbl">{{ metric.icon }} {{ metric.label }}</span>
+            <span class="hm-val font-mono" [class.rank-glow]="metric.key === 'position'">
+              {{ metric.value }}<span class="hm-unit" *ngIf="metric.unit">{{ metric.unit }}</span>
+            </span>
+            <span class="hm-sub">{{ metric.sub }}</span>
+          </div>
+        }
       </div>
-    }
-  </div>
+      @if (hudRow2.length > 0) {
+        <div class="regatta-hud-row is-row-2" [attr.data-row-count]="hudRow2.length">
+          @for (metricKey of hudRow2; track metricKey) {
+            @let metric = getRegattaMetricDisplay(metricKey);
+            <div
+              class="hud-mini-card"
+              [class.hud-power]="metric.key === 'power' || metric.key === 'avgPower'"
+              [class.hud-pace]="metric.key === 'pace' || metric.key === 'avgPace'"
+              [class.hud-spm]="metric.key === 'force' || metric.key === 'work'"
+              [class.hud-dist]="metric.key === 'distRemaining' || metric.key === 'distCovered'"
+              [class.hud-chrono]="metric.key === 'speed' || metric.key === 'avgSpeed'"
+              [class.hud-rank]="metric.key === 'position'"
+              [class.hud-hr]="metric.key === 'heartRate'"
+              [class.hud-calories]="metric.key === 'calories'">
+              <span class="hm-lbl">{{ metric.icon }} {{ metric.label }}</span>
+              <span class="hm-val font-mono" [class.rank-glow]="metric.key === 'position'">
+                {{ metric.value }}<span class="hm-unit" *ngIf="metric.unit">{{ metric.unit }}</span>
+              </span>
+              <span class="hm-sub">{{ metric.sub }}</span>
+            </div>
+          }
+        </div>
+      }
+      @if (hudDesktopExtra.length > 0) {
+        <div class="regatta-hud-row is-desktop-extra">
+          @for (metricKey of hudDesktopExtra; track metricKey) {
+            @let metric = getRegattaMetricDisplay(metricKey);
+            <div
+              class="hud-mini-card"
+              [class.hud-power]="metric.key === 'power' || metric.key === 'avgPower'"
+              [class.hud-pace]="metric.key === 'pace' || metric.key === 'avgPace'"
+              [class.hud-spm]="metric.key === 'force' || metric.key === 'work'"
+              [class.hud-dist]="metric.key === 'distRemaining' || metric.key === 'distCovered'"
+              [class.hud-chrono]="metric.key === 'speed' || metric.key === 'avgSpeed'"
+              [class.hud-rank]="metric.key === 'position'"
+              [class.hud-hr]="metric.key === 'heartRate'"
+              [class.hud-calories]="metric.key === 'calories'">
+              <span class="hm-lbl">{{ metric.icon }} {{ metric.label }}</span>
+              <span class="hm-val font-mono" [class.rank-glow]="metric.key === 'position'">
+                {{ metric.value }}<span class="hm-unit" *ngIf="metric.unit">{{ metric.unit }}</span>
+              </span>
+              <span class="hm-sub">{{ metric.sub }}</span>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
 
   <!-- BARRE COMPACTE TIMER AVANT DÉPART / CHRONO EN BAS DE L'ÉCRAN (MODE PORTRAIT SMARTPHONE UNIQUEMENT) -->
   @let pTimer = portraitTimerDisplay;
