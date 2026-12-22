@@ -1,13 +1,9 @@
-import 'dart:async';
-
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
-import '../../../core/network/realtime_socket_service.dart';
-import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/rower_race_logo.dart';
 import '../../account/screens/account_screen.dart';
@@ -23,7 +19,6 @@ import '../../ble/services/ble_ftms_service.dart';
 import '../../ble/widgets/ble_scanner_sheet.dart';
 import '../../private_rooms/screens/private_room_manager_screen.dart';
 import '../../race/controllers/race_controller.dart';
-import '../../race/models/race_session_state.dart';
 import '../../race/screens/race_screen.dart';
 import '../../race/services/offline_history_service.dart';
 import '../../race/widgets/offline_history_sheet.dart';
@@ -185,73 +180,6 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _currentTab = 0;
   bool _isJoiningPublic = false;
-  bool _isAutoRedirectingPublic = false;
-  StreamSubscription<Map<String, dynamic>>? _publicJoinSub;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final socket = ref.read(realtimeSocketServiceProvider);
-      socket.connect();
-      _publicJoinSub = socket.publicParticipantJoinedStream.listen(_onGlobalPublicParticipantJoined);
-    });
-  }
-
-  @override
-  void dispose() {
-    _publicJoinSub?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _onGlobalPublicParticipantJoined(Map<String, dynamic> data) async {
-    if (!mounted || _isAutoRedirectingPublic) return;
-    final user = ref.read(authControllerProvider).valueOrNull;
-    final storage = ref.read(secureStorageServiceProvider);
-    final storedToken = (await storage.getDeviceToken()) ?? '';
-    final storedUserId = (await storage.getUserId()) ?? '';
-    final evToken = data['deviceToken']?.toString() ?? '';
-    final evUserId = data['userId']?.toString() ?? '';
-    final evRaceId = data['raceId']?.toString() ?? '';
-
-    final isDeviceMatch = storedToken.isNotEmpty && evToken.isNotEmpty && storedToken == evToken;
-    final isUserMatch = (user != null &&
-            evUserId.isNotEmpty &&
-            (evUserId.toLowerCase() == user.id.toLowerCase() ||
-                evUserId.toLowerCase() == user.login.toLowerCase())) ||
-        (storedUserId.isNotEmpty && evUserId.toLowerCase() == storedUserId.toLowerCase());
-
-    if (!isDeviceMatch && !isUserMatch) return;
-    if (evRaceId.isEmpty) return;
-    if (!mounted) return;
-
-    // Éviter une double redirection si l'utilisateur est déjà sur cette course
-    final currentRaceState = ref.read(raceControllerProvider);
-    if (currentRaceState.raceId == evRaceId && currentRaceState.phase != RacePhase.idle) {
-      return;
-    }
-
-    _isAutoRedirectingPublic = true;
-    try {
-      await ref.read(raceControllerProvider.notifier).joinPublicRace();
-      if (!mounted) return;
-      final raceState = ref.read(raceControllerProvider);
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => RaceScreen(
-            mode: RaceEntryMode.publicRace,
-            roomId: raceState.raceId.isNotEmpty ? raceState.raceId : evRaceId,
-            targetDistance: raceState.targetDistance.toDouble(),
-          ),
-        ),
-      );
-    } catch (_) {
-      // Silencieux : l'utilisateur peut toujours rejoindre manuellement depuis l'accueil
-    } finally {
-      _isAutoRedirectingPublic = false;
-    }
-  }
 
   void _showBleScanner() {
     BleScannerSheet.show(context);

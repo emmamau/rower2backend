@@ -10,6 +10,7 @@ import 'core/notifications/notification_service.dart';
 import 'core/utils/orientation_helper.dart';
 import 'core/utils/wakelock_service.dart';
 import 'features/ble/services/ble_ftms_broadcaster_service.dart';
+import 'features/race/services/garmin_public_race_auto_join_service.dart';
 import 'features/splash/screens/esport_splash_screen.dart';
 
 void main() async {
@@ -44,6 +45,7 @@ class RowerRaceApp extends ConsumerWidget {
     final lang = ref.watch(i18nProvider);
     ref.watch(bleFtmsBroadcasterProvider);
     ref.watch(wakelockServiceProvider);
+    ref.watch(garminPublicRaceAutoJoinProvider);
     ref.read(deepLinkProvider.notifier).initialize();
     ref.read(notificationServiceProvider).initialize();
 

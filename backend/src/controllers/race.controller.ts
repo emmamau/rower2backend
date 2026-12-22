@@ -265,6 +265,23 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
     if (state.pauseEndsAt && state.pauseEndsAt.getTime() > now.getTime()) {
       const pauseRemaining = Math.max(0, Math.ceil((state.pauseEndsAt.getTime() - now.getTime()) / 1000));
       raceManager.enqueuePendingNextPublicParticipant(userId, cleanUserName, deviceId, deviceToken, identity.isPaired);
+      try {
+        socketGateway.broadcast("race:public_participant_joined", {
+          raceId: state.id,
+          type: "public",
+          isPublicRace: true,
+          action: "wait_next",
+          status: "PAUSE",
+          targetDistance: state.targetDistance || 2000,
+          startAtServerMs: state.pauseEndsAt.getTime(),
+          secondsRemaining: pauseRemaining,
+          userId,
+          userName: cleanUserName,
+          deviceId,
+          deviceToken: deviceToken || undefined,
+          isPaired: identity.isPaired,
+        });
+      } catch {}
       res.status(200).json({
         success: true,
         action: "wait_next",
@@ -282,7 +299,25 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
 
     if (isRunning && action === "wait_next") {
       // La prochaine partie publique démarre après la fin de celle-ci ; on pré-inscrit le joueur et on indique le temps restant
+      const nextWaitSec = timing.remainingSeconds + (config.raceIntervalMinutes || 15) * 60;
       raceManager.enqueuePendingNextPublicParticipant(userId, cleanUserName, deviceId, deviceToken, identity.isPaired);
+      try {
+        socketGateway.broadcast("race:public_participant_joined", {
+          raceId: state.id,
+          type: "public",
+          isPublicRace: true,
+          action: "wait_next",
+          status: state.status,
+          targetDistance: state.targetDistance || 2000,
+          startAtServerMs: timing.startAtServerMs,
+          secondsRemaining: nextWaitSec,
+          userId,
+          userName: cleanUserName,
+          deviceId,
+          deviceToken: deviceToken || undefined,
+          isPaired: identity.isPaired,
+        });
+      } catch {}
       res.status(200).json({
         success: true,
         action: "wait_next",
@@ -291,8 +326,8 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
         isPaired: identity.isPaired,
         currentRaceRunning: true,
         remainingSeconds: timing.remainingSeconds,
-        secondsRemaining: timing.remainingSeconds + (config.raceIntervalMinutes || 15) * 60,
-        formattedCountdown: formatMinSec(timing.remainingSeconds + (config.raceIntervalMinutes || 15) * 60),
+        secondsRemaining: nextWaitSec,
+        formattedCountdown: formatMinSec(nextWaitSec),
         message: "En attente de la fin de la partie en cours.",
       });
       return;
@@ -314,7 +349,25 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
     // si l'action est "join" (depuis le menu "Course publique" de la montre), pré-inscrire automatiquement pour la prochaine course publique.
     if (isRunning && !existingEngagement.engaged) {
       if (action === "join") {
+        const nextWaitSec = timing.remainingSeconds + (config.raceIntervalMinutes || 15) * 60;
         raceManager.enqueuePendingNextPublicParticipant(userId, cleanUserName, deviceId, deviceToken, identity.isPaired);
+        try {
+          socketGateway.broadcast("race:public_participant_joined", {
+            raceId: state.id,
+            type: "public",
+            isPublicRace: true,
+            action: "wait_next",
+            status: state.status,
+            targetDistance: state.targetDistance || 2000,
+            startAtServerMs: timing.startAtServerMs,
+            secondsRemaining: nextWaitSec,
+            userId,
+            userName: cleanUserName,
+            deviceId,
+            deviceToken: deviceToken || undefined,
+            isPaired: identity.isPaired,
+          });
+        } catch {}
         res.status(200).json({
           success: true,
           action: "wait_next",
@@ -324,8 +377,8 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
           deviceToken: deviceToken || undefined,
           currentRaceRunning: true,
           remainingSeconds: timing.remainingSeconds,
-          secondsRemaining: timing.remainingSeconds + (config.raceIntervalMinutes || 15) * 60,
-          formattedCountdown: formatMinSec(timing.remainingSeconds + (config.raceIntervalMinutes || 15) * 60),
+          secondsRemaining: nextWaitSec,
+          formattedCountdown: formatMinSec(nextWaitSec),
           message: "Course en cours. Pré-inscrit pour le prochain départ.",
         });
         return;
@@ -451,17 +504,23 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
       }
     } catch {}
 
-    // Notifier instantanément le front web de l'engagement du kayak sur la course publique
+    // Notifier instantanément le front web/mobile de l'engagement du kayak sur la course publique
     try {
       socketGateway.broadcast("race:public_participant_joined", {
         raceId: actualRaceId,
+        type: "public",
+        isPublicRace: true,
+        action: "join",
+        status: state.status,
+        targetDistance: state.targetDistance || 2000,
+        startAtServerMs: timing.startAtServerMs,
+        secondsRemaining: timing.secondsUntilStart,
         userId,
         userName: cleanUserName,
         lane: assignedLane,
         deviceId,
         deviceToken: deviceToken || undefined,
         isPaired: identity.isPaired,
-        isPublicRace: true,
       });
     } catch {}
 

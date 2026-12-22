@@ -2587,15 +2587,23 @@ export class RaceManager {
           };
           userStore.recordActivity(actRecord);
           Activities.create(actRecord as any).catch(() => {});
+          const startAtServerMs = lobbyEndsAt.getTime();
+          const secondsRemaining = Math.max(0, Math.ceil((startAtServerMs - Date.now()) / 1000));
           socketGateway.broadcast("race:public_participant_joined", {
             raceId,
+            type: "public",
+            isPublicRace: true,
+            action: "join",
+            status: "LOBBY",
+            targetDistance,
+            startAtServerMs,
+            secondsRemaining,
             userId: pending.userId,
             userName: finalName,
             lane: assignedLane,
             deviceId: pending.deviceId,
             deviceToken: pending.deviceToken,
             isPaired: Boolean(pending.isPaired),
-            isPublicRace: true,
           });
         }
       }
