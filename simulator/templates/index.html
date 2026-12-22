@@ -431,6 +431,61 @@
     </div>
   </div>
 
+  <!-- Guest Swarm Panel (1 to 100 temporary guests on a PIN code) -->
+  <div class="regatta-view" id="guestSwarmPanel" style="border-color: rgba(56, 189, 248, 0.35);">
+    <div class="regatta-header" style="margin-bottom: 10px;">
+      <h2>👥 Essaim d'invités temporaires (1 à 100 kayaks sur un code PIN)</h2>
+      <span id="guestSwarmStateBadge" class="badge" style="background:#1e293b; color:#94a3b8; padding:4px 10px; border-radius:999px; font-size:12px;">Inactif</span>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:12px;">
+      <div style="display:flex; flex-direction:column; gap:4px;">
+        <label for="guestSwarmPin" style="font-size:12px; color:#94a3b8;">Code PIN cible</label>
+        <input type="text" id="guestSwarmPin" class="input-pin" style="width:150px;" placeholder="Ex: AB12C" maxlength="12" oninput="this.value=this.value.toUpperCase()" onkeydown="if(event.key==='Enter') startGuestSwarm()">
+      </div>
+      <div style="display:flex; flex-direction:column; gap:4px;">
+        <label for="guestSwarmCount" style="font-size:12px; color:#94a3b8;">Nb d'invités (1 à 100)</label>
+        <input type="number" id="guestSwarmCount" min="1" max="100" value="100" style="width:96px; background:#0b1120; border:1px solid var(--card-border); color:#fff; padding:7px 10px; border-radius:6px; font-size:13px; font-weight:bold; text-align:center;">
+      </div>
+      <div style="display:flex; flex-direction:column; gap:4px;">
+        <label for="guestSwarmMaxPace" style="font-size:12px; color:#94a3b8;">Allure max (1:45–3:30)</label>
+        <input type="text" id="guestSwarmMaxPace" value="2:00" placeholder="mm:ss" maxlength="5" style="width:96px; background:#0b1120; border:1px solid var(--card-border); color:#fff; padding:7px 10px; border-radius:6px; font-size:13px; font-weight:bold; text-align:center;">
+      </div>
+      <div style="display:flex; flex-direction:column; gap:4px;">
+        <label for="guestSwarmStagger" style="font-size:12px; color:#94a3b8;">Délai (ms)</label>
+        <input type="number" id="guestSwarmStagger" min="0" max="2000" value="100" style="width:86px; background:#0b1120; border:1px solid var(--card-border); color:#fff; padding:7px 10px; border-radius:6px; font-size:13px; font-weight:bold; text-align:center;">
+      </div>
+      <button class="btn btn-success" id="guestSwarmStartBtn" onclick="startGuestSwarm()">🚀 Engager les invités</button>
+      <button class="btn btn-danger" id="guestSwarmStopBtn" onclick="stopGuestSwarm()" disabled>⏹ Arrêter / Nettoyer</button>
+    </div>
+    <div id="guestSwarmProgress" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap:8px;">
+      <div style="background:#0b1120; border:1px solid var(--card-border); border-radius:8px; padding:8px 10px;">
+        <div style="font-size:11px; color:#94a3b8;">Créés</div>
+        <div style="font-size:18px; font-weight:800; color:#38bdf8;" id="gsCreated">0 / 0</div>
+      </div>
+      <div style="background:#0b1120; border:1px solid var(--card-border); border-radius:8px; padding:8px 10px;">
+        <div style="font-size:11px; color:#94a3b8;">En attente (WS)</div>
+        <div style="font-size:18px; font-weight:800; color:#facc15;" id="gsWaiting">0 (0)</div>
+      </div>
+      <div style="background:#0b1120; border:1px solid var(--card-border); border-radius:8px; padding:8px 10px;">
+        <div style="font-size:11px; color:#94a3b8;">En course</div>
+        <div style="font-size:18px; font-weight:800; color:#4ade80;" id="gsRacing">0</div>
+      </div>
+      <div style="background:#0b1120; border:1px solid var(--card-border); border-radius:8px; padding:8px 10px;">
+        <div style="font-size:11px; color:#94a3b8;">Arrivés</div>
+        <div style="font-size:18px; font-weight:800; color:#a78bfa;" id="gsFinished">0</div>
+      </div>
+      <div style="background:#0b1120; border:1px solid var(--card-border); border-radius:8px; padding:8px 10px;">
+        <div style="font-size:11px; color:#94a3b8;">Erreurs / 429</div>
+        <div style="font-size:18px; font-weight:800; color:#f87171;" id="gsErrors">0 / 0</div>
+      </div>
+      <div style="background:#0b1120; border:1px solid var(--card-border); border-radius:8px; padding:8px 10px;">
+        <div style="font-size:11px; color:#94a3b8;">Débit / p95</div>
+        <div style="font-size:15px; font-weight:700; color:#e2e8f0; margin-top:3px;" id="gsMetrics">0 req/s • 0 ms</div>
+      </div>
+    </div>
+    <div id="guestSwarmErrorBox" style="display:none; margin-top:10px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.4); border-radius:8px; padding:8px 10px; font-size:12px; color:#fca5a5;"></div>
+  </div>
+
   <!-- Realtime Multi-Race Water Regatta View -->
   <div class="regatta-view">
     <div class="regatta-header">
@@ -1587,12 +1642,131 @@
       fetchState();
     }
 
+    async function startGuestSwarm() {
+      const pinCode = (document.getElementById("guestSwarmPin")?.value || "").trim().toUpperCase();
+      const guestCount = parseInt(document.getElementById("guestSwarmCount")?.value, 10);
+      const maxPace = (document.getElementById("guestSwarmMaxPace")?.value || "2:00").trim();
+      const staggerMs = parseInt(document.getElementById("guestSwarmStagger")?.value, 10);
+
+      if (!pinCode) {
+        showToast("Veuillez saisir un code PIN cible pour l'essaim.", "error");
+        document.getElementById("guestSwarmPin")?.focus();
+        return;
+      }
+      if (isNaN(guestCount) || guestCount < 1 || guestCount > 100) {
+        showToast("Le nombre d'invités doit être compris entre 1 et 100.", "error");
+        document.getElementById("guestSwarmCount")?.focus();
+        return;
+      }
+      if (!/^\d{1,2}:[0-5]\d$/.test(maxPace)) {
+        showToast("Format d'allure invalide (attendu : mm:ss, entre 1:45 et 3:30).", "error");
+        document.getElementById("guestSwarmMaxPace")?.focus();
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/guest-swarm/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            pin_code: pinCode,
+            guest_count: guestCount,
+            max_pace: maxPace,
+            stagger_ms: isNaN(staggerMs) ? 100 : staggerMs
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || data.message || "Erreur lors du lancement de l'essaim.", "error");
+          return;
+        }
+        showToast(data.message || `Essaim de ${guestCount} invités engagé sur ${pinCode}.`, "success");
+        await fetchGuestSwarmStatus();
+      } catch (e) {
+        showToast("Erreur réseau: " + e.message, "error");
+      }
+    }
+
+    async function stopGuestSwarm() {
+      try {
+        const res = await fetch("/api/guest-swarm/stop", { method: "POST" });
+        const data = await res.json();
+        showToast(data.message || "Essaim arrêté.", "info");
+        await fetchGuestSwarmStatus();
+      } catch (e) {
+        showToast("Erreur réseau: " + e.message, "error");
+      }
+    }
+
+    async function fetchGuestSwarmStatus() {
+      try {
+        const res = await fetch("/api/guest-swarm/status");
+        if (!res.ok) return;
+        const data = await res.json();
+        const badge = document.getElementById("guestSwarmStateBadge");
+        const startBtn = document.getElementById("guestSwarmStartBtn");
+        const stopBtn = document.getElementById("guestSwarmStopBtn");
+        const errBox = document.getElementById("guestSwarmErrorBox");
+
+        const running = Boolean(data.running);
+        if (startBtn) startBtn.disabled = running;
+        if (stopBtn) stopBtn.disabled = !running;
+
+        const snap = data.snapshot;
+        if (badge) {
+          if (running) {
+            badge.textContent = `Actif • PIN ${snap?.pin_code || ""} • ${data.elapsed_sec || 0}s`;
+            badge.style.background = "rgba(34,197,94,0.18)";
+            badge.style.color = "#4ade80";
+          } else if (snap) {
+            badge.textContent = `Terminé • PIN ${snap.pin_code} • ${data.elapsed_sec || 0}s`;
+            badge.style.background = "rgba(56,189,248,0.16)";
+            badge.style.color = "#38bdf8";
+          } else {
+            badge.textContent = "Inactif";
+            badge.style.background = "#1e293b";
+            badge.style.color = "#94a3b8";
+          }
+        }
+
+        if (snap && snap.counts) {
+          const c = snap.counts;
+          const m = snap.metrics || {};
+          const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+          setText("gsCreated", `${c.created || 0} / ${snap.guest_count || 0}`);
+          setText("gsWaiting", `${(c.waiting || 0) + (c.countdown || 0)} (${c.ws_connected || 0})`);
+          setText("gsRacing", `${c.racing || 0}`);
+          setText("gsFinished", `${c.finished || 0}`);
+          setText("gsErrors", `${c.errors || 0} / ${m.http_429 || 0}`);
+          setText("gsMetrics", `${(m.rps || 0).toFixed(1)} req/s • ${Math.round(m.p95_ms || 0)} ms`);
+
+          const errs = [];
+          if (data.error) errs.push(data.error);
+          if (m.last_error) errs.push(m.last_error);
+          if (Array.isArray(snap.error_samples)) errs.push(...snap.error_samples);
+          if (errBox) {
+            if (errs.length > 0) {
+              errBox.style.display = "block";
+              errBox.textContent = errs.slice(0, 5).join(" | ");
+            } else {
+              errBox.style.display = "none";
+              errBox.textContent = "";
+            }
+          }
+        }
+      } catch (_e) {
+        // Silencieux en cas de refresh transitoire
+      }
+    }
+
     // Polling 1s
     addQuotaRow("", 4);
     onDistributeModeChange();
     updateSeedPrefixState();
     setInterval(fetchState, 1000);
+    setInterval(fetchGuestSwarmStatus, 1000);
     fetchState();
+    fetchGuestSwarmStatus();
   </script>
 </body>
 </html>

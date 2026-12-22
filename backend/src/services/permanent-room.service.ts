@@ -320,7 +320,7 @@ export class PermanentRoomService {
     const scenery = normalizeScenery(input.scenery || "nature");
     const targetDistance = Math.max(500, Math.min(100000, Math.round(Number(input.targetDistance) || 10000)));
     const maxDurationMinutes = Math.max(5, Math.min(360, Math.round(Number(input.maxDurationMinutes) || 60)));
-    const maxParticipants = Math.max(1, Math.min(PERMANENT_ROOM_MAX_PARTICIPANTS, Math.round(Number(input.maxParticipants) || 100)));
+    const maxParticipants = Math.max(2, Math.min(PERMANENT_ROOM_MAX_PARTICIPANTS, Math.round(Number(input.maxParticipants) || 100)));
     const noShowTimeoutMinutes = Math.max(15, Math.min(720, Math.round(Number(input.noShowTimeoutMinutes) || 120)));
     const openWindowCheck = validateOpenBeforeStartMinutes(input.openBeforeStartMinutes, true);
     if (!openWindowCheck.valid) {
@@ -423,7 +423,7 @@ export class PermanentRoomService {
       updated.maxDurationMinutes = Math.max(5, Math.min(360, Math.round(Number(input.maxDurationMinutes) || existing.maxDurationMinutes)));
     }
     if (input.maxParticipants !== undefined) {
-      updated.maxParticipants = Math.max(1, Math.min(PERMANENT_ROOM_MAX_PARTICIPANTS, Math.round(Number(input.maxParticipants) || existing.maxParticipants)));
+      updated.maxParticipants = Math.max(2, Math.min(PERMANENT_ROOM_MAX_PARTICIPANTS, Math.round(Number(input.maxParticipants) || existing.maxParticipants)));
     }
     if (input.noShowTimeoutMinutes !== undefined) {
       updated.noShowTimeoutMinutes = Math.max(15, Math.min(720, Math.round(Number(input.noShowTimeoutMinutes) || existing.noShowTimeoutMinutes)));

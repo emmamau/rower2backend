@@ -142,8 +142,8 @@ class RadarSnapshot {
     final refIsMe = _isSameUserId(refBoat.userId, myUserId);
     final leaderId = leader?.userId;
 
-    // Échelle latérale adaptative bornée : minimum ±4 couloirs, plafonnée à ±12 couloirs.
-    final halfLaneSpan = math.max(4.0, math.min(12.0, (maxLane - 1) * 0.5));
+    // Échelle latérale adaptative bornée : minimum ±4 couloirs, plafonnée à ±50 couloirs (jusqu'à 100 kayaks).
+    final halfLaneSpan = math.max(4.0, math.min(50.0, (maxLane - 1) * 0.5));
 
     final blips = <RadarBlip>[];
     var closeCount = 0;

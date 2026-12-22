@@ -237,12 +237,12 @@ export class RoomController {
       const hostTierConfig = hostUser
         ? await subscriptionPlanService.getLimitsForTier(hostUser)
         : null;
-      const planMaxParticipants = Math.min(100, Math.max(2, Number(hostTierConfig?.maxParticipants) || (hostUser?.isSubscriber ? 5 : 2)));
+      const planMaxParticipants = Math.min(30, Math.max(2, Number(hostTierConfig?.maxParticipants) || (hostUser?.isSubscriber ? 5 : 2)));
       let organizerCapacity = race.organizerCapacity || race.maxParticipants || 100;
       if (race.isPermanent) {
-        organizerCapacity = Math.max(1, Math.min(100, Number(race.maxParticipants) || 100));
+        organizerCapacity = Math.max(2, Math.min(100, Number(race.maxParticipants) || 100));
       } else if (isHostAdmin) {
-        organizerCapacity = Math.min(100, Math.max(30, hostTierConfig ? planMaxParticipants : 30));
+        organizerCapacity = Math.max(2, Math.min(100, Number(race.maxParticipants) || 100));
       } else if (hostUser) {
         organizerCapacity = planMaxParticipants;
       }
@@ -1074,8 +1074,8 @@ export class RoomController {
       if (!isDuel) {
         const limits = await subscriptionPlanService.getLimitsForTier(hostUser || "free");
         planName = limits.name;
-        const planMax = Math.min(100, Math.max(2, Number(limits.maxParticipants) || 2));
-        const maxCapacity = isHostAdmin ? Math.min(100, Math.max(30, planMax)) : planMax;
+        const planMax = Math.min(30, Math.max(2, Number(limits.maxParticipants) || 2));
+        const maxCapacity = isHostAdmin ? 100 : planMax;
         const hostTakesSlot = Boolean(race.hostParticipates !== false && !race.adminAsSpectator);
         maxAllowedInvitations = Math.max(1, maxCapacity - (hostTakesSlot ? 1 : 0));
       }

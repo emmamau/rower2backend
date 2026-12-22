@@ -1,5 +1,7 @@
+import asyncio
 import os
 import sys
+import time
 from typing import Dict, List, Optional, Any
 from contextlib import asynccontextmanager
 
@@ -12,9 +14,40 @@ import uvicorn
 from store import SimulatorStore
 from engine import SimulationEngine
 from test_users_seeder import seed_and_pair_test_users, reset_and_recreate_test_users
+from guest_swarm import (
+    GuestSwarmSimulator,
+    MIN_GUESTS,
+    MAX_GUESTS,
+    parse_pace_mmss,
+)
 
 store = SimulatorStore(count=30, filepath="simulator/virtual_watches.json")
 engine = SimulationEngine(store)
+
+# État de l'essaim d'invités temporaires (1 à 100 kayaks sur un code PIN)
+_guest_swarm: Optional[GuestSwarmSimulator] = None
+_guest_swarm_task: Optional[asyncio.Task] = None
+_guest_swarm_started_at: Optional[float] = None
+_guest_swarm_finished_at: Optional[float] = None
+_guest_swarm_last_error: Optional[str] = None
+_guest_swarm_last_snapshot: Optional[Dict[str, Any]] = None
+
+
+async def _stop_guest_swarm_internal() -> None:
+    global _guest_swarm_task, _guest_swarm_finished_at, _guest_swarm_last_snapshot
+    if _guest_swarm is not None:
+        _guest_swarm.stop_event.set()
+    if _guest_swarm_task is not None and not _guest_swarm_task.done():
+        _guest_swarm_task.cancel()
+        try:
+            await _guest_swarm_task
+        except asyncio.CancelledError:
+            pass
+    if _guest_swarm is not None:
+        _guest_swarm_last_snapshot = _guest_swarm.get_status_snapshot()
+    if _guest_swarm_finished_at is None:
+        _guest_swarm_finished_at = time.time()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -22,11 +55,13 @@ async def lifespan(app: FastAPI):
     await engine.init_session()
     print("\n=======================================================")
     print("  SIMULATEUR DE CHARGE GARMIN FTMS (30 MONTRES)")
+    print("  Essaim d'invités temporaires     : 1 à 100 kayaks")
     print(f"  Dashboard Web actif sur : http://localhost:8080")
     print(f"  Backend cible           : {store.backend_url}")
     print("=======================================================\n")
     yield
     # Shutdown
+    await _stop_guest_swarm_internal()
     await engine.stop_all()
     await engine.close_session()
 
@@ -495,6 +530,101 @@ async def reset_users(req: ResetUsersRequest):
         real_names=bool(req.real_names or req.human_login),
         human_login=bool(req.human_login),
     )
+
+class GuestSwarmStartRequest(BaseModel):
+    pin_code: str
+    guest_count: int = 10
+    max_pace: str = "2:00"
+    stagger_ms: Optional[int] = 100
+
+
+@app.post("/api/guest-swarm/start")
+async def start_guest_swarm(req: GuestSwarmStartRequest):
+    global _guest_swarm, _guest_swarm_task, _guest_swarm_started_at, _guest_swarm_finished_at, _guest_swarm_last_error, _guest_swarm_last_snapshot
+
+    if _guest_swarm_task is not None and not _guest_swarm_task.done():
+        raise HTTPException(status_code=409, detail="Un essaim d'invités est déjà en cours. Arrêtez-le d'abord.")
+
+    pin_code = (req.pin_code or "").strip().upper()
+    if not pin_code:
+        raise HTTPException(status_code=400, detail="Le code PIN cible est obligatoire.")
+
+    guest_count = int(req.guest_count)
+    if guest_count < MIN_GUESTS or guest_count > MAX_GUESTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Le nombre d'invités doit être compris entre {MIN_GUESTS} et {MAX_GUESTS}.",
+        )
+
+    try:
+        max_pace_sec = parse_pace_mmss(req.max_pace or "2:00")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    stagger_ms = max(0, min(2000, int(req.stagger_ms if req.stagger_ms is not None else 100)))
+
+    swarm = GuestSwarmSimulator(
+        pin_code=pin_code,
+        guest_count=guest_count,
+        max_pace_sec=max_pace_sec,
+        backend_url=store.backend_url,
+        load_test_key=getattr(store, "load_test_key", "") or "",
+        spoof_signature=bool(getattr(store, "spoof_garmin_signature", False)),
+        stagger_ms=stagger_ms,
+        send_ready=True,
+    )
+
+    _guest_swarm = swarm
+    _guest_swarm_started_at = time.time()
+    _guest_swarm_finished_at = None
+    _guest_swarm_last_error = None
+    _guest_swarm_last_snapshot = swarm.get_status_snapshot()
+
+    async def _runner():
+        global _guest_swarm_finished_at, _guest_swarm_last_error, _guest_swarm_last_snapshot
+        try:
+            await swarm.run()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _guest_swarm_last_error = str(exc)
+        finally:
+            _guest_swarm_last_snapshot = swarm.get_status_snapshot()
+            _guest_swarm_finished_at = time.time()
+
+    _guest_swarm_task = asyncio.create_task(_runner())
+    return {
+        "success": True,
+        "message": f"Essaim de {guest_count} invité(s) engagé sur le code PIN {pin_code}.",
+        "status": _guest_swarm.get_status_snapshot(),
+    }
+
+
+@app.post("/api/guest-swarm/stop")
+async def stop_guest_swarm():
+    await _stop_guest_swarm_internal()
+    return {
+        "success": True,
+        "message": "Essaim d'invités arrêté et nettoyage déclenché.",
+        "status": _guest_swarm_last_snapshot,
+    }
+
+
+@app.get("/api/guest-swarm/status")
+async def get_guest_swarm_status():
+    running = _guest_swarm_task is not None and not _guest_swarm_task.done()
+    snapshot = _guest_swarm.get_status_snapshot() if _guest_swarm is not None else _guest_swarm_last_snapshot
+    elapsed_sec = 0.0
+    if _guest_swarm_started_at is not None:
+        end_ts = time.time() if running else (_guest_swarm_finished_at or time.time())
+        elapsed_sec = max(0.0, round(end_ts - _guest_swarm_started_at, 1))
+    return {
+        "running": running,
+        "elapsed_sec": elapsed_sec,
+        "error": _guest_swarm_last_error,
+        "snapshot": snapshot,
+    }
+
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8080, reload=False)

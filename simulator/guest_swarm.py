@@ -710,6 +710,25 @@ class GuestSwarmSimulator:
                 counts["errors"] += 1
         return counts
 
+    def get_status_snapshot(self) -> Dict[str, Any]:
+        """Retourne un instantané JSON prêt pour l'API web du simulateur."""
+        counts = self._counts()
+        metrics = self.metrics.snapshot()
+        error_samples = [
+            f"{g.user_name}: {g.error_message}"
+            for g in self.guests
+            if g.state == "ERROR" and g.error_message
+        ][:5]
+        return {
+            "pin_code": self.pin_code,
+            "guest_count": self.guest_count,
+            "max_pace": format_pace_mmss(self.max_pace_sec),
+            "backend_url": self.backend_url,
+            "counts": counts,
+            "metrics": metrics,
+            "error_samples": error_samples,
+        }
+
     async def _monitor_loop(self) -> None:
         """Affiche un suivi synthétique en temps réel toutes les secondes."""
         while not self.stop_event.is_set():
