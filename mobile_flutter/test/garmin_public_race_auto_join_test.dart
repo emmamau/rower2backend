@@ -547,5 +547,54 @@ void main() {
       expect(api.joinPublicCalls, 2);
       expect(container.read(raceControllerProvider).raceId, 'public_race_102');
     });
+
+    test('blocks auto re-join on same race after manual leave but allows next race and manual clear', () async {
+      final service = container.read(garminPublicRaceAutoJoinProvider);
+      final raceCtrl = container.read(raceControllerProvider.notifier);
+
+      final first = await service.handlePublicParticipantJoined({
+        'raceId': 'public_race_101',
+        'action': 'join',
+        'userId': 'user_42',
+      });
+      expect(first, isTrue);
+      expect(api.joinPublicCalls, 1);
+
+      // L'utilisateur quitte volontairement la course publique en attente
+      service.markPublicRaceManuallyLeft('public_race_101');
+      raceCtrl.reset();
+      expect(service.isRaceManuallyLeft('public_race_101'), isTrue);
+
+      // Un nouvel événement Garmin pour la MÊME course ne doit pas le ré-engager
+      final blocked = await service.handlePublicParticipantJoined({
+        'raceId': 'public_race_101',
+        'action': 'join',
+        'userId': 'user_42',
+      });
+      expect(blocked, isFalse);
+      expect(api.joinPublicCalls, 1);
+
+      // Une nouvelle course publique (raceId différent) reste accessible automatiquement
+      api.nextRaceId = 'public_race_102';
+      final nextRace = await service.handlePublicParticipantJoined({
+        'raceId': 'public_race_102',
+        'action': 'join',
+        'userId': 'user_42',
+      });
+      expect(nextRace, isTrue);
+      expect(api.joinPublicCalls, 2);
+
+      // Après ré-engagement manuel (clearManuallyLeftPublicRace), la course 101 est de nouveau autorisée
+      raceCtrl.reset();
+      service.clearManuallyLeftPublicRace('public_race_101');
+      api.nextRaceId = 'public_race_101';
+      final afterClear = await service.handlePublicParticipantJoined({
+        'raceId': 'public_race_101',
+        'action': 'join',
+        'userId': 'user_42',
+      });
+      expect(afterClear, isTrue);
+      expect(api.joinPublicCalls, 3);
+    });
   });
 }

@@ -1798,6 +1798,21 @@ class RaceController extends StateNotifier<RaceSessionState> {
       return;
     }
 
+    final abandoningRaceId = state.raceId;
+    final abandoningGameMode = state.gameMode;
+    final abandoningTargetDistance = state.targetDistance;
+    final abandoningIsPrivate = state.isPrivateSalon;
+    final abandoningElapsed = _sessionChronometerSec > 0
+        ? _sessionChronometerSec
+        : (state.localElapsedSeconds > 0
+            ? state.localElapsedSeconds
+            : state.elapsedTimeSeconds);
+    final abandoningDistance = math.max(
+      _bleService.currentMetrics.totalDistance,
+      state.myMetrics.totalDistance,
+    );
+    final abandoningMyUserId = state.myUserId;
+
     _bleService.pauseVirtualRowerSimulation();
     state = state.copyWith(
       phase: RacePhase.abandoned,
@@ -1805,31 +1820,21 @@ class RaceController extends StateNotifier<RaceSessionState> {
     );
 
     try {
-      final userId = state.myUserId.isNotEmpty
-          ? state.myUserId
+      final userId = abandoningMyUserId.isNotEmpty
+          ? abandoningMyUserId
           : ((await _storage.getUserId()) ?? _userDisplayName);
       final devToken = await _storage.getDeviceToken();
       final deviceId = await _storage.getOrCreateDeviceId();
 
-      final finalElapsed = _sessionChronometerSec > 0
-          ? _sessionChronometerSec
-          : (state.localElapsedSeconds > 0
-              ? state.localElapsedSeconds
-              : state.elapsedTimeSeconds);
-      final finalDistance = math.max(
-        _bleService.currentMetrics.totalDistance,
-        state.myMetrics.totalDistance,
-      );
-
       final payload = {
-        'raceId': state.raceId,
+        'raceId': abandoningRaceId,
         'userId': userId,
         'userName': _userDisplayName,
-        'raceMode': state.gameMode,
+        'raceMode': abandoningGameMode,
         'status': 'abandoned',
-        'targetDistance': state.targetDistance,
-        'elapsedTime': finalElapsed,
-        'currentDistance': finalDistance,
+        'targetDistance': abandoningTargetDistance,
+        'elapsedTime': abandoningElapsed,
+        'currentDistance': abandoningDistance,
         'deviceToken': devToken,
         'deviceId': deviceId,
         'source': _bleService.isVirtualRower ? 'simulator' : 'ftms',
@@ -1838,9 +1843,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
       };
 
       await _apiClient.sendBoostTelemetry(payload);
-      if (state.isPrivateSalon) {
+      if (abandoningIsPrivate && abandoningRaceId.isNotEmpty) {
         await _apiClient.leaveRoom(
-          roomId: state.raceId,
+          roomId: abandoningRaceId,
           userId: userId,
           deviceToken: devToken,
           socketId: _socketService.socketId,

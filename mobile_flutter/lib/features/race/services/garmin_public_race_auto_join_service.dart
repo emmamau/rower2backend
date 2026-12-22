@@ -99,7 +99,32 @@ class GarminPublicRaceAutoJoinService {
 
   bool _inFlight = false;
   String? _lastHandledKey;
+  final Set<String> _manuallyLeftRaceIds = <String>{};
   bool _disposed = false;
+
+  /// Enregistre qu'un utilisateur a quitté volontairement une course publique
+  /// afin d'empêcher tout ré-engagement automatique Garmin sur cette même manche.
+  void markPublicRaceManuallyLeft(String raceId) {
+    final norm = raceId.trim().toLowerCase();
+    if (norm.isNotEmpty) {
+      _manuallyLeftRaceIds.add(norm);
+    }
+  }
+
+  /// Autorise à nouveau l'engagement automatique sur une course publique
+  /// (par exemple lorsque l'utilisateur la rejoint volontairement).
+  void clearManuallyLeftPublicRace([String? raceId]) {
+    if (raceId == null || raceId.trim().isEmpty) {
+      _manuallyLeftRaceIds.clear();
+      return;
+    }
+    _manuallyLeftRaceIds.remove(raceId.trim().toLowerCase());
+  }
+
+  @visibleForTesting
+  bool isRaceManuallyLeft(String raceId) {
+    return _manuallyLeftRaceIds.contains(raceId.trim().toLowerCase());
+  }
 
   GarminPublicRaceAutoJoinService(this._ref) {
     _init();
@@ -149,6 +174,10 @@ class GarminPublicRaceAutoJoinService {
 
     final evRaceId = (data['raceId'] ?? '').toString().trim();
     if (evRaceId.isEmpty) return false;
+
+    if (_manuallyLeftRaceIds.contains(evRaceId.toLowerCase())) {
+      return false;
+    }
 
     final evAction = (data['action'] ?? 'join').toString().trim().toLowerCase();
     final eventKey = '${evRaceId.toLowerCase()}|$evAction';

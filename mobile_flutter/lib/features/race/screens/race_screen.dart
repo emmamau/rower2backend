@@ -27,6 +27,7 @@ import '../controllers/race_controller.dart';
 import '../models/live_racer_metric.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
+import '../services/garmin_public_race_auto_join_service.dart';
 import '../services/offline_history_service.dart';
 import '../services/race_end_state_store.dart';
 import '../widgets/race_camera.dart';
@@ -304,9 +305,18 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     }
 
     if (state.isSpectatorOnly || isDone || state.phase == RacePhase.lobbyWaiting || state.phase == RacePhase.idle) {
+      if (!state.isPrivateSalon && state.raceId.isNotEmpty) {
+        ref
+            .read(garminPublicRaceAutoJoinProvider)
+            .markPublicRaceManuallyLeft(state.raceId);
+      }
       ref.read(raceControllerProvider.notifier).reset();
       return true;
     }
+
+    final leavingPublicRaceId = (!state.isPrivateSalon && state.raceId.isNotEmpty)
+        ? state.raceId
+        : '';
 
     final shouldQuit = await showDialog<bool>(
       context: context,
@@ -336,7 +346,12 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () {
-              ref.read(raceControllerProvider.notifier).abandonRace();
+              if (leavingPublicRaceId.isNotEmpty) {
+                ref
+                    .read(garminPublicRaceAutoJoinProvider)
+                    .markPublicRaceManuallyLeft(leavingPublicRaceId);
+              }
+              unawaited(ref.read(raceControllerProvider.notifier).abandonRace());
               Navigator.of(context).pop(true);
             },
             child: Text(i18n.t('race_quit_abandon')),
@@ -531,6 +546,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             .updateUserDisplayName(effectivePseudo);
         await authNotifier.ensureDeviceToken(guestName: effectivePseudo);
       }
+      ref.read(garminPublicRaceAutoJoinProvider).clearManuallyLeftPublicRace();
       await ref.read(raceControllerProvider.notifier).joinPublicRace();
     } catch (e) {
       if (mounted) {
@@ -567,6 +583,26 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     }
   }
 
+  StartupContext _buildFallbackStartupContext() {
+    final cur = _effectiveStartupContext;
+    final authNotifier = ref.read(authControllerProvider.notifier);
+    final user = cur?.user ?? ref.read(authControllerProvider).valueOrNull;
+    final isMember =
+        cur?.isAuthenticatedMember ?? authNotifier.isAuthenticatedMember;
+    return StartupContext(
+      scenario: isMember && user != null
+          ? HotStartScenario.knownNoPrivateRoom
+          : HotStartScenario.guest,
+      user: isMember ? user : null,
+      isAuthenticatedMember: isMember,
+      nextPublicCountdownSec: cur?.nextPublicCountdownSec,
+      nextPublicStartAtServerMs: cur?.nextPublicStartAtServerMs,
+      nextPublicTargetDistance: cur?.nextPublicTargetDistance ?? 2000,
+      nextPublicParticipantsCount: cur?.nextPublicParticipantsCount ?? 0,
+      guestPseudo: cur?.guestPseudo,
+    );
+  }
+
   void _resetToLobbyOrPop({bool returnToHome = false}) {
     if (mounted) {
       setState(() {
@@ -581,6 +617,17 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       nav.popUntil((route) => route.isFirst);
     } else if (nav.canPop()) {
       nav.pop();
+    } else if (_effectiveStartupContext == null && mounted) {
+      final fallbackContext = _buildFallbackStartupContext();
+      nav.pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => RaceScreen(
+            mode: RaceEntryMode.hotStartLobby,
+            startupContext: fallbackContext,
+          ),
+        ),
+        (route) => false,
+      );
     }
   }
 
@@ -900,7 +947,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         }
         final allow = await _onWillPop();
         if (allow && context.mounted) {
-          _resetToLobbyOrPop();
+          _resetToLobbyOrPop(returnToHome: true);
         }
       },
       child: Listener(
@@ -1006,7 +1053,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       onOpenSettings: _openSettingsSheet,
                       onLeaveRace: () async {
                         final allow = await _onWillPop();
-                        if (allow && mounted) _resetToLobbyOrPop();
+                        if (allow && mounted) {
+                          _resetToLobbyOrPop(returnToHome: true);
+                        }
                       },
                     ),
                     if (regattaPrefs.showRadar3D)
@@ -1502,7 +1551,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                   onPressed: () async {
                     final allow = await _onWillPop();
                     if (allow && mounted) {
-                      _resetToLobbyOrPop();
+                      _resetToLobbyOrPop(returnToHome: true);
                     }
                   },
                 ),
