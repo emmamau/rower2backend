@@ -27,6 +27,7 @@ import {
 import { I18nService } from '../../services/i18n.service';
 import { RaceCanvasModeService, RaceCanvasMode, DEFAULT_RACE_CANVAS_MODE } from '../../services/race-canvas-mode.service';
 import { RaceMinimapComponent, MinimapFrame } from './race-minimap.component';
+import { compareRacersForRanking } from '../../utils/leaderboard-display.util';
 import {
   PIXELS_PER_METER,
   START_LINE_OFFSET_PX,
@@ -1580,15 +1581,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
   }
 
   private updateLeaderboard(): void {
-    this.sortedLeaderboard = [...this.racers].sort((a, b) => {
-      const isAbA = a.status === 'abandoned' ? 1 : 0;
-      const isAbB = b.status === 'abandoned' ? 1 : 0;
-      if (isAbA !== isAbB) return isAbA - isAbB;
-      const isFinA = a.status === 'finished' || (this.targetDistance > 0 && (a.dist || 0) >= this.targetDistance) ? 1 : 0;
-      const isFinB = b.status === 'finished' || (this.targetDistance > 0 && (b.dist || 0) >= this.targetDistance) ? 1 : 0;
-      if (isFinA !== isFinB) return isFinB - isFinA;
-      return (b.dist || 0) - (a.dist || 0);
-    });
+    this.sortedLeaderboard = [...this.racers].sort((a, b) =>
+      compareRacersForRanking(a, b, this.targetDistance || 0)
+    );
   }
 
   private startRenderLoop = () => {

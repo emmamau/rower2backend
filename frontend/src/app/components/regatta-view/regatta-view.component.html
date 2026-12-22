@@ -482,9 +482,12 @@
             [class.is-waiting]="racer.ready === false || racer.connectionState === 'CONNECTED'"
             [title]="(racer.ready === false || racer.connectionState === 'CONNECTED') ? i18n.t('REGATTA_ROWER_WAITING') : i18n.t('REGATTA_ROWER_READY')"></span>
           <span class="mini-lead-name">{{ racer.name }}</span>
-          <span class="mini-lead-dist">{{ Math.round(racer.dist) }}m</span>
-          <span class="mini-lead-gap" [class.leader]="rank === 0">
-            {{ formatRacerGap(racer, sortedLiveMetrics[0]) }}
+          <span
+            class="mini-lead-dist"
+            [class.is-finished]="isRacerFinished(racer)"
+            [class.is-abandoned]="isRacerAbandoned(racer)">{{ formatRacerPrimaryValue(racer) }}</span>
+          <span class="mini-lead-gap" [class.leader]="rank === 0 && !isRacerAbandoned(racer)">
+            {{ formatRacerGap(racer, sortedLiveMetrics[0], rank) }}
           </span>
         </div>
       </div>

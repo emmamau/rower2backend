@@ -2,7 +2,66 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../controllers/race_controller.dart';
 import '../models/live_racer_metric.dart';
+
+/// Formate une durée finale en `mm:ss` (ou `hh:mm:ss` si >= 1 h).
+/// Retourne `--:--` si la valeur est absente, nulle ou négative.
+String formatLeaderboardDuration(int? seconds) {
+  if (seconds == null || seconds <= 0) return '--:--';
+  final h = seconds ~/ 3600;
+  final m = (seconds % 3600) ~/ 60;
+  final s = seconds % 60;
+  final sStr = s.toString().padLeft(2, '0');
+  if (h > 0) {
+    return '$h:${m.toString().padLeft(2, '0')}:$sStr';
+  }
+  return '${m.toString().padLeft(2, '0')}:$sStr';
+}
+
+/// Formate l'écart temps par rapport au leader (`+Xs` ou `+m:ss` si >= 60 s).
+String formatLeaderboardTimeGap(int diffSeconds) {
+  final safe = diffSeconds < 0 ? 0 : diffSeconds;
+  if (safe < 60) return '+${safe}s';
+  final m = safe ~/ 60;
+  final s = safe % 60;
+  return '+$m:${s.toString().padLeft(2, '0')}';
+}
+
+/// Retourne la valeur principale affichée dans le classement instantané de la ligne d'eau :
+/// - `DNF` si abandonné
+/// - Temps final effectif (`mm:ss` / `hh:mm:ss`, sinon `--:--`) si arrivé
+/// - Distance parcourue (`1245m`) si encore en course
+String formatLeaderboardPrimaryValue(LiveRacerMetric racer) {
+  if (racer.isAbandoned) return 'DNF';
+  if (racer.isFinished) return formatLeaderboardDuration(racer.finishTimeSeconds);
+  return '${racer.dist}m';
+}
+
+/// Retourne l'écart affiché dans la colonne de droite du classement instantané.
+String formatLeaderboardGapValue({
+  required LiveRacerMetric racer,
+  required LiveRacerMetric leader,
+  required int index,
+  required String firstLabel,
+}) {
+  if (racer.isAbandoned) return '';
+  if (index == 0) return firstLabel;
+  if (racer.isFinished) {
+    final leaderTime = leader.finishTimeSeconds;
+    final racerTime = racer.finishTimeSeconds;
+    if (leader.isFinished &&
+        leaderTime != null &&
+        leaderTime > 0 &&
+        racerTime != null &&
+        racerTime > 0) {
+      return formatLeaderboardTimeGap(racerTime - leaderTime);
+    }
+    return '--';
+  }
+  final gap = (leader.dist - racer.dist).clamp(0, 1 << 30);
+  return '-${gap}m';
+}
 
 class RegattaFloatingLeaderboard extends ConsumerStatefulWidget {
   final List<LiveRacerMetric> racers;
@@ -37,20 +96,13 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
       final key = r.userId.trim().toLowerCase();
       if (key.isEmpty) continue;
       final existing = dedupMap[key];
-      if (existing == null ||
-          (r.isFinished && !existing.isFinished) ||
-          (r.isFinished == existing.isFinished && r.exactDist > existing.exactDist)) {
+      if (existing == null || compareRacersForRanking(r, existing) < 0) {
         dedupMap[key] = r;
       }
     }
-    final sorted = dedupMap.values.toList()
-      ..sort((a, b) {
-        if (a.isFinished && !b.isFinished) return -1;
-        if (!a.isFinished && b.isFinished) return 1;
-        return b.dist.compareTo(a.dist);
-      });
+    final sorted = dedupMap.values.toList()..sort(compareRacersForRanking);
 
-    final leaderDist = sorted.isNotEmpty ? sorted.first.dist : 0;
+    final leader = sorted.isNotEmpty ? sorted.first : null;
 
     return Positioned(
       left: _left,
@@ -58,7 +110,7 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
       child: Material(
         color: Colors.transparent,
         child: Container(
-          width: 260,
+          width: 272,
           constraints: const BoxConstraints(maxHeight: 260),
           decoration: BoxDecoration(
             color: const Color(0xEB0A1426),
@@ -138,7 +190,15 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
                       final isMe = rNorm.isNotEmpty && rNorm == widget.myUserId.trim().toLowerCase();
                       final isFollowed = rNorm.isNotEmpty && rNorm == widget.followedUserId.trim().toLowerCase();
                       final isReady = r.ready && r.connectionState != 'CONNECTED';
-                      final gap = index == 0 ? 0 : (leaderDist - r.dist);
+                      final primaryValue = formatLeaderboardPrimaryValue(r);
+                      final gapValue = leader != null
+                          ? formatLeaderboardGapValue(
+                              racer: r,
+                              leader: leader,
+                              index: index,
+                              firstLabel: i18n.t('race_leaderboard_first'),
+                            )
+                          : '';
 
                       return InkWell(
                         onTap: () => widget.onSelectRacer(r.userId),
@@ -215,9 +275,11 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
                                 ),
                               ),
                               Text(
-                                '${r.dist}m',
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                primaryValue,
+                                style: TextStyle(
+                                  color: r.isAbandoned
+                                      ? AppColors.orange
+                                      : (r.isFinished ? AppColors.green : Colors.white),
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                   fontFamily: 'monospace',
@@ -225,12 +287,12 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
                               ),
                               const SizedBox(width: 6),
                               SizedBox(
-                                width: 42,
+                                width: 46,
                                 child: Text(
-                                  index == 0 ? i18n.t('race_leaderboard_first') : '-${gap}m',
+                                  gapValue,
                                   textAlign: TextAlign.right,
                                   style: TextStyle(
-                                    color: index == 0 ? AppColors.yellow : Colors.white54,
+                                    color: index == 0 && !r.isAbandoned ? AppColors.yellow : Colors.white54,
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
                                     fontFamily: 'monospace',

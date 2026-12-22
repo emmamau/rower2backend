@@ -1,0 +1,162 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rower_race_mobile/core/localization/i18n_service.dart';
+import 'package:rower_race_mobile/core/storage/secure_storage_service.dart';
+import 'package:rower_race_mobile/features/race/models/live_racer_metric.dart';
+import 'package:rower_race_mobile/features/race/widgets/regatta_floating_leaderboard.dart';
+
+class _FakeSecureStorageService extends SecureStorageService {
+  @override
+  Future<String?> getLanguage() async => 'fr';
+
+  @override
+  Future<void> saveLanguage(String lang) async {}
+}
+
+class _FixedFrI18nNotifier extends I18nNotifier {
+  _FixedFrI18nNotifier() : super(_FakeSecureStorageService()) {
+    state = 'fr';
+  }
+}
+
+LiveRacerMetric _racer({
+  required String userId,
+  required String name,
+  int lane = 1,
+  int dist = 0,
+  String status = 'racing',
+  int? elapsedTime,
+  int? finishedAtMs,
+}) {
+  return LiveRacerMetric(
+    lane: lane,
+    userId: userId,
+    name: name,
+    dist: dist,
+    split: 120,
+    watts: 200,
+    spm: 28,
+    status: status,
+    elapsedTime: elapsedTime,
+    finishedAtMs: finishedAtMs,
+  );
+}
+
+Widget _wrap(Widget child) {
+  return ProviderScope(
+    overrides: [
+      secureStorageServiceProvider.overrideWithValue(_FakeSecureStorageService()),
+      i18nProvider.overrideWith((ref) => _FixedFrI18nNotifier()),
+    ],
+    child: MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          width: 800,
+          height: 360,
+          child: Stack(children: [child]),
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  group('formatLeaderboardDuration', () {
+    test('formats mm:ss and hh:mm:ss and falls back to --:--', () {
+      expect(formatLeaderboardDuration(null), '--:--');
+      expect(formatLeaderboardDuration(0), '--:--');
+      expect(formatLeaderboardDuration(-12), '--:--');
+      expect(formatLeaderboardDuration(65), '01:05');
+      expect(formatLeaderboardDuration(432), '07:12');
+      expect(formatLeaderboardDuration(3912), '1:05:12');
+    });
+  });
+
+  group('formatLeaderboardPrimaryValue & Gap', () {
+    test('shows distance while racing, final time when finished, --:-- fallback, DNF when abandoned', () {
+      final leader = _racer(userId: 'u1', name: 'Alice', dist: 2000, status: 'finished', elapsedTime: 400);
+      final fin2 = _racer(userId: 'u2', name: 'Bob', dist: 2000, status: 'finished', elapsedTime: 412);
+      final finLong = _racer(userId: 'u3', name: 'Long', dist: 2000, status: 'finished', elapsedTime: 475);
+      final finNoTime = _racer(userId: 'u4', name: 'NoTime', dist: 2000, status: 'finished', elapsedTime: null);
+      final racing = _racer(userId: 'u5', name: 'Cara', dist: 1540, status: 'racing');
+      final dnf = _racer(userId: 'u6', name: 'Dan', dist: 800, status: 'abandoned', elapsedTime: 210);
+
+      expect(formatLeaderboardPrimaryValue(leader), '06:40');
+      expect(formatLeaderboardPrimaryValue(fin2), '06:52');
+      expect(formatLeaderboardPrimaryValue(finLong), '07:55');
+      expect(formatLeaderboardPrimaryValue(finNoTime), '--:--');
+      expect(formatLeaderboardPrimaryValue(racing), '1540m');
+      expect(formatLeaderboardPrimaryValue(dnf), 'DNF');
+
+      expect(
+        formatLeaderboardGapValue(racer: leader, leader: leader, index: 0, firstLabel: '1er'),
+        '1er',
+      );
+      expect(
+        formatLeaderboardGapValue(racer: fin2, leader: leader, index: 1, firstLabel: '1er'),
+        '+12s',
+      );
+      expect(
+        formatLeaderboardGapValue(racer: finLong, leader: leader, index: 2, firstLabel: '1er'),
+        '+1:15',
+      );
+      expect(
+        formatLeaderboardGapValue(racer: finNoTime, leader: leader, index: 3, firstLabel: '1er'),
+        '--',
+      );
+      expect(
+        formatLeaderboardGapValue(racer: racing, leader: leader, index: 4, firstLabel: '1er'),
+        '-460m',
+      );
+      expect(
+        formatLeaderboardGapValue(racer: dnf, leader: leader, index: 5, firstLabel: '1er'),
+        '',
+      );
+    });
+  });
+
+  testWidgets('RegattaFloatingLeaderboard sorts finished by ascending time, racing by descending dist, abandoned last, with no overflow on 800x360', (tester) async {
+    tester.view.physicalSize = const Size(800, 360);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final racers = [
+      _racer(userId: 'u_dnf', name: 'Abandonné Très Long Nom', lane: 5, dist: 1900, status: 'abandoned', elapsedTime: 300),
+      _racer(userId: 'u_race_slow', name: 'EnCourse Slow', lane: 4, dist: 1200, status: 'racing'),
+      _racer(userId: 'u_fin_slow', name: 'Arrivé Second Nom Très Long', lane: 3, dist: 2000, status: 'finished', elapsedTime: 3912),
+      _racer(userId: 'u_race_fast', name: 'EnCourse Fast', lane: 2, dist: 1650, status: 'racing'),
+      _racer(userId: 'u_fin_fast', name: 'Arrivé Premier', lane: 1, dist: 2000, status: 'finished', elapsedTime: 402),
+    ];
+
+    await tester.pumpWidget(_wrap(RegattaFloatingLeaderboard(
+      racers: racers,
+      myUserId: 'u_race_fast',
+      followedUserId: 'u_race_fast',
+      onSelectRacer: (_) {},
+      onClose: () {},
+    )));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('06:42'), findsOneWidget);
+    expect(find.text('1:05:12'), findsOneWidget);
+    expect(find.text('1650m'), findsOneWidget);
+    expect(find.text('1200m'), findsOneWidget);
+    expect(find.text('DNF'), findsOneWidget);
+    expect(find.text('-350m'), findsOneWidget);
+    expect(find.text('-800m'), findsOneWidget);
+
+    // Order verification: finished fastest -> finished slowest -> racing farthest -> racing nearest -> DNF
+    final yFin1 = tester.getTopLeft(find.text('06:42')).dy;
+    final yFin2 = tester.getTopLeft(find.text('1:05:12')).dy;
+    final yRace1 = tester.getTopLeft(find.text('1650m')).dy;
+    final yRace2 = tester.getTopLeft(find.text('1200m')).dy;
+    final yDnf = tester.getTopLeft(find.text('DNF')).dy;
+    expect(yFin1 < yFin2, isTrue);
+    expect(yFin2 < yRace1, isTrue);
+    expect(yRace1 < yRace2, isTrue);
+    expect(yRace2 < yDnf, isTrue);
+  });
+}

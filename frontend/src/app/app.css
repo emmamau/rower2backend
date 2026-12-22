@@ -6518,6 +6518,18 @@ app-cockpit-view {
   color: #94a3b8;
   font-variant-numeric: tabular-nums;
   font-size: 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cockpit-floating-leaderboard .mini-lead-dist.is-finished,
+.regatta-floating-leaderboard-panel .mini-lead-dist.is-finished {
+  color: #4ade80;
+  font-weight: 700;
+}
+.cockpit-floating-leaderboard .mini-lead-dist.is-abandoned,
+.regatta-floating-leaderboard-panel .mini-lead-dist.is-abandoned {
+  color: #fb923c;
+  font-weight: 700;
 }
 .cockpit-floating-leaderboard .mini-lead-gap,
 .regatta-floating-leaderboard-panel .mini-lead-gap {
@@ -6526,6 +6538,8 @@ app-cockpit-view {
   color: #f87171;
   min-width: 38px;
   text-align: right;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .cockpit-floating-leaderboard .mini-lead-gap.leader,
 .regatta-floating-leaderboard-panel .mini-lead-gap.leader {

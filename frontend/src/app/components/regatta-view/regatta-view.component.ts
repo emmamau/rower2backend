@@ -13,6 +13,12 @@ import {
   RegattaPreferences
 } from '../../models/user.model';
 import { RegattaCanvasComponent } from '../regatta-canvas/regatta-canvas.component';
+import {
+  isRacerAbandoned as isRacerAbandonedUtil,
+  isRacerFinished as isRacerFinishedUtil,
+  formatLeaderboardPrimaryValue,
+  formatLeaderboardGapValue,
+} from '../../utils/leaderboard-display.util';
 
 @Component({
   selector: 'app-regatta-view',
@@ -504,17 +510,26 @@ export class RegattaViewComponent implements OnChanges {
     return `+${Math.round(n)} pts`;
   }
 
-  formatRacerGap(racer: LiveRacerMetric, leader: LiveRacerMetric): string {
-    const leaderLabel = this.i18n.t('CANVAS_LEADER');
-    if (!leader || racer.userId === leader.userId) return leaderLabel;
-    const distDiff = Math.round((leader.dist || 0) - (racer.dist || 0));
-    if (distDiff <= 0) return leaderLabel;
-    let label = `-${distDiff}m`;
-    if (racer.split && racer.split > 0 && racer.split < 600) {
-      const secDiff = ((distDiff * racer.split) / 500).toFixed(1);
-      label += ` (+${secDiff}s)`;
-    }
-    return label;
+  isRacerAbandoned(racer: LiveRacerMetric): boolean {
+    return isRacerAbandonedUtil(racer);
+  }
+
+  isRacerFinished(racer: LiveRacerMetric): boolean {
+    return isRacerFinishedUtil(racer, this.activeTargetDistance);
+  }
+
+  formatRacerPrimaryValue(racer: LiveRacerMetric): string {
+    return formatLeaderboardPrimaryValue(racer, this.activeTargetDistance);
+  }
+
+  formatRacerGap(racer: LiveRacerMetric, leader: LiveRacerMetric, rankIndex = 0): string {
+    return formatLeaderboardGapValue(
+      racer,
+      leader,
+      rankIndex,
+      this.i18n.t('CANVAS_LEADER'),
+      this.activeTargetDistance
+    );
   }
 
   getRegattaMetricOption(key: RegattaMetricKey): RegattaMetricOption {

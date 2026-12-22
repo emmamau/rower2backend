@@ -43,6 +43,7 @@ import {
 export { sanitizeKayakCustomization };
 import { getLeagueByPoints, getLeagueByTier, LeagueInfo, WEEKLY_LEAGUES } from './utils/league.util';
 import { computeDeterministicCountdown, computeDeterministicElapsed } from './utils/clock-sync.util';
+import { compareRacersForRanking } from './utils/leaderboard-display.util';
 import {
   hasRaceCelebrated,
   markRaceCelebrated,
@@ -4732,7 +4733,8 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   get sortedLiveMetrics(): LiveRacerMetric[] {
-    return [...this.liveMetricsList].sort((a, b) => (b.dist || 0) - (a.dist || 0));
+    const target = this.activeTargetDistance || 0;
+    return [...this.liveMetricsList].sort((a, b) => compareRacersForRanking(a, b, target));
   }
 
   private lastCockpitToggleTimestamp = 0;
