@@ -7,6 +7,7 @@ import '../../../core/navigation/deep_link_service.dart';
 import '../../../core/network/realtime_socket_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../auth/controllers/auth_controller.dart';
+import '../../auth/models/user_profile.dart';
 import '../controllers/race_controller.dart';
 import '../models/race_session_state.dart';
 import '../screens/race_screen.dart';
@@ -94,7 +95,7 @@ class GarminPublicRaceAutoJoinService {
   final Ref _ref;
   StreamSubscription<Map<String, dynamic>>? _sub;
   ProviderSubscription<RaceSessionState>? _raceStateSub;
-  ProviderSubscription<dynamic>? _authSub;
+  ProviderSubscription<AsyncValue<UserProfile?>>? _authSub;
 
   bool _inFlight = false;
   String? _lastHandledKey;
@@ -106,7 +107,7 @@ class GarminPublicRaceAutoJoinService {
 
   void _init() {
     final socket = _ref.read(realtimeSocketServiceProvider);
-    final authUser = _ref.read(authControllerProvider).valueOrNull;
+    final authUser = _ref.read(authControllerProvider).whenOrNull(data: (u) => u);
     unawaited(socket.connect(userId: authUser?.id));
 
     _sub = socket.publicParticipantJoinedStream.listen(
@@ -128,12 +129,15 @@ class GarminPublicRaceAutoJoinService {
     );
 
     // Mettre à jour l'identification socket dès la connexion/changement de compte.
-    _authSub = _ref.listen(authControllerProvider, (_, next) {
-      final uid = next.valueOrNull?.id;
-      if (uid != null && uid.isNotEmpty) {
-        unawaited(socket.connect(userId: uid));
-      }
-    });
+    _authSub = _ref.listen<AsyncValue<UserProfile?>>(
+      authControllerProvider,
+      (_, next) {
+        final uid = next.whenOrNull(data: (u) => u)?.id;
+        if (uid != null && uid.isNotEmpty) {
+          unawaited(socket.connect(userId: uid));
+        }
+      },
+    );
   }
 
   @visibleForTesting
@@ -149,7 +153,7 @@ class GarminPublicRaceAutoJoinService {
     final evAction = (data['action'] ?? 'join').toString().trim().toLowerCase();
     final eventKey = '${evRaceId.toLowerCase()}|$evAction';
 
-    final user = _ref.read(authControllerProvider).valueOrNull;
+    final user = _ref.read(authControllerProvider).whenOrNull(data: (u) => u);
     final storage = _ref.read(secureStorageServiceProvider);
     final storedToken = await storage.getDeviceToken();
     final storedUserId = await storage.getUserId();

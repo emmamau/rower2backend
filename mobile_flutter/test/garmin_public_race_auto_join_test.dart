@@ -240,6 +240,24 @@ class _FakeStorage implements SecureStorageService {
   Future<String?> getUserId() async => userId;
 
   @override
+  Future<String?> getDisplayPseudo() async => null;
+
+  @override
+  Future<String?> getJwtToken() async => null;
+
+  @override
+  Future<String?> getLanguage() async => 'fr';
+
+  @override
+  Future<void> saveLanguage(String lang) async {}
+
+  @override
+  Future<String?> getGuestPseudo() async => null;
+
+  @override
+  Future<String> getOrCreateGuestPseudo() async => 'Invité-1234';
+
+  @override
   Future<bool> getGarminWatchPaired() async => true;
 
   @override
@@ -250,6 +268,8 @@ class _FakeStorage implements SecureStorageService {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('matchesCurrentUserForPublicJoin', () {
     test('matches by deviceToken even without userId', () {
       expect(
