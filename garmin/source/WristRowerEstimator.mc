@@ -84,14 +84,14 @@ class WristRowerEstimator {
     // v_boat = CAL_REF_BOAT_SPEED_MS * (spm / CAL_REF_SPM)^CAL_SPM_EXP
     //                                * clamp(impulse / CAL_REF_IMPULSE_MS)^CAL_IMPULSE_EXP
     // P = 2.80 * v_boat^3 * POWER_CALIBRATION_FACTOR * _userPowerGain
-    public static const POWER_CALIBRATION_FACTOR   = 0.626f;   // Empirical WaterRower SmartRow alignment factor (9-session impulse_absolute)
+    public static const POWER_CALIBRATION_FACTOR   = 0.648f;   // Empirical WaterRower SmartRow alignment factor (10-session impulse_absolute)
     private static const CAL_REF_BOAT_SPEED_MS     = 3.815f;   // Reference boat speed at CAL_REF_SPM
     private static const CAL_REF_SPM               = 24.0f;    // Reference endurance cadence (SPM)
     private static const CAL_REF_ACCEL_MS2         = 5.60f;    // Legacy reference drive kinetic intensity (telemetry/compat)
-    private static const CAL_SPM_EXP               = 0.746f;   // Boat-speed cadence exponent
+    private static const CAL_SPM_EXP               = 0.662f;   // Boat-speed cadence exponent
     private static const CAL_ACCEL_EXP             = 0.062f;   // Legacy damped kinetic exponent (used by estimateDynamicPower)
-    private static const CAL_REF_IMPULSE_MS        = 5.520f;   // Reference horizontal drive impulse (m/s, 9-session median)
-    private static const CAL_IMPULSE_EXP           = 0.307f;   // Boat-speed absolute impulse exponent (P ~ impulse^(3*exp))
+    private static const CAL_REF_IMPULSE_MS        = 5.510f;   // Reference horizontal drive impulse (m/s, 10-session median)
+    private static const CAL_IMPULSE_EXP           = 0.268f;   // Boat-speed absolute impulse exponent (P ~ impulse^(3*exp))
     private static const DRIVE_MEAN_ACCEL_WEIGHT   = 0.166f;   // Weight on (effImpulse / driveSec) in aEff telemetry
     private static const ERG_DRAG_CONST            = 2.80f;    // Concept2 standard P = 2.80 * v^3
     private static const MIN_DRIVE_ACCEL_MS2       = 1.50f;

@@ -33,7 +33,7 @@ class RowerView extends WatchUi.View {
     public static const STATE_PRIVATE_ROOM_PROMPT = 22; // Salon prive detecte automatiquement (1 clic)
     public static const STATE_PRIVATE_ROOM_WAIT   = 23; // Attente active de reception automatique du PIN
     public static const STATE_PRIVATE_PAIRING_REQUIRED = 24; // Invite appairage ou PIN si montre non appairee
-    public static const STATE_SAVE_MENU                = 25; // Menu fin de course : Sauvegarder (.fit) ou Annuler
+    public static const STATE_SAVE_MENU                = 25; // Menu fin de course : Sauvegarder ou Annuler
 
     // Garmin Pro Dark Carbon Palette (64-color MIP & AMOLED compatible)
     private static const COL_BG        = Graphics.COLOR_BLACK;
@@ -865,7 +865,7 @@ class RowerView extends WatchUi.View {
         } else if (_currentState == STATE_FINISHED) {
             drawG8Finished(dc, w, h);
         } else if (_currentState == STATE_SAVE_MENU) {
-            var saveItems = ["Sauvegarder (.fit)", "Annuler"] as Array<String>;
+            var saveItems = ["Sauvegarder", "Annuler"] as Array<String>;
             if (_saveMenuIndex >= saveItems.size()) {
                 _saveMenuIndex = 0;
             }
