@@ -118,17 +118,19 @@
 
 .hiw-stage {
   display: flex;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
+  gap: 10px;
   padding: 10px 16px 14px;
 }
 
-/* Centered cyber-nautical card locked to exact 16:9 ratio with controlled desktop height (~380-438px max) */
+/* Centered cyber-nautical card locked to native 21:9 (3061x1312) ratio */
 .hiw-card-trigger {
   position: relative;
   display: block;
-  width: min(100%, 780px, calc(clamp(220px, 44vh, 438px) * 16 / 9));
-  aspect-ratio: 16 / 9;
+  width: min(100%, 920px, calc(clamp(190px, 40vh, 410px) * 3061 / 1312));
+  aspect-ratio: 3061 / 1312;
   margin: 0 auto;
   padding: 0;
   border-radius: 14px;
@@ -142,6 +144,86 @@
     0 0 26px rgba(14, 165, 233, 0.14),
     inset 0 1px 0 rgba(186, 230, 253, 0.14);
   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.hiw-store-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  max-width: 920px;
+}
+
+.hiw-store-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 220px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  text-decoration: none;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(8, 22, 42, 0.9);
+  color: #f8fafc;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.hiw-store-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+}
+
+.hiw-store-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.hiw-store-btn-android {
+  border-color: rgba(52, 211, 153, 0.5);
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.55), rgba(8, 22, 42, 0.92));
+}
+
+.hiw-store-btn-android:hover {
+  border-color: rgba(52, 211, 153, 0.9);
+  background: linear-gradient(135deg, rgba(6, 95, 70, 0.72), rgba(14, 34, 62, 0.96));
+}
+
+.hiw-store-btn-garmin {
+  border-color: rgba(56, 189, 248, 0.5);
+  background: linear-gradient(135deg, rgba(12, 74, 110, 0.55), rgba(8, 22, 42, 0.92));
+}
+
+.hiw-store-btn-garmin:hover {
+  border-color: rgba(56, 189, 248, 0.9);
+  background: linear-gradient(135deg, rgba(7, 89, 133, 0.72), rgba(14, 34, 62, 0.96));
+}
+
+.hiw-store-icon {
+  font-size: 1.25rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.hiw-store-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.hiw-store-kicker {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: #cbd5e1;
+  letter-spacing: 0.02em;
+}
+
+.hiw-store-label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #f8fafc;
 }
 
 .hiw-card-trigger:hover {
@@ -305,9 +387,9 @@
   display: block;
   width: auto;
   height: auto;
-  max-width: min(94vw, 1360px);
+  max-width: min(94vw, 1440px);
   max-height: 86dvh;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 3061 / 1312;
   border-radius: 12px;
   border: 1px solid rgba(56, 189, 248, 0.38);
   box-shadow: 0 22px 64px rgba(0, 0, 0, 0.78);
@@ -350,6 +432,17 @@
   .hiw-card-trigger {
     width: 100%;
     border-radius: 10px;
+  }
+
+  .hiw-store-actions {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .hiw-store-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
   }
 
   .hiw-zoom-pill {

@@ -42,7 +42,7 @@
                 [src]="infographicSrc"
                 [alt]="i18n.t('INFOGRAPHIC_ALT')"
                 width="1440"
-                height="810"
+                height="617"
                 decoding="async"
                 loading="lazy" />
             </picture>
@@ -51,6 +51,32 @@
               <span class="hiw-zoom-label">{{ i18n.t('INFOGRAPHIC_ZOOM_HINT') }}</span>
             </span>
           </button>
+
+          <div class="hiw-store-actions" role="group" [attr.aria-label]="i18n.t('APP_STORES_GROUP_ARIA')">
+            <a
+              class="hiw-store-btn hiw-store-btn-android"
+              href="https://play.google.com/store/apps/details?id=com.rowerrace.appmobile"
+              target="_blank"
+              rel="noopener noreferrer">
+              <span class="hiw-store-icon" aria-hidden="true">📱</span>
+              <span class="hiw-store-text">
+                <span class="hiw-store-kicker">{{ i18n.t('APP_MOBILE_KICKER') }}</span>
+                <span class="hiw-store-label">{{ i18n.t('APP_MOBILE_STORE_BTN') }}</span>
+              </span>
+            </a>
+
+            <a
+              class="hiw-store-btn hiw-store-btn-garmin"
+              [href]="i18n.t('GARMIN_APP_URL')"
+              target="_blank"
+              rel="noopener noreferrer">
+              <span class="hiw-store-icon" aria-hidden="true">⌚</span>
+              <span class="hiw-store-text">
+                <span class="hiw-store-kicker">{{ i18n.t('APP_GARMIN_KICKER') }}</span>
+                <span class="hiw-store-label">{{ i18n.t('APP_GARMIN_STORE_BTN') }}</span>
+              </span>
+            </a>
+          </div>
         </div>
       }
     </div>
@@ -100,7 +126,7 @@
             [src]="infographicSrc"
             [alt]="i18n.t('INFOGRAPHIC_ALT')"
             width="2720"
-            height="1530"
+            height="1166"
             decoding="async" />
         </picture>
       </div>

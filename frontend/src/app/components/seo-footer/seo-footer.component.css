@@ -39,6 +39,50 @@
   max-width: 850px;
 }
 
+.seo-store-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 0.9rem;
+}
+
+.seo-store-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.48rem 0.95rem;
+  border-radius: 9px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: #f8fafc;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  background: rgba(8, 22, 42, 0.9);
+  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.seo-store-btn:hover {
+  transform: translateY(-1px);
+}
+
+.seo-store-btn-android {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.55), rgba(8, 22, 42, 0.92));
+}
+
+.seo-store-btn-android:hover {
+  border-color: rgba(52, 211, 153, 0.95);
+}
+
+.seo-store-btn-garmin {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: linear-gradient(135deg, rgba(12, 74, 110, 0.55), rgba(8, 22, 42, 0.92));
+}
+
+.seo-store-btn-garmin:hover {
+  border-color: rgba(56, 189, 248, 0.95);
+}
+
 .seo-lang-tabs {
   display: flex;
   flex-wrap: wrap;

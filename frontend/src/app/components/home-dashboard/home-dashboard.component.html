@@ -124,7 +124,9 @@
 
 <!-- Ligne discrète de compatibilité matériel (Desktop Invité uniquement, <= 36px) -->
 <div class="desktop-guest-compat-line" *ngIf="!isMobileFullscreenOnly && !hasActivePrivateRoom && !(isRegisteredUser || isSubscriber || isUserAdmin || isIdentified)">
-  <span>⌚ Garmin Connect IQ · Concept2 PM5 · WaterRower SmartRow · FTMS</span>
+  <span>📱 Android (FTMS) · ⌚ Garmin Connect IQ · Concept2 PM5 · WaterRower SmartRow</span>
+  <span class="dgc-sep" aria-hidden="true">·</span>
+  <a class="mobile-app-install-link" href="https://play.google.com/store/apps/details?id=com.rowerrace.appmobile" target="_blank" rel="noopener noreferrer">{{ i18n.t('APP_MOBILE_INSTALL_LINK_TEXT') }}</a>
   <span class="dgc-sep" aria-hidden="true">·</span>
   <a class="garmin-app-install-link" [href]="i18n.t('GARMIN_APP_URL')" target="_blank" rel="noopener noreferrer">{{ i18n.t('GARMIN_APP_INSTALL_LINK_TEXT') }}</a>
 </div>
@@ -259,7 +261,11 @@
           </div>
           <p class="cyber-card-desc">
             {{ i18n.t('HOME_GARMIN_PAIR_DESC') }}<!-- Générez un code PIN temporaire ci-dessous et saisissez-le sur votre montre Garmin -->
-            <a class="garmin-app-install-link" [href]="i18n.t('GARMIN_APP_URL')" target="_blank" rel="noopener noreferrer">{{ i18n.t('GARMIN_APP_INSTALL_LINK_TEXT') }}</a>
+            <span class="cyber-store-links">
+              <a class="mobile-app-install-link" href="https://play.google.com/store/apps/details?id=com.rowerrace.appmobile" target="_blank" rel="noopener noreferrer">{{ i18n.t('APP_MOBILE_INSTALL_LINK_TEXT') }}</a>
+              <span aria-hidden="true">·</span>
+              <a class="garmin-app-install-link" [href]="i18n.t('GARMIN_APP_URL')" target="_blank" rel="noopener noreferrer">{{ i18n.t('GARMIN_APP_INSTALL_LINK_TEXT') }}</a>
+            </span>
           </p>
         </div>
       </div>

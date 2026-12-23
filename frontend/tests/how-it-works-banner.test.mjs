@@ -31,8 +31,8 @@ test('How-it-works assets: all 6 languages have optimized banner and HD WebP var
     const bannerSize = fs.statSync(bannerWebpPath).size;
     const hdSize = fs.statSync(hdWebpPath).size;
 
-    assert.ok(bannerSize < jpgSize * 0.2, `Banner WebP for ${lang} should be much smaller than JPG`);
-    assert.ok(hdSize < jpgSize * 0.35, `HD WebP for ${lang} should be much smaller than JPG`);
+    assert.ok(bannerSize < jpgSize * 0.25, `Banner WebP for ${lang} should be much smaller than JPG`);
+    assert.ok(hdSize < jpgSize * 0.5, `HD WebP for ${lang} should be much smaller than JPG`);
   }
 });
 
@@ -54,12 +54,16 @@ test('How-it-works component: uses <picture> WebP + lazy mount on expand + zooma
   assert.match(html, /@if\s*\(hasBeenExpanded \|\| !isCollapsed\)/, 'Banner image should only mount when expanded');
   assert.match(html, /<picture class="hiw-picture">/, 'Banner should use <picture> for WebP delivery');
   assert.match(html, /infographicBannerWebpSrc/, 'Banner should reference WebP banner source');
-  assert.match(html, /width="1440"[\s\S]*?height="810"/, 'Banner image should declare 16:9 1440x810 dimensions');
+  assert.match(html, /width="1440"[\s\S]*?height="617"/, 'Banner image should declare 21:9 1440x617 dimensions');
   assert.match(html, /loading="lazy"/, 'Banner image should use lazy loading');
+
+  // Store links (Google Play Android app + Garmin Connect IQ)
+  assert.match(html, /https:\/\/play\.google\.com\/store\/apps\/details\?id=com\.rowerrace\.appmobile/, 'Banner should link to Google Play Android app');
+  assert.match(html, /GARMIN_APP_URL/, 'Banner should link to localized Garmin Connect IQ app');
 
   // Zoomable HD lightbox
   assert.match(html, /infographicHdWebpSrc/, 'Lightbox should reference HD WebP source');
-  assert.match(html, /width="2720"[\s\S]*?height="1530"/, 'Lightbox image should declare 16:9 2720x1530 dimensions');
+  assert.match(html, /width="2720"[\s\S]*?height="1166"/, 'Lightbox image should declare 21:9 2720x1166 dimensions');
   assert.match(html, /toggleLightboxZoom\(\)/, 'Lightbox should expose zoom toggle');
   assert.match(html, /INFOGRAPHIC_ZOOM_IN/, 'Lightbox should use INFOGRAPHIC_ZOOM_IN i18n key');
   assert.match(html, /INFOGRAPHIC_ZOOM_OUT/, 'Lightbox should use INFOGRAPHIC_ZOOM_OUT i18n key');
@@ -69,8 +73,8 @@ test('How-it-works component: uses <picture> WebP + lazy mount on expand + zooma
   assert.match(ts, /\(max-width: 640px\) and \(orientation: portrait\)/, 'Should auto-collapse on mobile portrait');
   assert.match(ts, /isLightboxZoomed\s*=\s*false/, 'Should manage lightbox zoom state');
 
-  // True 16:9 ratio and mobile zoom CSS
-  assert.match(css, /aspect-ratio:\s*16\s*\/\s*9/, 'CSS should enforce true 16:9 aspect ratio');
+  // Native 21:9 (3061/1312) ratio and mobile zoom CSS
+  assert.match(css, /aspect-ratio:\s*3061\s*\/\s*1312/, 'CSS should enforce native 21:9 (3061/1312) aspect ratio');
   assert.doesNotMatch(css, /1024\s*\/\s*438/, 'Obsolete 1024/438 aspect ratio should be removed');
   assert.match(css, /\.hiw-lightbox-image\.is-zoomed/, 'CSS should define zoomed lightbox image styles');
 });

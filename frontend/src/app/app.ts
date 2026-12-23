@@ -4170,6 +4170,7 @@ export class AppComponent implements OnInit, OnDestroy {
         twitterDescription: this.i18n.t('SEO_TWITTER_DESCRIPTION'),
         imageAlt: this.i18n.t('SEO_IMAGE_ALT'),
         garminAppUrl: this.i18n.t('GARMIN_APP_URL'),
+        mobileAppUrl: 'https://play.google.com/store/apps/details?id=com.rowerrace.appmobile',
         faqItems
       });
       if (typeof document !== 'undefined' && !this.isLegalTermsPage && !this.activePrivateRoom) {

@@ -30,6 +30,24 @@
           <p class="seo-lead">
             {{ i18n.t('SEO_LEAD') }}
           </p>
+          <div class="seo-store-actions" role="group" [attr.aria-label]="i18n.t('APP_STORES_GROUP_ARIA')">
+            <a
+              class="seo-store-btn seo-store-btn-android"
+              href="https://play.google.com/store/apps/details?id=com.rowerrace.appmobile"
+              target="_blank"
+              rel="noopener noreferrer">
+              <span aria-hidden="true">📱</span>
+              <span>{{ i18n.t('APP_MOBILE_STORE_BTN') }}</span>
+            </a>
+            <a
+              class="seo-store-btn seo-store-btn-garmin"
+              [href]="i18n.t('GARMIN_APP_URL')"
+              target="_blank"
+              rel="noopener noreferrer">
+              <span aria-hidden="true">⌚</span>
+              <span>{{ i18n.t('APP_GARMIN_STORE_BTN') }}</span>
+            </a>
+          </div>
         </div>
         <!-- Sélecteur de langue SEO -->
         <div class="seo-lang-tabs" role="tablist" [attr.aria-label]="i18n.t('SEO_LANG_TABS_ARIA')">
@@ -86,9 +104,9 @@
 
       <!-- CONTENU FR -->
       <article class="seo-article" *ngIf="activeSeoLang === 'fr'" lang="fr">
-        <h3>Comment connecter votre rameur (connecté ou non connecté) et votre montre Garmin ?</h3>
+        <h3>Comment connecter votre rameur via l'application mobile Android ou votre montre Garmin ?</h3>
         <p>
-          RowerRace est la plateforme e-sport et simulateur d'aviron indoor connectant en direct les moniteurs <strong>Concept2 PM5</strong>, les poulies et capteurs <strong>WaterRower SmartRow</strong>, les ergomètres Bluetooth standardisés <strong>FTMS</strong> et même les <strong>rameurs non connectés</strong> grâce à l'application <strong>Garmin Connect IQ de RowerRace</strong> et son <strong>algorithme exclusif développé avec l'aide de l'IA</strong> qui estime la puissance instantanée (watts) au poignet et la convertit en vitesse en temps réel. Profitez d'un accès invité instantané sans inscription, d'invitations 1-clic par email et d'un double affichage Régate 2D et Cockpit télémétrique.
+          RowerRace est la plateforme e-sport et simulateur d'aviron indoor connectant en direct les moniteurs <strong>Concept2 PM5</strong>, les poulies et capteurs <strong>WaterRower SmartRow</strong>, les ergomètres Bluetooth standardisés <strong>FTMS</strong> (directement avec l'<strong>application mobile Android RowerRace</strong>, sans montre Garmin) et même les <strong>rameurs non connectés</strong> grâce à l'application <strong>Garmin Connect IQ de RowerRace</strong> et son <strong>algorithme exclusif développé avec l'aide de l'IA</strong> qui estime la puissance instantanée (watts) au poignet et la convertit en vitesse en temps réel. Profitez d'un accès invité instantané sans inscription, d'invitations 1-clic par email et d'un double affichage Régate 2D et Cockpit télémétrique.
         </p>
         <div class="seo-features-grid">
           <div class="seo-card">
@@ -152,9 +170,9 @@
 
       <!-- CONTENU EN -->
       <article class="seo-article" *ngIf="activeSeoLang === 'en'" lang="en">
-        <h3>Connected & Non-Connected Indoor Rowing, Live Regattas & Garmin Sync</h3>
+        <h3>Connect via the Android Mobile App (FTMS) or Garmin Watch</h3>
         <p>
-          RowerRace connects your <strong>Concept2 PM5</strong>, <strong>WaterRower SmartRow</strong>, <strong>Bluetooth FTMS ergometers</strong> — and even <strong>any non-connected rowing machine</strong> via the <strong>RowerRace Garmin Connect IQ app</strong> and its <strong>exclusive AI-assisted algorithm</strong> that estimates instantaneous power (watts) at your wrist and converts it to real-time speed — for live 2D racing. Enjoy instant guest access with no sign-up required, 1-click email invitations, cockpit telemetry view and multiplayer races.
+          RowerRace connects your <strong>Concept2 PM5</strong>, <strong>WaterRower SmartRow</strong>, <strong>Bluetooth FTMS ergometers</strong> (directly via the <strong>RowerRace Android mobile app</strong>, no Garmin watch required) — and even <strong>any non-connected rowing machine</strong> via the <strong>RowerRace Garmin Connect IQ app</strong> and its <strong>exclusive AI-assisted algorithm</strong> that estimates instantaneous power (watts) at your wrist and converts it to real-time speed — for live 2D racing. Enjoy instant guest access with no sign-up required, 1-click email invitations, cockpit telemetry view and multiplayer races.
         </p>
         <div class="seo-features-grid">
           <div class="seo-card">
@@ -218,9 +236,9 @@
 
       <!-- CONTENU DE -->
       <article class="seo-article" *ngIf="activeSeoLang === 'de'" lang="de">
-        <h3>Vernetztes & nicht vernetztes Indoor-Rudern, Live-Regatten & Garmin-Sync</h3>
+        <h3>Verbindung über die Android-App (FTMS) oder Garmin-Uhr</h3>
         <p>
-          RowerRace verbindet <strong>Concept2 PM5</strong>, <strong>WaterRower SmartRow</strong>, <strong>Bluetooth FTMS Rudergeräte</strong> — und sogar <strong>nicht vernetzte Rudergeräte</strong> über die <strong>Garmin Connect IQ App von RowerRace</strong> und ihren <strong>exklusiven, mithilfe von KI entwickelten Algorithmus</strong>, der die Momentanleistung (Watt) am Handgelenk schätzt und in Echtzeit in Geschwindigkeit umrechnet — für packende 2D-Wettkämpfe. Profitieren Sie vom sofortigen Gastzugang ohne Registrierung, 1-Klick-E-Mail-Einladungen, Cockpit-Telemetrie und Duellen gegen Bots oder Freunde.
+          RowerRace verbindet <strong>Concept2 PM5</strong>, <strong>WaterRower SmartRow</strong>, <strong>Bluetooth FTMS Rudergeräte</strong> (direkt über die <strong>RowerRace Android-App</strong> ohne Garmin-Uhr) — und sogar <strong>nicht vernetzte Rudergeräte</strong> über die <strong>Garmin Connect IQ App von RowerRace</strong> und ihren <strong>exklusiven, mithilfe von KI entwickelten Algorithmus</strong>, der die Momentanleistung (Watt) am Handgelenk schätzt und in Echtzeit in Geschwindigkeit umrechnet — für packende 2D-Wettkämpfe. Profitieren Sie vom sofortigen Gastzugang ohne Registrierung, 1-Klick-E-Mail-Einladungen, Cockpit-Telemetrie und Duellen gegen Bots oder Freunde.
         </p>
         <div class="seo-features-grid">
           <div class="seo-card">
@@ -284,9 +302,9 @@
 
       <!-- CONTENU ES -->
       <article class="seo-article" *ngIf="activeSeoLang === 'es'" lang="es">
-        <h3>Remo Indoor para Remos Conectados y No Conectados, Regatas y Garmin</h3>
+        <h3>Conéctate con la app móvil Android (FTMS) o tu reloj Garmin</h3>
         <p>
-          RowerRace conecta su monitor <strong>Concept2 PM5</strong>, la polea <strong>WaterRower SmartRow</strong>, remos Bluetooth <strong>FTMS</strong> — e incluso <strong>remos no conectados</strong> gracias a la <strong>app Garmin Connect IQ de RowerRace</strong> y su <strong>algoritmo exclusivo desarrollado con ayuda de la IA</strong> que estima la potencia instantánea (vatios) en la muñeca y la convierte en velocidad en tiempo real — para competir en regatas 2D. Disfrute de acceso inmediato como invitado sin registro, invitaciones por email en 1 clic, modo cockpit y duelos contra bots o amigos.
+          RowerRace conecta su monitor <strong>Concept2 PM5</strong>, la polea <strong>WaterRower SmartRow</strong>, remos Bluetooth <strong>FTMS</strong> (directamente con la <strong>app móvil Android de RowerRace</strong>, sin reloj Garmin) — e incluso <strong>remos no conectados</strong> gracias a la <strong>app Garmin Connect IQ de RowerRace</strong> y su <strong>algoritmo exclusivo desarrollado con ayuda de la IA</strong> que estima la potencia instantánea (vatios) en la muñeca y la convierte en velocidad en tiempo real — para competir en regatas 2D. Disfrute de acceso inmediato como invitado sin registro, invitaciones por email en 1 clic, modo cockpit y duelos contra bots o amigos.
         </p>
         <div class="seo-features-grid">
           <div class="seo-card">
@@ -350,9 +368,9 @@
 
       <!-- CONTENU IT -->
       <article class="seo-article" *ngIf="activeSeoLang === 'it'" lang="it">
-        <h3>Canottaggio Indoor per Vogatori Connessi e Non Connessi, Regate e Garmin</h3>
+        <h3>Connettiti con l'app mobile Android (FTMS) o il tuo orologio Garmin</h3>
         <p>
-          RowerRace connette il monitor <strong>Concept2 PM5</strong>, la puleggia brevettata <strong>WaterRower SmartRow</strong>, i vogatori Bluetooth <strong>FTMS</strong> — e anche i <strong>vogatori non connessi</strong> grazie all'<strong>app Garmin Connect IQ di RowerRace</strong> e al suo <strong>algoritmo esclusivo sviluppato con l'aiuto dell'IA</strong> che stima la potenza istantanea (watt) al polso e la converte in velocità in tempo reale — per regate 2D. Approfitta dell'accesso ospite immediato senza registrazione, inviti via email in 1 clic, modalità cockpit e duelli contro bot o amici.
+          RowerRace connette il monitor <strong>Concept2 PM5</strong>, la puleggia brevettata <strong>WaterRower SmartRow</strong>, i vogatori Bluetooth <strong>FTMS</strong> (direttamente con l'<strong>app mobile Android di RowerRace</strong>, senza orologio Garmin) — e anche i <strong>vogatori non connessi</strong> grazie all'<strong>app Garmin Connect IQ di RowerRace</strong> e al suo <strong>algoritmo esclusivo sviluppato con l'aiuto dell'IA</strong> che stima la potenza istantanea (watt) al polso e la converte in velocità in tempo reale — per regate 2D. Approfitta dell'accesso ospite immediato senza registrazione, inviti via email in 1 clic, modalità cockpit e duelli contro bot o amici.
         </p>
         <div class="seo-features-grid">
           <div class="seo-card">
@@ -416,9 +434,9 @@
 
       <!-- CONTENU PT -->
       <article class="seo-article" *ngIf="activeSeoLang === 'pt'" lang="pt">
-        <h3>Remo Indoor para Remos Conectados e Não Conectados, Regatas e Garmin</h3>
+        <h3>Ligue-se com a app móvel Android (FTMS) ou o seu relógio Garmin</h3>
         <p>
-          O RowerRace conecta monitores <strong>Concept2 PM5</strong>, roldanas <strong>WaterRower SmartRow</strong>, ergômetros Bluetooth <strong>FTMS</strong> — e até <strong>remos não conectados</strong> graças à <strong>app Garmin Connect IQ do RowerRace</strong> e ao seu <strong>algoritmo exclusivo desenvolvido com ajuda da IA</strong> que estima a potência instantânea (watts) no pulso e a converte em velocidade em tempo real — para regatas 2D. Aproveite o acesso imediato como convidado sem registo, convites por e-mail num clique, modo cockpit e duelos contra bots ou amigos.
+          O RowerRace conecta monitores <strong>Concept2 PM5</strong>, roldanas <strong>WaterRower SmartRow</strong>, ergômetros Bluetooth <strong>FTMS</strong> (diretamente com a <strong>app móvel Android do RowerRace</strong>, sem relógio Garmin) — e até <strong>remos não conectados</strong> graças à <strong>app Garmin Connect IQ do RowerRace</strong> e ao seu <strong>algoritmo exclusivo desenvolvido com ajuda da IA</strong> que estima a potência instantânea (watts) no pulso e a converte em velocidade em tempo real — para regatas 2D. Aproveite o acesso imediato como convidado sem registo, convites por e-mail num clique, modo cockpit e duelos contra bots ou amigos.
         </p>
         <div class="seo-features-grid">
           <div class="seo-card">

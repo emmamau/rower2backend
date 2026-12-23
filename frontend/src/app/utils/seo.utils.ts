@@ -40,6 +40,7 @@ export interface DocumentSeoMetaOptions {
   twitterDescription: string;
   imageAlt: string;
   garminAppUrl?: string;
+  mobileAppUrl?: string;
   faqItems?: SeoFaqItem[];
 }
 
@@ -68,9 +69,16 @@ export function syncDocumentSeoMeta(options: DocumentSeoMetaOptions): void {
           appNode.name = 'RowerRace';
           appNode.inLanguage = options.lang;
           appNode.description = options.description;
-          if (options.garminAppUrl) {
+          appNode.operatingSystem = 'Web, Android, Garmin Connect IQ';
+          if (options.mobileAppUrl && options.garminAppUrl) {
+            appNode.downloadUrl = [options.mobileAppUrl, options.garminAppUrl];
+            appNode.installUrl = [options.mobileAppUrl, options.garminAppUrl];
+          } else if (options.garminAppUrl) {
             appNode.downloadUrl = options.garminAppUrl;
             appNode.installUrl = options.garminAppUrl;
+          } else if (options.mobileAppUrl) {
+            appNode.downloadUrl = options.mobileAppUrl;
+            appNode.installUrl = options.mobileAppUrl;
           }
           changed = true;
         }

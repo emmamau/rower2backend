@@ -4522,6 +4522,22 @@ select:autofill:focus {
 .garmin-app-install-link:hover {
   color: #7dd3fc;
 }
+.mobile-app-install-link {
+  color: #34d399;
+  text-decoration: underline;
+  font-weight: 600;
+  margin-left: 0.25rem;
+}
+.mobile-app-install-link:hover {
+  color: #6ee7b7;
+}
+.cyber-store-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: 0.25rem;
+}
 .cyber-actions-cluster {
   display: flex;
   align-items: center;
@@ -13281,6 +13297,16 @@ app-cockpit-view {
   }
 
   .desktop-guest-compat-line .garmin-app-install-link:hover {
+    text-decoration: underline;
+  }
+
+  .desktop-guest-compat-line .mobile-app-install-link {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+
+  .desktop-guest-compat-line .mobile-app-install-link:hover {
     text-decoration: underline;
   }
 
