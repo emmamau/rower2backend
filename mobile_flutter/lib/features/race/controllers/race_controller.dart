@@ -2157,7 +2157,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     if (!mounted) return;
     final incomingRaceId = payload.raceId.trim().toLowerCase();
     final currentRaceId = state.raceId.trim().toLowerCase();
-    if (incomingRaceId.isNotEmpty && currentRaceId.isNotEmpty && incomingRaceId != currentRaceId) {
+    if (currentRaceId.isEmpty ||
+        state.phase == RacePhase.idle ||
+        (incomingRaceId.isNotEmpty && incomingRaceId != currentRaceId)) {
       return;
     }
 
@@ -2321,7 +2323,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     if (!mounted) return;
     final incomingRaceId = data['raceId']?.toString().trim().toLowerCase() ?? '';
     final currentRaceId = state.raceId.trim().toLowerCase();
-    if (incomingRaceId.isNotEmpty && currentRaceId.isNotEmpty && incomingRaceId != currentRaceId) {
+    if (currentRaceId.isEmpty ||
+        state.phase == RacePhase.idle ||
+        (incomingRaceId.isNotEmpty && incomingRaceId != currentRaceId)) {
       return;
     }
     final uid = data['userId']?.toString() ?? '';
@@ -2373,7 +2377,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     if (!mounted) return;
     final incomingRaceId = data['raceId']?.toString().trim().toLowerCase() ?? '';
     final currentRaceId = state.raceId.trim().toLowerCase();
-    if (incomingRaceId.isNotEmpty && currentRaceId.isNotEmpty && incomingRaceId != currentRaceId) {
+    if (currentRaceId.isEmpty ||
+        state.phase == RacePhase.idle ||
+        (incomingRaceId.isNotEmpty && incomingRaceId != currentRaceId)) {
       return;
     }
     final uid = data['userId']?.toString().trim() ?? '';
@@ -2402,7 +2408,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     if (!mounted) return;
     final incomingRaceId = data['raceId']?.toString().trim().toLowerCase() ?? '';
     final currentRaceId = state.raceId.trim().toLowerCase();
-    if (incomingRaceId.isNotEmpty && currentRaceId.isNotEmpty && incomingRaceId != currentRaceId) {
+    if (currentRaceId.isEmpty ||
+        state.phase == RacePhase.idle ||
+        (incomingRaceId.isNotEmpty && incomingRaceId != currentRaceId)) {
       return;
     }
     final newStatus = data['status']?.toString();
@@ -2650,9 +2658,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final incomingRaceId =
         (data['raceId'] ?? data['roomId'] ?? '').toString().trim().toLowerCase();
     final currentRaceId = state.raceId.trim().toLowerCase();
-    if (incomingRaceId.isNotEmpty &&
-        currentRaceId.isNotEmpty &&
-        incomingRaceId != currentRaceId) {
+    if (currentRaceId.isEmpty ||
+        state.phase == RacePhase.idle ||
+        (incomingRaceId.isNotEmpty && incomingRaceId != currentRaceId)) {
       return;
     }
     final incomingBotStartMode = data['botStartMode']?.toString();
@@ -2703,7 +2711,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     if (!mounted) return;
     final evRaceId = data['raceId']?.toString().trim().toLowerCase() ?? '';
     final curRaceId = state.raceId.trim().toLowerCase();
-    if (evRaceId.isNotEmpty && curRaceId.isNotEmpty && evRaceId != curRaceId) {
+    if (curRaceId.isEmpty ||
+        state.phase == RacePhase.idle ||
+        (evRaceId.isNotEmpty && evRaceId != curRaceId)) {
       return;
     }
     final evUserId = data['userId']?.toString().trim() ?? '';

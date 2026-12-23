@@ -2026,7 +2026,7 @@ export class AppComponent implements OnInit, OnDestroy {
             } else {
               this.gameRemainingSeconds = raceData.remainingSeconds !== undefined ? raceData.remainingSeconds : 3300;
             }
-            if (!this.isAnyModalOpen && this.siteView === 'home' && !this.userExplicitlyNavigatedHome) {
+            if (!this.isAnyModalOpen && this.siteView === 'home' && !this.userExplicitlyNavigatedHome && this.isUserAssociatedWithRace) {
               this.siteView = this.activeViewMode === 'cockpit' ? 'cockpit' : 'regatta';
             }
           } else if (isRoomWaiting) {
@@ -6804,7 +6804,7 @@ export class AppComponent implements OnInit, OnDestroy {
     const justStarted = isNowStartingOrRunning && !wasAlreadyStartingOrRunning;
     if (
       isNowStartingOrRunning &&
-      (!this.userExplicitlyNavigatedHome || justStarted) &&
+      !this.userExplicitlyNavigatedHome &&
       (this.isSmartphone || this.isMobileOrTablet)
     ) {
       this.isPrivateModalOpen = false;
@@ -7995,34 +7995,16 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     this.publicJoinSub = this.socketService.onPublicParticipantJoined().subscribe((data) => {
       if (!data || !data.userId) return;
-      const isConnectedAccount = this.isRegisteredUser || this.isIdentified;
-      const myIds = new Set(
-        (isConnectedAccount
-          ? [
-              this.activeUserId,
-              this.currentUser?.id,
-              this.currentUser?.login,
-              this.currentUser?.watchUserId,
-            ]
-          : [
-              this.activeUserId,
-              this.currentUser?.id,
-              this.currentUser?.login,
-              this.currentUser?.watchUserId,
-              this.currentUser?.name,
-              this.guestSessionId,
-            ]
-        )
-          .filter(Boolean)
-          .map((x) => String(x).trim().toLowerCase())
-      );
+      const evAction = String(data.action || 'join').trim().toLowerCase();
+      if (evAction !== 'join' || data.fromPendingQueue === true) {
+        if (!this.activePrivateRoom && this.nextRaceInfo?.race?.id === data.raceId) {
+          this.loadNextRaceInfo();
+        }
+        return;
+      }
       const isDeviceMatch = Boolean(data.deviceToken && this.deviceToken && data.deviceToken === this.deviceToken);
-      const isUserMatch = Boolean(
-        myIds.has(String(data.userId).trim().toLowerCase()) ||
-        (!isConnectedAccount && data.userName && myIds.has(String(data.userName).trim().toLowerCase()))
-      );
 
-      if (isDeviceMatch || isUserMatch) {
+      if (isDeviceMatch) {
         if (data.deviceToken) {
           this.isPaired = true;
           this.isWatchConfirmed = true;
@@ -8038,7 +8020,13 @@ export class AppComponent implements OnInit, OnDestroy {
           this.exitPrivateRoomToPublic(true);
           this.loadNextRaceInfo();
         }
-        this.installKayakOnWaterLane(data.lane || 1, data.userId, data.userName || data.userId, data.raceId);
+        this.installKayakOnWaterLane(
+          data.lane || 1,
+          data.userId,
+          data.userName || data.userId,
+          data.raceId,
+          { preserveSiteView: this.siteView === 'cockpit' || (this.siteView === 'home' && this.userExplicitlyNavigatedHome) }
+        );
         // Assurer l'adaptation immédiate du mode régate (portrait vertical / paysage horizontal libre sur mobile/tablette)
         this.triggerMultiStageLayoutResync();
       } else if (!this.activePrivateRoom && this.nextRaceInfo?.race?.id === data.raceId) {
@@ -8512,7 +8500,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.is3sCountdown = true;
       this.isPreStartCountdown = false;
       this.threeSecondsCount = this.countdownSeconds;
-      if (!this.isAnyModalOpen && this.siteView === 'home' && !this.userExplicitlyNavigatedHome) {
+      if (!this.isAnyModalOpen && this.siteView === 'home' && !this.userExplicitlyNavigatedHome && this.isUserAssociatedWithRace) {
         this.setSiteView('regatta');
       }
     } else {

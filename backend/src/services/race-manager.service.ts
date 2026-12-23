@@ -2594,6 +2594,7 @@ export class RaceManager {
             type: "public",
             isPublicRace: true,
             action: "join",
+            fromPendingQueue: true,
             status: "LOBBY",
             targetDistance,
             startAtServerMs,

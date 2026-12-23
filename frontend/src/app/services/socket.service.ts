@@ -83,6 +83,8 @@ export interface PublicParticipantJoinedPayload {
   userId: string;
   userName?: string;
   lane: number;
+  action?: string;
+  fromPendingQueue?: boolean;
   deviceId?: string;
   deviceToken?: string;
   isPaired?: boolean;

@@ -180,6 +180,11 @@ class GarminPublicRaceAutoJoinService {
     }
 
     final evAction = (data['action'] ?? 'join').toString().trim().toLowerCase();
+    // Ne jamais engager automatiquement sur une pré-inscription (wait_next)
+    // ou lors de la consommation automatique de la file d'attente serveur.
+    if (evAction != 'join' || data['fromPendingQueue'] == true) {
+      return false;
+    }
     final eventKey = '${evRaceId.toLowerCase()}|$evAction';
 
     final user = _ref.read(authControllerProvider).whenOrNull(data: (u) => u);
@@ -187,6 +192,13 @@ class GarminPublicRaceAutoJoinService {
     final storedToken = await storage.getDeviceToken();
     final storedUserId = await storage.getUserId();
     if (_disposed) return false;
+
+    final evToken = (data['deviceToken'] ?? '').toString().trim();
+    final localToken = (storedToken ?? '').trim();
+    // Exiger une correspondance explicite sur le deviceToken de la montre appairée
+    if (evToken.isEmpty || localToken.isEmpty || evToken != localToken) {
+      return false;
+    }
 
     final currentRaceState = _ref.read(raceControllerProvider);
     final isMatch = matchesCurrentUserForPublicJoin(

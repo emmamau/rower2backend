@@ -936,7 +936,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     final showHotStartOverlay = !_showPodiumModal &&
         _activeConversionType == null &&
         !_isConnectingPrivate &&
-        sessionState.phase == RacePhase.idle &&
+        (sessionState.phase == RacePhase.idle || sessionState.raceId.isEmpty) &&
         _effectiveStartupContext != null;
     final cutoutPadding = SystemUiHelper.cutoutOnlyPaddingOf(context);
 
