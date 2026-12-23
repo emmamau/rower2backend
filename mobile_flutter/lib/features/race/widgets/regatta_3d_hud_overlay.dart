@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/i18n_service.dart';
+import '../../../core/utils/system_ui_helper.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/tactile_hud_button.dart';
 import '../../ble/models/rowing_metrics.dart';
@@ -105,10 +106,15 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
       currentPaceSec: metrics.instantPace,
     );
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Column(
+    final cutoutPadding = SystemUiHelper.cutoutOnlyPaddingOf(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        cutoutPadding.left + 12,
+        cutoutPadding.top + 8,
+        cutoutPadding.right + 12,
+        cutoutPadding.bottom + 8,
+      ),
+      child: Column(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             // Barre supérieure : Menu discret + Position/Chrono à gauche, Contrôles tactiles agrandis + Croix à droite
@@ -185,7 +191,6 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
             ),
           ],
         ),
-      ),
     );
   }
 

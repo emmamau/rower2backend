@@ -7,6 +7,7 @@ import '../../../core/localization/i18n_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
+import '../../../core/utils/system_ui_helper.dart';
 import '../../../core/utils/wakelock_service.dart';
 import '../../../core/widgets/exit_app_dialog.dart';
 import '../../../core/widgets/rower_navigation_drawer.dart';
@@ -121,7 +122,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         ref.read(raceControllerProvider).raceId.isEmpty;
     _wakelockService = ref.read(wakelockServiceProvider);
     unawaited(_wakelockService!.enterRaceScreen());
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    unawaited(SystemUiHelper.applyImmersiveSticky());
     _syncOrientationFor3D(
       !_isOffline &&
           ref.read(regattaPreferencesProvider).enable3DView &&
@@ -178,7 +179,6 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       OrientationHelper.set3DLandscapeDesired(false);
     }
     unawaited(_wakelockService?.exitRaceScreen());
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
@@ -929,6 +929,13 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       );
     }
 
+    final showHotStartOverlay = !_showPodiumModal &&
+        _activeConversionType == null &&
+        !_isConnectingPrivate &&
+        sessionState.phase == RacePhase.idle &&
+        _effectiveStartupContext != null;
+    final cutoutPadding = SystemUiHelper.cutoutOnlyPaddingOf(context);
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
@@ -965,6 +972,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         },
         child: Scaffold(
         key: _scaffoldKey,
+        resizeToAvoidBottomInset: false,
         backgroundColor: const Color(0xFF0F141E),
         drawer: RowerNavigationDrawer(
           onStartOfflineSolo: () {
@@ -1035,7 +1043,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         );
                       },
                     ),
-                    Regatta3DHudOverlay(
+                    if (!showHotStartOverlay)
+                      Regatta3DHudOverlay(
                       sessionState: sessionState,
                       metrics: sessionState.myMetrics,
                       prefs: regattaPrefs,
@@ -1058,10 +1067,10 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         }
                       },
                     ),
-                    if (regattaPrefs.showRadar3D)
+                    if (!showHotStartOverlay && regattaPrefs.showRadar3D)
                       Positioned(
-                        top: MediaQuery.of(context).padding.top + 50,
-                        right: MediaQuery.of(context).padding.right + 12,
+                        top: cutoutPadding.top + 50,
+                        right: cutoutPadding.right + 12,
                         child: RaceRadarWidget(
                           racers: sessionState.racers,
                           myUserId: myUserId,
@@ -1085,7 +1094,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                             (sessionState.privateRoomPin.isNotEmpty ||
                                 sessionState.privateRoomCode.isNotEmpty)))
                       Positioned(
-                        top: MediaQuery.of(context).padding.top + 56,
+                        top: cutoutPadding.top + 56,
                         left: 16,
                         right: 16,
                         child: Column(
@@ -1132,7 +1141,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               Column(
                 children: [
                   // 1. Bandeau supérieur fusionné & ultra-compact (Statut + Actions rapides)
-                  _buildCompactHeader(
+                  if (!showHotStartOverlay)
+                    _buildCompactHeader(
                     sessionState,
                     myUserId,
                     regattaPrefs,
@@ -1290,8 +1300,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             if (sessionState.coachState != null &&
                 (sessionState.isRacing || sessionState.phase == RacePhase.countdown15s))
               Positioned(
-                top: (MediaQuery.of(context).padding.top + 60 + _coachHudOffset.dy)
-                    .clamp(MediaQuery.of(context).padding.top + 8, MediaQuery.of(context).size.height - 140),
+                top: (cutoutPadding.top + 60 + _coachHudOffset.dy)
+                    .clamp(cutoutPadding.top + 8, MediaQuery.of(context).size.height - 140),
                 left: 0,
                 right: 0,
                 child: Center(
@@ -1325,11 +1335,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             ),
 
             // Hot Start Overlay (Cas 1 Invité / Cas 3 Connu sans salon privé)
-            if (!_showPodiumModal &&
-                _activeConversionType == null &&
-                !_isConnectingPrivate &&
-                sessionState.phase == RacePhase.idle &&
-                _effectiveStartupContext != null)
+            if (showHotStartOverlay)
               HotStartContextOverlay(
                 startupContext: _effectiveStartupContext!,
                 isJoiningPublic: _isJoiningPublic,
@@ -1525,14 +1531,18 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       }
     }
 
+    final cutoutPadding = SystemUiHelper.cutoutOnlyPaddingOf(context, bottom: false);
     return Container(
       color: const Color(0xFF101726),
-      padding: const EdgeInsets.fromLTRB(4, 3, 4, 3),
-      child: SafeArea(
-        bottom: false,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Row(
+      padding: EdgeInsets.fromLTRB(
+        cutoutPadding.left + 4,
+        cutoutPadding.top + 3,
+        cutoutPadding.right + 4,
+        3,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(
             children: [
               IconButton(
                 icon: const Icon(Icons.menu_rounded, color: Colors.white70, size: 22),
@@ -1697,7 +1707,6 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             ],
           ),
         ),
-      ),
     );
   }
 
