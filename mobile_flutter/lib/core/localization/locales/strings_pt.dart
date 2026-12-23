@@ -791,7 +791,7 @@ const Map<String, String> stringsPt = {
   'race_cockpit_unit_time': 'TEMPO',
   'race_cockpit_workout_paused': 'TREINO EM PAUSA',
   'race_false_start_blocked': 'PARTIDA BLOQUEADA!',
-  'race_false_start_penalty_warning': 'Qualquer movimento antes do sinal de partida será penalizado.',
+  'race_false_start_penalty_warning': 'Qualquer movimento antes do sinal de partida bloqueará a sua partida.',
   'race_false_start_standing_start': 'PARTIDA PARADA EM {seconds}s',
   'race_false_start_stop_rowing': 'PARE DE REMAR!',
   'race_false_start_stop_to_unlock': 'Pare completamente (0 W) para desbloquear a partida.',

@@ -231,6 +231,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   int _lastGarminMetricMs = 0;
   double _garminStrokeAccumulator = 0.0;
   int _garminSyntheticStrokeCount = 0;
+  int _lastZeroDistDiagMs = 0;
 
   RaceController(
     this._apiClient,
@@ -1287,6 +1288,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _lastGarminMetricMs = 0;
     _garminStrokeAccumulator = 0.0;
     _garminSyntheticStrokeCount = 0;
+    _lastZeroDistDiagMs = 0;
     _clearGarminPinPushCache?.call();
     _bleService.resumeVirtualRowerSimulation(resetEngine: true);
   }
@@ -1557,6 +1559,22 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
     final hasProgressed = dist != _lastSentDistance || strokes != _lastSentStrokeCount;
     if (!hasProgressed || _isSendingBoost) return;
+
+    if (dist == 0 && (m.instantPower > 0 || m.strokeRate > 0.0 || strokes > 0)) {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      if (nowMs - _lastZeroDistDiagMs >= 3000) {
+        _lastZeroDistDiagMs = nowMs;
+        debugPrint(
+          '[RaceController][ZERO-DIST-DIAG] race=${state.raceId} '
+          'user=${state.myUserId} dist=$dist strokes=$strokes '
+          'watts=${m.instantPower} spm=${m.strokeRate} '
+          'falseStartLock=${state.isFalseStartPenaltyLocked} '
+          'readOnly=${state.isReadOnlyViewer} '
+          'smartRow=${_bleService.isSmartRowDirect} '
+          'src=${state.activeTelemetrySource}',
+        );
+      }
+    }
 
     _lastSentDistance = dist;
     _lastSentStrokeCount = strokes;

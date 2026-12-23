@@ -791,7 +791,7 @@ const Map<String, String> stringsEs = {
   'race_cockpit_unit_time': 'TIEMPO',
   'race_cockpit_workout_paused': 'SESIÓN EN PAUSA',
   'race_false_start_blocked': '¡SALIDA BLOQUEADA!',
-  'race_false_start_penalty_warning': 'Cualquier movimiento antes de la señal de salida será sancionado.',
+  'race_false_start_penalty_warning': 'Cualquier movimiento antes de la señal de salida bloqueará tu salida.',
   'race_false_start_standing_start': 'SALIDA PARADA EN {seconds}s',
   'race_false_start_stop_rowing': '¡DEJA DE REMAR!',
   'race_false_start_stop_to_unlock': 'Detén el remo por completo (0 W) para desbloquear la salida.',

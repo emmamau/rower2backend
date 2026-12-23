@@ -791,7 +791,7 @@ const Map<String, String> stringsDe = {
   'race_cockpit_unit_time': 'ZEIT',
   'race_cockpit_workout_paused': 'TRAINING PAUSIERT',
   'race_false_start_blocked': 'START BLOCKIERT!',
-  'race_false_start_penalty_warning': 'Jede Bewegung vor dem Startsignal wird bestraft.',
+  'race_false_start_penalty_warning': 'Jede Bewegung vor dem Startsignal blockiert den Start.',
   'race_false_start_standing_start': 'STEHENDER START IN {seconds}s',
   'race_false_start_stop_rowing': 'MIT DEM RUDERN AUFHÖREN!',
   'race_false_start_stop_to_unlock': 'Vollständig anhalten (0 W), um den Start freizugeben.',

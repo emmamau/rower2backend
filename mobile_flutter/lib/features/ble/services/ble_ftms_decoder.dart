@@ -585,8 +585,11 @@ class BleFtmsDecoder {
         _baselineRawDistance = rawDistance;
         _lastRawDistance = rawDistance;
         _distanceOffset = 0;
-      } else if (_lastRawDistance >= 20 && rawDistance <= 5) {
-        _distanceOffset += (_lastRawDistance >= _baselineRawDistance) ? (_lastRawDistance - _baselineRawDistance) : 0;
+      } else if ((_lastRawDistance >= 4 && rawDistance < (_lastRawDistance - 2)) ||
+          (rawDistance == 0 && _baselineRawDistance > 0)) {
+        _distanceOffset += (_lastRawDistance >= _baselineRawDistance)
+            ? (_lastRawDistance - _baselineRawDistance)
+            : 0;
         _baselineRawDistance = rawDistance;
       }
 
