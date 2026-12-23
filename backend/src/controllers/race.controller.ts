@@ -161,7 +161,9 @@ export async function buildPublicRacePayload(): Promise<any> {
   } catch {
     // Non-blocking fallback when DB offline
   }
-  const rawParts = state.participants ? Array.from(state.participants.values()) : [];
+  const rawParts = state.participants
+    ? Array.from(state.participants.values()).filter((p: any) => !p.hasLeft && p.status !== "abandoned")
+    : [];
   const participantsList = rawParts.map((p: any) => {
     const isBot = Boolean(p.isBot) || String(p.userId || "").startsWith("bot_");
     const isPaired = !isBot && Boolean(

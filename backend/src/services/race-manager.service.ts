@@ -5787,6 +5787,10 @@ export class RaceManager {
       race.pendingParticipants.delete(cleanUserId);
       race.pendingParticipants.delete(resolvedKey);
     }
+    if (isPublic && this.pendingNextPublicParticipants.size > 0) {
+      this.pendingNextPublicParticipants.delete(cleanUserId);
+      this.pendingNextPublicParticipants.delete(resolvedKey);
+    }
 
     const isRunning = race.status === "RUNNING";
     let dbOp: Promise<any> = Promise.resolve();

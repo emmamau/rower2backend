@@ -34,6 +34,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
   final _statusChangeController = StreamController<Map<String, dynamic>>.broadcast();
   final _privateUpdateController = StreamController<Map<String, dynamic>>.broadcast();
   final _publicParticipantJoinedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _publicParticipantLeftController = StreamController<Map<String, dynamic>>.broadcast();
   final _garminPairedController = StreamController<Map<String, dynamic>>.broadcast();
   final _playerFinishedController = StreamController<Map<String, dynamic>>.broadcast();
   final _falseStartController = StreamController<Map<String, dynamic>>.broadcast();
@@ -43,6 +44,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
   Stream<Map<String, dynamic>> get statusChangeStream => _statusChangeController.stream;
   Stream<Map<String, dynamic>> get privateUpdateStream => _privateUpdateController.stream;
   Stream<Map<String, dynamic>> get publicParticipantJoinedStream => _publicParticipantJoinedController.stream;
+  Stream<Map<String, dynamic>> get publicParticipantLeftStream => _publicParticipantLeftController.stream;
   Stream<Map<String, dynamic>> get garminPairedStream => _garminPairedController.stream;
   Stream<Map<String, dynamic>> get playerFinishedStream => _playerFinishedController.stream;
   Stream<Map<String, dynamic>> get falseStartStream => _falseStartController.stream;
@@ -196,6 +198,13 @@ class RealtimeSocketService with WidgetsBindingObserver {
       }
     });
 
+    // Écoute du départ d'un participant en course publique
+    _socket!.on('race:public_participant_left', (data) {
+      if (data is Map) {
+        _publicParticipantLeftController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
     // Écoute de l'appairage montre Garmin (PIN validé sur la montre)
     _socket!.on('garmin:paired', (data) {
       if (data is Map) {
@@ -301,6 +310,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
     _statusChangeController.close();
     _privateUpdateController.close();
     _publicParticipantJoinedController.close();
+    _publicParticipantLeftController.close();
     _garminPairedController.close();
     _playerFinishedController.close();
     _falseStartController.close();

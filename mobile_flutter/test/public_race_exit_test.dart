@@ -22,6 +22,7 @@ class _FakeApiClient implements ApiClient {
   bool returnInProgress = false;
   String raceId = 'pub_exit_1';
   final List<Map<String, dynamic>> sentBoosts = [];
+  final List<Map<String, dynamic>> leaveRoomCalls = [];
 
   @override
   Future<Response> joinPublicRace({
@@ -117,6 +118,30 @@ class _FakeApiClient implements ApiClient {
   }
 
   @override
+  Future<Response> leaveRoom({
+    required String roomId,
+    required String userId,
+    String? deviceToken,
+    String? socketId,
+    bool? detachOnly,
+    bool? forceAbandon,
+  }) async {
+    leaveRoomCalls.add({
+      'roomId': roomId,
+      'userId': userId,
+      'deviceToken': deviceToken,
+      'socketId': socketId,
+      'detachOnly': detachOnly,
+      'forceAbandon': forceAbandon,
+    });
+    return Response(
+      requestOptions: RequestOptions(path: '/api/rooms/leave'),
+      statusCode: 200,
+      data: {'success': true, 'roomClosed': false, 'remainingParticipants': 0},
+    );
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -125,6 +150,7 @@ class _FakeSocketService implements RealtimeSocketService {
   final statusChangeController = StreamController<Map<String, dynamic>>.broadcast();
   final privateUpdateController = StreamController<Map<String, dynamic>>.broadcast();
   final publicJoinedController = StreamController<Map<String, dynamic>>.broadcast();
+  final publicLeftController = StreamController<Map<String, dynamic>>.broadcast();
   final playerFinishedController = StreamController<Map<String, dynamic>>.broadcast();
   final falseStartController = StreamController<Map<String, dynamic>>.broadcast();
   final garminPairedController = StreamController<Map<String, dynamic>>.broadcast();
@@ -143,6 +169,10 @@ class _FakeSocketService implements RealtimeSocketService {
   @override
   Stream<Map<String, dynamic>> get publicParticipantJoinedStream =>
       publicJoinedController.stream;
+
+  @override
+  Stream<Map<String, dynamic>> get publicParticipantLeftStream =>
+      publicLeftController.stream;
 
   @override
   Stream<Map<String, dynamic>> get playerFinishedStream => playerFinishedController.stream;
@@ -179,6 +209,7 @@ class _FakeSocketService implements RealtimeSocketService {
     statusChangeController.close();
     privateUpdateController.close();
     publicJoinedController.close();
+    publicLeftController.close();
     playerFinishedController.close();
     falseStartController.close();
     garminPairedController.close();
@@ -388,6 +419,12 @@ void main() {
     expect(container.read(raceControllerProvider).raceId, isEmpty);
     expect(socket.leftRaces, contains('pub_exit_1'));
 
+    // Le serveur est immédiatement notifié via /api/rooms/leave pour libérer la place
+    expect(api.leaveRoomCalls, hasLength(1));
+    expect(api.leaveRoomCalls.first['roomId'], 'pub_exit_1');
+    expect(api.leaveRoomCalls.first['userId'], 'user_exit');
+    expect(api.leaveRoomCalls.first['forceAbandon'], isFalse);
+
     // La course publique quittée est marquée pour empêcher un ré-engagement automatique
     final autoJoin = container.read(garminPublicRaceAutoJoinProvider);
     expect(autoJoin.isRaceManuallyLeft('pub_exit_1'), isTrue);
@@ -469,6 +506,10 @@ void main() {
       orElse: () => <String, dynamic>{},
     );
     expect(abandonPayload['raceId'], 'pub_exit_1');
+    // Le serveur est également notifié via /api/rooms/leave (forceAbandon: true) pour libérer immédiatement la place
+    expect(api.leaveRoomCalls, hasLength(1));
+    expect(api.leaveRoomCalls.first['roomId'], 'pub_exit_1');
+    expect(api.leaveRoomCalls.first['forceAbandon'], isTrue);
     expect(
       container
           .read(garminPublicRaceAutoJoinProvider)
@@ -477,6 +518,79 @@ void main() {
     );
 
     // Démonte l'arbre avant la vérification !timersPending (timers de HotStartContextOverlay / RaceController)
+    await tester.pumpWidget(const SizedBox.shrink());
+    containerDisposed = true;
+    container.dispose();
+    await tester.pump();
+  });
+
+  testWidgets(
+      'réception de race:public_participant_left retire immédiatement le kayak du participant parti',
+      (tester) async {
+    final api = _FakeApiClient();
+    final socket = _FakeSocketService();
+    final ble = _FakeBleService();
+    final storage = _FakeStorage();
+
+    final container = ProviderContainer(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        realtimeSocketServiceProvider.overrideWithValue(socket),
+        bleFtmsServiceProvider.overrideWithValue(ble),
+        secureStorageServiceProvider.overrideWithValue(storage),
+        wakelockServiceProvider.overrideWithValue(_FakeWakelockService()),
+        regattaPreferencesProvider.overrideWith((ref) => _TestRegattaPrefsNotifier(storage, api)),
+      ],
+    );
+    var containerDisposed = false;
+    addTearDown(() {
+      if (!containerDisposed) {
+        containerDisposed = true;
+        container.dispose();
+      }
+      socket.dispose();
+      ble.dispose();
+    });
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: RaceScreen(
+            mode: RaceEntryMode.publicRace,
+            roomId: 'pub_exit_1',
+            targetDistance: 2000,
+          ),
+        ),
+      ),
+    );
+    await _pumpUi(tester);
+
+    socket.publicJoinedController.add({
+      'raceId': 'pub_exit_1',
+      'userId': 'other_user',
+      'userName': 'OtherRower',
+      'lane': 4,
+    });
+    await tester.pump();
+
+    expect(
+      container.read(raceControllerProvider).racers.any((r) => r.userId == 'other_user'),
+      isTrue,
+    );
+
+    socket.publicLeftController.add({
+      'raceId': 'pub_exit_1',
+      'userId': 'other_user',
+      'remainingParticipants': 2,
+    });
+    await tester.pump();
+
+    expect(
+      container.read(raceControllerProvider).racers.any((r) => r.userId == 'other_user'),
+      isFalse,
+    );
+
     await tester.pumpWidget(const SizedBox.shrink());
     containerDisposed = true;
     container.dispose();

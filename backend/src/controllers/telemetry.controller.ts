@@ -943,6 +943,23 @@ export class TelemetryController {
             existingP.status = "finished";
           } else if (existingP.status !== "finished" && activityStatus === "abandoned") {
             existingP.status = "abandoned";
+            if (body.status === "abandoned" && matchedRace.type === "PUBLIC_HOURLY") {
+              existingP.hasLeft = true;
+              const leavingName = existingP.userName || existingP.guestName;
+              const leavingToken = existingP.deviceToken;
+              matchedRace.participants.delete(userId);
+              matchedRace.totalParticipants = matchedRace.participants.size;
+              try {
+                socketGateway.broadcast("race:public_participant_left", {
+                  raceId: matchedRace.id,
+                  userId,
+                  userName: leavingName,
+                  deviceToken: leavingToken,
+                  remainingParticipants: matchedRace.participants.size,
+                  isPublicRace: true,
+                });
+              } catch {}
+            }
           }
           if ((actualPower > 0 || actualSpm > 0) && existingP.ready === false) {
             raceManager.setParticipantReadyStatus(matchedRace.id, userId, true);

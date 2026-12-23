@@ -309,6 +309,10 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         ref
             .read(garminPublicRaceAutoJoinProvider)
             .markPublicRaceManuallyLeft(state.raceId);
+        if (!state.isSpectatorOnly && !isDone && state.phase != RacePhase.idle) {
+          unawaited(ref.read(raceControllerProvider.notifier).leavePublicRace());
+          return true;
+        }
       }
       ref.read(raceControllerProvider.notifier).reset();
       return true;

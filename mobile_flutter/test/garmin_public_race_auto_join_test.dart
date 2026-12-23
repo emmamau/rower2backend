@@ -139,6 +139,10 @@ class _FakeSocketService implements RealtimeSocketService {
       publicJoinedController.stream;
 
   @override
+  Stream<Map<String, dynamic>> get publicParticipantLeftStream =>
+      const Stream.empty();
+
+  @override
   Stream<Map<String, dynamic>> get playerFinishedStream => playerFinishedController.stream;
 
   @override

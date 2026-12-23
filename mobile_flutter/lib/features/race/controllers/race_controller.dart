@@ -208,6 +208,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   StreamSubscription? _socketStatusSub;
   StreamSubscription? _socketPrivateSub;
   StreamSubscription? _socketPublicJoinedSub;
+  StreamSubscription? _socketPublicLeftSub;
   StreamSubscription? _socketPlayerFinishedSub;
   StreamSubscription? _socketFalseStartSub;
   Timer? _falseStartClearTimer;
@@ -281,6 +282,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
     // 5. Écoute des arrivées de participants en course publique
     _socketPublicJoinedSub =
         _socketService.publicParticipantJoinedStream.listen(_onPublicParticipantJoined);
+
+    // 5a. Écoute des départs de participants en course publique
+    _socketPublicLeftSub =
+        _socketService.publicParticipantLeftStream.listen(_onPublicParticipantLeft);
 
     // 5b. Écoute de l'événement explicite de franchissement de ligne d'arrivée
     _socketPlayerFinishedSub =
@@ -1801,7 +1806,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final abandoningRaceId = state.raceId;
     final abandoningGameMode = state.gameMode;
     final abandoningTargetDistance = state.targetDistance;
-    final abandoningIsPrivate = state.isPrivateSalon;
     final abandoningElapsed = _sessionChronometerSec > 0
         ? _sessionChronometerSec
         : (state.localElapsedSeconds > 0
@@ -1843,7 +1847,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       };
 
       await _apiClient.sendBoostTelemetry(payload);
-      if (abandoningIsPrivate && abandoningRaceId.isNotEmpty) {
+      if (abandoningRaceId.isNotEmpty) {
         await _apiClient.leaveRoom(
           roomId: abandoningRaceId,
           userId: userId,
@@ -1852,6 +1856,28 @@ class RaceController extends StateNotifier<RaceSessionState> {
           forceAbandon: true,
         );
       }
+    } catch (_) {}
+  }
+
+  /// Quitte volontairement une course publique avant le départ afin de libérer
+  /// immédiatement la ligne/place côté serveur et pour les autres clients.
+  Future<void> leavePublicRace() async {
+    final leavingRaceId = state.raceId;
+    final leavingMyUserId = state.myUserId;
+    reset();
+    if (leavingRaceId.isEmpty) return;
+    try {
+      final userId = leavingMyUserId.isNotEmpty
+          ? leavingMyUserId
+          : ((await _storage.getUserId()) ?? _userDisplayName);
+      final devToken = await _storage.getDeviceToken();
+      await _apiClient.leaveRoom(
+        roomId: leavingRaceId,
+        userId: userId,
+        deviceToken: devToken,
+        socketId: _socketService.socketId,
+        forceAbandon: false,
+      );
     } catch (_) {}
   }
 
@@ -2343,6 +2369,35 @@ class RaceController extends StateNotifier<RaceSessionState> {
     );
   }
 
+  void _onPublicParticipantLeft(Map<String, dynamic> data) {
+    if (!mounted) return;
+    final incomingRaceId = data['raceId']?.toString().trim().toLowerCase() ?? '';
+    final currentRaceId = state.raceId.trim().toLowerCase();
+    if (incomingRaceId.isNotEmpty && currentRaceId.isNotEmpty && incomingRaceId != currentRaceId) {
+      return;
+    }
+    final uid = data['userId']?.toString().trim() ?? '';
+    final rawUid = data['rawUserId']?.toString().trim() ?? '';
+    if (uid.isEmpty && rawUid.isEmpty) return;
+
+    final updated = state.racers
+        .where((r) =>
+            !(uid.isNotEmpty && _isSameUserId(r.userId, uid)) &&
+            !(rawUid.isNotEmpty && _isSameUserId(r.userId, rawUid)))
+        .toList();
+    if (updated.length == state.racers.length) return;
+
+    final rankData = computeLiveRankAndGaps(updated, state.myUserId);
+    state = state.copyWith(
+      racers: updated,
+      myRank: rankData.myRank,
+      totalRacers: rankData.totalRacers,
+      distToLeader: rankData.distToLeader,
+      distToPrev: rankData.distToPrev,
+      distToNext: rankData.distToNext,
+    );
+  }
+
   void _onStatusChangeReceived(Map<String, dynamic> data) {
     if (!mounted) return;
     final incomingRaceId = data['raceId']?.toString().trim().toLowerCase() ?? '';
@@ -2775,6 +2830,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _socketStatusSub?.cancel();
     _socketPrivateSub?.cancel();
     _socketPublicJoinedSub?.cancel();
+    _socketPublicLeftSub?.cancel();
     _socketPlayerFinishedSub?.cancel();
     _socketFalseStartSub?.cancel();
     _falseStartClearTimer?.cancel();
