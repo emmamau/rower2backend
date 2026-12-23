@@ -763,20 +763,34 @@
           aria-labelledby="rr-leave-modal-title"
           (click)="$event.stopPropagation()">
           <h3 id="rr-leave-modal-title" class="rr-leave-modal-title">{{ i18n.t('LEAVE_MODAL_TITLE') }}</h3>
-          <p class="rr-leave-modal-desc">
-            {{ i18n.t('LEAVE_MODAL_DESC') }}
-          </p>
-          <div class="rr-leave-modal-actions">
-            <button type="button" (click)="confirmCloseViewOnly()" class="rr-leave-btn rr-leave-btn--primary">
-              {{ i18n.t('LEAVE_MODAL_CLOSE_VIEW_BTN') }}
-            </button>
-            <button type="button" (click)="confirmAbandonAllDevices()" class="rr-leave-btn rr-leave-btn--danger">
-              {{ i18n.t('LEAVE_MODAL_ABANDON_ALL_BTN') }}
-            </button>
-            <button type="button" (click)="cancelLeaveChoiceModal()" class="rr-leave-btn rr-leave-btn--ghost">
-              {{ i18n.t('BTN_CANCEL') }}
-            </button>
-          </div>
+          @if (isCurrentUserAbandoned()) {
+            <p class="rr-leave-modal-desc">
+              {{ i18n.t('LEAVE_MODAL_ABANDONED_DESC') }}
+            </p>
+            <div class="rr-leave-modal-actions">
+              <button type="button" (click)="cancelLeaveChoiceModal()" class="rr-leave-btn rr-leave-btn--primary">
+                {{ i18n.t('LEAVE_MODAL_STAY_BTN') }}
+              </button>
+              <button type="button" (click)="confirmAbandonAllDevices()" class="rr-leave-btn rr-leave-btn--danger">
+                {{ i18n.t('LEAVE_MODAL_QUIT_PERMANENTLY_BTN') }}
+              </button>
+            </div>
+          } @else {
+            <p class="rr-leave-modal-desc">
+              {{ i18n.t('LEAVE_MODAL_DESC') }}
+            </p>
+            <div class="rr-leave-modal-actions">
+              <button type="button" (click)="confirmCloseViewOnly()" class="rr-leave-btn rr-leave-btn--primary">
+                {{ i18n.t('LEAVE_MODAL_CLOSE_VIEW_BTN') }}
+              </button>
+              <button type="button" (click)="confirmAbandonAllDevices()" class="rr-leave-btn rr-leave-btn--danger">
+                {{ i18n.t('LEAVE_MODAL_ABANDON_ALL_BTN') }}
+              </button>
+              <button type="button" (click)="cancelLeaveChoiceModal()" class="rr-leave-btn rr-leave-btn--ghost">
+                {{ i18n.t('BTN_CANCEL') }}
+              </button>
+            </div>
+          }
         </div>
       </div>
     }

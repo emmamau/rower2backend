@@ -4217,7 +4217,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  private isCurrentUserAbandoned(): boolean {
+  public isCurrentUserAbandoned(): boolean {
     if (isAbandonedStatus(this.myActivity?.status)) {
       return true;
     }
@@ -4393,6 +4393,9 @@ export class AppComponent implements OnInit, OnDestroy {
 
   confirmCloseViewOnly(): void {
     this.isLeaveChoiceModalOpen = false;
+    if (this.isCurrentUserAbandoned()) {
+      return;
+    }
     this.executeLeaveRace(this.pendingLeaveHasLane, true, true, false);
   }
 
