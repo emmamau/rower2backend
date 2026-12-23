@@ -468,7 +468,7 @@ void main() {
       expect(socket.joinedRaces, contains('public_race_101'));
     });
 
-    test('auto-switches as pre-registered spectator on wait_next event', () async {
+    test('ignores wait_next event and does not auto-switch as spectator', () async {
       api.returnWaitNext = true;
       final service = container.read(garminPublicRaceAutoJoinProvider);
 
@@ -478,16 +478,39 @@ void main() {
         'action': 'wait_next',
         'status': 'RUNNING',
         'userId': 'user_42',
+        'deviceToken': 'tok_garmin_abc',
       });
 
-      expect(handled, isTrue);
-      expect(api.joinPublicCalls, 1);
-      expect(api.getNextPublicCalls, 1);
+      expect(handled, isFalse);
+      expect(api.joinPublicCalls, 0);
+      expect(api.getNextPublicCalls, 0);
 
       final raceState = container.read(raceControllerProvider);
-      expect(raceState.raceId, 'public_race_101');
-      expect(raceState.isSpectatorOnly, isTrue);
-      expect(raceState.isPrivateSalon, isFalse);
+      expect(raceState.phase, RacePhase.idle);
+      expect(raceState.raceId, isEmpty);
+    });
+
+    test('ignores fromPendingQueue event and missing deviceToken', () async {
+      final service = container.read(garminPublicRaceAutoJoinProvider);
+
+      final pendingHandled = await service.handlePublicParticipantJoined({
+        'raceId': 'public_race_101',
+        'type': 'public',
+        'action': 'join',
+        'fromPendingQueue': true,
+        'userId': 'user_42',
+        'deviceToken': 'tok_garmin_abc',
+      });
+      final noTokenHandled = await service.handlePublicParticipantJoined({
+        'raceId': 'public_race_101',
+        'type': 'public',
+        'action': 'join',
+        'userId': 'user_42',
+      });
+
+      expect(pendingHandled, isFalse);
+      expect(noTokenHandled, isFalse);
+      expect(api.joinPublicCalls, 0);
     });
 
     test('ignores event belonging to another user/device', () async {
@@ -534,6 +557,7 @@ void main() {
         'raceId': 'public_race_101',
         'action': 'join',
         'userId': 'user_42',
+        'deviceToken': 'tok_garmin_abc',
       });
       expect(first, isTrue);
       expect(api.joinPublicCalls, 1);
@@ -546,6 +570,7 @@ void main() {
         'raceId': 'public_race_102',
         'action': 'join',
         'userId': 'user_42',
+        'deviceToken': 'tok_garmin_abc',
       });
       expect(second, isTrue);
       expect(api.joinPublicCalls, 2);
@@ -560,6 +585,7 @@ void main() {
         'raceId': 'public_race_101',
         'action': 'join',
         'userId': 'user_42',
+        'deviceToken': 'tok_garmin_abc',
       });
       expect(first, isTrue);
       expect(api.joinPublicCalls, 1);
@@ -574,6 +600,7 @@ void main() {
         'raceId': 'public_race_101',
         'action': 'join',
         'userId': 'user_42',
+        'deviceToken': 'tok_garmin_abc',
       });
       expect(blocked, isFalse);
       expect(api.joinPublicCalls, 1);
@@ -584,6 +611,7 @@ void main() {
         'raceId': 'public_race_102',
         'action': 'join',
         'userId': 'user_42',
+        'deviceToken': 'tok_garmin_abc',
       });
       expect(nextRace, isTrue);
       expect(api.joinPublicCalls, 2);
@@ -596,6 +624,7 @@ void main() {
         'raceId': 'public_race_101',
         'action': 'join',
         'userId': 'user_42',
+        'deviceToken': 'tok_garmin_abc',
       });
       expect(afterClear, isTrue);
       expect(api.joinPublicCalls, 3);
