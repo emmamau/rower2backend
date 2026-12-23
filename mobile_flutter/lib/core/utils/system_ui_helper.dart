@@ -37,9 +37,33 @@ class SystemUiHelper {
     bool right = true,
     bool bottom = true,
   }) {
-    final size = MediaQuery.sizeOf(context);
-    final features = MediaQuery.displayFeaturesOf(context);
-    if (features.isEmpty || size.isEmpty) {
+    return computeCutoutOnlyPadding(
+      size: MediaQuery.sizeOf(context),
+      displayFeatures: MediaQuery.displayFeaturesOf(context),
+      left: left,
+      top: top,
+      right: right,
+      bottom: bottom,
+    );
+  }
+
+  /// Implémentation pure de [cutoutOnlyPaddingOf].
+  ///
+  /// Rattache chaque découpe au bord d'écran le plus proche plutôt que de se
+  /// fier au ratio largeur/hauteur (un poinçon caméra circulaire/carré sur le
+  /// bord gauche ou droit en paysage a `width >= height` et pourrait sinon
+  /// être confondu avec une découpe haute ou basse, générant une marge
+  /// verticale égale à la moitié de l'écran).
+  @visibleForTesting
+  static EdgeInsets computeCutoutOnlyPadding({
+    required Size size,
+    required List<DisplayFeature> displayFeatures,
+    bool left = true,
+    bool top = true,
+    bool right = true,
+    bool bottom = true,
+  }) {
+    if (displayFeatures.isEmpty || size.isEmpty) {
       return EdgeInsets.zero;
     }
 
@@ -48,28 +72,52 @@ class SystemUiHelper {
     double padRight = 0;
     double padBottom = 0;
 
-    final halfW = size.width / 2;
-    final halfH = size.height / 2;
+    final isLandscape = size.width >= size.height;
 
-    for (final feature in features) {
+    for (final feature in displayFeatures) {
       if (feature.type != DisplayFeatureType.cutout) continue;
       final bounds = feature.bounds;
       if (bounds.isEmpty) continue;
 
-      final isHorizontalEdge = bounds.width >= bounds.height;
-      if (isHorizontalEdge) {
-        if (top && bounds.center.dy < halfH) {
-          padTop = math.max(padTop, bounds.bottom.clamp(0.0, size.height));
-        } else if (bottom && bounds.center.dy >= halfH) {
-          padBottom =
-              math.max(padBottom, (size.height - bounds.top).clamp(0.0, size.height));
+      final distLeft = bounds.left.clamp(0.0, size.width);
+      final distRight = (size.width - bounds.right).clamp(0.0, size.width);
+      final distTop = bounds.top.clamp(0.0, size.height);
+      final distBottom = (size.height - bounds.bottom).clamp(0.0, size.height);
+
+      final minHorizontal = math.min(distLeft, distRight);
+      final minVertical = math.min(distTop, distBottom);
+
+      // Sur un coin équidistant, on privilégie les bords latéraux en paysage
+      // (pour préserver la hauteur de la vue 3D/HUD) et haut/bas en portrait.
+      final useHorizontalEdge = isLandscape
+          ? minHorizontal <= minVertical
+          : minHorizontal < minVertical;
+
+      if (useHorizontalEdge) {
+        if (distLeft <= distRight) {
+          if (left) {
+            padLeft = math.max(padLeft, bounds.right.clamp(0.0, size.width));
+          }
+        } else {
+          if (right) {
+            padRight = math.max(
+              padRight,
+              (size.width - bounds.left).clamp(0.0, size.width),
+            );
+          }
         }
       } else {
-        if (left && bounds.center.dx < halfW) {
-          padLeft = math.max(padLeft, bounds.right.clamp(0.0, size.width));
-        } else if (right && bounds.center.dx >= halfW) {
-          padRight =
-              math.max(padRight, (size.width - bounds.left).clamp(0.0, size.width));
+        if (distTop <= distBottom) {
+          if (top) {
+            padTop = math.max(padTop, bounds.bottom.clamp(0.0, size.height));
+          }
+        } else {
+          if (bottom) {
+            padBottom = math.max(
+              padBottom,
+              (size.height - bounds.top).clamp(0.0, size.height),
+            );
+          }
         }
       }
     }
