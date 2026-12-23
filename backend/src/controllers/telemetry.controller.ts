@@ -649,6 +649,43 @@ export class TelemetryController {
       const incomingSeq = Number.isFinite(incomingSeqRaw) && incomingSeqRaw > 0 ? Math.floor(incomingSeqRaw) : undefined;
       const TELEMETRY_PRIORITY_TIMEOUT_MS = 10000;
 
+      const computeQuickRankSnapshot = (targetRaceId: string, targetUserId: string, myDist: number) => {
+        const racersMap = new Map<string, any>();
+        for (const m of userStore.findActivitiesByRaceId(targetRaceId)) {
+          const st = typeof m.get === "function" ? m.get("status") : m.status;
+          const uid = String((typeof m.get === "function" ? m.get("userId") : m.userId) || "");
+          if (uid && st !== "abandoned") {
+            racersMap.set(uid, m);
+          }
+        }
+        const sorted = RaceManager.sortRanking(Array.from(racersMap.values()));
+        if (sorted.length === 0) return {};
+        const myIdx = sorted.findIndex((a: any) => String(typeof a.get === "function" ? a.get("userId") : a.userId) === targetUserId);
+        const myRank = myIdx >= 0 ? myIdx + 1 : 1;
+        const leaderDist = Number((typeof sorted[0].get === "function" ? sorted[0].get("netDistance") : sorted[0].netDistance) || myDist);
+        const gapM = -Math.max(0, Number((leaderDist - myDist).toFixed(1)));
+        let distToPrev = 0;
+        let distToNext = 0;
+        if (myIdx > 0) {
+          const prevDist = Number((typeof sorted[myIdx - 1].get === "function" ? sorted[myIdx - 1].get("netDistance") : sorted[myIdx - 1].netDistance) || 0);
+          distToPrev = Math.max(0, Math.round(prevDist - myDist));
+        }
+        if (myIdx >= 0 && myIdx < sorted.length - 1) {
+          const nextDist = Number((typeof sorted[myIdx + 1].get === "function" ? sorted[myIdx + 1].get("netDistance") : sorted[myIdx + 1].netDistance) || 0);
+          distToNext = Math.max(0, Math.round(myDist - nextDist));
+        }
+        return {
+          rk: myRank,
+          finalRank: myRank,
+          tot: sorted.length,
+          gapM,
+          leadDistM: leaderDist,
+          distToLeader: Math.max(0, leaderDist - myDist),
+          distToPrev,
+          distToNext,
+        };
+      };
+
       if (participantEntry) {
         const isAtStartWithActiveEffort =
           prevNetDist === 0 &&
@@ -673,6 +710,7 @@ export class TelemetryController {
             normDistM: prevNetDist,
             exactDistM: Number(participantEntry.exactDistance ?? prevNetDist),
             status: (matchedRace?.status === "RUNNING" ? "RUNNING" : matchedRace?.status) || "RUNNING",
+            ...computeQuickRankSnapshot(raceId, userId, prevNetDist),
           });
           return;
         }
@@ -728,6 +766,7 @@ export class TelemetryController {
             activeTelemetryClientId: participantEntry.activeTelemetryClientId,
             normDistM: prevNetDist,
             status: (matchedRace?.status === "RUNNING" ? "RUNNING" : matchedRace?.status) || "RUNNING",
+            ...computeQuickRankSnapshot(raceId, userId, prevNetDist),
           });
           return;
         }

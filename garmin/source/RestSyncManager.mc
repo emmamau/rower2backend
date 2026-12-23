@@ -19,6 +19,8 @@ class RestSyncManager {
     private var _pendingDeviceName as String?;
     private var _finalRetryCount as Number = 0;
     private var _finalRetryTimer as Timer.Timer?;
+    private var _syncSeq as Number = 0;
+    private var _syncSeqActivityId as String = "";
     private var _delegate as BleDelegate?;
 
     function initialize(delegate as BleDelegate?) {
@@ -301,6 +303,12 @@ class RestSyncManager {
             "heartRate" => model.heartRate
         };
 
+        if (!activityId.equals(_syncSeqActivityId)) {
+            _syncSeqActivityId = activityId;
+            _syncSeq = 0;
+        }
+        _syncSeq += 1;
+
         var payload = {
             "raceId" => activityId,
             "userId" => userId,
@@ -308,7 +316,7 @@ class RestSyncManager {
             "raceMode" => raceMode,
             "status" => status,
             "targetDistance" => targetDistance,
-            "seq" => model.strokeCount,
+            "seq" => _syncSeq,
             "timestamp" => System.getTimer(),
             "elapsedTime" => model.elapsedTime,
             "currentDistance" => sendDist,

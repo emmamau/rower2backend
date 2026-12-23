@@ -2751,22 +2751,29 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
     public function onLiveSyncResponse(data as Dictionary) as Void {
         if (_view != null && _activityStatus.equals("in_progress")) {
-            var rank = 1;
-            var total = 1;
-            var dLeader = 0;
-            var dPrev = 0;
-            var dNext = 0;
+            var view = _view as RowerView;
+            var hasRank = false;
+            var hasTotal = false;
+            var rank = view.getCurrentRank();
+            var total = view.getTotalRacers();
+            var dLeader = view.getDistToLeader();
+            var dPrev = view.getDistToPrev();
+            var dNext = view.getDistToNext();
 
             if (data.hasKey("rk") && data.get("rk") != null) {
                 rank = data.get("rk") as Number;
+                hasRank = true;
             } else if (data.hasKey("rank") && data.get("rank") != null) {
                 rank = data.get("rank") as Number;
+                hasRank = true;
             }
 
             if (data.hasKey("tot") && data.get("tot") != null) {
                 total = data.get("tot") as Number;
+                hasTotal = true;
             } else if (data.hasKey("totalRacers") && data.get("totalRacers") != null) {
                 total = data.get("totalRacers") as Number;
+                hasTotal = true;
             }
 
             if (data.hasKey("gapM") && data.get("gapM") != null) {
@@ -2804,11 +2811,13 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                     }
                     var pct = (_targetDistance > 0) ? (_model.totalDistance.toFloat() / _targetDistance.toFloat()) : 0.0f;
                     if (pct > 1.0f) { pct = 1.0f; }
-                    (_view as RowerView).updateRowerData(_model, _model.totalDistance, pct);
+                    view.updateRowerData(_model, _model.totalDistance, pct);
                 }
             }
 
-            (_view as RowerView).setLiveRank(rank, total, dLeader, dPrev, dNext);
+            if (hasRank || hasTotal) {
+                view.setLiveRank(rank, total, dLeader, dPrev, dNext);
+            }
 
             if (data.hasKey("isFinished") && data.get("isFinished") == true) {
                 _serverConfirmedFinish = true;
