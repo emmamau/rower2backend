@@ -1553,6 +1553,11 @@ body.app-pseudo-fullscreen .game-container {
   gap: 0.35rem;
 }
 .regatta-quick-nav-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  box-sizing: border-box;
   margin-bottom: 0.35rem;
 }
 .btn-cockpit-quick {
@@ -1626,9 +1631,17 @@ body.app-pseudo-fullscreen .game-container {
   transform: translateY(-1px);
 }
 
+/* Groupe droit de la barre rapide (minuteur + pastille réseau Wi-Fi) */
+.regatta-nav-right-cluster {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
 /* Minuteur de course intégré à droite de la barre rapide (notamment en mode paysage) */
 .regatta-nav-timer {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
 }
@@ -6786,8 +6799,15 @@ app-cockpit-view {
     padding-right: max(8px, env(safe-area-inset-right, 0px)) !important;
     box-sizing: border-box !important;
   }
-  .regatta-quick-nav-bar .regatta-nav-timer {
+  .regatta-quick-nav-bar .regatta-nav-right-cluster {
     margin-left: auto !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    flex-shrink: 0 !important;
+  }
+  .regatta-quick-nav-bar .regatta-nav-timer {
+    margin-left: 0 !important;
     display: inline-flex !important;
   }
   .regatta-quick-nav-bar .nav-timer-pill {

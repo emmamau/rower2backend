@@ -95,7 +95,7 @@ test('2. Solo race in "first_stroke" mode immediately starts (RUNNING) upon rece
   }
 });
 
-test('3. Solo race can switch between "first_stroke" and "countdown" mode via /start', async () => {
+test('3. Solo race strictly stays in "first_stroke" LOBBY and ignores countdown requests via /start', async () => {
   const { baseUrl, close } = await createTestServer();
   try {
     const hostId = `solo_switch_${Date.now()}`;
@@ -113,22 +113,10 @@ test('3. Solo race can switch between "first_stroke" and "countdown" mode via /s
     assert.equal(createRes.status, 201);
     const created = await createRes.json();
     const raceId = created.race.id;
+    assert.equal(created.race.botStartMode, 'first_stroke');
+    assert.equal(created.race.internalStatus, 'LOBBY');
 
-    // Switch to first_stroke
-    const startRes1 = await fetch(`${baseUrl}/api/v1/races/private/${raceId}/start`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        hostUserId: hostId,
-        botStartMode: 'first_stroke',
-      }),
-    });
-    assert.equal(startRes1.status, 200);
-    const data1 = await startRes1.json();
-    assert.equal(data1.race.botStartMode, 'first_stroke');
-    assert.equal(data1.race.internalStatus, 'LOBBY');
-
-    // Launch countdown of 10s
+    // Attempt to launch countdown of 10s must be ignored -> stays LOBBY + first_stroke
     const startRes2 = await fetch(`${baseUrl}/api/v1/races/private/${raceId}/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -140,13 +128,14 @@ test('3. Solo race can switch between "first_stroke" and "countdown" mode via /s
     });
     assert.equal(startRes2.status, 200);
     const data2 = await startRes2.json();
-    assert.equal(data2.race.internalStatus, 'COUNTDOWN');
+    assert.equal(data2.race.botStartMode, 'first_stroke');
+    assert.equal(data2.race.internalStatus, 'LOBBY');
   } finally {
     await close();
   }
 });
 
-test('4. Bot duel defaults to "first_stroke", stays in LOBBY after PIN join & idle telemetry, and starts countdown on Démarrer button', async () => {
+test('4. Bot duel strictly locks to "first_stroke", stays in LOBBY on idle telemetry & /start, and starts only on first stroke', async () => {
   const { baseUrl, close } = await createTestServer();
   try {
     const hostId = `duel_bot_user_${Date.now()}`;
@@ -208,7 +197,7 @@ test('4. Bot duel defaults to "first_stroke", stays in LOBBY after PIN join & id
     const checkLobby = await checkLobbyRes.json();
     assert.equal(checkLobby.race.internalStatus, 'LOBBY', 'Race must remain in LOBBY when no stroke was rowed');
 
-    // 3. Click "Démarrer" button -> must trigger 15s COUNTDOWN and switch botStartMode to countdown
+    // 3. Calling /start with countdown on bot duel must NOT trigger countdown (first_stroke invariant)
     const startBtnRes = await fetch(`${baseUrl}/api/rooms/${raceId}/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -219,10 +208,10 @@ test('4. Bot duel defaults to "first_stroke", stays in LOBBY after PIN join & id
     });
     assert.equal(startBtnRes.status, 200);
     const startBtnData = await startBtnRes.json();
-    assert.equal(startBtnData.race.internalStatus, 'COUNTDOWN');
-    assert.equal(startBtnData.race.botStartMode, 'countdown');
+    assert.equal(startBtnData.race.internalStatus, 'LOBBY');
+    assert.equal(startBtnData.race.botStartMode, 'first_stroke');
 
-    // 4. Telemetry during COUNTDOWN must NOT bypass countdown
+    // 4. First real stroke telemetry immediately transitions bot duel to RUNNING
     await fetch(`${baseUrl}/api/v1/telemetry`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -235,9 +224,9 @@ test('4. Bot duel defaults to "first_stroke", stays in LOBBY after PIN join & id
         strokeRate: 24,
       }),
     });
-    const checkCountdownRes = await fetch(`${baseUrl}/api/v1/races/private/${raceId}`);
-    const checkCountdown = await checkCountdownRes.json();
-    assert.equal(checkCountdown.race.internalStatus, 'COUNTDOWN', 'Race must stay in COUNTDOWN until countdown finishes');
+    const checkRunningRes = await fetch(`${baseUrl}/api/v1/races/private/${raceId}`);
+    const checkRunning = await checkRunningRes.json();
+    assert.equal(checkRunning.race.internalStatus, 'RUNNING', 'Bot duel must transition to RUNNING on first stroke');
   } finally {
     await close();
   }

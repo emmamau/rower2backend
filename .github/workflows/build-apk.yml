@@ -5,6 +5,7 @@ on:
     branches: [ develop, main, version1, master ]
     tags:
       - 'v*.*.*'
+      - '[0-9]*.*.*'
   pull_request:
     branches: [ develop, main, version1, master ]
   workflow_dispatch:
@@ -113,7 +114,7 @@ jobs:
           TARGET_WEB_URL="https://rowerrace-web-dev.onrender.com"
           RAW_TAG=""
 
-          if [ "$REF_TYPE" = "tag" ] && echo "$REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+          if [ "$REF_TYPE" = "tag" ] && echo "$REF_NAME" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+$'; then
             if git merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
               TARGET_ENV="prod"
               TARGET_API_URL="https://rower-api-service.onrender.com"
@@ -125,7 +126,7 @@ jobs:
           fi
 
           if [ -z "$RAW_TAG" ]; then
-            RAW_TAG="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo '')"
+            RAW_TAG="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --match '[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || echo '')"
           fi
           CLEAN_VERSION="${RAW_TAG#v}"
           CLEAN_VERSION="${CLEAN_VERSION#V}"

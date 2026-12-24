@@ -3878,7 +3878,10 @@ export class AppComponent implements OnInit, OnDestroy {
     if (!this.isOrganizerOfActiveRoom) return false;
     const race: any = this.activePrivateRoom.race || this.activePrivateRoom;
     const isSolo = Boolean(race?.isSolo || (this.activePrivateRoom as any)?.isSolo);
-    const minRequiredKayaks = isSolo ? 1 : 2;
+    const isBotDuel = Boolean(race?.isBotDuel || (this.activePrivateRoom as any)?.isBotDuel);
+    // Invariant métier : Solo et Duel Bot démarrent exclusivement au 1er coup de rame (jamais de décompte).
+    if (isSolo || isBotDuel) return false;
+    const minRequiredKayaks = 2;
     if (this.engagedKayaksCountInActiveRoom < minRequiredKayaks) return false;
     if (!this.isWatchEngaged) return false;
     const st = String(this.activePrivateRoom.status || this.activePrivateRoom.race?.status || '').toLowerCase();
@@ -9006,17 +9009,17 @@ export class AppComponent implements OnInit, OnDestroy {
     this.updateDocumentTitle();
     this.syncSocketRoom(room.race.id);
 
-    // Synchroniser immédiatement les participants engagés (bots ou humains ayant validé le PIN sur leur montre) sur leurs lignes d'eau
+    // Synchroniser immédiatement les participants sur leurs lignes d'eau (position initiale 0m)
     const roomParts = room?.race?.participants || [];
     if (Array.isArray(roomParts) && roomParts.length > 0) {
       for (const p of roomParts) {
         if (!p.userId) continue;
         const isBot = Boolean(p.isBot) || String(p.userId).startsWith('bot_');
-        const isEngagedOnLane = isBot || Boolean(p.pinValidated !== false && p.connectionState !== 'PENDING_PIN');
+        const isMe = Boolean(this.activeUserId && p.userId === this.activeUserId);
+        const isEngagedOnLane = isBot || isMe || Boolean(p.pinValidated !== false && p.connectionState !== 'PENDING_PIN');
         if (!isEngagedOnLane) continue;
         const pLane = Number(p.lane) || (this.liveMetricsList.length + 1);
         if (!this.liveMetricsList.some(m => m.userId === p.userId || m.lane === pLane)) {
-          const isMe = p.userId === this.activeUserId;
           const pKayak = (isMe && this.committedKayakCustomization)
             ? this.committedKayakCustomization
             : p.kayak;
@@ -9037,8 +9040,33 @@ export class AppComponent implements OnInit, OnDestroy {
           } as any);
         }
       }
-      this.liveMetricsList = [...this.liveMetricsList];
     }
+    // Invariant métier : dès l'entrée dans un salon (solo, duel_bot, duel_player, multiplayer),
+    // le kayak du joueur doit immédiatement apparaître sur sa ligne d'eau à 0m.
+    const adminAsSpectator = Boolean((room as any)?.adminAsSpectator || (room?.race as any)?.adminAsSpectator);
+    if (!isPreview && !adminAsSpectator && this.activeUserId && !this.liveMetricsList.some(m => m.userId === this.activeUserId)) {
+      const usedLanes = new Set(this.liveMetricsList.map(m => Number(m.lane) || 0).filter(l => l > 0));
+      let myLane = Number(this.myAssignedLane) || 1;
+      while (usedLanes.has(myLane)) {
+        myLane++;
+      }
+      this.liveMetricsList.push({
+        lane: myLane,
+        userId: this.activeUserId,
+        name: this.currentUser?.name || this.currentUser?.login || this.activeUserId,
+        dist: 0,
+        split: 120,
+        watts: 0,
+        spm: 0,
+        ready: true,
+        connectionState: 'CONNECTED',
+        kayak: this.committedKayakCustomization,
+        status: room.race?.status === 'RUNNING' ? 'in_progress' : 'waiting',
+        isBot: false,
+        isPaired: Boolean(this.isPaired)
+      } as any);
+    }
+    this.liveMetricsList = [...this.liveMetricsList];
 
     this.pendingRegattaLaunch = false;
     this.isRegattaLaunchSplashOpen = false;

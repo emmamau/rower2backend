@@ -112,15 +112,11 @@ class WristRowerEstimator {
     private static const MAX_AEFF_STEP_MS2         = 0.60f;    // Max +/-0.60 m/s^2 jump per stroke
     private static const AEFF_SESSION_BASE_ALPHA   = 0.0381f;  // Legacy telemetry baseline EMA
     private static const AEFF_SESSION_BASE_MIN     = 2.00f;    // Floor preventing division instability
-    private static const AEFF_RATIO_MIN            = 0.80f;    // Lower clamp on normalized a_eff ratio
-    private static const AEFF_RATIO_MAX            = 1.25f;    // Upper clamp on normalized a_eff ratio
 
     // Handle length (cm -> m) physiological bounds & impulse-driven EMA stabilization (55..125 cm)
     public static const MIN_HANDLE_LENGTH_M        = 0.55f;    // Covers short/arm-only strokes (~60 cm)
     public static const MAX_HANDLE_LENGTH_M        = 1.25f;    // Physiological upper bound (125 cm)
     private static const HANDLE_LEN_BASE_M         = 1.15f;    // Nominal handle length at CAL_REF_IMPULSE_MS
-    private static const HANDLE_LEN_REF_AEFF       = 5.60f;    // Legacy reference a_eff
-    private static const HANDLE_LEN_SLOPE          = 0.008f;   // Legacy a_eff slope (compat)
     private static const HANDLE_LEN_IMPULSE_SLOPE  = 0.061f;   // Pull-length sensitivity to absolute drive impulse (m per m/s)
     private static const HANDLE_LEN_EMA_ALPHA      = 0.10f;    // Slow EMA when cadence is steady (anti-drift)
     private static const HANDLE_LEN_EMA_FAST_ALPHA = 0.20f;    // More responsive EMA when cadence changes

@@ -112,7 +112,6 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _isBleRowerReady as Boolean = false;
     private var _isWaitingForReadyOrHost as Boolean = false;
     private var _isRaceEngaged as Boolean = false;
-    private var _entryAuthorized as Boolean = false;
     private var _pendingFinalRank as Number = 1;
     private var _pendingFinalPodium as Array<Dictionary> = [] as Array<Dictionary>;
     private var _isWristMode as Boolean = false;
@@ -2214,9 +2213,6 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             var view = _view as RowerView;
             var isWaitNext = (data.hasKey("action") && data.get("action") != null && data.get("action").toString().equals("wait_next"));
             _isRaceEngaged = !isWaitNext;
-            if (data.hasKey("entryAuthorized") && data.get("entryAuthorized") == true) {
-                _entryAuthorized = true;
-            }
             if (data.hasKey("userId") && data.get("userId") != null) {
                 var resolvedId = data.get("userId").toString();
                 if (resolvedId.length() > 0 && !resolvedId.equals("anonymous")) {
@@ -3086,9 +3082,6 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         if (data.hasKey("internalStatus") && data.get("internalStatus") != null && data.get("internalStatus").toString().equals("LOBBY")) {
             isLobbyWait = true;
         }
-        var isAutoStartFirstStrokePin = ((gameMode.equals("solo") || gameMode.equals("bot_duel") || _isBotDuel) && _botStartMode.equals("first_stroke"));
-        _isWaitingForReadyOrHost = (isLobbyWait && !isAutoStartFirstStrokePin);
-
         var gameMode = "";
         if (data.hasKey("gameMode") && data.get("gameMode") != null) {
             gameMode = data.get("gameMode").toString();
@@ -3101,6 +3094,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         } else {
             gameMode = "multi";
         }
+
+        var isAutoStartFirstStrokePin = ((gameMode.equals("solo") || gameMode.equals("bot_duel") || _isBotDuel) && _botStartMode.equals("first_stroke"));
+        _isWaitingForReadyOrHost = (isLobbyWait && !isAutoStartFirstStrokePin);
 
         var totalPlayers = 1;
         if (gameMode.equals("solo")) {
@@ -3184,9 +3180,6 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     public function onRoomReadyConfirmed(data as Dictionary) as Void {
         if (_view != null && data != null) {
             var view = _view as RowerView;
-            if (data.hasKey("entryAuthorized") && data.get("entryAuthorized") == true) {
-                _entryAuthorized = true;
-            }
             if (data.hasKey("waitingStatusMessage") && data.get("waitingStatusMessage") != null) {
                 view.setWaitingStatusMessage(data.get("waitingStatusMessage").toString());
             } else {

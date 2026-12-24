@@ -1,0 +1,158 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const express = require('express');
+
+const initTelemetryRoutes = require('../dist/routes/telemetry.routes').default;
+const initRaceRoutes = require('../dist/routes/race.routes').default;
+const initRoomRoutes = require('../dist/routes/room.routes').default;
+
+function createTestServer() {
+  const app = express();
+  app.use(express.json());
+  initTelemetryRoutes(app);
+  initRaceRoutes(app);
+  initRoomRoutes(app);
+  const server = http.createServer(app);
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      resolve({
+        baseUrl: `http://127.0.0.1:${server.address().port}`,
+        close: () => new Promise((r) => server.close(r)),
+      });
+    });
+  });
+}
+
+test('Invariant: solo and duel_bot strictly lock to first_stroke, never leak 24h timer, and ignore /start countdown', async () => {
+  const { baseUrl, close } = await createTestServer();
+  try {
+    for (const mode of [
+      { label: 'solo', body: { isSolo: true, botStartMode: 'countdown' } },
+      { label: 'duel_bot', body: { isBotDuel: true, botStartMode: 'countdown', botMaxPace: 130 } },
+    ]) {
+      const hostId = `inv_${mode.label}_${Date.now()}`;
+      const createRes = await fetch(`${baseUrl}/api/v1/races/private`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...mode.body,
+          targetDistance: 2000,
+          hostUserId: hostId,
+          hostUserName: 'Emma',
+        }),
+      });
+      assert.equal(createRes.status, 201, `${mode.label} creation should succeed`);
+      const created = await createRes.json();
+
+      assert.equal(created.race.botStartMode, 'first_stroke', `${mode.label} must force first_stroke`);
+      assert.equal(created.race.internalStatus, 'LOBBY');
+      assert.equal(created.secondsRemaining, 0, `${mode.label} must not expose 24h secondsRemaining`);
+      assert.equal(created.startAtServerMs, undefined, `${mode.label} must not expose startAtServerMs`);
+      assert.equal(created.race.startTime, undefined, `${mode.label} must not leak 24h lobbyEndsAt in startTime`);
+
+      // Attempt to force countdown via /start must be ignored and keep LOBBY + first_stroke
+      const startRes = await fetch(`${baseUrl}/api/v1/races/private/${created.race.id}/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hostUserId: hostId, countdownSeconds: 15, botStartMode: 'countdown' }),
+      });
+      assert.equal(startRes.status, 200);
+      const started = await startRes.json();
+      assert.equal(started.race.internalStatus, 'LOBBY', `${mode.label} must stay in LOBBY without countdown`);
+      assert.equal(started.race.botStartMode, 'first_stroke');
+      assert.equal(started.secondsRemaining, 0);
+
+      // First telemetry stroke starts the race immediately
+      const telemRes = await fetch(`${baseUrl}/api/v1/telemetry`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: hostId,
+          raceId: created.race.id,
+          userName: 'Emma',
+          netDistance: 8,
+          power: 190,
+          strokeRate: 26,
+          pace: 122,
+        }),
+      });
+      assert.equal(telemRes.status, 200);
+
+      const afterStrokeRes = await fetch(`${baseUrl}/api/v1/races/private/${created.race.id}`);
+      const afterStroke = await afterStrokeRes.json();
+      assert.equal(afterStroke.race.internalStatus, 'RUNNING', `${mode.label} must start on first stroke`);
+    }
+  } finally {
+    await close();
+  }
+});
+
+const raceManager = require('../dist/services/race-manager.service').default;
+
+test('Invariant: multiplayer manual room does not leak 24h timer while waiting, and starts with 15s countdown on organizer trigger', async () => {
+  const { baseUrl, close } = await createTestServer();
+  try {
+    const hostId = `inv_multi_host_${Date.now()}`;
+    const guestId = `inv_multi_guest_${Date.now()}`;
+
+    const race = raceManager.createPrivateRace({
+      title: 'Multi Invariant Room',
+      targetDistance: 2000,
+      hostUserId: hostId,
+      hostUserName: 'HostMulti',
+      startMode: 'manual',
+      requireApproval: false,
+    });
+    const raceId = race.id;
+
+    // GET room payload while waiting for host: no 24h timer leak
+    const getRes = await fetch(`${baseUrl}/api/v1/races/private/${raceId}`);
+    assert.equal(getRes.status, 200);
+    const created = await getRes.json();
+
+    assert.equal(created.race.internalStatus, 'LOBBY');
+    assert.equal(created.secondsRemaining, 0);
+    assert.equal(created.startAtServerMs, undefined);
+    assert.equal(created.race.startTime, undefined);
+
+    // Engage both host and second player via PIN so 2 kayaks are on water
+    const hostJoinRes = await fetch(`${baseUrl}/api/rooms/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: race.pinCode,
+        pin: race.pinCode,
+        userId: hostId,
+        userName: 'HostMulti',
+      }),
+    });
+    assert.equal(hostJoinRes.status, 200);
+
+    const joinRes = await fetch(`${baseUrl}/api/rooms/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: race.pinCode,
+        pin: race.pinCode,
+        userId: guestId,
+        userName: 'GuestMulti',
+      }),
+    });
+    assert.equal(joinRes.status, 200);
+
+    // Organizer triggers manual start -> mandatory 15s countdown
+    const startRes = await fetch(`${baseUrl}/api/v1/races/private/${raceId}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostUserId: hostId, countdownSeconds: 15 }),
+    });
+    assert.equal(startRes.status, 200);
+    const started = await startRes.json();
+    assert.equal(started.race.internalStatus, 'COUNTDOWN');
+    assert.ok(started.secondsRemaining >= 14 && started.secondsRemaining <= 15);
+    assert.ok(started.startAtServerMs > Date.now());
+  } finally {
+    await close();
+  }
+});

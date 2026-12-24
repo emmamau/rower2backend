@@ -1537,9 +1537,13 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         ? '#${widget.roomId}'
         : (state.raceId.isNotEmpty ? '#${state.raceId}' : i18n.t('race_fallback_title'));
 
+    final show2DCountdown = !state.isFirstStrokeMode &&
+        state.phase == RacePhase.countdown15s &&
+        state.countdownSeconds > 0 &&
+        state.countdownSeconds <= 15;
     final timerText = state.isRacing
         ? _formatMinSec(state.gameRemainingSeconds)
-        : (state.countdownSeconds > 0 ? _formatMinSec(state.countdownSeconds) : '');
+        : (show2DCountdown ? _formatMinSec(state.countdownSeconds) : '');
 
     LiveRacerMetric? followedRacer;
     if (_followedUserId != null && _followedUserId!.isNotEmpty) {

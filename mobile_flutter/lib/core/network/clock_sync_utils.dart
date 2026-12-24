@@ -96,6 +96,36 @@ int computeDeterministicElapsedSeconds(int startAtServerMs, int syncedServerNowM
     }
   }
 
+  final rawStatus = (data['internalStatus'] ??
+          raceObj?['internalStatus'] ??
+          data['status'] ??
+          raceObj?['status'] ??
+          '')
+      .toString()
+      .toUpperCase();
+  final isRunning = rawStatus == 'RUNNING' || rawStatus == 'IN_PROGRESS';
+  final isCountdown = rawStatus == 'COUNTDOWN';
+  final isFirstStrokeRoom =
+      data['isSolo'] == true ||
+      raceObj?['isSolo'] == true ||
+      data['isBotDuel'] == true ||
+      raceObj?['isBotDuel'] == true ||
+      data['gameMode']?.toString() == 'solo' ||
+      raceObj?['gameMode']?.toString() == 'solo' ||
+      data['gameMode']?.toString() == 'bot_duel' ||
+      raceObj?['gameMode']?.toString() == 'bot_duel';
+  final isWaitingWithoutCountdown =
+      !isRunning &&
+      !isCountdown &&
+      (data['waitingForHost'] == true ||
+          isFirstStrokeRoom ||
+          data['autoStart'] == false ||
+          raceObj?['autoStart'] == false);
+
+  if (isWaitingWithoutCountdown) {
+    return (serverNowMs: serverNowMs, startAtServerMs: null);
+  }
+
   final rawStart = data['startAtServerMs'] ??
       details?['startAtServerMs'] ??
       raceObj?['startAtServerMs'];

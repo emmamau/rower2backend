@@ -356,6 +356,17 @@ class RaceController extends StateNotifier<RaceSessionState> {
   /// Tick haute fréquence (50 ms) : compte à rebours déterministe et chrono de course sans dérive
   void _onHighFreqTick() {
     if (!mounted) return;
+    if (state.isFirstStrokeMode &&
+        (state.phase == RacePhase.lobbyWaiting || state.phase == RacePhase.countdown15s)) {
+      if (state.countdownSeconds != 0 || state.startAtServerMs != null) {
+        state = state.copyWith(
+          phase: RacePhase.lobbyWaiting,
+          countdownSeconds: 0,
+          clearStartAtServerMs: true,
+        );
+      }
+      return;
+    }
     final startAtMs = state.startAtServerMs;
     if (startAtMs == null) return;
 
@@ -588,7 +599,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
           : 5;
       final isInProgress = data['isRaceInProgress'] == true || raceObj?['status'] == 'in_progress';
 
-      final initialRacers = _parseParticipantsList(raceObj?['participants']);
+      final parsedPublicRacers = _parseParticipantsList(raceObj?['participants']);
+      final initialRacers = _ensureMyRacerPresent(
+        parsedPublicRacers,
+        myUserId: canonicalUserId,
+        myAssignedLane: lane,
+        isRacing: isInProgress,
+        forceNonSpectator: true,
+      );
 
       _resetPerRaceTransientState(
         leavePreviousSocketRoom: state.raceId.isNotEmpty && state.raceId != raceId,
@@ -685,7 +703,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
               _socketService.getSyncedServerNowMs(),
             )
           : cd;
-      final initialRacers = _parseParticipantsList(raceObj?['participants']);
+      final parsedPublicRacers = _parseParticipantsList(raceObj?['participants']);
+      final initialRacers = _ensureMyRacerPresent(
+        parsedPublicRacers,
+        myUserId: canonicalUserId,
+        myAssignedLane: lane,
+        isRacing: isInProgress,
+        forceNonSpectator: true,
+      );
 
       _resetPerRaceTransientState(
         leavePreviousSocketRoom: state.raceId.isNotEmpty && state.raceId != raceId,
@@ -795,15 +820,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
             : (data['isBotDuel'] == true || raceObj?['isBotDuel'] == true
                 ? 'bot_duel'
                 : 'multi'));
-    final rawBotStartMode =
-        data['botStartMode']?.toString() ?? raceObj?['botStartMode']?.toString();
-    final resolvedBotStartMode = rawBotStartMode ??
-        ((mode == 'solo' || mode == 'bot_duel') ? 'first_stroke' : 'countdown');
+    final resolvedBotStartMode =
+        (mode == 'solo' || mode == 'bot_duel') ? 'first_stroke' : 'countdown';
     final resolvedScenery = Regatta3DScenery.fromString(
       data['scenery']?.toString() ?? raceObj?['scenery']?.toString(),
     );
-    final isFirstStroke =
-        (mode == 'solo' || mode == 'bot_duel') && resolvedBotStartMode == 'first_stroke';
+    final isFirstStroke = mode == 'solo' || mode == 'bot_duel';
     final waitMsg = data['waitingStatusMessage']?.toString() ??
         (isFirstStroke
             ? _tr('race_status_first_stroke')
@@ -840,23 +862,36 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final parsedInitialRacers = _parseParticipantsList(
       raceObj?['participants'] ?? data['participants'],
     );
-    final initialRacers = parsedInitialRacers.isEmpty
-        ? _ensureMyRacerPresent(
-            parsedInitialRacers,
-            myUserId: canonicalUserId,
-            myAssignedLane: lane,
-            isRacing: isInProgress,
-          )
-        : parsedInitialRacers;
+    final initialRacers = _ensureMyRacerPresent(
+      parsedInitialRacers,
+      myUserId: canonicalUserId,
+      myAssignedLane: lane,
+      isRacing: isInProgress,
+      forceNonSpectator: true,
+    );
     final maxDurSec = data['maxDurationSeconds'] is num ? (data['maxDurationSeconds'] as num).toInt() : 3300;
     _raceMaxDurationSeconds = maxDurSec > 0 ? maxDurSec : 3300;
-    final startAtMs = _extractStartAtServerMs(
-      data,
-      fallbackCountdownSec: (!isInProgress && cd > 0 && cd <= 15) ? cd : null,
-    );
-    final syncedCd = (!isInProgress && startAtMs != null)
+    final rawStatusUpper = (raceObj?['internalStatus'] ??
+            data['internalStatus'] ??
+            raceObj?['status'] ??
+            data['status'] ??
+            '')
+        .toString()
+        .toUpperCase();
+    final isCountdownStatus = !isFirstStroke && rawStatusUpper == 'COUNTDOWN';
+    final startAtMs = (isFirstStroke && !isInProgress)
+        ? null
+        : _extractStartAtServerMs(
+            data,
+            fallbackCountdownSec: (!isInProgress && isCountdownStatus && cd > 0 && cd <= 15) ? cd : null,
+          );
+    final computedCd = (!isInProgress && !isFirstStroke && startAtMs != null)
         ? computeDeterministicCountdownSeconds(startAtMs, _socketService.getSyncedServerNowMs())
-        : cd;
+        : (isCountdownStatus ? cd : 0);
+    final isActiveCountdown15s = !isInProgress &&
+        !isFirstStroke &&
+        (isCountdownStatus || (startAtMs != null && computedCd > 0 && computedCd <= 15));
+    final syncedCd = isActiveCountdown15s ? computedCd.clamp(1, 15) : 0;
 
     final isSwitchingOrRestarting =
         state.raceId != raceId ||
@@ -876,7 +911,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     state = state.copyWith(
       phase: isInProgress
           ? RacePhase.racing
-          : (syncedCd > 0 && syncedCd <= 15 ? RacePhase.countdown15s : RacePhase.lobbyWaiting),
+          : (isActiveCountdown15s ? RacePhase.countdown15s : RacePhase.lobbyWaiting),
       raceId: raceId,
       myUserId: canonicalUserId,
       myAssignedLane: lane,
@@ -963,7 +998,13 @@ class RaceController extends StateNotifier<RaceSessionState> {
         final rawStatus = (raceObj['status'] ?? d['internalStatus'] ?? d['status'] ?? '').toString().toUpperCase();
         var nextPhase = state.phase;
         var hydratedEnded = state.wasHydratedAsEnded;
+        final isFirstStrokeRoom =
+            state.gameMode == 'solo' ||
+            state.gameMode == 'bot_duel' ||
+            raceObj['isSolo'] == true ||
+            raceObj['isBotDuel'] == true;
         if (rawStatus == 'COUNTDOWN' &&
+            !isFirstStrokeRoom &&
             state.phase != RacePhase.racing &&
             state.phase != RacePhase.finished) {
           nextPhase = RacePhase.countdown15s;
@@ -980,24 +1021,39 @@ class RaceController extends StateNotifier<RaceSessionState> {
           hydratedEnded = true;
         }
 
-        final startAtMs = _extractStartAtServerMs(
-          d,
-          fallbackCountdownSec: (nextPhase == RacePhase.countdown15s && cd > 0 && cd <= 15) ? cd : null,
-        );
-        final syncedCd = (nextPhase == RacePhase.countdown15s && startAtMs != null)
+        final startAtMs = (isFirstStrokeRoom && nextPhase != RacePhase.racing)
+            ? null
+            : _extractStartAtServerMs(
+                d,
+                fallbackCountdownSec: (nextPhase == RacePhase.countdown15s && cd > 0 && cd <= 15) ? cd : null,
+              );
+        final syncedCd = (nextPhase == RacePhase.countdown15s && !isFirstStrokeRoom && startAtMs != null)
             ? computeDeterministicCountdownSeconds(startAtMs, _socketService.getSyncedServerNowMs())
-            : ((nextPhase == RacePhase.countdown15s && cd > 0 && cd <= 15) ? cd : state.countdownSeconds);
+            : ((nextPhase == RacePhase.countdown15s && !isFirstStrokeRoom && cd > 0 && cd <= 15) ? cd : 0);
 
         final isWatchNowConnected = state.isWatchConnectedInRoom ||
             d['isPinValidatedOnWatch'] == true ||
             d['hasPlayerJoinedWaterLane'] == true ||
             raceObj['isPinValidatedOnWatch'] == true;
 
+        final ensuredRacers = (!state.isSpectatorOnly && myUid.isNotEmpty)
+            ? _ensureMyRacerPresent(
+                state.racers,
+                myUserId: myUid,
+                myAssignedLane: state.myAssignedLane,
+                isRacing: nextPhase == RacePhase.racing,
+              )
+            : state.racers;
+
         state = state.copyWith(
           phase: nextPhase,
+          myUserId: state.myUserId.isEmpty && myUid.isNotEmpty ? myUid : state.myUserId,
           wasHydratedAsEnded: hydratedEnded,
           countdownSeconds: syncedCd,
-          startAtServerMs: startAtMs ?? state.startAtServerMs,
+          startAtServerMs: (isFirstStrokeRoom && nextPhase != RacePhase.racing)
+              ? null
+              : (startAtMs ?? state.startAtServerMs),
+          clearStartAtServerMs: isFirstStrokeRoom && nextPhase != RacePhase.racing,
           isOrganizer: isOrg,
           maxParticipants: maxP,
           startMode: startMode,
@@ -1005,6 +1061,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
           privateRoomPin: pin.isNotEmpty ? pin : state.privateRoomPin,
           privateRoomCode: code.isNotEmpty ? code : state.privateRoomCode,
           isWatchConnectedInRoom: isWatchNowConnected,
+          racers: ensuredRacers,
+          totalRacers: ensuredRacers.length,
         );
         if (nextPhase == RacePhase.lobbyWaiting && !isWatchNowConnected) {
           unawaited(_scheduleAutoPinPushIfNeeded());
@@ -2002,9 +2060,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
     required String myUserId,
     required int myAssignedLane,
     required bool isRacing,
+    bool forceNonSpectator = false,
   }) {
     final trimmedUid = myUserId.trim();
-    if (trimmedUid.isEmpty || state.isSpectatorOnly) return list;
+    if (trimmedUid.isEmpty || (!forceNonSpectator && state.isSpectatorOnly)) return list;
     if (list.any((r) => _isSameUserId(r.userId, trimmedUid))) return list;
 
     final usedLanes = <int>{
@@ -2122,26 +2181,39 @@ class RaceController extends StateNotifier<RaceSessionState> {
       );
     }).toList();
 
-    // Parité front web : pendant une course active, ne jamais supprimer
-    // le kayak du joueur connecté ni un kayak abandonné même si un paquet l'omet.
-    if (state.isRacing) {
-      final mergedKeys = merged.map((r) => r.userId.trim().toLowerCase()).toSet();
-      for (final existing in existingById.values) {
-        final key = existing.userId.trim().toLowerCase();
-        if (mergedKeys.contains(key)) continue;
-        if (_isSameUserId(existing.userId, state.myUserId) || existing.status == 'abandoned') {
-          var lane = existing.lane;
-          if (lane <= 0 || usedLanes.contains(lane)) {
-            lane = 1;
-            while (usedLanes.contains(lane)) {
-              lane++;
-            }
+    // Invariant métier : ne jamais supprimer le kayak du joueur connecté (en attente, décompte ou course),
+    // et préserver les kayaks abandonnés pendant une course active.
+    final mergedKeys = merged.map((r) => r.userId.trim().toLowerCase()).toSet();
+    for (final existing in existingById.values) {
+      final key = existing.userId.trim().toLowerCase();
+      if (mergedKeys.contains(key)) continue;
+      final isMe = !state.isSpectatorOnly &&
+          state.myUserId.isNotEmpty &&
+          _isSameUserId(existing.userId, state.myUserId);
+      final keepAbandoned = state.isRacing && existing.status == 'abandoned';
+      if (isMe || keepAbandoned) {
+        var lane = existing.lane;
+        if (lane <= 0 || usedLanes.contains(lane)) {
+          lane = 1;
+          while (usedLanes.contains(lane)) {
+            lane++;
           }
-          usedLanes.add(lane);
-          merged.add(existing.copyWith(lane: lane));
-          mergedKeys.add(key);
         }
+        usedLanes.add(lane);
+        merged.add(existing.copyWith(lane: lane));
+        mergedKeys.add(key);
       }
+    }
+    if (!state.isSpectatorOnly &&
+        state.myUserId.isNotEmpty &&
+        state.phase != RacePhase.idle &&
+        !mergedKeys.contains(state.myUserId.trim().toLowerCase())) {
+      return _ensureMyRacerPresent(
+        merged,
+        myUserId: state.myUserId,
+        myAssignedLane: state.myAssignedLane,
+        isRacing: state.isRacing,
+      );
     }
 
     return merged;
@@ -2448,6 +2520,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
     final newStatus = data['status']?.toString();
     if (newStatus == 'COUNTDOWN' || newStatus == 'countdown') {
+      // Invariant métier : Solo et Duel Bot démarrent exclusivement au 1er coup de rame (jamais de décompte).
+      if (state.gameMode == 'solo' || state.gameMode == 'bot_duel') {
+        return;
+      }
       if (state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
         final details = data['details'] is Map ? Map<String, dynamic>.from(data['details'] as Map) : null;
         final incomingBotStartMode = (data['botStartMode'] ?? details?['botStartMode'])?.toString();
@@ -2535,6 +2611,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
   Future<String?> startPrivateRace() async {
     if (!state.isOrganizer) return null;
     if (state.raceId.isEmpty || state.isStartingPrivateRace) return null;
+    // Invariant métier : Solo et Duel Bot démarrent exclusivement au 1er coup de rame (jamais de décompte).
+    if (state.gameMode == 'solo' || state.gameMode == 'bot_duel') return null;
     state = state.copyWith(isStartingPrivateRace: true);
     try {
       final uid = state.myUserId.isNotEmpty ? state.myUserId : await _storage.getUserId();
@@ -2542,7 +2620,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
         state.raceId,
         userId: uid,
         countdownSeconds: 15,
-        botStartMode: (state.gameMode == 'solo' || state.gameMode == 'bot_duel') ? 'countdown' : null,
       );
       if (!mounted) return null;
       if (res.data is Map) {
@@ -2696,13 +2773,16 @@ class RaceController extends StateNotifier<RaceSessionState> {
         (incomingRaceId.isNotEmpty && incomingRaceId != currentRaceId)) {
       return;
     }
+    final isFirstStrokeRoom =
+        state.gameMode == 'solo' || state.gameMode == 'bot_duel';
     final incomingBotStartMode = data['botStartMode']?.toString();
-    if (incomingBotStartMode == 'countdown' || incomingBotStartMode == 'first_stroke') {
+    if (!isFirstStrokeRoom &&
+        (incomingBotStartMode == 'countdown' || incomingBotStartMode == 'first_stroke')) {
       state = state.copyWith(botStartMode: incomingBotStartMode);
     }
     final rawCd = data['countdownSeconds'] ?? data['secondsRemaining'];
     final hasStartTs = data['startAtServerMs'] is num;
-    if (rawCd is num || hasStartTs) {
+    if (!isFirstStrokeRoom && (rawCd is num || hasStartTs)) {
       final cd = rawCd is num ? rawCd.toInt() : 15;
       final startAtMs = _extractStartAtServerMs(data, fallbackCountdownSec: (cd > 0 && cd <= 15) ? cd : null);
       final syncedCd = startAtMs != null

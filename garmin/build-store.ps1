@@ -12,7 +12,7 @@
 
 .EXAMPLE
     .\garmin\build-store.ps1 -Env prod -Version 1.3.1 -RunTests
-    Verifies main + v*.*.* tag, bumps manifest.xml to 1.3.1, runs fenix7 unit tests, then builds the .iq package.
+    Verifies main + version tag (vX.Y.Z or X.Y.Z), bumps manifest.xml to 1.3.1, runs fenix7 unit tests, then builds the .iq package.
 
 .EXAMPLE
     .\garmin\build-store.ps1 -Env dev -Device fenix7
@@ -89,7 +89,7 @@ if (-not [string]::IsNullOrWhiteSpace($Version)) {
         ('${1}' + $Version + '${2}'),
         1
     )
-    Set-Content -Path $ManifestPath -Value $UpdatedContent -Encoding UTF8 -NoNewline
+    [System.IO.File]::WriteAllText($ManifestPath, $UpdatedContent, (New-Object System.Text.UTF8Encoding $false))
     $AppVersion = $Version
     Write-Host "[build-store] Updated manifest.xml version -> $AppVersion" -ForegroundColor Cyan
 
@@ -110,7 +110,7 @@ if (-not [string]::IsNullOrWhiteSpace($Version)) {
                 ('${1}' + $Version + '${2}'),
                 1
             )
-            Set-Content -Path $StringsPath -Value $StringsUpdated -Encoding UTF8 -NoNewline
+            [System.IO.File]::WriteAllText($StringsPath, $StringsUpdated, (New-Object System.Text.UTF8Encoding $false))
             Write-Host "[build-store] Updated $StringsPath AppVersion -> $AppVersion" -ForegroundColor Cyan
         }
     }
@@ -125,18 +125,19 @@ if (-not (Test-Path $BinDir)) {
 # Environment isolation guard: DEV builds NEVER package a Store .iq bundle
 $IsStorePackage = [string]::IsNullOrWhiteSpace($Device)
 if ($Env -eq "dev" -and $IsStorePackage) {
-    throw "REFUSED: Cannot package a Connect IQ Store .iq bundle with -Env dev. Pass -Device <model> (e.g. -Device fenix7) for local .prg sideload, or use -Env prod on main with a v*.*.* tag."
+    throw "REFUSED: Cannot package a Connect IQ Store .iq bundle with -Env dev. Pass -Device <model> (e.g. -Device fenix7) for local .prg sideload, or use -Env prod on main with a version tag (X.Y.Z or vX.Y.Z)."
 }
 
-# PROD Store package guard: require HEAD to be on main and tagged v*.*.*
+# PROD Store package guard: require HEAD to be on main and tagged X.Y.Z or vX.Y.Z
 if ($Env -eq "prod" -and $IsStorePackage -and -not $AllowUntaggedProd) {
     $CurrentBranch = (& git -C $RepoRoot rev-parse --abbrev-ref HEAD 2>$null).Trim()
-    $ExactTag = (& git -C $RepoRoot describe --tags --exact-match --match "v[0-9]*.[0-9]*.[0-9]*" HEAD 2>$null)
+    $ExactTag = (& git -C $RepoRoot describe --tags --exact-match --match "v[0-9]*.[0-9]*.[0-9]*" --match "[0-9]*.[0-9]*.[0-9]*" HEAD 2>$null)
     if ($ExactTag) { $ExactTag = $ExactTag.Trim() }
+    if ($ExactTag -and $ExactTag -notmatch '^v?\d+\.\d+\.\d+$') { $ExactTag = "" }
     & git -C $RepoRoot merge-base --is-ancestor HEAD main 2>$null
     $IsOnMain = ($LASTEXITCODE -eq 0)
     if (-not $IsOnMain -or [string]::IsNullOrWhiteSpace($ExactTag)) {
-        throw "REFUSED: PROD .iq packaging requires a commit on 'main' with an exact tag 'vX.Y.Z' (current branch='$CurrentBranch', tag='$ExactTag', onMain=$IsOnMain). Pass -AllowUntaggedProd only for explicit local dry-runs."
+        throw "REFUSED: PROD .iq packaging requires a commit on 'main' with an exact tag 'X.Y.Z' or 'vX.Y.Z' (current branch='$CurrentBranch', tag='$ExactTag', onMain=$IsOnMain). Pass -AllowUntaggedProd only for explicit local dry-runs."
     }
     Write-Host "[build-store] PROD release guard OK: tag $ExactTag on main" -ForegroundColor Green
 }
@@ -163,7 +164,7 @@ module AppEnvConfig {
     }
 }
 "@
-Set-Content -Path $AppEnvConfigPath -Value $AppEnvConfigContent -Encoding UTF8
+[System.IO.File]::WriteAllText($AppEnvConfigPath, $AppEnvConfigContent, (New-Object System.Text.UTF8Encoding $false))
 Write-Host "[build-store] Environment: $Env -> $TargetApiUrl" -ForegroundColor Cyan
 
 Write-Host "[build-store] SDK: $SdkBin" -ForegroundColor Gray

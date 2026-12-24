@@ -259,7 +259,7 @@ export function formatDetailedCountdown(msUntilStart: number): string {
 
 export function isFirstStrokeAutoStartRace(race?: Partial<RaceState> | null): boolean {
   if (!race) return false;
-  return Boolean((race.isSolo || race.isBotDuel) && race.botStartMode !== "countdown");
+  return Boolean(race.isSolo || race.isBotDuel);
 }
 
 export function isWaitingForHost(race?: Partial<RaceState> | null): boolean {
@@ -888,11 +888,17 @@ export class RaceManager {
     let startAtServerMs: number | undefined;
 
     if (race.status === "LOBBY" || race.status === "COUNTDOWN") {
-      const targetMs = race.startAtServerMs || race.lobbyEndsAt.getTime();
-      if (race.status === "COUNTDOWN" || race.autoStart || race.type === "PUBLIC_HOURLY") {
-        startAtServerMs = targetMs;
+      const isWaitingWithoutCountdown =
+        race.status === "LOBBY" && (isFirstStrokeAutoStartRace(race) || !race.autoStart);
+      if (isWaitingWithoutCountdown) {
+        secondsUntilStart = 0;
+      } else {
+        const targetMs = race.startAtServerMs || race.lobbyEndsAt.getTime();
+        if (race.status === "COUNTDOWN" || race.autoStart || race.type === "PUBLIC_HOURLY") {
+          startAtServerMs = targetMs;
+        }
+        secondsUntilStart = Math.max(0, Math.ceil((targetMs - nowMs) / 1000));
       }
-      secondsUntilStart = Math.max(0, Math.ceil((targetMs - nowMs) / 1000));
     } else if (race.status === "RUNNING") {
       const startMs = race.startedAt ? race.startedAt.getTime() : (race.startAtServerMs || nowMs);
       startAtServerMs = startMs;
@@ -3171,7 +3177,11 @@ export class RaceManager {
     let lobbyEndsAt: Date;
 
     const targetTz = options.timezone || "Europe/Paris";
-    if (startMode === "scheduled" && options.scheduledStartTime) {
+    if (isSolo || isBotDuel) {
+      // Invariant métier : Solo et Duel contre Bot démarrent exclusivement au premier coup de rame (jamais de décompte).
+      lobbyEndsAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      autoStart = false;
+    } else if (startMode === "scheduled" && options.scheduledStartTime) {
       scheduledDate = parseDateTimeInTimezone(options.scheduledStartTime, targetTz);
       if (Number.isFinite(scheduledDate.getTime()) && scheduledDate.getTime() > now.getTime()) {
         lobbyEndsAt = scheduledDate;
@@ -3295,9 +3305,7 @@ export class RaceManager {
       botCount,
       botMinPace,
       botMaxPace,
-      botStartMode: (isBotDuel || isSolo)
-        ? (options.botStartMode === "countdown" ? "countdown" : "first_stroke")
-        : (options.botStartMode || "countdown"),
+      botStartMode: (isBotDuel || isSolo) ? "first_stroke" : "countdown",
       autoStart,
       hasBots: botCount > 0,
       isBotDuel,
@@ -5491,19 +5499,18 @@ export class RaceManager {
     const rawSec = options.countdownSeconds !== undefined ? Number(options.countdownSeconds) : 15;
     const countdownSec = Number.isFinite(rawSec) ? Math.min(3600, Math.max(0, Math.round(rawSec))) : 15;
 
-    // Duel contre un bot ou Solo : départ « Au premier coup de rame » (aucun décompte, la course attend le joueur)
-    if ((race.isBotDuel || race.isSolo) && options.botStartMode === "first_stroke") {
+    // Invariant métier : Solo et Duel contre Bot démarrent EXCLUSIVEMENT au premier coup de rame (aucun décompte).
+    if (race.isBotDuel || race.isSolo) {
+      this.clearExactStartTimer(race.id);
       race.botStartMode = "first_stroke";
       race.status = "LOBBY";
       race.autoStart = false;
+      race.startAtServerMs = undefined;
       race.startedAt = undefined;
       race.endedAt = undefined;
       race.lobbyEndsAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
       socketGateway.broadcastRaceStatus(race.id, "LOBBY", { botStartMode: "first_stroke" });
       return { race };
-    }
-    if ((race.isBotDuel || race.isSolo) && (options.botStartMode === "countdown" || countdownSec > 0)) {
-      race.botStartMode = "countdown";
     }
 
     // Verrouillage du démarrage à 15s (ou avec décompte > 0) tant que le nombre requis de kayaks n'est pas engagé sur une ligne d'eau

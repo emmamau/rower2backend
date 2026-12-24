@@ -1,9 +1,10 @@
-name: Deploy Render PROD (tag v*.*.* on main)
+name: Deploy Render PROD (tag X.Y.Z or vX.Y.Z on main)
 
 on:
   push:
     tags:
       - 'v*.*.*'
+      - '[0-9]*.*.*'
   workflow_dispatch:
 
 jobs:
@@ -17,15 +18,15 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Guard - require v*.*.* tag on main
+      - name: Guard - require version tag (X.Y.Z or vX.Y.Z) on main
         run: |
           git fetch origin main --no-tags
           if [ "${{ github.ref_type }}" != "tag" ]; then
-            echo "::error::REFUSED: Render PROD deploy requires a version tag (vX.Y.Z) on main. Got ref_type='${{ github.ref_type }}', ref='${{ github.ref_name }}'."
+            echo "::error::REFUSED: Render PROD deploy requires a version tag (X.Y.Z or vX.Y.Z) on main. Got ref_type='${{ github.ref_type }}', ref='${{ github.ref_name }}'."
             exit 1
           fi
-          if ! echo "${{ github.ref_name }}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::REFUSED: Tag '${{ github.ref_name }}' does not match required pattern vX.Y.Z."
+          if ! echo "${{ github.ref_name }}" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::REFUSED: Tag '${{ github.ref_name }}' does not match required pattern X.Y.Z or vX.Y.Z."
             exit 1
           fi
           if ! git merge-base --is-ancestor HEAD origin/main; then

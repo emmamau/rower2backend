@@ -115,13 +115,28 @@ export class RegattaViewComponent implements OnChanges {
     return (this.nextRaceInfo as any)?.overtakeThresholdM ?? (this.nextRaceInfo as any)?.race?.overtakeThresholdM ?? (this.activePrivateRoom as any)?.overtakeThresholdM ?? (this.activePrivateRoom as any)?.race?.overtakeThresholdM ?? 5;
   }
 
+  get isFirstStrokePrivateRoom(): boolean {
+    if (!this.activePrivateRoom) return false;
+    const race: any = this.activePrivateRoom.race || this.activePrivateRoom;
+    return Boolean(
+      race?.isSolo ||
+      (this.activePrivateRoom as any)?.isSolo ||
+      race?.isBotDuel ||
+      (this.activePrivateRoom as any)?.isBotDuel
+    );
+  }
+
+  get shouldShowPrivateBannerTimer(): boolean {
+    if (!this.activePrivateRoom) return false;
+    if (this.isFirstStrokePrivateRoom) return false;
+    return Boolean(this.isPreStartCountdown);
+  }
+
   get showMobileEarlyStartOverlay(): boolean {
     if (!this.activePrivateRoom) return false;
     if (this.isRaceActive || this.isPostRaceDisplayActive) return false;
     if (this.isPreStartCountdown || this.is3sCountdown) return false;
-    const race: any = this.activePrivateRoom.race || this.activePrivateRoom;
-    const botStartMode = race?.botStartMode || (this.activePrivateRoom as any)?.botStartMode;
-    if (botStartMode === 'first_stroke') return false;
+    if (this.isFirstStrokePrivateRoom) return false;
     return this.canStartRace || this.canShowLockedStartHint;
   }
 
@@ -425,13 +440,7 @@ export class RegattaViewComponent implements OnChanges {
         state: 'countdown',
       };
     }
-    const isFirstStrokePrivate = Boolean(
-      this.activePrivateRoom &&
-      ((this.activePrivateRoom.race?.isSolo || (this.activePrivateRoom as any).isSolo) ||
-        (this.activePrivateRoom.race?.isBotDuel || (this.activePrivateRoom as any).isBotDuel)) &&
-      (this.activePrivateRoom.race?.botStartMode || (this.activePrivateRoom as any).botStartMode) !== 'countdown'
-    );
-    if (isFirstStrokePrivate) {
+    if (this.isFirstStrokePrivateRoom) {
       return {
         label: this.i18n.t('TIMER_LABEL_START'),
         value: '--:--',

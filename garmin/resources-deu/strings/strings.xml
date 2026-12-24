@@ -1,6 +1,6 @@
-﻿<resources>
+<resources>
     <string id="AppName">Rower Race</string>
-    <string id="AppVersion">1.6.3</string>
+    <string id="AppVersion">2.0.0</string>
     <string id="UserLoginTitle">Login / Name</string>
     <string id="UserLoginPrompt">Spielername oder Gast-ID</string>
     <string id="WristDragTitle">Handgelenk-Modus - Luftwiderstand</string>

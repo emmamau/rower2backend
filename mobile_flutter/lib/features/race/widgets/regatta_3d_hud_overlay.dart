@@ -334,7 +334,20 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
   }
 
   Widget _buildTopLeftBadge(({int rank, int total}) rankInfo) {
-    final timerSec = (sessionState.isRacing || sessionState.isFinished || sessionState.isDnf)
+    final isChronoVisible =
+        sessionState.isRacing || sessionState.isFinished || sessionState.isDnf;
+    final isCountdown15sVisible =
+        !sessionState.isFirstStrokeMode &&
+        sessionState.phase == RacePhase.countdown15s &&
+        sessionState.countdownSeconds > 0 &&
+        sessionState.countdownSeconds <= 15;
+    final showTimer = isChronoVisible || isCountdown15sVisible;
+
+    if (!showTimer && rankInfo.rank <= 0) {
+      return const SizedBox.shrink();
+    }
+
+    final timerSec = isChronoVisible
         ? sessionState.elapsedTimeSeconds
         : sessionState.countdownSeconds;
     final m = (timerSec < 0 ? 0 : timerSec) ~/ 60;
@@ -360,19 +373,23 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
                 fontWeight: FontWeight.w900,
               ),
             ),
-            const SizedBox(width: 10),
-            Container(width: 1, height: 18, color: Colors.white24),
-            const SizedBox(width: 10),
+            if (showTimer) ...[
+              const SizedBox(width: 10),
+              Container(width: 1, height: 18, color: Colors.white24),
+              const SizedBox(width: 10),
+            ],
           ],
-          Text(
-            '⏱ $timeStr',
-            style: TextStyle(
-              color: sessionState.isRacing ? AppColors.cyan : Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-              fontFamily: 'monospace',
+          if (showTimer)
+            Text(
+              key: const Key('hud_3d_top_left_timer'),
+              '⏱ $timeStr',
+              style: TextStyle(
+                color: sessionState.isRacing ? AppColors.cyan : Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+                fontFamily: 'monospace',
+              ),
             ),
-          ),
         ],
       ),
     );

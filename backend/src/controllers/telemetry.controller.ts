@@ -201,7 +201,9 @@ async function buildPrivateRacePayload(race: RaceState, options?: { compact?: bo
     type: race.type,
     title: race.title,
     targetDistance: race.targetDistance,
-    startTime: (race.startedAt || race.lobbyEndsAt).toISOString(),
+    startTime: (waitingForHost || (firstStrokeAutoStart && race.status === "LOBBY"))
+      ? undefined
+      : (race.startedAt || race.lobbyEndsAt).toISOString(),
     startAtServerMs: timing.startAtServerMs,
     serverNowMs: timing.serverNowMs,
     intervalMinutes: 0,
@@ -215,7 +217,7 @@ async function buildPrivateRacePayload(race: RaceState, options?: { compact?: bo
     timezone: race.timezone || "Europe/Paris",
     botCount: race.botCount || 0,
     botMaxPace: race.botMaxPace || 120,
-    botStartMode: race.botStartMode || ((race.isSolo || race.isBotDuel) ? "first_stroke" : "countdown"),
+    botStartMode: (race.isSolo || race.isBotDuel) ? "first_stroke" : (race.botStartMode || "countdown"),
     autoStart: Boolean(race.autoStart),
     hasBots: Boolean(race.hasBots),
     isBotDuel: Boolean(race.isBotDuel),
