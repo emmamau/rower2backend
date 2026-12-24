@@ -148,13 +148,16 @@
                         }
                       </div>
                     </th>
-                    <td class="col-pts">
+                    <td
+                      class="col-pts col-stat-pts"
+                      [class.is-pts-muted]="entry.isFrozen || (entry.weekly_points || 0) <= 0"
+                      [attr.data-label]="i18n.t('STANDINGS_LBL_WEEK_PTS')">
                       <strong>{{ entry.weekly_points }} {{ i18n.t('POINTS') }}</strong>
-                      <small class="career-sub-pts">({{ entry.total_career_points }} {{ i18n.t('STANDINGS_CAREER_SHORT') }})</small>
+                      <small class="career-sub-pts">{{ i18n.t('STANDINGS_CAREER_PTS_LABEL') }} : {{ entry.total_career_points }} {{ i18n.t('POINTS') }}</small>
                     </td>
-                    <td>{{ formatPaceMs(entry.weekly_best_pace_ms) }}</td>
-                    <td>{{ entry.weekly_races_count }}</td>
-                    <td class="col-zone-cell">
+                    <td class="col-stat-pace" [attr.data-label]="i18n.t('STANDINGS_LBL_BEST_PACE')">{{ formatPaceMs(entry.weekly_best_pace_ms) }}</td>
+                    <td class="col-stat-races" [attr.data-label]="i18n.t('STANDINGS_LBL_RACES')">{{ entry.weekly_races_count }}</td>
+                    <td class="col-zone-cell" [attr.data-label]="i18n.t('STANDINGS_LBL_STATUS')">
                       @if (entry.zone === 'PROMOTION') {
                         <span class="zone-badge zone-promo">🚀 {{ i18n.t('STANDINGS_ZONE_PROMO') }}</span>
                       } @else if (entry.zone === 'RELEGATION') {
@@ -282,13 +285,13 @@
                         }
                       </div>
                     </th>
-                    <td>{{ getLeagueLabelFromTier(p.currentLeague) }}</td>
-                    <td class="col-country">{{ getCountryFlag(p.country) }} {{ p.country || '--' }}</td>
-                    <td>{{ p.gender || '--' }}{{ p.age ? (' • ' + p.age + ' ' + i18n.t('STANDINGS_YEARS_SUFFIX')) : '' }}</td>
-                    <td class="col-pts"><strong>{{ p.duelsWon }}</strong></td>
-                    <td>{{ p.duelsLost }}</td>
-                    <td>{{ p.duelsDrawn }}</td>
-                    <td class="col-pts col-stat-pts">{{ p.duelPoints }} {{ i18n.t('POINTS') }}</td>
+                    <td [attr.data-label]="i18n.t('STANDINGS_LBL_LEAGUE')">{{ getLeagueLabelFromTier(p.currentLeague) }}</td>
+                    <td class="col-country" [attr.data-label]="i18n.t('STANDINGS_LBL_COUNTRY')">{{ getCountryFlag(p.country) }} {{ p.country || '--' }}</td>
+                    <td [attr.data-label]="i18n.t('STANDINGS_LBL_GENDER_AGE')">{{ p.gender || '--' }}{{ p.age ? (' • ' + p.age + ' ' + i18n.t('STANDINGS_YEARS_SUFFIX')) : '' }}</td>
+                    <td class="col-pts" [attr.data-label]="i18n.t('STANDINGS_LBL_WON')"><strong>{{ p.duelsWon }}</strong></td>
+                    <td [attr.data-label]="i18n.t('STANDINGS_LBL_LOST')">{{ p.duelsLost }}</td>
+                    <td [attr.data-label]="i18n.t('STANDINGS_LBL_DRAWN')">{{ p.duelsDrawn }}</td>
+                    <td class="col-pts col-stat-pts" [attr.data-label]="i18n.t('STANDINGS_LBL_DUEL_PTS')">{{ p.duelPoints }} {{ i18n.t('POINTS') }}</td>
                     <td class="col-duel-action">
                       @if ((p.login || p.id) !== activeUserId && p.acceptsDuels !== false) {
                         <button
@@ -372,11 +375,11 @@
                         @{{ entry.login }} · {{ getLeagueTierLabel(entry.currentLeague) }}
                       </div>
                     </td>
-                    <td class="col-pts font-mono">{{ entry.totalCareerPoints }} pts</td>
-                    <td class="font-mono">{{ entry.isMe ? '—' : (entry.headToHead?.racesTogether ?? 0) }}</td>
-                    <td class="font-mono" style="color:#6ee7b7;">{{ entry.isMe ? '—' : (entry.headToHead?.wins ?? 0) }}</td>
-                    <td class="font-mono" style="color:#fda4af;">{{ entry.isMe ? '—' : (entry.headToHead?.losses ?? 0) }}</td>
-                    <td class="font-mono">{{ entry.isMe ? '—' : ((entry.headToHead?.winRate ?? 0) + '%') }}</td>
+                    <td class="col-pts col-stat-pts font-mono" [attr.data-label]="i18n.t('STANDINGS_LBL_PTS')">{{ entry.totalCareerPoints }} {{ i18n.t('POINTS') }}</td>
+                    <td class="font-mono" [attr.data-label]="i18n.t('STANDINGS_LBL_FRIENDS_TOGETHER')">{{ entry.isMe ? '—' : (entry.headToHead?.racesTogether ?? 0) }}</td>
+                    <td class="font-mono" style="color:#6ee7b7;" [attr.data-label]="i18n.t('STANDINGS_LBL_WON')">{{ entry.isMe ? '—' : (entry.headToHead?.wins ?? 0) }}</td>
+                    <td class="font-mono" style="color:#fda4af;" [attr.data-label]="i18n.t('STANDINGS_LBL_LOST')">{{ entry.isMe ? '—' : (entry.headToHead?.losses ?? 0) }}</td>
+                    <td class="font-mono" [attr.data-label]="i18n.t('STANDINGS_LBL_FRIENDS_WINRATE')">{{ entry.isMe ? '—' : ((entry.headToHead?.winRate ?? 0) + '%') }}</td>
                     <td>
                       @if (!entry.isMe) {
                         <button
@@ -607,12 +610,7 @@
         </div>
 
         <div tabindex="0" role="region" aria-labelledby="standings-modal-title" class="standings-table-container">
-          <table
-            class="standings-table"
-            [style.--lbl-pts]="i18n.t('COL_POINTS')"
-            [style.--lbl-races]="i18n.t('COL_RACES')"
-            [style.--lbl-wins]="i18n.t('COL_WINS')"
-            [style.--lbl-podiums]="i18n.t('COL_PODIUMS')">
+          <table class="standings-table">
             <thead>
               <tr>
                 <th scope="col">{{ i18n.t('COL_POSITION').toUpperCase() }}</th>
@@ -660,13 +658,13 @@
                       }
                     </div>
                   </th>
-                  <td class="col-country">{{ getCountryFlag(player.country) }} {{ player.country || '--' }}</td>
-                  <td class="col-category">{{ getAgeCategoryLabel(player.birthYear) }}</td>
-                  <td class="col-pts col-stat-pts">{{ player.points || 0 }} {{ i18n.t('POINTS') }}</td>
-                  <td class="col-stat-races">{{ player.totalRaces || 0 }}</td>
-                  <td class="col-stat-wins">{{ player.totalWins || 0 }}</td>
-                  <td class="col-stat-podiums">{{ player.podiums || 0 }}</td>
-                  <td class="col-stat-record">{{ player.bestRank ? ('#' + player.bestRank) : '--' }}</td>
+                  <td class="col-country" [attr.data-label]="i18n.t('STANDINGS_LBL_COUNTRY')">{{ getCountryFlag(player.country) }} {{ player.country || '--' }}</td>
+                  <td class="col-category" [attr.data-label]="i18n.t('STANDINGS_LBL_CATEGORY')">{{ getAgeCategoryLabel(player.birthYear) }}</td>
+                  <td class="col-pts col-stat-pts" [attr.data-label]="i18n.t('STANDINGS_LBL_PTS')">{{ player.points || 0 }} {{ i18n.t('POINTS') }}</td>
+                  <td class="col-stat-races" [attr.data-label]="i18n.t('STANDINGS_LBL_RACES')">{{ player.totalRaces || 0 }}</td>
+                  <td class="col-stat-wins" [attr.data-label]="i18n.t('STANDINGS_LBL_WINS')">{{ player.totalWins || 0 }}</td>
+                  <td class="col-stat-podiums" [attr.data-label]="i18n.t('STANDINGS_LBL_PODIUMS')">{{ player.podiums || 0 }}</td>
+                  <td class="col-stat-record" [attr.data-label]="i18n.t('STANDINGS_LBL_RECORD')">{{ player.bestRank ? ('#' + player.bestRank) : '--' }}</td>
                   <td class="col-duel-action">
                     @if ((player.login || player.id) !== activeUserId && player.acceptsDuels !== false) {
                       <button

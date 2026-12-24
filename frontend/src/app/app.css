@@ -2129,6 +2129,8 @@ select:autofill:focus {
 .col-rank { font-family: var(--font-race), monospace; color: var(--neon-yellow); white-space: nowrap; }
 .col-name { font-weight: 700; overflow-wrap: anywhere; }
 .col-pts { color: var(--neon-lime); font-weight: 800; font-family: monospace; }
+.col-pts.is-pts-muted { color: #94a3b8; font-weight: 600; }
+.col-pts.is-pts-muted strong { color: #cbd5e1; font-weight: 700; }
 .text-center { text-align: center !important; color: var(--text-dim); padding: 1.5rem !important; }
 @container (width < 560px) {
 
@@ -2138,7 +2140,7 @@ select:autofill:focus {
   .standings-table tr:not(.empty-row) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.35rem 0.75rem;
+    gap: 0.4rem 0.75rem;
     background: rgba(15, 23, 42, 0.88);
     border: 1px solid rgba(0, 240, 255, 0.24);
     border-radius: 12px;
@@ -2149,17 +2151,30 @@ select:autofill:focus {
   .standings-table td { padding: 0; border-bottom: none; }
   .col-rank { font-size: 0.95rem; }
   .standings-table th.col-name { font-size: 0.95rem; text-align: right; }
+  .standings-table td[data-label]::before {
+    content: attr(data-label) " : ";
+    color: #94a3b8;
+    font-family: 'Segoe UI', sans-serif;
+    font-weight: 700;
+  }
   .col-stat-pts {
     grid-column: 1 / -1;
-    padding-top: 0.35rem !important;
+    padding-top: 0.4rem !important;
     border-top: 1px dashed rgba(148, 163, 184, 0.22);
     font-size: 0.86rem;
   }
-  .col-stat-pts::before { content: var(--lbl-pts) " : "; color: #94a3b8; font-family: 'Segoe UI', sans-serif; font-weight: 700; }
-  .col-stat-races::before { content: var(--lbl-races) " : "; color: #94a3b8; font-weight: 700; }
-  .col-stat-wins::before { content: var(--lbl-wins) " : "; color: #94a3b8; font-weight: 700; }
-  .col-stat-podiums::before { content: var(--lbl-podiums) " : "; color: #94a3b8; font-weight: 700; }
-  .col-stat-record::before { content: "Record : "; color: #94a3b8; font-weight: 700; }
+  .col-stat-pts .career-sub-pts {
+    margin-top: 0.15rem;
+  }
+  .col-zone-cell,
+  .col-duel-action {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    padding-top: 0.2rem !important;
+  }
 }
 
 
