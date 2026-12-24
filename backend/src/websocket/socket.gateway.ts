@@ -1,5 +1,6 @@
 import { Server as HttpServer } from "http";
 import { Server, Socket } from "socket.io";
+import { isOriginAllowed } from "../config";
 import { KayakCustomization } from "../models/user.model";
 
 export interface LiveRacerMetric {
@@ -68,7 +69,13 @@ export class SocketGateway {
   public init(httpServer: HttpServer): Server {
     this.io = new Server(httpServer, {
       cors: {
-        origin: "*",
+        origin: (origin, callback) => {
+          if (isOriginAllowed(origin)) {
+            callback(null, true);
+            return;
+          }
+          callback(new Error(`Socket CORS origin not allowed: ${origin}`), false);
+        },
         methods: ["GET", "POST"]
       },
       pingInterval: 10000,

@@ -138,7 +138,7 @@ export const normalizeTier = (tierOrUser?: any): string => {
  */
 export const getFrontendBaseUrl = (req: Request): string => {
   const origin = req.get("origin");
-  if (origin && !origin.includes("rower-api-service")) {
+  if (origin && !origin.includes("rower-api-service") && !origin.includes("rowerrace-api-dev")) {
     return origin.trim().replace(/\/+$/, "");
   }
 
@@ -146,7 +146,7 @@ export const getFrontendBaseUrl = (req: Request): string => {
   if (referer) {
     try {
       const parsed = new URL(referer);
-      if (!parsed.hostname.includes("rower-api-service")) {
+      if (!parsed.hostname.includes("rower-api-service") && !parsed.hostname.includes("rowerrace-api-dev")) {
         return parsed.origin.trim().replace(/\/+$/, "");
       }
     } catch {}
@@ -156,8 +156,15 @@ export const getFrontendBaseUrl = (req: Request): string => {
     return process.env.FRONTEND_URL.trim().replace(/\/+$/, "");
   }
 
+  const env = (process.env.APP_ENV || "").trim().toLowerCase();
+  if (env === "dev" || env === "development" || env === "staging") {
+    return process.env.RENDER
+      ? "https://rowerrace-web-dev.onrender.com"
+      : "http://localhost:4200";
+  }
+
   return process.env.NODE_ENV === "production"
-    ? "https://rower-dashboard-frontend.onrender.com"
+    ? "https://rowerrace.com"
     : "http://localhost:4200";
 };
 

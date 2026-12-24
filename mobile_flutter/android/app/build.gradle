@@ -51,6 +51,21 @@ android {
         targetSdk = 36
         versionCode = flutterVersionCode.toInteger()
         versionName = flutterVersionName
+        manifestPlaceholders += [appName: "RowerRace"]
+    }
+
+    flavorDimensions += "env"
+    productFlavors {
+        dev {
+            dimension "env"
+            applicationIdSuffix ".dev"
+            versionNameSuffix "-dev"
+            manifestPlaceholders += [appName: "RowerRace Dev"]
+        }
+        prod {
+            dimension "env"
+            manifestPlaceholders += [appName: "RowerRace"]
+        }
     }
 
     signingConfigs {

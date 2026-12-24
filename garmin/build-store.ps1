@@ -11,18 +11,21 @@
     Packages RowerApp-<version>.iq and RowerApp.iq in garmin\bin\.
 
 .EXAMPLE
-    .\garmin\build-store.ps1 -Version 1.3.1 -RunTests
-    Bumps manifest.xml to 1.3.1, runs fenix7 unit tests, then builds the .iq package.
+    .\garmin\build-store.ps1 -Env prod -Version 1.3.1 -RunTests
+    Verifies main + v*.*.* tag, bumps manifest.xml to 1.3.1, runs fenix7 unit tests, then builds the .iq package.
 
 .EXAMPLE
-    .\garmin\build-store.ps1 -Device fenix7
-    Builds a release .prg only for fenix7 (fast sideload / simulator test).
+    .\garmin\build-store.ps1 -Env dev -Device fenix7
+    Builds a release .prg for fenix7 targeting the DEV API (sideload / simulator test).
 #>
 [CmdletBinding()]
 param(
+    [ValidateSet("dev", "prod")]
+    [string]$Env = "dev",
     [string]$Version = "",
     [string]$Device = "",
     [switch]$RunTests,
+    [switch]$AllowUntaggedProd,
     [int]$Optimization = 2,
     [string]$SdkBin = "",
     [string]$KeyPath = ""
@@ -118,6 +121,50 @@ if (-not [string]::IsNullOrWhiteSpace($Version)) {
 if (-not (Test-Path $BinDir)) {
     New-Item -ItemType Directory -Path $BinDir | Out-Null
 }
+
+# Environment isolation guard: DEV builds NEVER package a Store .iq bundle
+$IsStorePackage = [string]::IsNullOrWhiteSpace($Device)
+if ($Env -eq "dev" -and $IsStorePackage) {
+    throw "REFUSED: Cannot package a Connect IQ Store .iq bundle with -Env dev. Pass -Device <model> (e.g. -Device fenix7) for local .prg sideload, or use -Env prod on main with a v*.*.* tag."
+}
+
+# PROD Store package guard: require HEAD to be on main and tagged v*.*.*
+if ($Env -eq "prod" -and $IsStorePackage -and -not $AllowUntaggedProd) {
+    $CurrentBranch = (& git -C $RepoRoot rev-parse --abbrev-ref HEAD 2>$null).Trim()
+    $ExactTag = (& git -C $RepoRoot describe --tags --exact-match --match "v[0-9]*.[0-9]*.[0-9]*" HEAD 2>$null)
+    if ($ExactTag) { $ExactTag = $ExactTag.Trim() }
+    & git -C $RepoRoot merge-base --is-ancestor HEAD main 2>$null
+    $IsOnMain = ($LASTEXITCODE -eq 0)
+    if (-not $IsOnMain -or [string]::IsNullOrWhiteSpace($ExactTag)) {
+        throw "REFUSED: PROD .iq packaging requires a commit on 'main' with an exact tag 'vX.Y.Z' (current branch='$CurrentBranch', tag='$ExactTag', onMain=$IsOnMain). Pass -AllowUntaggedProd only for explicit local dry-runs."
+    }
+    Write-Host "[build-store] PROD release guard OK: tag $ExactTag on main" -ForegroundColor Green
+}
+
+# Write garmin/source/AppEnvConfig.mc for the selected environment
+$TargetApiUrl = if ($Env -eq "prod") {
+    "https://rower-api-service.onrender.com"
+} else {
+    "https://rowerrace-api-dev.onrender.com"
+}
+$AppEnvConfigPath = Join-Path $GarminDir "source\AppEnvConfig.mc"
+$AppEnvConfigContent = @"
+import Toybox.Lang;
+
+// Auto-generated / switched by garmin/build-store.ps1 (-Env dev|prod).
+// Defaults strictly to DEV so unconfigured builds never hit production.
+module AppEnvConfig {
+    function getEnv() as String {
+        return "$Env";
+    }
+
+    function getBaseUrl() as String {
+        return "$TargetApiUrl";
+    }
+}
+"@
+Set-Content -Path $AppEnvConfigPath -Value $AppEnvConfigContent -Encoding UTF8
+Write-Host "[build-store] Environment: $Env -> $TargetApiUrl" -ForegroundColor Cyan
 
 Write-Host "[build-store] SDK: $SdkBin" -ForegroundColor Gray
 Write-Host "[build-store] App version: $AppVersion" -ForegroundColor Cyan

@@ -17,6 +17,7 @@ import {
   garminBoostRateLimiter,
 } from "./middleware/rate-limit.middleware";
 import { getFrontendBaseUrl } from "./controllers/subscription.controller";
+import { config as appConfig, isOriginAllowed } from "./config";
 
 const app: Application = express();
 const server = http.createServer(app);
@@ -38,7 +39,13 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
 socketGateway.init(server);
 
 const corsOptions: CorsOptions = {
-  origin: "*",
+  origin: (origin, callback) => {
+    if (isOriginAllowed(origin)) {
+      callback(null, true);
+      return;
+    }
+    callback(new Error(`CORS origin not allowed (${appConfig.appEnv}): ${origin}`));
+  },
   methods: "GET,HEAD,PUT,PATCH,POST,DELETE",
   allowedHeaders: "Content-Type, Authorization, Cache-Control, Pragma",
   exposedHeaders: "Authorization",

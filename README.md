@@ -110,4 +110,67 @@ npm start
 - Fichier binaire pour test direct (USB) : `garmin/bin/RowerApp_fenix7.prg`.
 - Fichier de déploiement pour le store : `garmin/bin/RowerApp.iq`.
 - Outil de génération des bannières du store : `garmin/tools/generate_store_assets/generate_all.ps1`.
-- Configuration de l'URL : modifiable à tout moment dans les réglages de l'application via Garmin Connect Mobile.
+- Configuration de l'URL : gérée via `garmin/source/AppEnvConfig.mc` (commutée automatiquement par `garmin/build-store.ps1 -Env dev|prod`).
+
+---
+
+## 🔒 Isolation DEV (`develop`) vs PROD (`main` + tag `v*.*.*`)
+
+| Composant | DEV (`develop`, non tagué) | PROD (`main` + tag `v*.*.*`) |
+|---|---|---|
+| **Render PostgreSQL** | `rowerrace-db-dev` (plan `free`) | `rower-postgres-db` (plan payant) |
+| **Render API** | `rowerrace-api-dev` (`autoDeploy: true`) | `rower-api-service` (`autoDeploy: false`, tag-gated) |
+| **Render Front Web** | `rowerrace-web-dev` (`*.onrender.com`, `noindex`) | `rower-dashboard-frontend` (`rowerrace.com`) |
+| **Flutter Android** | Flavor `dev` (`com.rowerrace.appmobile.dev`, **RowerRace Dev**, badge `DEV`) | Flavor `prod` (`com.rowerrace.appmobile`, **RowerRace**) |
+| **Garmin Connect IQ** | `.prg` local uniquement (`rowerrace-api-dev`, `.iq` bloqué) | `.iq` Store (`rower-api-service`, garde-fou `main` + tag `v*.*.*`) |
+
+### Commandes de build DEV vs PROD
+
+#### Front Web (Angular)
+```bash
+cd frontend
+npm run build:dev     # Cible https://rowerrace-api-dev.onrender.com + badge DEV
+npm run build:prod    # Cible https://rower-api-service.onrender.com
+```
+*(En mode `APP_ENV=dev`, `scripts/set-env.js` refuse de compiler si `API_URL` pointe vers `rower-api-service` ou `rowerrace.com`.)*
+
+#### Mobile Flutter (Android)
+```bash
+cd mobile_flutter
+# Build DEV (APK installable côte à côte : com.rowerrace.appmobile.dev / "RowerRace Dev")
+flutter build apk --release --flavor dev \
+  --dart-define=ENV=dev \
+  --dart-define=API_URL=https://rowerrace-api-dev.onrender.com \
+  --dart-define=WEB_URL=https://rowerrace-web-dev.onrender.com
+
+# Build PROD (Play Store AAB - à déclencher via GitHub Actions sur tag v*.*.* sur main)
+flutter build appbundle --release --flavor prod \
+  --dart-define=ENV=prod \
+  --dart-define=API_URL=https://rower-api-service.onrender.com \
+  --dart-define=WEB_URL=https://rowerrace.com \
+  --dart-define=APP_VERSION=1.0.41
+```
+
+#### Garmin Connect IQ (Monkey C)
+```powershell
+# Build DEV (.prg local / sideload - refuse la génération .iq)
+.\garmin\build-store.ps1 -Env dev -Device fenix7
+
+# Build PROD (.iq Store - vérifie que HEAD est sur main avec un tag vX.Y.Z)
+.\garmin\build-store.ps1 -Env prod -RunTests
+```
+
+### Variables d'environnement manuelles à configurer sur Render (DEV)
+Sur le service **`rowerrace-api-dev`** (dashboard Render) :
+- `DATABASE_URL` : auto-injectée depuis `rowerrace-db-dev` via `render.yaml`
+- `JWT_SECRET` : auto-générée via `generateValue: true` (distincte de la PROD)
+- `APP_ENV=dev`, `FRONTEND_URL=https://rowerrace-web-dev.onrender.com`, `CORS_ORIGINS=https://rowerrace-web-dev.onrender.com,http://localhost:4200,http://127.0.0.1:4200` (définis dans `render.yaml`)
+- `FLUTTER_APP_SECRET` : secret HMAC DEV (à distinguer de la PROD si souhaité)
+- `RESEND_API_KEY` & `EMAIL_FROM` : clé API email sandbox/DEV (ou laisser vide pour désactiver les envois)
+- `STRIPE_SECRET_KEY` & `STRIPE_WEBHOOK_SECRET` : clés Stripe **test** (`sk_test_...`, `whsec_...`) — **jamais** les clés live
+
+### Secrets GitHub Actions requis
+- **Render PROD Deploy Hook** (`deploy-render-prod.yml`) :
+  - `RENDER_API_PROD_DEPLOY_HOOK_URL` (Deploy Hook du service `rower-api-service`)
+  - `RENDER_WEB_PROD_DEPLOY_HOOK_URL` (Deploy Hook du service `rower-dashboard-frontend`)
+- **Play Store AAB** (`build-aab.yml`, existants) : `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`

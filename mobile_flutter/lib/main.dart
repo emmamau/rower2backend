@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/config/app_config.dart';
 import 'core/theme/app_theme.dart';
 import 'core/localization/app_strings.dart';
 import 'core/localization/i18n_service.dart';
@@ -69,11 +70,30 @@ class _RowerRaceAppState extends ConsumerState<RowerRaceApp>
 
     return MaterialApp(
       navigatorKey: rootNavigatorKey,
-      title: AppStrings.get('app_title', lang),
+      title: AppConfig.isDev
+          ? '${AppStrings.get('app_title', lang)} DEV'
+          : AppStrings.get('app_title', lang),
       debugShowCheckedModeBanner: false,
       locale: Locale(lang),
       theme: AppTheme.darkTheme,
       home: const EsportSplashScreen(),
+      builder: (context, child) {
+        if (!AppConfig.isDev || child == null) {
+          return child ?? const SizedBox.shrink();
+        }
+        return Banner(
+          message: 'DEV',
+          location: BannerLocation.topEnd,
+          color: const Color(0xFFF59E0B),
+          textStyle: const TextStyle(
+            color: Color(0xFF111827),
+            fontSize: 10,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 1.0,
+          ),
+          child: child,
+        );
+      },
     );
   }
 }

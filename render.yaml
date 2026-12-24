@@ -1,28 +1,53 @@
-# Blueprint for Render Deployment
-# This configuration deploys:
-# 1. Managed PostgreSQL database (rower-postgres-db)
-# 2. Node.js backend API (rower-api-service)
-# 3. Angular Web Frontend (rower-dashboard-frontend)
+# Blueprint for Render Deployment (Isolated PROD & DEV Stacks)
+# ---------------------------------------------------------------------------
+# PROD Stack (branch: main, autoDeploy: false -> triggered ONLY on v*.*.* tag
+# via .github/workflows/deploy-render-prod.yml)
+#   1. rower-postgres-db          (paid plan - existing PROD database)
+#   2. rower-api-service          (paid plan - existing PROD API, rowerrace.com)
+#   3. rower-dashboard-frontend   (static CDN - existing PROD web, rowerrace.com)
+#
+# DEV Stack (branch: develop, autoDeploy: true -> *.onrender.com ONLY)
+#   4. rowerrace-db-dev           (free plan - isolated DEV database)
+#   5. rowerrace-api-dev          (free plan - isolated DEV API)
+#   6. rowerrace-web-dev          (static CDN - isolated DEV web, NO custom domain)
+# ---------------------------------------------------------------------------
 
 databases:
+  # PROD PostgreSQL Database (existing paid instance - do NOT downgrade to free)
   - name: rower-postgres-db
     databaseName: rower_db
     user: rower_user
+    plan: basic-256mb # Match your paid PROD plan in the Render dashboard if different
+    region: frankfurt
+
+  # DEV PostgreSQL Database (isolated free tier)
+  - name: rowerrace-db-dev
+    databaseName: rowerrace_dev
+    user: rowerrace_dev_user
     plan: free
-    region: frankfurt # Change region if desired (frankfurt, oregon, ohio, etc.)
+    region: frankfurt
 
 services:
-  # Backend Node.js / Express / Sequelize API
+  # ==========================================================================
+  # PROD SERVICES (branch: main | manual/tag-gated deploy only)
+  # ==========================================================================
+
+  # PROD Backend Node.js / Express / Sequelize API
   - type: web
     name: rower-api-service
     runtime: node
-    plan: free
+    plan: starter # Match your paid PROD plan in the Render dashboard if different
     region: frankfurt
+    branch: main
+    autoDeploy: false
     rootDir: backend
     buildCommand: npm install && npm run build
     startCommand: npm start
+    healthCheckPath: /health
     envVars:
       - key: NODE_ENV
+        value: production
+      - key: APP_ENV
         value: production
       - key: PORT
         value: 10000
@@ -30,11 +55,29 @@ services:
         fromDatabase:
           name: rower-postgres-db
           property: connectionString
+      - key: FRONTEND_URL
+        value: https://rowerrace.com
+      - key: CORS_ORIGINS
+        value: https://rowerrace.com,https://www.rowerrace.com,https://rower-dashboard-frontend.onrender.com
+      - key: JWT_SECRET
+        sync: false
+      - key: FLUTTER_APP_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
 
-  # Angular Web Frontend (Static Site hosted on Render's Global CDN)
+  # PROD Angular Web Frontend (custom domain rowerrace.com configured in Render)
   - type: web
     name: rower-dashboard-frontend
     runtime: static
+    branch: main
+    autoDeploy: false
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist/frontend/browser
@@ -50,5 +93,81 @@ services:
         source: /*
         destination: /index.html
     envVars:
+      - key: APP_ENV
+        value: prod
       - key: API_URL
         value: https://rower-api-service.onrender.com
+
+  # ==========================================================================
+  # DEV / STAGING SERVICES (branch: develop | autoDeploy: true | *.onrender.com)
+  # ==========================================================================
+
+  # DEV Backend Node.js / Express / Sequelize API (free tier, strictly isolated)
+  - type: web
+    name: rowerrace-api-dev
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: develop
+    autoDeploy: true
+    rootDir: backend
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: dev
+      - key: PORT
+        value: 10000
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rowerrace-db-dev
+          property: connectionString
+      - key: FRONTEND_URL
+        value: https://rowerrace-web-dev.onrender.com
+      - key: CORS_ORIGINS
+        value: https://rowerrace-web-dev.onrender.com,http://localhost:4200,http://127.0.0.1:4200
+      # Automatically generated isolated secret (distinct from PROD)
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FLUTTER_APP_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+
+  # DEV Angular Web Frontend (*.onrender.com ONLY - DO NOT attach rowerrace.com)
+  - type: web
+    name: rowerrace-web-dev
+    runtime: static
+    branch: develop
+    autoDeploy: true
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist/frontend/browser
+    headers:
+      - path: /.well-known/assetlinks.json
+        name: Content-Type
+        value: application/json
+      - path: /.well-known/apple-app-site-association
+        name: Content-Type
+        value: application/json
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: APP_ENV
+        value: dev
+      - key: API_URL
+        value: https://rowerrace-api-dev.onrender.com

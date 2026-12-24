@@ -84,8 +84,14 @@ export const BRAND_COLORS = {
 } as const;
 
 export function getEmailConfig(): EmailConfig {
-  const isProd = process.env.NODE_ENV === "production";
-  const defaultFrontend = isProd ? "https://rowerrace.com" : "http://localhost:4200";
+  const rawAppEnv = (process.env.APP_ENV || "").trim().toLowerCase();
+  const isDev = rawAppEnv === "dev" || rawAppEnv === "development" || rawAppEnv === "staging";
+  const isProd = !isDev && process.env.NODE_ENV === "production";
+  const defaultFrontend = isProd
+    ? "https://rowerrace.com"
+    : isDev && process.env.RENDER
+      ? "https://rowerrace-web-dev.onrender.com"
+      : "http://localhost:4200";
   const frontendUrl = (process.env.FRONTEND_URL || defaultFrontend).trim().replace(/\/+$/, "");
   // Les clients mail (Gmail, Outlook) bloquent le SVG : logo PNG publié par le frontend.
   // En local, le logo de production est utilisé (localhost n'est pas joignable depuis un client mail).

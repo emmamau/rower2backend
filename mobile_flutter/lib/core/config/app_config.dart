@@ -2,10 +2,23 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 class AppConfig {
-  static const String _defaultApiUrl = 'https://rower-api-service.onrender.com';
-  static const String _defaultWebUrl = 'https://rowerrace.com';
+  static const String _prodApiUrl = 'https://rower-api-service.onrender.com';
+  static const String _devApiUrl = 'https://rowerrace-api-dev.onrender.com';
+  static const String _prodWebUrl = 'https://rowerrace.com';
+  static const String _devWebUrl = 'https://rowerrace-web-dev.onrender.com';
   static const String _defaultFlutterAppSecret = 'ROWER_FLUTTER_MOBILE_SECURE_KEY_2026';
   static const String _defaultAppVersion = 'dev';
+
+  /// Environnement injecté à la compilation via --dart-define=ENV=dev|prod.
+  /// Par sécurité, toute valeur non-"prod" est traitée comme "dev" (refus de cibler la PROD).
+  static String get appEnv {
+    const fromEnv = String.fromEnvironment('ENV', defaultValue: 'dev');
+    final normalized = fromEnv.trim().toLowerCase();
+    return (normalized == 'prod' || normalized == 'production') ? 'prod' : 'dev';
+  }
+
+  static bool get isDev => appEnv != 'prod';
+  static bool get isProd => appEnv == 'prod';
 
   /// Version de l'application injectée à la compilation via
   /// --dart-define=APP_VERSION=... (sans préfixe "v"), sinon "dev".
@@ -25,23 +38,31 @@ class AppConfig {
   }
 
   /// URL d'API définie au moment de la compilation via --dart-define=API_URL=...
-  /// ou retombée sur l'instance de production Render.com.
+  /// En mode DEV, refuse de fallback sur l'API PROD (utilise rowerrace-api-dev).
   static String get defaultBaseUrl {
     const fromEnv = String.fromEnvironment('API_URL');
     if (fromEnv.isNotEmpty) {
-      return fromEnv.trim().replaceAll(RegExp(r'/+$'), '');
+      final clean = fromEnv.trim().replaceAll(RegExp(r'/+$'), '');
+      if (isDev && (clean.contains('rower-api-service') || clean.contains('rowerrace.com'))) {
+        return _devApiUrl;
+      }
+      return clean;
     }
-    return _defaultApiUrl;
+    return isProd ? _prodApiUrl : _devApiUrl;
   }
 
   /// URL de la plateforme web définie via --dart-define=WEB_URL=...
-  /// ou retombée sur https://rowerrace.com.
+  /// En mode DEV, pointe vers rowerrace-web-dev.onrender.com.
   static String get webBaseUrl {
     const fromEnv = String.fromEnvironment('WEB_URL');
     if (fromEnv.isNotEmpty) {
-      return sanitizeUrl(fromEnv);
+      final clean = sanitizeUrl(fromEnv);
+      if (isDev && clean.contains('rowerrace.com')) {
+        return _devWebUrl;
+      }
+      return clean;
     }
-    return _defaultWebUrl;
+    return isProd ? _prodWebUrl : _devWebUrl;
   }
 
   /// Construit l'URI complète vers l'application web avec la langue active.
@@ -84,6 +105,6 @@ class AppConfig {
     if (clean.isNotEmpty && !clean.startsWith('http://') && !clean.startsWith('https://')) {
       clean = 'https://$clean';
     }
-    return clean.isEmpty ? _defaultApiUrl : clean;
+    return clean.isEmpty ? (isProd ? _prodApiUrl : _devApiUrl) : clean;
   }
 }

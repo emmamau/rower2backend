@@ -32,7 +32,7 @@ class RestSyncManager {
     }
 
     function getBaseUrl() as String {
-        return "https://rower-api-service.onrender.com";
+        return AppEnvConfig.getBaseUrl();
     }
 
     // Poll next race status and connected participants

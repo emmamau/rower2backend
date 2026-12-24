@@ -84,6 +84,7 @@ import { UnifiedConfigModalComponent } from './components/modals/unified-config-
 import { LegalTermsModalComponent } from './components/modals/legal-terms-modal/legal-terms-modal.component';
 import { VirtualRowerBarComponent } from './components/virtual-rower-bar/virtual-rower-bar.component';
 import { HowItWorksBannerComponent } from './components/how-it-works-banner/how-it-works-banner.component';
+import { environment } from '../environments/environment';
 
 @Component({
   selector: 'app-root',
@@ -117,6 +118,7 @@ import { HowItWorksBannerComponent } from './components/how-it-works-banner/how-
 export class AppComponent implements OnInit, OnDestroy {
   protected Math = Math;
   protected Boolean = Boolean;
+  readonly isDevEnvironment = environment.env === 'dev';
 
   // Administration de la plateforme & statut des courses publiques
   isAdminDashboardOpen = false;
