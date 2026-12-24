@@ -151,5 +151,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: RowerRace-Mobile-AAB
-          path: mobile_flutter/build/app/outputs/bundle/release/app-release.aab
+          path: mobile_flutter/build/app/outputs/bundle/prodRelease/app-prod-release.aab
+          if-no-files-found: error
           retention-days: 30
