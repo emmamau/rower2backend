@@ -5139,6 +5139,14 @@ body.rigid-viewport {
   animation: pulse-imminent 1s infinite alternate;
 }
 
+.rwb-right-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
 .rwb-toggle-btn {
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.2);

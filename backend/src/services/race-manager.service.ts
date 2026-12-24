@@ -257,6 +257,18 @@ export function formatDetailedCountdown(msUntilStart: number): string {
   return `${minutes} min`;
 }
 
+export function isFirstStrokeAutoStartRace(race?: Partial<RaceState> | null): boolean {
+  if (!race) return false;
+  return Boolean((race.isSolo || race.isBotDuel) && race.botStartMode !== "countdown");
+}
+
+export function isWaitingForHost(race?: Partial<RaceState> | null): boolean {
+  if (!race) return false;
+  if (race.status !== "LOBBY" || race.autoStart) return false;
+  if (isFirstStrokeAutoStartRace(race)) return false;
+  return true;
+}
+
 export function getWaitingStatusMessage(race: RaceState, now: Date = new Date()): string {
   if (race.status === "RUNNING") {
     return "Course en cours";

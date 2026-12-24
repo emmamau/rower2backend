@@ -1223,7 +1223,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             // En mode montre déconnectée (estimation FTMS), envoyer l'état au serveur dès la préparation
             // afin d'obtenir l'autorisation explicite d'entrée en compétition — SAUF en mode départ
             // au premier coup de rame où l'on attend le premier coup physique.
-            var isFirstStrokeWait = (_botStartMode.equals("first_stroke") && isInPrivateRace());
+            var isFirstStrokeWait = isFirstStrokeAutoStartMode();
             if (_isWristMode && !isFirstStrokeWait && !_isBleRowerReady && _isRaceEngaged && _activityId.length() > 0) {
                 _isBleRowerReady = true;
                 _syncManager.notifyRoomReadyWithSource(_activityId, true, _userId, "garmin_wrist", true);
@@ -1242,6 +1242,8 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
             if (isFirstStrokeWait && isRowing && _isRaceEngaged && _activityStatus.equals("waiting") && _activityId.length() > 0) {
                 view.setFalseStartLocked(false);
+                _isWaitingForReadyOrHost = false;
+                handleRaceStartTrigger(view, true);
                 _syncManager.syncActivity(
                     _activityId, _userId, UserManager.getDisplayPseudo(), _raceMode,
                     "in_progress", _targetDistance, _model, _model.deviceName, false
@@ -1775,9 +1777,11 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         if (state == RowerView.STATE_WAITING_START || state == RowerView.STATE_COUNTDOWN_5S || state == RowerView.STATE_LOBBY) {
             var cd = view.getCountdown();
             var isMoving = (_model.strokeRate > 0 || _model.instantPower > 0 || _model.liveMovementDetected);
-            var isFirstStrokeWait = (_botStartMode.equals("first_stroke") && isInPrivateRace());
+            var isFirstStrokeWait = isFirstStrokeAutoStartMode();
             if (isFirstStrokeWait && isMoving && _isRaceEngaged && _activityStatus.equals("waiting") && _activityId.length() > 0) {
                 view.setFalseStartLocked(false);
+                _isWaitingForReadyOrHost = false;
+                handleRaceStartTrigger(view, true);
                 _syncManager.syncActivity(
                     _activityId, _userId, UserManager.getDisplayPseudo(), _raceMode,
                     "in_progress", _targetDistance, _model, _model.deviceName, false
@@ -1960,6 +1964,22 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         return viewIsPriv || (_activityId != null && (_activityId.find("PRIV_") != null || _activityId.find("solo") != null));
     }
 
+    private function isFirstStrokeAutoStartMode() as Boolean {
+        if (!isInPrivateRace() || !_botStartMode.equals("first_stroke")) {
+            return false;
+        }
+        if (_isBotDuel) {
+            return true;
+        }
+        if (_view != null) {
+            var gm = (_view as RowerView).getPrivateGameMode();
+            if (gm.equals("solo") || gm.equals("bot_duel")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function getActivityId() as String {
         return _activityId;
     }
@@ -2121,7 +2141,11 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 view.setWaitingStatusMessage(data.get("waitingStatusMessage").toString());
             }
 
-            _isWaitingForReadyOrHost = (isWaitingLobby && !isRunning);
+            var isAutoStartFirstStroke = (isPriv && (gameMode.equals("solo") || gameMode.equals("bot_duel") || _isBotDuel) && _botStartMode.equals("first_stroke"));
+            _isWaitingForReadyOrHost = (isWaitingLobby && !isRunning && !isAutoStartFirstStroke);
+            if (isAutoStartFirstStroke && view.isFalseStartLocked()) {
+                view.setFalseStartLocked(false);
+            }
             _targetDistance = targetDist;
 
             var curState = view.getAppState();
@@ -3062,7 +3086,8 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         if (data.hasKey("internalStatus") && data.get("internalStatus") != null && data.get("internalStatus").toString().equals("LOBBY")) {
             isLobbyWait = true;
         }
-        _isWaitingForReadyOrHost = isLobbyWait;
+        var isAutoStartFirstStrokePin = ((gameMode.equals("solo") || gameMode.equals("bot_duel") || _isBotDuel) && _botStartMode.equals("first_stroke"));
+        _isWaitingForReadyOrHost = (isLobbyWait && !isAutoStartFirstStrokePin);
 
         var gameMode = "";
         if (data.hasKey("gameMode") && data.get("gameMode") != null) {

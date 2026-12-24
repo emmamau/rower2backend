@@ -1,6 +1,7 @@
-<!-- INDICATEUR RÉSEAU (ICÔNE WI-FI À GAUCHE) + ALERTE CENTRALE -->
+<!-- ALERTE CENTRALE RÉSEAU (hors flux uniquement pour les alertes critiques) -->
 <app-network-quality-overlay
-  [showIndicator]="regattaPreferences?.showNetworkIndicator !== false">
+  displayMode="alert"
+  [showIndicator]="false">
 </app-network-quality-overlay>
 
 <!-- BANNIÈRE COMPACTE SEMI-TRANSPARENTE SALON PRIVÉ EN RÉGATE (Smartphone & Desktop) -->
@@ -28,14 +29,20 @@
         ⏱️ {{ activePrivateRoomCountdownDisplay }}
       </span>
     </div>
-    <button
-      type="button"
-      class="rwb-toggle-btn"
-      (click)="toggleBannerCollapse(); $event.stopPropagation()"
-      [title]="i18n.t('REGATTA_BANNER_EXPAND_TIP')"
-      [attr.aria-label]="i18n.t('REGATTA_BANNER_EXPAND_TIP')">
-      {{ i18n.t('BTN_SHOW_DETAILS') }}
-    </button>
+    <div class="rwb-right-cluster">
+      <app-network-quality-overlay
+        displayMode="badge"
+        [showIndicator]="regattaPreferences?.showNetworkIndicator !== false">
+      </app-network-quality-overlay>
+      <button
+        type="button"
+        class="rwb-toggle-btn"
+        (click)="toggleBannerCollapse(); $event.stopPropagation()"
+        [title]="i18n.t('REGATTA_BANNER_EXPAND_TIP')"
+        [attr.aria-label]="i18n.t('REGATTA_BANNER_EXPAND_TIP')">
+        {{ i18n.t('BTN_SHOW_DETAILS') }}
+      </button>
+    </div>
   </div>
 
   <!-- VERSION ÉTENDUE (Détaillée et tactile) -->
@@ -65,14 +72,20 @@
       </div>
     </div>
 
-    <button
-      type="button"
-      class="rwb-toggle-btn is-fold"
-      (click)="toggleBannerCollapse()"
-      [title]="i18n.t('REGATTA_BANNER_FOLD_TIP')"
-      [attr.aria-label]="i18n.t('REGATTA_BANNER_FOLD_TIP')">
-      {{ i18n.t('REGATTA_BANNER_FOLD_BTN') }}
-    </button>
+    <div class="rwb-right-cluster">
+      <app-network-quality-overlay
+        displayMode="badge"
+        [showIndicator]="regattaPreferences?.showNetworkIndicator !== false">
+      </app-network-quality-overlay>
+      <button
+        type="button"
+        class="rwb-toggle-btn is-fold"
+        (click)="toggleBannerCollapse()"
+        [title]="i18n.t('REGATTA_BANNER_FOLD_TIP')"
+        [attr.aria-label]="i18n.t('REGATTA_BANNER_FOLD_TIP')">
+        {{ i18n.t('REGATTA_BANNER_FOLD_BTN') }}
+      </button>
+    </div>
   </div>
 </div>
 
@@ -260,6 +273,12 @@
   <span class="spectator-tip" *ngIf="selectedSpectatorUserId">
     {{ i18n.t('REGATTA_CAMERA_CENTERED', { name: selectedSpectatorRacerName }) }}
   </span>
+  <app-network-quality-overlay
+    *ngIf="!(activePrivateRoom && !isRaceActive && !isPostRaceDisplayActive)"
+    displayMode="badge"
+    style="margin-left: auto;"
+    [showIndicator]="regattaPreferences?.showNetworkIndicator !== false">
+  </app-network-quality-overlay>
 </div>
 
 <!-- BARRE D'ACTION RAPIDE VUE RÉGATE : BASCULE COCKPIT, CLASSEMENT, ZOOM X3 & PARAMÉTRAGE DONNÉES -->

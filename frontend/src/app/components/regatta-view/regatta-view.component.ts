@@ -425,6 +425,20 @@ export class RegattaViewComponent implements OnChanges {
         state: 'countdown',
       };
     }
+    const isFirstStrokePrivate = Boolean(
+      this.activePrivateRoom &&
+      ((this.activePrivateRoom.race?.isSolo || (this.activePrivateRoom as any).isSolo) ||
+        (this.activePrivateRoom.race?.isBotDuel || (this.activePrivateRoom as any).isBotDuel)) &&
+      (this.activePrivateRoom.race?.botStartMode || (this.activePrivateRoom as any).botStartMode) !== 'countdown'
+    );
+    if (isFirstStrokePrivate) {
+      return {
+        label: this.i18n.t('TIMER_LABEL_START'),
+        value: '--:--',
+        sub: this.i18n.t('PRIV_WAIT_FIRST_STROKE'),
+        state: 'waiting',
+      };
+    }
     if (this.activePrivateRoom?.waitingForHost) {
       return {
         label: this.i18n.t('TIMER_LABEL_START'),

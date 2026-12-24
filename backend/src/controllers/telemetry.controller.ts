@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { Op } from "sequelize";
 import db from "../models";
-import raceManager, { RaceManager, RaceState, PrivateParticipantInfo, getWaitingStatusMessage } from "../services/race-manager.service";
+import raceManager, { RaceManager, RaceState, PrivateParticipantInfo, getWaitingStatusMessage, isFirstStrokeAutoStartRace, isWaitingForHost } from "../services/race-manager.service";
 import socketGateway, { LiveRacerMetric } from "../websocket/socket.gateway";
 import { TelemetryValidator } from "../services/telemetry-validator.service";
 import { isEmmaAdminUser } from "../services/auth.service";
@@ -123,11 +123,12 @@ async function buildPrivateRacePayload(race: RaceState, options?: { compact?: bo
   const compact = Boolean(options?.compact);
   const nowMs = Date.now();
   const apiStatus = mapRaceStatusToApi(race.status);
-  const waitingForHost = race.status === "LOBBY" && !race.autoStart;
+  const waitingForHost = isWaitingForHost(race);
+  const firstStrokeAutoStart = isFirstStrokeAutoStartRace(race);
   const timing = raceManager.getRaceTiming(race, new Date(nowMs));
 
   let secondsRemaining = 0;
-  if (!waitingForHost && (race.status === "LOBBY" || race.status === "COUNTDOWN")) {
+  if (!waitingForHost && !firstStrokeAutoStart && (race.status === "LOBBY" || race.status === "COUNTDOWN")) {
     secondsRemaining = timing.secondsUntilStart;
   }
 
@@ -136,7 +137,7 @@ async function buildPrivateRacePayload(race: RaceState, options?: { compact?: bo
   const maxDurationSeconds = timing.maxDurationSeconds;
 
   let formattedCountdown = "";
-  if (waitingForHost) {
+  if (waitingForHost || (firstStrokeAutoStart && race.status === "LOBBY")) {
     formattedCountdown = "PRÊT";
   } else if (race.status === "RUNNING") {
     formattedCountdown = `${Math.floor(remainingSeconds / 60)}m ${(remainingSeconds % 60).toString().padStart(2, "0")}s`;
@@ -553,13 +554,15 @@ export class TelemetryController {
         authoritativeStartMs > 0 &&
         nowMs >= authoritativeStartMs
       );
+      const isFirstStrokeRace = Boolean(
+        matchedRace &&
+        matchedRace.type === "PRIVATE_INVITE" &&
+        isFirstStrokeAutoStartRace(matchedRace)
+      );
       if (
         matchedRace &&
         (
-          (matchedRace.type === "PRIVATE_INVITE" &&
-            (matchedRace.isSolo || matchedRace.isBotDuel) &&
-            matchedRace.botStartMode === "first_stroke" &&
-            matchedRace.status === "LOBBY") ||
+          (isFirstStrokeRace && matchedRace.status === "LOBBY") ||
           hasReachedAuthoritativeStart
         )
       ) {
@@ -604,7 +607,7 @@ export class TelemetryController {
         matchedRace &&
         (matchedRace.status === "COUNTDOWN" || matchedRace.status === "LOBBY" || isBeforeStartTimestamp)
       );
-      if (isPreStartWaiting) {
+      if (isPreStartWaiting && !isFirstStrokeRace) {
         currentElapsed = 0;
         if (actualDistance > 0 || actualPower > 0 || actualSpm > 0) {
           falseStartDetected = true;

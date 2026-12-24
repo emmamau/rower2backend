@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import pairingService from "../services/pairing.service";
 import sessionService from "../services/session.service";
-import { RaceManager, getWaitingStatusMessage } from "../services/race-manager.service";
+import { RaceManager, getWaitingStatusMessage, isFirstStrokeAutoStartRace, isWaitingForHost } from "../services/race-manager.service";
 import userStore from "../services/user-store.service";
 import duelService from "../services/duel.service";
 import db from "../models";
@@ -465,8 +465,8 @@ export class GarminController {
       });
 
       const timing = raceManager.getRaceTiming(race, new Date());
-      const waitingForHost = race.status === "LOBBY" && !race.autoStart;
-      const secondsRemaining = (!waitingForHost && (race.status === "LOBBY" || race.status === "COUNTDOWN"))
+      const waitingForHost = isWaitingForHost(race);
+      const secondsRemaining = (!waitingForHost && !(isFirstStrokeAutoStartRace(race) && race.status === "LOBBY") && (race.status === "LOBBY" || race.status === "COUNTDOWN"))
         ? timing.secondsUntilStart
         : 0;
 

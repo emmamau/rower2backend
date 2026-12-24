@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import pairingService from "./pairing.service";
-import raceManager, { RaceManager, getWaitingStatusMessage } from "./race-manager.service";
+import raceManager, { RaceManager, getWaitingStatusMessage, isFirstStrokeAutoStartRace, isWaitingForHost } from "./race-manager.service";
 import userStore from "./user-store.service";
 import socketGateway from "../websocket/socket.gateway";
 import db from "../models";
@@ -387,8 +387,8 @@ export class SessionService {
         }
 
         const timing = raceManager.getRaceTiming(race, new Date());
-        const waitingForHost = race.status === "LOBBY" && !race.autoStart;
-        const secondsRemaining = (!waitingForHost && (race.status === "LOBBY" || race.status === "COUNTDOWN"))
+        const waitingForHost = isWaitingForHost(race);
+        const secondsRemaining = (!waitingForHost && !(isFirstStrokeAutoStartRace(race) && race.status === "LOBBY") && (race.status === "LOBBY" || race.status === "COUNTDOWN"))
           ? timing.secondsUntilStart
           : 0;
         const totalParticipants = (race.participants ? race.participants.size : 1) + (race.botCount || (race.isBotDuel ? 1 : 0));
@@ -664,8 +664,8 @@ export class SessionService {
       if (attachedRace) {
         roomTotalParticipants = (attachedRace.participants ? attachedRace.participants.size : 1) + (attachedRace.botCount || (attachedRace.isBotDuel ? 1 : 0));
         const timing = raceManager.getRaceTiming(attachedRace, new Date());
-        waitingForHost = attachedRace.status === "LOBBY" && !attachedRace.autoStart;
-        secondsRemaining = (!waitingForHost && (attachedRace.status === "LOBBY" || attachedRace.status === "COUNTDOWN"))
+        waitingForHost = isWaitingForHost(attachedRace);
+        secondsRemaining = (!waitingForHost && !(isFirstStrokeAutoStartRace(attachedRace) && attachedRace.status === "LOBBY") && (attachedRace.status === "LOBBY" || attachedRace.status === "COUNTDOWN"))
           ? timing.secondsUntilStart
           : 0;
         if (targetUserId) {

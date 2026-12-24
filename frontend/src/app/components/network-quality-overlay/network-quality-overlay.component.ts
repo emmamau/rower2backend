@@ -10,15 +10,15 @@ import { NetworkQualitySnapshot } from '../../models/network-quality.model';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <!-- Pastille compacte Wi-Fi à gauche -->
+    <!-- Pastille compacte Wi-Fi intégrée dans le flux de mise en page -->
     <button
-      *ngIf="showIndicator"
+      *ngIf="showIndicator && displayMode !== 'alert'"
       type="button"
       class="net-badge"
       [ngClass]="'level-' + quality.level"
       [attr.title]="statusLabel"
       [attr.aria-label]="statusLabel"
-      (click)="toggleDetails()"
+      (click)="toggleDetails(); $event.stopPropagation()"
     >
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <ng-container *ngIf="quality.level !== 'offline'; else offlineIcon">
@@ -38,7 +38,7 @@ import { NetworkQualitySnapshot } from '../../models/network-quality.model';
     </button>
 
     <!-- Alerte centrale non bloquante -->
-    <div *ngIf="alertVisible" class="net-alert-wrapper" role="alert" aria-live="assertive">
+    <div *ngIf="alertVisible && displayMode !== 'badge'" class="net-alert-wrapper" role="alert" aria-live="assertive">
       <div class="net-alert-card">
         <div class="net-alert-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -64,19 +64,20 @@ import { NetworkQualitySnapshot } from '../../models/network-quality.model';
   `,
   styles: [`
     :host {
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
       pointer-events: none;
     }
 
     .net-badge {
       pointer-events: auto;
-      position: fixed;
-      top: 68px;
-      left: 12px;
-      z-index: 60;
+      position: relative;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 5px 8px;
+      justify-content: center;
+      gap: 5px;
+      padding: 4px 7px;
       border-radius: 999px;
       border: 1.25px solid currentColor;
       background: rgba(7, 15, 31, 0.78);
@@ -84,7 +85,9 @@ import { NetworkQualitySnapshot } from '../../models/network-quality.model';
       cursor: pointer;
       font-size: 11px;
       font-weight: 800;
+      line-height: 1;
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
       transition: border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
     }
 
@@ -173,6 +176,7 @@ import { NetworkQualitySnapshot } from '../../models/network-quality.model';
 })
 export class NetworkQualityOverlayComponent implements OnInit, OnDestroy {
   @Input() showIndicator = true;
+  @Input() displayMode: 'both' | 'badge' | 'alert' = 'both';
 
   quality: NetworkQualitySnapshot = {
     level: 'offline',

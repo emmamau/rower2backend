@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { RaceManager, getWaitingStatusMessage } from "../services/race-manager.service";
+import { RaceManager, getWaitingStatusMessage, isFirstStrokeAutoStartRace, isWaitingForHost } from "../services/race-manager.service";
 import pairingService from "../services/pairing.service";
 import sessionService from "../services/session.service";
 import userStore from "../services/user-store.service";
@@ -575,8 +575,8 @@ export class RoomController {
 
       const waitingStatusMessage = getWaitingStatusMessage(race);
       const timing = raceManager.getRaceTiming(race, new Date());
-      const waitingForHost = race.status === "LOBBY" && !race.autoStart;
-      const secondsRemaining = (!waitingForHost && (race.status === "LOBBY" || race.status === "COUNTDOWN"))
+      const waitingForHost = isWaitingForHost(race);
+      const secondsRemaining = (!waitingForHost && !(isFirstStrokeAutoStartRace(race) && race.status === "LOBBY") && (race.status === "LOBBY" || race.status === "COUNTDOWN"))
         ? timing.secondsUntilStart
         : 0;
       const totalParticipants = (race.participants ? race.participants.size : 1) + (race.botCount || (race.isBotDuel ? 1 : 0));
@@ -880,8 +880,8 @@ export class RoomController {
       } catch {}
 
       const timing = raceManager.getRaceTiming(race, new Date());
-      const waitingForHost = race.status === "LOBBY" && !race.autoStart;
-      const secondsRemaining = (!waitingForHost && (race.status === "LOBBY" || race.status === "COUNTDOWN"))
+      const waitingForHost = isWaitingForHost(race);
+      const secondsRemaining = (!waitingForHost && !(isFirstStrokeAutoStartRace(race) && race.status === "LOBBY") && (race.status === "LOBBY" || race.status === "COUNTDOWN"))
         ? timing.secondsUntilStart
         : 0;
 
