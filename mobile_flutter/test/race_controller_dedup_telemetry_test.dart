@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rower_race_mobile/core/network/api_client.dart';
+import 'package:rower_race_mobile/core/network/network_quality_status.dart';
 import 'package:rower_race_mobile/core/network/realtime_socket_service.dart';
 import 'package:rower_race_mobile/core/storage/secure_storage_service.dart';
 import 'package:rower_race_mobile/features/ble/models/rowing_metrics.dart';
@@ -47,6 +48,19 @@ class _FakeSocketService implements RealtimeSocketService {
   final publicJoinedController = StreamController<Map<String, dynamic>>.broadcast();
   final playerFinishedController = StreamController<Map<String, dynamic>>.broadcast();
   final falseStartController = StreamController<Map<String, dynamic>>.broadcast();
+
+  @override
+  Stream<NetworkQualitySnapshot> get networkQualityStream => const Stream.empty();
+
+  @override
+  NetworkQualitySnapshot get currentNetworkQuality => const NetworkQualitySnapshot(
+        level: NetworkQualityLevel.good,
+        latencyMs: 42,
+        isConnected: true,
+      );
+
+  @override
+  int? get lastLatencyMs => 42;
 
   @override
   Stream<LeaderboardPayload> get leaderboardStream => leaderboardController.stream;

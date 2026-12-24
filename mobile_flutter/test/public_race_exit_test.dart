@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rower_race_mobile/core/localization/i18n_service.dart';
 import 'package:rower_race_mobile/core/network/api_client.dart';
+import 'package:rower_race_mobile/core/network/network_quality_status.dart';
 import 'package:rower_race_mobile/core/network/realtime_socket_service.dart';
 import 'package:rower_race_mobile/core/storage/secure_storage_service.dart';
 import 'package:rower_race_mobile/core/utils/wakelock_service.dart';
@@ -156,6 +157,19 @@ class _FakeSocketService implements RealtimeSocketService {
   final garminPairedController = StreamController<Map<String, dynamic>>.broadcast();
 
   final List<String> leftRaces = [];
+
+  @override
+  Stream<NetworkQualitySnapshot> get networkQualityStream => const Stream.empty();
+
+  @override
+  NetworkQualitySnapshot get currentNetworkQuality => const NetworkQualitySnapshot(
+        level: NetworkQualityLevel.good,
+        latencyMs: 42,
+        isConnected: true,
+      );
+
+  @override
+  int? get lastLatencyMs => 42;
 
   @override
   Stream<LeaderboardPayload> get leaderboardStream => leaderboardController.stream;
