@@ -175,6 +175,9 @@ class _FakeBleService implements BleFtmsService {
   bool get isPhysicalRowerConnected => false;
 
   @override
+  bool get hasLostSignal => false;
+
+  @override
   String? get deviceName => null;
 
   @override
@@ -466,35 +469,28 @@ void main() {
 
       final storage = _FakeStorage();
       final api = _FakeApiClient();
-      final ble = _FakeBleService();
-      addTearDown(ble.dispose);
 
       Widget buildOverlay(RaceSessionState state) {
         return ProviderScope(
           overrides: [
             secureStorageServiceProvider.overrideWithValue(storage),
             apiClientProvider.overrideWithValue(api),
-            bleFtmsServiceProvider.overrideWithValue(ble),
           ],
           child: MaterialApp(
             home: Scaffold(
-              body: SizedBox(
-                width: 900,
-                height: 450,
-                child: Regatta3DHudOverlay(
-                  sessionState: state,
-                  metrics: const RowingMetrics(),
-                  prefs: const RegattaPreferences(),
-                  myUserId: 'player_1',
-                  isLeaderboardOpen: false,
-                  onExit3D: () {},
-                  onToggleCockpit: () {},
-                  onCycleCamera: () {},
-                  onToggleLeaderboard: () {},
-                  onSelectFollow: () {},
-                  onOpenSettings: () {},
-                  onLeaveRace: () {},
-                ),
+              body: Regatta3DHudOverlay(
+                sessionState: state,
+                metrics: const RowingMetrics(),
+                prefs: const RegattaPreferences(),
+                myUserId: 'player_1',
+                isLeaderboardOpen: false,
+                onExit3D: () {},
+                onToggleCockpit: () {},
+                onCycleCamera: () {},
+                onToggleLeaderboard: () {},
+                onSelectFollow: () {},
+                onOpenSettings: () {},
+                onLeaveRace: () {},
               ),
             ),
           ),
