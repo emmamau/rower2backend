@@ -2047,6 +2047,24 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
   /// Garantit que le kayak du joueur connecté figure dans la liste active
   /// (sauf en mode spectateur pur) afin que la caméra et le classement ne perdent
+  bool _containsLocalPlayerOrServerAlias(
+    List<LiveRacerMetric> list, {
+    required String myUserId,
+    required int myAssignedLane,
+  }) {
+    final trimmedUid = myUserId.trim();
+    if (trimmedUid.isEmpty) return false;
+    if (list.any((r) => _isSameUserId(r.userId, trimmedUid))) return true;
+    final trimmedDisplayName = _userDisplayName.trim().toLowerCase();
+    if (trimmedDisplayName.isEmpty) return false;
+    return list.any(
+      (r) =>
+          !r.isBot &&
+          r.name.trim().toLowerCase() == trimmedDisplayName &&
+          (myAssignedLane <= 0 || r.lane == myAssignedLane),
+    );
+  }
+
   /// jamais sa cible pendant le lobby, le compte à rebours ou le démarrage.
   List<LiveRacerMetric> _ensureMyRacerPresent(
     List<LiveRacerMetric> list, {
@@ -2057,7 +2075,13 @@ class RaceController extends StateNotifier<RaceSessionState> {
   }) {
     final trimmedUid = myUserId.trim();
     if (trimmedUid.isEmpty || (!forceNonSpectator && state.isSpectatorOnly)) return list;
-    if (list.any((r) => _isSameUserId(r.userId, trimmedUid))) return list;
+    if (_containsLocalPlayerOrServerAlias(
+      list,
+      myUserId: trimmedUid,
+      myAssignedLane: myAssignedLane,
+    )) {
+      return list;
+    }
 
     final usedLanes = <int>{
       for (final r in list)
@@ -2175,12 +2199,19 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }).toList();
 
     // Invariant métier : ne jamais supprimer le kayak du joueur connecté (en attente, décompte ou course),
+    // sauf s'il est déjà représenté dans le paquet serveur sous un alias (même pseudo humain sur sa ligne),
     // et préserver les kayaks abandonnés pendant une course active.
+    final localPlayerPresentInIncoming = _containsLocalPlayerOrServerAlias(
+      merged,
+      myUserId: state.myUserId,
+      myAssignedLane: state.myAssignedLane,
+    );
     final mergedKeys = merged.map((r) => r.userId.trim().toLowerCase()).toSet();
     for (final existing in existingById.values) {
       final key = existing.userId.trim().toLowerCase();
       if (mergedKeys.contains(key)) continue;
-      final isMe = !state.isSpectatorOnly &&
+      final isMe = !localPlayerPresentInIncoming &&
+          !state.isSpectatorOnly &&
           state.myUserId.isNotEmpty &&
           _isSameUserId(existing.userId, state.myUserId);
       final keepAbandoned = state.isRacing && existing.status == 'abandoned';
@@ -2197,7 +2228,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
         mergedKeys.add(key);
       }
     }
-    if (!state.isSpectatorOnly &&
+    if (!localPlayerPresentInIncoming &&
+        !state.isSpectatorOnly &&
         state.myUserId.isNotEmpty &&
         state.phase != RacePhase.idle &&
         !mergedKeys.contains(state.myUserId.trim().toLowerCase())) {
