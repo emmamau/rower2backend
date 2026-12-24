@@ -1288,6 +1288,8 @@ export const de: Record<string, string> = {
   'HIST_STATUS_CANCELLED': 'Abgebrochen',
   'HIST_STATUS_FINISHED': 'Beendet',
   'HIST_ABANDONED': 'Aufgegeben',
+  'HIST_NOT_FINISHED': 'Nicht beendet',
+  'DATE_TIME_AT': 'um',
   'HIST_NO_PARTICIPANTS': 'Kein Teilnehmer ist bei diesem Rennen gestartet.',
   'HIST_VIEW_FULL_LINK': 'Vollständige Rangliste anzeigen',
   'HIST_EMPTY': 'Keine vergangenen Rennen vorhanden.',

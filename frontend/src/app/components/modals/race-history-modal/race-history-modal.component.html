@@ -12,10 +12,9 @@
         @for (item of raceHistory; track item.race.id) {
           <div class="history-race-item is-clickable" (click)="openRaceLeaderboardRequest.emit(item.race.id)" [title]="i18n.t('HIST_CLICK_DETAILS_TIP')">
             <div class="race-item-header">
-              <span class="race-tag">🏁 {{ i18n.t('RACE_AT') }} {{ item.race.startTime ? (item.race.startTime | date:'short') : '' }}</span>
+              <span class="race-tag">🏁 {{ i18n.t('RACE_AT') }} {{ formatHistoryDate(item.race.startTime) }}</span>
               <span class="race-details">
-                {{ i18n.t('DISTANCE_LABEL') }}: <strong>{{ item.race.targetDistance }}m</strong> |
-                {{ i18n.t('STATUS') }}: {{ item.race.status === 'cancelled' ? i18n.t('HIST_STATUS_CANCELLED') : i18n.t('HIST_STATUS_FINISHED') }}
+                {{ i18n.t('DISTANCE_LABEL') }}: <strong>{{ item.race.targetDistance }} m</strong>
               </span>
               <span class="race-status-tag" [class.tag-cancelled]="item.race.status === 'cancelled'">
                 {{ item.race.status === 'cancelled' ? i18n.t('HIST_STATUS_CANCELLED') : i18n.t('HIST_STATUS_FINISHED') }}
@@ -24,10 +23,10 @@
 
             <div class="podium-mini-grid" *ngIf="item.podium.length > 0">
               @for (p of item.podium; track p.userId; let pIdx = $index) {
-                <div class="podium-mini-item" [class.abandoned]="p.status === 'abandoned'">
-                  <span class="mini-rank">{{ p.status === 'abandoned' ? '❌' : (pIdx === 0 ? '🥇' : (pIdx === 1 ? '🥈' : '🥉')) }}</span>
+                <div class="podium-mini-item" [class.abandoned]="!isPodiumEntryFinisher(p, item.race.targetDistance)">
+                  <span class="mini-rank">{{ getPodiumIcon(p, item.race.targetDistance, pIdx) }}</span>
                   <span class="mini-name">{{ p.userName || p.userId }}</span>
-                  <span class="mini-dist">{{ p.status === 'abandoned' ? i18n.t('HIST_ABANDONED') : (p.netDistance + ' m') }}</span>
+                  <span class="mini-dist">{{ getPodiumSummary(p, item.race.targetDistance) }}</span>
                 </div>
               }
             </div>
@@ -54,7 +53,7 @@
         <div class="modal-title-cluster">
           <h3>🏆 {{ i18n.t('HIST_OFFICIAL_RANKING_TITLE') }}</h3>
           <span class="race-id-badge" *ngIf="selectedRaceInfo">
-            {{ selectedRaceInfo.title || i18n.t('HIST_RACE_FALLBACK') }} ({{ selectedRaceInfo.targetDistance }}m) · {{ selectedRaceInfo.startTime ? (selectedRaceInfo.startTime | date:'short') : '' }}
+            {{ selectedRaceInfo.title || i18n.t('HIST_RACE_FALLBACK') }} ({{ selectedRaceInfo.targetDistance }}m) · {{ formatHistoryDate(selectedRaceInfo.startTime) }}
           </span>
         </div>
         <button type="button" class="btn-close" (click)="closeRaceLeaderboardModalRequest.emit()" [attr.aria-label]="i18n.t('BTN_CLOSE')">✕</button>

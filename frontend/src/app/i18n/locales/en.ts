@@ -1306,6 +1306,8 @@ export const en: Record<string, string> = {
   'HIST_STATUS_CANCELLED': 'Cancelled',
   'HIST_STATUS_FINISHED': 'Finished',
   'HIST_ABANDONED': 'Abandoned',
+  'HIST_NOT_FINISHED': 'Not finished',
+  'DATE_TIME_AT': 'at',
   'HIST_NO_PARTICIPANTS': 'No participants started this race.',
   'HIST_VIEW_FULL_LINK': 'View full standings',
   'HIST_EMPTY': 'No past races recorded.',

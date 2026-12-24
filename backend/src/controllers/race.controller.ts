@@ -631,9 +631,7 @@ export const getRaceHistory = async (req: Request, res: Response): Promise<void>
             list = [];
             activitiesByRaceId.set(rid, list);
           }
-          if (list.length < 3) {
-            list.push(act);
-          }
+          list.push(act);
         }
       } catch {}
     }
@@ -650,8 +648,35 @@ export const getRaceHistory = async (req: Request, res: Response): Promise<void>
         startTime: getActField(userAct, "createdAt") || getActField(userAct, "updatedAt") || new Date(),
         raceMode,
       };
+      const targetDistance = Number(
+        typeof race.get === "function" ? race.get("targetDistance") : race.targetDistance
+      ) || 0;
+      const isTrueFinisher = (entry: any): boolean => {
+        const status = String(getActField(entry, "status") || "").toLowerCase().trim();
+        if (status !== "finished") return false;
+        const dist = Number(getActField(entry, "netDistance")) || 0;
+        return targetDistance <= 0 || Math.round(dist) >= targetDistance;
+      };
       const dbPodium = activitiesByRaceId.get(rid);
-      const podium = dbPodium && dbPodium.length > 0 ? dbPodium : [userAct];
+      const sortedPodium = dbPodium && dbPodium.length > 0
+        ? [...dbPodium].sort((a, b) => {
+            const aFin = isTrueFinisher(a) ? 0 : 1;
+            const bFin = isTrueFinisher(b) ? 0 : 1;
+            if (aFin !== bFin) return aFin - bFin;
+            if (aFin === 0) {
+              const aTime = Number(getActField(a, "elapsedTime")) || Number.MAX_SAFE_INTEGER;
+              const bTime = Number(getActField(b, "elapsedTime")) || Number.MAX_SAFE_INTEGER;
+              if (aTime !== bTime) return aTime - bTime;
+            }
+            const aDist = Number(getActField(a, "netDistance")) || 0;
+            const bDist = Number(getActField(b, "netDistance")) || 0;
+            if (aDist !== bDist) return bDist - aDist;
+            const aTime = Number(getActField(a, "elapsedTime")) || Number.MAX_SAFE_INTEGER;
+            const bTime = Number(getActField(b, "elapsedTime")) || Number.MAX_SAFE_INTEGER;
+            return aTime - bTime;
+          }).slice(0, 3)
+        : [userAct];
+      const podium = sortedPodium;
 
       return {
         race,

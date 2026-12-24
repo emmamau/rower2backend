@@ -1288,6 +1288,8 @@ export const es: Record<string, string> = {
   'HIST_STATUS_CANCELLED': 'Cancelada',
   'HIST_STATUS_FINISHED': 'Finalizada',
   'HIST_ABANDONED': 'Abandonada',
+  'HIST_NOT_FINISHED': 'No terminado',
+  'DATE_TIME_AT': 'a las',
   'HIST_NO_PARTICIPANTS': 'Ningún participante tomó la salida en esta carrera.',
   'HIST_VIEW_FULL_LINK': 'Ver clasificación completa',
   'HIST_EMPTY': 'No hay carreras anteriores registradas.',

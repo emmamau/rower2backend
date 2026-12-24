@@ -4,6 +4,13 @@ import { I18nService } from '../../../services/i18n.service';
 import { FriendsService } from '../../../services/friends.service';
 import { FriendRelationState } from '../../../models/friends.model';
 import { PastRaceResult, PrivateRacePayload } from '../../../models/rower-data.model';
+import {
+  formatRaceDateTime,
+  isPodiumFinisher,
+  getPodiumRankIcon,
+  formatPodiumSummary,
+  RaceHistoryPodiumEntry
+} from '../../../utils/race-history.util';
 
 @Component({
   selector: 'app-race-history-modal',
@@ -177,5 +184,24 @@ export class RaceHistoryModalComponent implements OnChanges {
     const n = Number(val);
     if (!Number.isFinite(n) || n <= 0) return '—';
     return `+${Math.round(n)} pts`;
+  }
+
+  formatHistoryDate(value?: string | number | Date | null): string {
+    return formatRaceDateTime(value, this.i18n.getIntlLocale(), this.i18n.t('DATE_TIME_AT'));
+  }
+
+  isPodiumEntryFinisher(entry: RaceHistoryPodiumEntry, targetDistance?: number | string | null): boolean {
+    return isPodiumFinisher(entry, targetDistance);
+  }
+
+  getPodiumIcon(entry: RaceHistoryPodiumEntry, targetDistance: number | string | null | undefined, index: number): string {
+    return getPodiumRankIcon(entry, targetDistance, index);
+  }
+
+  getPodiumSummary(entry: RaceHistoryPodiumEntry, targetDistance?: number | string | null): string {
+    return formatPodiumSummary(entry, targetDistance, {
+      abandoned: this.i18n.t('HIST_ABANDONED'),
+      notFinished: this.i18n.t('HIST_NOT_FINISHED')
+    });
   }
 }

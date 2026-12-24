@@ -11,6 +11,13 @@ import { FriendsLeaderboardEntry, FriendsLeaderboardSort } from '../../models/fr
 import { LeagueInfo, getLeagueByPoints } from '../../utils/league.util';
 import { RegattaCanvasComponent } from '../regatta-canvas/regatta-canvas.component';
 import { PrivateModalTab } from '../../models/private-room.model';
+import {
+  formatRaceDateTime,
+  isPodiumFinisher,
+  getPodiumRankIcon,
+  formatPodiumSummary,
+  RaceHistoryPodiumEntry
+} from '../../utils/race-history.util';
 
 @Component({
   selector: 'app-home-dashboard',
@@ -320,5 +327,24 @@ export class HomeDashboardComponent implements OnInit, OnChanges, OnDestroy {
     this.leaderboardAgeCategoryFilter = val;
     this.leaderboardAgeCategoryFilterChange.emit(val);
     this.applyLeaderboardFiltersRequest.emit();
+  }
+
+  formatHistoryDate(value?: string | number | Date | null): string {
+    return formatRaceDateTime(value, this.i18n.getIntlLocale(), this.i18n.t('DATE_TIME_AT'));
+  }
+
+  isPodiumEntryFinisher(entry: RaceHistoryPodiumEntry, targetDistance?: number | string | null): boolean {
+    return isPodiumFinisher(entry, targetDistance);
+  }
+
+  getPodiumIcon(entry: RaceHistoryPodiumEntry, targetDistance: number | string | null | undefined, index: number): string {
+    return getPodiumRankIcon(entry, targetDistance, index);
+  }
+
+  getPodiumSummary(entry: RaceHistoryPodiumEntry, targetDistance?: number | string | null): string {
+    return formatPodiumSummary(entry, targetDistance, {
+      abandoned: this.i18n.t('HIST_ABANDONED'),
+      notFinished: this.i18n.t('HIST_NOT_FINISHED')
+    });
   }
 }
