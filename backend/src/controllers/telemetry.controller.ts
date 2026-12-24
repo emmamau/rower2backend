@@ -576,6 +576,10 @@ export class TelemetryController {
           matchedRace.startedAt = startNow;
           matchedRace.startAtServerMs = exactStartMs;
           matchedRace.autoStart = true;
+          const startingParticipant = matchedRace.participants?.get(userId);
+          if (startingParticipant && hasStrokeSignal) {
+            startingParticipant.lastRowedAtMs = exactStartMs;
+          }
           userStore.updateActivitiesWhere(matchedRace.id, "waiting", { status: "in_progress", updatedAt: startNow });
           try {
             await Races.update({ status: "in_progress", startTime: startNow }, { where: { id: matchedRace.id } });

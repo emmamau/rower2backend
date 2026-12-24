@@ -1072,6 +1072,14 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         }
                       },
                     ),
+                    if (!showHotStartOverlay && regattaPrefs.showNetworkIndicator)
+                      Positioned(
+                        top: cutoutPadding.top + 50,
+                        left: cutoutPadding.left + 12,
+                        child: const NetworkQualityBadge(),
+                      ),
+                    if (!showHotStartOverlay)
+                      const NetworkQualityAlertBanner(),
                     if (!showHotStartOverlay && regattaPrefs.showRadar3D)
                       Positioned(
                         top: cutoutPadding.top + 50,

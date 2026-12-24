@@ -5116,26 +5116,11 @@ export class RaceManager {
 
     if (race.status === "LOBBY" && ready) {
       const isScheduled = race.startMode === "scheduled" && Boolean(race.scheduledStartTime);
-      // Mode 0 : Duel contre un Bot ou Solo en départ au 1er coup de rame -> la notification READY de la montre signale le 1er coup de rame physique
+      // Mode 0 : Duel contre un Bot ou Solo en départ au 1er coup de rame ->
+      // ne jamais démarrer la course sur un simple appel ready: true (/status) :
+      // le départ (chrono + bot) est déclenché strictement par un vrai signal de rame dans /boost.
       if ((race.isBotDuel || race.isSolo) && race.botStartMode === "first_stroke") {
-        this.clearExactStartTimer(race.id);
-        race.status = "RUNNING";
-        race.startedAt = now;
-        race.startAtServerMs = now.getTime();
-        race.autoStart = true;
-        targetParticipant.lastRowedAtMs = now.getTime();
-        userStore.updateActivitiesWhere(race.id, "waiting", { status: "in_progress", updatedAt: now });
-        Races.update({ status: "in_progress", startTime: now }, { where: { id: race.id } }).catch(() => {});
-        Activities.update(
-          { status: "in_progress" },
-          { where: { activityId: race.id, status: "waiting" } }
-        ).catch(() => {});
-        socketGateway.broadcastRaceStatus(race.id, "RUNNING", {
-          startedAt: now,
-          startAtServerMs: race.startAtServerMs,
-          serverNowMs: Date.now(),
-          reason: "first_stroke_ble_ready"
-        });
+        // On conserve le statut LOBBY en attente du premier coup de rame effectif.
       }
       // Mode 1 : Duel 1v1 manuel (sans horaire programmé) -> dès que les DEUX joueurs humains sont à l'état READY, décompte 15s automatique
       else if (race.isDuel1v1 && !isScheduled && engagedHumansList.length === 2 && allEngagedReady) {

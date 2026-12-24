@@ -1221,8 +1221,10 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             }
 
             // En mode montre déconnectée (estimation FTMS), envoyer l'état au serveur dès la préparation
-            // afin d'obtenir l'autorisation explicite d'entrée en compétition.
-            if (_isWristMode && !_isBleRowerReady && _isRaceEngaged && _activityId.length() > 0) {
+            // afin d'obtenir l'autorisation explicite d'entrée en compétition — SAUF en mode départ
+            // au premier coup de rame où l'on attend le premier coup physique.
+            var isFirstStrokeWait = (_botStartMode.equals("first_stroke") && isInPrivateRace());
+            if (_isWristMode && !isFirstStrokeWait && !_isBleRowerReady && _isRaceEngaged && _activityId.length() > 0) {
                 _isBleRowerReady = true;
                 _syncManager.notifyRoomReadyWithSource(_activityId, true, _userId, "garmin_wrist", true);
                 view.setWaitingStatusMessage(I18n.getText("BLE_READY_WAIT_START"));
@@ -1238,6 +1240,15 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 return;
             }
 
+            if (isFirstStrokeWait && isRowing && _isRaceEngaged && _activityStatus.equals("waiting") && _activityId.length() > 0) {
+                view.setFalseStartLocked(false);
+                _syncManager.syncActivity(
+                    _activityId, _userId, UserManager.getDisplayPseudo(), _raceMode,
+                    "in_progress", _targetDistance, _model, _model.deviceName, false
+                );
+                return;
+            }
+
             if (!_isBleRowerReady && isRowing && _activityId.length() > 0) {
                 _isBleRowerReady = true;
                 _syncManager.notifyRoomReadyWithSource(
@@ -1247,7 +1258,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 );
                 view.setWaitingStatusMessage(I18n.getText("BLE_READY_WAIT_START"));
             }
-            if ((_isWaitingForReadyOrHost || (cd <= 15 && cd > 0)) && isRowing) {
+            if (!isFirstStrokeWait && (_isWaitingForReadyOrHost || (cd <= 15 && cd > 0)) && isRowing) {
                 view.setFalseStartLocked(true);
                 view.showWarning(I18n.getText("WARN_FALSE_START"), 2);
                 vibrateContinuousAlert();
@@ -1764,6 +1775,16 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         if (state == RowerView.STATE_WAITING_START || state == RowerView.STATE_COUNTDOWN_5S || state == RowerView.STATE_LOBBY) {
             var cd = view.getCountdown();
             var isMoving = (_model.strokeRate > 0 || _model.instantPower > 0 || _model.liveMovementDetected);
+            var isFirstStrokeWait = (_botStartMode.equals("first_stroke") && isInPrivateRace());
+            if (isFirstStrokeWait && isMoving && _isRaceEngaged && _activityStatus.equals("waiting") && _activityId.length() > 0) {
+                view.setFalseStartLocked(false);
+                _syncManager.syncActivity(
+                    _activityId, _userId, UserManager.getDisplayPseudo(), _raceMode,
+                    "in_progress", _targetDistance, _model, _model.deviceName, false
+                );
+                WatchUi.requestUpdate();
+                return;
+            }
             if (!_isBleRowerReady && isMoving && _isRaceEngaged && _activityId.length() > 0) {
                 _isBleRowerReady = true;
                 _syncManager.notifyRoomReadyWithSource(
@@ -1779,7 +1800,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 handleRaceStartTrigger(view, false);
                 return;
             }
-            if ((_isWaitingForReadyOrHost || (cd <= 15 && cd > 0)) && isMoving) {
+            if (!isFirstStrokeWait && (_isWaitingForReadyOrHost || (cd <= 15 && cd > 0)) && isMoving) {
                 view.setFalseStartLocked(true);
                 view.showWarning(I18n.getText("WARN_FALSE_START"), 2);
                 vibrateContinuousAlert();

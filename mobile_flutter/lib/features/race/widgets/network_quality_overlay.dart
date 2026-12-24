@@ -16,7 +16,7 @@ class NetworkQualityBadge extends ConsumerStatefulWidget {
 }
 
 class _NetworkQualityBadgeState extends ConsumerState<NetworkQualityBadge> {
-  bool _showDetails = false;
+  bool _showDetails = true;
 
   @override
   Widget build(BuildContext context) {
@@ -45,34 +45,34 @@ class _NetworkQualityBadgeState extends ConsumerState<NetworkQualityBadge> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
                 padding: EdgeInsets.symmetric(
-                  horizontal: _showDetails ? 9 : 7,
-                  vertical: 5,
+                  horizontal: _showDetails ? 10 : 8,
+                  vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF070F1F).withOpacity(0.76),
+                  color: const Color(0xFF070F1F).withOpacity(0.86),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: color.withOpacity(0.78),
-                    width: 1.25,
+                    color: color.withOpacity(0.85),
+                    width: 1.4,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: color.withOpacity(q.level.isCritical ? 0.35 : 0.16),
-                      blurRadius: q.level.isCritical ? 12 : 6,
+                      color: color.withOpacity(q.level.isCritical ? 0.38 : 0.22),
+                      blurRadius: q.level.isCritical ? 12 : 8,
                     ),
                   ],
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(icon, size: 16, color: color),
+                    Icon(icon, size: 18, color: color),
                     if (_showDetails) ...[
                       const SizedBox(width: 6),
                       Text(
                         msText,
                         style: TextStyle(
                           color: color,
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w800,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),

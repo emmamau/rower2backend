@@ -242,3 +242,81 @@ test('4. Bot duel defaults to "first_stroke", stays in LOBBY after PIN join & id
     await close();
   }
 });
+
+test('5. Regression: ready: true via /status (e.g. garmin_wrist) MUST NOT start a first_stroke race before an actual stroke', async () => {
+  const { baseUrl, close } = await createTestServer();
+  try {
+    const hostId = `wrist_reg_${Date.now()}`;
+    const createRes = await fetch(`${baseUrl}/api/v1/races/private`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        isBotDuel: true,
+        targetDistance: 2000,
+        hostUserId: hostId,
+        hostUserName: 'WristRower',
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    const raceId = created.race.id;
+    const pinCode = created.race.pinCode;
+
+    // 1. Validate PIN -> kayak assigned to lane 1, race stays in LOBBY
+    const joinRes = await fetch(`${baseUrl}/api/rooms/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: pinCode,
+        pin: pinCode,
+        userId: hostId,
+        userName: 'WristRower',
+        viaPin: true,
+        ready: false,
+      }),
+    });
+    assert.equal(joinRes.status, 200);
+    const joinData = await joinRes.json();
+    assert.equal(joinData.lane, 1, 'Player kayak must be displayed on lane 1 upon PIN validation');
+    assert.equal(joinData.internalStatus, 'LOBBY');
+    assert.equal(joinData.botStartMode, 'first_stroke');
+
+    // 2. Send ready: true from garmin_wrist without rowing -> race MUST stay in LOBBY
+    const statusRes = await fetch(`${baseUrl}/api/rooms/${raceId}/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: hostId,
+        ready: true,
+        source: 'garmin_wrist',
+        ftmsEstimated: true,
+      }),
+    });
+    assert.equal(statusRes.status, 200);
+
+    const checkAfterReadyRes = await fetch(`${baseUrl}/api/v1/races/private/${raceId}`);
+    const checkAfterReady = await checkAfterReadyRes.json();
+    assert.equal(checkAfterReady.race.internalStatus, 'LOBBY', 'ready: true must NOT start a first_stroke race');
+
+    // 3. Send actual stroke telemetry -> NOW race MUST transition to RUNNING
+    const telemRes = await fetch(`${baseUrl}/api/v1/telemetry`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: hostId,
+        raceId,
+        userName: 'WristRower',
+        netDistance: 8,
+        power: 180,
+        strokeRate: 26,
+      }),
+    });
+    assert.equal(telemRes.status, 200);
+
+    const checkAfterStrokeRes = await fetch(`${baseUrl}/api/v1/races/private/${raceId}`);
+    const checkAfterStroke = await checkAfterStrokeRes.json();
+    assert.equal(checkAfterStroke.race.internalStatus, 'RUNNING', 'First real stroke must transition race to RUNNING');
+  } finally {
+    await close();
+  }
+});

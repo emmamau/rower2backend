@@ -324,6 +324,7 @@ class _RegattaSettingsSheetState extends ConsumerState<RegattaSettingsSheet> {
                             ),
                           ],
                         ),
+                      ],
                         const SizedBox(height: 10),
                         Row(
                           children: [
@@ -356,7 +357,6 @@ class _RegattaSettingsSheetState extends ConsumerState<RegattaSettingsSheet> {
                             ),
                           ],
                         ),
-                      ],
                     ],
                   ),
                 ),

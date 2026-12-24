@@ -1365,9 +1365,21 @@ class RaceController extends StateNotifier<RaceSessionState> {
       }
     }
 
-    // 1b. En salle d'attente (WAITING / LOBBY) ou pendant le décompte (COUNTDOWN),
-    // aucune avancée locale ni départ local : on affiche immédiatement l'alerte anti-faux départ
-    // dès qu'un coup de rame / puissance / cadence est détecté.
+    // 1b. En salle d'attente (WAITING / LOBBY) ou pendant le décompte (COUNTDOWN) :
+    // - En mode départ « 1er coup de rame » (solo / duel bot), le premier coup de rame
+    //   n'est PAS un faux départ : on envoie immédiatement la télémétrie (/boost) pour
+    //   déclencher le départ serveur (chrono + bot).
+    // - Sinon, aucune avancée locale ni départ local : alerte anti-faux départ + re-tare à 0 m.
+    if (state.phase == RacePhase.lobbyWaiting && state.isFirstStrokeMode) {
+      if (state.isFalseStartWarningActive) {
+        state = state.copyWith(isFalseStartWarningActive: false);
+      }
+      if (isRowingAwake) {
+        _checkDistanceProgressAndSync(metrics, forceFirstStroke: true);
+      }
+      return;
+    }
+
     if (state.phase == RacePhase.lobbyWaiting ||
         (state.phase == RacePhase.countdown15s && state.countdownSeconds > 0 && state.countdownSeconds <= 15)) {
       if (isRowingAwake) {
@@ -1540,7 +1552,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
   }
 
   /// Synchronisation coup par coup vers /boost
-  Future<void> _checkDistanceProgressAndSync(RowingMetrics m) async {
+  Future<void> _checkDistanceProgressAndSync(
+    RowingMetrics m, {
+    bool forceFirstStroke = false,
+  }) async {
     final dist = m.totalDistance;
     final strokes = m.strokeCount;
 
@@ -1558,7 +1573,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       return;
     }
     final hasProgressed = dist != _lastSentDistance || strokes != _lastSentStrokeCount;
-    if (!hasProgressed || _isSendingBoost) return;
+    if ((!hasProgressed && !forceFirstStroke) || _isSendingBoost) return;
 
     if (dist == 0 && (m.instantPower > 0 || m.strokeRate > 0.0 || strokes > 0)) {
       final nowMs = DateTime.now().millisecondsSinceEpoch;

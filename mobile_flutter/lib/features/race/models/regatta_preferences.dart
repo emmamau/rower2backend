@@ -550,6 +550,7 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       scenery3D: state.scenery3D,
       showRadar3D: state.showRadar3D,
       radarRangeMeters: state.radarRangeMeters,
+      showNetworkIndicator: state.showNetworkIndicator,
     );
     try {
       await _storage.writeString(_storageKey, jsonEncode(state.toMap()));
