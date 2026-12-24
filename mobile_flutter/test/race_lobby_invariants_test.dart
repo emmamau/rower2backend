@@ -154,6 +154,9 @@ class _FakeBleService implements BleFtmsService {
   final _metricsController = StreamController<RowingMetrics>.broadcast();
 
   @override
+  Stream<BleConnectionStatus> get statusStream => const Stream.empty();
+
+  @override
   Stream<RowingMetrics> get metricsStream => _metricsController.stream;
 
   @override
@@ -161,6 +164,9 @@ class _FakeBleService implements BleFtmsService {
 
   @override
   BleConnectionStatus get currentStatus => BleConnectionStatus.disconnected;
+
+  @override
+  bool get isConnected => false;
 
   @override
   bool get isVirtualRower => false;
@@ -192,6 +198,18 @@ class _FakeBleService implements BleFtmsService {
 class _FakeStorage implements SecureStorageService {
   @override
   Future<String?> getUserId() async => 'player_1';
+
+  @override
+  Future<String?> getJwtToken() async => null;
+
+  @override
+  Future<String?> getLanguage() async => 'fr';
+
+  @override
+  Future<String?> readString(String key) async => null;
+
+  @override
+  Future<void> writeString(String key, String value) async {}
 
   @override
   Future<String?> getDeviceToken() async => 'dev_tok_1';
@@ -248,7 +266,7 @@ void main() {
         // Leaderboard hydration returns only opponent/bot (omits local player)
         api.leaderboardResponse = modeCase.initialParticipants;
 
-        final controller = RaceController(api, socket, ble, storage, userDisplayName: 'Emma');
+        final controller = RaceController(api, socket, ble, storage, 'Emma');
         addTearDown(() {
           controller.dispose();
           socket.dispose();
@@ -283,6 +301,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 20));
         socket.leaderboardController.add(LeaderboardPayload(
           raceId: 'race_${modeCase.gameMode}',
+          timestamp: DateTime.now().millisecondsSinceEpoch,
           leaderboard: modeCase.initialParticipants
               .map((m) => LiveRacerMetric.fromMap(m))
               .toList(),
@@ -355,7 +374,7 @@ void main() {
       final ble = _FakeBleService();
       final storage = _FakeStorage();
 
-      final controller = RaceController(api, socket, ble, storage, userDisplayName: 'Emma');
+      final controller = RaceController(api, socket, ble, storage, 'Emma');
       addTearDown(() {
         controller.dispose();
         socket.dispose();
@@ -408,7 +427,7 @@ void main() {
       final ble = _FakeBleService();
       final storage = _FakeStorage();
 
-      final controller = RaceController(api, socket, ble, storage, userDisplayName: 'Emma');
+      final controller = RaceController(api, socket, ble, storage, 'Emma');
       addTearDown(() {
         controller.dispose();
         socket.dispose();
@@ -441,8 +460,22 @@ void main() {
     });
 
     testWidgets('Regatta3DHudOverlay hides top-left timer in lobbyWaiting (solo, duel_bot, multi) and shows it in countdown15s / racing', (tester) async {
+      tester.view.physicalSize = const Size(900, 450);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final storage = _FakeStorage();
+      final api = _FakeApiClient();
+      final ble = _FakeBleService();
+      addTearDown(ble.dispose);
+
       Widget buildOverlay(RaceSessionState state) {
         return ProviderScope(
+          overrides: [
+            secureStorageServiceProvider.overrideWithValue(storage),
+            apiClientProvider.overrideWithValue(api),
+            bleFtmsServiceProvider.overrideWithValue(ble),
+          ],
           child: MaterialApp(
             home: Scaffold(
               body: SizedBox(

@@ -703,14 +703,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
               _socketService.getSyncedServerNowMs(),
             )
           : cd;
-      final parsedPublicRacers = _parseParticipantsList(raceObj?['participants']);
-      final initialRacers = _ensureMyRacerPresent(
-        parsedPublicRacers,
-        myUserId: canonicalUserId,
-        myAssignedLane: lane,
-        isRacing: isInProgress,
-        forceNonSpectator: true,
-      );
+      final initialRacers = _parseParticipantsList(raceObj?['participants']);
 
       _resetPerRaceTransientState(
         leavePreviousSocketRoom: state.raceId.isNotEmpty && state.raceId != raceId,
