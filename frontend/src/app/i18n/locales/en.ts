@@ -2353,5 +2353,16 @@ export const en: Record<string, string> = {
   'PERM_ROOM_DISABLED': 'This permanent event is temporarily suspended.',
   'PERM_ROOM_IN_PROGRESS': 'The race is already in progress. Next session: {{date}}.',
   'PERM_ROOM_WAIT_ADMIN': 'Waiting for the administrator to start the race (15s countdown).',
-  'PERM_ROOM_ADMIN_START': 'Start race (15s)'
+  'PERM_ROOM_ADMIN_START': 'Start race (15s)',
+  'net.status.good': 'Good connection',
+  'net.status.degraded': 'Moderate connection',
+  'net.status.poor': 'Weak connection',
+  'net.status.offline': 'Offline',
+  'net.status.offlineShort': 'Offline',
+  'net.alert.offlineTitle': 'Connection lost',
+  'net.alert.offlineBody': 'Reconnecting… The race continues smoothly.',
+  'net.alert.poorTitle': 'Poor network connection',
+  'net.alert.poorBody': 'High latency ({{ms}} ms). Kayaks continue smoothly via prediction.',
+  'net.indicator.toggleLabel': 'Network indicator (Wi-Fi)',
+  'net.indicator.toggleDesc': 'Show signal quality on the top left',
 };

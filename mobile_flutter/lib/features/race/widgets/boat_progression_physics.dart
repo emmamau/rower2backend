@@ -87,9 +87,9 @@ double smoothExp(double current, double target, double dt, double rate) {
         );
   double desiredSpeedMs = baseSpeedMs;
 
-  // Décélération hydrodynamique douce après 2.5s sans nouveau paquet
-  const coastHoldSec = 2.5;
-  const coastDecayRate = 0.9;
+  // Décélération hydrodynamique douce après 2.0s sans nouveau paquet
+  const coastHoldSec = 2.0;
+  const coastDecayRate = 0.65;
   if (!isBot && timeSincePacketSec > coastHoldSec) {
     final silenceOverSec = timeSincePacketSec - coastHoldSec;
     desiredSpeedMs = baseSpeedMs * math.exp(-silenceOverSec * coastDecayRate);
@@ -104,18 +104,18 @@ double smoothExp(double current, double target, double dt, double rate) {
       targetPacketDist >= targetRaceDistance * 0.95 &&
       targetPacketDist < targetRaceDistance;
 
-  // Projection cinématique bornée (dead-reckoning court) depuis l'état serveur.
-  // Pour la glisse de fin de course, on intègre la courbe de décélération exponentielle
-  // afin que la distance projetée reste strictement croissante (pas de recul après 2.5s).
-  final maxProjectionSec = isBot ? 2.0 : (isNearFinishCoast ? 6.0 : 0.85);
+  // Projection cinématique bornée (dead-reckoning) depuis l'état serveur.
+  // Alignée au-dessus du tick serveur (1.0s) + gigue réseau afin d'éliminer les micro-blocages à 1Hz.
+  // Au-delà de coastHoldSec, on intègre la décélération exponentielle pour éviter tout recul.
+  final maxProjectionSec = isBot ? 2.6 : (isNearFinishCoast ? 6.0 : 2.6);
   final projectedElapsedSec = math.min(maxProjectionSec, math.max(0.0, timeSincePacketSec));
   final double projectedAdvanceM;
-  if (isNearFinishCoast && projectedElapsedSec > coastHoldSec) {
+  if (projectedElapsedSec > coastHoldSec) {
     final decayElapsedSec = projectedElapsedSec - coastHoldSec;
     projectedAdvanceM = baseSpeedMs * coastHoldSec +
         (baseSpeedMs / coastDecayRate) * (1.0 - math.exp(-decayElapsedSec * coastDecayRate));
   } else {
-    projectedAdvanceM = desiredSpeedMs * projectedElapsedSec;
+    projectedAdvanceM = baseSpeedMs * projectedElapsedSec;
   }
   final projectedTargetDist = targetRaceDistance > 0
       ? math.min(targetRaceDistance, targetPacketDist + projectedAdvanceM)
@@ -123,7 +123,7 @@ double smoothExp(double current, double target, double dt, double rate) {
 
   final diff = targetPacketDist - currentDisplayDist;
   final trackingErrorM = projectedTargetDist - currentDisplayDist;
-  final maxLeadOverProjectedM = math.max(0.8, desiredSpeedMs * 0.35);
+  final maxLeadOverProjectedM = math.max(1.2, desiredSpeedMs * 0.45);
   double effectiveTargetSpeedMs = desiredSpeedMs;
 
   if (trackingErrorM > 0) {
@@ -137,10 +137,10 @@ double smoothExp(double current, double target, double dt, double rate) {
   } else if (trackingErrorM < 0) {
     final leadM = -trackingErrorM;
     if (leadM >= maxLeadOverProjectedM) {
-      effectiveTargetSpeedMs = 0.0;
+      effectiveTargetSpeedMs = math.max(0.0, desiredSpeedMs * 0.25);
     } else {
       final leadRatio = leadM / maxLeadOverProjectedM;
-      effectiveTargetSpeedMs *= math.max(0.10, 1.0 - leadRatio * 0.90);
+      effectiveTargetSpeedMs *= math.max(0.25, 1.0 - leadRatio * 0.75);
     }
   }
 

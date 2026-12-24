@@ -85,6 +85,7 @@ export interface RegattaPreferences {
   opponentHeaderMetric: RegattaMetricKey;
   opponentNamePosition: KayakNamePosition;
   watermarkMetric: RegattaMetricKey;
+  showNetworkIndicator?: boolean;
 }
 
 export interface RegattaMetricOption {
@@ -140,6 +141,7 @@ export const DEFAULT_REGATTA_PREFERENCES: RegattaPreferences = {
   opponentHeaderMetric: 'distCovered',
   opponentNamePosition: 'auto',
   watermarkMetric: 'chrono',
+  showNetworkIndicator: true,
 };
 
 export function sanitizeRegattaPreferences(prefs?: any): RegattaPreferences {
@@ -210,6 +212,7 @@ export function sanitizeRegattaPreferences(prefs?: any): RegattaPreferences {
     opponentHeaderMetric: sanitizeSingleMetric(prefs?.opponentHeaderMetric, DEFAULT_REGATTA_PREFERENCES.opponentHeaderMetric),
     opponentNamePosition: sanitizeNamePosition(prefs?.opponentNamePosition),
     watermarkMetric: sanitizeSingleMetric(prefs?.watermarkMetric, DEFAULT_REGATTA_PREFERENCES.watermarkMetric),
+    showNetworkIndicator: prefs?.showNetworkIndicator !== false,
   };
 }
 

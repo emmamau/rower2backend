@@ -13,6 +13,7 @@ import '../models/live_racer_metric.dart';
 import '../models/metric_trend_tracker.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
+import 'network_quality_overlay.dart';
 import 'virtual_rower_control_bar.dart';
 
 /// HUD transparent façon jeu vidéo superposé à la vue 3D en mode paysage.
@@ -157,6 +158,21 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
                   ),
                 ],
               ],
+            ),
+
+            // Zone centrale : Indicateur réseau compact (gauche, sous la barre sup.) + Alerte centrale
+            Expanded(
+              child: Stack(
+                children: [
+                  if (prefs.showNetworkIndicator)
+                    const Positioned(
+                      top: 6,
+                      left: 0,
+                      child: NetworkQualityBadge(),
+                    ),
+                  const NetworkQualityAlertBanner(),
+                ],
+              ),
             ),
 
             // Zone inférieure : Mode Test (si actif) + Barre HUD 3D configurable (gauche + droite)

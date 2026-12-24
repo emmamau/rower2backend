@@ -1,9 +1,10 @@
 import { Injectable } from '@angular/core';
-import { Observable, Subject } from 'rxjs';
+import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { io, Socket } from 'socket.io-client';
 import { environment } from '../../environments/environment';
 import { KayakCustomization } from '../models/user.model';
 import { CoachLiveState } from '../models/rower-data.model';
+import { NetworkQualitySnapshot, evaluateNetworkQuality } from '../models/network-quality.model';
 import {
   computeClockOffsetSample,
   computeMedianClockOffsetMs,
@@ -141,6 +142,23 @@ export class SocketService {
   private clockSyncSamples: number[] = [];
   private clockSyncPending = false;
   private clockSyncTimers: any[] = [];
+  private networkHeartbeatTimer: any = null;
+  private networkEvalTimer: any = null;
+  private lastLatencyMs: number | null = null;
+  private lastPacketAtMs: number | null = null;
+  private networkQualitySubject = new BehaviorSubject<NetworkQualitySnapshot>({
+    level: 'offline',
+    latencyMs: null,
+    silenceMs: null,
+    isConnected: false,
+  });
+  public readonly networkQuality$ = this.networkQualitySubject.asObservable();
+  private showNetworkIndicatorSubject = new BehaviorSubject<boolean>(
+    typeof localStorage !== 'undefined'
+      ? localStorage.getItem('rower_show_network_indicator') !== 'false'
+      : true
+  );
+  public readonly showNetworkIndicator$ = this.showNetworkIndicatorSubject.asObservable();
   private garminPairedSubject = new Subject<{
     userId: string;
     deviceId?: string;
@@ -168,11 +186,18 @@ export class SocketService {
 
     this.socket = io(serverUrl, {
       transports: ['websocket', 'polling'],
-      autoConnect: true
+      autoConnect: true,
+      reconnectionDelay: 500,
+      reconnectionDelayMax: 5000,
+      timeout: 10000,
     });
+
+    this.startNetworkMonitors();
 
     this.socket.on('connect', () => {
       console.log('[SocketService] Connected to real-time server:', this.socket?.id);
+      this.lastPacketAtMs = Date.now();
+      this.emitNetworkQuality();
       this.syncClock(3);
       if (this.currentUserId) {
         this.socket?.emit('identify', this.currentUserId);
@@ -192,6 +217,11 @@ export class SocketService {
         return;
       }
       const clientReceivedAt = Date.now();
+      this.lastPacketAtMs = clientReceivedAt;
+      const rttMs = Math.max(0, Math.min(60000, clientReceivedAt - data.clientSentAt));
+      this.lastLatencyMs = this.lastLatencyMs === null
+        ? Math.round(rttMs)
+        : Math.round(this.lastLatencyMs * 0.6 + rttMs * 0.4);
       const sample = computeClockOffsetSample(data.clientSentAt, data.serverTimeMs, clientReceivedAt);
       this.clockSyncSamples.push(sample.offsetMs);
       if (this.clockSyncSamples.length > 5) {
@@ -199,9 +229,11 @@ export class SocketService {
       }
       this.clockOffsetMs = computeMedianClockOffsetMs(this.clockSyncSamples);
       this.hasSyncedClock = true;
+      this.emitNetworkQuality();
     });
 
     this.socket.on('race:leaderboard_update', (data: LeaderboardUpdatePayload) => {
+      this.lastPacketAtMs = Date.now();
       this.leaderboardSubject.next(data);
     });
 
@@ -214,10 +246,12 @@ export class SocketService {
     });
 
     this.socket.on('race:status_change', (data: any) => {
+      this.lastPacketAtMs = Date.now();
       this.statusSubject.next(data);
     });
 
     this.socket.on('race:private_update', (data: PrivateRoomUpdatePayload) => {
+      this.lastPacketAtMs = Date.now();
       this.privateRoomUpdateSubject.next(data);
     });
 
@@ -294,7 +328,47 @@ export class SocketService {
 
     this.socket.on('disconnect', () => {
       console.log('[SocketService] Disconnected from real-time server');
+      this.lastLatencyMs = null;
+      this.emitNetworkQuality();
     });
+  }
+
+  private startNetworkMonitors(): void {
+    if (this.networkHeartbeatTimer) clearInterval(this.networkHeartbeatTimer);
+    if (this.networkEvalTimer) clearInterval(this.networkEvalTimer);
+    this.networkHeartbeatTimer = setInterval(() => {
+      if (this.socket && this.socket.connected) {
+        this.socket.emit('clock:ping', { clientSentAt: Date.now() });
+      }
+    }, 2500);
+    this.networkEvalTimer = setInterval(() => {
+      this.emitNetworkQuality();
+    }, 1000);
+  }
+
+  private emitNetworkQuality(): void {
+    this.networkQualitySubject.next(
+      evaluateNetworkQuality({
+        isConnected: Boolean(this.socket && this.socket.connected),
+        latencyMs: this.lastLatencyMs,
+        lastPacketAtMs: this.lastPacketAtMs,
+      })
+    );
+  }
+
+  public getCurrentNetworkQuality(): NetworkQualitySnapshot {
+    return this.networkQualitySubject.value;
+  }
+
+  public isNetworkIndicatorVisible(): boolean {
+    return this.showNetworkIndicatorSubject.value;
+  }
+
+  public setNetworkIndicatorVisible(visible: boolean): void {
+    this.showNetworkIndicatorSubject.next(visible);
+    try {
+      localStorage.setItem('rower_show_network_indicator', visible ? 'true' : 'false');
+    } catch {}
   }
 
   public identifyUser(userId?: string | null): void {

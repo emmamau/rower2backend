@@ -1570,6 +1570,14 @@ export class RaceManager {
             continue;
           }
 
+          // Grâce réseau bornée (+15s) si le joueur ramait déjà mais n'a momentanément plus de socket dans la salle (micro-coupure / reconnexion)
+          const RECONNECT_GRACE_MS = 15 * 1000;
+          const activeSockets = socketGateway.getUserSocketCountInRoom(race.id, uid);
+          if (lastRowedMs > 0 && activeSockets === 0 && ageMs <= inactivityThresholdMs + RECONNECT_GRACE_MS) {
+            console.log(`[RaceManager] Grâce reconnexion réseau pour ${uid} (${Math.round(ageMs / 1000)}s / ${Math.round((inactivityThresholdMs + RECONNECT_GRACE_MS) / 1000)}s) — attente reprise.`);
+            continue;
+          }
+
           console.log(`[RaceManager] Rupture de flux / inactivité détectée pour ${uid} (${Math.round(ageMs / 1000)}s > ${Math.round(inactivityThresholdMs / 1000)}s). Marquage Abandon (DNF).`);
           if (participant) {
             participant.status = "abandoned";

@@ -324,6 +324,38 @@ class _RegattaSettingsSheetState extends ConsumerState<RegattaSettingsSheet> {
                             ),
                           ],
                         ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    i18n.t('net_indicator_toggle_label'),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    i18n.t('net_indicator_toggle_desc'),
+                                    style: const TextStyle(
+                                      color: Colors.white54,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch.adaptive(
+                              value: prefs.showNetworkIndicator,
+                              activeColor: AppColors.cyan,
+                              onChanged: notifier.setShowNetworkIndicator,
+                            ),
+                          ],
+                        ),
                       ],
                     ],
                   ),

@@ -35,6 +35,7 @@ import '../widgets/race_camera.dart';
 import '../widgets/false_start_overlay.dart';
 import '../widgets/fullscreen_cockpit.dart';
 import '../widgets/hot_start_context_overlay.dart';
+import '../widgets/network_quality_overlay.dart';
 import '../widgets/offline_history_sheet.dart';
 import '../widgets/podium_finish_modal.dart';
 import '../widgets/post_race_conversion_screen.dart';
@@ -1228,6 +1229,13 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                                   },
                                 ),
                               ),
+                              if (regattaPrefs.showNetworkIndicator)
+                                const Positioned(
+                                  top: 8,
+                                  left: 10,
+                                  child: NetworkQualityBadge(),
+                                ),
+                              const NetworkQualityAlertBanner(),
                               if (sessionState.phase == RacePhase.lobbyWaiting &&
                                   sessionState.isFirstStrokeMode &&
                                   !sessionState.isSpectatorOnly)

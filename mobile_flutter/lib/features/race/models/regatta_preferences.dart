@@ -297,6 +297,7 @@ class RegattaPreferences {
   final Regatta3DScenery scenery3D;
   final bool showRadar3D;
   final int radarRangeMeters;
+  final bool showNetworkIndicator;
 
   const RegattaPreferences({
     this.zoomLevel = 1.0,
@@ -313,6 +314,7 @@ class RegattaPreferences {
     this.scenery3D = Regatta3DScenery.nature,
     this.showRadar3D = true,
     this.radarRangeMeters = 150,
+    this.showNetworkIndicator = true,
   });
 
   static List<RegattaMetricKey> normalizeHud3DLeftMetrics(
@@ -386,6 +388,7 @@ class RegattaPreferences {
     Regatta3DScenery? scenery3D,
     bool? showRadar3D,
     int? radarRangeMeters,
+    bool? showNetworkIndicator,
   }) {
     return RegattaPreferences(
       zoomLevel: zoomLevel ?? this.zoomLevel,
@@ -402,6 +405,7 @@ class RegattaPreferences {
       scenery3D: scenery3D ?? this.scenery3D,
       showRadar3D: showRadar3D ?? this.showRadar3D,
       radarRangeMeters: radarRangeMeters ?? this.radarRangeMeters,
+      showNetworkIndicator: showNetworkIndicator ?? this.showNetworkIndicator,
     );
   }
 
@@ -480,6 +484,7 @@ class RegattaPreferences {
       scenery3D: Regatta3DScenery.fromString(map['scenery3D']?.toString()),
       showRadar3D: map['showRadar3D'] != false,
       radarRangeMeters: normalizeRadarRange(map['radarRangeMeters']),
+      showNetworkIndicator: map['showNetworkIndicator'] != false,
     );
   }
 
@@ -498,6 +503,7 @@ class RegattaPreferences {
         'scenery3D': scenery3D.name,
         'showRadar3D': showRadar3D,
         'radarRangeMeters': radarRangeMeters,
+        'showNetworkIndicator': showNetworkIndicator,
       };
 }
 
@@ -710,6 +716,11 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
 
   void setShowRadar3D(bool enabled) {
     state = state.copyWith(showRadar3D: enabled);
+    _save(syncBackend: false);
+  }
+
+  void setShowNetworkIndicator(bool enabled) {
+    state = state.copyWith(showNetworkIndicator: enabled);
     _save(syncBackend: false);
   }
 

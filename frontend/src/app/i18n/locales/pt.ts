@@ -2353,5 +2353,16 @@ export const pt: Record<string, string> = {
   'PERM_ROOM_DISABLED': 'Este evento permanente está temporariamente suspenso.',
   'PERM_ROOM_IN_PROGRESS': 'A corrida já está em andamento. Próxima sessão: {{date}}.',
   'PERM_ROOM_WAIT_ADMIN': 'Aguardando o sinal de largada do administrador (contagem regressiva de 15 s).',
-  'PERM_ROOM_ADMIN_START': 'Iniciar corrida (15s)'
+  'PERM_ROOM_ADMIN_START': 'Iniciar corrida (15s)',
+  'net.status.good': 'Boa conexão',
+  'net.status.degraded': 'Conexão média',
+  'net.status.poor': 'Conexão fraca',
+  'net.status.offline': 'Offline',
+  'net.status.offlineShort': 'Offline',
+  'net.alert.offlineTitle': 'Conexão perdida',
+  'net.alert.offlineBody': 'Reconectando… A corrida continua normalmente.',
+  'net.alert.poorTitle': 'Conexão de rede fraca',
+  'net.alert.poorBody': 'Latência alta ({{ms}} ms). Os caiaques avançam por previsão.',
+  'net.indicator.toggleLabel': 'Indicador de rede (Wi-Fi)',
+  'net.indicator.toggleDesc': 'Mostrar a qualidade do sinal no canto superior esquerdo',
 };

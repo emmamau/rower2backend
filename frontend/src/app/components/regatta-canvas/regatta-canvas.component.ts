@@ -1719,22 +1719,30 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         return;
       }
 
-      // 2. Décélération hydrodynamique douce si aucun nouveau paquet FTMS n'arrive après ~2.5s
-      if (!boat.isBot && timeSincePacketSec > 2.5) {
-        const silenceOverSec = timeSincePacketSec - 2.5;
-        const decayFactor = Math.exp(-silenceOverSec * 0.9);
-        desiredSpeedMs *= decayFactor;
+      // 2. Décélération hydrodynamique douce si aucun nouveau paquet FTMS n'arrive après ~2.0s
+      const coastHoldSec = 2.0;
+      const coastDecayRate = 0.65;
+      const baseSpeedMs = desiredSpeedMs;
+      if (!boat.isBot && timeSincePacketSec > coastHoldSec) {
+        const silenceOverSec = timeSincePacketSec - coastHoldSec;
+        const decayFactor = Math.exp(-silenceOverSec * coastDecayRate);
+        desiredSpeedMs = baseSpeedMs * decayFactor;
       }
 
-      // 3. Projection cinématique bornée depuis le dernier paquet serveur (dead-reckoning court)
-      const maxProjectionSec = boat.isBot ? 2.0 : 0.85;
+      // 3. Projection cinématique bornée depuis le dernier paquet serveur (dead-reckoning)
+      // Alignée au-dessus du tick serveur (1.0s) + gigue réseau pour éviter les micro-blocages à 1Hz.
+      const maxProjectionSec = 2.6;
       const projectedElapsedSec = Math.min(maxProjectionSec, timeSincePacketSec);
+      const projectedAdvanceM = projectedElapsedSec > coastHoldSec
+        ? baseSpeedMs * coastHoldSec +
+          (baseSpeedMs / coastDecayRate) * (1 - Math.exp(-(projectedElapsedSec - coastHoldSec) * coastDecayRate))
+        : baseSpeedMs * projectedElapsedSec;
       const projectedTargetDist = this.targetDistance > 0
-        ? Math.min(this.targetDistance, boat.targetPacketDist + desiredSpeedMs * projectedElapsedSec)
-        : boat.targetPacketDist + desiredSpeedMs * projectedElapsedSec;
+        ? Math.min(this.targetDistance, boat.targetPacketDist + projectedAdvanceM)
+        : boat.targetPacketDist + projectedAdvanceM;
       const trackingErrorM = projectedTargetDist - boat.currentDisplayDist;
 
-      const maxLeadOverProjectedM = Math.max(0.8, desiredSpeedMs * 0.35);
+      const maxLeadOverProjectedM = Math.max(1.2, desiredSpeedMs * 0.45);
       let effectiveTargetSpeedMs = desiredSpeedMs;
 
       if (trackingErrorM > 0) {
@@ -1747,10 +1755,10 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       } else if (trackingErrorM < 0) {
         const leadM = -trackingErrorM;
         if (leadM >= maxLeadOverProjectedM) {
-          effectiveTargetSpeedMs = 0;
+          effectiveTargetSpeedMs = Math.max(0, desiredSpeedMs * 0.25);
         } else {
           const leadRatio = leadM / maxLeadOverProjectedM;
-          effectiveTargetSpeedMs *= Math.max(0.10, 1 - leadRatio * 0.90);
+          effectiveTargetSpeedMs *= Math.max(0.25, 1 - leadRatio * 0.75);
         }
       }
 

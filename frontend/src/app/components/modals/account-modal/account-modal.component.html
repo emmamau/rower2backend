@@ -1566,6 +1566,22 @@
             </div>
           </div>
 
+          <!-- 5. Indicateur de qualité réseau (icône Wi-Fi) -->
+          <div class="customizer-section timer-pref-section">
+            <label class="customizer-section-title">
+              <span>📶 {{ i18n.t('net.indicator.toggleLabel') }}</span>
+            </label>
+            <div class="timer-pref-box">
+              <label class="pref-toggle-label">
+                <input
+                  type="checkbox"
+                  [checked]="isNetworkIndicatorVisible"
+                  (change)="toggleNetworkIndicator($any($event.target).checked)" />
+                <span class="pref-toggle-text">{{ i18n.t('net.indicator.toggleDesc') }}</span>
+              </label>
+            </div>
+          </div>
+
           <div class="modal-buttons customizer-buttons">
             <button
               type="button"

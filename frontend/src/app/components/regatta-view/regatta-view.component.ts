@@ -13,6 +13,7 @@ import {
   RegattaPreferences
 } from '../../models/user.model';
 import { RegattaCanvasComponent } from '../regatta-canvas/regatta-canvas.component';
+import { NetworkQualityOverlayComponent } from '../network-quality-overlay/network-quality-overlay.component';
 import {
   isRacerAbandoned as isRacerAbandonedUtil,
   isRacerFinished as isRacerFinishedUtil,
@@ -23,7 +24,7 @@ import {
 @Component({
   selector: 'app-regatta-view',
   standalone: true,
-  imports: [CommonModule, FormsModule, RegattaCanvasComponent],
+  imports: [CommonModule, FormsModule, RegattaCanvasComponent, NetworkQualityOverlayComponent],
   templateUrl: './regatta-view.component.html',
   encapsulation: ViewEncapsulation.None
 })

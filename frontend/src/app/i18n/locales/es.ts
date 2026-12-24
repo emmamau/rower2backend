@@ -2353,5 +2353,16 @@ export const es: Record<string, string> = {
   'PERM_ROOM_DISABLED': 'Este evento permanente está suspendido temporalmente.',
   'PERM_ROOM_IN_PROGRESS': 'La carrera ya está en curso. Próxima sesión: {{date}}.',
   'PERM_ROOM_WAIT_ADMIN': 'Esperando la señal de salida del administrador (cuenta atrás de 15 s).',
-  'PERM_ROOM_ADMIN_START': 'Iniciar carrera (15s)'
+  'PERM_ROOM_ADMIN_START': 'Iniciar carrera (15s)',
+  'net.status.good': 'Buena conexión',
+  'net.status.degraded': 'Conexión media',
+  'net.status.poor': 'Conexión débil',
+  'net.status.offline': 'Sin conexión',
+  'net.status.offlineShort': 'Offline',
+  'net.alert.offlineTitle': 'Conexión perdida',
+  'net.alert.offlineBody': 'Reconectando… La carrera continúa sin interrupciones.',
+  'net.alert.poorTitle': 'Conexión de red débil',
+  'net.alert.poorBody': 'Latencia alta ({{ms}} ms). Los kayaks avanzan por predicción.',
+  'net.indicator.toggleLabel': 'Indicador de red (Wi-Fi)',
+  'net.indicator.toggleDesc': 'Mostrar la calidad de la señal arriba a la izquierda',
 };

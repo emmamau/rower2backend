@@ -70,7 +70,10 @@ export class SocketGateway {
       cors: {
         origin: "*",
         methods: ["GET", "POST"]
-      }
+      },
+      pingInterval: 10000,
+      pingTimeout: 10000,
+      perMessageDeflate: false
     });
 
     this.io.on("connection", (socket: Socket) => {
@@ -352,8 +355,6 @@ export class SocketGateway {
       ...(coachState ? { coachState } : {}),
     };
     this.io.to(`race:${raceId}`).emit("race:leaderboard_update", payload);
-    // Also broadcast to public channel for general lobby dashboards
-    this.io.emit(`race:${raceId}:update`, payload);
   }
 
   public broadcastPlayerFinished(

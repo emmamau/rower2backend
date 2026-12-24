@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { I18nService } from '../../../services/i18n.service';
 import { FriendsService } from '../../../services/friends.service';
+import { SocketService } from '../../../services/socket.service';
 import {
   UserProfile,
   KayakPattern,
@@ -259,8 +260,17 @@ export class AccountModalComponent implements OnChanges, OnDestroy {
 
   constructor(
     public i18n: I18nService,
-    private friendsService: FriendsService
+    private friendsService: FriendsService,
+    private socketService: SocketService
   ) {}
+
+  get isNetworkIndicatorVisible(): boolean {
+    return this.socketService.isNetworkIndicatorVisible();
+  }
+
+  toggleNetworkIndicator(visible: boolean): void {
+    this.socketService.setNetworkIndicatorVisible(visible);
+  }
 
   get isFrLang(): boolean {
     return (this.i18n.getCurrentLang() || 'fr').toLowerCase().startsWith('fr');

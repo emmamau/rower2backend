@@ -5,6 +5,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../config/app_config.dart';
 import '../storage/secure_storage_service.dart';
 import 'clock_sync_utils.dart';
+import 'network_quality_status.dart';
 import '../../features/race/models/live_racer_metric.dart';
 import '../../features/private_rooms/models/coach_models.dart';
 
@@ -28,8 +29,14 @@ class RealtimeSocketService with WidgetsBindingObserver {
   bool _clockSyncInProgress = false;
   final List<int> _clockSyncSamples = <int>[];
   final List<Timer> _clockSyncTimers = <Timer>[];
+  Timer? _networkHeartbeatTimer;
+  Timer? _networkEvalTimer;
+  int? _lastLatencyMs;
+  int? _lastPacketAtMs;
+  NetworkQualitySnapshot _currentNetworkQuality = const NetworkQualitySnapshot.offline();
 
   final _connectionStateController = StreamController<bool>.broadcast();
+  final _networkQualityController = StreamController<NetworkQualitySnapshot>.broadcast();
   final _leaderboardController = StreamController<LeaderboardPayload>.broadcast();
   final _statusChangeController = StreamController<Map<String, dynamic>>.broadcast();
   final _privateUpdateController = StreamController<Map<String, dynamic>>.broadcast();
@@ -40,6 +47,9 @@ class RealtimeSocketService with WidgetsBindingObserver {
   final _falseStartController = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<bool> get isConnectedStream => _connectionStateController.stream;
+  Stream<NetworkQualitySnapshot> get networkQualityStream => _networkQualityController.stream;
+  NetworkQualitySnapshot get currentNetworkQuality => _currentNetworkQuality;
+  int? get lastLatencyMs => _lastLatencyMs;
   Stream<LeaderboardPayload> get leaderboardStream => _leaderboardController.stream;
   Stream<Map<String, dynamic>> get statusChangeStream => _statusChangeController.stream;
   Stream<Map<String, dynamic>> get privateUpdateStream => _privateUpdateController.stream;
@@ -126,13 +136,18 @@ class RealtimeSocketService with WidgetsBindingObserver {
           .setTransports(['websocket', 'polling'])
           .enableAutoConnect()
           .enableReconnection()
-          .setReconnectionDelay(1000)
-          .setReconnectionDelayMax(15000)
+          .setReconnectionDelay(500)
+          .setReconnectionDelayMax(5000)
+          .setTimeout(10000)
           .build(),
     );
 
+    _startNetworkMonitors();
+
     _socket!.onConnect((_) {
+      _lastPacketAtMs = DateTime.now().millisecondsSinceEpoch;
       _connectionStateController.add(true);
+      _emitNetworkQuality();
       syncClock(pingCount: 3);
       if (_currentUserId != null && _currentUserId!.isNotEmpty) {
         _socket!.emit('identify', _currentUserId);
@@ -148,6 +163,11 @@ class RealtimeSocketService with WidgetsBindingObserver {
         final rawServer = data['serverTimeMs'];
         if (rawSent is num && rawServer is num) {
           final clientReceivedAt = DateTime.now().millisecondsSinceEpoch;
+          _lastPacketAtMs = clientReceivedAt;
+          final rttMs = (clientReceivedAt - rawSent.toInt()).clamp(0, 60000);
+          _lastLatencyMs = _lastLatencyMs == null
+              ? rttMs
+              : ((_lastLatencyMs! * 0.6) + (rttMs * 0.4)).round();
           final sample = computeClockOffsetSample(
             clientSentAt: rawSent.toInt(),
             serverTimeMs: rawServer.toInt(),
@@ -159,16 +179,20 @@ class RealtimeSocketService with WidgetsBindingObserver {
           }
           _clockOffsetMs = computeMedianClockOffsetMs(_clockSyncSamples);
           _hasSyncedClock = true;
+          _emitNetworkQuality();
         }
       }
     });
 
     _socket!.onDisconnect((_) {
+      _lastLatencyMs = null;
       _connectionStateController.add(false);
+      _emitNetworkQuality();
     });
 
     // Écoute de l'événement de leaderboard en temps réel
     _socket!.on('race:leaderboard_update', (data) {
+      _lastPacketAtMs = DateTime.now().millisecondsSinceEpoch;
       if (data is Map) {
         try {
           final payload = LeaderboardPayload.fromMap(Map<String, dynamic>.from(data));
@@ -179,6 +203,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
 
     // Écoute des changements de statut de course
     _socket!.on('race:status_change', (data) {
+      _lastPacketAtMs = DateTime.now().millisecondsSinceEpoch;
       if (data is Map) {
         _statusChangeController.add(Map<String, dynamic>.from(data));
       }
@@ -186,6 +211,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
 
     // Écoute des mises à jour des salons privés (ex: participants, READY)
     _socket!.on('race:private_update', (data) {
+      _lastPacketAtMs = DateTime.now().millisecondsSinceEpoch;
       if (data is Map) {
         _privateUpdateController.add(Map<String, dynamic>.from(data));
       }
@@ -298,7 +324,36 @@ class RealtimeSocketService with WidgetsBindingObserver {
     }
   }
 
+  void _startNetworkMonitors() {
+    _networkHeartbeatTimer?.cancel();
+    _networkEvalTimer?.cancel();
+    _networkHeartbeatTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) {
+      if (_socket != null && _socket!.connected) {
+        _socket!.emit('clock:ping', {
+          'clientSentAt': DateTime.now().millisecondsSinceEpoch,
+        });
+      }
+    });
+    _networkEvalTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _emitNetworkQuality();
+    });
+  }
+
+  void _emitNetworkQuality() {
+    if (_networkQualityController.isClosed) return;
+    final next = NetworkQualitySnapshot.evaluate(
+      isConnected: _socket?.connected ?? false,
+      latencyMs: _lastLatencyMs,
+      lastPacketAtMs: _lastPacketAtMs,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    _currentNetworkQuality = next;
+    _networkQualityController.add(next);
+  }
+
   void dispose() {
+    _networkHeartbeatTimer?.cancel();
+    _networkEvalTimer?.cancel();
     for (final t in _clockSyncTimers) {
       t.cancel();
     }
@@ -306,6 +361,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _socket?.dispose();
     _connectionStateController.close();
+    _networkQualityController.close();
     _leaderboardController.close();
     _statusChangeController.close();
     _privateUpdateController.close();

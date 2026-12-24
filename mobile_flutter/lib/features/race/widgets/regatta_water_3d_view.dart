@@ -476,10 +476,14 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       b.prevSpeedMs = step.currentSpeedMs;
       b.speedMs = step.currentSpeedMs;
 
+      final timeSincePacketSec = math.max(0.0, nowSec - b.lastPacketTimeSec);
       final isStrokeActive = b.status != 'abandoned' &&
           b.status != 'finished' &&
           b.status != 'completed' &&
-          (b.spm > 1.0 || b.watts > 0 || (b.isMe && widget.myStrokeCount > b.strokeCycle.lastStrokeCount));
+          (b.spm > 1.0 ||
+              b.watts > 0 ||
+              (b.isMe && widget.myStrokeCount > b.strokeCycle.lastStrokeCount) ||
+              (widget.isRaceActive && b.speedMs > 0.35 && timeSincePacketSec < 2.2));
 
       b.strokeCycle = stepStrokeCycle(
         current: b.strokeCycle,
