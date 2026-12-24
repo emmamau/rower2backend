@@ -264,6 +264,7 @@ export function isFirstStrokeAutoStartRace(race?: Partial<RaceState> | null): bo
 
 export function isWaitingForHost(race?: Partial<RaceState> | null): boolean {
   if (!race) return false;
+  if (race.type === "PUBLIC_HOURLY") return false;
   if (race.status !== "LOBBY" || race.autoStart) return false;
   if (isFirstStrokeAutoStartRace(race)) return false;
   return true;
@@ -847,7 +848,7 @@ export class RaceManager {
       this.loopBusy = true;
       try {
         const tasks: Promise<any>[] = [];
-        if (this.currentPublicRace) {
+        if (this.currentPublicRace || this.isPublicRaceEnabled) {
           tasks.push(
             this.tickPublicRace().catch((err) => {
               console.error("[RaceManager] Error in tickPublicRace:", err);
@@ -888,13 +889,16 @@ export class RaceManager {
     let startAtServerMs: number | undefined;
 
     if (race.status === "LOBBY" || race.status === "COUNTDOWN") {
+      const isPublicHourly = race.type === "PUBLIC_HOURLY";
       const isWaitingWithoutCountdown =
-        race.status === "LOBBY" && (isFirstStrokeAutoStartRace(race) || !race.autoStart);
+        race.status === "LOBBY" &&
+        !isPublicHourly &&
+        (isFirstStrokeAutoStartRace(race) || !race.autoStart);
       if (isWaitingWithoutCountdown) {
         secondsUntilStart = 0;
       } else {
         const targetMs = race.startAtServerMs || race.lobbyEndsAt.getTime();
-        if (race.status === "COUNTDOWN" || race.autoStart || race.type === "PUBLIC_HOURLY") {
+        if (race.status === "COUNTDOWN" || race.autoStart || isPublicHourly) {
           startAtServerMs = targetMs;
         }
         secondsUntilStart = Math.max(0, Math.ceil((targetMs - nowMs) / 1000));
@@ -2507,8 +2511,14 @@ export class RaceManager {
    */
   public async initNextPublicRace(delayMinutes?: number): Promise<RaceState> {
     const now = new Date();
-    const intervalMin = delayMinutes || this.adminPublicRaceConfig.lobbyWaitMinutes || config.raceIntervalMinutes || 15;
-    const lobbyEndsAt = new Date(now.getTime() + intervalMin * 60 * 1000);
+    const delaySec =
+      typeof delayMinutes === "number" && Number.isFinite(delayMinutes) && delayMinutes > 0
+        ? Math.round(delayMinutes * 60)
+        : (Number.isFinite(this.publicInterRaceDelaySec) && this.publicInterRaceDelaySec > 0
+            ? Math.round(this.publicInterRaceDelaySec)
+            : (this.adminPublicRaceConfig.lobbyWaitMinutes || config.raceIntervalMinutes || 15) * 60);
+    const intervalMin = Math.max(1, Math.round(delaySec / 60));
+    const lobbyEndsAt = new Date(now.getTime() + delaySec * 1000);
     let raceId = `RACE_${lobbyEndsAt.toISOString().replace(/[-:T.]/g, "").slice(0, 14)}`;
     if ((this.currentPublicRace && this.currentPublicRace.id === raceId) || this.getRaceById(raceId)) {
       raceId = `${raceId}_${Math.floor(Math.random() * 900 + 100)}`;
@@ -2545,6 +2555,7 @@ export class RaceManager {
       title,
       type: "PUBLIC_HOURLY",
       status: "LOBBY",
+      autoStart: true,
       targetDistance,
       maxParticipants,
       maxDurationMinutes,
@@ -2884,6 +2895,7 @@ export class RaceManager {
     }
     if (newCfg.lobbyWaitMinutes !== undefined && Number.isFinite(Number(newCfg.lobbyWaitMinutes))) {
       this.adminPublicRaceConfig.lobbyWaitMinutes = Math.min(120, Math.max(1, Math.round(Number(newCfg.lobbyWaitMinutes))));
+      this.publicInterRaceDelaySec = this.adminPublicRaceConfig.lobbyWaitMinutes * 60;
     }
     if (newCfg.privateMaxDurationMinutes !== undefined && Number.isFinite(Number(newCfg.privateMaxDurationMinutes))) {
       const clamped = Math.min(180, Math.max(5, Math.round(Number(newCfg.privateMaxDurationMinutes))));

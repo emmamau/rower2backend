@@ -549,6 +549,17 @@ void main() {
       )));
       expect(find.byKey(const Key('hud_3d_top_left_timer')), findsOneWidget);
       expect(find.text('⏱ 00:42'), findsOneWidget);
+
+      // 6. Public race lobby waiting -> VISIBLE (inter-race countdown 01:35)
+      await tester.pumpWidget(buildOverlay(const RaceSessionState(
+        phase: RacePhase.lobbyWaiting,
+        isPrivateSalon: false,
+        gameMode: 'multi',
+        botStartMode: 'countdown',
+        countdownSeconds: 95,
+      )));
+      expect(find.byKey(const Key('hud_3d_top_left_timer')), findsOneWidget);
+      expect(find.text('⏱ 01:35'), findsOneWidget);
     });
   });
 }

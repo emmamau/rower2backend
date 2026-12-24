@@ -341,7 +341,12 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
         sessionState.phase == RacePhase.countdown15s &&
         sessionState.countdownSeconds > 0 &&
         sessionState.countdownSeconds <= 15;
-    final showTimer = isChronoVisible || isCountdown15sVisible;
+    final isPublicLobbyCountdownVisible =
+        !sessionState.isPrivateSalon &&
+        sessionState.phase == RacePhase.lobbyWaiting &&
+        sessionState.countdownSeconds > 0;
+    final showTimer =
+        isChronoVisible || isCountdown15sVisible || isPublicLobbyCountdownVisible;
 
     if (!showTimer && rankInfo.rank <= 0) {
       return const SizedBox.shrink();

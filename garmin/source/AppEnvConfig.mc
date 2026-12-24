@@ -4,10 +4,10 @@ import Toybox.Lang;
 // Defaults strictly to DEV so unconfigured builds never hit production.
 module AppEnvConfig {
     function getEnv() as String {
-        return "dev";
+        return "prod";
     }
 
     function getBaseUrl() as String {
-        return "https://rowerrace-api-dev.onrender.com";
+        return "https://rower-api-service.onrender.com";
     }
 }
