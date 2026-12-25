@@ -2214,7 +2214,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
           !state.isSpectatorOnly &&
           state.myUserId.isNotEmpty &&
           _isSameUserId(existing.userId, state.myUserId);
-      final keepAbandoned = state.isRacing && existing.status == 'abandoned';
+      final keepAbandoned =
+          (state.isRacing || state.phase == RacePhase.finished) &&
+              existing.isAbandoned;
       if (isMe || keepAbandoned) {
         var lane = existing.lane;
         if (lane <= 0 || usedLanes.contains(lane)) {
@@ -2422,6 +2424,18 @@ class RaceController extends StateNotifier<RaceSessionState> {
       }
     }
 
+    final previousById = <String, LiveRacerMetric>{
+      for (final r in state.racers) r.userId.trim().toLowerCase(): r,
+    };
+    final otherStatusChanged = state.phase == RacePhase.finished &&
+        merged.any((r) {
+          if (_isSameUserId(r.userId, state.myUserId)) return false;
+          final prev = previousById[r.userId.trim().toLowerCase()];
+          if (prev == null) return r.isFinished || r.isAbandoned;
+          return (r.isFinished && !prev.isFinished) ||
+              (r.isAbandoned && !prev.isAbandoned);
+        });
+
     final preserveOfficialRanking =
         state.phase == RacePhase.finished && state.finalLeaderboard.isNotEmpty;
 
@@ -2445,6 +2459,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
       try {
         HapticFeedback.vibrate();
       } catch (_) {}
+      fetchFullLeaderboard();
+    } else if (otherStatusChanged) {
       fetchFullLeaderboard();
     }
   }
@@ -2543,8 +2559,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
         (incomingRaceId.isNotEmpty && incomingRaceId != currentRaceId)) {
       return;
     }
-    final newStatus = data['status']?.toString();
-    if (newStatus == 'COUNTDOWN' || newStatus == 'countdown') {
+    final normalizedStatus = (data['status']?.toString() ?? '').trim().toLowerCase();
+    if (normalizedStatus == 'countdown') {
       // Invariant métier : Solo et Duel Bot démarrent exclusivement au 1er coup de rame (jamais de décompte).
       if (state.gameMode == 'solo' || state.gameMode == 'bot_duel') {
         return;
@@ -2574,7 +2590,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
               : ((state.gameMode == 'solo' || state.gameMode == 'bot_duel') ? 'countdown' : state.botStartMode),
         );
       }
-    } else if (newStatus == 'in_progress' || newStatus == 'RUNNING') {
+    } else if (normalizedStatus == 'in_progress' || normalizedStatus == 'running') {
       final startAtMs = _extractStartAtServerMs(data) ?? state.startAtServerMs ?? _socketService.getSyncedServerNowMs();
       if (state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
         try {
@@ -2601,7 +2617,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
       } else if (state.phase == RacePhase.racing && state.startAtServerMs == null) {
         state = state.copyWith(startAtServerMs: startAtMs);
       }
-    } else if (newStatus == 'finished' || newStatus == 'completed' || newStatus == 'stopped') {
+    } else if (normalizedStatus == 'finished' ||
+        normalizedStatus == 'completed' ||
+        normalizedStatus == 'stopped') {
       // Ne jamais écraser un abandon (DNF) par un statut finished
       if (state.isAbandoned || state.phase == RacePhase.abandoned) {
         return;
@@ -2618,9 +2636,23 @@ class RaceController extends StateNotifier<RaceSessionState> {
         distanceMeters: frozenDist,
         fallbackAvgPace: state.myMetrics.avgPace,
       );
+      final details = data['details'] is Map
+          ? Map<String, dynamic>.from(data['details'] as Map)
+          : null;
+      final rawRanking = details?['ranking'];
+      final inlineRanking = rawRanking is List
+          ? rawRanking
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : null;
       state = state.copyWith(
         phase: RacePhase.finished,
-        isRaceStoppedByOrganizer: newStatus == 'stopped',
+        isRaceStoppedByOrganizer:
+            normalizedStatus == 'stopped' || state.isRaceStoppedByOrganizer,
+        finalLeaderboard: (inlineRanking != null && inlineRanking.isNotEmpty)
+            ? inlineRanking
+            : state.finalLeaderboard,
         localElapsedSeconds: frozenElapsed > 0 ? frozenElapsed : state.localElapsedSeconds,
         myMetrics: state.myMetrics.copyWith(
           elapsedTime: frozenElapsed > 0 ? frozenElapsed : state.myMetrics.elapsedTime,
@@ -2911,6 +2943,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
           distToPrev: rankData?.distToPrev ?? state.distToPrev,
           distToNext: rankData?.distToNext ?? state.distToNext,
         );
+      }
+      if (state.phase == RacePhase.finished) {
+        fetchFullLeaderboard();
       }
       return;
     }

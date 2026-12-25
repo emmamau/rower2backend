@@ -50,8 +50,19 @@ class LiveRacerMetric {
   }) : exactDist = exactDist ?? dist * 1.0;
 
   // Getters de compatibilité
-  bool get isFinished => status == 'completed' || status == 'finished';
-  bool get isAbandoned => status == 'abandoned';
+  bool get isFinished {
+    final s = status.trim().toLowerCase();
+    return s == 'completed' || s == 'finished';
+  }
+
+  bool get isAbandoned {
+    final s = status.trim().toLowerCase();
+    return s == 'abandoned' ||
+        s == 'dnf' ||
+        s == 'out_of_time' ||
+        s == 'quit' ||
+        s == 'cancelled';
+  }
   int get distance => dist;
   String get displayName => name;
   bool get isMe => isPaired;
