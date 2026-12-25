@@ -932,6 +932,8 @@ export const en: Record<string, string> = {
   'REGATTA_DATA_SETTINGS_TIP': 'Configure telemetry metrics shown below lanes in your profile',
   'REGATTA_DATA_BTN_ARIA': 'Telemetry metrics',
   'REGATTA_DATA_BTN': 'Metrics ({{count}})',
+  'REGATTA_IMMERSIVE_ENTER_TIP': 'Enable immersive mode (fullscreen)',
+  'REGATTA_IMMERSIVE_EXIT_TIP': 'Exit immersive mode',
   'REGATTA_END_PREFIX': 'End:',
   'REGATTA_START_PREFIX': 'Start:',
   'REGATTA_LIVE_RANKING_ARIA': 'Live regatta standings',

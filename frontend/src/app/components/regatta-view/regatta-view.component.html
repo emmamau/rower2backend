@@ -7,7 +7,7 @@
 <!-- BANNIÈRE COMPACTE SEMI-TRANSPARENTE SALON PRIVÉ EN RÉGATE (Smartphone & Desktop) -->
 <div
   class="regatta-waiting-banner"
-  *ngIf="activePrivateRoom && !isRaceActive && !isPostRaceDisplayActive"
+  *ngIf="activePrivateRoom && !isRaceActive && !isPostRaceDisplayActive && !isForcedImmersiveMode"
   [class.is-collapsed]="isPrivateBannerCollapsed">
   
   <!-- VERSION REPLIÉE (Bandeau compact sur une seule ligne) -->
@@ -358,13 +358,37 @@
     <span class="btn-quick-label">{{ i18n.t('REGATTA_DATA_BTN', { count: visibleRegattaMetrics.length }) }}</span>
   </button>
 
-  <!-- TEMPS RESTANT DE COURSE & INDICATEUR QUALITÉ RÉSEAU ALIGNÉS À DROITE -->
+  <!-- TEMPS RESTANT DE COURSE, MODE IMMERSIF & INDICATEUR QUALITÉ RÉSEAU ALIGNÉS À DROITE -->
   <div class="regatta-nav-right-cluster">
     <div class="regatta-nav-timer" *ngIf="!activePrivateRoom && (isRaceActive || nextRaceInfo?.status === 'in_progress' || isPreStartCountdown)" role="status" aria-live="polite">
       <span class="nav-timer-pill" [class.is-running]="isRaceActive">
         ⏱️ {{ isRaceActive ? (formattedGameRemaining ? (i18n.t('REGATTA_END_PREFIX') + ' ' + formattedGameRemaining) : i18n.t('RACE_IN_PROGRESS')) : (i18n.t('REGATTA_START_PREFIX') + ' ' + formattedPreRaceCountdown) }}
       </span>
     </div>
+    <button
+      type="button"
+      class="btn-quick-immersive"
+      [class.is-active]="isImmersiveModeActive"
+      (click)="toggleImmersiveModeRequest.emit()"
+      [title]="isImmersiveModeActive ? i18n.t('REGATTA_IMMERSIVE_EXIT_TIP') : i18n.t('REGATTA_IMMERSIVE_ENTER_TIP')"
+      [attr.aria-label]="isImmersiveModeActive ? i18n.t('REGATTA_IMMERSIVE_EXIT_TIP') : i18n.t('REGATTA_IMMERSIVE_ENTER_TIP')"
+      [attr.aria-pressed]="isImmersiveModeActive">
+      @if (isImmersiveModeActive) {
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="4 14 10 14 10 20"></polyline>
+          <polyline points="20 10 14 10 14 4"></polyline>
+          <line x1="14" y1="10" x2="21" y2="3"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+      } @else {
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <polyline points="9 21 3 21 3 15"></polyline>
+          <line x1="21" y1="3" x2="14" y2="10"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+      }
+    </button>
     <app-network-quality-overlay
       displayMode="badge"
       [showIndicator]="regattaPreferences?.showNetworkIndicator !== false">

@@ -5,6 +5,8 @@
   [class.pure-screen-active]="siteView !== 'home'"
   [class.priv-banner-collapsed]="isPrivateBannerCollapsed"
   [class.immersion-mode]="isImmersionActive"
+  [class.forced-immersive-mode]="isForcedImmersiveMode"
+  [class.race-active-regatta]="siteView === 'regatta' && isRaceActiveForImmersive"
   [class.controls-faded]="isImmersionActive && !isImmersionControlsVisible"
   (pointerdown)="onImmersionPointerDown($event)"
   (pointermove)="onImmersionPointerMove($event)"
@@ -550,6 +552,8 @@
           [isStartingPrivateRace]="isStartingPrivateRace"
           [is3sCountdown]="is3sCountdown"
           [regattaZoomLevel]="regattaZoomLevel"
+          [isImmersiveModeActive]="isImmersiveModeActive"
+          [isForcedImmersiveMode]="isForcedImmersiveMode"
           [regattaPreferences]="userRegattaPreferences"
           [visibleRegattaMetrics]="visibleRegattaMetrics"
           [isPreStartCountdown]="isPreStartCountdown"
@@ -578,6 +582,7 @@
           (stepRegattaZoomRequest)="stepRegattaZoom($event)"
           (setRegattaZoomRequest)="setRegattaZoom($event)"
           (openRegattaSettingsRequest)="openRegattaSettings()"
+          (toggleImmersiveModeRequest)="toggleImmersiveMode()"
           (kayakClaimed)="onKayakClaimed($event)"
           (regattaLeaderboardPointerDown)="onRegattaLeaderboardPointerDown($event)"
           (regattaLeaderboardPointerMove)="onRegattaLeaderboardPointerMove($event)"
@@ -755,9 +760,9 @@
       </app-seo-footer>
     }
     <!-- Badge discret mode visualisation multi-terminaux / priorité Garmin -->
-    @if (isReadOnlyViewer) {
-      <div class="fixed bottom-20 right-4 z-40 px-3 py-1.5 rounded-full bg-slate-900/90 border border-cyan-500/40 text-xs font-medium text-cyan-200 shadow-lg backdrop-blur flex items-center gap-2 pointer-events-none">
-        <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+    @if (isReadOnlyViewer && !isForcedImmersiveMode) {
+      <div class="rr-viewer-mode-badge" role="status" aria-live="polite">
+        <span class="rr-viewer-mode-dot" aria-hidden="true"></span>
         <span>{{ activeTelemetrySource === 'garmin' ? i18n.t('VIEWER_GARMIN_MODE_BADGE') : i18n.t('VIEWER_OTHER_DEVICE_BADGE') }}</span>
       </div>
     }

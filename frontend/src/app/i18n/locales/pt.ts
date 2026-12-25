@@ -914,6 +914,8 @@ export const pt: Record<string, string> = {
   'REGATTA_DATA_SETTINGS_TIP': 'Configurar os dados exibidos sob as raias no seu perfil',
   'REGATTA_DATA_BTN_ARIA': 'Dados de telemetria',
   'REGATTA_DATA_BTN': 'Dados ({{count}})',
+  'REGATTA_IMMERSIVE_ENTER_TIP': 'Ativar modo imersivo (tela cheia)',
+  'REGATTA_IMMERSIVE_EXIT_TIP': 'Sair do modo imersivo',
   'REGATTA_END_PREFIX': 'Fim:',
   'REGATTA_START_PREFIX': 'Largada:',
   'REGATTA_LIVE_RANKING_ARIA': 'Classificação ao vivo da regata',

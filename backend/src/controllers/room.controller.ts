@@ -624,6 +624,8 @@ export class RoomController {
         status: race.status,
         secondsRemaining,
         countdownSeconds: secondsRemaining,
+        startedAt: race.startedAt ? race.startedAt.toISOString() : undefined,
+        startAtServerMs: race.startAtServerMs,
         lobbyEndsAt: race.lobbyEndsAt ? race.lobbyEndsAt.toISOString() : undefined,
         waitingStatusMessage
       });
@@ -680,6 +682,8 @@ export class RoomController {
         totalParticipants,
         secondsRemaining,
         countdownSeconds: secondsRemaining,
+        startedAt: race.startedAt ? race.startedAt.toISOString() : undefined,
+        startAtServerMs: race.startAtServerMs,
         lobbyEndsAt: race.lobbyEndsAt ? race.lobbyEndsAt.toISOString() : undefined,
         startMode: race.startMode || "manual",
         scheduledStartTime: race.scheduledStartTime ? race.scheduledStartTime.toISOString() : undefined,
@@ -906,6 +910,8 @@ export class RoomController {
         internalStatus: race.status,
         secondsRemaining,
         countdownSeconds: secondsRemaining,
+        startedAt: race.startedAt ? race.startedAt.toISOString() : undefined,
+        startAtServerMs: race.startAtServerMs,
         lobbyEndsAt: race.lobbyEndsAt ? race.lobbyEndsAt.toISOString() : undefined,
         startMode: race.startMode || "manual",
         scheduledStartTime: race.scheduledStartTime ? race.scheduledStartTime.toISOString() : undefined,

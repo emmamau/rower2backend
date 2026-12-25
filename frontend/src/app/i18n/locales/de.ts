@@ -914,6 +914,8 @@ export const de: Record<string, string> = {
   'REGATTA_DATA_SETTINGS_TIP': 'Angezeigte Telemetriedaten im Profil konfigurieren',
   'REGATTA_DATA_BTN_ARIA': 'Telemetriedaten',
   'REGATTA_DATA_BTN': 'Daten ({{count}})',
+  'REGATTA_IMMERSIVE_ENTER_TIP': 'Immersiven Modus aktivieren (Vollbild)',
+  'REGATTA_IMMERSIVE_EXIT_TIP': 'Immersiven Modus beenden',
   'REGATTA_END_PREFIX': 'Ende:',
   'REGATTA_START_PREFIX': 'Start:',
   'REGATTA_LIVE_RANKING_ARIA': 'Live-Rangliste der Regatta',

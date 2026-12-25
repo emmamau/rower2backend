@@ -563,7 +563,13 @@ export class AppComponent implements OnInit, OnDestroy {
         return c;
       }
     }
-    const isoCandidates = [source.details?.lobbyEndsAt, source.details?.startedAt, source.lobbyEndsAt];
+    const isoCandidates = [
+      source.details?.startedAt,
+      source.startedAt,
+      source.race?.startedAt,
+      source.details?.lobbyEndsAt,
+      source.lobbyEndsAt,
+    ];
     for (const iso of isoCandidates) {
       if (iso) {
         const parsed = new Date(iso).getTime();
@@ -1413,6 +1419,29 @@ export class AppComponent implements OnInit, OnDestroy {
   isFullscreen = false;
   fullscreenSupported = false;
   isPseudoFullscreen = false;
+  isForcedImmersiveMode = false;
+
+  get isImmersiveModeActive(): boolean {
+    return Boolean(this.isForcedImmersiveMode || this.isFullscreen || this.isPseudoFullscreen);
+  }
+
+  get isRaceActiveForImmersive(): boolean {
+    if (this.isPostRaceDisplayActive) return false;
+    if (this.isRaceActive) return true;
+    const roomStatus = String(
+      this.activePrivateRoom?.status ||
+      this.activePrivateRoom?.race?.status ||
+      (this.activePrivateRoom as any)?.internalStatus ||
+      ''
+    ).toLowerCase();
+    if (roomStatus === 'started') return true;
+    const nextStatus = String(
+      this.nextRaceInfo?.status ||
+      this.nextRaceInfo?.race?.status ||
+      ''
+    ).toLowerCase();
+    return nextStatus === 'started';
+  }
 
   checkNativeFullscreen(): boolean {
     if (typeof document === 'undefined') return false;
@@ -1463,10 +1492,15 @@ export class AppComponent implements OnInit, OnDestroy {
       this.syncPseudoFullscreenClass();
     }
     this.isFullscreen = isNative || this.isPseudoFullscreen;
+    if (!this.isFullscreen && this.isForcedImmersiveMode) {
+      this.isForcedImmersiveMode = false;
+    }
     if (this.isMobileFullscreenOnly && !this.userOverrodeViewMode) {
       this.activeViewMode = 'cockpit';
     }
+    this.syncRigidViewport();
     this.triggerMultiStageLayoutResync();
+    this.cdr.markForCheck();
   };
 
   private readonly fullscreenErrorListener = () => {
@@ -1477,11 +1511,13 @@ export class AppComponent implements OnInit, OnDestroy {
   };
 
   private readonly escapeKeyFullscreenHandler = (event: KeyboardEvent) => {
-    if (event.key === 'Escape' && this.isPseudoFullscreen) {
+    if (event.key === 'Escape' && (this.isPseudoFullscreen || this.isForcedImmersiveMode)) {
       this.isPseudoFullscreen = false;
+      this.isForcedImmersiveMode = false;
       this.syncPseudoFullscreenClass();
       this.isFullscreen = this.checkIsFullscreen();
       this.syncRigidViewport();
+      this.triggerMultiStageLayoutResync();
       this.cdr.markForCheck();
     }
   };
@@ -3760,6 +3796,29 @@ export class AppComponent implements OnInit, OnDestroy {
     return myIds.some((id) => validHosts.has(id));
   }
 
+  private hasAuthoritativeRaceStart(race: any, container: any): boolean {
+    const startedAt = race?.startedAt || container?.startedAt;
+    if (startedAt) {
+      return true;
+    }
+    const syncedNowMs = this.socketService.getSyncedServerNowMs();
+    const startAtCandidates = [
+      race?.startAtServerMs,
+      container?.startAtServerMs,
+      this.raceStartAtServerMs,
+    ];
+    for (const candidate of startAtCandidates) {
+      if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0 && candidate <= syncedNowMs) {
+        return true;
+      }
+    }
+    const elapsedSec = Number(container?.elapsedSeconds ?? race?.elapsedSeconds ?? 0);
+    if (Number.isFinite(elapsedSec) && elapsedSec > 0) {
+      return true;
+    }
+    return false;
+  }
+
   get isRaceActive(): boolean {
     if (this.activePrivateRoom && !this.isPublicRacePreview) {
       const roomStatus = String(
@@ -3775,8 +3834,7 @@ export class AppComponent implements OnInit, OnDestroy {
         const privRace = this.activePrivateRoom.race;
         const startMode = privRace?.startMode || (this.activePrivateRoom as any)?.startMode;
         const scheduledTime = privRace?.scheduledStartTime || (this.activePrivateRoom as any)?.scheduledStartTime;
-        const startedAt = (privRace as any)?.startedAt || (this.activePrivateRoom as any)?.startedAt;
-        if (startMode === 'scheduled' && scheduledTime && !startedAt) {
+        if (startMode === 'scheduled' && scheduledTime && !this.hasAuthoritativeRaceStart(privRace, this.activePrivateRoom)) {
           const schedMs = new Date(scheduledTime).getTime();
           if (Number.isFinite(schedMs) && Date.now() < schedMs) {
             return false;
@@ -3792,10 +3850,10 @@ export class AppComponent implements OnInit, OnDestroy {
     );
     if (!isRunningStatus) return false;
     const race = this.activePrivateRoom?.race || this.nextRaceInfo?.race;
+    const container = this.activePrivateRoom || this.nextRaceInfo;
     const startMode = race?.startMode || (this.activePrivateRoom as any)?.startMode;
     const scheduledTime = race?.scheduledStartTime || (this.activePrivateRoom as any)?.scheduledStartTime;
-    const startedAt = (race as any)?.startedAt || (this.activePrivateRoom as any)?.startedAt;
-    if (startMode === 'scheduled' && scheduledTime && !startedAt) {
+    if (startMode === 'scheduled' && scheduledTime && !this.hasAuthoritativeRaceStart(race, container)) {
       const schedMs = new Date(scheduledTime).getTime();
       if (Number.isFinite(schedMs) && Date.now() < schedMs) {
         return false;
@@ -4325,6 +4383,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.siteView = view;
     if (view === 'home') {
       this.isPrivateBannerCollapsed = false;
+      this.isForcedImmersiveMode = false;
       if (this.isPostRaceRankingActive && !this.activePrivateRoom) {
         this.isPostRaceRankingActive = false;
         this.completedPublicRaceId = null;
@@ -5529,7 +5588,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   // Immersion Mode (Mode Cockpit & Régate)
   get isImmersionActive(): boolean {
-    return (this.siteView === 'regatta' || this.siteView === 'cockpit') && (this.isFullscreen || this.isPseudoFullscreen || this.isRaceActive);
+    return (this.siteView === 'regatta' || this.siteView === 'cockpit') && (this.isFullscreen || this.isPseudoFullscreen || this.isRaceActive || this.isForcedImmersiveMode);
   }
 
   startImmersionAutoFade(): void {
@@ -6446,6 +6505,24 @@ export class AppComponent implements OnInit, OnDestroy {
     } else {
       await this.enterFullscreen();
     }
+  }
+
+  async toggleImmersiveMode(): Promise<void> {
+    if (this.isForcedImmersiveMode || this.checkIsFullscreen()) {
+      this.isForcedImmersiveMode = false;
+      await this.exitFullscreen();
+      this.syncRigidViewport();
+      this.triggerMultiStageLayoutResync();
+      this.cdr.markForCheck();
+      return;
+    }
+
+    this.isForcedImmersiveMode = true;
+    await this.enterFullscreen();
+    this.isFullscreen = this.checkIsFullscreen();
+    this.syncRigidViewport();
+    this.triggerMultiStageLayoutResync();
+    this.cdr.markForCheck();
   }
 
   /**
@@ -7447,11 +7524,19 @@ export class AppComponent implements OnInit, OnDestroy {
           this.closeRaceLeaderboardModal();
           this.isPostRaceRankingActive = false;
         }
+        const effectiveStartMs = this.raceStartAtServerMs ?? this.socketService.getSyncedServerNowMs();
+        const startedAtIso = update.details?.startedAt
+          ? new Date(update.details.startedAt).toISOString()
+          : new Date(effectiveStartMs).toISOString();
         if (isPrivateTarget && this.activePrivateRoom?.race) {
           this.activePrivateRoom.race.status = 'RUNNING';
           (this.activePrivateRoom.race as any).internalStatus = 'RUNNING';
+          this.activePrivateRoom.race.startedAt = startedAtIso;
+          this.activePrivateRoom.race.startAtServerMs = effectiveStartMs;
           this.activePrivateRoom.status = 'RUNNING';
           (this.activePrivateRoom as any).internalStatus = 'RUNNING';
+          this.activePrivateRoom.startedAt = startedAtIso;
+          this.activePrivateRoom.startAtServerMs = effectiveStartMs;
           if (!this.isPublicRacePreview) {
             if (!this.nextRaceInfo || this.nextRaceInfo.race?.id !== this.activePrivateRoom.race.id) {
               this.nextRaceInfo = this.activePrivateRoom as any;
@@ -7459,9 +7544,13 @@ export class AppComponent implements OnInit, OnDestroy {
             if (this.nextRaceInfo) {
               this.nextRaceInfo.status = 'in_progress';
               (this.nextRaceInfo as any).internalStatus = 'RUNNING';
+              this.nextRaceInfo.startedAt = startedAtIso;
+              this.nextRaceInfo.startAtServerMs = effectiveStartMs;
               if (this.nextRaceInfo.race) {
                 this.nextRaceInfo.race.status = 'RUNNING';
                 (this.nextRaceInfo.race as any).internalStatus = 'RUNNING';
+                this.nextRaceInfo.race.startedAt = startedAtIso;
+                this.nextRaceInfo.race.startAtServerMs = effectiveStartMs;
               }
             }
           }
@@ -7482,6 +7571,9 @@ export class AppComponent implements OnInit, OnDestroy {
         }
         if (this.siteView === 'regatta' || this.siteView === 'cockpit') {
           this.startImmersionAutoFade();
+          if (this.siteView === 'regatta') {
+            this.triggerMultiStageLayoutResync();
+          }
         }
       } else if (update.status === 'POST_RACE_PAUSE') {
         const sec = update.details?.pauseSeconds ?? 120;
@@ -8269,21 +8361,38 @@ export class AppComponent implements OnInit, OnDestroy {
     this.threeSecondsCount = 0;
     this.goHoldUntilMs = now + 1000;
     this.goTransitionLockUntilMs = now + 4000;
+    const effectiveStartMs = this.raceStartAtServerMs ?? this.socketService.getSyncedServerNowMs();
+    const goStartedAtIso = new Date(effectiveStartMs).toISOString();
     if (this.activePrivateRoom) {
       this.activePrivateRoom.status = 'RUNNING';
       (this.activePrivateRoom as any).internalStatus = 'RUNNING';
+      if (!this.activePrivateRoom.startedAt) {
+        this.activePrivateRoom.startedAt = goStartedAtIso;
+      }
       if (this.activePrivateRoom.race) {
         this.activePrivateRoom.race.status = 'RUNNING';
         (this.activePrivateRoom.race as any).internalStatus = 'RUNNING';
+        if (!this.activePrivateRoom.race.startedAt) {
+          this.activePrivateRoom.race.startedAt = goStartedAtIso;
+        }
       }
     }
     if (this.nextRaceInfo) {
       this.nextRaceInfo.status = 'in_progress';
       this.nextRaceInfo.secondsRemaining = 0;
+      if (!this.nextRaceInfo.startedAt) {
+        this.nextRaceInfo.startedAt = goStartedAtIso;
+      }
       if (this.nextRaceInfo.race) {
         this.nextRaceInfo.race.status = 'RUNNING';
         (this.nextRaceInfo.race as any).internalStatus = 'RUNNING';
+        if (!this.nextRaceInfo.race.startedAt) {
+          this.nextRaceInfo.race.startedAt = goStartedAtIso;
+        }
       }
+    }
+    if (this.siteView === 'regatta') {
+      this.triggerMultiStageLayoutResync();
     }
     if (this.goHideTimer) {
       clearTimeout(this.goHideTimer);

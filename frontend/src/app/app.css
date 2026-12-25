@@ -13758,3 +13758,250 @@ app-cockpit-view {
   outline: 3px solid #00f0ff;
   outline-offset: 2px;
 }
+
+/* ==========================================================================
+   BOUTON MODE IMMERSIF (BARRE RAPIDE RÉGATE) & BADGE MODE VISUALISATION
+   ========================================================================== */
+.btn-quick-immersive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 7px;
+  min-width: 28px;
+  min-height: 26px;
+  border-radius: 999px;
+  border: 1.25px solid rgba(0, 240, 255, 0.55);
+  background: rgba(7, 15, 31, 0.78);
+  color: #38bdf8;
+  cursor: pointer;
+  line-height: 1;
+  flex-shrink: 0;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.2);
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.btn-quick-immersive:hover {
+  background: rgba(0, 240, 255, 0.2);
+  border-color: #00f0ff;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.45);
+  transform: translateY(-1px);
+}
+
+.btn-quick-immersive:active {
+  transform: translateY(0);
+}
+
+.btn-quick-immersive:focus-visible {
+  outline: 2px solid #00f0ff;
+  outline-offset: 2px;
+}
+
+.btn-quick-immersive.is-active {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: #10b981;
+  color: #34d399;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.42);
+}
+
+.btn-quick-immersive.is-active:hover {
+  background: rgba(16, 185, 129, 0.35);
+  border-color: #34d399;
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.6);
+}
+
+/* Badge discret mode visualisation (Garmin / multi-terminaux) — toujours flottant, zéro espace vertical */
+.rr-viewer-mode-badge {
+  position: fixed;
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  right: max(14px, env(safe-area-inset-right, 0px));
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(6, 182, 212, 0.42);
+  color: #a5f3fc;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  max-width: calc(100vw - 28px);
+}
+
+.rr-viewer-mode-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22d3ee;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.8);
+  animation: rrViewerPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes rrViewerPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+/* ==========================================================================
+   MODE IMMERSIF PAYSAGE EN COURSE ACTIVE & MODE IMMERSIF FORCÉ (TOUS ÉCRANS)
+   Récupération 100% de la hauteur verticale par les lignes d'eau
+   ========================================================================== */
+@media (orientation: landscape) {
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) .regatta-waiting-banner,
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) .priv-active-banner,
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) .rr-viewer-mode-badge,
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) .regatta-fairness-banner,
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) .spectator-camera-bar,
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) app-seo-footer {
+    display: none !important;
+  }
+
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) {
+    height: 100dvh !important;
+    min-height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: max(2px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) max(2px, env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px)) !important;
+    box-sizing: border-box !important;
+  }
+
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) .pure-screen-header {
+    display: none !important;
+  }
+
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) .race-arena,
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) app-regatta-view {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    gap: 2px !important;
+  }
+
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) .regatta-quick-nav-bar {
+    order: 1 !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    padding-block: 1px !important;
+  }
+
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) .regatta-canvas-section,
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) .canvas-display-card,
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) app-regatta-canvas,
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) .canvas-wrapper {
+    order: 2 !important;
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    height: 100% !important;
+    block-size: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) .regatta-unified-hud {
+    order: 3 !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    padding-block: 1px !important;
+  }
+
+  .regatta-quick-nav-bar .btn-quick-immersive {
+    padding: 3px 6px;
+    min-width: 24px;
+    min-height: 22px;
+  }
+
+  .regatta-quick-nav-bar .btn-quick-immersive svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+/* Mode immersif forcé manuellement via le bouton dédié (y compris en lobby et hors media landscape) */
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) {
+  height: 100dvh !important;
+  min-height: 100dvh !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: max(2px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) max(2px, env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px)) !important;
+  box-sizing: border-box !important;
+}
+
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .pure-screen-header,
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .hud-header,
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .regatta-waiting-banner,
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .priv-active-banner,
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .rr-viewer-mode-badge,
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .regatta-fairness-banner,
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .spectator-camera-bar,
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) app-seo-footer {
+  display: none !important;
+}
+
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .race-arena,
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) app-regatta-view {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  gap: 2px !important;
+}
+
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .regatta-quick-nav-bar {
+  order: 1 !important;
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+  padding-block: 1px !important;
+}
+
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .regatta-canvas-section,
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .canvas-display-card,
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) app-regatta-canvas,
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .canvas-wrapper {
+  order: 2 !important;
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  height: 100% !important;
+  block-size: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .regatta-unified-hud {
+  order: 3 !important;
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+  padding-block: 1px !important;
+}

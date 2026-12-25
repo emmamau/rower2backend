@@ -204,6 +204,7 @@ async function buildPrivateRacePayload(race: RaceState, options?: { compact?: bo
     startTime: (waitingForHost || (firstStrokeAutoStart && race.status === "LOBBY"))
       ? undefined
       : (race.startedAt || race.lobbyEndsAt).toISOString(),
+    startedAt: race.startedAt ? race.startedAt.toISOString() : undefined,
     startAtServerMs: timing.startAtServerMs,
     serverNowMs: timing.serverNowMs,
     intervalMinutes: 0,
@@ -272,6 +273,7 @@ async function buildPrivateRacePayload(race: RaceState, options?: { compact?: bo
     inviteUrl: race.code ? `/r/${race.code}` : undefined,
     secondsRemaining,
     countdownSeconds: secondsRemaining,
+    startedAt: race.startedAt ? race.startedAt.toISOString() : undefined,
     startAtServerMs: timing.startAtServerMs,
     serverNowMs: timing.serverNowMs,
     remainingSeconds,

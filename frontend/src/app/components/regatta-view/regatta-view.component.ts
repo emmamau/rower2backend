@@ -68,6 +68,8 @@ export class RegattaViewComponent implements OnChanges {
   @Input() isStartingPrivateRace = false;
   @Input() is3sCountdown = false;
   @Input() regattaZoomLevel = 1;
+  @Input() isImmersiveModeActive = false;
+  @Input() isForcedImmersiveMode = false;
   @Input() regattaPreferences?: RegattaPreferences;
   @Input() raceElapsedTimeSeconds = 0;
   @Input() visibleRegattaMetrics: RegattaMetricKey[] = [];
@@ -308,6 +310,7 @@ export class RegattaViewComponent implements OnChanges {
   @Output() stepRegattaZoomRequest = new EventEmitter<number>();
   @Output() setRegattaZoomRequest = new EventEmitter<number>();
   @Output() openRegattaSettingsRequest = new EventEmitter<void>();
+  @Output() toggleImmersiveModeRequest = new EventEmitter<void>();
   @Output() kayakClaimed = new EventEmitter<string>();
   @Output() regattaLeaderboardPointerDown = new EventEmitter<PointerEvent>();
   @Output() regattaLeaderboardPointerMove = new EventEmitter<PointerEvent>();

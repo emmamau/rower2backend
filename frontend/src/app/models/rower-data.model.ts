@@ -80,6 +80,7 @@ export interface NextRaceInfo {
     title: string;
     targetDistance: number;
     startTime: string;
+    startedAt?: string;
     startAtServerMs?: number;
     serverNowMs?: number;
     intervalMinutes: number;
@@ -128,6 +129,7 @@ export interface NextRaceInfo {
   duelChallenge?: DuelChallenge;
   inviteUrl?: string;
   secondsRemaining: number;
+  startedAt?: string;
   startAtServerMs?: number;
   serverNowMs?: number;
   remainingSeconds?: number;
