@@ -114,11 +114,18 @@ class RowingMetricsStabilizer {
 
     final double smoothedSpm = _computeSmoothedSpm();
 
-    // 3. Détection d'activité réelle sur ce paquet
+    // 3. Détection d'activité réelle sur ce paquet (tolère les trames partielles :
+    //    watts seuls, allure seule, cadence seule, distance seule ou coups seuls)
     final bool hasActivePower = raw.instantPower > 0;
+    final bool hasActivePace = raw.instantPace > 0 && raw.instantPace < 600;
     final bool hasActiveForce = raw.instantForce > 15.0;
-    final bool isActivelyRowing =
-        hasActivePower || hasActiveForce || strokeProgressed || distanceProgressed;
+    final bool hasActiveSpm = isValidNativeSpm && raw.strokeRate >= 8.0;
+    final bool isActivelyRowing = hasActivePower ||
+        hasActivePace ||
+        hasActiveForce ||
+        hasActiveSpm ||
+        strokeProgressed ||
+        distanceProgressed;
 
     if (isActivelyRowing) {
       _lastActiveMs = ts;
@@ -157,7 +164,7 @@ class RowingMetricsStabilizer {
       if (finalSpm <= 0.0 && _heldSpm > 0.0) {
         finalSpm = _heldSpm;
       }
-      if (finalPower > 0 || finalSpm > 0.0) {
+      if (finalPower > 0 || finalSpm > 0.0 || finalPace > 0 || raw.isMoving || isActivelyRowing) {
         finalMoving = true;
       }
     } else if (!isActivelyRowing) {

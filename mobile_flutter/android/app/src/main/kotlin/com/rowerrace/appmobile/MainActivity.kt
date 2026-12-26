@@ -13,6 +13,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity: FlutterActivity() {
     private var ftmsPeripheral: FtmsBlePeripheral? = null
+    private var blePermissionsHandler: BlePermissionsHandler? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +77,13 @@ class MainActivity: FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             FtmsBlePeripheral.EVENT_CHANNEL
         ).setStreamHandler(peripheral)
+
+        val permissionsHandler = BlePermissionsHandler(this)
+        blePermissionsHandler = permissionsHandler
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            BlePermissionsHandler.METHOD_CHANNEL
+        ).setMethodCallHandler(permissionsHandler)
     }
 
     override fun onRequestPermissionsResult(
@@ -83,6 +91,9 @@ class MainActivity: FlutterActivity() {
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
+        if (blePermissionsHandler?.onRequestPermissionsResult(requestCode, permissions, grantResults) == true) {
+            return
+        }
         if (ftmsPeripheral?.onRequestPermissionsResult(requestCode, grantResults) == true) {
             return
         }

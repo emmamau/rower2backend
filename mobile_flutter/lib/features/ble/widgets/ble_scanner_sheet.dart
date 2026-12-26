@@ -13,6 +13,7 @@ import '../services/ble_ftms_broadcaster_service.dart';
 import '../services/ble_ftms_service.dart';
 import '../services/ble_heart_rate_service.dart';
 import '../services/garmin_pairing_service.dart';
+import 'ble_diagnostic_panel.dart';
 
 enum _PrimarySourceTab { ftms, garmin }
 
@@ -58,6 +59,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
   bool _isHrError = false;
   int _selectedPortraitTab = 0; // 0 = Source principale, 1 = Cardio BLE (mode portrait)
   _PrimarySourceTab _selectedSourceTab = _PrimarySourceTab.ftms;
+  bool _showBleDiagnostic = false;
 
   @override
   void initState() {
@@ -106,9 +108,28 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           hrNotConnected) {
         if (!bleService.isPhysicalRowerConnected || hrNotConnected) {
           await bleService.startScan();
+          _syncPermissionError(bleService);
         }
       }
     });
+  }
+
+  void _syncPermissionError(BleFtmsService bleService) {
+    final perm = bleService.lastPermissionResult;
+    if (perm.granted) return;
+    if (perm.locationServiceRequired) {
+      _setError(
+        'Activez la localisation (GPS) sur ce téléphone Android pour détecter le rameur Bluetooth.',
+      );
+    } else if (perm.androidSdkInt >= 31) {
+      _setError(
+        'Autorisez "Appareils à proximité" (Bluetooth) dans les paramètres Android pour connecter le rameur.',
+      );
+    } else {
+      _setError(
+        'Autorisez la localisation dans les paramètres Android pour détecter et connecter le rameur Bluetooth.',
+      );
+    }
   }
 
   void _setError(String? message, {bool isHr = false}) {
@@ -138,9 +159,13 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     if (success) {
       setState(() => _savedDeviceName = bleService.deviceName ?? displayName);
     } else {
-      final i18n = ref.read(i18nProvider.notifier);
-      _setError(i18n.t('ble_err_connect_rower', {'name': displayName}));
-      await bleService.startScan();
+      if (!bleService.lastPermissionResult.granted) {
+        _syncPermissionError(bleService);
+      } else {
+        final i18n = ref.read(i18nProvider.notifier);
+        _setError(i18n.t('ble_err_connect_rower', {'name': displayName}));
+        await bleService.startScan();
+      }
     }
   }
 
@@ -150,13 +175,17 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     final success = await bleService.reconnectLastDevice();
     if (!mounted) return;
     if (!success) {
-      final i18n = ref.read(i18nProvider.notifier);
-      _setError(
-        i18n.t('ble_err_reconnect_rower', {
-          'name': _savedDeviceName ?? i18n.t('ble_last_rower_fallback'),
-        }),
-      );
-      await bleService.startScan();
+      if (!bleService.lastPermissionResult.granted) {
+        _syncPermissionError(bleService);
+      } else {
+        final i18n = ref.read(i18nProvider.notifier);
+        _setError(
+          i18n.t('ble_err_reconnect_rower', {
+            'name': _savedDeviceName ?? i18n.t('ble_last_rower_fallback'),
+          }),
+        );
+        await bleService.startScan();
+      }
     }
   }
 
@@ -523,6 +552,9 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
   }
 
   Widget _buildErrorBanner(String message) {
+    final perm = ref.read(bleFtmsServiceProvider).lastPermissionResult;
+    final showSettingsAction = !perm.granted;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
@@ -542,6 +574,26 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               style: const TextStyle(color: Colors.white, fontSize: 11),
             ),
           ),
+          if (showSettingsAction) ...[
+            const SizedBox(width: 8),
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.amberAccent,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () {
+                BlePermissionsService.openSettings(
+                  locationSettings: perm.locationServiceRequired,
+                );
+              },
+              child: const Text(
+                'Paramètres',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1208,6 +1260,32 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
+              const SizedBox(width: 6),
+              InkWell(
+                key: const Key('toggle_ble_diag_btn'),
+                onTap: () => setState(() => _showBleDiagnostic = !_showBleDiagnostic),
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: _showBleDiagnostic
+                        ? AppColors.cyan.withOpacity(0.24)
+                        : Colors.white.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: _showBleDiagnostic ? AppColors.cyan : Colors.white24,
+                    ),
+                  ),
+                  child: Text(
+                    'Diag',
+                    style: TextStyle(
+                      color: _showBleDiagnostic ? AppColors.cyan : Colors.white70,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 3),
@@ -1241,6 +1319,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               ],
             ],
           ),
+          if (_showBleDiagnostic) const BleDiagnosticPanel(),
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,

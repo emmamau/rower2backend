@@ -24,6 +24,12 @@ class BleFtmsDecoder {
   double _spmSum = 0.0;
   int _spmCount = 0;
 
+  // Distance synthétique de secours lorsque le rameur FTMS n'envoie pas Total Distance (bit 2 absent ou figé à 0)
+  bool _hasNativeDistanceProgress = false;
+  double _syntheticDistanceMeters = 0.0;
+  int? _lastDecodeTimestampMs;
+  bool _isUsingSyntheticDistance = false;
+
   // État spécifique SmartRow Direct (0x1236)
   double _lastSmartRowWork = 0.0;
   int _lastSmartRowHandleCm = 0;
@@ -33,6 +39,7 @@ class BleFtmsDecoder {
   bool _srAtLineStart = true;
 
   bool get isDecimeterDistance => _isDecimeterDistance;
+  bool get isUsingSyntheticDistance => _isUsingSyntheticDistance;
   int get baselineRawDistance => _baselineRawDistance;
   int get lastRawDistance => _lastRawDistance;
   double get lastSmartRowWork => _lastSmartRowWork;
@@ -60,6 +67,10 @@ class BleFtmsDecoder {
     _wattsCount = 0;
     _spmSum = 0.0;
     _spmCount = 0;
+    _hasNativeDistanceProgress = false;
+    _syntheticDistanceMeters = 0.0;
+    _lastDecodeTimestampMs = null;
+    _isUsingSyntheticDistance = false;
     _lastSmartRowWork = 0.0;
     _lastSmartRowHandleCm = 0;
     _hasNativeSmartRowWatts = false;
@@ -73,6 +84,10 @@ class BleFtmsDecoder {
     _baselineRawStrokes = _lastRawStrokes;
     _distanceOffset = 0;
     _strokesOffset = 0;
+    _hasNativeDistanceProgress = false;
+    _syntheticDistanceMeters = 0.0;
+    _lastDecodeTimestampMs = null;
+    _isUsingSyntheticDistance = false;
     // Si aucun paquet n'a encore ete recu, on conserve la tare initiale en attente :
     // le premier paquet fixera la base (sinon la valeur cumulee de la poulie fausse tout).
   }
@@ -91,12 +106,20 @@ class BleFtmsDecoder {
   // 1. DÉCODEUR FTMS STANDARD & BROADCAST EXR SMARTROW (UUID 0x2AD1)
   // ===========================================================================
 
-  /// Décode une trame binaire reçue selon la spécification Bluetooth SIG FTMS §4.14 (0x2AD1)
-  RowingMetrics decode(List<int> bytes, [RowingMetrics current = const RowingMetrics()]) {
+  /// Décode une trame binaire reçue selon la spécification Bluetooth SIG FTMS §4.14 (0x2AD1).
+  /// Tolère les trames courtes/tronquées (ex. MTU=23) en arrêtant proprement la lecture
+  /// dès qu'un champ annoncé par les flags dépasse `bytes.length` afin d'éviter tout décalage d'octets.
+  RowingMetrics decode(
+    List<int> bytes, [
+    RowingMetrics current = const RowingMetrics(),
+    int? nowMs,
+  ]) {
     if (bytes.length < 2) return current;
 
+    final int ts = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     final int flags = (bytes[0] & 0xFF) | ((bytes[1] & 0xFF) << 8);
     int offset = 2;
+    bool truncated = false;
 
     int rawStrokes = _lastRawStrokes;
     int rawDistance = _lastRawDistance;
@@ -116,104 +139,155 @@ class BleFtmsDecoder {
     bool hasPacketWatts = false;
 
     // Bit 0 : More Data (0 = Stroke Rate [uint8 0.5 spm] + Stroke Count [uint16] présents)
-    if ((flags & 0x0001) == 0 && offset + 3 <= bytes.length) {
-      final rawSpm = bytes[offset] & 0xFF;
-      packetSpm = rawSpm * 0.5;
-      rawStrokes = (bytes[offset + 1] & 0xFF) | ((bytes[offset + 2] & 0xFF) << 8);
-      hasPacketSpm = true;
-      offset += 3;
+    if (!truncated && (flags & 0x0001) == 0) {
+      if (offset + 3 <= bytes.length) {
+        final rawSpm = bytes[offset] & 0xFF;
+        packetSpm = rawSpm * 0.5;
+        rawStrokes = (bytes[offset + 1] & 0xFF) | ((bytes[offset + 2] & 0xFF) << 8);
+        hasPacketSpm = true;
+        offset += 3;
+      } else {
+        truncated = true;
+      }
     }
 
     // Bit 1 : Average Stroke Rate (uint8, 0.5 spm)
-    if ((flags & 0x0002) != 0 && offset + 1 <= bytes.length) {
-      final rawAvgSpm = bytes[offset] & 0xFF;
-      if (rawAvgSpm > 0) {
-        packetAvgSpm = rawAvgSpm * 0.5;
+    if (!truncated && (flags & 0x0002) != 0) {
+      if (offset + 1 <= bytes.length) {
+        final rawAvgSpm = bytes[offset] & 0xFF;
+        if (rawAvgSpm > 0) {
+          packetAvgSpm = rawAvgSpm * 0.5;
+        }
+        offset += 1;
+      } else {
+        truncated = true;
       }
-      offset += 1;
     }
 
     // Bit 2 : Total Distance (uint24 Little Endian, mètres)
-    if ((flags & 0x0004) != 0 && offset + 3 <= bytes.length) {
-      rawDistance = (bytes[offset] & 0xFF) |
-          ((bytes[offset + 1] & 0xFF) << 8) |
-          ((bytes[offset + 2] & 0xFF) << 16);
-      hasPacketDistance = true;
-      offset += 3;
+    if (!truncated && (flags & 0x0004) != 0) {
+      if (offset + 3 <= bytes.length) {
+        rawDistance = (bytes[offset] & 0xFF) |
+            ((bytes[offset + 1] & 0xFF) << 8) |
+            ((bytes[offset + 2] & 0xFF) << 16);
+        hasPacketDistance = true;
+        offset += 3;
+      } else {
+        truncated = true;
+      }
     }
 
     // Bit 3 : Instantaneous Pace (uint16 Little Endian, secondes / 500m)
-    if ((flags & 0x0008) != 0 && offset + 2 <= bytes.length) {
-      final rawPace = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
-      hasPacketPace = true;
-      if (rawPace != 0xFFFF && rawPace > 0) {
-        packetPace = rawPace;
+    if (!truncated && (flags & 0x0008) != 0) {
+      if (offset + 2 <= bytes.length) {
+        final rawPace = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
+        hasPacketPace = true;
+        if (rawPace != 0xFFFF && rawPace > 0) {
+          packetPace = rawPace;
+        }
+        offset += 2;
+      } else {
+        truncated = true;
       }
-      offset += 2;
     }
 
     // Bit 4 : Average Pace (uint16)
-    if ((flags & 0x0010) != 0 && offset + 2 <= bytes.length) {
-      final rawAvgPace = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
-      if (rawAvgPace != 0xFFFF && rawAvgPace > 0) {
-        packetAvgPace = rawAvgPace;
+    if (!truncated && (flags & 0x0010) != 0) {
+      if (offset + 2 <= bytes.length) {
+        final rawAvgPace = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
+        if (rawAvgPace != 0xFFFF && rawAvgPace > 0) {
+          packetAvgPace = rawAvgPace;
+        }
+        offset += 2;
+      } else {
+        truncated = true;
       }
-      offset += 2;
     }
 
     // Bit 5 : Instantaneous Power (sint16 Little Endian, Watts)
-    if ((flags & 0x0020) != 0 && offset + 2 <= bytes.length) {
-      int rawWatts = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
-      if (rawWatts > 32767) rawWatts -= 65536;
-      hasPacketWatts = true;
-      if (rawWatts > 0) {
-        packetWatts = rawWatts;
+    if (!truncated && (flags & 0x0020) != 0) {
+      if (offset + 2 <= bytes.length) {
+        int rawWatts = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
+        if (rawWatts > 32767) rawWatts -= 65536;
+        hasPacketWatts = true;
+        if (rawWatts > 0) {
+          packetWatts = rawWatts;
+        }
+        offset += 2;
+      } else {
+        truncated = true;
       }
-      offset += 2;
     }
 
     // Bit 6 : Average Power (sint16)
-    if ((flags & 0x0040) != 0 && offset + 2 <= bytes.length) {
-      int rawAvgW = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
-      if (rawAvgW > 32767) rawAvgW -= 65536;
-      if (rawAvgW > 0) {
-        packetAvgWatts = rawAvgW;
+    if (!truncated && (flags & 0x0040) != 0) {
+      if (offset + 2 <= bytes.length) {
+        int rawAvgW = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
+        if (rawAvgW > 32767) rawAvgW -= 65536;
+        if (rawAvgW > 0) {
+          packetAvgWatts = rawAvgW;
+        }
+        offset += 2;
+      } else {
+        truncated = true;
       }
-      offset += 2;
     }
 
     // Bit 7 : Resistance Level (sint16)
-    if ((flags & 0x0080) != 0 && offset + 2 <= bytes.length) {
-      offset += 2;
+    if (!truncated && (flags & 0x0080) != 0) {
+      if (offset + 2 <= bytes.length) {
+        offset += 2;
+      } else {
+        truncated = true;
+      }
     }
 
-    // Bit 8 : Expended Energy (Total Energy uint16 kcal + Per Hour uint16 + Per Min uint8)
-    if ((flags & 0x0100) != 0) {
+    // Bit 8 : Expended Energy (Total Energy uint16 kcal + Per Hour uint16 + Per Min uint8 = 5 octets)
+    if (!truncated && (flags & 0x0100) != 0) {
       if (offset + 2 <= bytes.length) {
         final rawKcal = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
         if (rawKcal != 0xFFFF) calories = rawKcal;
-        offset += (offset + 5 <= bytes.length) ? 5 : 2;
+        if (offset + 5 <= bytes.length) {
+          offset += 5;
+        } else {
+          // Trame tronquée au milieu du bloc Expended Energy : arrêter pour ne pas désaligner HR/MET/Time
+          truncated = true;
+        }
+      } else {
+        truncated = true;
       }
     }
 
     // Bit 9 : Heart Rate (uint8, bpm)
-    if ((flags & 0x0200) != 0 && offset + 1 <= bytes.length) {
-      heartRate = bytes[offset] & 0xFF;
-      offset += 1;
+    if (!truncated && (flags & 0x0200) != 0) {
+      if (offset + 1 <= bytes.length) {
+        heartRate = bytes[offset] & 0xFF;
+        offset += 1;
+      } else {
+        truncated = true;
+      }
     }
 
     // Bit 10 : Metabolic Equivalent (uint8, 0.1 MET)
-    if ((flags & 0x0400) != 0 && offset + 1 <= bytes.length) {
-      offset += 1;
+    if (!truncated && (flags & 0x0400) != 0) {
+      if (offset + 1 <= bytes.length) {
+        offset += 1;
+      } else {
+        truncated = true;
+      }
     }
 
     // Bit 11 : Elapsed Time (uint16 Little Endian, secondes)
-    if ((flags & 0x0800) != 0 && offset + 2 <= bytes.length) {
-      final rawElapsed = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
-      if (rawElapsed != 0xFFFF) {
-        elapsedTime = rawElapsed;
+    if (!truncated && (flags & 0x0800) != 0) {
+      if (offset + 2 <= bytes.length) {
+        final rawElapsed = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
+        if (rawElapsed != 0xFFFF) {
+          elapsedTime = rawElapsed;
+        }
+        offset += 2;
+      } else {
+        truncated = true;
       }
-      offset += 2;
     }
 
     // Détection et correction décimètres (Merach / NovaRow : envoi de 0.1m)
@@ -261,11 +335,16 @@ class BleFtmsDecoder {
     final bool strokesProgressed = hasPacketSpm && rawStrokes > _lastRawStrokes;
 
     // Calcul de la distance et des coups réels tarés
-    final curRelD = rawDistance >= _baselineRawDistance ? rawDistance - _baselineRawDistance : 0;
-    final curRelS = rawStrokes >= _baselineRawStrokes ? rawStrokes - _baselineRawStrokes : 0;
+    final int curRelD = rawDistance >= _baselineRawDistance ? rawDistance - _baselineRawDistance : 0;
+    final int curRelS = rawStrokes >= _baselineRawStrokes ? rawStrokes - _baselineRawStrokes : 0;
 
-    final int totalDist = _distanceOffset + curRelD;
+    int totalDist = _distanceOffset + curRelD;
     final int totalStr = _strokesOffset + curRelS;
+
+    if (distanceProgressed) {
+      _hasNativeDistanceProgress = true;
+      _isUsingSyntheticDistance = false;
+    }
 
     if (hasPacketDistance) {
       _lastRawDistance = rawDistance;
@@ -338,11 +417,35 @@ class BleFtmsDecoder {
         ? packetAvgSpm
         : (_spmCount > 0 ? (_spmSum / _spmCount) : current.avgStrokeRate);
 
+    // Secours distance synthétique par intégration de vitesse (watts/allure)
+    // UNIQUEMENT lorsque le rameur FTMS n'incrémente jamais Total Distance (bit 2 absent ou bloqué à 0)
+    if (!_hasNativeDistanceProgress && totalDist == 0) {
+      double speedMs = 0.0;
+      if (resolvedPace > 0 && resolvedPace < 600) {
+        speedMs = (500.0 / resolvedPace).clamp(0.0, 8.33);
+      } else if (resolvedWatts > 0) {
+        speedMs = math.min(
+          8.33,
+          math.pow(math.min(1200, resolvedWatts) / 2.80, 1.0 / 3.0).toDouble(),
+        );
+      }
+      if (speedMs > 0.0 && _lastDecodeTimestampMs != null && ts > _lastDecodeTimestampMs!) {
+        final dtSec = ((ts - _lastDecodeTimestampMs!) / 1000.0).clamp(0.0, 2.5);
+        _syntheticDistanceMeters += speedMs * dtSec;
+      }
+      if (_syntheticDistanceMeters >= 1.0) {
+        totalDist = _syntheticDistanceMeters.floor();
+        _isUsingSyntheticDistance = true;
+      }
+    }
+    _lastDecodeTimestampMs = ts;
+
     final bool isMoving = resolvedWatts > 10 ||
         resolvedSpm > 8.0 ||
         (resolvedPace > 0 && resolvedPace < 600) ||
         distanceProgressed ||
-        strokesProgressed;
+        strokesProgressed ||
+        (_isUsingSyntheticDistance && totalDist > current.totalDistance);
 
     double resolvedForce = current.instantForce;
     double resolvedWork = current.strokeWork;

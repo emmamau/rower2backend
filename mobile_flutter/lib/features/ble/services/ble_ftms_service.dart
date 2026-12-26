@@ -5,14 +5,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../race/models/cockpit_config.dart';
+import '../models/ble_ftms_diagnostic.dart';
 import '../models/rowing_metrics.dart';
 import 'ble_ftms_decoder.dart';
 import 'ble_heart_rate_service.dart';
+import 'ble_permissions_service.dart';
 import 'rowing_metrics_stabilizer.dart';
 import 'virtual_rower_engine.dart';
 
+export '../models/ble_ftms_diagnostic.dart';
 export 'ble_ftms_decoder.dart';
 export 'ble_heart_rate_service.dart';
+export 'ble_permissions_service.dart';
 export 'virtual_rower_engine.dart';
 
 final bleFtmsServiceProvider = Provider<BleFtmsService>((ref) {
@@ -43,6 +47,17 @@ final rowingMetricsStreamProvider = StreamProvider<RowingMetrics>((ref) async* {
   yield service.currentMetrics;
   yield* service.metricsStream;
 });
+
+final bleDiagnosticStreamProvider =
+    StreamProvider<BleFtmsDiagnosticSnapshot>((ref) async* {
+  final service = ref.watch(bleFtmsServiceProvider);
+  yield service.currentDiagnostic;
+  yield* service.diagnosticStream;
+});
+
+/// Active/désactive le bandeau compact de diagnostic BLE FTMS sur l'écran de course
+/// (accessible aussi en build Release pour diagnostiquer un téléphone Android sur le terrain).
+final bleDiagnosticOverlayEnabledProvider = StateProvider<bool>((ref) => false);
 
 void _bleLog(String msg) {
   if (kDebugMode) debugPrint('[BLE] $msg');
@@ -77,10 +92,26 @@ class BleFtmsService {
   final _statusController = StreamController<BleConnectionStatus>.broadcast();
   final _metricsController = StreamController<RowingMetrics>.broadcast();
   final _scanResultsController = StreamController<List<ScanResult>>.broadcast();
+  final _diagnosticController =
+      StreamController<BleFtmsDiagnosticSnapshot>.broadcast();
 
   Stream<BleConnectionStatus> get statusStream => _statusController.stream;
   Stream<RowingMetrics> get metricsStream => _metricsController.stream;
   Stream<List<ScanResult>> get scanResultsStream => _scanResultsController.stream;
+  Stream<BleFtmsDiagnosticSnapshot> get diagnosticStream =>
+      _diagnosticController.stream;
+
+  BleFtmsDiagnosticSnapshot _currentDiagnostic =
+      const BleFtmsDiagnosticSnapshot();
+  BleFtmsDiagnosticSnapshot get currentDiagnostic => _currentDiagnostic;
+
+  BlePermissionCheckResult _lastPermissionResult = BlePermissionCheckResult.ok;
+  BlePermissionCheckResult get lastPermissionResult => _lastPermissionResult;
+
+  int? _negotiatedMtu;
+  bool _connectionPriorityHigh = false;
+  bool _notifyEnabled = false;
+  int _rxPacketCount = 0;
 
   BleConnectionStatus _currentStatus = BleConnectionStatus.disconnected;
   BleConnectionStatus get currentStatus => _currentStatus;
@@ -340,10 +371,27 @@ class BleFtmsService {
     return getScanResultPriority(r) > 0;
   }
 
+  void _emitDiagnostic(BleFtmsDiagnosticSnapshot snapshot) {
+    _currentDiagnostic = snapshot;
+    if (!_diagnosticController.isClosed) {
+      _diagnosticController.add(snapshot);
+    }
+  }
+
   /// Lance le scan BLE pour découvrir les poulies WaterRower SmartRow (0x1234),
   /// les broadcasts EXR SmartRow (0x1826) et tous les rameurs FTMS.
   Future<void> startScan() async {
     if (_currentStatus == BleConnectionStatus.scanning) return;
+
+    final perm = await BlePermissionsService.ensurePermissions(
+      requestIfMissing: true,
+    );
+    _lastPermissionResult = perm;
+    if (!perm.granted) {
+      _bleLog('Scan bloqué: permissions BLE/localisation manquantes (${perm.missingPermissions})');
+      _setStatus(BleConnectionStatus.disconnected);
+      return;
+    }
 
     _setStatus(BleConnectionStatus.scanning);
 
@@ -419,25 +467,42 @@ class BleFtmsService {
     String? knownName,
     int? knownRssi,
   }) async {
+    final perm = await BlePermissionsService.ensurePermissions(
+      requestIfMissing: true,
+    );
+    _lastPermissionResult = perm;
+    if (!perm.granted) {
+      _bleLog('Connexion bloquée: permissions BLE manquantes (${perm.missingPermissions})');
+      _setStatus(BleConnectionStatus.disconnected);
+      return false;
+    }
+
     await stopScan();
     _stopWatchdogTimer();
     _charNotificationsSub?.cancel();
     _connectionStateSub?.cancel();
     _lastConnectedRssi = knownRssi;
+    _negotiatedMtu = null;
+    _connectionPriorityHigh = false;
+    _notifyEnabled = false;
+    _rxPacketCount = 0;
     _setStatus(BleConnectionStatus.connecting);
 
     try {
-      // Connexion GATT avec 1 retry automatique en cas d'erreur transitoire Android GATT 133
+      // Connexion GATT avec mtu: null (évite les blocages/crashs sur les chipsets Android
+      // qui refusent la négociation MTU=512 pendant le handshake initial) + 1 retry GATT 133.
       bool connected = false;
       for (int attempt = 0; attempt < 2; attempt++) {
         try {
           await device.connect(
             autoConnect: false,
+            mtu: null,
             timeout: const Duration(seconds: 12),
           );
           connected = true;
           break;
-        } catch (_) {
+        } catch (e) {
+          _bleLog('connect() attempt ${attempt + 1} failed: $e');
           if (attempt == 0) {
             try {
               await device.disconnect();
@@ -468,9 +533,23 @@ class BleFtmsService {
       _decoder.isFirstPacket = true;
       _stabilizer.reset();
 
-      // Laisser la pile GATT Android se stabiliser après connect() (qui négocie déjà le MTU)
-      // avant discoverServices() : évite les états GATT_BUSY sur les poulies BLE 4.x (SmartRow).
+      // Laisser la pile GATT Android se stabiliser après connect() avant MTU / discoverServices()
       await Future.delayed(const Duration(milliseconds: 250));
+
+      // Demande MTU=512 sécurisée sur Android avec fallback propre sur le MTU par défaut (23)
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          final mtu = await device
+              .requestMtu(512)
+              .timeout(const Duration(seconds: 3));
+          _negotiatedMtu = mtu;
+          _bleLog('MTU négocié: $mtu');
+        } catch (e) {
+          _negotiatedMtu = null;
+          _bleLog('requestMtu(512) refusé/timeout, fallback MTU défaut: $e');
+        }
+        await Future.delayed(const Duration(milliseconds: 120));
+      }
 
       // Découverte des services GATT (avec second essai si le cache GATT tarde à répondre)
       BluetoothCharacteristic? rowerDataChar;
@@ -550,7 +629,9 @@ class BleFtmsService {
 
         _charNotificationsSub?.cancel();
         _charNotificationsSub = srDataChar.onValueReceived.listen(_onSmartRowDataReceived);
-        await _enableNotificationsWithRetry(srDataChar);
+        await Future.delayed(const Duration(milliseconds: 180));
+        _notifyEnabled = await _enableNotificationsWithRetry(srDataChar);
+        await _requestHighConnectionPrioritySafely(device);
         // Laisser le CCCD (0x2902) se stabiliser côté poulie avant d'envoyer $\r et V@\r
         await Future.delayed(const Duration(milliseconds: 200));
 
@@ -559,7 +640,14 @@ class BleFtmsService {
         _startWatchdogTimer();
 
         _hadPhysicalConnection = true;
-      _setStatus(BleConnectionStatus.connected);
+        _emitDiagnostic(BleFtmsDiagnosticSnapshot(
+          protocolLabel: 'SmartRow 0x1236',
+          negotiatedMtu: _negotiatedMtu,
+          notifyEnabled: _notifyEnabled,
+          connectionPriorityHigh: _connectionPriorityHigh,
+          lastEvent: _notifyEnabled ? 'Notify OK' : 'Notify retry pending',
+        ));
+        _setStatus(BleConnectionStatus.connected);
         _metricsController.add(_currentMetrics);
         _bleLog('SmartRow direct connecte, notifications actives (noResp=$_srPreferWithoutResponse)');
         return true;
@@ -574,7 +662,9 @@ class BleFtmsService {
 
       _charNotificationsSub?.cancel();
       _charNotificationsSub = rowerDataChar!.onValueReceived.listen(_onFtmsDataReceived);
-      await _enableNotificationsWithRetry(rowerDataChar);
+      await Future.delayed(const Duration(milliseconds: 180));
+      _notifyEnabled = await _enableNotificationsWithRetry(rowerDataChar);
+      await _requestHighConnectionPrioritySafely(device);
 
       // Initialisation séquentielle du FTMS Control Point (0x2AD9) après abonnement à 0x2AD1
       if (controlPointChar != null) {
@@ -583,6 +673,13 @@ class BleFtmsService {
 
       _startWatchdogTimer();
       _hadPhysicalConnection = true;
+      _emitDiagnostic(BleFtmsDiagnosticSnapshot(
+        protocolLabel: 'FTMS 0x2AD1',
+        negotiatedMtu: _negotiatedMtu,
+        notifyEnabled: _notifyEnabled,
+        connectionPriorityHigh: _connectionPriorityHigh,
+        lastEvent: _notifyEnabled ? 'Notify OK' : 'Notify retry pending',
+      ));
       _setStatus(BleConnectionStatus.connected);
       return true;
     } catch (_) {
@@ -595,13 +692,44 @@ class BleFtmsService {
     }
   }
 
-  /// Active les notifications CCCD (0x2902) avec un second essai en cas de délai GATT
-  Future<void> _enableNotificationsWithRetry(BluetoothCharacteristic characteristic) async {
+  /// Active les notifications CCCD (0x2902) avec délai progressif et jusqu'à 3 essais
+  /// + vérification de l'état réel `isNotifying`.
+  Future<bool> _enableNotificationsWithRetry(BluetoothCharacteristic characteristic) async {
+    const delaysMs = <int>[250, 450];
+    for (int attempt = 0; attempt < 3; attempt++) {
+      try {
+        final ok = await characteristic
+            .setNotifyValue(true)
+            .timeout(const Duration(seconds: 3));
+        if (ok || characteristic.isNotifying) {
+          _bleLog('CCCD notify activé (essai ${attempt + 1}, isNotifying=${characteristic.isNotifying})');
+          return true;
+        }
+      } catch (e) {
+        _bleLog('setNotifyValue(true) essai ${attempt + 1} échoué: $e');
+      }
+      if (attempt < delaysMs.length) {
+        await Future.delayed(Duration(milliseconds: delaysMs[attempt]));
+      }
+    }
+    return characteristic.isNotifying;
+  }
+
+  /// Demande non-bloquante de priorité de connexion haute sur Android (évite tout crash
+  /// ou arrêt silencieux sur les chipsets qui ne la supportent pas).
+  Future<void> _requestHighConnectionPrioritySafely(BluetoothDevice device) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
-      await characteristic.setNotifyValue(true);
-    } catch (_) {
-      await Future.delayed(const Duration(milliseconds: 300));
-      await characteristic.setNotifyValue(true);
+      await device
+          .requestConnectionPriority(
+            connectionPriorityRequest: ConnectionPriority.high,
+          )
+          .timeout(const Duration(seconds: 2));
+      _connectionPriorityHigh = true;
+      _bleLog('ConnectionPriority.high accepté');
+    } catch (e) {
+      _connectionPriorityHigh = false;
+      _bleLog('ConnectionPriority.high ignoré sans blocage: $e');
     }
   }
 
@@ -696,9 +824,34 @@ class BleFtmsService {
     if (value.isEmpty) return;
     _hasReceivedAnyPacket = true;
     _secondsWithoutData = 0;
-    _bleLog('FTMS rx: ${_hex(value)}');
+    _rxPacketCount++;
+    final hexStr = _hex(value);
+    final flagsHex = value.length >= 2
+        ? '0x${(((value[0] & 0xFF) | ((value[1] & 0xFF) << 8)).toRadixString(16).padLeft(4, '0'))}'
+        : null;
     final decoded = _decoder.decode(value, _currentMetrics);
-    _publishMetrics(_stabilizer.stabilize(decoded));
+    final stabilized = _stabilizer.stabilize(decoded);
+    _publishMetrics(stabilized);
+    final diag = BleFtmsDiagnosticSnapshot(
+      protocolLabel: 'FTMS 0x2AD1',
+      rawHex: hexStr,
+      length: value.length,
+      receivedAt: DateTime.now(),
+      flagsHex: flagsHex,
+      watts: stabilized.instantPower,
+      distance: stabilized.totalDistance,
+      strokeRate: stabilized.strokeRate,
+      pace: stabilized.instantPace,
+      strokeCount: stabilized.strokeCount,
+      packetCount: _rxPacketCount,
+      negotiatedMtu: _negotiatedMtu,
+      notifyEnabled: _notifyEnabled,
+      connectionPriorityHigh: _connectionPriorityHigh,
+      usingSyntheticDistance: _decoder.isUsingSyntheticDistance,
+      lastEvent: 'OK',
+    );
+    _emitDiagnostic(diag);
+    _bleLog(diag.formatCompactLine());
   }
 
   void _onSmartRowDataReceived(List<int> value) {
@@ -794,8 +947,27 @@ class BleFtmsService {
     }
 
     // 5. Décodage temps réel de la télémétrie SmartRow + stabilisation anti-scintillement
+    _rxPacketCount++;
     final decoded = _decoder.decodeSmartRowBytes(value, _currentMetrics);
-    _publishMetrics(_stabilizer.stabilize(decoded));
+    final stabilized = _stabilizer.stabilize(decoded);
+    _publishMetrics(stabilized);
+    _emitDiagnostic(BleFtmsDiagnosticSnapshot(
+      protocolLabel: 'SmartRow 0x1236',
+      rawHex: _hex(value),
+      length: value.length,
+      receivedAt: DateTime.now(),
+      watts: stabilized.instantPower,
+      distance: stabilized.totalDistance,
+      strokeRate: stabilized.strokeRate,
+      pace: stabilized.instantPace,
+      strokeCount: stabilized.strokeCount,
+      packetCount: _rxPacketCount,
+      negotiatedMtu: _negotiatedMtu,
+      notifyEnabled: _notifyEnabled,
+      connectionPriorityHigh: _connectionPriorityHigh,
+      usingSyntheticDistance: false,
+      lastEvent: 'hs=$_srHandshakeState',
+    ));
   }
 
   /// Cadenceur 1 Hz de surveillance de liaison BLE, keep-alive SmartRow ('$') et retour au repos (4s)
@@ -806,8 +978,8 @@ class BleFtmsService {
 
       _secondsWithoutData++;
 
-      // Si aucun paquet BLE n'a encore été reçu depuis la connexion, réactiver CCCD toutes les 4s
-      // (aligné sur la logique éprouvée de BleDelegate.mc)
+      // Si aucun paquet BLE n'a encore été reçu depuis la connexion, forcer la réécriture CCCD
+      // toutes les 4s (cycle false -> true pour contourner le cache isNotifying Android).
       if (!_hasReceivedAnyPacket &&
           _secondsWithoutData >= 4 &&
           (_secondsWithoutData % 4 == 0) &&
@@ -816,8 +988,22 @@ class BleFtmsService {
         _isRetryingNotify = true;
         unawaited(() async {
           try {
-            await _activeDataChar?.setNotifyValue(true);
-            _bleLog('CCCD notification re-enabled after silence');
+            try {
+              await _activeDataChar
+                  ?.setNotifyValue(false)
+                  .timeout(const Duration(seconds: 2));
+              await Future.delayed(const Duration(milliseconds: 150));
+            } catch (_) {}
+            final ok = await _activeDataChar
+                    ?.setNotifyValue(true)
+                    .timeout(const Duration(seconds: 3)) ??
+                false;
+            _notifyEnabled = ok || (_activeDataChar?.isNotifying ?? false);
+            _emitDiagnostic(_currentDiagnostic.copyWith(
+              notifyEnabled: _notifyEnabled,
+              lastEvent: 'CCCD re-enabled (${_secondsWithoutData}s)',
+            ));
+            _bleLog('CCCD notification re-enabled after silence (ok=$_notifyEnabled)');
           } catch (_) {
           } finally {
             _isRetryingNotify = false;
@@ -900,6 +1086,11 @@ class BleFtmsService {
     } catch (_) {}
     _connectedDevice = null;
     _lastConnectedRssi = null;
+    _negotiatedMtu = null;
+    _connectionPriorityHigh = false;
+    _notifyEnabled = false;
+    _rxPacketCount = 0;
+    _emitDiagnostic(const BleFtmsDiagnosticSnapshot());
     _setStatus(BleConnectionStatus.disconnected);
   }
 
@@ -915,6 +1106,11 @@ class BleFtmsService {
     _isRetryingNotify = false;
     _connectedDevice = null;
     _lastConnectedRssi = null;
+    _negotiatedMtu = null;
+    _connectionPriorityHigh = false;
+    _notifyEnabled = false;
+    _rxPacketCount = 0;
+    _emitDiagnostic(const BleFtmsDiagnosticSnapshot());
     _setStatus(BleConnectionStatus.disconnected);
   }
 
@@ -1066,5 +1262,6 @@ class BleFtmsService {
     _statusController.close();
     _metricsController.close();
     _scanResultsController.close();
+    _diagnosticController.close();
   }
 }

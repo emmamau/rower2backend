@@ -218,6 +218,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
   int _raceMaxDurationSeconds = 3300;
   int _lastSentDistance = -1;
   int _lastSentStrokeCount = -1;
+  int _lastSentBoostMs = 0;
+  String? _lastSentClientId;
+  String? _cachedDeviceId;
   int _telemetrySeq = 0;
   bool _isSendingBoost = false;
   bool _isHydratingLeaderboard = false;
@@ -349,6 +352,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
     _lastSentDistance = -1;
     _lastSentStrokeCount = -1;
+    _lastSentBoostMs = 0;
     _isSendingBoost = false;
     _sessionChronometerSec = 0;
   }
@@ -1330,6 +1334,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _offlinePausedStrokesOffset = 0;
     _lastSentDistance = -1;
     _lastSentStrokeCount = -1;
+    _lastSentBoostMs = 0;
+    _lastSentClientId = null;
     _telemetrySeq = 0;
     _isSendingBoost = false;
     _isHydratingLeaderboard = false;
@@ -1360,8 +1366,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
         _bleService.currentStatus != BleConnectionStatus.connected) {
       return;
     }
-    final isRowingAwake =
-        metrics.instantPower > 0 || metrics.strokeRate > 0.0 || metrics.isMoving;
+    final isRowingAwake = metrics.instantPower > 0 ||
+        metrics.strokeRate > 0.0 ||
+        (metrics.instantPace > 0 && metrics.instantPace < 600) ||
+        metrics.isMoving;
     final hasStrokeActivity =
         isRowingAwake || metrics.totalDistance > 0 || metrics.strokeCount > 0;
 
@@ -1406,7 +1414,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     // On marque simplement le rameur READY côté serveur et on affiche l'alerte anti-faux départ.
 
     // 1. Passage automatique CONNECTED -> READY au premier coup de rame (public ou privé)
-    if (isRowingAwake && !state.isBleRowerReady && state.raceId.isNotEmpty) {
+    if (hasStrokeActivity && !state.isBleRowerReady && state.raceId.isNotEmpty) {
       state = state.copyWith(
         isBleRowerReady: true,
         waitingStatusMessage: _tr('race_status_rower_ready'),
@@ -1419,13 +1427,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
     // 1b. En salle d'attente (WAITING / LOBBY) ou pendant le décompte (COUNTDOWN) :
     // - En mode départ « 1er coup de rame » (solo / duel bot), le premier coup de rame
     //   n'est PAS un faux départ : on envoie immédiatement la télémétrie (/boost) pour
-    //   déclencher le départ serveur (chrono + bot).
+    //   déclencher le départ serveur (chrono + bot), même si seule une métrique partielle
+    //   (distance, coups, watts, allure ou cadence) est présente.
     // - Sinon, aucune avancée locale ni départ local : alerte anti-faux départ + re-tare à 0 m.
     if (state.phase == RacePhase.lobbyWaiting && state.isFirstStrokeMode) {
       if (state.isFalseStartWarningActive) {
         state = state.copyWith(isFalseStartWarningActive: false);
       }
-      if (isRowingAwake) {
+      if (hasStrokeActivity) {
         _checkDistanceProgressAndSync(metrics, forceFirstStroke: true);
       }
       return;
@@ -1623,11 +1632,18 @@ class RaceController extends StateNotifier<RaceSessionState> {
         state.phase == RacePhase.abandoned) {
       return;
     }
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     final hasProgressed = dist != _lastSentDistance || strokes != _lastSentStrokeCount;
-    if ((!hasProgressed && !forceFirstStroke) || _isSendingBoost) return;
+    final isActivelyRowing = m.instantPower > 0 ||
+        m.strokeRate > 0.0 ||
+        (m.instantPace > 0 && m.instantPace < 600) ||
+        m.isMoving;
+    final heartbeatDue = isActivelyRowing && (nowMs - _lastSentBoostMs >= 900);
+    if ((!hasProgressed && !heartbeatDue && !forceFirstStroke) || _isSendingBoost) {
+      return;
+    }
 
     if (dist == 0 && (m.instantPower > 0 || m.strokeRate > 0.0 || strokes > 0)) {
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
       if (nowMs - _lastZeroDistDiagMs >= 3000) {
         _lastZeroDistDiagMs = nowMs;
         debugPrint(
@@ -1644,6 +1660,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
     _lastSentDistance = dist;
     _lastSentStrokeCount = strokes;
+    _lastSentBoostMs = nowMs;
     _telemetrySeq += 1;
     final outgoingSeq = _telemetrySeq;
     _isSendingBoost = true;
@@ -1654,6 +1671,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
           : ((await _storage.getUserId()) ?? _userDisplayName);
       final devToken = await _storage.getDeviceToken();
       final deviceId = await _storage.getOrCreateDeviceId();
+      _cachedDeviceId = deviceId;
+      final effectiveClientId = _socketService.socketId ?? deviceId;
+      _lastSentClientId = effectiveClientId;
 
       final payload = {
         'raceId': state.raceId,
@@ -1673,7 +1693,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'deviceToken': devToken,
         'deviceId': deviceId,
         'source': _bleService.isVirtualRower ? 'simulator' : 'ftms',
-        'clientId': _socketService.socketId ?? deviceId,
+        'clientId': effectiveClientId,
         'deviceName': _bleService.deviceName ?? 'Rameur BLE',
         'rowerModel': _bleService.isVirtualRower
             ? 'Virtual Rower (TEST)'
@@ -2382,7 +2402,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
         } else if (r.telemetrySource != null &&
             r.activeTelemetryClientId != null &&
             myClientId.isNotEmpty &&
-            r.activeTelemetryClientId != myClientId) {
+            r.activeTelemetryClientId != myClientId &&
+            r.activeTelemetryClientId != _lastSentClientId &&
+            r.activeTelemetryClientId != _cachedDeviceId) {
           nextReadOnly = true;
           nextSource = r.telemetrySource;
         } else if (r.telemetrySource != null) {

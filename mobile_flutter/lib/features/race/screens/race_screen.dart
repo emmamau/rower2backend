@@ -20,6 +20,7 @@ import '../../auth/widgets/login_modal.dart';
 import '../../ble/models/rowing_metrics.dart';
 import '../../ble/services/ble_ftms_service.dart';
 import '../../ble/services/garmin_pairing_service.dart';
+import '../../ble/widgets/ble_diagnostic_panel.dart';
 import '../../ble/widgets/ble_scanner_sheet.dart';
 import '../../ble/widgets/ble_status_button.dart';
 import '../../private_rooms/screens/private_room_manager_screen.dart';
@@ -1352,6 +1353,13 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               isCountingDownWarning: sessionState.isFalseStartWarningActive,
               isStartBlockedWarning: sessionState.isFalseStartPenaltyLocked,
               countdownSeconds: sessionState.countdownSeconds,
+            ),
+
+            // Bandeau compact de diagnostic BLE FTMS (si activé depuis la modale BLE)
+            Positioned(
+              left: cutoutPadding.left + 12,
+              bottom: cutoutPadding.bottom + 12,
+              child: const BleDiagnosticRaceOverlay(),
             ),
 
             // Hot Start Overlay (Cas 1 Invité / Cas 3 Connu sans salon privé)
