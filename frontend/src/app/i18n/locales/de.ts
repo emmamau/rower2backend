@@ -1780,9 +1780,12 @@ export const de: Record<string, string> = {
 
   // Overlays, App Root, Virtual Rower & Header
   'LEAVE_MODAL_TITLE': 'Raum / Rennen verlassen?',
-  'LEAVE_MODAL_DESC': 'Verlasse vorübergehend, um später zurückzukehren (ohne den Raum zu löschen), oder brich endgültig ab (der Raum wird aus deiner Liste entfernt).',
+  'LEAVE_MODAL_DESC': 'Verlasse vorübergehend, um später zurückzukehren (ohne den Raum zu löschen), oder verlasse und entferne den Raum endgültig aus deiner Liste.',
   'LEAVE_MODAL_CLOSE_VIEW_BTN': 'Vorübergehend verlassen (später zurückkehren)',
-  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Abbrechen / verlassen & löschen',
+  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Verlassen & löschen',
+  'LEAVE_MODAL_RUNNING_PRIVATE_DESC': 'Ein Rennen läuft gerade. Wenn du jetzt verlässt, brichst du endgültig ab (DNF) und der Raum wird aus deiner Liste entfernt.',
+  'LEAVE_MODAL_RUNNING_PUBLIC_DESC': 'Ein Rennen läuft gerade. Wenn du jetzt verlässt, brichst du endgültig ab (DNF).',
+  'LEAVE_MODAL_ABANDON_PUBLIC_BTN': 'Abbrechen',
   'LEAVE_MODAL_ABANDONED_DESC': 'Du hast dieses Rennen bereits abgebrochen (DNF). Du kannst bleiben, um das Rennen bis zum Ende zu verfolgen, oder endgültig verlassen (der Raum wird aus deiner Liste entfernt).',
   'LEAVE_MODAL_STAY_BTN': 'Bleiben',
   'LEAVE_MODAL_QUIT_PERMANENTLY_BTN': 'Endgültig verlassen',

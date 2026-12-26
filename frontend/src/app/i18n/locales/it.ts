@@ -1780,9 +1780,12 @@ export const it: Record<string, string> = {
 
   // Overlays, App Root, Virtual Rower & Header
   'LEAVE_MODAL_TITLE': 'Uscire dalla stanza / regata?',
-  'LEAVE_MODAL_DESC': 'Esci temporaneamente per tornare più tardi senza eliminare la stanza, oppure abbandona definitivamente (la stanza verrà rimossa dalla tua lista).',
+  'LEAVE_MODAL_DESC': 'Esci temporaneamente per tornare più tardi senza eliminare la stanza, oppure esci ed elimina definitivamente questa stanza dalla tua lista.',
   'LEAVE_MODAL_CLOSE_VIEW_BTN': 'Esci temporaneamente (torna più tardi)',
-  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Abbandona / esci ed elimina',
+  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Esci ed elimina',
+  'LEAVE_MODAL_RUNNING_PRIVATE_DESC': 'Una regata è in corso. Se esci ora, abbandonerai definitivamente (DNF) e la stanza verrà rimossa dalla tua lista.',
+  'LEAVE_MODAL_RUNNING_PUBLIC_DESC': 'Una regata è in corso. Se esci ora, abbandonerai definitivamente (DNF).',
+  'LEAVE_MODAL_ABANDON_PUBLIC_BTN': 'Abbandona',
   'LEAVE_MODAL_ABANDONED_DESC': 'Hai già abbandonato questa regata (DNF). Puoi restare per seguire la regata fino alla fine, oppure uscire definitivamente (la stanza verrà rimossa dalla tua lista).',
   'LEAVE_MODAL_STAY_BTN': 'Resta',
   'LEAVE_MODAL_QUIT_PERMANENTLY_BTN': 'Esci definitivamente',

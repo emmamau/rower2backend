@@ -1780,9 +1780,12 @@ export const fr: Record<string, string> = {
 
   // Overlays, App Root, Virtual Rower & Header
   'LEAVE_MODAL_TITLE': 'Quitter le salon / la course ?',
-  'LEAVE_MODAL_DESC': 'Sortez temporairement pour revenir plus tard sans supprimer le salon (votre kayak reste actif sur vos autres appareils), ou quittez et abandonnez définitivement (le salon sera retiré de votre liste).',
+  'LEAVE_MODAL_DESC': 'Sortez temporairement pour revenir plus tard sans supprimer le salon, ou quittez et supprimez définitivement ce salon de votre liste.',
   'LEAVE_MODAL_CLOSE_VIEW_BTN': 'Sortir temporairement (revenir plus tard)',
-  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Abandonner / quitter et supprimer',
+  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Quitter et supprimer',
+  'LEAVE_MODAL_RUNNING_PRIVATE_DESC': 'Une course est en cours. Si vous quittez maintenant, vous abandonnerez définitivement (DNF) et le salon sera retiré de votre liste.',
+  'LEAVE_MODAL_RUNNING_PUBLIC_DESC': 'Une course est en cours. Si vous quittez maintenant, vous abandonnerez définitivement (DNF).',
+  'LEAVE_MODAL_ABANDON_PUBLIC_BTN': 'Abandonner',
   'LEAVE_MODAL_ABANDONED_DESC': 'Vous avez déjà abandonné cette course (DNF). Vous pouvez rester pour suivre la course jusqu\'à la fin, ou quitter définitivement (le salon sera retiré de votre liste).',
   'LEAVE_MODAL_STAY_BTN': 'Rester',
   'LEAVE_MODAL_QUIT_PERMANENTLY_BTN': 'Quitter définitivement',

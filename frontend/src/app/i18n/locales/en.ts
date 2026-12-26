@@ -1780,9 +1780,12 @@ export const en: Record<string, string> = {
 
   // Overlays, App Root, Virtual Rower & Header
   'LEAVE_MODAL_TITLE': 'Leave this room / race?',
-  'LEAVE_MODAL_DESC': 'Leave temporarily to come back later without deleting the room (your kayak stays active on your other devices), or abandon permanently (the room will be removed from your list).',
+  'LEAVE_MODAL_DESC': 'Leave temporarily to come back later without deleting the room, or leave and permanently remove this room from your list.',
   'LEAVE_MODAL_CLOSE_VIEW_BTN': 'Leave temporarily (come back later)',
-  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Abandon / leave & delete',
+  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Leave & delete',
+  'LEAVE_MODAL_RUNNING_PRIVATE_DESC': 'A race is in progress. If you leave now, you will permanently abandon (DNF) and the room will be removed from your list.',
+  'LEAVE_MODAL_RUNNING_PUBLIC_DESC': 'A race is in progress. If you leave now, you will permanently abandon (DNF).',
+  'LEAVE_MODAL_ABANDON_PUBLIC_BTN': 'Abandon',
   'LEAVE_MODAL_ABANDONED_DESC': 'You have already abandoned this race (DNF). You can stay to watch the race until the end, or leave permanently (the room will be removed from your list).',
   'LEAVE_MODAL_STAY_BTN': 'Stay',
   'LEAVE_MODAL_QUIT_PERMANENTLY_BTN': 'Leave permanently',

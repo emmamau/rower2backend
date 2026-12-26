@@ -48,6 +48,7 @@ import '../widgets/regatta_3d_hud_overlay.dart';
 import '../widgets/regatta_water_3d_view.dart';
 import '../widgets/regatta_water_painter.dart';
 import '../widgets/telemetry_hud_bar.dart';
+import '../widgets/leave_room_dialog.dart';
 import '../widgets/virtual_rower_control_bar.dart';
 import '../widgets/coach_water_hud.dart';
 
@@ -192,21 +193,12 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
 
     final state = ref.read(raceControllerProvider);
     final i18n = ref.read(i18nProvider.notifier);
-    final normalizedUid = state.myUserId.trim().toLowerCase();
-    final isFinishedInRacers = normalizedUid.isNotEmpty &&
-        state.racers.any((r) =>
-            r.userId.trim().toLowerCase() == normalizedUid &&
-            (r.isFinished ||
-                (state.targetDistance > 0 &&
-                    r.exactDist >= state.targetDistance &&
-                    !r.isAbandoned)));
-    final isDone = state.phase == RacePhase.finished ||
-        state.isFinished ||
-        isFinishedInRacers ||
-        state.phase == RacePhase.abandoned;
+    final isDnf = isPlayerAbandonedInState(state);
+    final isFinishedClean = isPlayerFinishedCleanlyInState(state);
+    final isDone = isFinishedClean || isDnf;
 
-    // Salon privé ou duel terminé / clos : proposer explicitement de le supprimer de la liste
-    if (state.isPrivateSalon && isDone && !state.isSpectatorOnly) {
+    // Salon privé ou duel terminé proprement (non DNF) : proposer de conserver ou supprimer de la liste
+    if (state.isPrivateSalon && isFinishedClean && !state.isSpectatorOnly) {
       final choice = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -247,54 +239,26 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
       return true;
     }
 
-    // Salon privé ou duel actif / en attente (y compris accès anticipé) : distinguer sortie temporaire vs abandon/suppression
+    // Salon privé ou duel (en attente, décompte 15s, en cours ou DNF) :
+    // « Sortir temporairement » n'est proposé QUE si la course n'a pas démarré et que le joueur n'est pas DNF.
     if (state.isPrivateSalon && !state.isSpectatorOnly && state.phase != RacePhase.idle) {
-      final isRacing = state.phase == RacePhase.racing || state.phase == RacePhase.countdown;
-      final choice = await showDialog<String>(
+      final exitMode = resolvePrivateRoomExitMode(state);
+      final isRacing = exitMode == PrivateRoomExitMode.raceStarted;
+      final choice = await showPrivateRoomExitDialog(
         context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF1E2638),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text(
-            i18n.t('room_exit_choice_title'),
-            style: const TextStyle(
-              color: Colors.amberAccent,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.6,
-            ),
-          ),
-          content: Text(
-            i18n.t(isRacing ? 'room_exit_choice_running_msg' : 'room_exit_choice_msg'),
-            style: const TextStyle(color: Colors.white70, fontSize: 14),
-          ),
-          actionsAlignment: MainAxisAlignment.end,
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop('stay'),
-              child: Text(i18n.t('room_exit_stay_btn'), style: const TextStyle(color: Colors.white70)),
-            ),
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.cyanAccent,
-                side: const BorderSide(color: Colors.cyanAccent),
-              ),
-              onPressed: () => Navigator.of(ctx).pop('temp'),
-              child: Text(i18n.t('room_exit_temp_btn')),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.redAccent,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.of(ctx).pop('abandon'),
-              child: Text(i18n.t('room_exit_abandon_delete_btn')),
-            ),
-          ],
-        ),
+        i18n: i18n,
+        mode: exitMode,
       );
-      if (choice == null || choice == 'stay') return false;
-      if (choice == 'temp') {
+      if (choice == null || choice == PrivateRoomExitAction.stay) return false;
+      if (choice == PrivateRoomExitAction.temporaryExit) {
+        if (exitMode != PrivateRoomExitMode.waitingLobby) return false;
         await ref.read(raceControllerProvider.notifier).leavePrivateRoomTemporary();
+        return true;
+      }
+      if (choice == PrivateRoomExitAction.quitDnf) {
+        await ref
+            .read(raceControllerProvider.notifier)
+            .leavePrivateRoomPermanently(deleteOnServer: false);
         return true;
       }
       if (isRacing) {

@@ -43,6 +43,10 @@ import {
 export { sanitizeKayakCustomization };
 import { getLeagueByPoints, getLeagueByTier, LeagueInfo, WEEKLY_LEAGUES } from './utils/league.util';
 import { computeDeterministicCountdown, computeDeterministicElapsed } from './utils/clock-sync.util';
+import {
+  LeaveModalMode,
+  resolveLeaveModalMode,
+} from './utils/leave-modal.util';
 import { compareRacersForRanking } from './utils/leaderboard-display.util';
 import {
   hasRaceCelebrated,
@@ -4428,18 +4432,58 @@ export class AppComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  get isCurrentRaceStartedOrCountdown(): boolean {
+    if (this.activePrivateRoom && !this.isPublicRacePreview) {
+      const roomStatus = String(
+        this.activePrivateRoom.status ||
+        this.activePrivateRoom.race?.status ||
+        (this.activePrivateRoom as any).internalStatus ||
+        ''
+      ).toUpperCase();
+      return Boolean(
+        this.isRaceActive ||
+        this.isPreStartCountdown ||
+        this.is3sCountdown ||
+        roomStatus === 'RUNNING' ||
+        roomStatus === 'IN_PROGRESS' ||
+        roomStatus === 'COUNTDOWN'
+      );
+    }
+    const pubStatus = String(
+      this.nextRaceInfo?.race?.status ||
+      this.nextRaceInfo?.status ||
+      ''
+    ).toUpperCase();
+    return Boolean(
+      this.isRaceActive ||
+      this.isPreStartCountdown ||
+      this.is3sCountdown ||
+      pubStatus === 'RUNNING' ||
+      pubStatus === 'IN_PROGRESS' ||
+      pubStatus === 'COUNTDOWN'
+    );
+  }
+
+  get leaveModalMode(): LeaveModalMode {
+    return resolveLeaveModalMode({
+      isPrivateRoom: Boolean(this.activePrivateRoom && !this.isPublicRacePreview),
+      isAbandoned: this.isCurrentUserAbandoned(),
+      isRaceStartedOrCountdown: this.isCurrentRaceStartedOrCountdown,
+    });
+  }
+
+  get canLeaveTemporarilyInModal(): boolean {
+    return this.leaveModalMode === 'private_waiting';
+  }
+
   onHeaderLogoClick(): void {
     // 1. Déterminer si le joueur a un kayak sur une ligne d'eau
     const hasLane = Boolean(this.myAssignedLane) || this.isUserAssociatedWithRace;
 
-    // 2. Déterminer si la course a commencé
-    const isStarted = this.isRaceActive ||
-      (this.nextRaceInfo?.status === 'in_progress') ||
-      (this.nextRaceInfo?.race?.status === 'RUNNING') ||
-      (this.activePrivateRoom?.status === 'in_progress') ||
-      (this.activePrivateRoom?.race?.status === 'RUNNING');
+    // 2. Déterminer si la course a démarré (décompte 15s inclus ou EN COURS)
+    const isStarted = this.isCurrentRaceStartedOrCountdown;
 
-    // Dans un salon privé / duel (y compris en avance avant le départ) ou course active sur une ligne d'eau -> afficher la modale de choix (sortie temporaire vs abandon/suppression définitive)
+    // Dans un salon privé / duel (en attente, en cours ou DNF) ou course publique active sur une ligne d'eau -> afficher la modale de confirmation
     if (Boolean(this.activePrivateRoom) || (hasLane && isStarted)) {
       this.pendingLeaveHasLane = hasLane;
       this.isLeaveChoiceModalOpen = true;
@@ -4457,15 +4501,20 @@ export class AppComponent implements OnInit, OnDestroy {
 
   confirmCloseViewOnly(): void {
     this.isLeaveChoiceModalOpen = false;
-    if (this.isCurrentUserAbandoned()) {
+    if (!this.canLeaveTemporarilyInModal) {
       return;
     }
-    this.executeLeaveRace(this.pendingLeaveHasLane, true, true, false);
+    this.executeLeaveRace(this.pendingLeaveHasLane, false, true, false);
   }
 
   confirmAbandonAllDevices(): void {
     this.isLeaveChoiceModalOpen = false;
-    this.executeLeaveRace(this.pendingLeaveHasLane, true, false, true);
+    this.executeLeaveRace(
+      this.pendingLeaveHasLane,
+      this.isCurrentRaceStartedOrCountdown,
+      false,
+      true
+    );
   }
 
   private removeSavedSalonFromStorage(roomId: string, roomCode: string): void {

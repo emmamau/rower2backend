@@ -1780,9 +1780,12 @@ export const pt: Record<string, string> = {
 
   // Overlays, App Root, Virtual Rower & Header
   'LEAVE_MODAL_TITLE': 'Sair da sala / regata?',
-  'LEAVE_MODAL_DESC': 'Saia temporariamente para voltar mais tarde sem eliminar a sala, ou abandone definitivamente (a sala será removida da sua lista).',
+  'LEAVE_MODAL_DESC': 'Saia temporariamente para voltar mais tarde sem eliminar a sala, ou saia e elimine definitivamente esta sala da sua lista.',
   'LEAVE_MODAL_CLOSE_VIEW_BTN': 'Sair temporariamente (voltar mais tarde)',
-  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Abandonar / sair e eliminar',
+  'LEAVE_MODAL_ABANDON_ALL_BTN': 'Sair e eliminar',
+  'LEAVE_MODAL_RUNNING_PRIVATE_DESC': 'Há uma regata em curso. Se sair agora, abandonará definitivamente (DNF) e a sala será removida da sua lista.',
+  'LEAVE_MODAL_RUNNING_PUBLIC_DESC': 'Há uma regata em curso. Se sair agora, abandonará definitivamente (DNF).',
+  'LEAVE_MODAL_ABANDON_PUBLIC_BTN': 'Abandonar',
   'LEAVE_MODAL_ABANDONED_DESC': 'Já abandonou esta regata (DNF). Pode ficar para acompanhar a regata até ao fim ou sair definitivamente (a sala será removida da sua lista).',
   'LEAVE_MODAL_STAY_BTN': 'Ficar',
   'LEAVE_MODAL_QUIT_PERMANENTLY_BTN': 'Sair definitivamente',
