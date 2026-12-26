@@ -866,9 +866,9 @@ class _PrivateRoomWaitingOverlayState
       );
     }
 
-    final activeEngagedCount = state.racers
-        .where((r) => r.status != 'abandoned')
-        .length;
+    final activeEngagedCount = state.racers.isNotEmpty
+        ? state.racers.where((r) => r.status != 'abandoned').length
+        : state.totalRacers;
     final hasEnoughKayaks = state.isFirstStrokeMode || activeEngagedCount >= 2;
     final isStartDisabled = state.isStartingPrivateRace || isLockedBySchedule || !hasEnoughKayaks;
 

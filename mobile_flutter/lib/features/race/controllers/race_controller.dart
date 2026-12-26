@@ -1039,11 +1039,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
           raceObj['participants'] ?? d['participants'],
         );
         final baseRacers = hydratedParticipants.isNotEmpty
-            ? _mergeWithExistingRacers(
-                hydratedParticipants,
-                myUserId: myUid,
-                myAssignedLane: state.myAssignedLane,
-              )
+            ? _mergeWithExistingRacers(hydratedParticipants)
             : state.racers;
 
         final ensuredRacers = (!state.isSpectatorOnly && myUid.isNotEmpty)
