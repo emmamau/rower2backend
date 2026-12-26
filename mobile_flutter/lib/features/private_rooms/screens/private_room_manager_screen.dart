@@ -326,7 +326,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
             userId: user.id,
             userName: user.displayPseudo,
             deviceToken: bleReady && devToken.isNotEmpty ? devToken : null,
-            openOnly: !bleReady,
+            openOnly: false,
             ready: false,
           );
 
@@ -402,13 +402,15 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
             userId: user.id,
             userName: user.displayPseudo,
             deviceToken: bleReady && devToken.isNotEmpty ? devToken : null,
-            openOnly: !bleReady,
+            openOnly: false,
             ready: false,
           );
       if (!mounted) return;
       if (res.data is Map) {
         final payload = Map<String, dynamic>.from(res.data as Map);
         payload['userId'] = payload['userId'] ?? user.id;
+        payload['gameMode'] = payload['gameMode'] ?? 'duel_1v1';
+        payload['isDuel1v1'] = payload['isDuel1v1'] ?? true;
         ref.read(raceControllerProvider.notifier).setupFromPrivateRoom(payload);
         await Navigator.of(context).push(
           MaterialPageRoute(

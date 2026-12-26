@@ -1705,6 +1705,8 @@ class _RegattaCustomPainter extends CustomPainter {
     final scale = 1.0 + (zoomLevel - 1.0) * 0.25;
     final hullRx = 16.0 * scale;
     final hullRy = 4.5 * scale;
+    // Alignement régate réel : l'étrave (pointe avant) affleure la ligne de départ (x), corps du kayak derrière
+    x = x - hullRx;
 
     final custom = boat.kayak != null
         ? KayakCustomization.fromMap(boat.kayak)

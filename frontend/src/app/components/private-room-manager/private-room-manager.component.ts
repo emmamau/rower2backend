@@ -436,6 +436,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   private feedbackTimer?: ReturnType<typeof setTimeout>;
   private socketSub?: Subscription;
   private duelSocketSub?: Subscription;
+  private roomListSub?: Subscription;
   private modalPollSub?: Subscription;
 
   constructor(
@@ -517,9 +518,13 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       }
       if (this.activeUserId) {
         this.refreshMyDuels();
-        if (this.isOpen) {
-          this.refreshMyRooms();
-        }
+        this.refreshMyRooms();
+      }
+    });
+    this.roomListSub = this.socketService.onRoomListUpdated().subscribe(() => {
+      if (this.activeUserId) {
+        this.refreshMyDuels();
+        this.refreshMyRooms();
       }
     });
   }
@@ -530,6 +535,9 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     }
     if (this.duelSocketSub) {
       this.duelSocketSub.unsubscribe();
+    }
+    if (this.roomListSub) {
+      this.roomListSub.unsubscribe();
     }
     if (this.modalPollSub) {
       this.modalPollSub.unsubscribe();
@@ -788,6 +796,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     this.activeTab = tab;
     this.actionError = '';
     if (tab === 'join') {
+      this.refreshMyDuels();
       this.refreshMyRooms();
     } else if (tab === 'duels') {
       this.refreshMyDuels();
@@ -1559,16 +1568,29 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     return startMode === 'scheduled' || Boolean(time);
   }
 
+  get isActiveRoomWaitingForStart(): boolean {
+    if (!this.activeRoom) return false;
+    if (this.isSoloRoom || this.isBotDuelRoom) return false;
+    const st = String(
+      this.activeRoom.status ||
+      this.activeRoom.race?.status ||
+      (this.activeRoom as any).internalStatus ||
+      ''
+    ).toLowerCase();
+    return st === 'countdown' || st === 'waiting' || st === 'lobby';
+  }
+
   get isWatchEngaged(): boolean {
     if (!this.activeRoom) return false;
     const race = this.activeRoom.race || this.activeRoom;
     const parts = race.participants || (this.activeRoom as any).participants || [];
     const list: any[] = Array.isArray(parts) ? parts : Array.from((parts as any).values ? (parts as any).values() : []);
+    const myIdLower = String(this.activeUserId || '').trim().toLowerCase();
     return list.some((p: any) =>
-      p.userId === this.activeUserId &&
-      p.lane > 0 &&
-      p.pinValidated !== false &&
-      p.connectionState !== 'PENDING_PIN'
+      String(p?.userId || '').trim().toLowerCase() === myIdLower &&
+      Number(p?.lane) > 0 &&
+      !p?.hasLeft &&
+      p?.status !== 'abandoned'
     );
   }
 
@@ -1581,7 +1603,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       const isBot = Boolean(p?.isBot) || String(p?.userId || '').startsWith('bot_');
       if (isBot) return false;
       if (p?.hasLeft || p?.status === 'abandoned') return false;
-      return Boolean(p?.lane > 0 && p?.pinValidated !== false && p?.connectionState !== 'PENDING_PIN');
+      return Number(p?.lane) > 0;
     }).length;
     const botParts = list.filter((p: any) => Boolean(p?.isBot) || String(p?.userId || '').startsWith('bot_')).length;
     const configuredBots = Number(race?.botCount ?? (this.activeRoom as any)?.botCount ?? (this.isBotDuelRoom ? 1 : 0)) || 0;
@@ -1605,6 +1627,9 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   }
 
   get startButtonLabel(): string {
+    if (!this.hasEnoughEngagedKayaks && !this.isSoloRoom) {
+      return `En attente du 2e joueur (${this.engagedKayaksCount}/2)`;
+    }
     if (this.isScheduledDuelBeforeStart) {
       return this.i18n.t('PRIV_BTN_START_EARLY');
     }
@@ -1628,18 +1653,11 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
     if (!this.hasEnoughEngagedKayaks) {
       return true;
     }
-    // Verrouillage du départ tant que la montre Garmin de l'organisateur (non-admin) n'a pas validé le code PIN du salon
-    if (!this.isWatchEngaged && !this.isUserAdmin) {
-      return true;
-    }
     return false;
   }
 
   get startLockTooltip(): string {
     if (!this.activeRoom) return '';
-    if (!this.isWatchEngaged && !this.isUserAdmin) {
-      return this.i18n.t('PRIV_LOCK_PIN_REQUIRED', { pin: this.activeRoomPin || '----' });
-    }
     if (!this.hasEnoughEngagedKayaks) {
       if (this.isSoloRoom) {
         return this.i18n.t('PRIV_LOCK_SOLO_PIN_REQUIRED', { pin: this.activeRoomPin || '----' });
@@ -3813,6 +3831,16 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
           this.persistCurrentModePrefs();
           this.duelChallengeSuccess = res.message || this.i18n.t('PRIV_DUEL_SENT_SUCCESS', { target: targetLogin });
           this.duelTargetLogin = '';
+          // Insertion optimiste immédiate dans "Mes salons" (y compris statut PENDING) sans attendre F5
+          const createdChallenge = (res as any).challenge;
+          if (createdChallenge && createdChallenge.id) {
+            this.sentDuelChallenges = [
+              createdChallenge,
+              ...this.sentDuelChallenges.filter((d) => d.id !== createdChallenge.id)
+            ];
+            this.syncDuelsToSavedSalons();
+            this.roomsOrDuelsCountChanged.emit();
+          }
           this.refreshMyDuels();
           this.refreshMyRooms();
           this.activeTab = 'duels';
@@ -3957,7 +3985,7 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
 
     // 2. Ajouter ou mettre à jour les duels actifs (PENDING ou ACCEPTED)
     for (const d of activeDuels) {
-      if (!d.roomCode && !d.roomId) continue;
+      if (!d.roomCode && !d.roomId && !d.id) continue;
 
       const codeNorm = (d.roomCode || '').trim().toLowerCase();
       const idNorm = (d.roomId || '').trim();

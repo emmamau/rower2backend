@@ -1034,13 +1034,12 @@ export class RaceManager {
       const isBot = Boolean(getVal("isBot")) || String(userId || "").startsWith("bot_");
       if (isBot) return true;
       if (race && race.type === "PRIVATE_INVITE") {
-        const dist = Number(getVal("netDistance") || 0);
-        const watts = Number(getVal("lastPower") || 0);
-        const spm = Number(getVal("lastStrokeRate") || 0);
-        if (dist > 0 || watts > 0 || spm > 0) return true;
         const pInfo = findParticipantInfo(userId);
-        if (pInfo && (pInfo.connectionState === "PENDING_PIN" || pInfo.pinValidated === false)) {
-          return false;
+        if (pInfo && (pInfo.hasLeft || pInfo.status === "abandoned")) {
+          const statusVal = String(getVal("status") || "").toLowerCase();
+          if (statusVal !== "abandoned" && statusVal !== "finished") {
+            return false;
+          }
         }
       }
       return true;
@@ -1178,6 +1177,14 @@ export class RaceManager {
         finishedAtDate && Number.isFinite(finishedAtDate.getTime())
           ? finishedAtDate.getTime()
           : undefined;
+      const isOnline = isBot
+        ? true
+        : Boolean(
+            (race?.id && socketGateway.getUserSocketCountInRoom(race.id, userId) > 0) ||
+            socketGateway.isUserOnline(userId) ||
+            (participantInfo?.pinValidated === true && Boolean(participantInfo?.deviceToken))
+          );
+
       return {
         lane,
         userId,
@@ -1197,6 +1204,7 @@ export class RaceManager {
         ...(participantInfo?.lastTelemetrySeq !== undefined ? { playerSeq: participantInfo.lastTelemetrySeq } : {}),
         ready: isParticipantReady,
         connectionState,
+        isOnline,
         isBot,
         isSimulated: Boolean(getVal("isSimulated") ?? getVal("is_simulated") ?? participantInfo?.isSimulated ?? false),
         isPaired,
@@ -1445,9 +1453,6 @@ export class RaceManager {
       for (const p of managed.participants.values()) {
         if (!p.userId || p.hasLeft || p.status === "abandoned") continue;
         const isBot = RaceManager.isBotParticipant(p.userId, p);
-        if (!isBot && managed.type === "PRIVATE_INVITE" && (p.connectionState === "PENDING_PIN" || p.pinValidated === false)) {
-          continue;
-        }
         const key = resolveCanonicalKey(p.userId);
         if (key && !mergedMap.has(key)) {
           const fallbackAct: Record<string, any> = {
@@ -2274,12 +2279,10 @@ export class RaceManager {
                   !RaceManager.isBotParticipant(p.userId, p) &&
                   !p.hasLeft &&
                   p.status !== "abandoned" &&
-                  p.pinValidated !== false &&
-                  p.connectionState !== "PENDING_PIN"
+                  Boolean(p.lane && p.lane > 0)
               )
             : [];
-          allParticipantsReady =
-            engagedHumans.length === 2 && engagedHumans.every((p) => p.ready === true);
+          allParticipantsReady = engagedHumans.length === 2;
         } else {
           const hasConnectedParticipants = Boolean(race.participants && race.participants.size > 0);
           const anyConnectedWatchNotReady =
@@ -2323,14 +2326,12 @@ export class RaceManager {
                     !RaceManager.isBotParticipant(p.userId, p) &&
                     !p.hasLeft &&
                     p.status !== "abandoned" &&
-                    p.pinValidated !== false &&
-                    p.connectionState !== "PENDING_PIN"
+                    Boolean(p.lane && p.lane > 0)
                 )
               : [];
             canAutoLaunch =
               race.status === "COUNTDOWN" &&
-              engagedHumans.length === 2 &&
-              engagedHumans.every((p) => p.ready === true);
+              engagedHumans.length === 2;
           } else {
             const hasParticipants =
               (race.participants && race.participants.size > 0) ||
@@ -3144,7 +3145,7 @@ export class RaceManager {
       rawMode === "duel_bot" ||
       rawMode === "1v1_bot"
     );
-    const isDuel1v1 = !isSolo && !isBotDuel && Boolean(options.isDuel1v1 || rawMode === "duel_1v1" || rawMode === "duel");
+    const isDuel1v1 = !isSolo && !isBotDuel && Boolean(options.isDuel1v1 || rawMode === "duel_1v1" || rawMode === "duel_player" || rawMode === "duel");
     const gameMode: "solo" | "bot_duel" | "duel_1v1" | "multi" = isSolo
       ? "solo"
       : isBotDuel
@@ -5532,9 +5533,7 @@ export class RaceManager {
         const isBot = Boolean((p as any).isBot) || String(p.userId || "").startsWith("bot_");
         if (isBot) return false;
         if (p.hasLeft || p.status === "abandoned") return false;
-        if (!p.lane || p.lane <= 0) return false;
-        if (race.isSolo) return true;
-        return p.connectionState !== "PENDING_PIN" && p.pinValidated !== false;
+        return Boolean(p.lane && p.lane > 0);
       }).length;
       const botPartsCount = partsList.filter((p) => Boolean((p as any).isBot) || String(p.userId || "").startsWith("bot_")).length;
       const effectiveBots = Math.max(botPartsCount, Number(race.botCount || (race.isBotDuel ? 1 : 0)));
@@ -5544,7 +5543,7 @@ export class RaceManager {
       if (totalEngagedKayaks < minRequiredKayaks) {
         return {
           error: race.isSolo
-            ? "Votre kayak doit être engagé sur une ligne d'eau (code PIN saisi sur votre montre) avant de démarrer."
+            ? "Votre kayak doit être engagé sur une ligne d'eau avant de démarrer."
             : `Au moins 2 kayaks doivent être engagés sur une ligne d'eau pour lancer le départ à 15s (actuellement ${totalEngagedKayaks}/2).`,
           statusCode: 409
         };

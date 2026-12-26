@@ -1801,7 +1801,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       return;
     }
     const raceDist = this.targetDistance || 2000;
-    const target = followed ? computeFollowCameraTarget(followed.currentDisplayDist, raceDist, w) : 0;
+    const target = followed
+      ? computeFollowCameraTarget(followed.currentDisplayDist, raceDist, w)
+      : computeFollowCameraTarget(0, raceDist, w);
     if (!this.cameraInit || !followed) {
       this.cameraX = target;
       this.cameraInit = !!followed;
@@ -2867,7 +2869,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         ctx.shadowBlur = 14;
         ctx.lineWidth = 2.6 * Math.min(1.5, kScale);
         ctx.beginPath();
-        ctx.ellipse(x, y, hullRx + 5 * kScale, hullRy + 3.5 * kScale, 0, 0, Math.PI * 2);
+        ctx.ellipse(x - 5 * kScale, y, hullRx + 5 * kScale, hullRy + 3.5 * kScale, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
         ctx.globalAlpha = blink.alpha;
@@ -2921,7 +2923,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         ctx.strokeStyle = effectiveGlowColor;
         ctx.lineWidth = 2.2 * Math.min(1.5, kScale);
         ctx.beginPath();
-        ctx.ellipse(x, y, hullRx + 3.5 * kScale, hullRy + 2.5 * kScale, 0, 0, Math.PI * 2);
+        ctx.ellipse(x - 3.5 * kScale, y, hullRx + 3.5 * kScale, hullRy + 2.5 * kScale, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }

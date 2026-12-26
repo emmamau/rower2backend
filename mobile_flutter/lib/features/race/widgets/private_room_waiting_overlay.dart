@@ -866,9 +866,15 @@ class _PrivateRoomWaitingOverlayState
       );
     }
 
+    final activeEngagedCount = state.racers
+        .where((r) => r.status != 'abandoned')
+        .length;
+    final hasEnoughKayaks = state.isFirstStrokeMode || activeEngagedCount >= 2;
+    final isStartDisabled = state.isStartingPrivateRace || isLockedBySchedule || !hasEnoughKayaks;
+
     final startButton = state.isOrganizer
         ? ElevatedButton.icon(
-            onPressed: (state.isStartingPrivateRace || isLockedBySchedule)
+            onPressed: isStartDisabled
                 ? null
                 : widget.onStartRace,
             style: ElevatedButton.styleFrom(
@@ -893,9 +899,16 @@ class _PrivateRoomWaitingOverlayState
                       color: Colors.black54,
                     ),
                   )
-                : const Icon(Icons.rocket_launch_rounded, size: 17),
+                : Icon(
+                    hasEnoughKayaks
+                        ? Icons.rocket_launch_rounded
+                        : Icons.hourglass_top_rounded,
+                    size: 17,
+                  ),
             label: Text(
-              i18n.t('race_wait_start_now_btn'),
+              hasEnoughKayaks
+                  ? i18n.t('race_wait_start_now_btn')
+                  : 'En attente du 2e joueur ($activeEngagedCount/2)',
               style: TextStyle(
                 fontWeight: FontWeight.w900,
                 fontSize: isCompactLandscape ? 12.5 : 13.5,

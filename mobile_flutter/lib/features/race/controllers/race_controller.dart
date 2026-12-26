@@ -816,7 +816,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
             ? 'solo'
             : (data['isBotDuel'] == true || raceObj?['isBotDuel'] == true
                 ? 'bot_duel'
-                : 'multi'));
+                : (data['isDuel1v1'] == true || raceObj?['isDuel1v1'] == true
+                    ? 'duel_1v1'
+                    : 'multi')));
     final resolvedBotStartMode =
         (mode == 'solo' || mode == 'bot_duel') ? 'first_stroke' : 'countdown';
     final resolvedScenery = Regatta3DScenery.fromString(
@@ -1033,14 +1035,25 @@ class RaceController extends StateNotifier<RaceSessionState> {
             d['hasPlayerJoinedWaterLane'] == true ||
             raceObj['isPinValidatedOnWatch'] == true;
 
+        final hydratedParticipants = _parseParticipantsList(
+          raceObj['participants'] ?? d['participants'],
+        );
+        final baseRacers = hydratedParticipants.isNotEmpty
+            ? _mergeWithExistingRacers(
+                hydratedParticipants,
+                myUserId: myUid,
+                myAssignedLane: state.myAssignedLane,
+              )
+            : state.racers;
+
         final ensuredRacers = (!state.isSpectatorOnly && myUid.isNotEmpty)
             ? _ensureMyRacerPresent(
-                state.racers,
+                baseRacers,
                 myUserId: myUid,
                 myAssignedLane: state.myAssignedLane,
                 isRacing: nextPhase == RacePhase.racing,
               )
-            : state.racers;
+            : baseRacers;
 
         state = state.copyWith(
           phase: nextPhase,
@@ -2887,15 +2900,66 @@ class RaceController extends StateNotifier<RaceSessionState> {
         data['pinValidated'] == true ||
         data['connectionState']?.toString().toUpperCase() == 'CONNECTED' ||
         data['ticketClaimed'] == true;
-    if (evType == 'PARTICIPANT_JOINED' &&
-        isWatchValidated &&
-        evUserId.isNotEmpty &&
-        state.myUserId.isNotEmpty &&
-        _isSameUserId(evUserId, state.myUserId)) {
+    if (evType == 'PARTICIPANT_JOINED' && evUserId.isNotEmpty) {
+      final isMe = state.myUserId.isNotEmpty && _isSameUserId(evUserId, state.myUserId);
+      final parsed = LiveRacerMetric.fromMap({
+        ...data,
+        'userId': evUserId,
+        'name': data['userName'] ?? data['guestName'] ?? data['name'] ?? evUserId,
+        'status': state.isRacing ? 'in_progress' : 'waiting',
+      });
+      final updated = List<LiveRacerMetric>.from(state.racers);
+      final idx = updated.indexWhere((r) => _isSameUserId(r.userId, evUserId));
+      final usedLanes = <int>{
+        for (int i = 0; i < updated.length; i++)
+          if (i != idx && updated[i].lane > 0) updated[i].lane,
+      };
+      var resolvedLane = parsed.lane > 0
+          ? parsed.lane
+          : (idx >= 0 ? updated[idx].lane : 0);
+      if (resolvedLane <= 0 || usedLanes.contains(resolvedLane)) {
+        resolvedLane = 1;
+        while (usedLanes.contains(resolvedLane)) {
+          resolvedLane++;
+        }
+      }
+      if (idx >= 0) {
+        updated[idx] = updated[idx].copyWith(
+          lane: resolvedLane,
+          name: parsed.name.isNotEmpty ? parsed.name : updated[idx].name,
+          isPaired: parsed.isPaired || updated[idx].isPaired,
+        );
+      } else {
+        updated.add(parsed.copyWith(lane: resolvedLane));
+      }
+      final rankData = computeLiveRankAndGaps(updated, state.myUserId);
       state = state.copyWith(
-        isWatchConnectedInRoom: true,
-        activeTelemetrySource: 'garmin',
+        racers: updated,
+        myRank: rankData.myRank,
+        totalRacers: rankData.totalRacers,
+        distToLeader: rankData.distToLeader,
+        distToPrev: rankData.distToPrev,
+        distToNext: rankData.distToNext,
+        isWatchConnectedInRoom: (isMe && isWatchValidated) ? true : state.isWatchConnectedInRoom,
+        activeTelemetrySource: (isMe && isWatchValidated) ? 'garmin' : state.activeTelemetrySource,
       );
+      unawaited(_hydrateRacersFromLeaderboard(state.raceId));
+    } else if (evType == 'PARTICIPANT_LEFT' && evUserId.isNotEmpty) {
+      final isMe = state.myUserId.isNotEmpty && _isSameUserId(evUserId, state.myUserId);
+      if (!isMe && !state.isRacing) {
+        final updated = state.racers
+            .where((r) => !_isSameUserId(r.userId, evUserId))
+            .toList();
+        final rankData = computeLiveRankAndGaps(updated, state.myUserId);
+        state = state.copyWith(
+          racers: updated,
+          myRank: rankData.myRank,
+          totalRacers: rankData.totalRacers,
+          distToLeader: rankData.distToLeader,
+          distToPrev: rankData.distToPrev,
+          distToNext: rankData.distToNext,
+        );
+      }
     }
   }
 

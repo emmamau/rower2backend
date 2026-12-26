@@ -1410,9 +1410,11 @@ class _Regatta3DPainter extends CustomPainter {
     final myDist = myBoat?.displayDist ?? 0.0;
     final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
 
+    // Alignement régate réel : l'étrave du kayak (+2.86m devant le centre géométrique) affleure x = 0.0 au départ
+    const double kKayakBowOffsetM = 2.86;
     for (final b in boats) {
       final bz = _RegattaWater3DViewState._laneToZ(b.lane, maxLanes);
-      final bx = b.displayDist + b.surgeOffsetX;
+      final bx = b.displayDist + b.surgeOffsetX - kKayakBowOffsetM;
       final bob = b.bobY;
       final center = _project(_Vec3(bx, 0.25 + bob, bz));
       if (center == null) continue;

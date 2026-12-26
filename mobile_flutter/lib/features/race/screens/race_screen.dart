@@ -1662,14 +1662,24 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                               accentColor: AppColors.red,
                               onTap: () => ref.read(raceControllerProvider.notifier).stopActiveRace(),
                             ),
-                          ] else if (state.phase == RacePhase.lobbyWaiting) ...[
+                          ] else if (state.phase == RacePhase.lobbyWaiting && !state.isFirstStrokeMode) ...[
                             const SizedBox(width: 5),
-                            _QuickActionChip(
-                              icon: '🚀',
-                              label: i18n.t('race_screen_chip_start'),
-                              active: true,
-                              accentColor: AppColors.green,
-                              onTap: _handleStartPrivateRace,
+                            Builder(
+                              builder: (_) {
+                                final engaged = state.racers
+                                    .where((r) => r.status != 'abandoned')
+                                    .length;
+                                final canLaunch = engaged >= 2 && !state.isStartingPrivateRace;
+                                return _QuickActionChip(
+                                  icon: canLaunch ? '🚀' : '⏳',
+                                  label: canLaunch
+                                      ? i18n.t('race_screen_chip_start')
+                                      : 'En attente ($engaged/2)',
+                                  active: canLaunch,
+                                  accentColor: canLaunch ? AppColors.green : Colors.white38,
+                                  onTap: canLaunch ? _handleStartPrivateRace : () {},
+                                );
+                              },
                             ),
                           ],
                         ],

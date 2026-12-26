@@ -331,7 +331,7 @@
         }
 
         @if (canManageActiveRoom) {
-          @if (activeRoom.status === 'countdown' || activeRoom.status === 'waiting') {
+          @if (isActiveRoomWaitingForStart) {
             <button
               type="button"
               class="priv-btn priv-btn-launch"
@@ -1948,7 +1948,7 @@
           <div class="priv-label">🎛️ {{ i18n.t('HOST_CONTROLS_TITLE') }}</div>
           <div class="priv-share-btn-row">
             @if (canManageActiveRoom) {
-              @if (activeRoom.status === 'countdown' || activeRoom.status === 'waiting') {
+              @if (isActiveRoomWaitingForStart) {
                 <button
                   type="button"
                   class="priv-btn priv-btn-launch"
@@ -1957,17 +1957,6 @@
                   (click)="triggerStart(15)">
                   {{ startButtonLabel }}
                 </button>
-                @if (isBotDuelRoom || isSoloRoom) {
-                  <button
-                    type="button"
-                    class="priv-btn priv-btn-launch"
-                    [class.is-selected]="isFirstStrokeMode"
-                    [disabled]="isActionBusy || isStartLocked"
-                    [title]="isStartLocked ? startLockTooltip : i18n.t('PRIV_FIRST_STROKE_TIP')"
-                    (click)="triggerStartOnFirstStroke()">
-                    {{ i18n.t('PRIV_BTN_FIRST_STROKE') }}{{ isFirstStrokeMode ? ' ✓' : '' }}
-                  </button>
-                }
                 @if (!isBotDuelRoom && !isSoloRoom && !isDuel1v1Room && !isActiveRoomCountdownOrRunning) {
                   <button
                     type="button"

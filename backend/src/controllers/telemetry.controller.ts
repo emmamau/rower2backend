@@ -160,7 +160,17 @@ async function buildPrivateRacePayload(race: RaceState, options?: { compact?: bo
 
   const totalParticipants = await countPrivateParticipants(race);
   const participantsList = (!compact && race.participants)
-    ? Array.from(race.participants.values())
+    ? Array.from(race.participants.values()).map((p) => {
+        const isBot = Boolean((p as any).isBot) || String(p.userId || "").startsWith("bot_");
+        const isOnline = isBot
+          ? true
+          : Boolean(
+              socketGateway.getUserSocketCountInRoom(race.id, p.userId) > 0 ||
+              socketGateway.isUserOnline(p.userId) ||
+              (p.pinValidated === true && Boolean(p.deviceToken))
+            );
+        return { ...p, isOnline };
+      })
     : [];
   const pendingList = (!compact && race.pendingParticipants)
     ? Array.from(race.pendingParticipants.values())
@@ -244,14 +254,13 @@ async function buildPrivateRacePayload(race: RaceState, options?: { compact?: bo
   };
 
   const hostPart = race.participants?.get(race.hostUserId || "");
-  const hostPinValidated = Boolean(hostPart && hostPart.pinValidated !== false && hostPart.connectionState !== "PENDING_PIN");
 
   return {
     success: true,
     race: serializedRace,
     code: race.code,
     pinCode: race.pinCode,
-    lane: race.adminAsSpectator ? 0 : (hostPinValidated ? (hostPart?.lane || 1) : 0),
+    lane: race.adminAsSpectator ? 0 : (hostPart?.lane || (race.hostParticipates !== false ? 1 : 0)),
     botLane: race.isBotDuel ? 2 : undefined,
     isBotDuel: Boolean(race.isBotDuel),
     coachMode: race.coachMode || "none",
@@ -1539,7 +1548,7 @@ export class TelemetryController {
         rawMode === "duel_bot" ||
         rawMode === "1v1_bot"
       );
-      const isDuel1v1 = !isSolo && !isBotDuel && Boolean(reqIsDuel1v1 || req.body?.isDuel1v1 || rawMode === "duel_1v1" || rawMode === "duel");
+      const isDuel1v1 = !isSolo && !isBotDuel && Boolean(reqIsDuel1v1 || req.body?.isDuel1v1 || rawMode === "duel_1v1" || rawMode === "duel_player" || rawMode === "duel");
 
       const isEmma = isEmmaAdminUser(hostUserId, hostUserName);
       const user = await userStore.findUser(hostUserId);
@@ -1924,6 +1933,26 @@ export class TelemetryController {
       const payload = await buildPrivateRacePayload(race, { compact: isCompact });
       if (invitationsSummary) {
         (payload as any).invitations = invitationsSummary;
+      }
+      // Diffusion temps réel pour rafraîchir "Mes salons" côté créateur et invités
+      const listUpdatePayload = {
+        type: "ROOM_CREATED",
+        raceId: race.id,
+        code: race.code,
+        pinCode: race.pinCode,
+        gameMode: race.gameMode,
+        isDuel1v1: Boolean(race.isDuel1v1),
+        title: race.title,
+      };
+      if (race.hostUserId) {
+        socketGateway.emitToUser(race.hostUserId, "room:list_updated", listUpdatePayload);
+      }
+      if (preResolvedInvitees.length > 0) {
+        for (const inv of preResolvedInvitees) {
+          if (inv.player?.id) {
+            socketGateway.emitToUser(inv.player.id, "room:list_updated", listUpdatePayload);
+          }
+        }
       }
       res.status(201).json(payload);
     } catch (err: unknown) {

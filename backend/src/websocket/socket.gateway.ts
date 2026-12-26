@@ -24,6 +24,7 @@ export interface LiveRacerMetric {
   isBot?: boolean;
   isSimulated?: boolean;
   isPaired?: boolean;
+  isOnline?: boolean;
   kayak?: KayakCustomization;
   inactivityRemainingSec?: number;
   telemetrySource?: "garmin" | "ftms" | "web_ble" | "simulator";
@@ -195,10 +196,18 @@ export class SocketGateway {
       this.roomUserSockets.set(raceId, new Map());
     }
     const userMap = this.roomUserSockets.get(raceId)!;
+    const wasOnline = (userMap.get(cleanUser)?.size || 0) > 0;
     if (!userMap.has(cleanUser)) {
       userMap.set(cleanUser, new Set());
     }
     userMap.get(cleanUser)!.add(socketId);
+    if (!wasOnline) {
+      this.broadcastPrivateRoomUpdate(raceId, {
+        type: "PARTICIPANT_PRESENCE",
+        userId: cleanUser,
+        isOnline: true,
+      });
+    }
   }
 
   private unbindSocketFromRoom(raceId: string, socketId: string): void {
@@ -213,7 +222,14 @@ export class SocketGateway {
       const set = userMap.get(cleanUser);
       if (set) {
         set.delete(socketId);
-        if (set.size === 0) userMap.delete(cleanUser);
+        if (set.size === 0) {
+          userMap.delete(cleanUser);
+          this.broadcastPrivateRoomUpdate(raceId, {
+            type: "PARTICIPANT_PRESENCE",
+            userId: cleanUser,
+            isOnline: false,
+          });
+        }
       }
       if (userMap.size === 0) this.roomUserSockets.delete(raceId);
     }
@@ -249,6 +265,12 @@ export class SocketGateway {
     if (!raceId || !userId) return 0;
     const cleanUser = userId.trim().toLowerCase();
     return this.roomUserSockets.get(raceId)?.get(cleanUser)?.size || 0;
+  }
+
+  public isUserOnline(userId: string): boolean {
+    if (!userId) return false;
+    const clean = userId.trim().toLowerCase();
+    return (this.userSockets.get(clean)?.size || 0) > 0;
   }
 
   /**

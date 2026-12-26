@@ -311,14 +311,15 @@
         <span class="btn-quick-icon">🛑</span>
         <span class="btn-quick-label">{{ i18n.t('RACE_BTN_STOP') }}</span>
       </button>
-    } @else if (canStartRace) {
+    } @else if (canShowStartButton || canStartRace) {
       <button
         type="button"
         class="btn-cockpit-quick btn-quick-start-race"
+        [disabled]="!canStartRace || isStartingPrivateRace"
         (click)="startActivePrivateRaceRequest.emit()"
-        [title]="i18n.t('RACE_START_TIP')">
-        <span class="btn-quick-icon">🚀</span>
-        <span class="btn-quick-label">{{ i18n.t('RACE_BTN_START') }}</span>
+        [title]="canStartRace ? i18n.t('RACE_START_TIP') : regattaStartButtonLabel">
+        <span class="btn-quick-icon">{{ canStartRace ? '🚀' : '⏳' }}</span>
+        <span class="btn-quick-label">{{ regattaStartButtonLabel }}</span>
       </button>
     }
   }
@@ -471,7 +472,7 @@
             } @else {
               <span class="early-start-icon" aria-hidden="true">🚀</span>
             }
-            <span class="early-start-label">{{ i18n.t('RACE_START_NOW_BTN') }}</span>
+            <span class="early-start-label">{{ canStartRace ? i18n.t('RACE_START_NOW_BTN') : regattaStartButtonLabel }}</span>
           </button>
           @if (!canStartRace && canShowLockedStartHint) {
             <span class="early-start-lock-hint">🔒 {{ i18n.t('RACE_WAIT_LOCKED_5MIN') }}</span>

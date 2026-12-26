@@ -986,7 +986,28 @@ export class DuelService {
       slotStart: start.toISOString(),
       slotEnd: end.toISOString(),
       targetDistance,
+      title: challenge.title,
+      status: challenge.status,
+      roomId: challenge.roomId,
+      roomCode: challenge.roomCode,
+      roomPin: challenge.roomPin,
     });
+
+    const roomListUpdate = {
+      type: "DUEL_CREATED",
+      challengeId: challenge.id,
+      raceId: challenge.roomId,
+      code: challenge.roomCode,
+      pinCode: challenge.roomPin,
+      gameMode: "duel_1v1",
+      isDuel1v1: true,
+      title: challenge.title,
+      status: challenge.status,
+    };
+    socketGateway.emitToUser(challenge.challengerUserId, "room:list_updated", roomListUpdate);
+    if (challenge.challengedUserId) {
+      socketGateway.emitToUser(challenge.challengedUserId, "room:list_updated", roomListUpdate);
+    }
 
     return { challenge };
   }

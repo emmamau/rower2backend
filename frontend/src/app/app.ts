@@ -3907,11 +3907,16 @@ export class AppComponent implements OnInit, OnDestroy {
     const race = this.activePrivateRoom.race || this.activePrivateRoom;
     const parts: any = race.participants || (this.activePrivateRoom as any).participants || [];
     const list: any[] = Array.isArray(parts) ? parts : Array.from((parts as any).values ? (parts as any).values() : []);
+    const myIds = new Set(
+      [this.activeUserId, this.currentUser?.id, this.currentUser?.login]
+        .map((id) => String(id || '').trim().toLowerCase())
+        .filter((id) => Boolean(id) && id !== 'anonymous')
+    );
     return list.some((p: any) =>
-      p.userId === this.activeUserId &&
-      p.lane > 0 &&
-      p.pinValidated !== false &&
-      p.connectionState !== 'PENDING_PIN'
+      myIds.has(String(p?.userId || '').trim().toLowerCase()) &&
+      Number(p?.lane) > 0 &&
+      !p?.hasLeft &&
+      p?.status !== 'abandoned'
     );
   }
 
@@ -3924,18 +3929,17 @@ export class AppComponent implements OnInit, OnDestroy {
       const isBot = Boolean(p?.isBot) || String(p?.userId || '').startsWith('bot_');
       if (isBot) return false;
       if (p?.hasLeft || p?.status === 'abandoned') return false;
-      return Boolean(p?.lane > 0 && p?.pinValidated !== false && p?.connectionState !== 'PENDING_PIN');
+      return Number(p?.lane) > 0;
     }).length;
     const botParts = list.filter((p: any) => Boolean(p?.isBot) || String(p?.userId || '').startsWith('bot_')).length;
     const configuredBots = Number(race?.botCount ?? (this.activePrivateRoom as any)?.botCount ?? (race?.isBotDuel ? 1 : 0)) || 0;
     return engagedHumans + Math.max(botParts, configuredBots);
   }
 
-  get canStartRace(): boolean {
+  get canShowPrivateStartButton(): boolean {
     if (this.isRaceActive) return false;
     if (this.isPreStartCountdown || this.is3sCountdown) return false;
     if (!this.activePrivateRoom) return false;
-    if (this.isPrivateRoomStartLocked) return false;
     // Seul l'organisateur strict du salon privé peut déclencher le démarrage anticipé
     if (!this.isOrganizerOfActiveRoom) return false;
     const race: any = this.activePrivateRoom.race || this.activePrivateRoom;
@@ -3943,25 +3947,29 @@ export class AppComponent implements OnInit, OnDestroy {
     const isBotDuel = Boolean(race?.isBotDuel || (this.activePrivateRoom as any)?.isBotDuel);
     // Invariant métier : Solo et Duel Bot démarrent exclusivement au 1er coup de rame (jamais de décompte).
     if (isSolo || isBotDuel) return false;
-    const minRequiredKayaks = 2;
-    if (this.engagedKayaksCountInActiveRoom < minRequiredKayaks) return false;
-    if (!this.isWatchEngaged) return false;
-    const st = String(this.activePrivateRoom.status || this.activePrivateRoom.race?.status || '').toLowerCase();
+    const st = String(
+      this.activePrivateRoom.status ||
+      this.activePrivateRoom.race?.status ||
+      (this.activePrivateRoom as any).internalStatus ||
+      ''
+    ).toLowerCase();
     return st === 'waiting' || st === 'countdown' || st === 'lobby';
+  }
+
+  get canStartRace(): boolean {
+    if (!this.canShowPrivateStartButton) return false;
+    if (this.isPrivateRoomStartLocked) return false;
+    const minRequiredKayaks = 2;
+    return this.engagedKayaksCountInActiveRoom >= minRequiredKayaks;
   }
 
   get canShowLockedPrivateStartHint(): boolean {
-    if (this.isRaceActive || this.isPreStartCountdown || this.is3sCountdown) return false;
-    if (!this.activePrivateRoom || !this.isPrivateRoomStartLocked) return false;
-    // Seul l'organisateur strict du salon privé voit l'indication de démarrage verrouillé
-    if (!this.isOrganizerOfActiveRoom) return false;
-    if (!this.isWatchEngaged) return false;
-    const st = String(this.activePrivateRoom.status || this.activePrivateRoom.race?.status || '').toLowerCase();
-    return st === 'waiting' || st === 'countdown' || st === 'lobby';
+    if (!this.canShowPrivateStartButton) return false;
+    return this.isPrivateRoomStartLocked;
   }
 
   get canStartOrStopRace(): boolean {
-    return this.canStopRace || this.canStartRace;
+    return this.canStopRace || this.canShowPrivateStartButton;
   }
 
   startActivePrivateRace(): void {
@@ -7232,15 +7240,17 @@ export class AppComponent implements OnInit, OnDestroy {
         const roomParts = this.activePrivateRoom?.race?.participants || (this.nextRaceInfo?.race as any)?.participants || [];
         if (roomParts.length > 0 && (!this.isRaceActive || this.isPreStartCountdown)) {
           for (const p of roomParts) {
-            if (!p.userId) continue;
+            if (!p.userId || p.hasLeft || p.status === 'abandoned') continue;
             const isBot = Boolean((p as any).isBot) || String(p.userId).startsWith('bot_');
-            const isPrivate = Boolean(this.activePrivateRoom || (this.nextRaceInfo?.race as any)?.type === 'PRIVATE_INVITE');
-            const isEngaged = isBot || !isPrivate || Boolean(p.pinValidated !== false && p.connectionState !== 'PENDING_PIN');
-            if (!isEngaged) continue;
             const pLower = String(p.userId).trim().toLowerCase();
             if (!this.liveMetricsList.some(m => String(m.userId || '').trim().toLowerCase() === pLower)) {
+              const usedLanes = new Set(this.liveMetricsList.map(m => Number(m.lane) || 0).filter(l => l > 0));
+              let resolvedLane = Number(p.lane) || 1;
+              while (usedLanes.has(resolvedLane)) {
+                resolvedLane++;
+              }
               this.liveMetricsList.push({
-                lane: p.lane || (this.liveMetricsList.length + 1),
+                lane: resolvedLane,
                 userId: p.userId,
                 name: (p as any).name || p.userName || p.userId,
                 dist: 0,
@@ -7250,6 +7260,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 ready: p.ready !== false,
                 pinValidated: p.pinValidated !== false,
                 connectionState: p.connectionState || 'CONNECTED',
+                isOnline: (p as any).isOnline !== false,
                 isBot,
                 isPaired: Boolean(p.isPaired || p.deviceToken),
                 kayak: p.kayak
@@ -7807,6 +7818,36 @@ export class AppComponent implements OnInit, OnDestroy {
           (this.activePrivateRoom && (this.activePrivateRoom.race?.id === update.raceId || this.activePrivateRoom.code === update.raceId) && (isUserMatch || isPersonalPinMatch || isDeviceMatch || isMySocketEvent)))
       );
 
+      // Mise à jour présence temps réel (hors-ligne / en ligne) sans retirer le kayak de la ligne d'eau
+      if (
+        update &&
+        update.type === 'PARTICIPANT_PRESENCE' &&
+        updateUserId &&
+        this.activePrivateRoom &&
+        (this.activePrivateRoom.race?.id === update.raceId || this.activePrivateRoom.code === update.raceId)
+      ) {
+        const targetUidLower = updateUserId.toLowerCase();
+        const isOnlineVal = Boolean((update as any).isOnline);
+        const parts = this.activePrivateRoom.race?.participants || [];
+        for (const p of parts as any[]) {
+          if (String(p?.userId || '').trim().toLowerCase() === targetUidLower) {
+            p.isOnline = isOnlineVal;
+          }
+        }
+        let changed = false;
+        this.liveMetricsList = this.liveMetricsList.map((m) => {
+          if (String(m.userId || '').trim().toLowerCase() === targetUidLower) {
+            changed = true;
+            return { ...m, isOnline: isOnlineVal };
+          }
+          return m;
+        });
+        if (changed) {
+          this.cdr.markForCheck();
+        }
+        return;
+      }
+
       // Si un AUTRE joueur vient de rejoindre le salon privé actuellement ouvert sur ce terminal :
       // ajouter immédiatement son kayak sur sa ligne d'eau sans écraser l'identité locale (activeUserId / myAssignedLane)
       const isOtherParticipantJoinedActiveRoom = Boolean(
@@ -7815,12 +7856,16 @@ export class AppComponent implements OnInit, OnDestroy {
         !isMyRoomJoin &&
         !isMyGuestTicketClaim &&
         updateUserId &&
-        assignedLaneVal > 0 &&
         this.activePrivateRoom &&
         (this.activePrivateRoom.race?.id === update.raceId || this.activePrivateRoom.code === update.raceId)
       );
       if (isOtherParticipantJoinedActiveRoom) {
-        const otherDisplayName = updateUserName || updateUserId || `Kayakiste L${assignedLaneVal}`;
+        const usedLanes = new Set(this.liveMetricsList.map(m => Number(m.lane) || 0).filter(l => l > 0));
+        let resolvedOtherLane = assignedLaneVal > 0 ? assignedLaneVal : 1;
+        if (assignedLaneVal <= 0) {
+          while (usedLanes.has(resolvedOtherLane)) resolvedOtherLane++;
+        }
+        const otherDisplayName = updateUserName || updateUserId || `Kayakiste L${resolvedOtherLane}`;
         const otherUidLower = updateUserId.toLowerCase();
         const isOtherReady = update?.['ready'] === true || update?.['connectionState'] === 'READY';
         this.lastSocketUpdateAtMs = Date.now();
@@ -7831,19 +7876,20 @@ export class AppComponent implements OnInit, OnDestroy {
           }
           const parts: any[] = roomObj.race.participants;
           const idx = parts.findIndex((p: any) =>
-            p && (String(p.userId || '').trim().toLowerCase() === otherUidLower || (!this.isBotRacer(p) && Number(p.lane) === assignedLaneVal))
+            p && String(p.userId || '').trim().toLowerCase() === otherUidLower
           );
           const updatedPart = {
             ...(idx >= 0 ? parts[idx] : {}),
             userId: updateUserId,
             userName: otherDisplayName,
             name: otherDisplayName,
-            lane: assignedLaneVal,
+            lane: resolvedOtherLane,
             ready: isOtherReady,
-            pinValidated: true,
+            pinValidated: update?.['pinValidated'] === true,
             connectionState: isOtherReady ? 'READY' : 'CONNECTED',
+            isOnline: true,
             isBot: false,
-            isPaired: true
+            isPaired: Boolean(update?.['deviceToken'] || update?.['pinValidated'])
           };
           if (idx >= 0) {
             parts[idx] = updatedPart;
@@ -7856,10 +7902,10 @@ export class AppComponent implements OnInit, OnDestroy {
           syncOtherInRoom(this.nextRaceInfo);
         }
         const existingMetricIdx = this.liveMetricsList.findIndex(m =>
-          String(m.userId || '').trim().toLowerCase() === otherUidLower || (!m.isBot && m.lane === assignedLaneVal)
+          String(m.userId || '').trim().toLowerCase() === otherUidLower
         );
         const otherMetric: LiveRacerMetric = {
-          lane: assignedLaneVal,
+          lane: resolvedOtherLane,
           userId: updateUserId,
           name: otherDisplayName,
           dist: 0,
@@ -7868,10 +7914,11 @@ export class AppComponent implements OnInit, OnDestroy {
           spm: 0,
           status: (this.isRaceActive || this.activePrivateRoom?.race?.status === 'RUNNING') ? 'in_progress' : 'waiting',
           ready: isOtherReady,
-          pinValidated: true,
+          pinValidated: update?.['pinValidated'] === true,
           connectionState: isOtherReady ? 'READY' : 'CONNECTED',
+          isOnline: true,
           isBot: false,
-          isPaired: true
+          isPaired: Boolean(update?.['deviceToken'] || update?.['pinValidated'])
         };
         if (existingMetricIdx >= 0) {
           this.liveMetricsList[existingMetricIdx] = {
@@ -7991,6 +8038,45 @@ export class AppComponent implements OnInit, OnDestroy {
             }
             this.activePrivateRoom = data as PrivateRacePayload;
             this.nextRaceInfo = data;
+            // Synchroniser immédiatement les participants engagés dans liveMetricsList (source de vérité backend)
+            const polledParts = (data.race as any)?.participants || [];
+            if (Array.isArray(polledParts) && polledParts.length > 0 && !this.isRaceActive) {
+              let metricsChanged = false;
+              const nextMetrics = [...this.liveMetricsList];
+              for (const p of polledParts) {
+                if (!p?.userId || p.hasLeft || p.status === 'abandoned') continue;
+                const pLower = String(p.userId).trim().toLowerCase();
+                const existingIdx = nextMetrics.findIndex((m) => String(m.userId || '').trim().toLowerCase() === pLower);
+                if (existingIdx < 0) {
+                  const usedLanes = new Set(nextMetrics.map(m => Number(m.lane) || 0).filter(l => l > 0));
+                  let pLane = Number(p.lane) || 1;
+                  while (usedLanes.has(pLane)) pLane++;
+                  nextMetrics.push({
+                    lane: pLane,
+                    userId: p.userId,
+                    name: p.name || p.userName || p.userId,
+                    dist: 0,
+                    split: 120,
+                    watts: 0,
+                    spm: 0,
+                    ready: p.ready !== false,
+                    connectionState: p.connectionState || 'CONNECTED',
+                    isOnline: p.isOnline !== false,
+                    kayak: p.kayak,
+                    status: 'waiting',
+                    isBot: Boolean(p.isBot) || String(p.userId).startsWith('bot_'),
+                    isPaired: Boolean(p.isPaired || p.deviceToken)
+                  } as any);
+                  metricsChanged = true;
+                } else if (p.isOnline !== undefined && nextMetrics[existingIdx].isOnline !== p.isOnline) {
+                  nextMetrics[existingIdx] = { ...nextMetrics[existingIdx], isOnline: p.isOnline };
+                  metricsChanged = true;
+                }
+              }
+              if (metricsChanged) {
+                this.liveMetricsList = nextMetrics;
+              }
+            }
             if (data.remainingSeconds !== undefined) {
               this.gameRemainingSeconds = data.remainingSeconds;
               this.gameMaxDurationSeconds = data.maxDurationSeconds || this.gameMaxDurationSeconds;
@@ -9171,13 +9257,16 @@ export class AppComponent implements OnInit, OnDestroy {
     const roomParts = room?.race?.participants || [];
     if (Array.isArray(roomParts) && roomParts.length > 0) {
       for (const p of roomParts) {
-        if (!p.userId) continue;
+        if (!p.userId || (p as any).hasLeft || (p as any).status === 'abandoned') continue;
         const isBot = Boolean(p.isBot) || String(p.userId).startsWith('bot_');
-        const isMe = Boolean(this.activeUserId && p.userId === this.activeUserId);
-        const isEngagedOnLane = isBot || isMe || Boolean(p.pinValidated !== false && p.connectionState !== 'PENDING_PIN');
-        if (!isEngagedOnLane) continue;
-        const pLane = Number(p.lane) || (this.liveMetricsList.length + 1);
-        if (!this.liveMetricsList.some(m => m.userId === p.userId || m.lane === pLane)) {
+        const pLower = String(p.userId).trim().toLowerCase();
+        const isMe = Boolean(this.activeUserId && pLower === String(this.activeUserId).trim().toLowerCase());
+        const usedLanes = new Set(this.liveMetricsList.map(m => Number(m.lane) || 0).filter(l => l > 0));
+        let pLane = Number(p.lane) || 1;
+        while (usedLanes.has(pLane)) {
+          pLane++;
+        }
+        if (!this.liveMetricsList.some(m => String(m.userId || '').trim().toLowerCase() === pLower)) {
           const pKayak = (isMe && this.committedKayakCustomization)
             ? this.committedKayakCustomization
             : p.kayak;
@@ -9191,6 +9280,7 @@ export class AppComponent implements OnInit, OnDestroy {
             spm: 0,
             ready: p.ready !== false,
             connectionState: p.connectionState || 'CONNECTED',
+            isOnline: (p as any).isOnline !== false,
             kayak: pKayak,
             status: room.race?.status === 'RUNNING' ? 'in_progress' : 'waiting',
             isBot,

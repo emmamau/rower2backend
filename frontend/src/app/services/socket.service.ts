@@ -33,6 +33,7 @@ export interface LiveRacerMetric {
   connectionState?: 'CONNECTED' | 'READY';
   isBot?: boolean;
   isPaired?: boolean;
+  isOnline?: boolean;
   kayak?: KayakCustomization;
   inactivityRemainingSec?: number;
   telemetrySource?: 'garmin' | 'ftms' | 'web_ble' | 'simulator';
@@ -134,6 +135,17 @@ export class SocketService {
     title?: string;
     cancelledByUserId?: string | null;
     scheduledAt?: string;
+  }>();
+  private roomListUpdatedSubject = new Subject<{
+    type?: string;
+    raceId?: string;
+    code?: string;
+    pinCode?: string;
+    challengeId?: string;
+    gameMode?: string;
+    isDuel1v1?: boolean;
+    title?: string;
+    status?: string;
   }>();
   private settingsUpdatedSubject = new Subject<{ overtakeThresholdM?: number; inactivityAbandonSec?: number; inactivityAbandonSoloSec?: number; inactivityAbandonPublicSec?: number; raceCanvasMode?: string }>();
   private currentUserId: string | null = null;
@@ -285,6 +297,10 @@ export class SocketService {
 
     this.socket.on('room:cancelled', (data: any) => {
       this.roomCancelledSubject.next(data || {});
+    });
+
+    this.socket.on('room:list_updated', (data: any) => {
+      this.roomListUpdatedSubject.next(data || {});
     });
 
     this.socket.on('friends:request', (data: any) => {
@@ -485,6 +501,10 @@ export class SocketService {
 
   public onRoomCancelled() {
     return this.roomCancelledSubject.asObservable();
+  }
+
+  public onRoomListUpdated() {
+    return this.roomListUpdatedSubject.asObservable();
   }
 
   public onSettingsUpdated(): Observable<{ overtakeThresholdM?: number; inactivityAbandonSec?: number; inactivityAbandonSoloSec?: number; inactivityAbandonPublicSec?: number; raceCanvasMode?: string }> {

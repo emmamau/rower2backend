@@ -64,6 +64,8 @@ export class RegattaViewComponent implements OnChanges {
   @Input() canStartOrStopRace = false;
   @Input() isRaceActive = false;
   @Input() canStartRace = false;
+  @Input() canShowStartButton = false;
+  @Input() engagedKayaksCount = 0;
   @Input() canShowLockedStartHint = false;
   @Input() isStartingPrivateRace = false;
   @Input() is3sCountdown = false;
@@ -139,7 +141,14 @@ export class RegattaViewComponent implements OnChanges {
     if (this.isRaceActive || this.isPostRaceDisplayActive) return false;
     if (this.isPreStartCountdown || this.is3sCountdown) return false;
     if (this.isFirstStrokePrivateRoom) return false;
-    return this.canStartRace || this.canShowLockedStartHint;
+    return this.canShowStartButton || this.canStartRace || this.canShowLockedStartHint;
+  }
+
+  get regattaStartButtonLabel(): string {
+    if (!this.canStartRace && !this.canShowLockedStartHint && this.engagedKayaksCount < 2) {
+      return `En attente du 2e joueur (${this.engagedKayaksCount}/2)`;
+    }
+    return this.i18n.t('RACE_BTN_START');
   }
 
   ngOnChanges(changes: SimpleChanges): void {
