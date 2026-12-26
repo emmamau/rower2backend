@@ -183,12 +183,103 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         return _isWristMode;
     }
 
+    public function getWristEstimator() as WristRowerEstimator {
+        return _wristEstimator;
+    }
+
+    public function isBleRowerReady() as Boolean {
+        return _isBleRowerReady;
+    }
+
+    public function isRaceEngaged() as Boolean {
+        return _isRaceEngaged;
+    }
+
+    public function getActivityStatus() as String {
+        return _activityStatus;
+    }
+
+    public function isServerConfirmedFinish() as Boolean {
+        return _serverConfirmedFinish;
+    }
+
+    private function isWristActiveAppState(state as Number) as Boolean {
+        return (state == RowerView.STATE_LOBBY ||
+                state == RowerView.STATE_WAITING_START ||
+                state == RowerView.STATE_COUNTDOWN_5S ||
+                state == RowerView.STATE_RACING ||
+                state == RowerView.STATE_LATE_JOIN);
+    }
+
     public function activateWristMode() as Void {
         _isWristMode = true;
         disconnect();
         _model.setWristModeConnected();
-        _wristEstimator.start();
+        if (_view != null && isWristActiveAppState((_view as RowerView).getAppState())) {
+            _wristEstimator.restart();
+        } else {
+            _wristEstimator.stop();
+        }
         WatchUi.requestUpdate();
+    }
+
+    //! Full reset of race/lobby state, metrics, estimator, FIT session handle, and HTTP sync queue.
+    //! Preserves rower connection state (BLE or Wrist mode) so the player can chain races cleanly.
+    public function resetRaceState() as Void {
+        if (_session != null) {
+            try {
+                if ((_session as ActivityRecording.Session).isRecording()) {
+                    (_session as ActivityRecording.Session).stop();
+                }
+                (_session as ActivityRecording.Session).discard();
+            } catch (e) {
+            }
+            _session = null;
+            _sensorLogger = null;
+            clearWristFitFields();
+        }
+        _wristEstimator.stop();
+        stopPrivateRoomWaitTimer();
+        _syncManager.resetSyncState();
+        _model.resetMetrics();
+
+        _activityId = "";
+        _activityStatus = "waiting";
+        _progressPercent = 0.0f;
+        _lastSentStrokeCount = 0;
+        _lastSentDistance = 0;
+        _serverConfirmedDistance = 0;
+        _serverConfirmedFinish = false;
+        _finishWaitTicks = 0;
+        _pendingStrokeSync = false;
+        _lastFallbackSendSec = _tickCounter;
+        _lastVibeSecond = -1;
+        _lastAlertVibeSec = -1;
+        _isFalseStartPenalized = false;
+        _isBleRowerReady = false;
+        _isWaitingForReadyOrHost = false;
+        _isRaceEngaged = false;
+        _isBotDuel = false;
+        _botStartMode = "first_stroke";
+        _isRaceBlePrewarmed = false;
+        _raceStartWatchdogSec = 0;
+        _pendingFinalRank = 1;
+        _pendingFinalPodium = [] as Array<Dictionary>;
+        _privateRoomAutoJoining = false;
+        _privateRoomPollInFlight = false;
+
+        if (_view != null) {
+            (_view as RowerView).resetRaceSessionDisplay();
+        }
+    }
+
+    //! Called when leaving STATE_FINISHED back to STATE_MENU.
+    public function exitFinishedToMenu() as Void {
+        resetRaceState();
+        _raceMode = "race";
+        if (_view != null) {
+            (_view as RowerView).setAppState(RowerView.STATE_MENU);
+        }
     }
 
     public function activateBleMode() as Void {
@@ -1092,10 +1183,19 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
     public function onOneSecondTick() as Void {
         _tickCounter += 1;
+        _syncManager.onOneSecondTick();
         // Same drag factor for everybody in a race (fair power); player setting applies in solo
         _wristEstimator.setRaceLocked(_raceMode.equals("race"));
         if (_isWristMode) {
-            _wristEstimator.onOneSecondTick();
+            var shouldRunWrist = (_view != null && isWristActiveAppState((_view as RowerView).getAppState()));
+            if (shouldRunWrist && !_wristEstimator.isRunning()) {
+                _wristEstimator.start();
+            } else if (!shouldRunWrist && _wristEstimator.isRunning()) {
+                _wristEstimator.stop();
+            }
+            if (_wristEstimator.isRunning()) {
+                _wristEstimator.onOneSecondTick();
+            }
         } else {
             // Shadow mode: while a BLE rower is connected and rowing, the wrist estimator runs in
             // parallel (never published) to log the wrist-vs-BLE power gap for calibration
@@ -2188,6 +2288,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function joinNextRaceWaiting() as Void {
+        resetRaceState();
         _userId = UserManager.getUserId();
         _raceMode = "race";
         _activityStatus = "waiting";
@@ -2202,6 +2303,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             view.setPrivateSalonMode(false, "");
             view.setIsLateJoiner(false);
             view.setAppState(RowerView.STATE_WAITING_START);
+        }
+        if (_isWristMode) {
+            _wristEstimator.restart();
         }
         var displayPseudo = UserManager.getDisplayPseudo();
         _syncManager.joinRace(_userId, displayPseudo, "join");
@@ -2279,11 +2383,11 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function startSoloSession() as Void {
+        var savedTarget = (_targetDistance > 0) ? _targetDistance : 2000;
+        resetRaceState();
+        _targetDistance = savedTarget;
         _raceMode = "solo";
         _wristEstimator.setRaceLocked(false);
-        if (_targetDistance <= 0) {
-            _targetDistance = 2000;
-        }
         if (_view != null) {
             var v = _view as RowerView;
             v.setIsLateJoiner(false);
@@ -2295,6 +2399,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 (_view as RowerView).setAppState(RowerView.STATE_SCANNING);
             }
             return;
+        }
+        if (_isWristMode) {
+            _wristEstimator.restart();
         }
         launchSessionNow();
     }
@@ -2324,6 +2431,14 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
         // Tare model cleanly
         _model.startWorkout();
+
+        if (_isWristMode) {
+            if (!_wristEstimator.isRunning()) {
+                _wristEstimator.start();
+            } else if (!hadFirstStrokeTrigger) {
+                _wristEstimator.resetState();
+            }
+        }
 
         // Conserver l'impulsion du 1er coup de rame ayant déclenché le départ (Solo / Duel Bot)
         if (hadFirstStrokeTrigger) {
@@ -2380,6 +2495,19 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             _activityId = "solo_" + nowSec;
         }
 
+        if (_session != null) {
+            try {
+                if ((_session as ActivityRecording.Session).isRecording()) {
+                    (_session as ActivityRecording.Session).stop();
+                }
+                (_session as ActivityRecording.Session).discard();
+            } catch (exCleanup) {
+            }
+            _session = null;
+            _sensorLogger = null;
+            clearWristFitFields();
+        }
+
         try {
             _wristTraceLevel = readWristCalibrationTraceLevel();
             _sensorLogger = null;
@@ -2432,6 +2560,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             populateFitSessionFields();
             (_session as ActivityRecording.Session).stop();
         }
+        if (_isWristMode) {
+            _wristEstimator.stop();
+        }
         _model.isPaused = true;
         _activityStatus = "paused";
         if (_view != null) {
@@ -2461,6 +2592,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         if (_session != null && !(_session as ActivityRecording.Session).isRecording()) {
             (_session as ActivityRecording.Session).start();
         }
+        if (_isWristMode) {
+            _wristEstimator.restart();
+        }
         _model.isPaused = false;
         _activityStatus = "in_progress";
         if (_view != null) {
@@ -2481,9 +2615,13 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             } catch (e) {
             }
         }
+        _wristEstimator.stop();
         _model.workoutStarted = false;
         _model.isPaused = false;
         _activityStatus = "completed";
+        _isBleRowerReady = false;
+        _isRaceEngaged = false;
+        _serverConfirmedFinish = false;
         _pendingFinalRank = (_view != null) ? (_view as RowerView).getCurrentRank() : 1;
         _pendingFinalPodium = [] as Array<Dictionary>;
 
@@ -2514,6 +2652,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             _sensorLogger = null;
             clearWristFitFields();
         }
+        _wristEstimator.stop();
         _activityId = "";
         if (_view != null) {
             (_view as RowerView).setFinishResultsEx(_pendingFinalRank, _pendingFinalPodium, false);
@@ -2533,6 +2672,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             _sensorLogger = null;
             clearWristFitFields();
         }
+        _wristEstimator.stop();
         _model.resetMetrics();
         _activityStatus = "abandoned";
         _activityId = "";
@@ -2556,9 +2696,13 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             _sensorLogger = null;
             clearWristFitFields();
         }
+        _wristEstimator.stop();
         _model.workoutStarted = false;
         _model.isPaused = false;
         _activityStatus = "completed";
+        _isBleRowerReady = false;
+        _isRaceEngaged = false;
+        _serverConfirmedFinish = false;
 
         var actId = _activityId;
 
@@ -2589,8 +2733,12 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             _sensorLogger = null;
             clearWristFitFields();
         }
+        _wristEstimator.stop();
         _model.resetMetrics();
         _activityStatus = "abandoned";
+        _isBleRowerReady = false;
+        _isRaceEngaged = false;
+        _serverConfirmedFinish = false;
 
         var actId = _activityId;
 
@@ -2605,21 +2753,6 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function leaveCurrentRaceOrSalon() as Void {
-        if (_session != null) {
-            try {
-                if ((_session as ActivityRecording.Session).isRecording()) {
-                    (_session as ActivityRecording.Session).stop();
-                }
-                (_session as ActivityRecording.Session).discard();
-            } catch (e) {
-            }
-            _session = null;
-            _sensorLogger = null;
-            clearWristFitFields();
-        }
-        _model.resetMetrics();
-        _activityStatus = "abandoned";
-
         var isPriv = isInPrivateRace();
         var actId = _activityId;
 
@@ -2627,10 +2760,8 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             _syncManager.leaveRoom(actId, _userId);
         }
 
-        _activityId = "";
-        _isWaitingForReadyOrHost = false;
-        _isBotDuel = false;
-        _botStartMode = "first_stroke";
+        resetRaceState();
+        _activityStatus = "abandoned";
         _raceMode = "race";
 
         if (_view != null) {
@@ -2765,6 +2896,25 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function onFinalSyncResponse(data as Dictionary?) as Void {
+        onFinalSyncResponseForActivity(data, "");
+    }
+
+    public function onFinalSyncResponseForActivity(data as Dictionary?, syncedActivityId as String) as Void {
+        // Ignore stale final-sync callbacks from a previous race if a new race or menu is already active
+        if (syncedActivityId.length() > 0 && _activityId.length() > 0 && !_activityId.equals(syncedActivityId)) {
+            return;
+        }
+        if (_view != null) {
+            var curState = (_view as RowerView).getAppState();
+            if (curState == RowerView.STATE_MENU ||
+                curState == RowerView.STATE_WAITING_START ||
+                curState == RowerView.STATE_LOBBY ||
+                curState == RowerView.STATE_COUNTDOWN_5S ||
+                curState == RowerView.STATE_RACING ||
+                curState == RowerView.STATE_LATE_JOIN) {
+                return;
+            }
+        }
         _activityId = "";
         var rank = (_view != null) ? (_view as RowerView).getCurrentRank() : 1;
         var podium = [] as Array<Dictionary>;
@@ -3020,8 +3170,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function onPinJoinSuccess(data as Dictionary) as Void {
-        stopPrivateRoomWaitTimer();
-        _privateRoomAutoJoining = false;
+        resetRaceState();
         _raceMode = "race";
         if (data.hasKey("userId") && data.get("userId") != null) {
             var uid = data.get("userId").toString();
@@ -3173,6 +3322,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 (_view as RowerView).setIsLateJoiner(false);
                 (_view as RowerView).setAppState(RowerView.STATE_WAITING_START);
             }
+            if (_isWristMode) {
+                _wristEstimator.restart();
+            }
             _syncManager.fetchUserProfile(_userId);
         }
     }
@@ -3212,6 +3364,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 triggerApprovalVibe();
                 (_view as RowerView).showSuccess(I18n.getText("PENDING_APPROVED"), 2);
                 (_view as RowerView).setAppState(RowerView.STATE_WAITING_START);
+                if (_isWristMode) {
+                    _wristEstimator.restart();
+                }
                 _syncManager.fetchUserProfile(_userId);
             } else if (st != null && st.toString().equals("rejected")) {
                 _isRaceEngaged = false;

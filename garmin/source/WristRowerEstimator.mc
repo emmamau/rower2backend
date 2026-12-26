@@ -141,6 +141,7 @@ class WristRowerEstimator {
     private static const ACTIVE_IDLE_TIMEOUT_SEC   = 9;        // Extended grace when wrist is still moving slowly
     private static const COAST_GRACE_TICKS_ACTIVE  = 2;        // Extra 2s hold while wrist moves to avoid 1-tick cliffs
     private static const COAST_DRAG_COEFF          = 0.08f;    // Gentle decay (1st tick -14%)
+    private static const SENSOR_STALL_RESTART_SEC  = 4;        // Auto re-arm 25 Hz listener if firmware stalls callbacks
 
     // Shadow BLE auto-calibration constants
     private static const SHADOW_AUTOCAL_MIN_STROKES = 30;
@@ -231,6 +232,7 @@ class WristRowerEstimator {
     private var _publishedWatts as Number = 0;
     private var _publishedSpm as Float = 0.0f;
     private var _secondsSinceStroke as Number = 0;
+    private var _secondsWithoutSensorBatch as Number = 0;
     private var _activeMotionBudgetSec as Number = 0;
     private var _strokeDetectedThisBatch as Boolean = false;
 
@@ -365,6 +367,25 @@ class WristRowerEstimator {
         startInternal(true);
     }
 
+    //! Cleanly unregisters any existing listener, resets all estimator state, and re-arms 25 Hz accelerometer.
+    public function restart() as Void {
+        if (_isRunning) {
+            stop();
+        }
+        startInternal(true);
+    }
+
+    //! Ensures standalone wrist estimation is running (upgrades from shadow mode if needed).
+    public function ensureStarted() as Void {
+        if (_isRunning && _publishEnabled) {
+            return;
+        }
+        if (_isRunning) {
+            stop();
+        }
+        startInternal(true);
+    }
+
     //! Shadow mode: runs in parallel with a BLE rower, never publishes to the model.
     public function startShadow() as Void {
         startInternal(false);
@@ -381,8 +402,13 @@ class WristRowerEstimator {
         _sampleRateHz = TARGET_SAMPLE_RATE_HZ;
         _effectiveRateHz = TARGET_SAMPLE_RATE_HZ.toFloat();
         _lastBatchTimerMs = 0;
+        _secondsWithoutSensorBatch = 0;
         _isRunning = true;
 
+        registerAccelListener();
+    }
+
+    private function registerAccelListener() as Void {
         if (!(Sensor has :registerSensorDataListener)) {
             return;
         }
@@ -542,6 +568,7 @@ class WristRowerEstimator {
         _publishedWatts = 0;
         _publishedSpm = 0.0f;
         _secondsSinceStroke = 0;
+        _secondsWithoutSensorBatch = 0;
         _activeMotionBudgetSec = 0;
         _strokeDetectedThisBatch = false;
         _lastBatchTimerMs = 0;
@@ -598,6 +625,7 @@ class WristRowerEstimator {
         if (accel == null) {
             return;
         }
+        _secondsWithoutSensorBatch = 0;
         // Calibrate effective hardware sample rate using wall-clock timer (fixes -2.5% SPM drift)
         var nowMs = System.getTimer();
         if (_lastBatchTimerMs > 0) {
@@ -1276,9 +1304,19 @@ class WristRowerEstimator {
     }
 
     //! Short coasting on stop, then clean reset to 0 W after idle timeout.
+    //! Also acts as a 4s sensor-liveness watchdog to re-arm the 25 Hz accelerometer
+    //! if Garmin firmware drops callbacks after ActivityRecording.save()/discard().
     public function onOneSecondTick() as Void {
         if (!_isRunning) {
             return;
+        }
+        if (_publishEnabled) {
+            _secondsWithoutSensorBatch += 1;
+            if (_secondsWithoutSensorBatch >= SENSOR_STALL_RESTART_SEC) {
+                _secondsWithoutSensorBatch = 0;
+                _lastBatchTimerMs = 0;
+                registerAccelListener();
+            }
         }
         _secondsSinceStroke += 1;
         if (_activeMotionBudgetSec > 0) {

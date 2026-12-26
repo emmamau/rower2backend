@@ -2378,4 +2378,183 @@ function testWristShadowAutoCalAndCubicDistanceGain(logger as Logger) as Boolean
     return true;
 }
 
+//! Regression test 72: Chaining 3 consecutive races in Wrist FTMS estimation mode
+//! (Private Bot Duel -> Public Race -> Offline Solo) without exiting the app must
+//! cleanly reset all state flags, metrics, and re-arm the 25 Hz estimator every time.
+(:test)
+function testWristMultiRaceChainingOnlineAndSolo(logger as Logger) as Boolean {
+    UserManager.resetWristCalibration();
+    var model = new RowerDataModel();
+    var view = new RowerView(model);
+    var del = new BleDelegate(model);
+    del.setView(view);
+
+    // Activate wrist estimation mode while in welcome/menu -> estimator stays stopped until race entry
+    del.activateWristMode();
+    Test.assertEqual(true, del.isWristMode());
+    Test.assertEqual(RowerDataModel.STATE_CONNECTED_WRIST, model.connectionState);
+    Test.assertEqual(false, del.getWristEstimator().isRunning());
+
+    // -------------------------------------------------------------------------
+    // RACE 1: Private Bot Duel (first-stroke auto-start) -> Finish -> Save -> Menu
+    // -------------------------------------------------------------------------
+    del.onPinJoinSuccess({
+        "id" => "PRIV_BOT_1",
+        "targetDistance" => 500,
+        "isBotDuel" => true,
+        "botStartMode" => "first_stroke",
+        "gameMode" => "bot_duel",
+        "lane" => 1
+    });
+    Test.assertEqual(RowerView.STATE_WAITING_START, view.getAppState());
+    Test.assertEqual(true, del.getWristEstimator().isRunning());
+    Test.assertEqual(false, del.isBleRowerReady());
+    Test.assertEqual(true, del.isRaceEngaged());
+
+    // Row 4 strokes in wrist mode -> triggers first-stroke start & accumulates distance
+    wristFeed(del.getWristEstimator(), 25, 4, 2.40f, 0.80f, 1.10f, null);
+    del.onOneSecondTick();
+    del.onOneSecondTick();
+    Test.assertEqual(RowerView.STATE_RACING, view.getAppState());
+    Test.assert(model.instantPower > 0);
+    Test.assert(model.strokeCount > 0);
+    Test.assert(model.totalDistance > 0);
+
+    // Server confirms finish -> enters STATE_SAVE_MENU and stops wrist estimator
+    del.onLiveSyncResponse({
+        "normDistM" => 500,
+        "rk" => 1,
+        "tot" => 2,
+        "isFinished" => true
+    });
+    Test.assertEqual(RowerView.STATE_SAVE_MENU, view.getAppState());
+    Test.assertEqual(false, del.getWristEstimator().isRunning());
+    Test.assertEqual(false, del.isBleRowerReady());
+    Test.assertEqual(false, del.isRaceEngaged());
+    Test.assertEqual(false, del.isServerConfirmedFinish());
+
+    // Save session -> STATE_FINISHED (stats preserved on finish screen)
+    del.savePendingSession();
+    Test.assertEqual(RowerView.STATE_FINISHED, view.getAppState());
+    Test.assertEqual(500, model.totalDistance);
+
+    // Exit finish screen to menu -> full resetRaceState()
+    del.exitFinishedToMenu();
+    Test.assertEqual(RowerView.STATE_MENU, view.getAppState());
+    Test.assertEqual(0, model.totalDistance);
+    Test.assertEqual(0, model.strokeCount);
+    Test.assertEqual(0, model.elapsedTime);
+    Test.assertEqual(0, model.instantPower);
+    Test.assertEqual(false, del.getWristEstimator().isRunning());
+    Test.assertEqual(RowerDataModel.STATE_CONNECTED_WRIST, model.connectionState);
+
+    // -------------------------------------------------------------------------
+    // RACE 2: Public Race -> Verify _isBleRowerReady re-arms & estimation works from 0
+    // -------------------------------------------------------------------------
+    del.joinNextRaceWaiting();
+    Test.assertEqual(RowerView.STATE_WAITING_START, view.getAppState());
+    Test.assertEqual(true, del.getWristEstimator().isRunning());
+    Test.assertEqual(false, del.isBleRowerReady());
+
+    del.onJoinRaceReceived({
+        "raceId" => "PUB_RACE_2",
+        "lane" => 3,
+        "secondsRemaining" => 10,
+        "totalParticipants" => 4,
+        "race" => { "targetDistance" => 1000 }
+    });
+    Test.assertEqual(true, del.isRaceEngaged());
+    Test.assertEqual("PUB_RACE_2", del.getActivityId());
+
+    // Next 1Hz tick must send garmin_wrist ready notification (not blocked by stale flag!)
+    del.onOneSecondTick();
+    Test.assertEqual(true, del.isBleRowerReady());
+
+    // Server signals RUNNING -> transitions to STATE_RACING at 0m / 0 strokes
+    del.onLobbyDataReceived({
+        "status" => "RUNNING",
+        "isRaceInProgress" => true,
+        "race" => { "id" => "PUB_RACE_2", "targetDistance" => 1000, "status" => "RUNNING" }
+    });
+    Test.assertEqual(RowerView.STATE_RACING, view.getAppState());
+    Test.assertEqual(0, model.totalDistance);
+    Test.assertEqual(0, model.strokeCount);
+    Test.assertEqual(true, del.getWristEstimator().isRunning());
+
+    // Row 5 strokes on Race 2 -> fresh estimation produces power, strokes, and distance
+    wristFeed(del.getWristEstimator(), 25, 5, 2.40f, 0.80f, 1.10f, null);
+    del.onOneSecondTick();
+    del.onOneSecondTick();
+    Test.assert(model.instantPower > 0);
+    Test.assert(model.strokeCount >= 3);
+    Test.assert(model.totalDistance > 0);
+
+    // Discard and exit Race 2 -> Menu
+    del.discardSession();
+    Test.assertEqual(RowerView.STATE_FINISHED, view.getAppState());
+    Test.assertEqual(false, del.getWristEstimator().isRunning());
+    del.exitFinishedToMenu();
+    Test.assertEqual(RowerView.STATE_MENU, view.getAppState());
+
+    // -------------------------------------------------------------------------
+    // RACE 3: Offline Solo -> Starts cleanly at 0m / 0s and estimates immediately
+    // -------------------------------------------------------------------------
+    del.startSoloSession();
+    Test.assertEqual(RowerView.STATE_RACING, view.getAppState());
+    Test.assertEqual("solo", del.getRaceMode());
+    Test.assertEqual(true, del.getWristEstimator().isRunning());
+    Test.assertEqual(0, model.totalDistance);
+    Test.assertEqual(0, model.strokeCount);
+    Test.assertEqual(0, model.elapsedTime);
+
+    wristFeed(del.getWristEstimator(), 25, 4, 2.40f, 0.80f, 1.10f, null);
+    del.onOneSecondTick();
+    del.onOneSecondTick();
+    Test.assert(model.instantPower > 0);
+    Test.assert(model.strokeCount >= 3);
+    Test.assert(model.totalDistance > 0);
+
+    del.exitFinishedToMenu();
+    Test.assertEqual(false, del.getWristEstimator().isRunning());
+    return true;
+}
+
+//! Regression test 73: Late/stale onFinalSyncResponse from Race 1 must NOT wipe Race 2's
+//! activityId or force the UI back to STATE_FINISHED, and RestSyncManager.resetSyncState()
+//! must clear any pending locks cleanly.
+(:test)
+function testStaleFinalSyncAndSyncManagerReset(logger as Logger) as Boolean {
+    var model = new RowerDataModel();
+    var view = new RowerView(model);
+    var del = new BleDelegate(model);
+    del.setView(view);
+    del.activateWristMode();
+
+    // Enter Race 2
+    del.joinNextRaceWaiting();
+    del.onJoinRaceReceived({
+        "raceId" => "PUB_RACE_NEW",
+        "lane" => 2,
+        "secondsRemaining" => 12,
+        "totalParticipants" => 3,
+        "race" => { "targetDistance" => 1000 }
+    });
+    Test.assertEqual("PUB_RACE_NEW", del.getActivityId());
+    Test.assertEqual(RowerView.STATE_WAITING_START, view.getAppState());
+
+    // Stale final response from Race 1 arrives late -> must be ignored completely
+    del.onFinalSyncResponseForActivity({ "finalRank" => 2 }, "PRIV_RACE_OLD");
+    Test.assertEqual("PUB_RACE_NEW", del.getActivityId());
+    Test.assertEqual(RowerView.STATE_WAITING_START, view.getAppState());
+
+    // Verify RestSyncManager.resetSyncState() clears any in-flight/pending state
+    var sync = del.getSyncManager();
+    sync.resetSyncState();
+    Test.assertEqual(false, sync.isSending());
+    Test.assertEqual(false, sync.hasPendingSync());
+
+    del.exitFinishedToMenu();
+    return true;
+}
+
 

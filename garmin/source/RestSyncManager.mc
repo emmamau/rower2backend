@@ -6,7 +6,10 @@ import Toybox.Timer;
 
 class RestSyncManager {
 
+    private static const SENDING_WATCHDOG_SEC = 12;
+
     private var _isSending as Boolean = false;
+    private var _sendingTicks as Number = 0;
     private var _hasPendingSync as Boolean = false;
     private var _pendingIsFinal as Boolean = false;
     private var _pendingActivityId as String = "";
@@ -19,6 +22,7 @@ class RestSyncManager {
     private var _pendingDeviceName as String?;
     private var _finalRetryCount as Number = 0;
     private var _finalRetryTimer as Timer.Timer?;
+    private var _activeFinalActivityId as String = "";
     private var _syncSeq as Number = 0;
     private var _syncSeqActivityId as String = "";
     private var _delegate as BleDelegate?;
@@ -29,6 +33,61 @@ class RestSyncManager {
 
     function setDelegate(delegate as BleDelegate) as Void {
         _delegate = delegate;
+    }
+
+    //! Fully clears in-flight locks, queued packets, and retry timers between races.
+    function resetSyncState() as Void {
+        if (_finalRetryTimer != null) {
+            (_finalRetryTimer as Timer.Timer).stop();
+            _finalRetryTimer = null;
+        }
+        _isSending = false;
+        _sendingTicks = 0;
+        _hasPendingSync = false;
+        _pendingIsFinal = false;
+        _pendingActivityId = "";
+        _pendingUserId = "";
+        _pendingUserName = "";
+        _pendingRaceMode = "";
+        _pendingStatus = "";
+        _pendingTargetDist = 0;
+        _pendingModel = null;
+        _pendingDeviceName = null;
+        _finalRetryCount = 0;
+        _activeFinalActivityId = "";
+        _syncSeq = 0;
+        _syncSeqActivityId = "";
+    }
+
+    //! 1Hz watchdog: unlocks _isSending if Connect Mobile silently drops an HTTP callback.
+    function onOneSecondTick() as Void {
+        if (!_isSending) {
+            _sendingTicks = 0;
+            return;
+        }
+        _sendingTicks += 1;
+        if (_sendingTicks >= SENDING_WATCHDOG_SEC) {
+            _isSending = false;
+            _sendingTicks = 0;
+            if (_hasPendingSync && _pendingModel != null) {
+                var nextIsFinal = _pendingIsFinal;
+                _hasPendingSync = false;
+                _pendingIsFinal = false;
+                syncActivity(
+                    _pendingActivityId, _pendingUserId, _pendingUserName, _pendingRaceMode,
+                    _pendingStatus, _pendingTargetDist, _pendingModel as RowerDataModel,
+                    _pendingDeviceName, nextIsFinal
+                );
+            }
+        }
+    }
+
+    function isSending() as Boolean {
+        return _isSending;
+    }
+
+    function hasPendingSync() as Boolean {
+        return _hasPendingSync;
     }
 
     function getBaseUrl() as String {
@@ -356,6 +415,10 @@ class RestSyncManager {
         };
 
         _isSending = true;
+        _sendingTicks = 0;
+        if (isFinal) {
+            _activeFinalActivityId = activityId;
+        }
         Communications.makeWebRequest(
             endpoint,
             payload,
@@ -366,6 +429,7 @@ class RestSyncManager {
 
     function onSyncResponse(responseCode as Number, data as Dictionary or String or Null) as Void {
         _isSending = false;
+        _sendingTicks = 0;
         if (responseCode == 200 && data != null && data instanceof Dictionary) {
             if (_delegate != null) {
                 (_delegate as BleDelegate).onLiveSyncResponse(data as Dictionary);
@@ -387,6 +451,8 @@ class RestSyncManager {
 
     function onFinalSyncResponse(responseCode as Number, data as Dictionary or String or Null) as Void {
         _isSending = false;
+        _sendingTicks = 0;
+        var completedActId = _activeFinalActivityId;
         if (responseCode != 200 && responseCode != 201 && _finalRetryCount < 3 && _pendingModel != null && _pendingActivityId.length() > 0) {
             _finalRetryCount += 1;
             if (_finalRetryTimer != null) {
@@ -397,15 +463,16 @@ class RestSyncManager {
             return;
         }
         _finalRetryCount = 0;
+        _activeFinalActivityId = "";
         if (_finalRetryTimer != null) {
             (_finalRetryTimer as Timer.Timer).stop();
             _finalRetryTimer = null;
         }
         if (_delegate != null) {
             if (responseCode == 200 && data != null && data instanceof Dictionary) {
-                (_delegate as BleDelegate).onFinalSyncResponse(data as Dictionary);
+                (_delegate as BleDelegate).onFinalSyncResponseForActivity(data as Dictionary, completedActId);
             } else {
-                (_delegate as BleDelegate).onFinalSyncResponse(null);
+                (_delegate as BleDelegate).onFinalSyncResponseForActivity(null, completedActId);
             }
         }
     }

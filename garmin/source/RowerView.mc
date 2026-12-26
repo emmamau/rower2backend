@@ -183,6 +183,7 @@ class RowerView extends WatchUi.View {
         _currentState = state;
         if (state == STATE_MENU) {
             resetLobbyState();
+            resetRaceSessionDisplay();
             _mainMenuIndex = 0;
         } else if (state == STATE_SUBMENU_MORE) {
             _subMenuIndex = 0;
@@ -206,6 +207,21 @@ class RowerView extends WatchUi.View {
         _hasBotsEnabled = false;
         _falseStartLocked = false;
         WatchUi.requestUpdate();
+    }
+
+    public function resetRaceSessionDisplay() as Void {
+        _netDistance = 0;
+        _progressPercent = 0.0f;
+        _currentRank = 1;
+        _totalRacers = 1;
+        _distToLeader = 0;
+        _distToPrev = 0;
+        _distToNext = 0;
+        _waitingStatusMessage = "";
+        _isAbandoned = false;
+        _falseStartLocked = false;
+        _racePage = 0;
+        _finishPage = 0;
     }
 
     public function setDetectedPrivateRoom(roomId as String, pin as String, roomName as String, distance as Number) as Void {

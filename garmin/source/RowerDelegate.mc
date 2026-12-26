@@ -276,7 +276,7 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             }
             return true;
         } else if (state == RowerView.STATE_FINISHED) {
-            _view.setAppState(RowerView.STATE_MENU);
+            _bleDelegate.exitFinishedToMenu();
             return true;
         } else if (state == RowerView.STATE_HISTORY) {
             _view.setAppState(RowerView.STATE_SUBMENU_MORE);
@@ -489,7 +489,7 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             // Rester sur le menu de fin de course jusqu'au choix explicite Sauvegarder / Annuler
             return true;
         } else if (state == RowerView.STATE_FINISHED) {
-            _view.setAppState(RowerView.STATE_MENU);
+            _bleDelegate.exitFinishedToMenu();
             return true;
         } else if (state == RowerView.STATE_COUNTDOWN_5S) {
             _bleDelegate.leaveCurrentRaceOrSalon();
