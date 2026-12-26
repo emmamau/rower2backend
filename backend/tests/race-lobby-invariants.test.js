@@ -156,3 +156,69 @@ test('Invariant: multiplayer manual room does not leak 24h timer while waiting, 
     await close();
   }
 });
+
+test('Invariant: human duel (duel_player / duel_1v1) allows early 15s start without Garmin PIN once 2 kayaks are engaged and exposes both at 0m', async () => {
+  const { baseUrl, close } = await createTestServer();
+  try {
+    const hostId = `inv_duel_host_${Date.now()}`;
+    const guestId = `inv_duel_guest_${Date.now()}`;
+    const futureScheduled = new Date(Date.now() + 2 * 60 * 60 * 1000); // +2h
+
+    const race = raceManager.createPrivateRace({
+      title: 'Duel Humain Early Start',
+      targetDistance: 2000,
+      hostUserId: hostId,
+      hostUserName: 'AliceWeb',
+      mode: 'duel_player',
+      startMode: 'scheduled',
+      scheduledStartTime: futureScheduled,
+      requireApproval: false,
+      hostParticipates: true,
+    });
+
+    assert.equal(race.isDuel1v1, true, 'duel_player alias must resolve to isDuel1v1=true');
+    assert.equal(race.gameMode, 'duel_1v1');
+    assert.equal(race.botStartMode, 'countdown');
+
+    // Only 1 kayak engaged -> start must fail with 409
+    const earlyFailRes = await fetch(`${baseUrl}/api/v1/races/private/${race.id}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostUserId: hostId, countdownSeconds: 15 }),
+    });
+    assert.equal(earlyFailRes.status, 409, 'Starting with only 1 kayak must return 409');
+
+    // Second player joins via room code ONLY (no Garmin watch PIN -> viaPin=false)
+    const joinRes = await fetch(`${baseUrl}/api/rooms/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: race.code,
+        userId: guestId,
+        userName: 'BobMobile',
+        openOnly: false,
+        ready: false,
+      }),
+    });
+    assert.equal(joinRes.status, 200);
+
+    // Both players must be present in merged race activities / live metrics at 0m without PENDING_PIN filtering
+    const mergedActs = await raceManager.getMergedRaceActivities(race.id);
+    const liveMetrics = raceManager.constructor.toLiveMetrics(mergedActs, race);
+    assert.equal(liveMetrics.length, 2, 'Both engaged human kayaks must appear in liveMetrics without watch PIN');
+    assert.ok(liveMetrics.every((m) => m.dist === 0), 'Both kayaks must start at 0m');
+
+    // Organizer triggers early start (>5min before scheduled time) -> 200 & 15s COUNTDOWN
+    const startRes = await fetch(`${baseUrl}/api/v1/races/private/${race.id}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostUserId: hostId, countdownSeconds: 15 }),
+    });
+    assert.equal(startRes.status, 200, 'Early start with 2 engaged kayaks without PIN must succeed');
+    const started = await startRes.json();
+    assert.equal(started.race.internalStatus, 'COUNTDOWN');
+    assert.ok(started.secondsRemaining >= 14 && started.secondsRemaining <= 15);
+  } finally {
+    await close();
+  }
+});

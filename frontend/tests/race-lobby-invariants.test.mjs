@@ -12,8 +12,8 @@ test('Web Angular invariants: player kayak immediately visible at 0m on room ent
   const appTs = fs.readFileSync(path.join(rootDir, 'src/app/app.ts'), 'utf-8');
   assert.match(
     appTs,
-    /const isEngagedOnLane = isBot \|\| isMe \|\| Boolean/,
-    'activatePrivateRoom must not filter out the local player kayak before PIN validation'
+    /if \(!p\.userId \|\| \(p as any\)\.hasLeft \|\| \(p as any\)\.status === 'abandoned'\) continue;/,
+    'activatePrivateRoom must immediately render all non-abandoned participants at 0m without PENDING_PIN filtering'
   );
   assert.match(
     appTs,
@@ -23,7 +23,12 @@ test('Web Angular invariants: player kayak immediately visible at 0m on room ent
   assert.match(
     appTs,
     /if \(isSolo \|\| isBotDuel\) return false;/,
-    'canStartRace must forbid manual countdown start on solo and duel_bot'
+    'canShowPrivateStartButton / canStartRace must forbid manual countdown start on solo and duel_bot'
+  );
+  assert.match(
+    appTs,
+    /get canShowPrivateStartButton\(\): boolean/,
+    'App must expose canShowPrivateStartButton so the organizer sees the start button (disabled at 1/2, active at 2/2) for human duels'
   );
 });
 

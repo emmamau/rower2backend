@@ -1949,8 +1949,8 @@ export class TelemetryController {
       }
       if (preResolvedInvitees.length > 0) {
         for (const inv of preResolvedInvitees) {
-          if (inv.player?.id) {
-            socketGateway.emitToUser(inv.player.id, "room:list_updated", listUpdatePayload);
+          if (inv.user?.id) {
+            socketGateway.emitToUser(inv.user.id, "room:list_updated", listUpdatePayload);
           }
         }
       }
