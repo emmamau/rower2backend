@@ -9,6 +9,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/realtime_socket_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../auth/controllers/auth_controller.dart';
+import 'ble_ftms_service.dart';
 
 final garminPairingProvider =
     StateNotifierProvider<GarminPairingNotifier, GarminPairingState>((ref) {
@@ -200,6 +201,17 @@ class GarminPairingNotifier extends StateNotifier<GarminPairingState> {
 
   Future<void> generatePairingCode() async {
     if (state.isGenerating) return;
+    try {
+      final bleService = _ref.read(bleFtmsServiceProvider);
+      if (bleService.isPhysicalRowerConnected) {
+        state = state.copyWith(
+          errorMessage: _ref
+              .read(i18nProvider.notifier)
+              .t('garmin_pin_err_rower_connected'),
+        );
+        return;
+      }
+    } catch (_) {}
     _stopTimers();
     state = state.copyWith(
       isGenerating: true,
@@ -366,6 +378,13 @@ class GarminPairingNotifier extends StateNotifier<GarminPairingState> {
   }) async {
     _stopTimers();
     clearPinPushCache();
+    // Exclusion mutuelle stricte : si un rameur FTMS / virtuel était connecté, on le déconnecte.
+    try {
+      final bleService = _ref.read(bleFtmsServiceProvider);
+      if (bleService.isPhysicalRowerConnected || bleService.isVirtualRower) {
+        await bleService.disconnect();
+      }
+    } catch (_) {}
     await _storage.saveGarminWatchPaired(true);
     await _storage.saveDeviceToken(deviceToken);
     if (deviceId != null && deviceId.isNotEmpty) {

@@ -14,9 +14,11 @@ import '../services/ble_ftms_service.dart';
 import '../services/ble_heart_rate_service.dart';
 import '../services/garmin_pairing_service.dart';
 
-/// Écran modal intermédiaire de préparation matériel (Rameur FTMS / Cardio BLE / Mode Test).
-/// S'affiche en verre dépoli par-dessus la scène 3D en mode paysage (3 colonnes côte à côte)
-/// et s'adapte proprement si l'utilisateur pivote en mode portrait.
+enum _PrimarySourceTab { ftms, garmin }
+
+/// Écran modal intermédiaire de préparation matériel (Source principale FTMS ou Montre Garmin PIN / Cardio BLE / Mode Test).
+/// Structuré en 3 zones fixes (En-tête / Corps scrollable / Pied de modale fixe)
+/// avec exclusion mutuelle stricte entre Rameur FTMS et Montre Garmin (PIN).
 class BleScannerSheet extends ConsumerStatefulWidget {
   final bool requireValidationToEnter;
   final String? enterButtonLabel;
@@ -53,13 +55,15 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
   String? _savedDeviceName;
   String? _savedHrDeviceName;
   String? _errorMessage;
-  int _selectedPortraitTab = 0; // 0 = Rameur, 1 = Cardio BLE (mode portrait)
-  bool _showGarminPinPanel = false;
+  bool _isHrError = false;
+  int _selectedPortraitTab = 0; // 0 = Source principale, 1 = Cardio BLE (mode portrait)
+  _PrimarySourceTab _selectedSourceTab = _PrimarySourceTab.ftms;
 
   @override
   void initState() {
     super.initState();
     Future.microtask(() async {
+      if (!mounted) return;
       final authNotifier = ref.read(authControllerProvider.notifier);
       final user = ref.read(authControllerProvider).valueOrNull;
       final canUseTestMode =
@@ -68,6 +72,21 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
       if (!canUseTestMode && bleService.isVirtualRower) {
         await bleService.disconnect();
       }
+
+      // Exclusion mutuelle au démarrage : si les deux sources sont actives (état hérité login/stockage),
+      // on privilégie le rameur BLE physique actif et on déconnecte la montre Garmin (PIN).
+      final garminState = ref.read(garminPairingProvider);
+      if (bleService.isPhysicalRowerConnected && garminState.isPaired) {
+        await ref.read(garminPairingProvider.notifier).disconnectWatch();
+      } else if (garminState.isPaired) {
+        // Montre Garmin active : s'assurer que le Broadcast FTMS est désactivé.
+        if (ref.read(bleFtmsBroadcasterProvider).isEnabled) {
+          await ref.read(bleFtmsBroadcasterProvider.notifier).setEnabled(false);
+        }
+      } else if (garminState.hasActiveCode && mounted) {
+        setState(() => _selectedSourceTab = _PrimarySourceTab.garmin);
+      }
+
       final hrService = ref.read(bleHeartRateServiceProvider);
       hrService.attachScanResultsListener();
       final saved = await bleService.getSavedLastDeviceName();
@@ -78,9 +97,25 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           _savedHrDeviceName = savedHr;
         });
       }
-      if (!bleService.isHardwareReady(allowTestMode: canUseTestMode)) {
-        await bleService.startScan();
+
+      // Lancer le scan BLE si aucun matériel principal n'est prêt, ou si le cardio n'est pas connecté
+      // (le scan BLE alimente aussi la découverte des ceintures cardio).
+      final hrNotConnected =
+          hrService.currentStatus != BleConnectionStatus.connected;
+      if (!bleService.isHardwareReady(allowTestMode: canUseTestMode) ||
+          hrNotConnected) {
+        if (!bleService.isPhysicalRowerConnected || hrNotConnected) {
+          await bleService.startScan();
+        }
       }
+    });
+  }
+
+  void _setError(String? message, {bool isHr = false}) {
+    if (!mounted) return;
+    setState(() {
+      _errorMessage = message;
+      _isHrError = message != null && isHr;
     });
   }
 
@@ -88,8 +123,12 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     BleFtmsService bleService,
     ScanResult r,
   ) async {
-    setState(() => _errorMessage = null);
-    final displayName = BleFtmsService.resolveScanResultName(r, languageCode: ref.read(i18nProvider));
+    if (ref.read(garminPairingProvider).isPaired) return;
+    _setError(null);
+    final displayName = BleFtmsService.resolveScanResultName(
+      r,
+      languageCode: ref.read(i18nProvider),
+    );
     final success = await bleService.connectToDevice(
       r.device,
       knownName: displayName,
@@ -100,34 +139,57 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
       setState(() => _savedDeviceName = bleService.deviceName ?? displayName);
     } else {
       final i18n = ref.read(i18nProvider.notifier);
-      setState(() {
-        _errorMessage = i18n.t('ble_err_connect_rower', {'name': displayName});
-      });
+      _setError(i18n.t('ble_err_connect_rower', {'name': displayName}));
       await bleService.startScan();
     }
   }
 
   Future<void> _reconnectSavedDevice(BleFtmsService bleService) async {
-    setState(() => _errorMessage = null);
+    if (ref.read(garminPairingProvider).isPaired) return;
+    _setError(null);
     final success = await bleService.reconnectLastDevice();
     if (!mounted) return;
     if (!success) {
       final i18n = ref.read(i18nProvider.notifier);
-      setState(() {
-        _errorMessage = i18n.t('ble_err_reconnect_rower', {
+      _setError(
+        i18n.t('ble_err_reconnect_rower', {
           'name': _savedDeviceName ?? i18n.t('ble_last_rower_fallback'),
-        });
-      });
+        }),
+      );
       await bleService.startScan();
     }
+  }
+
+  Future<void> _disconnectPhysicalRower(BleFtmsService bleService) async {
+    _setError(null);
+    if (ref.read(bleFtmsBroadcasterProvider).isEnabled) {
+      await ref.read(bleFtmsBroadcasterProvider.notifier).setEnabled(false);
+    }
+    await bleService.disconnect();
+    if (mounted) {
+      await bleService.startScan();
+    }
+  }
+
+  Future<void> _disconnectGarminWatch() async {
+    _setError(null);
+    await ref.read(garminPairingProvider.notifier).disconnectWatch();
+    if (!mounted) return;
+    setState(() {
+      _selectedSourceTab = _PrimarySourceTab.ftms;
+    });
+    await ref.read(bleFtmsServiceProvider).startScan();
   }
 
   Future<void> _connectToHrScanResult(
     BleHeartRateService hrService,
     ScanResult r,
   ) async {
-    setState(() => _errorMessage = null);
-    final displayName = BleHeartRateService.resolveScanResultName(r, languageCode: ref.read(i18nProvider));
+    _setError(null);
+    final displayName = BleHeartRateService.resolveScanResultName(
+      r,
+      languageCode: ref.read(i18nProvider),
+    );
     final success =
         await hrService.connectToDevice(r.device, knownName: displayName);
     if (!mounted) return;
@@ -135,24 +197,26 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
       setState(() => _savedHrDeviceName = displayName);
     } else {
       final i18n = ref.read(i18nProvider.notifier);
-      setState(() {
-        _errorMessage = i18n.t('ble_err_connect_hr', {'name': displayName});
-      });
+      _setError(
+        i18n.t('ble_err_connect_hr', {'name': displayName}),
+        isHr: true,
+      );
       await ref.read(bleFtmsServiceProvider).startScan();
     }
   }
 
   Future<void> _reconnectSavedHrDevice(BleHeartRateService hrService) async {
-    setState(() => _errorMessage = null);
+    _setError(null);
     final success = await hrService.reconnectLastDevice();
     if (!mounted) return;
     if (!success) {
       final i18n = ref.read(i18nProvider.notifier);
-      setState(() {
-        _errorMessage = i18n.t('ble_err_reconnect_hr', {
+      _setError(
+        i18n.t('ble_err_reconnect_hr', {
           'name': _savedHrDeviceName ?? i18n.t('ble_last_hr_fallback'),
-        });
-      });
+        }),
+        isHr: true,
+      );
       await ref.read(bleFtmsServiceProvider).startScan();
     }
   }
@@ -164,13 +228,19 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
         authNotifier.isAuthenticatedMember && (user?.canUseVirtualRower ?? false);
     if (!canUseTestMode) return;
 
-    setState(() => _errorMessage = null);
+    _setError(null);
     if (bleService.isVirtualRower) {
       await bleService.disconnect();
       if (mounted) {
         await bleService.startScan();
       }
     } else {
+      if (ref.read(bleFtmsBroadcasterProvider).isEnabled) {
+        await ref.read(bleFtmsBroadcasterProvider.notifier).setEnabled(false);
+      }
+      if (ref.read(garminPairingProvider).isPaired) {
+        await ref.read(garminPairingProvider.notifier).disconnectWatch();
+      }
       await bleService.stopScan();
       await bleService.connectVirtualRower(
         deviceName: ref.read(i18nProvider.notifier).t('ble_device_virtual_test'),
@@ -186,14 +256,16 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     final i18n = ref.read(i18nProvider.notifier);
     final authState = ref.watch(authControllerProvider);
     final user = authState.valueOrNull;
-    final isMember = ref.read(authControllerProvider.notifier).isAuthenticatedMember;
+    final isMember =
+        ref.read(authControllerProvider.notifier).isAuthenticatedMember;
     final canUseTestMode = isMember && (user?.canUseVirtualRower ?? false);
     final bleService = ref.watch(bleFtmsServiceProvider);
     final hrService = ref.watch(bleHeartRateServiceProvider);
     final garminState = ref.watch(garminPairingProvider);
     final hrStatus = ref.watch(hrConnectionStatusProvider).valueOrNull ??
         hrService.currentStatus;
-    final hrBpm = ref.watch(hrBpmStreamProvider).valueOrNull ?? hrService.currentBpm;
+    final hrBpm =
+        ref.watch(hrBpmStreamProvider).valueOrNull ?? hrService.currentBpm;
 
     return StreamBuilder<BleConnectionStatus>(
       stream: bleService.statusStream,
@@ -203,9 +275,16 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
         final isPhysicalRowerConnected =
             status == BleConnectionStatus.connected && !bleService.isVirtualRower;
         final isTestModeActive = canUseTestMode && bleService.isVirtualRower;
-        final isGarminPaired = garminState.isPaired;
+        // Exclusion mutuelle stricte dans le rendu : jamais les deux en même temps.
+        final isGarminPaired = garminState.isPaired && !isPhysicalRowerConnected;
         final isReady =
             isPhysicalRowerConnected || isTestModeActive || isGarminPaired;
+
+        // Masquer toute erreur FTMS lorsque la montre Garmin (PIN) est la source active.
+        final visibleError =
+            (_errorMessage != null && (!isGarminPaired || _isHrError))
+                ? _errorMessage
+                : null;
 
         return SafeArea(
           child: LayoutBuilder(
@@ -217,7 +296,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 backgroundColor: Colors.transparent,
                 insetPadding: EdgeInsets.symmetric(
                   horizontal: isLandscape ? 12 : 12,
-                  vertical: isLandscape ? 10 : 16,
+                  vertical: isLandscape ? 8 : 14,
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(22),
@@ -229,13 +308,15 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                           ? constraints.maxHeight * 0.94
                           : constraints.maxHeight * 0.90,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0A1222).withOpacity(0.90),
+                        color: const Color(0xFF0A1222).withOpacity(0.92),
                         borderRadius: BorderRadius.circular(22),
                         border: Border.all(
                           color: isReady
                               ? (isTestModeActive
                                   ? const Color(0xFF10B981).withOpacity(0.75)
-                                  : AppColors.cyan.withOpacity(0.75))
+                                  : (isGarminPaired
+                                      ? AppColors.green.withOpacity(0.75)
+                                      : AppColors.cyan.withOpacity(0.75)))
                               : AppColors.cyan.withOpacity(0.35),
                           width: 1.4,
                         ),
@@ -254,42 +335,62 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          // ZONE 1 : EN-TÊTE FIXE
                           _buildHeader(
                             i18n: i18n,
                             bleService: bleService,
                             status: status,
-                            isReady: isReady,
                             isTestModeActive: isTestModeActive,
+                            isPhysicalRowerConnected: isPhysicalRowerConnected,
                             isGarminPaired: isGarminPaired,
                             isLandscape: isLandscape,
                           ),
-                          if (_errorMessage != null) ...[
+                          if (visibleError != null) ...[
                             const SizedBox(height: 6),
-                            _buildErrorBanner(),
+                            _buildErrorBanner(visibleError),
                           ],
                           const SizedBox(height: 8),
+
+                          // ZONE 2 : CORPS CENTRAL AVEC DÉFILEMENT INDÉPENDANT PAR COLONNE
                           Expanded(
                             child: isLandscape
                                 ? _buildLandscapeBody(
                                     i18n: i18n,
                                     bleService: bleService,
-                                    hrService: hrService,
                                     status: status,
                                     hrStatus: hrStatus,
                                     hrBpm: hrBpm,
-                                    isReady: isReady,
+                                    isPhysicalRowerConnected:
+                                        isPhysicalRowerConnected,
+                                    isGarminPaired: isGarminPaired,
                                     canUseTestMode: canUseTestMode,
                                   )
                                 : _buildPortraitBody(
                                     i18n: i18n,
                                     bleService: bleService,
-                                    hrService: hrService,
                                     status: status,
                                     hrStatus: hrStatus,
                                     hrBpm: hrBpm,
-                                    isReady: isReady,
+                                    isPhysicalRowerConnected:
+                                        isPhysicalRowerConnected,
+                                    isGarminPaired: isGarminPaired,
                                     canUseTestMode: canUseTestMode,
                                   ),
+                          ),
+                          const SizedBox(height: 8),
+
+                          // ZONE 3 : PIED DE MODALE FIXE (TOUJOURS SÉPARÉ DES CARTES)
+                          _buildUnifiedFooter(
+                            i18n: i18n,
+                            bleService: bleService,
+                            isPhysicalRowerConnected: isPhysicalRowerConnected,
+                            isGarminPaired: isGarminPaired,
+                            isTestModeActive: isTestModeActive,
+                            hrStatus: hrStatus,
+                            hrBpm: hrBpm,
+                            isReady: isReady,
+                            canUseTestMode: canUseTestMode,
+                            isLandscape: isLandscape,
                           ),
                         ],
                       ),
@@ -308,16 +409,14 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     required I18nNotifier i18n,
     required BleFtmsService bleService,
     required BleConnectionStatus status,
-    required bool isReady,
     required bool isTestModeActive,
+    required bool isPhysicalRowerConnected,
     required bool isGarminPaired,
     required bool isLandscape,
   }) {
-    final isPhysicalConnected =
-        status == BleConnectionStatus.connected && !bleService.isVirtualRower;
     final statusBadgeText = isTestModeActive
         ? i18n.t('ble_test_active_badge')
-        : (isPhysicalConnected
+        : (isPhysicalRowerConnected
             ? (bleService.deviceName ?? i18n.t('menu_ble_connected'))
             : (isGarminPaired
                 ? i18n.t('garmin_pin_badge_connected')
@@ -327,7 +426,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
 
     final Color badgeColor = isTestModeActive
         ? const Color(0xFF10B981)
-        : (isPhysicalConnected
+        : (isPhysicalRowerConnected
             ? AppColors.cyan
             : (isGarminPaired ? AppColors.green : Colors.amberAccent));
 
@@ -340,7 +439,11 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: AppColors.cyan.withOpacity(0.45)),
           ),
-          child: const Icon(Icons.bluetooth_searching, color: AppColors.cyan, size: 18),
+          child: const Icon(
+            Icons.bluetooth_searching,
+            color: AppColors.cyan,
+            size: 18,
+          ),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -362,7 +465,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               const SizedBox(width: 8),
               Flexible(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: badgeColor.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(20),
@@ -400,23 +504,25 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           IconButton(
             tooltip: i18n.t('ble_tooltip_scan'),
             visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.cyan, size: 20),
+            icon: const Icon(Icons.refresh_rounded,
+                color: AppColors.cyan, size: 20),
             onPressed: () {
-              setState(() => _errorMessage = null);
+              _setError(null);
               bleService.startScan();
             },
           ),
         IconButton(
           tooltip: i18n.t('btn_close'),
           visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 22),
+          icon:
+              const Icon(Icons.close_rounded, color: Colors.white70, size: 22),
           onPressed: () => Navigator.of(context).pop(false),
         ),
       ],
     );
   }
 
-  Widget _buildErrorBanner() {
+  Widget _buildErrorBanner(String message) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
@@ -430,7 +536,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              _errorMessage!,
+              message,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Colors.white, fontSize: 11),
@@ -442,57 +548,53 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
   }
 
   /// Disposition Paysage :
-  /// - Testeur : 3 colonnes côte à côte (Rameur FTMS | Cardio BLE | Mode Test & Validation)
-  /// - Standard / Invité : 2 blocs équilibrés (Rameur FTMS | Cardio BLE) + barre de validation en bas.
+  /// - Standard / Invité : 2 colonnes indépendantes (Source principale | Cardio BLE)
+  /// - Testeur : 3 colonnes indépendantes (Source principale | Cardio BLE | Mode Test)
   Widget _buildLandscapeBody({
     required I18nNotifier i18n,
     required BleFtmsService bleService,
-    required BleHeartRateService hrService,
     required BleConnectionStatus status,
     required BleConnectionStatus hrStatus,
     required int hrBpm,
-    required bool isReady,
+    required bool isPhysicalRowerConnected,
+    required bool isGarminPaired,
     required bool canUseTestMode,
   }) {
+    final primaryHeader = _resolvePrimaryPanelHeader(
+      i18n: i18n,
+      isPhysicalRowerConnected: isPhysicalRowerConnected,
+      isGarminPaired: isGarminPaired,
+    );
+
     if (!canUseTestMode) {
-      return Column(
+      return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _buildPanelCard(
-                    title: i18n.t('ble_section_rower'),
-                    icon: Icons.rowing_rounded,
-                    accent: AppColors.cyan,
-                    child: _buildRowerSection(bleService, status, compact: true),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _buildPanelCard(
-                    title: i18n.t('ble_section_hrm'),
-                    icon: Icons.favorite_rounded,
-                    accent: Colors.pinkAccent,
-                    trailingBadge: hrStatus == BleConnectionStatus.connected && hrBpm > 0
-                        ? '$hrBpm BPM'
-                        : null,
-                    child: _buildHeartRateSection(ref, status, compact: true),
-                  ),
-                ),
-              ],
+            child: _buildPanelCard(
+              title: primaryHeader.title,
+              icon: primaryHeader.icon,
+              accent: primaryHeader.accent,
+              child: _buildPrimarySourceSection(
+                bleService: bleService,
+                status: status,
+                isPhysicalRowerConnected: isPhysicalRowerConnected,
+                isGarminPaired: isGarminPaired,
+                compact: true,
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          _buildStandardLandscapeFooter(
-            i18n: i18n,
-            bleService: bleService,
-            status: status,
-            hrStatus: hrStatus,
-            hrBpm: hrBpm,
-            isReady: isReady,
+          const SizedBox(width: 10),
+          Expanded(
+            child: _buildPanelCard(
+              title: i18n.t('ble_section_hrm'),
+              icon: Icons.favorite_rounded,
+              accent: Colors.pinkAccent,
+              trailingBadge: hrStatus == BleConnectionStatus.connected && hrBpm > 0
+                  ? '$hrBpm BPM'
+                  : null,
+              child: _buildHeartRateSection(ref, status, compact: true),
+            ),
           ),
         ],
       );
@@ -501,19 +603,23 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Colonne 1 : Rameur FTMS / SmartRow
         Expanded(
           flex: 10,
           child: _buildPanelCard(
-            title: i18n.t('ble_section_rower'),
-            icon: Icons.rowing_rounded,
-            accent: AppColors.cyan,
+            title: primaryHeader.title,
+            icon: primaryHeader.icon,
+            accent: primaryHeader.accent,
             compactPadding: true,
-            child: _buildRowerSection(bleService, status, compact: true),
+            child: _buildPrimarySourceSection(
+              bleService: bleService,
+              status: status,
+              isPhysicalRowerConnected: isPhysicalRowerConnected,
+              isGarminPaired: isGarminPaired,
+              compact: true,
+            ),
           ),
         ),
         const SizedBox(width: 8),
-        // Colonne 2 : Ceinture Cardio BLE (Optionnel)
         Expanded(
           flex: 9,
           child: _buildPanelCard(
@@ -528,43 +634,15 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           ),
         ),
         const SizedBox(width: 8),
-        // Colonne 3 : Mode Test / Simulation (Testeur uniquement) + CTA Entrer
         Expanded(
-          flex: 9,
+          flex: 8,
           child: _buildPanelCard(
             title: i18n.t('ble_section_test'),
             icon: Icons.science_outlined,
             accent: const Color(0xFF10B981),
             compactPadding: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildTestModeCard(i18n, bleService, compact: true),
-                        const SizedBox(height: 8),
-                        _buildReadinessSummary(
-                          i18n: i18n,
-                          bleService: bleService,
-                          status: status,
-                          hrStatus: hrStatus,
-                          hrBpm: hrBpm,
-                          canUseTestMode: true,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _buildPrimaryEnterButton(
-                  i18n,
-                  isReady,
-                  canUseTestMode: true,
-                ),
-              ],
+            child: SingleChildScrollView(
+              child: _buildTestModeCard(i18n, bleService, compact: true),
             ),
           ),
         ),
@@ -572,141 +650,237 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     );
   }
 
-  Widget _buildStandardLandscapeFooter({
-    required I18nNotifier i18n,
-    required BleFtmsService bleService,
-    required BleConnectionStatus status,
-    required BleConnectionStatus hrStatus,
-    required int hrBpm,
-    required bool isReady,
-  }) {
-    final rowerConnected =
-        status == BleConnectionStatus.connected && !bleService.isVirtualRower;
-    final isGarminPaired = ref.watch(garminPairingProvider).isPaired;
-    final sourceReady = rowerConnected || isGarminPaired;
-    final hrConnected = hrStatus == BleConnectionStatus.connected;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.28),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      sourceReady ? Icons.check_circle : Icons.radio_button_unchecked,
-                      size: 14,
-                      color: sourceReady ? AppColors.green : Colors.white38,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        rowerConnected
-                            ? (bleService.deviceName ?? i18n.t('ble_rower_connected_short'))
-                            : (isGarminPaired
-                                ? i18n.t('garmin_pin_source_summary')
-                                : i18n.t('ble_rower_ftms_required')),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: sourceReady ? Colors.white : Colors.white70,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Icon(
-                      hrConnected ? Icons.favorite : Icons.favorite_border,
-                      size: 13,
-                      color: hrConnected ? Colors.pinkAccent : Colors.white38,
-                    ),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        hrConnected
-                            ? (hrBpm > 0
-                                ? i18n.t('ble_hr_bpm_status', {'bpm': hrBpm})
-                                : i18n.t('ble_hr_connected_short'))
-                            : i18n.t('ble_hr_optional'),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white60, fontSize: 11),
-                      ),
-                    ),
-                  ],
-                ),
-                if (widget.requireValidationToEnter && !isReady) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    i18n.t('ble_validation_rower_required_hint'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.amberAccent, fontSize: 10.5),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 200, maxWidth: 260),
-            child: _buildPrimaryEnterButton(
-              i18n,
-              isReady,
-              canUseTestMode: false,
-              compactInline: true,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Disposition Portrait (si l'utilisateur pivote son téléphone) :
-  /// onglets Rameur/Cardio + (si testeur) carte Mode Test + bouton Entrer épinglé en bas.
+  /// Disposition Portrait :
+  /// onglets Source principale / Cardio + carte scrollable + (si testeur) carte Mode Test compacte.
   Widget _buildPortraitBody({
     required I18nNotifier i18n,
     required BleFtmsService bleService,
-    required BleHeartRateService hrService,
     required BleConnectionStatus status,
     required BleConnectionStatus hrStatus,
     required int hrBpm,
-    required bool isReady,
+    required bool isPhysicalRowerConnected,
+    required bool isGarminPaired,
     required bool canUseTestMode,
   }) {
+    final primaryHeader = _resolvePrimaryPanelHeader(
+      i18n: i18n,
+      isPhysicalRowerConnected: isPhysicalRowerConnected,
+      isGarminPaired: isGarminPaired,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildPortraitTabSelector(ref),
+        _buildPortraitTabSelector(
+          ref,
+          isGarminPaired: isGarminPaired,
+        ),
         const SizedBox(height: 8),
         Expanded(
           child: _selectedPortraitTab == 0
-              ? _buildRowerSection(bleService, status, compact: false)
-              : _buildHeartRateSection(ref, status, compact: false),
+              ? _buildPanelCard(
+                  title: primaryHeader.title,
+                  icon: primaryHeader.icon,
+                  accent: primaryHeader.accent,
+                  child: _buildPrimarySourceSection(
+                    bleService: bleService,
+                    status: status,
+                    isPhysicalRowerConnected: isPhysicalRowerConnected,
+                    isGarminPaired: isGarminPaired,
+                    compact: false,
+                  ),
+                )
+              : _buildPanelCard(
+                  title: i18n.t('ble_section_hrm'),
+                  icon: Icons.favorite_rounded,
+                  accent: Colors.pinkAccent,
+                  trailingBadge:
+                      hrStatus == BleConnectionStatus.connected && hrBpm > 0
+                          ? '$hrBpm BPM'
+                          : null,
+                  child: _buildHeartRateSection(ref, status, compact: false),
+                ),
         ),
         if (canUseTestMode) ...[
           const SizedBox(height: 8),
           _buildTestModeCard(i18n, bleService, compact: true),
         ],
-        const SizedBox(height: 8),
-        _buildPrimaryEnterButton(
-          i18n,
-          isReady,
-          canUseTestMode: canUseTestMode,
-        ),
       ],
+    );
+  }
+
+  ({String title, IconData icon, Color accent}) _resolvePrimaryPanelHeader({
+    required I18nNotifier i18n,
+    required bool isPhysicalRowerConnected,
+    required bool isGarminPaired,
+  }) {
+    if (isGarminPaired) {
+      return (
+        title: i18n.t('garmin_pin_badge_connected'),
+        icon: Icons.watch_rounded,
+        accent: AppColors.green,
+      );
+    }
+    if (isPhysicalRowerConnected) {
+      return (
+        title: i18n.t('ble_section_rower'),
+        icon: Icons.rowing_rounded,
+        accent: AppColors.cyan,
+      );
+    }
+    return (
+      title: i18n.t('ble_section_source_title'),
+      icon: _selectedSourceTab == _PrimarySourceTab.garmin
+          ? Icons.watch_rounded
+          : Icons.rowing_rounded,
+      accent: _selectedSourceTab == _PrimarySourceTab.garmin
+          ? AppColors.green
+          : AppColors.cyan,
+    );
+  }
+
+  Widget _buildUnifiedFooter({
+    required I18nNotifier i18n,
+    required BleFtmsService bleService,
+    required bool isPhysicalRowerConnected,
+    required bool isGarminPaired,
+    required bool isTestModeActive,
+    required BleConnectionStatus hrStatus,
+    required int hrBpm,
+    required bool isReady,
+    required bool canUseTestMode,
+    required bool isLandscape,
+  }) {
+    final hrConnected = hrStatus == BleConnectionStatus.connected;
+
+    final String primaryStatusText;
+    if (isTestModeActive) {
+      primaryStatusText = i18n.t('ble_test_ready');
+    } else if (isPhysicalRowerConnected) {
+      primaryStatusText =
+          bleService.deviceName ?? i18n.t('ble_rower_connected_short');
+    } else if (isGarminPaired) {
+      primaryStatusText = i18n.t('garmin_pin_source_summary');
+    } else {
+      primaryStatusText = i18n.t('ble_rower_ftms_required');
+    }
+
+    final statusSummary = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isReady ? Icons.check_circle : Icons.radio_button_unchecked,
+                  size: 14,
+                  color: isReady ? AppColors.green : Colors.white38,
+                ),
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: isLandscape ? 220 : 200,
+                  ),
+                  child: Text(
+                    primaryStatusText,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isReady ? Colors.white : Colors.white70,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  hrConnected ? Icons.favorite : Icons.favorite_border,
+                  size: 13,
+                  color: hrConnected ? Colors.pinkAccent : Colors.white38,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  hrConnected
+                      ? (hrBpm > 0
+                          ? i18n.t('ble_hr_bpm_status', {'bpm': hrBpm})
+                          : i18n.t('ble_hr_connected_short'))
+                      : i18n.t('ble_hr_optional'),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white60, fontSize: 11),
+                ),
+              ],
+            ),
+          ],
+        ),
+        if (widget.requireValidationToEnter && !isReady) ...[
+          const SizedBox(height: 3),
+          Text(
+            i18n.t(
+              canUseTestMode
+                  ? 'ble_validation_required_hint'
+                  : 'ble_validation_rower_required_hint',
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.amberAccent, fontSize: 10.5),
+          ),
+        ],
+      ],
+    );
+
+    return Container(
+      key: const Key('ble_modal_footer'),
+      padding: EdgeInsets.symmetric(
+        horizontal: isLandscape ? 12 : 10,
+        vertical: isLandscape ? 8 : 9,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.32),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withOpacity(0.12)),
+      ),
+      child: isLandscape
+          ? Row(
+              children: [
+                Expanded(child: statusSummary),
+                const SizedBox(width: 12),
+                ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(minWidth: 180, maxWidth: 240),
+                  child: _buildPrimaryEnterButton(
+                    i18n,
+                    isReady,
+                    canUseTestMode: canUseTestMode,
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                statusSummary,
+                const SizedBox(height: 8),
+                _buildPrimaryEnterButton(
+                  i18n,
+                  isReady,
+                  canUseTestMode: canUseTestMode,
+                ),
+              ],
+            ),
     );
   }
 
@@ -752,7 +926,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               if (trailingBadge != null) ...[
                 const SizedBox(width: 4),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
                     color: accent.withOpacity(0.2),
                     borderRadius: BorderRadius.circular(10),
@@ -772,159 +947,727 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
             ],
           ),
           const SizedBox(height: 8),
-          Expanded(child: child),
+          Expanded(
+            child: ClipRect(child: child),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildRowerSection(
-    BleFtmsService bleService,
-    BleConnectionStatus status, {
+  /// Colonne gauche (Source principale) avec 3 états strictement exclusifs :
+  /// 1. Connecté à un Rameur FTMS : carte rameur + Broadcast Garmin FTMS + note d'exclusion (aucun bloc Garmin PIN, aucune liste de scan)
+  /// 2. Connecté à la Montre Garmin (PIN) : carte montre + Déconnecter la montre + note d'exclusion (aucun bloc FTMS, aucun Broadcast FTMS)
+  /// 3. Déconnecté : sélecteur segmenté [Rameur FTMS | Montre Garmin] + flux dédié scrollable.
+  Widget _buildPrimarySourceSection({
+    required BleFtmsService bleService,
+    required BleConnectionStatus status,
+    required bool isPhysicalRowerConnected,
+    required bool isGarminPaired,
     required bool compact,
   }) {
     final i18n = ref.read(i18nProvider.notifier);
-    final isPhysicalConnected =
-        status == BleConnectionStatus.connected && !bleService.isVirtualRower;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (isPhysicalConnected)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.cyan.withOpacity(0.14),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.cyan.withOpacity(0.7)),
+    if (isPhysicalRowerConnected) {
+      return SingleChildScrollView(
+        key: const Key('primary_source_scroll_ftms_connected'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildConnectedRowerCard(i18n, bleService),
+            const SizedBox(height: 8),
+            _buildGarminBroadcastCard(ref, compact: compact),
+            const SizedBox(height: 8),
+            _buildMutualExclusionHint(
+              i18n.t('ble_mutual_exclusion_ftms_hint'),
+              icon: Icons.info_outline_rounded,
             ),
+          ],
+        ),
+      );
+    }
+
+    if (isGarminPaired) {
+      return SingleChildScrollView(
+        key: const Key('primary_source_scroll_garmin_connected'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildConnectedGarminCard(ref, compact: compact),
+            const SizedBox(height: 8),
+            _buildMutualExclusionHint(
+              i18n.t('ble_mutual_exclusion_garmin_hint'),
+              icon: Icons.info_outline_rounded,
+            ),
+          ],
+        ),
+      );
+    }
+
+    // État Déconnecté : choix exclusif via sélecteur segmenté
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          key: const Key('primary_source_scroll_disconnected'),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.check_circle, color: AppColors.cyan, size: 16),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        i18n.t('menu_ble_connected'),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                _buildSourceSegmentedSelector(i18n),
+                const SizedBox(height: 8),
+                if (_selectedSourceTab == _PrimarySourceTab.ftms) ...[
+                  if (_savedDeviceName != null &&
+                      status != BleConnectionStatus.connecting)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: OutlinedButton.icon(
+                        icon: const Icon(
+                          Icons.history,
+                          size: 15,
                           color: AppColors.cyan,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 11.5,
                         ),
+                        label: Text(
+                          i18n.t(
+                            'ble_reconnect_device',
+                            {'name': _savedDeviceName},
+                          ),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.cyan,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          side: BorderSide(
+                            color: AppColors.cyan.withOpacity(0.5),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                        ),
+                        onPressed: () => _reconnectSavedDevice(bleService),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      bleService.isSmartRowDirect ? 'SmartRow' : 'FTMS',
-                      maxLines: 1,
-                      softWrap: false,
-                      style: const TextStyle(
-                        color: AppColors.cyan,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
+                  _buildRowerScanList(bleService, status),
+                ] else ...[
+                  _buildGarminPinPairingBody(ref, compact: compact),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSourceSegmentedSelector(I18nNotifier i18n) {
+    final isFtms = _selectedSourceTab == _PrimarySourceTab.ftms;
+    return Container(
+      key: const Key('source_segmented_selector'),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.30),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withOpacity(0.10)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _buildSegmentOption(
+              key: const Key('source_tab_ftms'),
+              label: i18n.t('ble_source_tab_ftms'),
+              icon: Icons.rowing_rounded,
+              selected: isFtms,
+              accent: AppColors.cyan,
+              onTap: () {
+                if (_selectedSourceTab == _PrimarySourceTab.ftms) return;
+                setState(() {
+                  _selectedSourceTab = _PrimarySourceTab.ftms;
+                  if (!_isHrError) _errorMessage = null;
+                });
+              },
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: _buildSegmentOption(
+              key: const Key('source_tab_garmin'),
+              label: i18n.t('ble_source_tab_garmin'),
+              icon: Icons.watch_rounded,
+              selected: !isFtms,
+              accent: AppColors.green,
+              onTap: () {
+                if (_selectedSourceTab == _PrimarySourceTab.garmin) return;
+                setState(() {
+                  _selectedSourceTab = _PrimarySourceTab.garmin;
+                  if (!_isHrError) _errorMessage = null;
+                });
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSegmentOption({
+    required Key key,
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required Color accent,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      key: key,
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? accent.withOpacity(0.18) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: selected ? accent.withOpacity(0.7) : Colors.transparent,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: selected ? accent : Colors.white54,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected ? Colors.white : Colors.white60,
                 ),
-                const SizedBox(height: 3),
-                Row(
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConnectedRowerCard(
+    I18nNotifier i18n,
+    BleFtmsService bleService,
+  ) {
+    return Container(
+      key: const Key('connected_ftms_card'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.cyan.withOpacity(0.14),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.cyan.withOpacity(0.7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.check_circle, color: AppColors.cyan, size: 16),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  i18n.t('menu_ble_connected'),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.cyan,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                bleService.isSmartRowDirect ? 'SmartRow' : 'FTMS',
+                maxLines: 1,
+                softWrap: false,
+                style: const TextStyle(
+                  color: AppColors.cyan,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  bleService.deviceName ?? i18n.t('ble_device_rower_fallback'),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+              if (bleService.lastConnectedRssi != null) ...[
+                const SizedBox(width: 6),
+                Text(
+                  '${bleService.lastConnectedRssi} dBm',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 32,
+            child: OutlinedButton(
+              key: const Key('disconnect_ftms_btn'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.redAccent,
+                side: BorderSide(color: Colors.redAccent.withOpacity(0.45)),
+                backgroundColor: Colors.redAccent.withOpacity(0.08),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: () => _disconnectPhysicalRower(bleService),
+              child: Text(
+                i18n.t('ble_disconnect_change'),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.redAccent,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConnectedGarminCard(WidgetRef ref, {required bool compact}) {
+    final i18n = ref.read(i18nProvider.notifier);
+    final garmin = ref.watch(garminPairingProvider);
+
+    return Container(
+      key: const Key('connected_garmin_card'),
+      padding: EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: compact ? 8 : 10,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.green.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.green.withOpacity(0.75)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.watch_rounded, color: AppColors.green, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: Text(
-                        bleService.deviceName ?? i18n.t('ble_device_rower_fallback'),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ),
-                    if (bleService.lastConnectedRssi != null) ...[
-                      const SizedBox(width: 6),
-                      Text(
-                        '${bleService.lastConnectedRssi} dBm',
-                        maxLines: 1,
-                        softWrap: false,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 6),
-                SizedBox(
-                  width: double.infinity,
-                  height: 30,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.redAccent,
-                      side: BorderSide(color: Colors.redAccent.withOpacity(0.45)),
-                      backgroundColor: Colors.redAccent.withOpacity(0.08),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    onPressed: () async {
-                      await bleService.disconnect();
-                      if (mounted) await bleService.startScan();
-                    },
-                    child: Text(
-                      i18n.t('ble_disconnect_change'),
+                    Text(
+                      i18n.t('garmin_pin_title'),
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
                       style: const TextStyle(
-                        color: Colors.redAccent,
-                        fontSize: 11,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      i18n.t('garmin_pin_connected_label'),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: AppColors.green,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.green.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.green.withOpacity(0.6)),
+                ),
+                child: const Text(
+                  'PIN',
+                  style: TextStyle(
+                    color: AppColors.green,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(Icons.check_circle, color: AppColors.green, size: 15),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  garmin.deviceId != null && garmin.deviceId!.isNotEmpty
+                      ? '${i18n.t('garmin_pin_connected_label')} (${garmin.deviceId})'
+                      : i18n.t('garmin_pin_connected_label'),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 32,
+            child: OutlinedButton.icon(
+              key: const Key('disconnect_garmin_btn'),
+              icon: const Icon(
+                Icons.link_off_rounded,
+                size: 14,
+                color: Colors.redAccent,
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.redAccent,
+                side: BorderSide(color: Colors.redAccent.withOpacity(0.45)),
+                backgroundColor: Colors.redAccent.withOpacity(0.08),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: _disconnectGarminWatch,
+              label: Text(
+                i18n.t('garmin_pin_disconnect_btn'),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGarminPinPairingBody(WidgetRef ref, {required bool compact}) {
+    final i18n = ref.read(i18nProvider.notifier);
+    final garmin = ref.watch(garminPairingProvider);
+    final notifier = ref.read(garminPairingProvider.notifier);
+
+    return Container(
+      key: const Key('garmin_pin_pairing_panel'),
+      padding: EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: compact ? 8 : 10,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceLight,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: garmin.hasActiveCode
+              ? AppColors.cyan.withOpacity(0.7)
+              : AppColors.cardBorder,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.watch_rounded,
+                color: garmin.hasActiveCode ? AppColors.cyan : AppColors.green,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      i18n.t('garmin_pin_title'),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      garmin.hasActiveCode
+                          ? '${i18n.t('garmin_pin_waiting')} (${garmin.formattedCountdown})'
+                          : i18n.t('garmin_pin_subtitle'),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: garmin.hasActiveCode
+                            ? AppColors.cyan
+                            : AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (garmin.errorMessage != null) ...[
+            Text(
+              garmin.errorMessage!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.redAccent, fontSize: 10.5),
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (garmin.hasActiveCode) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.black.withOpacity(0.35),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.cyan.withOpacity(0.45)),
+              ),
+              child: Column(
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SelectableText(
+                      garmin.pairingCode!,
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: compact ? 22 : 26,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 6,
+                        color: AppColors.cyan,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.8,
+                          color: AppColors.cyan,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          '${i18n.t('garmin_pin_waiting')} · ${garmin.formattedCountdown}',
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 30,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.cyan,
+                        side:
+                            BorderSide(color: AppColors.cyan.withOpacity(0.5)),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      onPressed: garmin.isGenerating
+                          ? null
+                          : () => notifier.generatePairingCode(),
+                      child: Text(
+                        i18n.t('garmin_pin_regenerate_btn'),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SizedBox(
+                    height: 30,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white70,
+                        side: const BorderSide(color: Colors.white24),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      onPressed: () => notifier.cancelPairingCode(),
+                      child: Text(
+                        i18n.t('garmin_pin_cancel_btn'),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ],
             ),
-          )
-        else if (_savedDeviceName != null &&
-            status != BleConnectionStatus.connecting)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.history, size: 15, color: AppColors.cyan),
-              label: Text(
-                i18n.t('ble_reconnect_device', {'name': _savedDeviceName}),
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11.5, color: AppColors.cyan),
+          ] else ...[
+            SizedBox(
+              height: 36,
+              child: ElevatedButton.icon(
+                key: const Key('garmin_pin_generate_btn'),
+                icon: garmin.isGenerating
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.black,
+                        ),
+                      )
+                    : const Icon(Icons.pin_outlined, size: 16),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.green,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                onPressed: garmin.isGenerating
+                    ? null
+                    : () => notifier.generatePairingCode(),
+                label: Text(
+                  i18n.t('garmin_pin_generate_btn'),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
-              style: OutlinedButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                side: BorderSide(color: AppColors.cyan.withOpacity(0.5)),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMutualExclusionHint(
+    String text, {
+    required IconData icon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: Colors.white.withOpacity(0.08)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 14, color: Colors.white54),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: Colors.white60,
+                fontSize: 10.5,
+                height: 1.3,
               ),
-              onPressed: () => _reconnectSavedDevice(bleService),
             ),
           ),
-        Expanded(child: _buildRowerScanList(bleService, status)),
-        const SizedBox(height: 6),
-        _buildGarminPinCard(ref, compact: compact),
-        const SizedBox(height: 6),
-        _buildGarminBroadcastCard(ref, compact: compact),
-      ],
+        ],
+      ),
     );
   }
 
@@ -980,7 +1723,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           ),
           const SizedBox(height: 4),
           ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 38),
+            constraints: const BoxConstraints(minHeight: 36),
             child: ElevatedButton.icon(
               icon: Icon(
                 isActive ? Icons.check_circle_outline : Icons.play_arrow_rounded,
@@ -1016,148 +1759,49 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     );
   }
 
-  Widget _buildReadinessSummary({
-    required I18nNotifier i18n,
-    required BleFtmsService bleService,
-    required BleConnectionStatus status,
-    required BleConnectionStatus hrStatus,
-    required int hrBpm,
-    required bool canUseTestMode,
-  }) {
-    final isTestModeActive = canUseTestMode && bleService.isVirtualRower;
-    final isPhysicalConnected =
-        status == BleConnectionStatus.connected && !bleService.isVirtualRower;
-    final isGarminPaired = ref.watch(garminPairingProvider).isPaired;
-    final rowerReady = isPhysicalConnected || isTestModeActive || isGarminPaired;
-    final hrConnected = hrStatus == BleConnectionStatus.connected;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.24),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                rowerReady ? Icons.check_circle : Icons.radio_button_unchecked,
-                size: 14,
-                color: rowerReady ? AppColors.green : Colors.white38,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  isTestModeActive
-                      ? i18n.t('ble_test_ready')
-                      : (isPhysicalConnected
-                          ? (bleService.deviceName ?? i18n.t('ble_rower_connected_short'))
-                          : (isGarminPaired
-                              ? i18n.t('garmin_pin_source_summary')
-                              : i18n.t('ble_rower_not_connected'))),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: rowerReady ? Colors.white : Colors.white60,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Icon(
-                hrConnected ? Icons.favorite : Icons.favorite_border,
-                size: 14,
-                color: hrConnected ? Colors.pinkAccent : Colors.white38,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  hrConnected
-                      ? (hrBpm > 0 ? i18n.t('ble_hr_bpm_status', {'bpm': hrBpm}) : i18n.t('ble_hr_connected_short'))
-                      : i18n.t('ble_hr_optional'),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white60, fontSize: 11),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildPrimaryEnterButton(
     I18nNotifier i18n,
     bool isReady, {
     required bool canUseTestMode,
-    bool compactInline = false,
   }) {
     final canPress = !widget.requireValidationToEnter || isReady;
     final label = widget.requireValidationToEnter
         ? (widget.enterButtonLabel ?? i18n.t('ble_enter_race_cta'))
         : i18n.t('ble_close_cta');
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (!compactInline && widget.requireValidationToEnter && !isReady)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 5),
-            child: Text(
-              i18n.t(
-                canUseTestMode
-                    ? 'ble_validation_required_hint'
-                    : 'ble_validation_rower_required_hint',
-              ),
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.amberAccent, fontSize: 10.5),
-            ),
-          ),
-        SizedBox(
-          height: 42,
-          child: ElevatedButton.icon(
-            icon: Icon(
-              canPress ? Icons.rowing_rounded : Icons.lock_outline_rounded,
-              size: 18,
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: canPress ? AppColors.cyan : Colors.white12,
-              disabledBackgroundColor: Colors.white10,
-              disabledForegroundColor: Colors.white38,
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
-              ),
-            ),
-            onPressed: canPress ? () => Navigator.of(context).pop(true) : null,
-            label: Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
-            ),
+    return SizedBox(
+      height: 40,
+      child: ElevatedButton.icon(
+        key: const Key('ble_modal_primary_cta'),
+        icon: Icon(
+          canPress ? Icons.rowing_rounded : Icons.lock_outline_rounded,
+          size: 18,
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: canPress ? AppColors.cyan : Colors.white12,
+          disabledBackgroundColor: Colors.white10,
+          disabledForegroundColor: Colors.white38,
+          foregroundColor: Colors.black,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(11),
           ),
         ),
-      ],
+        onPressed: canPress ? () => Navigator.of(context).pop(true) : null,
+        label: Text(
+          label,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+        ),
+      ),
     );
   }
 
-  Widget _buildPortraitTabSelector(WidgetRef ref) {
+  Widget _buildPortraitTabSelector(
+    WidgetRef ref, {
+    required bool isGarminPaired,
+  }) {
     final i18n = ref.read(i18nProvider.notifier);
     final hrStatus = ref.watch(hrConnectionStatusProvider).valueOrNull ??
         ref.read(bleHeartRateServiceProvider).currentStatus;
@@ -1177,23 +1821,30 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
               decoration: BoxDecoration(
                 color: _selectedPortraitTab == 0
-                    ? AppColors.cyan.withOpacity(0.16)
+                    ? (isGarminPaired ? AppColors.green : AppColors.cyan)
+                        .withOpacity(0.16)
                     : AppColors.surfaceLight,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: _selectedPortraitTab == 0
-                      ? AppColors.cyan
+                      ? (isGarminPaired ? AppColors.green : AppColors.cyan)
                       : AppColors.cardBorder,
                 ),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.rowing, size: 15, color: AppColors.cyan),
+                  Icon(
+                    isGarminPaired ? Icons.watch_rounded : Icons.rowing,
+                    size: 15,
+                    color: isGarminPaired ? AppColors.green : AppColors.cyan,
+                  ),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      i18n.t('ble_tab_rower'),
+                      isGarminPaired
+                          ? i18n.t('ble_source_tab_garmin')
+                          : i18n.t('ble_tab_rower'),
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
@@ -1235,7 +1886,11 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.favorite, size: 15, color: Colors.pinkAccent),
+                  const Icon(
+                    Icons.favorite,
+                    size: 15,
+                    color: Colors.pinkAccent,
+                  ),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
@@ -1272,7 +1927,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
         final results = snap.data ?? [];
 
         if (status == BleConnectionStatus.connecting) {
-          return Center(
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -1289,7 +1945,8 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
         }
 
         if (results.isEmpty) {
-          return Center(
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 6),
             child: Text(
               status == BleConnectionStatus.scanning
                   ? i18n.t('ble_scanning_rowers')
@@ -1301,13 +1958,19 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
         }
 
         return ListView.separated(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
           itemCount: results.length,
           separatorBuilder: (_, __) =>
               const Divider(color: AppColors.cardBorder, height: 10),
           itemBuilder: (context, index) {
             final r = results[index];
-            final name = BleFtmsService.resolveScanResultName(r, languageCode: ref.read(i18nProvider));
-            final isSmartRowPulley = BleFtmsService.isSmartRowDirectScanResult(r);
+            final name = BleFtmsService.resolveScanResultName(
+              r,
+              languageCode: ref.read(i18nProvider),
+            );
+            final isSmartRowPulley =
+                BleFtmsService.isSmartRowDirectScanResult(r);
             final isFtmsExr = BleFtmsService.isFtmsOrExrScanResult(r);
             final String modeLabel = isSmartRowPulley
                 ? i18n.t('ble_mode_smartrow_direct')
@@ -1334,19 +1997,22 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                style:
+                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
               ),
               subtitle: Text(
                 '$modeLabel · ${r.rssi} dBm',
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                style:
+                    const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
               ),
               trailing: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 ),
                 onPressed: () => _connectToScanResult(bleService, r),
                 child: Text(
@@ -1373,554 +2039,295 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     final i18n = ref.read(i18nProvider.notifier);
     final hrStatus = ref.watch(hrConnectionStatusProvider).valueOrNull ??
         hrService.currentStatus;
-    final hrBpm = ref.watch(hrBpmStreamProvider).valueOrNull ?? hrService.currentBpm;
+    final hrBpm =
+        ref.watch(hrBpmStreamProvider).valueOrNull ?? hrService.currentBpm;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (hrStatus == BleConnectionStatus.connected)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.pinkAccent.withOpacity(0.14),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.pinkAccent.withOpacity(0.6)),
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          key: const Key('heart_rate_scroll'),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.favorite, color: Colors.pinkAccent, size: 16),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        i18n.t('menu_ble_connected'),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.pinkAccent,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        hrService.deviceName ?? i18n.t('ble_device_hr_fallback'),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      hrBpm > 0 ? '$hrBpm BPM' : i18n.t('ble_hr_waiting_bpm'),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: hrBpm > 0
-                            ? const Color(0xFF34D399)
-                            : Colors.pinkAccent,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                SizedBox(
-                  width: double.infinity,
-                  height: 30,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.redAccent,
-                      side: BorderSide(color: Colors.redAccent.withOpacity(0.45)),
-                      backgroundColor: Colors.redAccent.withOpacity(0.08),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    onPressed: () async {
-                      await hrService.disconnect();
-                      if (mounted) {
-                        await ref.read(bleFtmsServiceProvider).startScan();
-                      }
-                    },
-                    child: Text(
-                      i18n.t('ble_disconnect_change'),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.redAccent,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else if (_savedHrDeviceName != null &&
-            hrStatus != BleConnectionStatus.connecting)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.history, size: 15, color: Colors.pinkAccent),
-              label: Text(
-                i18n.t('ble_reconnect_device', {'name': _savedHrDeviceName}),
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11.5, color: Colors.pinkAccent),
-              ),
-              style: OutlinedButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                side: BorderSide(color: Colors.pinkAccent.withOpacity(0.5)),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              ),
-              onPressed: () => _reconnectSavedHrDevice(hrService),
-            ),
-          ),
-        Expanded(
-          child: StreamBuilder<List<ScanResult>>(
-            stream: hrService.scanResultsStream,
-            builder: (context, snap) {
-              if (hrStatus == BleConnectionStatus.connecting) {
-                return Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const CircularProgressIndicator(color: Colors.pinkAccent),
-                      const SizedBox(height: 10),
-                      Text(
-                        i18n.t('ble_connecting_hr'),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ],
-                  ),
-                );
-              }
-
-              final results = snap.data ?? [];
-              if (results.isEmpty) {
-                return Center(
-                  child: Text(
-                    scanStatus == BleConnectionStatus.scanning
-                        ? i18n.t('ble_scanning_hr')
-                        : i18n.t('ble_no_hr_detected'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 11.5,
-                    ),
-                  ),
-                );
-              }
-
-              return ListView.separated(
-                itemCount: results.length,
-                separatorBuilder: (_, __) =>
-                    const Divider(color: AppColors.cardBorder, height: 10),
-                itemBuilder: (context, index) {
-                  final r = results[index];
-                  final name = BleHeartRateService.resolveScanResultName(r, languageCode: ref.read(i18nProvider));
-                  final hasUuid = r.advertisementData.serviceUuids
-                      .any((u) => u.toString().toLowerCase().contains('180d'));
-                  final subtitle = hasUuid
-                      ? i18n.t('ble_hr_subtitle_uuid', {'rssi': r.rssi})
-                      : i18n.t('ble_hr_subtitle_watch', {'rssi': r.rssi});
-
-                  return ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    minLeadingWidth: 0,
-                    horizontalTitleGap: 8,
-                    leading: const CircleAvatar(
-                      radius: 15,
-                      backgroundColor: AppColors.surfaceLight,
-                      child: Icon(
-                        Icons.favorite,
-                        color: Colors.pinkAccent,
-                        size: 15,
-                      ),
-                    ),
-                    title: Text(
-                      name,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                    ),
-                    subtitle: Text(
-                      subtitle,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                    trailing: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        backgroundColor: Colors.pinkAccent,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                      ),
-                      onPressed: () => _connectToHrScanResult(hrService, r),
-                      child: Text(
-                        i18n.t('ble_btn_connect'),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 10.5),
-                      ),
-                    ),
-                  );
-                },
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildGarminPinCard(WidgetRef ref, {required bool compact}) {
-    final i18n = ref.read(i18nProvider.notifier);
-    final garmin = ref.watch(garminPairingProvider);
-    final notifier = ref.read(garminPairingProvider.notifier);
-    final expanded = _showGarminPinPanel || garmin.isPaired || garmin.hasActiveCode;
-
-    final Color borderColor = garmin.isPaired
-        ? AppColors.green.withOpacity(0.75)
-        : (garmin.hasActiveCode
-            ? AppColors.cyan.withOpacity(0.7)
-            : AppColors.cardBorder);
-
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: compact ? 6 : 8,
-      ),
-      decoration: BoxDecoration(
-        color: garmin.isPaired
-            ? AppColors.green.withOpacity(0.12)
-            : AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: borderColor),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () {
-              setState(() => _showGarminPinPanel = !expanded);
-            },
-            child: Row(
-              children: [
-                Icon(
-                  Icons.watch_rounded,
-                  color: garmin.isPaired
-                      ? AppColors.green
-                      : (garmin.hasActiveCode ? AppColors.cyan : Colors.white70),
-                  size: 18,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        i18n.t('garmin_pin_title'),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                      Text(
-                        garmin.isPaired
-                            ? i18n.t('garmin_pin_connected_label')
-                            : (garmin.hasActiveCode
-                                ? '${i18n.t('garmin_pin_waiting')} (${garmin.formattedCountdown})'
-                                : i18n.t('garmin_pin_subtitle')),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: garmin.isPaired
-                              ? AppColors.green
-                              : (garmin.hasActiveCode
-                                  ? AppColors.cyan
-                                  : AppColors.textMuted),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                if (garmin.isPaired)
+                if (hrStatus == BleConnectionStatus.connected)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
-                      color: AppColors.green.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.green.withOpacity(0.6)),
+                      color: Colors.pinkAccent.withOpacity(0.14),
+                      borderRadius: BorderRadius.circular(10),
+                      border:
+                          Border.all(color: Colors.pinkAccent.withOpacity(0.6)),
                     ),
-                    child: const Text(
-                      'PIN',
-                      style: TextStyle(
-                        color: AppColors.green,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  )
-                else
-                  Icon(
-                    expanded ? Icons.expand_less : Icons.expand_more,
-                    color: Colors.white60,
-                    size: 18,
-                  ),
-              ],
-            ),
-          ),
-          if (expanded) ...[
-            const SizedBox(height: 8),
-            if (garmin.errorMessage != null) ...[
-              Text(
-                garmin.errorMessage!,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.redAccent, fontSize: 10.5),
-              ),
-              const SizedBox(height: 6),
-            ],
-            if (garmin.isPaired) ...[
-              Row(
-                children: [
-                  const Icon(Icons.check_circle, color: AppColors.green, size: 15),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      garmin.deviceId != null && garmin.deviceId!.isNotEmpty
-                          ? '${i18n.t('garmin_pin_connected_label')} (${garmin.deviceId})'
-                          : i18n.t('garmin_pin_connected_label'),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              SizedBox(
-                height: 30,
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.link_off_rounded, size: 14, color: Colors.redAccent),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.redAccent,
-                    side: BorderSide(color: Colors.redAccent.withOpacity(0.45)),
-                    backgroundColor: Colors.redAccent.withOpacity(0.08),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  onPressed: () => notifier.disconnectWatch(),
-                  label: Text(
-                    i18n.t('garmin_pin_disconnect_btn'),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-            ] else if (garmin.hasActiveCode) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.35),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.cyan.withOpacity(0.45)),
-                ),
-                child: Column(
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: SelectableText(
-                        garmin.pairingCode!,
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: compact ? 22 : 26,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 6,
-                          color: AppColors.cyan,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SizedBox(
-                          width: 12,
-                          height: 12,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 1.8,
-                            color: AppColors.cyan,
-                          ),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.favorite,
+                              color: Colors.pinkAccent,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                i18n.t('menu_ble_connected'),
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.pinkAccent,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            '${i18n.t('garmin_pin_waiting')} · ${garmin.formattedCountdown}',
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+                        const SizedBox(height: 3),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                hrService.deviceName ??
+                                    i18n.t('ble_device_hr_fallback'),
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              hrBpm > 0
+                                  ? '$hrBpm BPM'
+                                  : i18n.t('ble_hr_waiting_bpm'),
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: hrBpm > 0
+                                    ? const Color(0xFF34D399)
+                                    : Colors.pinkAccent,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 30,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.redAccent,
+                              side: BorderSide(
+                                color: Colors.redAccent.withOpacity(0.45),
+                              ),
+                              backgroundColor:
+                                  Colors.redAccent.withOpacity(0.08),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            onPressed: () async {
+                              await hrService.disconnect();
+                              if (mounted) {
+                                await ref
+                                    .read(bleFtmsServiceProvider)
+                                    .startScan();
+                              }
+                            },
+                            child: Text(
+                              i18n.t('ble_disconnect_change'),
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.redAccent,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 30,
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.cyan,
-                          side: BorderSide(color: AppColors.cyan.withOpacity(0.5)),
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
+                  )
+                else if (_savedHrDeviceName != null &&
+                    hrStatus != BleConnectionStatus.connecting)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: OutlinedButton.icon(
+                      icon: const Icon(
+                        Icons.history,
+                        size: 15,
+                        color: Colors.pinkAccent,
+                      ),
+                      label: Text(
+                        i18n.t(
+                          'ble_reconnect_device',
+                          {'name': _savedHrDeviceName},
                         ),
-                        onPressed: garmin.isGenerating
-                            ? null
-                            : () => notifier.generatePairingCode(),
-                        child: Text(
-                          i18n.t('garmin_pin_regenerate_btn'),
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: Colors.pinkAccent,
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: SizedBox(
-                      height: 30,
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white70,
-                          side: const BorderSide(color: Colors.white24),
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        side: BorderSide(
+                          color: Colors.pinkAccent.withOpacity(0.5),
                         ),
-                        onPressed: () {
-                          notifier.cancelPairingCode();
-                          setState(() => _showGarminPinPanel = false);
-                        },
-                        child: Text(
-                          i18n.t('garmin_pin_cancel_btn'),
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
                         ),
                       ),
+                      onPressed: () => _reconnectSavedHrDevice(hrService),
                     ),
                   ),
-                ],
-              ),
-            ] else ...[
-              SizedBox(
-                height: 34,
-                child: ElevatedButton.icon(
-                  icon: garmin.isGenerating
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.black,
+                StreamBuilder<List<ScanResult>>(
+                  stream: hrService.scanResultsStream,
+                  builder: (context, snap) {
+                    if (hrStatus == BleConnectionStatus.connecting) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const CircularProgressIndicator(
+                              color: Colors.pinkAccent,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              i18n.t('ble_connecting_hr'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    final results = snap.data ?? [];
+                    if (results.isEmpty) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 22,
+                          horizontal: 6,
+                        ),
+                        child: Text(
+                          scanStatus == BleConnectionStatus.scanning
+                              ? i18n.t('ble_scanning_hr')
+                              : i18n.t('ble_no_hr_detected'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 11.5,
                           ),
-                        )
-                      : const Icon(Icons.pin_outlined, size: 16),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.cyan,
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  onPressed: garmin.isGenerating
-                      ? null
-                      : () => notifier.generatePairingCode(),
-                  label: Text(
-                    i18n.t('garmin_pin_generate_btn'),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-                  ),
+                        ),
+                      );
+                    }
+
+                    return ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: results.length,
+                      separatorBuilder: (_, __) =>
+                          const Divider(color: AppColors.cardBorder, height: 10),
+                      itemBuilder: (context, index) {
+                        final r = results[index];
+                        final name = BleHeartRateService.resolveScanResultName(
+                          r,
+                          languageCode: ref.read(i18nProvider),
+                        );
+                        final hasUuid = r.advertisementData.serviceUuids.any(
+                          (u) => u.toString().toLowerCase().contains('180d'),
+                        );
+                        final subtitle = hasUuid
+                            ? i18n.t('ble_hr_subtitle_uuid', {'rssi': r.rssi})
+                            : i18n.t('ble_hr_subtitle_watch', {'rssi': r.rssi});
+
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          minLeadingWidth: 0,
+                          horizontalTitleGap: 8,
+                          leading: const CircleAvatar(
+                            radius: 15,
+                            backgroundColor: AppColors.surfaceLight,
+                            child: Icon(
+                              Icons.favorite,
+                              color: Colors.pinkAccent,
+                              size: 15,
+                            ),
+                          ),
+                          title: Text(
+                            name,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                          subtitle: Text(
+                            subtitle,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          trailing: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              backgroundColor: Colors.pinkAccent,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                            ),
+                            onPressed: () =>
+                                _connectToHrScanResult(hrService, r),
+                            child: Text(
+                              i18n.t('ble_btn_connect'),
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 10.5),
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
                 ),
-              ),
-            ],
-          ],
-        ],
-      ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1939,16 +2346,23 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
       statusText = i18n.t('ble_broadcast_off');
     } else if (broadcast.hasConnectedWatch) {
       accentColor = AppColors.green;
-      statusText = i18n.t('ble_broadcast_connected', {'count': broadcast.subscribedCount});
+      statusText = i18n.t(
+        'ble_broadcast_connected',
+        {'count': broadcast.subscribedCount},
+      );
     } else {
       accentColor = AppColors.cyan;
-      statusText = i18n.t('ble_broadcast_active', {'name': BleFtmsBroadcasterService.advertisedDeviceName});
+      statusText = i18n.t(
+        'ble_broadcast_active',
+        {'name': BleFtmsBroadcasterService.advertisedDeviceName},
+      );
     }
 
     return Container(
+      key: const Key('garmin_broadcast_card'),
       padding: EdgeInsets.symmetric(
         horizontal: 10,
-        vertical: compact ? 5 : 8,
+        vertical: compact ? 6 : 8,
       ),
       decoration: BoxDecoration(
         color: AppColors.surfaceLight,
@@ -1970,6 +2384,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   i18n.t('ble_broadcast_title'),
@@ -2000,6 +2415,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
             ),
           ),
           Switch.adaptive(
+            key: const Key('garmin_broadcast_switch'),
             value: broadcast.isEnabled,
             activeColor: AppColors.cyan,
             onChanged: (value) => notifier.setEnabled(value),

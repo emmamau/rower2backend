@@ -7,6 +7,7 @@ import '../../../core/storage/secure_storage_service.dart';
 import '../models/rowing_metrics.dart';
 import 'ble_ftms_encoder.dart';
 import 'ble_ftms_service.dart';
+import 'garmin_pairing_service.dart';
 
 class FtmsBroadcastState {
   final bool isEnabled;
@@ -47,7 +48,15 @@ final bleFtmsBroadcasterProvider =
     storage,
     bleService,
     translate: (key, [params]) => ref.read(i18nProvider.notifier).t(key, params),
+    canEnableBroadcast: () =>
+        bleService.isPhysicalRowerConnected &&
+        !ref.read(garminPairingProvider).isPaired,
   );
+  ref.listen<GarminPairingState>(garminPairingProvider, (_, next) {
+    if (next.isPaired && service.state.isEnabled) {
+      service.setEnabled(false);
+    }
+  });
   ref.onDispose(() => service.dispose());
   return service;
 });
@@ -63,8 +72,10 @@ class BleFtmsBroadcasterService extends StateNotifier<FtmsBroadcastState> {
   final SecureStorageService _storage;
   final BleFtmsService _bleService;
   final String Function(String key, [Map<String, dynamic>? params])? _translate;
+  final bool Function()? _canEnableBroadcast;
 
   StreamSubscription<dynamic>? _nativeEventsSub;
+  StreamSubscription<BleConnectionStatus>? _bleStatusSub;
   StreamSubscription<RowingMetrics>? _metricsSub;
   Timer? _heartbeatTimer;
   DateTime _lastPacketSentAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -74,10 +85,22 @@ class BleFtmsBroadcasterService extends StateNotifier<FtmsBroadcastState> {
     this._storage,
     this._bleService, {
     String Function(String key, [Map<String, dynamic>? params])? translate,
+    bool Function()? canEnableBroadcast,
   })  : _translate = translate,
+        _canEnableBroadcast = canEnableBroadcast,
         super(const FtmsBroadcastState()) {
     _listenNativeEvents();
+    _listenBleStatus();
     _restorePersistedState();
+  }
+
+  void _listenBleStatus() {
+    _bleStatusSub = _bleService.statusStream.listen((_) {
+      if (_disposed) return;
+      if (state.isEnabled && !_bleService.isPhysicalRowerConnected) {
+        setEnabled(false);
+      }
+    });
   }
 
   String _tr(String key, [Map<String, dynamic>? params]) {
@@ -118,6 +141,9 @@ class BleFtmsBroadcasterService extends StateNotifier<FtmsBroadcastState> {
     try {
       final savedEnabled = await _storage.getFtmsBroadcastEnabled();
       if (!_disposed && savedEnabled) {
+        if (_canEnableBroadcast != null && !_canEnableBroadcast!()) {
+          return;
+        }
         await setEnabled(true);
       }
     } catch (e) {
@@ -129,6 +155,15 @@ class BleFtmsBroadcasterService extends StateNotifier<FtmsBroadcastState> {
 
   /// Active ou désactive le mode broadcast BLE FTMS et persiste le choix utilisateur.
   Future<void> setEnabled(bool enabled) async {
+    if (enabled && _canEnableBroadcast != null && !_canEnableBroadcast!()) {
+      await _storage.saveFtmsBroadcastEnabled(false);
+      await _stopInternal();
+      if (!_disposed) {
+        state = const FtmsBroadcastState(isEnabled: false);
+      }
+      return;
+    }
+
     await _storage.saveFtmsBroadcastEnabled(enabled);
 
     if (!enabled) {
@@ -235,6 +270,7 @@ class BleFtmsBroadcasterService extends StateNotifier<FtmsBroadcastState> {
   void dispose() {
     _disposed = true;
     _nativeEventsSub?.cancel();
+    _bleStatusSub?.cancel();
     _metricsSub?.cancel();
     _heartbeatTimer?.cancel();
     super.dispose();
