@@ -211,7 +211,7 @@ Future<void> _pumpModal(
   });
 
   final apiClient = ApiClient(storage);
-  final socketService = RealtimeSocketService();
+  final socketService = RealtimeSocketService(storage);
 
   await tester.pumpWidget(
     ProviderScope(
