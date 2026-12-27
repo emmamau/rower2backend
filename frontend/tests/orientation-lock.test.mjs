@@ -56,9 +56,9 @@ test('1. OrientationLockController starts unlocked (auto-rotation active by defa
   assert.equal(initial.currentOrientation, 'portrait');
   assert.equal(lockCalls.length, 0);
 
-  // Entering fullscreen / immersive mode while unlocked must NEVER force a lock
+  // Entering fullscreen / immersive mode while unlocked engages full-sensor 'any' (never forces landscape!)
   await ctrl.reapplyIfLocked();
-  assert.equal(lockCalls.length, 0);
+  assert.deepEqual(lockCalls, ['any']);
   assert.equal(ctrl.getSnapshot().isLocked, false);
   assert.equal(docAttr, null);
 
@@ -98,13 +98,14 @@ test('2. Toggling lock freezes current orientation, preserves it across immersiv
   assert.equal(reapplied.lockedOrientation, 'landscape');
   assert.deepEqual(lockCalls, ['landscape', 'landscape']);
 
-  // Second click: unlocks and restores auto-rotation
+  // Second click: unlocks, engages full-sensor 'any' auto-rotation, and clears lock state
   const unlocked = await ctrl.toggle();
   assert.equal(unlocked.isLocked, false);
   assert.equal(unlocked.lockedOrientation, null);
   assert.equal(unlocked.isNativeLockActive, false);
-  assert.equal(unlockCalls, 1);
+  assert.deepEqual(lockCalls, ['landscape', 'landscape', 'any']);
   assert.equal(docAttr, null);
+  assert.equal(unlockCalls, 0);
 });
 
 test('3. Graceful fallback when native screen.orientation.lock() is unsupported or blocked (iOS Safari)', async () => {
@@ -234,27 +235,39 @@ test('5. Angular templates, CSS, TS, and all 6 locales expose the mobile orienta
 
   // enterFullscreen upgrades pseudo-fullscreen -> native fullscreen on user gesture
   assert.match(appTs, /async enterFullscreen\(\): Promise<void>\s*\{\s*if \(typeof document === 'undefined'\) return;\s*if \(this\.checkNativeFullscreen\(\)\) return;/);
+  assert.match(appTs, /window\.addEventListener\('click',\s*this\.userInteractionWakeLockHandler,\s*\{\s*capture:\s*true,\s*passive:\s*true\s*\}\)/);
+  assert.match(appTs, /window\.addEventListener\('touchend',\s*this\.userInteractionWakeLockHandler,\s*\{\s*capture:\s*true,\s*passive:\s*true\s*\}\)/);
   const appHeaderHtml = fs.readFileSync(
     path.join(frontendSrc, 'app/components/app-header/app-header.component.html'),
     'utf8'
   );
   assert.match(appHeaderHtml, /class="btn-orientation-lock/);
+
+  // PWA manifest declares orientation: any and is linked from index.html
+  const manifestJson = JSON.parse(
+    fs.readFileSync(path.resolve(frontendSrc, '../public/manifest.webmanifest'), 'utf8')
+  );
+  assert.equal(manifestJson.orientation, 'any');
+  const indexHtml = fs.readFileSync(path.join(frontendSrc, 'index.html'), 'utf8');
+  assert.match(indexHtml, /<link rel="manifest" href="\/manifest\.webmanifest">/);
 });
 
-test('6. Gravity and Euler sensor detectors identify portrait/landscape and ignore flat-on-table or jitter', () => {
-  // Upright portrait (even on steep rowing mount)
+test('6. Gravity and Euler sensor detectors identify portrait/landscape across hand-held and rower-mount tilts', () => {
+  // Upright portrait (vertical and 35-deg hand-held tilt)
   assert.equal(detectOrientationFromGravity(0.4, 9.5, 1.5), 'portrait');
-  // Sideways landscape (left or right)
+  assert.equal(detectOrientationFromGravity(0.8, 5.5, 8.0), 'portrait');
+  // Sideways landscape (vertical and 35-deg hand-held / rower console tilt)
   assert.equal(detectOrientationFromGravity(9.4, 0.8, 1.8), 'landscape');
-  assert.equal(detectOrientationFromGravity(-9.2, 1.1, 2.0), 'landscape');
+  assert.equal(detectOrientationFromGravity(-5.4, 0.9, 8.0), 'landscape');
   // Flat on table -> ignored (null)
   assert.equal(detectOrientationFromGravity(0.5, 0.6, 9.7), null);
   // 45-degree diagonal deadzone -> ignored (null)
   assert.equal(detectOrientationFromGravity(5.0, 5.2, 4.0), null);
 
-  // Euler fallback
+  // Euler fallback (including gentle 35-deg tilt)
   assert.equal(detectOrientationFromEuler(72, 5), 'portrait');
   assert.equal(detectOrientationFromEuler(10, 75), 'landscape');
+  assert.equal(detectOrientationFromEuler(12, 35), 'landscape');
   assert.equal(detectOrientationFromEuler(5, 8), null);
 });
 
@@ -269,7 +282,7 @@ test('7. Sensor-driven auto-rotation rotates automatically even when OS auto-rot
       lockCalls.push(o);
       if (o.startsWith('landscape')) {
         viewport = { width: 844, height: 390 };
-      } else {
+      } else if (o.startsWith('portrait')) {
         viewport = { width: 390, height: 844 };
       }
     },
@@ -280,12 +293,12 @@ test('7. Sensor-driven auto-rotation rotates automatically even when OS auto-rot
   assert.equal(await ctrl.handleSensorOrientation('landscape', 1000), false);
   assert.equal(lockCalls.length, 0);
 
-  // After >= 300ms steady landscape tilt -> automatically rotates via screen.orientation.lock('landscape')
+  // After >= 280ms steady landscape tilt -> automatically rotates via screen.orientation.lock('landscape')
   assert.equal(await ctrl.handleSensorOrientation('landscape', 1350), true);
   assert.deepEqual(lockCalls, ['landscape']);
   assert.equal(ctrl.getSnapshot().currentOrientation, 'landscape');
 
-  // Rotate phone back upright -> after 300ms steady portrait + cooldown -> rotates back to portrait
+  // Rotate phone back upright -> after 280ms steady portrait + cooldown -> rotates back to portrait
   assert.equal(await ctrl.handleSensorOrientation('portrait', 2000), false);
   assert.equal(await ctrl.handleSensorOrientation('portrait', 2350), true);
   assert.deepEqual(lockCalls, ['landscape', 'portrait']);
@@ -299,9 +312,9 @@ test('7. Sensor-driven auto-rotation rotates automatically even when OS auto-rot
   assert.equal(ctrl.getSnapshot().currentOrientation, 'portrait');
   assert.deepEqual(lockCalls, ['landscape', 'portrait', 'portrait']);
 
-  // Unlock while phone is physically sideways -> immediately aligns to landscape!
+  // Unlock while phone is physically sideways -> calls lock('any') + aligns immediately to landscape!
   await ctrl.toggle();
   assert.equal(ctrl.getSnapshot().isLocked, false);
   assert.equal(ctrl.getSnapshot().currentOrientation, 'landscape');
-  assert.deepEqual(lockCalls, ['landscape', 'portrait', 'portrait', 'landscape']);
+  assert.deepEqual(lockCalls, ['landscape', 'portrait', 'portrait', 'any', 'landscape']);
 });

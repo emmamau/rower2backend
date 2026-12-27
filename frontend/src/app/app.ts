@@ -1580,15 +1580,23 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private userExplicitlyExitedFullscreen = false;
 
-  private readonly userInteractionWakeLockHandler = () => {
+  private readonly userInteractionWakeLockHandler = (event?: Event) => {
     if (!this.wakeLockService.isLockActive() && this.wakeLockService.isSupported()) {
       this.enableScreenWakeLock();
     }
     this.orientationLockService.requestSensorPermissionIfNeeded();
+    // Ne pas relancer le plein écran si l'utilisateur clique sur un bouton de sortie/accueil
+    const targetEl = event?.target instanceof Element ? event.target : null;
+    if (
+      targetEl?.closest?.(
+        '.btn-quick-immersive, .btn-quick-fullscreen, .btn-quick-home, .pure-header-logo, .btn-cockpit-mobile-quit'
+      )
+    ) {
+      return;
+    }
     // Sur mobile/tablette en vue course (Régate/Cockpit), passer en plein écran natif
-    // dès le premier geste utilisateur si on était resté en pseudo-fullscreen, afin que
-    // l'API screen.orientation.lock() pilotée par capteur fonctionne même si la rotation
-    // auto système Android est désactivée.
+    // dès le premier clic / touchend si on était resté en pseudo-fullscreen, afin que
+    // screen.orientation.lock('any' | 'landscape' | 'portrait') fonctionne nativement sur Android Chrome.
     if (
       this.isMobileOrTablet &&
       (this.siteView === 'regatta' || this.siteView === 'cockpit') &&
@@ -1883,6 +1891,8 @@ export class AppComponent implements OnInit, OnDestroy {
       window.addEventListener('orientationchange', this.resizeListener);
       window.addEventListener('pointerdown', this.userInteractionWakeLockHandler, { passive: true });
       window.addEventListener('touchstart', this.userInteractionWakeLockHandler, { passive: true });
+      window.addEventListener('touchend', this.userInteractionWakeLockHandler, { capture: true, passive: true });
+      window.addEventListener('click', this.userInteractionWakeLockHandler, { capture: true, passive: true });
       window.addEventListener('keydown', this.escapeKeyFullscreenHandler);
     }
     if (typeof document !== 'undefined') {
@@ -2006,6 +2016,8 @@ export class AppComponent implements OnInit, OnDestroy {
       window.removeEventListener('orientationchange', this.resizeListener);
       window.removeEventListener('pointerdown', this.userInteractionWakeLockHandler);
       window.removeEventListener('touchstart', this.userInteractionWakeLockHandler);
+      window.removeEventListener('touchend', this.userInteractionWakeLockHandler, { capture: true });
+      window.removeEventListener('click', this.userInteractionWakeLockHandler, { capture: true });
       window.removeEventListener('keydown', this.escapeKeyFullscreenHandler);
     }
     if (typeof document !== 'undefined') {

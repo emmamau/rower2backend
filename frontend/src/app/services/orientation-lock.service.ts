@@ -220,6 +220,13 @@ export class OrientationLockService implements OnDestroy {
     return snap;
   }
 
+  async applyAutoRotationMode(): Promise<boolean> {
+    const applied = await this.controller.applyAutoRotationMode();
+    const snap = this.controller.getSnapshot();
+    this.syncSignals(snap);
+    return applied;
+  }
+
   async syncWithPhysicalOrientation(): Promise<boolean> {
     const rotated = await this.controller.syncWithPhysicalOrientation();
     const snap = this.controller.getSnapshot();

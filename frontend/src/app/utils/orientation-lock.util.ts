@@ -20,9 +20,9 @@ export interface OrientationEnvironment {
 /**
  * Détecte l'orientation physique du smartphone depuis le vecteur de gravité
  * (`DeviceMotionEvent.accelerationIncludingGravity`, coordonnées physiques de l'appareil).
- * Insensible au gimbal lock même lorsque le téléphone est presque vertical sur un support de rameur.
- * - Ignore l'appareil posé à plat sur une table (`|z| > 8.2` ou projection planaire < 3.5).
- * - Utilise une zone morte (hystérésis) pour éviter tout basculement intempestif pendant l'effort.
+ * Utilise le ratio angulaire planaire (|x| vs |y|) afin de fonctionner à n'importe quelle
+ * inclinaison utile (~12° à 90°, tenu en main ou sur un support de rameur) sans gimbal lock,
+ * tout en ignorant le téléphone posé complètement à plat sur une table.
  */
 export function detectOrientationFromGravity(
   x: number | null | undefined,
@@ -36,14 +36,19 @@ export function detectOrientationFromGravity(
   const ay = Math.abs(y);
   const az = typeof z === 'number' && Number.isFinite(z) ? Math.abs(z) : 0;
 
-  // Téléphone posé à plat : conserver l'orientation actuelle
-  if (az > 8.2 || Math.hypot(ax, ay) < 3.5) {
+  // Téléphone posé complètement à plat (< ~11° d'inclinaison) : conserver l'orientation actuelle
+  const planarMag = Math.hypot(ax, ay);
+  if (planarMag < 1.8 || az > 9.4) {
     return null;
   }
-  if (ax >= 6.0 && ay <= 4.3) {
+
+  const sum = ax + ay;
+  if (sum <= 0) return null;
+  const landscapeRatio = ax / sum;
+  if (landscapeRatio >= 0.65) {
     return 'landscape';
   }
-  if (ay >= 6.0 && ax <= 4.3) {
+  if (landscapeRatio <= 0.35) {
     return 'portrait';
   }
   return null;
@@ -64,13 +69,13 @@ export function detectOrientationFromEuler(
   const ag = Math.abs(gamma);
 
   // Appareil posé à plat
-  if (ab < 20 && ag < 20) {
+  if (ab < 12 && ag < 12) {
     return null;
   }
-  if (ag >= 48 && ab <= 38) {
+  if (ag >= 30 && ag > ab * 1.4) {
     return 'landscape';
   }
-  if (ab >= 50 && ag <= 32) {
+  if (ab >= 30 && ab > ag * 1.4) {
     return 'portrait';
   }
   return null;
@@ -128,15 +133,16 @@ export function resolveRegattaVerticalPortrait(params: {
 
 /**
  * Contrôleur d'état pur pour le verrouillage / déverrouillage d'orientation d'écran.
- * - Déverrouillé par défaut (rotation automatique active, y compris pilotée par capteur
- *   de gravité sur Android Chrome en plein écran même si la rotation auto système OS est coupée).
+ * - Déverrouillé par défaut : active la rotation automatique libre (`screen.orientation.lock('any')`
+ *   qui mappe sur Android `SCREEN_ORIENTATION_FULL_SENSOR` en plein écran/PWA, + fallback
+ *   capteur de gravité `devicemotion` si le système garde le verrouillage portrait).
  * - Au verrouillage : fige l'orientation courante via `screen.orientation.lock()` si supporté,
  *   avec fallback propre (`data-orientation-lock` + état applicatif) sur iOS Safari ou hors plein écran.
  * - Préserve l'état de verrouillage lors des transitions plein écran / mode immersif.
  */
 export class OrientationLockController {
-  private static readonly SENSOR_STABILITY_MS = 300;
-  private static readonly SENSOR_COOLDOWN_MS = 600;
+  private static readonly SENSOR_STABILITY_MS = 280;
+  private static readonly SENSOR_COOLDOWN_MS = 550;
 
   private isLocked = false;
   private lockedOrientation: ScreenOrientationKind | null = null;
@@ -174,9 +180,36 @@ export class OrientationLockController {
   }
 
   /**
+   * Active la rotation automatique complète en plein écran / PWA via `screen.orientation.lock('any')`
+   * (qui active `SCREEN_ORIENTATION_FULL_SENSOR` sur Android Chrome même si la rotation auto OS est coupée),
+   * avec repli propre sur `screen.orientation.unlock()` puis synchronisation capteur physique.
+   */
+  async applyAutoRotationMode(): Promise<boolean> {
+    if (this.isLocked) {
+      return false;
+    }
+    let anyApplied = false;
+    if (this.env.nativeLock) {
+      try {
+        await this.env.nativeLock('any');
+        anyApplied = true;
+      } catch {
+        anyApplied = false;
+      }
+    }
+    if (!anyApplied) {
+      try {
+        this.env.nativeUnlock?.();
+      } catch {}
+    }
+    const sensorRotated = await this.syncWithPhysicalOrientation();
+    return anyApplied || sensorRotated;
+  }
+
+  /**
    * Traite une mesure d'orientation physique issue de l'accéléromètre / gyroscope.
    * - Lorsque verrouillé : mémorise seulement l'inclinaison, ne pivote jamais.
-   * - Lorsque déverrouillé (rotation automatique) : après stabilisation (>= 300ms),
+   * - Lorsque déverrouillé (rotation automatique) : après stabilisation (>= 280ms),
    *   pilote `screen.orientation.lock('landscape' | 'portrait')` si l'OS n'a pas pivoté
    *   (ex. rotation auto Android désactivée dans les réglages système).
    */
@@ -282,12 +315,16 @@ export class OrientationLockController {
 
   /**
    * Bascule verrouillé ↔ déverrouillé.
-   * Au déverrouillage, aligne immédiatement l'écran sur l'inclinaison physique si connue.
+   * Au déverrouillage, active `lock('any')` (plein capteur Android) et aligne sur l'inclinaison physique.
    */
   async toggle(): Promise<OrientationLockSnapshot> {
     if (this.isLocked) {
-      this.unlock();
-      await this.syncWithPhysicalOrientation();
+      this.isLocked = false;
+      this.lockedOrientation = null;
+      this.isNativeLockActive = false;
+      this.env.setDocumentLockAttr?.(null);
+      await this.applyAutoRotationMode();
+      this.syncCurrentOrientation();
       return this.getSnapshot();
     }
     return this.lockCurrentOrientation();
@@ -296,11 +333,12 @@ export class OrientationLockController {
   /**
    * Réapplique le verrouillage natif après entrée en plein écran / mode immersif
    * UNIQUEMENT si l'utilisateur a explicitement activé le verrouillage.
-   * Si la rotation automatique est active, aligne plutôt sur l'orientation physique détectée.
+   * Si la rotation automatique est active, active le mode plein capteur (`lock('any')`)
+   * + alignement sur l'inclinaison physique détectée.
    */
   async reapplyIfLocked(): Promise<OrientationLockSnapshot> {
     if (!this.isLocked || !this.lockedOrientation) {
-      await this.syncWithPhysicalOrientation();
+      await this.applyAutoRotationMode();
       return this.getSnapshot();
     }
     this.env.setDocumentLockAttr?.(this.lockedOrientation);
