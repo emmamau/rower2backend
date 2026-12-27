@@ -1610,6 +1610,17 @@ class RaceController extends StateNotifier<RaceSessionState> {
         );
       }
 
+      // Si l'ergomètre local a déjà atteint targetDistance mais que le serveur n'a pas encore confirmé isFinished,
+      // continuer à pousser la télémétrie à 1 Hz même si le rameur cesse d'émettre des notifications BLE.
+      if (!state.isSpectatorOnly &&
+          !state.isReadOnlyViewer &&
+          state.raceId.isNotEmpty &&
+          state.raceId != 'offline_solo' &&
+          state.targetDistance > 0 &&
+          state.myMetrics.totalDistance >= state.targetDistance) {
+        unawaited(_checkDistanceProgressAndSync(state.myMetrics));
+      }
+
       // Fallback HTTP automatique si la socket n'a pas envoyé de leaderboard depuis > 2.5s
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       if (state.raceId.isNotEmpty &&
@@ -1627,9 +1638,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
   }) async {
     final dist = m.totalDistance;
     final strokes = m.strokeCount;
+    final bool localReachedTarget =
+        state.targetDistance > 0 && dist >= state.targetDistance && state.phase == RacePhase.racing;
 
-    // Détection de l'arrivée officielle
-    if (state.targetDistance > 0 && dist >= state.targetDistance && state.phase == RacePhase.racing) {
+    // En mode hors-ligne pur (sans salon serveur), fin locale immédiate
+    if (localReachedTarget && state.raceId.isEmpty) {
       _finishRace(m);
       return;
     }
@@ -1648,10 +1661,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
         (m.instantPace > 0 && m.instantPace < 600) ||
         m.isMoving;
     final elapsedSinceLastSendMs = nowMs - _lastSentBoostMs;
-    final heartbeatDue = isActivelyRowing && (elapsedSinceLastSendMs >= 900);
-    // Cadencement doux (500 ms min hors premier coup) pour éviter les rafales HTTP sous-seconde
+    final heartbeatDue = (isActivelyRowing || localReachedTarget) && (elapsedSinceLastSendMs >= 900);
+    // Cadencement doux (500 ms min hors premier coup et approche/franchissement de la ligne d'arrivée)
     final canSendProgressed = hasProgressed && (elapsedSinceLastSendMs >= 500 || _lastSentBoostMs == 0);
-    if ((!canSendProgressed && !heartbeatDue && !forceFirstStroke) || _isSendingBoost) {
+    final forceFinishSync = localReachedTarget && elapsedSinceLastSendMs >= 350;
+    if ((!canSendProgressed && !heartbeatDue && !forceFirstStroke && !forceFinishSync) || _isSendingBoost) {
       return;
     }
 
@@ -1768,6 +1782,77 @@ class RaceController extends StateNotifier<RaceSessionState> {
       _bleService.alignDistance(normDist);
     }
 
+    // Fin de course autoritaire confirmée par le serveur dans la réponse /boost :
+    // déclencher immédiatement l'état fini local synchronisé avec tous les concurrents.
+    if (data['isFinished'] == true &&
+        state.phase == RacePhase.racing &&
+        !state.isAbandoned) {
+      final serverElapsed = data['elapsedTime'] is num && (data['elapsedTime'] as num) > 0
+          ? (data['elapsedTime'] as num).toInt()
+          : (_sessionChronometerSec > 0 ? _sessionChronometerSec : state.elapsedTimeSeconds);
+      final targetDist = state.targetDistance > 0
+          ? state.targetDistance
+          : (normDist > 0 ? normDist : state.myMetrics.totalDistance);
+      final top3 = data['top3'] is List
+          ? (data['top3'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : state.podiumTop3;
+      final rawPts = data['pointsEarned'];
+      final pts = (rawPts is num && rawPts.isFinite && rawPts > 0)
+          ? rawPts.toInt()
+          : state.pointsEarned;
+      final rawRank = data['finalRank'] ?? data['rk'];
+      final finalRank = (rawRank is num && rawRank.isFinite && rawRank > 0)
+          ? rawRank.toInt()
+          : state.myRank;
+      final computedAvgPace = computeEffectiveAvgPaceSeconds(
+        elapsedSeconds: serverElapsed,
+        distanceMeters: targetDist,
+        fallbackAvgPace: state.myMetrics.avgPace,
+      );
+      final updatedRacers = state.racers.map((r) {
+        if (_isSameUserId(r.userId, state.myUserId)) {
+          return r.copyWith(
+            dist: targetDist,
+            exactDist: targetDist.toDouble(),
+            speedMs: 0.0,
+            status: 'finished',
+            elapsedTime: serverElapsed > 0 ? serverElapsed : r.elapsedTime,
+            clearInactivity: true,
+          );
+        }
+        return r;
+      }).toList();
+      final rankData = updatedRacers.isNotEmpty
+          ? computeLiveRankAndGaps(updatedRacers, state.myUserId)
+          : null;
+
+      _bleService.pauseVirtualRowerSimulation();
+      state = state.copyWith(
+        phase: RacePhase.finished,
+        isAbandoned: false,
+        localElapsedSeconds: serverElapsed > 0 ? serverElapsed : state.localElapsedSeconds,
+        myRank: finalRank > 0 ? finalRank : (rankData?.myRank ?? state.myRank),
+        totalRacers: rankData?.totalRacers ?? state.totalRacers,
+        racers: updatedRacers,
+        podiumTop3: top3,
+        pointsEarned: pts,
+        myMetrics: state.myMetrics.copyWith(
+          totalDistance: targetDist,
+          elapsedTime: serverElapsed,
+          avgPace: computedAvgPace,
+          isMoving: false,
+        ),
+      );
+      try {
+        HapticFeedback.vibrate();
+      } catch (_) {}
+      fetchFullLeaderboard();
+      return;
+    }
+
     final hasRacers = state.racers.isNotEmpty &&
         state.myUserId.isNotEmpty &&
         state.racers.any((r) => _isSameUserId(r.userId, state.myUserId));
@@ -1858,16 +1943,25 @@ class RaceController extends StateNotifier<RaceSessionState> {
       final devToken = await _storage.getDeviceToken();
       final deviceId = await _storage.getOrCreateDeviceId();
 
+      _telemetrySeq += 1;
+      final outgoingSeq = _telemetrySeq;
+      final syncedNowMs = _socketService.getSyncedServerNowMs();
+      final elapsedTimeMs = state.startAtServerMs != null
+          ? (syncedNowMs - state.startAtServerMs!).clamp(0, 86400000)
+          : (finalElapsed * 1000);
+
       final payload = {
         'raceId': state.raceId,
         'userId': userId,
         'userName': _userDisplayName,
         'raceMode': state.gameMode == 'solo' ? 'solo' : 'race',
         'status': 'completed',
+        'finished': true,
         'targetDistance': targetDist,
-        'seq': m.strokeCount,
+        'seq': outgoingSeq,
         'timestamp': DateTime.now().millisecondsSinceEpoch,
         'elapsedTime': finalElapsed,
+        'elapsedTimeMs': elapsedTimeMs,
         'currentDistance': targetDist,
         'instantPower': m.instantPower,
         'instantPace': m.instantPace,
@@ -3020,6 +3114,33 @@ class RaceController extends StateNotifier<RaceSessionState> {
       }
       return r;
     }).toList();
+
+    if (!foundInRacers && !isLocalPlayer && targetDist > 0) {
+      final usedLanes = updatedRacers.map((r) => r.lane).toSet();
+      int freeLane = 1;
+      while (usedLanes.contains(freeLane)) {
+        freeLane++;
+      }
+      updatedRacers.add(
+        LiveRacerMetric(
+          lane: freeLane,
+          userId: evUserId,
+          name: (data['userName']?.toString().trim().isNotEmpty == true)
+              ? data['userName'].toString().trim()
+              : evUserId,
+          dist: targetDist,
+          exactDist: targetDist.toDouble(),
+          speedMs: 0.0,
+          split: 0,
+          watts: 0,
+          spm: 0.0,
+          status: 'finished',
+          elapsedTime: evElapsed,
+          finishedAtMs: evFinishedAtMs,
+        ),
+      );
+      foundInRacers = true;
+    }
 
     final rankData = updatedRacers.isNotEmpty
         ? computeLiveRankAndGaps(updatedRacers, state.myUserId)

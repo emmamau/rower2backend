@@ -712,8 +712,13 @@ export class TelemetryController {
           Number(participantEntry.exactDistance || 0) === 0 &&
           matchedRace?.status === "RUNNING" &&
           (actualPower > 0 || actualSpm > 0 || actualDistance > 0);
+        const isExplicitFinishPacket = Boolean(
+          participantEntry.status !== "finished" &&
+          (body.status === "completed" || body.status === "finished" || body.finished === true)
+        );
         if (
           !isAtStartWithActiveEffort &&
+          !isExplicitFinishPacket &&
           incomingSeq !== undefined &&
           participantEntry.activeTelemetryClientId === incomingClientId &&
           participantEntry.lastTelemetrySeq !== undefined &&
@@ -1341,7 +1346,9 @@ export class TelemetryController {
             const mem = racersMap.get(uid);
             const rDist = Number((typeof r.get === "function" ? r.get("netDistance") : r.netDistance) || 0);
             const memDist = mem ? Number((typeof mem.get === "function" ? mem.get("netDistance") : mem.netDistance) || 0) : 0;
-            if (!mem || rDist >= memDist) {
+            const rFin = String((typeof r.get === "function" ? r.get("status") : r.status) || "") === "finished";
+            const memFin = mem ? String((typeof mem.get === "function" ? mem.get("status") : mem.status) || "") === "finished" : false;
+            if (!mem || (rFin && !memFin) || (rFin === memFin && rDist > memDist)) {
               racersMap.set(uid, r);
             }
           }

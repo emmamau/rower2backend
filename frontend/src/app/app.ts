@@ -7126,12 +7126,48 @@ export class AppComponent implements OnInit, OnDestroy {
           dist: resolvedDist,
           exactDist: resolvedDist,
           speedMs: 0,
+          watts: 0,
+          spm: 0,
           status: 'finished',
           elapsedTime: typeof ev.elapsedTime === 'number' && ev.elapsedTime > 0 ? ev.elapsedTime : m.elapsedTime,
           finishedAtMs: m.finishedAtMs ?? ev.finishedAtMs,
         };
       });
+      if (!changed && targetDist > 0) {
+        const usedLanes = new Set(this.liveMetricsList.map((m) => m.lane));
+        let freeLane = 1;
+        while (usedLanes.has(freeLane)) freeLane += 1;
+        this.liveMetricsList = [
+          ...this.liveMetricsList,
+          {
+            lane: freeLane,
+            userId: ev.userId,
+            name: ev.userName || ev.userId,
+            dist: targetDist,
+            exactDist: targetDist,
+            speedMs: 0,
+            split: 0,
+            watts: 0,
+            spm: 0,
+            status: 'finished',
+            elapsedTime: typeof ev.elapsedTime === 'number' && ev.elapsedTime > 0 ? ev.elapsedTime : 0,
+            finishedAtMs: ev.finishedAtMs,
+          },
+        ];
+        changed = true;
+      }
       if (changed) {
+        this.racers = this.racers.map((r) => {
+          if (String(r.userId || '').trim().toLowerCase() !== evUserLower) return r;
+          const resolvedDist = targetDist > 0 ? targetDist : r.currentDistance;
+          return {
+            ...r,
+            currentDistance: resolvedDist,
+            status: 'finished',
+            elapsedTime: typeof ev.elapsedTime === 'number' && ev.elapsedTime > 0 ? ev.elapsedTime : r.elapsedTime,
+          };
+        });
+        this.cdr.markForCheck();
         this.cdr.detectChanges();
       }
     });
