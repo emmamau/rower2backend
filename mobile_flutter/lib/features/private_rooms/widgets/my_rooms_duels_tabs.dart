@@ -115,115 +115,127 @@ class MyRoomsTab extends ConsumerWidget {
 
     final isCompactLandscape = MediaQuery.of(context).size.height < 520;
 
-    return RefreshIndicator(
-      onRefresh: onRefresh,
-      child: ListView.separated(
-        padding: EdgeInsets.symmetric(horizontal: 16, vertical: isCompactLandscape ? 8 : 16),
-        itemCount: rooms.length,
-        separatorBuilder: (_, __) => SizedBox(height: isCompactLandscape ? 8 : 10),
-        itemBuilder: (ctx, i) {
-          final room = rooms[i];
-          final pin = room.pinCode.isNotEmpty ? room.pinCode : room.code;
-          return Container(
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: isCompactLandscape ? 10 : 14),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.cardBorder),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    if (room.isInvitedRoom) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        margin: const EdgeInsets.only(right: 8),
-                        decoration: BoxDecoration(
-                          color: AppColors.cyan.withOpacity(0.16),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: AppColors.cyan),
-                        ),
-                        child: Text(
-                          i18n.t('room_invited_badge'),
-                          style: const TextStyle(
-                            color: AppColors.cyan,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                    Expanded(
-                      child: Text(
-                        room.title.isNotEmpty ? room.title : i18n.t('room_default_title'),
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
-                      ),
-                    ),
-                    Text(
-                      '${room.targetDistance}m',
-                      style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w800),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${i18n.t('race_pin_label', {'pin': pin})} · ${_localizedGameMode(room.gameMode, i18n)} · ${_localizedRoomStatus(room.status, i18n)}',
-                  style: const TextStyle(color: Colors.white60, fontSize: 12),
-                ),
-                if (room.scheduledStartTime != null && room.scheduledStartTime!.isNotEmpty) ...[
-                  Builder(
-                    builder: (_) {
-                      final dt = DateTime.tryParse(room.scheduledStartTime!)?.toLocal();
-                      if (dt == null) return const SizedBox.shrink();
-                      final formatted = DateFormat('dd/MM/yyyy HH:mm').format(dt);
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          i18n.t('room_scheduled_label', {'date': formatted}),
-                          style: const TextStyle(color: AppColors.cyan, fontSize: 11.5, fontWeight: FontWeight.w600),
-                        ),
-                      );
-                    },
+    return Column(
+      children: [
+        if (isLoading)
+          const LinearProgressIndicator(
+            minHeight: 2,
+            color: AppColors.cyan,
+            backgroundColor: Colors.transparent,
+          ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: onRefresh,
+            child: ListView.separated(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: isCompactLandscape ? 8 : 16),
+              itemCount: rooms.length,
+              separatorBuilder: (_, __) => SizedBox(height: isCompactLandscape ? 8 : 10),
+              itemBuilder: (ctx, i) {
+                final room = rooms[i];
+                final pin = room.pinCode.isNotEmpty ? room.pinCode : room.code;
+                return Container(
+                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: isCompactLandscape ? 10 : 14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.cardBorder),
                   ),
-                ],
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    if (!room.isInvitedRoom) ...[
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => onSelectRoom(room),
-                          child: Text(i18n.t('room_list_manage_share'), style: const TextStyle(fontSize: 12)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          if (room.isInvitedRoom) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              margin: const EdgeInsets.only(right: 8),
+                              decoration: BoxDecoration(
+                                color: AppColors.cyan.withOpacity(0.16),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: AppColors.cyan),
+                              ),
+                              child: Text(
+                                i18n.t('room_invited_badge'),
+                                style: const TextStyle(
+                                  color: AppColors.cyan,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                          Expanded(
+                            child: Text(
+                              room.title.isNotEmpty ? room.title : i18n.t('room_default_title'),
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
+                            ),
+                          ),
+                          Text(
+                            '${room.targetDistance}m',
+                            style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w800),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${i18n.t('race_pin_label', {'pin': pin})} · ${_localizedGameMode(room.gameMode, i18n)} · ${_localizedRoomStatus(room.status, i18n)}',
+                        style: const TextStyle(color: Colors.white60, fontSize: 12),
+                      ),
+                      if (room.scheduledStartTime != null && room.scheduledStartTime!.isNotEmpty) ...[
+                        Builder(
+                          builder: (_) {
+                            final dt = DateTime.tryParse(room.scheduledStartTime!)?.toLocal();
+                            if (dt == null) return const SizedBox.shrink();
+                            final formatted = DateFormat('dd/MM/yyyy HH:mm').format(dt);
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                i18n.t('room_scheduled_label', {'date': formatted}),
+                                style: const TextStyle(color: AppColors.cyan, fontSize: 11.5, fontWeight: FontWeight.w600),
+                              ),
+                            );
+                          },
                         ),
+                      ],
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          if (!room.isInvitedRoom) ...[
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => onSelectRoom(room),
+                                child: Text(i18n.t('room_list_manage_share'), style: const TextStyle(fontSize: 12)),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(backgroundColor: AppColors.green, foregroundColor: Colors.black),
+                              onPressed: room.isCompleted ? null : () => onEnterRoom(room),
+                              child: Text(i18n.t('room_list_join'), style: const TextStyle(fontSize: 12)),
+                            ),
+                          ),
+                          if (onRemoveOrCloseRoom != null) ...[
+                            const SizedBox(width: 6),
+                            IconButton(
+                              tooltip: i18n.t('room_list_remove_delete_tooltip'),
+                              onPressed: () => onRemoveOrCloseRoom!(room),
+                              icon: const Icon(Icons.close_rounded, color: AppColors.red, size: 20),
+                              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                              padding: EdgeInsets.zero,
+                            ),
+                          ],
+                        ],
                       ),
-                      const SizedBox(width: 8),
                     ],
-                    Expanded(
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.green, foregroundColor: Colors.black),
-                        onPressed: room.isCompleted ? null : () => onEnterRoom(room),
-                        child: Text(i18n.t('room_list_join'), style: const TextStyle(fontSize: 12)),
-                      ),
-                    ),
-                    if (onRemoveOrCloseRoom != null) ...[
-                      const SizedBox(width: 6),
-                      IconButton(
-                        tooltip: i18n.t('room_list_remove_delete_tooltip'),
-                        onPressed: () => onRemoveOrCloseRoom!(room),
-                        icon: const Icon(Icons.close_rounded, color: AppColors.red, size: 20),
-                        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                        padding: EdgeInsets.zero,
-                      ),
-                    ],
-                  ],
-                ),
-              ],
+                  ),
+                );
+              },
             ),
-          );
-        },
-      ),
+          ),
+        ),
+      ],
     );
   }
 }

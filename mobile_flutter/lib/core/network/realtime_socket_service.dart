@@ -45,6 +45,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
   final _garminPairedController = StreamController<Map<String, dynamic>>.broadcast();
   final _playerFinishedController = StreamController<Map<String, dynamic>>.broadcast();
   final _falseStartController = StreamController<Map<String, dynamic>>.broadcast();
+  final _roomListUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<bool> get isConnectedStream => _connectionStateController.stream;
   Stream<NetworkQualitySnapshot> get networkQualityStream => _networkQualityController.stream;
@@ -58,6 +59,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
   Stream<Map<String, dynamic>> get garminPairedStream => _garminPairedController.stream;
   Stream<Map<String, dynamic>> get playerFinishedStream => _playerFinishedController.stream;
   Stream<Map<String, dynamic>> get falseStartStream => _falseStartController.stream;
+  Stream<Map<String, dynamic>> get roomListUpdatedStream => _roomListUpdatedController.stream;
 
   bool get isConnected => _socket?.connected ?? false;
   String? get socketId => _socket?.id;
@@ -257,6 +259,15 @@ class RealtimeSocketService with WidgetsBindingObserver {
       }
     });
 
+    // Écoute des notifications temps réel de création / invitation de salon privé ou duel
+    _socket!.on('room:list_updated', (data) {
+      if (data is Map) {
+        _roomListUpdatedController.add(Map<String, dynamic>.from(data));
+      } else {
+        _roomListUpdatedController.add(const <String, dynamic>{});
+      }
+    });
+
     _socket!.on('session_claimed', (data) {
       if (data is Map && data['deviceToken'] != null) {
         final mapped = Map<String, dynamic>.from(data);
@@ -370,6 +381,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
     _garminPairedController.close();
     _playerFinishedController.close();
     _falseStartController.close();
+    _roomListUpdatedController.close();
   }
 }
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/realtime_socket_service.dart';
 import '../../../core/notifications/notification_service.dart';
 import '../../../core/notifications/reminder_scheduler_logic.dart';
 import '../../../core/theme/app_theme.dart';
@@ -52,6 +53,8 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
   List<DuelChallengeModel> _sentDuels = [];
   bool _isLoadingDuels = false;
   StreamSubscription<NotificationPayload>? _notifSub;
+  StreamSubscription<Map<String, dynamic>>? _roomListSub;
+  int _lastHandledTabIndex = 0;
 
   @override
   void initState() {
@@ -62,6 +65,8 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
       vsync: this,
       initialIndex: widget.initialTabIndex.clamp(0, 3),
     );
+    _lastHandledTabIndex = _tabController.index;
+    _tabController.addListener(_onTabChanged);
     final initialUser = ref.read(authControllerProvider).valueOrNull;
     if (initialUser != null) {
       _quota = RoomCreationQuotaInfo.fromJson({
@@ -75,20 +80,66 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshAll();
+      final user = ref.read(authControllerProvider).valueOrNull;
+      if (user != null && user.id.isNotEmpty) {
+        unawaited(ref.read(realtimeSocketServiceProvider).connect(userId: user.id));
+      }
     });
     _notifSub = ref.read(notificationServiceProvider).incomingEvents.listen((_) {
       if (mounted) {
         _refreshAll();
       }
     });
+    _roomListSub = ref.read(realtimeSocketServiceProvider).roomListUpdatedStream.listen((_) {
+      if (mounted) {
+        unawaited(_refreshMyRoomsList());
+      }
+    });
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _notifSub?.cancel();
+    _roomListSub?.cancel();
     _tabController.dispose();
     OrientationHelper.exitFlexibleModal();
     super.dispose();
+  }
+
+  void _onTabChanged() {
+    if (!mounted || _tabController.indexIsChanging) return;
+    final currentIndex = _tabController.index;
+    if (currentIndex == _lastHandledTabIndex) return;
+    _lastHandledTabIndex = currentIndex;
+    if (currentIndex == 2) {
+      unawaited(_refreshMyRoomsList());
+    } else if (currentIndex == 3) {
+      unawaited(_loadMyDuels());
+    }
+  }
+
+  void _onTabTapped(int index) {
+    if (!mounted) return;
+    if (index == 2) {
+      unawaited(_refreshMyRoomsList());
+    } else if (index == 3) {
+      unawaited(_loadMyDuels());
+    }
+  }
+
+  Future<void> _refreshMyRoomsList() async {
+    if (_isLoadingRooms) return;
+    await Future.wait([
+      _cleanupObsoleteRoomsAndDuels(),
+      _loadMyRooms(),
+      _loadMyDuels(),
+    ]);
+    if (!mounted) return;
+    await ref.read(notificationServiceProvider).reconcileActiveReminders(
+          rooms: _myRooms,
+          duels: [..._receivedDuels, ..._sentDuels],
+        );
   }
 
   DateTime? _lastCleanupAt;
@@ -665,6 +716,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
                   Expanded(
                     child: TabBar(
                       controller: _tabController,
+                      onTap: _onTabTapped,
                       isScrollable: true,
                       tabAlignment: TabAlignment.start,
                       dividerColor: Colors.transparent,
@@ -712,6 +764,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
               ],
               bottom: TabBar(
                 controller: _tabController,
+                onTap: _onTabTapped,
                 isScrollable: true,
                 indicatorColor: AppColors.cyan,
                 labelColor: AppColors.cyan,
@@ -797,7 +850,10 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
             onRefresh: _refreshAll,
             onEnterDuel: (c) => _enterDuelChallenge(c, user),
             onCancelDuel: (c) => _cancelOrDeclineDuel(c, user),
-            onViewMyRooms: () => _tabController.animateTo(2),
+            onViewMyRooms: () {
+              unawaited(_refreshMyRoomsList());
+              _tabController.animateTo(2);
+            },
           ),
         ],
       ),
