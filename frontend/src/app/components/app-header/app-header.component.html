@@ -145,7 +145,7 @@
       type="button"
       class="btn-orientation-lock btn-orientation-lock-compact"
       [class.is-locked]="isOrientationLocked"
-      (click)="toggleOrientationLockRequest.emit()"
+      (click)="$event.stopPropagation(); toggleOrientationLockRequest.emit()"
       [title]="isOrientationLocked ? i18n.t('ORIENTATION_UNLOCK_TIP') : i18n.t('ORIENTATION_LOCK_TIP')"
       [attr.aria-label]="isOrientationLocked ? i18n.t('ORIENTATION_UNLOCK_TIP') : i18n.t('ORIENTATION_LOCK_TIP')"
       [attr.aria-pressed]="isOrientationLocked">
@@ -386,7 +386,7 @@
           type="button"
           class="btn-orientation-lock btn-orientation-lock-compact"
           [class.is-locked]="isOrientationLocked"
-          (click)="toggleOrientationLockRequest.emit()"
+          (click)="$event.stopPropagation(); toggleOrientationLockRequest.emit()"
           [title]="isOrientationLocked ? i18n.t('ORIENTATION_UNLOCK_TIP') : i18n.t('ORIENTATION_LOCK_TIP')"
           [attr.aria-label]="isOrientationLocked ? i18n.t('ORIENTATION_UNLOCK_TIP') : i18n.t('ORIENTATION_LOCK_TIP')"
           [attr.aria-pressed]="isOrientationLocked">
@@ -543,7 +543,7 @@
           type="button"
           class="btn-orientation-lock btn-orientation-lock-compact"
           [class.is-locked]="isOrientationLocked"
-          (click)="toggleOrientationLockRequest.emit()"
+          (click)="$event.stopPropagation(); toggleOrientationLockRequest.emit()"
           [title]="isOrientationLocked ? i18n.t('ORIENTATION_UNLOCK_TIP') : i18n.t('ORIENTATION_LOCK_TIP')"
           [attr.aria-label]="isOrientationLocked ? i18n.t('ORIENTATION_UNLOCK_TIP') : i18n.t('ORIENTATION_LOCK_TIP')"
           [attr.aria-pressed]="isOrientationLocked">

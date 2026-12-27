@@ -237,6 +237,8 @@ test('5. Angular templates, CSS, TS, and all 6 locales expose the mobile orienta
   assert.match(appTs, /async enterFullscreen\(\): Promise<void>\s*\{\s*if \(typeof document === 'undefined'\) return;\s*if \(this\.checkNativeFullscreen\(\)\) return;/);
   assert.match(appTs, /window\.addEventListener\('click',\s*this\.userInteractionWakeLockHandler,\s*\{\s*capture:\s*true,\s*passive:\s*true\s*\}\)/);
   assert.match(appTs, /window\.addEventListener\('touchend',\s*this\.userInteractionWakeLockHandler,\s*\{\s*capture:\s*true,\s*passive:\s*true\s*\}\)/);
+  assert.match(appTs, /enterNativeFullscreenForOrientationLock\(\): Promise<boolean>/);
+  assert.match(appTs, /enteredFullscreenForHomeLock = true;/);
   const appHeaderHtml = fs.readFileSync(
     path.join(frontendSrc, 'app/components/app-header/app-header.component.html'),
     'utf8'

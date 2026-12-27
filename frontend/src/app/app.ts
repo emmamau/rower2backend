@@ -1413,15 +1413,58 @@ export class AppComponent implements OnInit, OnDestroy {
     return this.orientationLockService.currentOrientation();
   }
 
+  private enteredFullscreenForHomeLock = false;
+
+  /**
+   * Passe uniquement en plein écran natif (sans jamais activer `isPseudoFullscreen` sur l'accueil)
+   * afin que `screen.orientation.lock()` soit autorisé par Android Chrome y compris depuis la page d'accueil.
+   */
+  private async enterNativeFullscreenForOrientationLock(): Promise<boolean> {
+    if (typeof document === 'undefined') return false;
+    if (this.checkNativeFullscreen()) return true;
+    const docEl = document.documentElement as any;
+    try {
+      if (docEl?.requestFullscreen) {
+        await docEl.requestFullscreen();
+      } else if (docEl?.webkitRequestFullscreen) {
+        await docEl.webkitRequestFullscreen();
+      } else if (docEl?.mozRequestFullScreen) {
+        await docEl.mozRequestFullScreen();
+      } else if (docEl?.msRequestFullscreen) {
+        await docEl.msRequestFullscreen();
+      } else {
+        return false;
+      }
+      this.isPseudoFullscreen = false;
+      this.syncPseudoFullscreenClass();
+      this.isFullscreen = this.checkIsFullscreen();
+      return this.checkNativeFullscreen();
+    } catch {
+      return false;
+    }
+  }
+
   async toggleOrientationLock(): Promise<void> {
-    if (
-      this.isMobileOrTablet &&
-      (this.siteView === 'regatta' || this.siteView === 'cockpit') &&
-      !this.checkNativeFullscreen()
-    ) {
-      await this.enterFullscreen();
+    const willLock = !this.isOrientationLocked;
+    if (willLock && this.isMobileOrTablet && !this.checkNativeFullscreen()) {
+      if (this.siteView === 'regatta' || this.siteView === 'cockpit') {
+        await this.enterFullscreen();
+      } else {
+        // Sur la page d'accueil, Chrome Android exige le plein écran natif pour autoriser screen.orientation.lock()
+        const enteredNative = await this.enterNativeFullscreenForOrientationLock();
+        if (enteredNative) {
+          this.enteredFullscreenForHomeLock = true;
+        }
+      }
     }
     const snap = await this.orientationLockService.toggle();
+    if (!snap.isLocked && this.siteView === 'home' && this.enteredFullscreenForHomeLock) {
+      this.enteredFullscreenForHomeLock = false;
+      this.orientationLockService.unlock();
+      if (this.checkNativeFullscreen()) {
+        await this.exitFullscreen();
+      }
+    }
     this.triggerMultiStageLayoutResync();
     if (snap.isLocked) {
       const titleKey = snap.lockedOrientation === 'landscape'
@@ -1550,6 +1593,14 @@ export class AppComponent implements OnInit, OnDestroy {
     this.isFullscreen = isNative || this.isPseudoFullscreen;
     if (!this.isFullscreen && this.isForcedImmersiveMode) {
       this.isForcedImmersiveMode = false;
+    }
+    // Si l'utilisateur quitte le plein écran natif sur l'accueil (geste retour Android),
+    // Chrome libère automatiquement screen.orientation.lock() : synchroniser l'icône cadenas.
+    if (!isNative && this.siteView === 'home' && this.enteredFullscreenForHomeLock) {
+      this.enteredFullscreenForHomeLock = false;
+      if (this.isOrientationLocked) {
+        this.orientationLockService.unlock();
+      }
     }
     if (this.isMobileFullscreenOnly && !this.userOverrodeViewMode) {
       this.activeViewMode = 'cockpit';
@@ -4499,6 +4550,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.activeViewMode = 'canvas';
       this.userExplicitlyNavigatedHome = false;
       this.userExplicitlyExitedFullscreen = false;
+      this.enteredFullscreenForHomeLock = false;
       if (this.isMobileOrTablet && !this.checkNativeFullscreen()) {
         this.enterFullscreen().catch(() => {});
       }
@@ -4509,6 +4561,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.activeViewMode = 'cockpit';
       this.userExplicitlyNavigatedHome = false;
       this.userExplicitlyExitedFullscreen = false;
+      this.enteredFullscreenForHomeLock = false;
       if (this.isMobileOrTablet && !this.checkNativeFullscreen()) {
         this.enterFullscreen().catch(() => {});
       }
@@ -4516,6 +4569,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.triggerMultiStageLayoutResync();
     } else {
       this.userExplicitlyNavigatedHome = true;
+      this.enteredFullscreenForHomeLock = false;
       this.isImmersionControlsVisible = true;
       // DÉVERROUILLAGE AUTOMATIQUE DU PLEIN ÉCRAN LORS DU RETOUR À L'ACCUEIL
       if (this.checkIsFullscreen()) {
