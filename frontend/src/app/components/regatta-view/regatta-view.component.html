@@ -569,6 +569,14 @@
   </div>
 </section>
 
+<!-- BANDEAU MODE VISUALISATION GARMIN EN FLUX NORMAL (MOBILE PORTRAIT UNIQUEMENT, AU-DESSUS DU HUD ET MASQUÉ EN COURSE) -->
+@if (showPortraitViewerModeBar) {
+  <div class="rr-viewer-mode-portrait-bar" role="status" aria-live="polite">
+    <span class="rr-viewer-mode-dot" aria-hidden="true"></span>
+    <span class="rr-viewer-mode-portrait-text">{{ activeTelemetrySource === 'garmin' ? i18n.t('VIEWER_GARMIN_MODE_BADGE') : i18n.t('VIEWER_OTHER_DEVICE_BADGE') }}</span>
+  </div>
+}
+
 <!-- DONNÉES PARAMÉTRABLES AFFICHÉES SOUS LE CANEVAS DES LIGNES D'EAU (SE RÉDUISENT JUSQU'À MIN 3 EN ZOOMANT AVEC POLICE MAXIMISÉE) -->
 <section
   class="regatta-unified-hud regatta-under-canvas-hud"

@@ -13959,6 +13959,68 @@ app-cockpit-view {
   50% { opacity: 0.45; transform: scale(0.85); }
 }
 
+/* Bandeau mode visualisation dédié au flux normal mobile portrait (masqué sur desktop & paysage) */
+.rr-viewer-mode-portrait-bar {
+  display: none;
+}
+
+/* ==========================================================================
+   MOBILE PORTRAIT — BANDEAU MODE VISUALISATION GARMIN SANS SUPERPOSITION HUD
+   - Avant départ / fin de course : flux flex normal au-dessus du HUD (jamais position: fixed/absolute)
+   - En course active (EN COURS) : masqué automatiquement comme en mode paysage
+   ========================================================================== */
+@media (orientation: portrait) and (max-width: 1024px) {
+  /* En vue régate portrait : remplacer le badge flottant par la barre dédiée en flux flex normal */
+  .game-container:has(app-regatta-view) .rr-viewer-mode-badge {
+    display: none !important;
+  }
+
+  .game-container:has(app-regatta-view) .rr-viewer-mode-portrait-bar {
+    order: 2 !important;
+    flex: 0 0 auto !important;
+    position: static !important;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    gap: 7px;
+    margin: 3px auto 1px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(6, 182, 212, 0.45);
+    color: #a5f3fc;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.2;
+    max-width: calc(100% - 16px);
+    box-sizing: border-box;
+    pointer-events: none;
+    text-align: center;
+  }
+
+  .rr-viewer-mode-portrait-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Masquage automatique dès que la course est EN COURS en mode portrait */
+  .game-container.race-active-regatta:has(app-regatta-view):not(:has(.finish-celebration-banner)) .rr-viewer-mode-portrait-bar,
+  .game-container.forced-immersive-mode:has(app-regatta-view):not(:has(.finish-celebration-banner)) .rr-viewer-mode-portrait-bar,
+  .game-container.race-active-regatta:not(:has(.finish-celebration-banner)) .rr-viewer-mode-badge {
+    display: none !important;
+  }
+
+  /* Hors vue régate en portrait (ex: cockpit/accueil) : flux normal sans superposition */
+  .game-container:not(:has(app-regatta-view)) .rr-viewer-mode-badge {
+    position: static !important;
+    flex: 0 0 auto !important;
+    align-self: center;
+    margin: 4px auto 6px;
+  }
+}
+
 /* ==========================================================================
    MODE IMMERSIF PAYSAGE EN COURSE ACTIVE & MODE IMMERSIF FORCÉ (TOUS ÉCRANS)
    Récupération 100% de la hauteur verticale par les lignes d'eau

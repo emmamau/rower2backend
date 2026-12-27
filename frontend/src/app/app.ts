@@ -1481,13 +1481,15 @@ export class AppComponent implements OnInit, OnDestroy {
       (this.activePrivateRoom as any)?.internalStatus ||
       ''
     ).toLowerCase();
-    if (roomStatus === 'started') return true;
+    if (roomStatus === 'started' || roomStatus === 'running' || roomStatus === 'in_progress') {
+      return true;
+    }
     const nextStatus = String(
       this.nextRaceInfo?.status ||
       this.nextRaceInfo?.race?.status ||
       ''
     ).toLowerCase();
-    return nextStatus === 'started';
+    return nextStatus === 'started' || nextStatus === 'running' || nextStatus === 'in_progress';
   }
 
   checkNativeFullscreen(): boolean {

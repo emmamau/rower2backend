@@ -73,9 +73,20 @@ export class RegattaViewComponent implements OnChanges {
   @Input() regattaZoomLevel = 1;
   @Input() isImmersiveModeActive = false;
   @Input() isForcedImmersiveMode = false;
+  @Input() isRaceActiveForImmersive = false;
+  @Input() isReadOnlyViewer = false;
+  @Input() activeTelemetrySource: 'garmin' | 'ftms' | 'web_ble' | 'simulator' | null = null;
   @Input() isMobileOrTablet = false;
   @Input() isOrientationLocked = false;
   @Input() lockedOrientation: ScreenOrientationKind | null = null;
+
+  get showPortraitViewerModeBar(): boolean {
+    return Boolean(
+      this.isReadOnlyViewer &&
+      !this.isForcedImmersiveMode &&
+      !this.isRaceActiveForImmersive
+    );
+  }
   @Input() regattaPreferences?: RegattaPreferences;
   @Input() raceElapsedTimeSeconds = 0;
   @Input() visibleRegattaMetrics: RegattaMetricKey[] = [];
