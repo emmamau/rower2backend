@@ -1414,6 +1414,13 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   async toggleOrientationLock(): Promise<void> {
+    if (
+      this.isMobileOrTablet &&
+      (this.siteView === 'regatta' || this.siteView === 'cockpit') &&
+      !this.checkNativeFullscreen()
+    ) {
+      await this.enterFullscreen();
+    }
     const snap = await this.orientationLockService.toggle();
     this.triggerMultiStageLayoutResync();
     if (snap.isLocked) {
@@ -1571,9 +1578,24 @@ export class AppComponent implements OnInit, OnDestroy {
     }
   };
 
+  private userExplicitlyExitedFullscreen = false;
+
   private readonly userInteractionWakeLockHandler = () => {
     if (!this.wakeLockService.isLockActive() && this.wakeLockService.isSupported()) {
       this.enableScreenWakeLock();
+    }
+    this.orientationLockService.requestSensorPermissionIfNeeded();
+    // Sur mobile/tablette en vue course (Régate/Cockpit), passer en plein écran natif
+    // dès le premier geste utilisateur si on était resté en pseudo-fullscreen, afin que
+    // l'API screen.orientation.lock() pilotée par capteur fonctionne même si la rotation
+    // auto système Android est désactivée.
+    if (
+      this.isMobileOrTablet &&
+      (this.siteView === 'regatta' || this.siteView === 'cockpit') &&
+      !this.userExplicitlyExitedFullscreen &&
+      !this.checkNativeFullscreen()
+    ) {
+      this.enterFullscreen().catch(() => {});
     }
   };
 
@@ -4464,7 +4486,8 @@ export class AppComponent implements OnInit, OnDestroy {
       this.userOverrodeViewMode = true;
       this.activeViewMode = 'canvas';
       this.userExplicitlyNavigatedHome = false;
-      if (this.isMobileOrTablet && !this.checkIsFullscreen()) {
+      this.userExplicitlyExitedFullscreen = false;
+      if (this.isMobileOrTablet && !this.checkNativeFullscreen()) {
         this.enterFullscreen().catch(() => {});
       }
       this.startImmersionAutoFade();
@@ -4473,7 +4496,8 @@ export class AppComponent implements OnInit, OnDestroy {
       this.userOverrodeViewMode = true;
       this.activeViewMode = 'cockpit';
       this.userExplicitlyNavigatedHome = false;
-      if (this.isMobileOrTablet && !this.checkIsFullscreen()) {
+      this.userExplicitlyExitedFullscreen = false;
+      if (this.isMobileOrTablet && !this.checkNativeFullscreen()) {
         this.enterFullscreen().catch(() => {});
       }
       this.startImmersionAutoFade();
@@ -6536,7 +6560,8 @@ export class AppComponent implements OnInit, OnDestroy {
 
   async enterFullscreen(): Promise<void> {
     if (typeof document === 'undefined') return;
-    if (this.checkIsFullscreen()) return;
+    if (this.checkNativeFullscreen()) return;
+    this.userExplicitlyExitedFullscreen = false;
     const docEl = document.documentElement as any;
     const hasNativeFullscreen = Boolean(
       docEl?.requestFullscreen ||
@@ -6610,8 +6635,10 @@ export class AppComponent implements OnInit, OnDestroy {
 
   async toggleFullscreen(): Promise<void> {
     if (this.checkIsFullscreen()) {
+      this.userExplicitlyExitedFullscreen = true;
       await this.exitFullscreen();
     } else {
+      this.userExplicitlyExitedFullscreen = false;
       await this.enterFullscreen();
     }
   }
@@ -6619,6 +6646,7 @@ export class AppComponent implements OnInit, OnDestroy {
   async toggleImmersiveMode(): Promise<void> {
     if (this.isForcedImmersiveMode || this.checkIsFullscreen()) {
       this.isForcedImmersiveMode = false;
+      this.userExplicitlyExitedFullscreen = true;
       await this.exitFullscreen();
       this.syncRigidViewport();
       this.triggerMultiStageLayoutResync();
@@ -6627,6 +6655,7 @@ export class AppComponent implements OnInit, OnDestroy {
     }
 
     this.isForcedImmersiveMode = true;
+    this.userExplicitlyExitedFullscreen = false;
     await this.enterFullscreen();
     this.isFullscreen = this.checkIsFullscreen();
     this.syncRigidViewport();

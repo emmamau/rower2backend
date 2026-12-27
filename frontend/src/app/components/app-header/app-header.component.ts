@@ -45,6 +45,8 @@ export class AppHeaderComponent {
   @Input() waitingStatusText = '';
   @Input() activeRacersCount = 0;
   @Input() isFullscreen = false;
+  @Input() isMobileOrTablet = false;
+  @Input() isOrientationLocked = false;
   @Input() isPaired = false;
   @Input() isWatchConfirmed = false;
   @Input() pairingCode = '';
@@ -73,6 +75,7 @@ export class AppHeaderComponent {
   @Output() leaveCompletedRoomRequest = new EventEmitter<void>();
   @Output() openRaceLeaderboardRequest = new EventEmitter<string>();
   @Output() toggleFullscreenRequest = new EventEmitter<void>();
+  @Output() toggleOrientationLockRequest = new EventEmitter<void>();
   @Output() generateGarminPairingCodeRequest = new EventEmitter<void>();
   @Output() openWatchGuidanceRequest = new EventEmitter<void>();
   @Output() editGuestPseudoRequest = new EventEmitter<void>();

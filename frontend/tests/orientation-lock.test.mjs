@@ -31,6 +31,8 @@ function loadTranspiledOrientationUtil() {
 const {
   OrientationLockController,
   detectViewportOrientation,
+  detectOrientationFromGravity,
+  detectOrientationFromEuler,
   resolveRegattaVerticalPortrait,
 } = loadTranspiledOrientationUtil();
 
@@ -229,4 +231,77 @@ test('5. Angular templates, CSS, TS, and all 6 locales expose the mobile orienta
       assert.match(content, new RegExp(`'${key}':`), `Missing ${key} in ${lang}.ts`);
     }
   }
+
+  // enterFullscreen upgrades pseudo-fullscreen -> native fullscreen on user gesture
+  assert.match(appTs, /async enterFullscreen\(\): Promise<void>\s*\{\s*if \(typeof document === 'undefined'\) return;\s*if \(this\.checkNativeFullscreen\(\)\) return;/);
+  const appHeaderHtml = fs.readFileSync(
+    path.join(frontendSrc, 'app/components/app-header/app-header.component.html'),
+    'utf8'
+  );
+  assert.match(appHeaderHtml, /class="btn-orientation-lock/);
+});
+
+test('6. Gravity and Euler sensor detectors identify portrait/landscape and ignore flat-on-table or jitter', () => {
+  // Upright portrait (even on steep rowing mount)
+  assert.equal(detectOrientationFromGravity(0.4, 9.5, 1.5), 'portrait');
+  // Sideways landscape (left or right)
+  assert.equal(detectOrientationFromGravity(9.4, 0.8, 1.8), 'landscape');
+  assert.equal(detectOrientationFromGravity(-9.2, 1.1, 2.0), 'landscape');
+  // Flat on table -> ignored (null)
+  assert.equal(detectOrientationFromGravity(0.5, 0.6, 9.7), null);
+  // 45-degree diagonal deadzone -> ignored (null)
+  assert.equal(detectOrientationFromGravity(5.0, 5.2, 4.0), null);
+
+  // Euler fallback
+  assert.equal(detectOrientationFromEuler(72, 5), 'portrait');
+  assert.equal(detectOrientationFromEuler(10, 75), 'landscape');
+  assert.equal(detectOrientationFromEuler(5, 8), null);
+});
+
+test('7. Sensor-driven auto-rotation rotates automatically even when OS auto-rotate is off, and stops when locked', async () => {
+  let viewport = { width: 390, height: 844 }; // OS stays portrait-locked
+  const lockCalls = [];
+
+  const ctrl = new OrientationLockController({
+    getViewportSize: () => viewport,
+    matchesLandscapeMedia: () => viewport.width > viewport.height,
+    nativeLock: async (o) => {
+      lockCalls.push(o);
+      if (o.startsWith('landscape')) {
+        viewport = { width: 844, height: 390 };
+      } else {
+        viewport = { width: 390, height: 844 };
+      }
+    },
+    nativeUnlock: () => {},
+  });
+
+  // First sensor tick starts debounce (must NOT rotate immediately)
+  assert.equal(await ctrl.handleSensorOrientation('landscape', 1000), false);
+  assert.equal(lockCalls.length, 0);
+
+  // After >= 300ms steady landscape tilt -> automatically rotates via screen.orientation.lock('landscape')
+  assert.equal(await ctrl.handleSensorOrientation('landscape', 1350), true);
+  assert.deepEqual(lockCalls, ['landscape']);
+  assert.equal(ctrl.getSnapshot().currentOrientation, 'landscape');
+
+  // Rotate phone back upright -> after 300ms steady portrait + cooldown -> rotates back to portrait
+  assert.equal(await ctrl.handleSensorOrientation('portrait', 2000), false);
+  assert.equal(await ctrl.handleSensorOrientation('portrait', 2350), true);
+  assert.deepEqual(lockCalls, ['landscape', 'portrait']);
+  assert.equal(ctrl.getSnapshot().currentOrientation, 'portrait');
+
+  // Lock orientation in portrait -> tilting sideways must NOT rotate anymore!
+  await ctrl.toggle();
+  assert.equal(ctrl.getSnapshot().isLocked, true);
+  assert.equal(await ctrl.handleSensorOrientation('landscape', 3000), false);
+  assert.equal(await ctrl.handleSensorOrientation('landscape', 3500), false);
+  assert.equal(ctrl.getSnapshot().currentOrientation, 'portrait');
+  assert.deepEqual(lockCalls, ['landscape', 'portrait', 'portrait']);
+
+  // Unlock while phone is physically sideways -> immediately aligns to landscape!
+  await ctrl.toggle();
+  assert.equal(ctrl.getSnapshot().isLocked, false);
+  assert.equal(ctrl.getSnapshot().currentOrientation, 'landscape');
+  assert.deepEqual(lockCalls, ['landscape', 'portrait', 'portrait', 'landscape']);
 });

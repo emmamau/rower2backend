@@ -5,6 +5,7 @@ export interface OrientationLockSnapshot {
   lockedOrientation: ScreenOrientationKind | null;
   currentOrientation: ScreenOrientationKind;
   isNativeLockActive: boolean;
+  lastPhysicalOrientation: ScreenOrientationKind | null;
 }
 
 export interface OrientationEnvironment {
@@ -14,6 +15,65 @@ export interface OrientationEnvironment {
   nativeLock?: (orientation: string) => Promise<void>;
   nativeUnlock?: () => void;
   setDocumentLockAttr?: (orientation: ScreenOrientationKind | null) => void;
+}
+
+/**
+ * Détecte l'orientation physique du smartphone depuis le vecteur de gravité
+ * (`DeviceMotionEvent.accelerationIncludingGravity`, coordonnées physiques de l'appareil).
+ * Insensible au gimbal lock même lorsque le téléphone est presque vertical sur un support de rameur.
+ * - Ignore l'appareil posé à plat sur une table (`|z| > 8.2` ou projection planaire < 3.5).
+ * - Utilise une zone morte (hystérésis) pour éviter tout basculement intempestif pendant l'effort.
+ */
+export function detectOrientationFromGravity(
+  x: number | null | undefined,
+  y: number | null | undefined,
+  z: number | null | undefined
+): ScreenOrientationKind | null {
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
+    return null;
+  }
+  const ax = Math.abs(x);
+  const ay = Math.abs(y);
+  const az = typeof z === 'number' && Number.isFinite(z) ? Math.abs(z) : 0;
+
+  // Téléphone posé à plat : conserver l'orientation actuelle
+  if (az > 8.2 || Math.hypot(ax, ay) < 3.5) {
+    return null;
+  }
+  if (ax >= 6.0 && ay <= 4.3) {
+    return 'landscape';
+  }
+  if (ay >= 6.0 && ax <= 4.3) {
+    return 'portrait';
+  }
+  return null;
+}
+
+/**
+ * Fallback de détection physique via les angles d'Euler (`DeviceOrientationEvent`)
+ * si `devicemotion` n'est pas émis par le navigateur.
+ */
+export function detectOrientationFromEuler(
+  beta: number | null | undefined,
+  gamma: number | null | undefined
+): ScreenOrientationKind | null {
+  if (typeof beta !== 'number' || typeof gamma !== 'number' || !Number.isFinite(beta) || !Number.isFinite(gamma)) {
+    return null;
+  }
+  const ab = Math.abs(beta);
+  const ag = Math.abs(gamma);
+
+  // Appareil posé à plat
+  if (ab < 20 && ag < 20) {
+    return null;
+  }
+  if (ag >= 48 && ab <= 38) {
+    return 'landscape';
+  }
+  if (ab >= 50 && ag <= 32) {
+    return 'portrait';
+  }
+  return null;
 }
 
 /**
@@ -68,16 +128,25 @@ export function resolveRegattaVerticalPortrait(params: {
 
 /**
  * Contrôleur d'état pur pour le verrouillage / déverrouillage d'orientation d'écran.
- * - Déverrouillé par défaut (rotation automatique active).
+ * - Déverrouillé par défaut (rotation automatique active, y compris pilotée par capteur
+ *   de gravité sur Android Chrome en plein écran même si la rotation auto système OS est coupée).
  * - Au verrouillage : fige l'orientation courante via `screen.orientation.lock()` si supporté,
  *   avec fallback propre (`data-orientation-lock` + état applicatif) sur iOS Safari ou hors plein écran.
  * - Préserve l'état de verrouillage lors des transitions plein écran / mode immersif.
  */
 export class OrientationLockController {
+  private static readonly SENSOR_STABILITY_MS = 300;
+  private static readonly SENSOR_COOLDOWN_MS = 600;
+
   private isLocked = false;
   private lockedOrientation: ScreenOrientationKind | null = null;
   private currentOrientation: ScreenOrientationKind = 'portrait';
   private isNativeLockActive = false;
+  private lastPhysicalOrientation: ScreenOrientationKind | null = null;
+  private pendingSensorCandidate: ScreenOrientationKind | null = null;
+  private pendingSensorSinceMs = 0;
+  private lastSensorRotateAtMs = 0;
+  private sensorRotateInFlight = false;
 
   constructor(private readonly env: OrientationEnvironment) {
     this.currentOrientation = detectViewportOrientation(this.env);
@@ -89,6 +158,7 @@ export class OrientationLockController {
       lockedOrientation: this.lockedOrientation,
       currentOrientation: this.currentOrientation,
       isNativeLockActive: this.isNativeLockActive,
+      lastPhysicalOrientation: this.lastPhysicalOrientation,
     };
   }
 
@@ -101,6 +171,83 @@ export class OrientationLockController {
     const changed = next !== this.currentOrientation;
     this.currentOrientation = next;
     return changed;
+  }
+
+  /**
+   * Traite une mesure d'orientation physique issue de l'accéléromètre / gyroscope.
+   * - Lorsque verrouillé : mémorise seulement l'inclinaison, ne pivote jamais.
+   * - Lorsque déverrouillé (rotation automatique) : après stabilisation (>= 300ms),
+   *   pilote `screen.orientation.lock('landscape' | 'portrait')` si l'OS n'a pas pivoté
+   *   (ex. rotation auto Android désactivée dans les réglages système).
+   */
+  async handleSensorOrientation(
+    detected: ScreenOrientationKind | null,
+    nowMs: number = Date.now()
+  ): Promise<boolean> {
+    if (!detected) {
+      return false;
+    }
+
+    if (this.pendingSensorCandidate !== detected) {
+      this.pendingSensorCandidate = detected;
+      this.pendingSensorSinceMs = nowMs;
+      return false;
+    }
+
+    if (nowMs - this.pendingSensorSinceMs < OrientationLockController.SENSOR_STABILITY_MS) {
+      return false;
+    }
+
+    this.lastPhysicalOrientation = detected;
+
+    if (this.isLocked) {
+      return false;
+    }
+
+    this.syncCurrentOrientation();
+    if (detected === this.currentOrientation) {
+      return false;
+    }
+
+    if (
+      this.sensorRotateInFlight ||
+      (this.lastSensorRotateAtMs > 0 &&
+        nowMs - this.lastSensorRotateAtMs < OrientationLockController.SENSOR_COOLDOWN_MS)
+    ) {
+      return false;
+    }
+
+    this.sensorRotateInFlight = true;
+    this.lastSensorRotateAtMs = nowMs;
+    try {
+      const ok = await this.tryNativeLock(detected);
+      if (ok) {
+        this.currentOrientation = detected;
+        return true;
+      }
+      return false;
+    } finally {
+      this.sensorRotateInFlight = false;
+    }
+  }
+
+  /**
+   * Aligne immédiatement l'écran sur la dernière orientation physique connue
+   * après passage en plein écran natif (si la rotation automatique est active).
+   */
+  async syncWithPhysicalOrientation(): Promise<boolean> {
+    if (this.isLocked || !this.lastPhysicalOrientation) {
+      return false;
+    }
+    this.syncCurrentOrientation();
+    if (this.lastPhysicalOrientation === this.currentOrientation) {
+      return false;
+    }
+    const ok = await this.tryNativeLock(this.lastPhysicalOrientation);
+    if (ok) {
+      this.currentOrientation = this.lastPhysicalOrientation;
+    }
+    return ok;
   }
 
   /**
@@ -135,10 +282,13 @@ export class OrientationLockController {
 
   /**
    * Bascule verrouillé ↔ déverrouillé.
+   * Au déverrouillage, aligne immédiatement l'écran sur l'inclinaison physique si connue.
    */
   async toggle(): Promise<OrientationLockSnapshot> {
     if (this.isLocked) {
-      return this.unlock();
+      this.unlock();
+      await this.syncWithPhysicalOrientation();
+      return this.getSnapshot();
     }
     return this.lockCurrentOrientation();
   }
@@ -146,10 +296,11 @@ export class OrientationLockController {
   /**
    * Réapplique le verrouillage natif après entrée en plein écran / mode immersif
    * UNIQUEMENT si l'utilisateur a explicitement activé le verrouillage.
-   * Ne verrouille JAMAIS l'orientation automatiquement si la rotation auto est active.
+   * Si la rotation automatique est active, aligne plutôt sur l'orientation physique détectée.
    */
   async reapplyIfLocked(): Promise<OrientationLockSnapshot> {
     if (!this.isLocked || !this.lockedOrientation) {
+      await this.syncWithPhysicalOrientation();
       return this.getSnapshot();
     }
     this.env.setDocumentLockAttr?.(this.lockedOrientation);
