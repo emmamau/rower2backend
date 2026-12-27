@@ -375,43 +375,19 @@
   </div>
 </div>
 
-<!-- RACE PRE-START COUNTDOWN TIMER (15s..4s) - DRAGGABLE -->
-<div class="prestart-countdown-overlay" [class.has-custom-pos]="!!timerPosition" *ngIf="isPreStartCountdown && !is3sCountdown && !isPrestartTimerDismissed && !isAnyModalOpen">
-  <div
-    class="prestart-countdown-box"
-    [class.is-custom-pos]="!!timerPosition"
-    [class.is-dragging]="isDraggingTimer"
-    [style.left.px]="timerPosition ? timerPosition.x : null"
-    [style.top.px]="timerPosition ? timerPosition.y : null"
-    (pointerdown)="timerPointerDown.emit($event)"
-    (pointermove)="timerPointerMove.emit($event)"
-    (pointerup)="timerPointerUp.emit($event)"
-    (pointercancel)="timerPointerUp.emit($event)"
-    [title]="i18n.t('OVERLAY_DRAG_TIMER_TIP')">
-    <div class="prestart-drag-bar">
-      <span class="prestart-drag-handle">⋮⋮ {{ i18n.t('OVERLAY_DRAG_HANDLE') }}</span>
-      <div class="prestart-drag-actions">
-        <button
-          *ngIf="timerPosition"
-          type="button"
-          class="btn-reset-timer-pos"
-          (click)="resetTimerPos.emit($event)"
-          [title]="i18n.t('OVERLAY_RECENTER_TIMER_TIP')">
-          ↺ {{ i18n.t('OVERLAY_RECENTER_BTN') }}
-        </button>
-        <button
-          type="button"
-          class="btn-close-timer-popup"
-          (click)="dismissPrestartTimer.emit($event)"
-          [title]="i18n.t('OVERLAY_CLOSE_TIMER_TIP')"
-          [attr.aria-label]="i18n.t('BTN_CLOSE')">
-          ✕
-        </button>
-      </div>
-    </div>
-    <div class="prestart-countdown-badge">⏱️ {{ i18n.t('COUNTDOWN_TITLE') }}</div>
-    <div class="prestart-countdown-number">{{ formattedPreRaceCountdown }}</div>
-    <div class="prestart-countdown-sub">{{ i18n.t('OVERLAY_PRESTART_SUB') }}</div>
+<!-- RACE PRE-START COUNTDOWN OVERLAY (15s..4s) - CENTRÉ, DISCRET ET NON-BLOQUANT SUR LES LIGNES D'EAU -->
+<div
+  class="prestart-countdown-overlay"
+  *ngIf="showCenteredPreStartCountdown"
+  role="timer"
+  aria-atomic="true"
+  [attr.aria-label]="i18n.t('COUNTDOWN_TITLE') + ' ' + countdownSeconds + 's'">
+  <div class="prestart-countdown-center-wrap">
+    <div class="prestart-countdown-badge">{{ i18n.t('COUNTDOWN_TITLE') }}</div>
+    @for (sec of [countdownSeconds]; track sec) {
+      <div class="prestart-countdown-number" [attr.data-countdown-sec]="sec">{{ sec }}</div>
+    }
+    <div class="prestart-countdown-sub">{{ i18n.t('COUNTDOWN_SUB') }}</div>
   </div>
 </div>
 

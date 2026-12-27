@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { I18nService } from '../../services/i18n.service';
 import { PrivateRacePayload } from '../../models/rower-data.model';
+import { shouldShowCenteredPreStartCountdown } from '../../utils/countdown-overlay.util';
 
 export type InvitationOverlayStep = 'choice' | 'guest-pairing' | 'login' | 'register';
 
@@ -29,6 +30,7 @@ export class RaceOverlaysComponent implements OnChanges {
   @Input() is3sCountdown = false;
   @Input() threeSecondsCount = 3;
   @Input() isPreStartCountdown = false;
+  @Input() countdownSeconds = 0;
   @Input() isPrestartTimerDismissed = false;
   @Input() formattedPreRaceCountdown = '0m 00s';
   @Input() timerPosition: { x: number; y: number } | null = null;
@@ -188,6 +190,17 @@ export class RaceOverlaysComponent implements OnChanges {
 
   dismissRegattaLaunchSplash(): void {
     this.dismissRegattaSplash.emit();
+  }
+
+  get showCenteredPreStartCountdown(): boolean {
+    return shouldShowCenteredPreStartCountdown({
+      isAnyModalOpen: this.isAnyModalOpen,
+      is3sCountdown: this.is3sCountdown,
+      isPreStartCountdown: this.isPreStartCountdown,
+      countdownSeconds: this.countdownSeconds,
+      siteView: this.siteView,
+      activePrivateRoom: this.activePrivateRoom,
+    });
   }
 
   get isDuel1v1(): boolean {

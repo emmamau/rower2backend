@@ -40,6 +40,7 @@ import '../widgets/network_quality_overlay.dart';
 import '../widgets/offline_history_sheet.dart';
 import '../widgets/podium_finish_modal.dart';
 import '../widgets/post_race_conversion_screen.dart';
+import '../widgets/pre_start_countdown_overlay.dart';
 import '../widgets/private_room_waiting_overlay.dart';
 import '../widgets/race_radar_widget.dart';
 import '../widgets/regatta_floating_leaderboard.dart';
@@ -1244,17 +1245,16 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 ],
               ),
 
-            // Encart central d'attente / pré-décompte (15s..4s) en salon privé (toutes vues)
+            // Encart central d'attente en salon privé (masqué dès le début du décompte 15s
+            // pour laisser les kayaks et le décompte centré 15->4 pleinement visibles)
             if (!_showPodiumModal &&
                 !sessionState.isFalseStartWarningActive &&
                 !sessionState.isFalseStartPenaltyLocked &&
                 sessionState.isPrivateSalon &&
                 !sessionState.isSpectatorOnly &&
                 !sessionState.isFirstStrokeMode &&
-                ((sessionState.phase == RacePhase.lobbyWaiting &&
-                        !_waitingOverlayDismissed) ||
-                    (sessionState.phase == RacePhase.countdown15s &&
-                        sessionState.countdownSeconds >= 4)))
+                sessionState.phase == RacePhase.lobbyWaiting &&
+                !_waitingOverlayDismissed)
               PrivateRoomWaitingOverlay(
                 sessionState: sessionState,
                 onStartRace: _handleStartPrivateRace,
@@ -1272,14 +1272,24 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                     .forcePushPinToWatch(),
               ),
 
-            // Décompte géant 3 - 2 - 1 - GO ! au centre de l'écran (comme sur le front web)
-            if (!_showPodiumModal &&
-                !sessionState.isFalseStartWarningActive &&
-                !sessionState.isFalseStartPenaltyLocked &&
-                ((sessionState.phase == RacePhase.countdown15s &&
-                        sessionState.countdownSeconds >= 1 &&
-                        sessionState.countdownSeconds <= 3) ||
-                    _showGoFlash))
+            // Phase 1 — Décompte centré discret (15s -> 4s) sur tous les salons à décompte
+            // (duel 1v1, multijoueur, course publique, salon permanent administrateur)
+            if (shouldShowCenteredPreStartCountdown(
+              sessionState,
+              showPodiumModal: _showPodiumModal,
+            ))
+              PreStartCountdownOverlay(
+                seconds: sessionState.countdownSeconds,
+                title: i18n.t('race_screen_starting_soon'),
+                subtitle: i18n.t('race_screen_get_ready'),
+              ),
+
+            // Phase 2 — Décompte géant 3 - 2 - 1 - GO ! au centre de l'écran (strictement conservé)
+            if (shouldShowThreeSecFinalCountdown(
+              sessionState,
+              showPodiumModal: _showPodiumModal,
+              showGoFlash: _showGoFlash,
+            ))
               _buildThreeSecCountdownOverlay(sessionState, i18n),
 
             if (sessionState.coachState != null &&

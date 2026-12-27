@@ -536,7 +536,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
         );
 
         state = state.copyWith(
-          phase: isRunning ? RacePhase.racing : RacePhase.lobbyWaiting,
+          phase: isRunning
+              ? RacePhase.racing
+              : (syncedWaitCd > 0 && syncedWaitCd <= 15
+                  ? RacePhase.countdown15s
+                  : RacePhase.lobbyWaiting),
           raceId: runningRaceId,
           myUserId: canonicalUserId,
           myAssignedLane: 1,
