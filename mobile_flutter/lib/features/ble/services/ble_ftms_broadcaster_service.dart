@@ -225,7 +225,7 @@ class BleFtmsBroadcasterService extends StateNotifier<FtmsBroadcastState> {
 
   void _startMetricsForwarding() {
     _metricsSub?.cancel();
-    _metricsSub = _bleService.metricsStream.listen((metrics) {
+    _metricsSub = _bleService.broadcastMetricsStream.listen((metrics) {
       if (!state.isEnabled || state.subscribedCount <= 0) return;
       _sendMetrics(metrics);
     });

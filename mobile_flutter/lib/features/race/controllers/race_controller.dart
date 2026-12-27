@@ -1647,8 +1647,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
         m.strokeRate > 0.0 ||
         (m.instantPace > 0 && m.instantPace < 600) ||
         m.isMoving;
-    final heartbeatDue = isActivelyRowing && (nowMs - _lastSentBoostMs >= 900);
-    if ((!hasProgressed && !heartbeatDue && !forceFirstStroke) || _isSendingBoost) {
+    final elapsedSinceLastSendMs = nowMs - _lastSentBoostMs;
+    final heartbeatDue = isActivelyRowing && (elapsedSinceLastSendMs >= 900);
+    // Cadencement doux (500 ms min hors premier coup) pour éviter les rafales HTTP sous-seconde
+    final canSendProgressed = hasProgressed && (elapsedSinceLastSendMs >= 500 || _lastSentBoostMs == 0);
+    if ((!canSendProgressed && !heartbeatDue && !forceFirstStroke) || _isSendingBoost) {
       return;
     }
 
@@ -1684,6 +1687,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
       final effectiveClientId = _socketService.socketId ?? deviceId;
       _lastSentClientId = effectiveClientId;
 
+      final syncedNowMs = _socketService.getSyncedServerNowMs();
+      final elapsedTimeMs = state.startAtServerMs != null
+          ? (syncedNowMs - state.startAtServerMs!).clamp(0, 86400000)
+          : (_sessionChronometerSec * 1000);
+
       final payload = {
         'raceId': state.raceId,
         'userId': userId,
@@ -1694,6 +1702,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         'seq': outgoingSeq,
         'timestamp': DateTime.now().millisecondsSinceEpoch,
         'elapsedTime': _sessionChronometerSec,
+        'elapsedTimeMs': elapsedTimeMs,
         'currentDistance': dist,
         'instantPower': m.instantPower,
         'instantPace': m.instantPace,
@@ -1753,6 +1762,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
     final normDist = data['normDistM'] is num ? (data['normDistM'] as num).toInt() : 0;
     if (normDist > 0) {
+      if (normDist > _lastSentDistance) {
+        _lastSentDistance = normDist;
+      }
       _bleService.alignDistance(normDist);
     }
 

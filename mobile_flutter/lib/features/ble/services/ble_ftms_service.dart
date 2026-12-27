@@ -154,6 +154,10 @@ class BleFtmsService {
   final _autoRowPaceController = StreamController<AutoRowPace?>.broadcast();
   Stream<AutoRowPace?> get autoRowPaceStream => _autoRowPaceController.stream;
 
+  /// Flux pur issu du matériel (sans rétroaction alignDistance du serveur), destiné au broadcast BLE FTMS en série
+  final _broadcastMetricsController = StreamController<RowingMetrics>.broadcast();
+  Stream<RowingMetrics> get broadcastMetricsStream => _broadcastMetricsController.stream;
+
   RowingMetrics _currentMetrics = const RowingMetrics();
   RowingMetrics get currentMetrics => _currentMetrics;
 
@@ -196,7 +200,7 @@ class BleFtmsService {
   }
 
   /// Publie les métriques en appliquant la priorité du capteur cardio dédié (0x180D) sur le FTMS (0x2AD1).
-  void _publishMetrics(RowingMetrics raw, {bool trackFtmsHr = true}) {
+  void _publishMetrics(RowingMetrics raw, {bool trackFtmsHr = true, bool emitToBroadcaster = true}) {
     if (trackFtmsHr) {
       _lastFtmsHeartRateBpm = raw.heartRate;
     }
@@ -204,6 +208,9 @@ class BleFtmsService {
     _currentMetrics = raw.heartRate == effectiveHr ? raw : raw.copyWith(heartRate: effectiveHr);
     if (!_metricsController.isClosed) {
       _metricsController.add(_currentMetrics);
+    }
+    if (emitToBroadcaster && !_broadcastMetricsController.isClosed) {
+      _broadcastMetricsController.add(_currentMetrics);
     }
   }
 
@@ -1145,16 +1152,18 @@ class BleFtmsService {
       instantPace: 0,
       isMoving: false,
     );
-    _publishMetrics(_currentMetrics, trackFtmsHr: false);
+    _publishMetrics(_currentMetrics, trackFtmsHr: false, emitToBroadcaster: false);
   }
 
   /// Aligne la distance avec une valeur officielle renvoyée par le serveur
+  /// sans polluer le flux broadcast BLE FTMS vers les clients secondaires.
   void alignDistance(int authoritativeDistance) {
     _decoder.alignDistance(authoritativeDistance, _currentMetrics.totalDistance);
     if (authoritativeDistance > _currentMetrics.totalDistance) {
       _publishMetrics(
         _currentMetrics.copyWith(totalDistance: authoritativeDistance),
         trackFtmsHr: false,
+        emitToBroadcaster: false,
       );
     }
   }
@@ -1261,6 +1270,7 @@ class BleFtmsService {
     _charNotificationsSub?.cancel();
     _statusController.close();
     _metricsController.close();
+    _broadcastMetricsController.close();
     _scanResultsController.close();
     _diagnosticController.close();
   }
