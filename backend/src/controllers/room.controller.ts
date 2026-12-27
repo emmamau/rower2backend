@@ -91,7 +91,8 @@ export class RoomController {
         return;
       }
 
-      // 1. Si un deviceToken est fourni (depuis la montre Garmin), valider le token et récupérer l'utilisateur appairé
+      // 1. Si un deviceToken est fourni (depuis la montre Garmin ou Flutter), valider le token et récupérer l'utilisateur appairé
+      let pairedUserId = "";
       if (deviceToken) {
         const check = await pairingService.validateDeviceToken(String(deviceToken));
         if (!check.valid || !check.pairing) {
@@ -109,7 +110,15 @@ export class RoomController {
           }
         } else {
           isDeviceAuthenticated = true;
-          userId = check.pairing.userId;
+          pairedUserId = String(check.pairing.userId || "").trim();
+          if (jwtUserId) {
+            // Un membre authentifié par JWT conserve toujours son identité canonique :
+            // ne jamais rétrograder vers un jeton invité (guest_*), un identifiant montre orphelin
+            // ou un jeton résiduel d'un autre compte sur le même appareil.
+            userId = jwtUserId;
+          } else {
+            userId = pairedUserId;
+          }
         }
       }
 
@@ -431,6 +440,9 @@ export class RoomController {
         return;
       }
 
+      const rawDeviceId = body.deviceId
+        ? String(body.deviceId).trim()
+        : (req.headers["x-device-id"] ? String(req.headers["x-device-id"]).trim() : undefined);
       const explicitReady = body.ready !== undefined ? Boolean(body.ready) : undefined;
       const joinResult = raceManager.joinPrivateRace(
         rawCode,
@@ -445,10 +457,11 @@ export class RoomController {
           viaPin: Boolean(viaPin || hasValidatedPinOnWatch),
           bypassApproval: Boolean(viaPin || hasValidatedPinOnWatch || isDeviceAuthenticated),
           sameAccountAsHost,
-          fallbackUserId: bodyUserId || undefined,
+          fallbackUserId: (pairedUserId && !pairedUserId.toLowerCase().startsWith("guest_") ? pairedUserId : bodyUserId) || undefined,
           ready: explicitReady,
           socketId: body.socketId ? String(body.socketId) : undefined,
-          deviceToken: deviceToken ? String(deviceToken) : undefined
+          deviceToken: deviceToken ? String(deviceToken) : undefined,
+          deviceId: rawDeviceId
         }
       );
 
@@ -622,11 +635,15 @@ export class RoomController {
         scheduledStartTimeEpoch: race.scheduledStartTime ? Math.floor(race.scheduledStartTime.getTime() / 1000) : undefined,
         timezone: race.timezone || "Europe/Paris",
         status: race.status,
+        waitingForHost,
+        autoStart: Boolean(race.autoStart),
         secondsRemaining,
         countdownSeconds: secondsRemaining,
         startedAt: race.startedAt ? race.startedAt.toISOString() : undefined,
-        startAtServerMs: race.startAtServerMs,
-        lobbyEndsAt: race.lobbyEndsAt ? race.lobbyEndsAt.toISOString() : undefined,
+        startAtServerMs: timing.startAtServerMs,
+        lobbyEndsAt: (waitingForHost || (isFirstStrokeAutoStartRace(race) && race.status === "LOBBY"))
+          ? undefined
+          : (race.lobbyEndsAt ? race.lobbyEndsAt.toISOString() : undefined),
         waitingStatusMessage
       });
 
@@ -649,6 +666,7 @@ export class RoomController {
         success: true,
         id: race.id,
         raceId: race.id,
+        userId: String(userId),
         code: race.code,
         pinCode: race.pinCode,
         lane: assignedLane,
@@ -680,11 +698,16 @@ export class RoomController {
         scenery: normalizeScenery(race.scenery),
         hasBots: Boolean(race.hasBots || race.isBotDuel),
         totalParticipants,
+        waitingForHost,
+        autoStart: Boolean(race.autoStart),
         secondsRemaining,
         countdownSeconds: secondsRemaining,
         startedAt: race.startedAt ? race.startedAt.toISOString() : undefined,
-        startAtServerMs: race.startAtServerMs,
-        lobbyEndsAt: race.lobbyEndsAt ? race.lobbyEndsAt.toISOString() : undefined,
+        startAtServerMs: timing.startAtServerMs,
+        serverNowMs: timing.serverNowMs,
+        lobbyEndsAt: (waitingForHost || (isFirstStrokeAutoStartRace(race) && race.status === "LOBBY"))
+          ? undefined
+          : (race.lobbyEndsAt ? race.lobbyEndsAt.toISOString() : undefined),
         startMode: race.startMode || "manual",
         scheduledStartTime: race.scheduledStartTime ? race.scheduledStartTime.toISOString() : undefined,
         scheduledStartTimeEpoch: race.scheduledStartTime ? Math.floor(race.scheduledStartTime.getTime() / 1000) : undefined,
@@ -835,8 +858,8 @@ export class RoomController {
         }
       }
 
-      let resolvedUserId = body.userId ? String(body.userId).trim() : jwtUserId;
-      if (deviceToken) {
+      let resolvedUserId = jwtUserId || (body.userId ? String(body.userId).trim() : undefined);
+      if (deviceToken && !jwtUserId) {
         const check = await pairingService.validateDeviceToken(String(deviceToken));
         if (check.valid && check.pairing) {
           resolvedUserId = check.pairing.userId;
@@ -908,11 +931,16 @@ export class RoomController {
         countdownTriggered,
         status: race.status === "RUNNING" ? "in_progress" : "waiting",
         internalStatus: race.status,
+        waitingForHost,
+        autoStart: Boolean(race.autoStart),
         secondsRemaining,
         countdownSeconds: secondsRemaining,
         startedAt: race.startedAt ? race.startedAt.toISOString() : undefined,
-        startAtServerMs: race.startAtServerMs,
-        lobbyEndsAt: race.lobbyEndsAt ? race.lobbyEndsAt.toISOString() : undefined,
+        startAtServerMs: timing.startAtServerMs,
+        serverNowMs: timing.serverNowMs,
+        lobbyEndsAt: (waitingForHost || (isFirstStrokeAutoStartRace(race) && race.status === "LOBBY"))
+          ? undefined
+          : (race.lobbyEndsAt ? race.lobbyEndsAt.toISOString() : undefined),
         startMode: race.startMode || "manual",
         scheduledStartTime: race.scheduledStartTime ? race.scheduledStartTime.toISOString() : undefined,
         scheduledStartTimeEpoch: race.scheduledStartTime ? Math.floor(race.scheduledStartTime.getTime() / 1000) : undefined,

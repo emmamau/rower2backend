@@ -68,7 +68,8 @@ class ApiClient {
             }
             if (deviceToken != null &&
                 deviceToken.isNotEmpty &&
-                path.contains('/api/v1/races/private')) {
+                (path.contains('/api/v1/races/private') ||
+                    path.contains('/api/v1/telemetry'))) {
               options.headers['X-Device-Token'] = deviceToken;
             }
           }

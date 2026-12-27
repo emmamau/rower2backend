@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import sessionService from "../services/session.service";
+import JwtService from "../services/jwt.service";
 
 export class SessionController {
   /**
@@ -17,10 +18,21 @@ export class SessionController {
       const socketId = body.socketId || query.socketId || null;
       const assignedLane = body.assignedLane ? Number(body.assignedLane) : undefined;
 
-      // Détection du compte utilisateur si authentifié
+      // Détection du compte utilisateur si authentifié (corps, middleware ou JWT Bearer)
+      const authHeader = String(req.headers.authorization || "");
+      const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+      let jwtUserId: string | null = null;
+      if (bearerToken) {
+        const jwtCheck = JwtService.verify(bearerToken);
+        if (jwtCheck.valid && jwtCheck.payload?.userId) {
+          jwtUserId = String(jwtCheck.payload.userId).trim();
+        }
+      }
+
       const userId =
         body.userId ||
         query.userId ||
+        jwtUserId ||
         (req as any).user?.id ||
         (req as any).user?.login ||
         null;

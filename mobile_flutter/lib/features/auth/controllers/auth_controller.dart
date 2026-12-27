@@ -120,9 +120,13 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       await _storage.saveDisplayPseudo(profile.displayPseudo);
 
       // Si le compte n'a pas encore de deviceToken (joueur mobile sans montre Garmin),
-      // auto-provisionner un deviceToken authentique via code + claim en tâche de fond
+      // auto-provisionner un deviceToken lié à ce compte membre (jamais en guest_cockpit anonyme)
       if (devToken == null || devToken.isEmpty) {
-        devToken = await _autoProvisionDeviceToken(profile.displayPseudo, deviceId);
+        devToken = await _autoProvisionDeviceToken(
+          profile.displayPseudo,
+          deviceId,
+          userId: profile.id,
+        );
       }
 
       if (devToken != null && devToken.isNotEmpty) {
@@ -222,12 +226,17 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       return current;
     }
 
-    final newDevToken = await _autoProvisionDeviceToken(pseudo, deviceId);
+    final authenticatedUserId = isAuthenticatedMember ? state.valueOrNull?.id : null;
+    final newDevToken = await _autoProvisionDeviceToken(
+      pseudo,
+      deviceId,
+      userId: authenticatedUserId,
+    );
 
     if (newDevToken != null && newDevToken.isNotEmpty) {
       await _storage.saveDeviceToken(newDevToken);
-      await _storage.saveUserId(guestUserId);
       if (!isAuthenticatedMember) {
+        await _storage.saveUserId(guestUserId);
         state = AsyncValue.data(
           UserProfile(
             id: guestUserId,
@@ -255,10 +264,17 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
   }
 
   /// Auto-provisioning via session/code + session/claim
-  Future<String?> _autoProvisionDeviceToken(String pseudo, String deviceId) async {
+  Future<String?> _autoProvisionDeviceToken(
+    String pseudo,
+    String deviceId, {
+    String? userId,
+  }) async {
     try {
+      final cleanUserId = userId?.trim();
+      final isMember = cleanUserId != null && cleanUserId.isNotEmpty;
       final codeRes = await _apiClient.requestSessionCode(
-        type: 'guest_cockpit',
+        type: isMember ? 'account_link' : 'guest_cockpit',
+        userId: isMember ? cleanUserId : null,
         playerName: pseudo,
       );
       if (codeRes.statusCode == 200 && codeRes.data is Map) {
@@ -301,7 +317,11 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       await _storage.saveUserId(profile.id);
       await _storage.saveDisplayPseudo(profile.displayPseudo);
 
-      final devToken = await _autoProvisionDeviceToken(profile.displayPseudo, deviceId);
+      final devToken = await _autoProvisionDeviceToken(
+        profile.displayPseudo,
+        deviceId,
+        userId: profile.id,
+      );
       if (devToken != null && devToken.isNotEmpty) {
         await _storage.saveDeviceToken(devToken);
       }

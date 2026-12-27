@@ -673,6 +673,7 @@ export class RaceManager {
     criteria: {
       userId?: string;
       rawUserId?: string;
+      jwtUserId?: string;
       deviceToken?: string;
       deviceId?: string;
       userName?: string;
@@ -692,19 +693,44 @@ export class RaceManager {
 
     const cleanUid = criteria.userId ? String(criteria.userId).trim() : "";
     const cleanRawUid = criteria.rawUserId ? String(criteria.rawUserId).trim() : "";
+    const cleanJwtUid = criteria.jwtUserId ? String(criteria.jwtUserId).trim() : "";
     const cleanTok = criteria.deviceToken ? String(criteria.deviceToken).trim() : "";
     const cleanDevId = criteria.deviceId ? String(criteria.deviceId).trim() : "";
     const cleanName = criteria.userName ? String(criteria.userName).trim() : "";
 
+    const candidateLowerIds = new Set<string>();
+    const resolvedAccountIds = new Set<string>();
+    for (const cid of [cleanUid, cleanRawUid, cleanJwtUid]) {
+      if (!cid) continue;
+      candidateLowerIds.add(cid.toLowerCase());
+      const matchedUser = userStore.findUserSync(cid);
+      if (matchedUser) {
+        if (matchedUser.id) {
+          candidateLowerIds.add(matchedUser.id.toLowerCase());
+          resolvedAccountIds.add(matchedUser.id.toLowerCase());
+        }
+        if (matchedUser.login) {
+          candidateLowerIds.add(matchedUser.login.toLowerCase());
+        }
+      }
+    }
+
     if (race.rejectedParticipants) {
-      if ((cleanUid && race.rejectedParticipants.has(cleanUid)) || (cleanRawUid && race.rejectedParticipants.has(cleanRawUid))) {
+      if (
+        (cleanUid && race.rejectedParticipants.has(cleanUid)) ||
+        (cleanRawUid && race.rejectedParticipants.has(cleanRawUid)) ||
+        (cleanJwtUid && race.rejectedParticipants.has(cleanJwtUid))
+      ) {
         return { engaged: false, reason: "rejected" };
       }
     }
 
     if (race.participants) {
-      // 1. Correspondance directe par userId ou rawUserId
-      const direct = (cleanUid && race.participants.get(cleanUid)) || (cleanRawUid && race.participants.get(cleanRawUid));
+      // 1. Correspondance directe par userId, rawUserId ou jwtUserId
+      const direct =
+        (cleanUid && race.participants.get(cleanUid)) ||
+        (cleanRawUid && race.participants.get(cleanRawUid)) ||
+        (cleanJwtUid && race.participants.get(cleanJwtUid));
       if (direct && !RaceManager.isBotParticipant(direct.userId, direct)) {
         if (direct.hasLeft === true || direct.status === "abandoned") {
           return { engaged: false, participant: direct, canonicalUserId: direct.userId, reason: "player_left_or_abandoned" };
@@ -712,12 +738,18 @@ export class RaceManager {
         return { engaged: true, participant: direct, canonicalUserId: direct.userId };
       }
 
-      // 2. Correspondance par deviceToken, deviceId ou userId insensible à la casse
+      // 2. Correspondance par identifiant/compte canonique (id <-> login), deviceToken ou deviceId
       for (const [uid, p] of race.participants.entries()) {
         if (RaceManager.isBotParticipant(uid, p)) continue;
-        const matchUid =
-          (cleanUid && (uid.toLowerCase() === cleanUid.toLowerCase() || p.userId.toLowerCase() === cleanUid.toLowerCase())) ||
-          (cleanRawUid && (uid.toLowerCase() === cleanRawUid.toLowerCase() || p.userId.toLowerCase() === cleanRawUid.toLowerCase()));
+        const uidLower = uid.toLowerCase();
+        const pUidLower = (p.userId || "").toLowerCase();
+        let matchUid = candidateLowerIds.has(uidLower) || candidateLowerIds.has(pUidLower);
+        if (!matchUid && resolvedAccountIds.size > 0) {
+          const partUser = userStore.findUserSync(p.userId) || userStore.findUserSync(uid);
+          if (partUser?.id && resolvedAccountIds.has(partUser.id.toLowerCase())) {
+            matchUid = true;
+          }
+        }
         const matchTok = Boolean(cleanTok && p.deviceToken && p.deviceToken === cleanTok);
         const matchDev = Boolean(cleanDevId && p.deviceId && p.deviceId === cleanDevId);
 

@@ -561,5 +561,24 @@ void main() {
       expect(find.byKey(const Key('hud_3d_top_left_timer')), findsOneWidget);
       expect(find.text('⏱ 01:35'), findsOneWidget);
     });
+
+    test('manual duel_1v1 /api/rooms/join payload never leaks 24h lobbyEndsAt into startAtServerMs', () {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final timing = extractTimingFromPayload(
+        {
+          'status': 'waiting',
+          'internalStatus': 'LOBBY',
+          'gameMode': 'duel_1v1',
+          'isDuel1v1': true,
+          'startMode': 'manual',
+          'secondsRemaining': 0,
+          'lobbyEndsAt': DateTime.fromMillisecondsSinceEpoch(
+            nowMs + const Duration(hours: 24).inMilliseconds,
+          ).toUtc().toIso8601String(),
+        },
+        syncedServerNowMs: nowMs,
+      );
+      expect(timing.startAtServerMs, isNull);
+    });
   });
 }

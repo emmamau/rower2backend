@@ -324,6 +324,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final m = _bleService.currentMetrics;
     final isStillMoving = m.instantPower > 0 || m.strokeRate > 0.0 || m.isMoving;
 
+    final clearReadOnlyOnStart =
+        !state.isSpectatorOnly && _bleService.currentStatus == BleConnectionStatus.connected;
     if (isStillMoving && !state.isSpectatorOnly) {
       state = state.copyWith(
         phase: RacePhase.racing,
@@ -331,6 +333,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         localElapsedSeconds: 0,
         isFalseStartPenaltyLocked: true,
         isFalseStartWarningActive: false,
+        isReadOnlyViewer: clearReadOnlyOnStart ? false : state.isReadOnlyViewer,
       );
       _bleService.reTareToZero();
       _bleService.resumeVirtualRowerSimulation();
@@ -342,6 +345,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         localElapsedSeconds: 0,
         isFalseStartPenaltyLocked: false,
         isFalseStartWarningActive: false,
+        isReadOnlyViewer: clearReadOnlyOnStart ? false : state.isReadOnlyViewer,
       );
       if (!state.isSpectatorOnly) {
         _bleService.reTareToZero();
@@ -1051,15 +1055,19 @@ class RaceController extends StateNotifier<RaceSessionState> {
               )
             : baseRacers;
 
+        final shouldClearStartAt =
+            (isFirstStrokeRoom && nextPhase != RacePhase.racing) ||
+            (nextPhase == RacePhase.lobbyWaiting && startAtMs == null);
+
         state = state.copyWith(
           phase: nextPhase,
           myUserId: state.myUserId.isEmpty && myUid.isNotEmpty ? myUid : state.myUserId,
           wasHydratedAsEnded: hydratedEnded,
           countdownSeconds: syncedCd,
-          startAtServerMs: (isFirstStrokeRoom && nextPhase != RacePhase.racing)
+          startAtServerMs: shouldClearStartAt
               ? null
               : (startAtMs ?? state.startAtServerMs),
-          clearStartAtServerMs: isFirstStrokeRoom && nextPhase != RacePhase.racing,
+          clearStartAtServerMs: shouldClearStartAt,
           isOrganizer: isOrg,
           maxParticipants: maxP,
           startMode: startMode,
@@ -2525,6 +2533,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
         } else if (r.telemetrySource != null) {
           nextReadOnly = false;
           nextSource = r.telemetrySource;
+        } else if (r.telemetrySource == null && bleConnected) {
+          nextReadOnly = false;
         }
 
         if (playerReachedFinish &&
@@ -2729,17 +2739,21 @@ class RaceController extends StateNotifier<RaceSessionState> {
       }
     } else if (normalizedStatus == 'in_progress' || normalizedStatus == 'running') {
       final startAtMs = _extractStartAtServerMs(data) ?? state.startAtServerMs ?? _socketService.getSyncedServerNowMs();
+      final syncedNow = _socketService.getSyncedServerNowMs();
+      final clearReadOnlyOnRun =
+          !state.isSpectatorOnly && _bleService.currentStatus == BleConnectionStatus.connected;
       if (state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
         try {
           HapticFeedback.heavyImpact().catchError((_) {});
         } catch (_) {}
-        final elapsedSec = computeDeterministicElapsedSeconds(startAtMs, _socketService.getSyncedServerNowMs());
+        final elapsedSec = computeDeterministicElapsedSeconds(startAtMs, syncedNow);
         _sessionChronometerSec = elapsedSec;
         state = state.copyWith(
           phase: RacePhase.racing,
           countdownSeconds: 0,
           startAtServerMs: startAtMs,
           localElapsedSeconds: elapsedSec,
+          isReadOnlyViewer: clearReadOnlyOnRun ? false : state.isReadOnlyViewer,
         );
         if (!state.isSpectatorOnly) {
           _bleService.reTareToZero();
@@ -2751,8 +2765,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
         if (state.raceId.isNotEmpty) {
           _hydrateRacersFromLeaderboard(state.raceId);
         }
-      } else if (state.phase == RacePhase.racing && state.startAtServerMs == null) {
-        state = state.copyWith(startAtServerMs: startAtMs);
+      } else if (state.phase == RacePhase.racing &&
+          (state.startAtServerMs == null || state.startAtServerMs! > syncedNow + 5000)) {
+        state = state.copyWith(
+          startAtServerMs: startAtMs,
+          isReadOnlyViewer: clearReadOnlyOnRun ? false : state.isReadOnlyViewer,
+        );
       }
     } else if (normalizedStatus == 'finished' ||
         normalizedStatus == 'completed' ||
@@ -3035,6 +3053,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         updated.add(parsed.copyWith(lane: resolvedLane));
       }
       final rankData = computeLiveRankAndGaps(updated, state.myUserId);
+      final hasLocalBleSource = _bleService.currentStatus == BleConnectionStatus.connected;
       state = state.copyWith(
         racers: updated,
         myRank: rankData.myRank,
@@ -3042,8 +3061,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
         distToLeader: rankData.distToLeader,
         distToPrev: rankData.distToPrev,
         distToNext: rankData.distToNext,
-        isWatchConnectedInRoom: (isMe && isWatchValidated) ? true : state.isWatchConnectedInRoom,
-        activeTelemetrySource: (isMe && isWatchValidated) ? 'garmin' : state.activeTelemetrySource,
+        isWatchConnectedInRoom:
+            (isMe && isWatchValidated && !hasLocalBleSource) ? true : state.isWatchConnectedInRoom,
+        activeTelemetrySource:
+            (isMe && isWatchValidated && !hasLocalBleSource) ? 'garmin' : state.activeTelemetrySource,
       );
       unawaited(_hydrateRacersFromLeaderboard(state.raceId));
     } else if (evType == 'PARTICIPANT_LEFT' && evUserId.isNotEmpty) {

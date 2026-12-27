@@ -334,18 +334,38 @@ export class TelemetryController {
       const authHeader = String(req.headers.authorization || "");
       const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
       const headerToken = req.headers["x-device-token"] ? String(req.headers["x-device-token"]).trim() : "";
-      const rawToken = bearerToken || (body.deviceToken ? String(body.deviceToken).trim() : "") || headerToken;
-      const rawDeviceId = body.deviceId ? String(body.deviceId).trim() : "";
+      let jwtUserId = "";
+      let bearerDeviceToken = "";
+      if (bearerToken) {
+        const jwtCheck = JwtService.verify(bearerToken);
+        if (jwtCheck.valid && jwtCheck.payload?.userId) {
+          jwtUserId = String(jwtCheck.payload.userId).trim();
+        } else {
+          // Compatibilité legacy : certaines montres Garmin envoient leur deviceToken dans Authorization: Bearer
+          bearerDeviceToken = bearerToken;
+        }
+      }
+      const rawToken =
+        (body.deviceToken ? String(body.deviceToken).trim() : "") ||
+        headerToken ||
+        bearerDeviceToken;
+      const rawDeviceId = body.deviceId
+        ? String(body.deviceId).trim()
+        : (req.headers["x-device-id"] ? String(req.headers["x-device-id"]).trim() : "");
       let isTelemetryPaired = false;
 
       if (matchedRaceForUser?.type === "PUBLIC_HOURLY" || !matchedRaceForUser || matchedRaceForUser.id === raceManager.getCurrentPublicRace()?.id) {
         const identity = await pairingService.resolvePairedIdentity({
-          userId: body.userId,
+          userId: jwtUserId || body.userId,
           userName: body.userName,
           deviceToken: rawToken,
           deviceId: rawDeviceId,
         });
-        userId = identity.userId;
+        if (jwtUserId && String(identity.userId || "").toLowerCase().startsWith("guest_")) {
+          userId = jwtUserId;
+        } else {
+          userId = identity.userId;
+        }
         resolvedUserName = identity.userName;
         isTelemetryPaired = identity.isPaired;
       } else if (rawToken) {
@@ -353,25 +373,39 @@ export class TelemetryController {
         const paired = tokenValidation.valid ? tokenValidation.pairing : null;
         if (paired && paired.userId) {
           isTelemetryPaired = true;
-          if (matchedRaceForUser?.participants?.has(paired.userId)) {
-            userId = paired.userId;
-            const p = matchedRaceForUser.participants.get(paired.userId);
-            if (p?.userName && (!resolvedUserName || resolvedUserName === paired.userId)) {
+          const pairedUid = String(paired.userId).trim();
+          const isGuestPaired = pairedUid.toLowerCase().startsWith("guest_");
+          if (jwtUserId && (isGuestPaired || matchedRaceForUser?.participants?.has(jwtUserId))) {
+            // Priorité absolue au JWT vérifié lorsqu'il correspond à un participant engagé (ou que le deviceToken est un jeton invité guest_*)
+            userId = jwtUserId;
+          } else if (matchedRaceForUser?.participants?.has(pairedUid)) {
+            userId = pairedUid;
+            const p = matchedRaceForUser.participants.get(pairedUid);
+            if (p?.userName && (!resolvedUserName || resolvedUserName === pairedUid)) {
               resolvedUserName = p.userName;
             }
+          } else if (jwtUserId) {
+            userId = jwtUserId;
           } else {
             const identity = await pairingService.resolvePairedIdentity({
-              userId: paired.userId,
+              userId: pairedUid,
               userName: body.userName,
               deviceToken: rawToken,
               deviceId: rawDeviceId,
             });
-            userId = identity.userId;
+            userId = (jwtUserId && String(identity.userId || "").toLowerCase().startsWith("guest_"))
+              ? jwtUserId
+              : identity.userId;
             isTelemetryPaired = identity.isPaired;
             if (!resolvedUserName || resolvedUserName === "Rameur_42") {
               resolvedUserName = identity.userName;
             }
           }
+        }
+      }
+      if (!userId || userId === "anonymous") {
+        if (jwtUserId) {
+          userId = jwtUserId;
         }
       }
       if (!isTelemetryPaired) {
@@ -403,6 +437,7 @@ export class TelemetryController {
         let engagement = raceManager.verifyPlayerEngaged(matchedRaceForUser, {
           userId,
           rawUserId: body.userId ? String(body.userId) : undefined,
+          jwtUserId: jwtUserId || undefined,
           deviceToken: rawToken || undefined,
           deviceId: rawDeviceId || undefined,
           userName: resolvedUserName || (body.userName ? String(body.userName) : undefined),
@@ -486,18 +521,39 @@ export class TelemetryController {
           });
           return;
         }
-        let testerUser: any = await userStore.findUser(String(userId));
-        if (!testerUser) {
-          try {
-            testerUser = await Users.findByPk(String(userId));
-          } catch {}
-        }
-        const isAllowedTester = Boolean(
-          testerUser && (testerUser.isTester ?? testerUser.is_tester ?? (typeof testerUser.get === "function" ? testerUser.get("isTester") : false))
+        const testerCandidateIds = Array.from(
+          new Set(
+            [
+              jwtUserId,
+              String(userId || "").trim(),
+              body.userId ? String(body.userId).trim() : "",
+            ].filter(Boolean)
+          )
         );
+        let testerUser: any = null;
+        let isAllowedTester = false;
+        for (const candId of testerCandidateIds) {
+          let found: any = await userStore.findUser(candId);
+          if (!found) {
+            try {
+              found = await Users.findByPk(candId);
+            } catch {}
+          }
+          if (found) {
+            testerUser = testerUser || found;
+            const flag = Boolean(
+              found.isTester ?? found.is_tester ?? (typeof found.get === "function" ? found.get("isTester") : false)
+            );
+            if (flag) {
+              testerUser = found;
+              isAllowedTester = true;
+              break;
+            }
+          }
+        }
         if (!isAllowedTester) {
           console.warn(
-            `[TELEMETRY-DIAG] 403 NOT_A_TESTER race=${raceId} user=${userId} rawUser=${body.userId || ""} found=${Boolean(testerUser)}`
+            `[TELEMETRY-DIAG] 403 NOT_A_TESTER race=${raceId} user=${userId} jwtUser=${jwtUserId} rawUser=${body.userId || ""} found=${Boolean(testerUser)}`
           );
           res.status(403).json({
             success: false,
@@ -884,7 +940,7 @@ export class TelemetryController {
         const wallRefMs = Math.max(prevTelemetryMs, raceStartMs);
         const wallDelta = wallRefMs > 0 ? Math.min(10, Math.max(0, (nowMs - wallRefMs) / 1000)) : 1.0;
         let deltaSec = 0;
-        if (hasMsPrecision && incomingElapsedNum !== undefined) {
+        if (hasMsPrecision && incomingElapsedNum !== undefined && incomingElapsedNum > 0) {
           // Horloge client haute précision en ms (téléscopique exacte : sum(dt) == t_N - t_0, zéro double comptage)
           if (incomingElapsedNum > prevClientElapsed) {
             const sinceStartSec = raceStartMs > 0 ? Math.max(0, (nowMs - raceStartMs) / 1000) : 0;

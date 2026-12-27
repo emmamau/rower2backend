@@ -120,7 +120,9 @@ int computeDeterministicElapsedSeconds(int startAtServerMs, int syncedServerNowM
       (data['waitingForHost'] == true ||
           isFirstStrokeRoom ||
           data['autoStart'] == false ||
-          raceObj?['autoStart'] == false);
+          raceObj?['autoStart'] == false ||
+          data['startMode']?.toString() == 'manual' ||
+          raceObj?['startMode']?.toString() == 'manual');
 
   if (isWaitingWithoutCountdown) {
     return (serverNowMs: serverNowMs, startAtServerMs: null);
