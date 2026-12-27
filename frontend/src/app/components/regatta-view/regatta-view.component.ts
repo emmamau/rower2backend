@@ -14,6 +14,7 @@ import {
 } from '../../models/user.model';
 import { RegattaCanvasComponent } from '../regatta-canvas/regatta-canvas.component';
 import { NetworkQualityOverlayComponent } from '../network-quality-overlay/network-quality-overlay.component';
+import { ScreenOrientationKind } from '../../utils/orientation-lock.util';
 import {
   isRacerAbandoned as isRacerAbandonedUtil,
   isRacerFinished as isRacerFinishedUtil,
@@ -72,6 +73,9 @@ export class RegattaViewComponent implements OnChanges {
   @Input() regattaZoomLevel = 1;
   @Input() isImmersiveModeActive = false;
   @Input() isForcedImmersiveMode = false;
+  @Input() isMobileOrTablet = false;
+  @Input() isOrientationLocked = false;
+  @Input() lockedOrientation: ScreenOrientationKind | null = null;
   @Input() regattaPreferences?: RegattaPreferences;
   @Input() raceElapsedTimeSeconds = 0;
   @Input() visibleRegattaMetrics: RegattaMetricKey[] = [];
@@ -320,6 +324,7 @@ export class RegattaViewComponent implements OnChanges {
   @Output() setRegattaZoomRequest = new EventEmitter<number>();
   @Output() openRegattaSettingsRequest = new EventEmitter<void>();
   @Output() toggleImmersiveModeRequest = new EventEmitter<void>();
+  @Output() toggleOrientationLockRequest = new EventEmitter<void>();
   @Output() kayakClaimed = new EventEmitter<string>();
   @Output() regattaLeaderboardPointerDown = new EventEmitter<PointerEvent>();
   @Output() regattaLeaderboardPointerMove = new EventEmitter<PointerEvent>();

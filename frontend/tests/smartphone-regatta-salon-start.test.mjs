@@ -56,8 +56,12 @@ test('Smartphone Salon Regatta Start: app.ts defines onPrivateRaceStartTriggered
     'onPrivateRaceStartTriggered doit appeler enterFullscreen()'
   );
   assert.ok(
-    onStartBlock.includes("this.lockLandscape()"),
-    'onPrivateRaceStartTriggered doit appeler lockLandscape()'
+    onStartBlock.includes("this.orientationLockService.reapplyIfLocked()"),
+    'onPrivateRaceStartTriggered doit respecter la préférence de verrouillage d\'orientation sans forcer le paysage'
+  );
+  assert.ok(
+    !onStartBlock.includes("this.lockLandscape()"),
+    'onPrivateRaceStartTriggered ne doit plus verrouiller automatiquement le mode paysage'
   );
 });
 

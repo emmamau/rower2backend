@@ -28,6 +28,7 @@ import { I18nService } from '../../services/i18n.service';
 import { RaceCanvasModeService, RaceCanvasMode, DEFAULT_RACE_CANVAS_MODE } from '../../services/race-canvas-mode.service';
 import { RaceMinimapComponent, MinimapFrame } from './race-minimap.component';
 import { compareRacersForRanking } from '../../utils/leaderboard-display.util';
+import { ScreenOrientationKind, resolveRegattaVerticalPortrait } from '../../utils/orientation-lock.util';
 import {
   PIXELS_PER_METER,
   START_LINE_OFFSET_PX,
@@ -373,6 +374,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
   @Input() regattaPreferences?: RegattaPreferences;
   @Input() raceElapsedTimeSeconds = 0;
   @Input() overtakeThresholdM: number = 5;
+  @Input() lockedOrientation: ScreenOrientationKind | null = null;
   @Output() zoomLevelChange = new EventEmitter<number>();
   @Output() racerSelected = new EventEmitter<string>();
   @Output() kayakClaimed = new EventEmitter<string>();
@@ -422,10 +424,17 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     return window.innerHeight <= 500 && window.innerWidth > window.innerHeight;
   }
 
-  /** Mode portrait vertical (bas → haut) automatique sur mobile/tablette (< 1024px) */
+  /** Mode portrait vertical (bas → haut) automatique sur mobile/tablette (< 1024px), respectant un éventuel verrouillage utilisateur */
   get isVerticalPortrait(): boolean {
     const winW = typeof window !== 'undefined' ? window.innerWidth : this.cssWidth;
-    return winW < 1024 && this.cssHeight > this.cssWidth;
+    const winH = typeof window !== 'undefined' ? window.innerHeight : this.cssHeight;
+    return resolveRegattaVerticalPortrait({
+      viewportWidth: winW,
+      viewportHeight: winH,
+      canvasWidth: this.cssWidth,
+      canvasHeight: this.cssHeight,
+      lockedOrientation: this.lockedOrientation,
+    });
   }
 
   get minimapHeight(): number {
@@ -805,6 +814,8 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     return { isMobileLandscape, topOffset, bottomPad, availableLaneH, laneH, lanesOriginY, totalTrackH };
   }
 
+  private landscapeMediaQuery: MediaQueryList | null = null;
+
   ngAfterViewInit(): void {
     const canvas = this.canvasRef.nativeElement;
     this.ctx = canvas.getContext('2d');
@@ -816,6 +827,22 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     }
     window.addEventListener('resize', this.onResize);
     window.addEventListener('orientationchange', this.onOrientationChange);
+    try {
+      const screenOrient: any = typeof screen !== 'undefined' ? (screen as any).orientation : null;
+      if (screenOrient && typeof screenOrient.addEventListener === 'function') {
+        screenOrient.addEventListener('change', this.onOrientationChange);
+      }
+    } catch {}
+    try {
+      if (typeof window.matchMedia === 'function') {
+        this.landscapeMediaQuery = window.matchMedia('(orientation: landscape)');
+        if (typeof this.landscapeMediaQuery.addEventListener === 'function') {
+          this.landscapeMediaQuery.addEventListener('change', this.onOrientationChange);
+        } else if (typeof (this.landscapeMediaQuery as any).addListener === 'function') {
+          (this.landscapeMediaQuery as any).addListener(this.onOrientationChange);
+        }
+      }
+    } catch {}
     canvas.addEventListener('wheel', this.onCanvasWheel, { passive: false });
     this.startRenderLoop();
   }
@@ -854,6 +881,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     if (changes['zoomLevel']) {
       this.resizeCanvas();
     }
+    if (changes['lockedOrientation']) {
+      this.scheduleMultiStageResize();
+    }
     if (changes['focusedUserId']) {
       this.followedBoatId.set(this.focusedUserId || '');
       this.pendingVerticalCenter = true;
@@ -875,6 +905,22 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     }
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('orientationchange', this.onOrientationChange);
+    try {
+      const screenOrient: any = typeof screen !== 'undefined' ? (screen as any).orientation : null;
+      if (screenOrient && typeof screenOrient.removeEventListener === 'function') {
+        screenOrient.removeEventListener('change', this.onOrientationChange);
+      }
+    } catch {}
+    try {
+      if (this.landscapeMediaQuery) {
+        if (typeof this.landscapeMediaQuery.removeEventListener === 'function') {
+          this.landscapeMediaQuery.removeEventListener('change', this.onOrientationChange);
+        } else if (typeof (this.landscapeMediaQuery as any).removeListener === 'function') {
+          (this.landscapeMediaQuery as any).removeListener(this.onOrientationChange);
+        }
+        this.landscapeMediaQuery = null;
+      }
+    } catch {}
     const canvas = this.canvasRef?.nativeElement;
     if (canvas) {
       canvas.removeEventListener('wheel', this.onCanvasWheel);
@@ -1316,10 +1362,10 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
 
     const maxAssigned = Array.from(this.boatsMap.values()).reduce((max, b) => Math.max(max, b.assignedLane || b.lane || 1), this.boatsMap.size);
     const boatCount = Math.max(1, Math.max(this.boatsMap.size, maxAssigned));
-    const isLandscape = typeof window !== 'undefined' && (
-      window.innerWidth > window.innerHeight ||
-      Boolean(window.screen?.orientation && String(window.screen.orientation.type).includes('landscape'))
-    );
+    const viewportIsLandscape = typeof window !== 'undefined' && window.innerWidth > window.innerHeight;
+    const isLandscape = this.lockedOrientation
+      ? this.lockedOrientation === 'landscape'
+      : viewportIsLandscape;
     const isConstrainedHeight = typeof window !== 'undefined' && (
       window.innerHeight <= 650 ||
       (typeof screen !== 'undefined' && Math.min(screen.width || 0, screen.height || 0) <= 650)

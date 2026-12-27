@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RowerService } from './services/rower.service';
 import { WakeLockService } from './services/wake-lock.service';
+import { OrientationLockService } from './services/orientation-lock.service';
+import { ScreenOrientationKind } from './utils/orientation-lock.util';
 import { I18nService, SupportedLang } from './services/i18n.service';
 import { SocketService, LiveRacerMetric } from './services/socket.service';
 import { NotificationToastService, NotificationToastItem } from './services/notification-toast.service';
@@ -1384,6 +1386,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private roomInvitationSub?: Subscription;
   private roomCancelledSub?: Subscription;
   private countdownTickerSub?: Subscription;
+  private unsubscribeOrientationChange?: () => void;
   private joinedSocketRaceId: string | null = null;
   private readonly popstateListener = () => this.resolveRoomFromCurrentUrl();
   private readonly resizeListener = () => {
@@ -1397,6 +1400,46 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     this.cdr.markForCheck();
   };
+
+  get isOrientationLocked(): boolean {
+    return this.orientationLockService.isLocked();
+  }
+
+  get lockedOrientation(): ScreenOrientationKind | null {
+    return this.orientationLockService.lockedOrientation();
+  }
+
+  get currentOrientation(): ScreenOrientationKind {
+    return this.orientationLockService.currentOrientation();
+  }
+
+  async toggleOrientationLock(): Promise<void> {
+    const snap = await this.orientationLockService.toggle();
+    this.triggerMultiStageLayoutResync();
+    if (snap.isLocked) {
+      const titleKey = snap.lockedOrientation === 'landscape'
+        ? 'ORIENTATION_LOCKED_LANDSCAPE_TITLE'
+        : 'ORIENTATION_LOCKED_PORTRAIT_TITLE';
+      this.notificationToasts.show(
+        {
+          kind: 'info',
+          title: this.i18n.t(titleKey),
+          body: this.i18n.t('ORIENTATION_LOCKED_HINT'),
+        },
+        2200
+      );
+    } else {
+      this.notificationToasts.show(
+        {
+          kind: 'success',
+          title: this.i18n.t('ORIENTATION_UNLOCKED_AUTO_TITLE'),
+          body: this.i18n.t('ORIENTATION_UNLOCKED_AUTO_DESC'),
+        },
+        2200
+      );
+    }
+    this.cdr.markForCheck();
+  }
 
   /**
    * Déclenche une synchronisation de mise en page échelonnée (0ms, 120ms, 300ms, 550ms)
@@ -1535,6 +1578,7 @@ export class AppComponent implements OnInit, OnDestroy {
   constructor(
     private rowerService: RowerService,
     private wakeLockService: WakeLockService,
+    public orientationLockService: OrientationLockService,
     public i18n: I18nService,
     private socketService: SocketService,
     private cdr: ChangeDetectorRef,
@@ -1542,6 +1586,16 @@ export class AppComponent implements OnInit, OnDestroy {
     public notificationToasts: NotificationToastService,
     private friendsService: FriendsService
   ) {
+    this.unsubscribeOrientationChange = this.orientationLockService.onOrientationChange(() => {
+      if (!this.userOverrodeViewMode) {
+        const best = this.detectTerminalViewMode();
+        if (this.activeViewMode !== best) {
+          this.activeViewMode = best;
+        }
+      }
+      this.triggerMultiStageLayoutResync();
+      this.cdr.markForCheck();
+    });
     this.friendsService.pendingCount$.subscribe((count) => {
       this.pendingFriendsCount = count;
       this.cdr.markForCheck();
@@ -1948,11 +2002,11 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     this.siteView = 'home';
     this.syncRigidViewport();
-    if (typeof screen !== 'undefined' && (screen as any).orientation && (screen as any).orientation.unlock) {
-      try {
-        (screen as any).orientation.unlock();
-      } catch {}
+    if (this.unsubscribeOrientationChange) {
+      this.unsubscribeOrientationChange();
+      this.unsubscribeOrientationChange = undefined;
     }
+    this.orientationLockService.unlock();
   }
 
   /**
@@ -4429,12 +4483,8 @@ export class AppComponent implements OnInit, OnDestroy {
       if (this.checkIsFullscreen()) {
         this.exitFullscreen().catch(() => {});
       }
-      // Libération éventuelle du verrouillage d'orientation écran
-      if (typeof screen !== 'undefined' && (screen as any).orientation && (screen as any).orientation.unlock) {
-        try {
-          (screen as any).orientation.unlock();
-        } catch {}
-      }
+      // Libération du verrouillage d'orientation lors de la sortie de la course vers l'accueil
+      this.orientationLockService.unlock();
     }
     this.syncRigidViewport();
     this.cdr.markForCheck();
@@ -6522,9 +6572,9 @@ export class AppComponent implements OnInit, OnDestroy {
       if (this.siteView === 'regatta' || this.siteView === 'cockpit') {
         this.startImmersionAutoFade();
       }
-      if (this.siteView === 'regatta') {
-        this.lockLandscape().catch(() => {});
-      }
+      // Préserve la préférence de verrouillage d'orientation choisie par l'utilisateur
+      // sans jamais forcer le mode paysage lorsque la rotation automatique est active.
+      this.orientationLockService.reapplyIfLocked().catch(() => {});
       this.enableScreenWakeLock();
       this.triggerMultiStageLayoutResync();
     }
@@ -6583,38 +6633,15 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Tente de verrouiller l'orientation de l'écran en mode paysage (landscape).
-   * Pris en charge sur les navigateurs mobiles compatibles (Android Chrome / Chromium).
-   * Sur iOS Safari et les plateformes non supportées, l'erreur est absorbée silencieusement.
-   */
-  async lockLandscape(): Promise<void> {
-    // Sur mobile/tablette (< 1024px), laisser l'orientation libre pour basculer automatiquement
-    // entre la vue Régate verticale (portrait) et horizontale (paysage).
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      this.triggerMultiStageLayoutResync();
-      return;
-    }
-    if (typeof screen === 'undefined') return;
-    const orientation: any = (screen as any).orientation;
-    if (orientation && typeof orientation.lock === 'function') {
-      try {
-        await orientation.lock('landscape');
-      } catch {
-        // Ignorer silencieusement si non supporté ou bloqué par le navigateur
-      }
-    }
-    this.triggerMultiStageLayoutResync();
-  }
-
-  /**
    * Action déclenchée par le geste utilisateur sur l'écran d'accueil de la régate :
-   * passe en mode régate, bascule en plein écran, verrouille le mode paysage et active le maintien d'écran éveillé.
+   * passe en mode régate, bascule en plein écran, respecte le verrouillage d'orientation utilisateur
+   * (rotation automatique par défaut) et active le maintien d'écran éveillé.
    */
   async launchRegattaFromSplash(): Promise<void> {
     this.isRegattaLaunchSplashOpen = false;
     this.setSiteView('regatta');
     await this.enterFullscreen();
-    await this.lockLandscape();
+    await this.orientationLockService.reapplyIfLocked();
     await this.enableScreenWakeLock();
     this.cdr.markForCheck();
   }
@@ -6867,7 +6894,7 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     this.setSiteView('regatta');
     this.enterFullscreen().catch(() => {});
-    this.lockLandscape().catch(() => {});
+    this.orientationLockService.reapplyIfLocked().catch(() => {});
     this.cdr.markForCheck();
   }
 
@@ -6951,7 +6978,7 @@ export class AppComponent implements OnInit, OnDestroy {
         this.setSiteView('regatta');
       }
       this.enterFullscreen().catch(() => {});
-      this.lockLandscape().catch(() => {});
+      this.orientationLockService.reapplyIfLocked().catch(() => {});
     }
     this.updateDocumentTitle();
     this.initGameLoop();
@@ -7576,7 +7603,7 @@ export class AppComponent implements OnInit, OnDestroy {
             }
             if (this.isSmartphone || this.isMobileOrTablet) {
               this.enterFullscreen().catch(() => {});
-              this.lockLandscape().catch(() => {});
+              this.orientationLockService.reapplyIfLocked().catch(() => {});
             }
           }
         }
@@ -7655,7 +7682,7 @@ export class AppComponent implements OnInit, OnDestroy {
             if (this.isSmartphone || this.isMobileOrTablet) {
               this.isPrivateModalOpen = false;
               this.enterFullscreen().catch(() => {});
-              this.lockLandscape().catch(() => {});
+              this.orientationLockService.reapplyIfLocked().catch(() => {});
             }
           }
         }

@@ -5675,6 +5675,16 @@ app-cockpit-view {
     justify-content: center !important;
     flex: 0 0 auto !important;
   }
+  .regatta-quick-nav-bar .regatta-nav-right-cluster {
+    position: sticky !important;
+    right: 0 !important;
+    z-index: 4 !important;
+    padding-left: 6px !important;
+    background: linear-gradient(90deg, rgba(6, 11, 24, 0) 0%, rgba(6, 11, 24, 0.94) 18%, rgba(6, 11, 24, 0.98) 100%) !important;
+  }
+  .regatta-quick-nav-bar .btn-orientation-lock-label {
+    display: none !important;
+  }
   .regatta-quick-zoom-group {
     display: inline-flex !important;
     align-items: center !important;
@@ -13812,6 +13822,103 @@ app-cockpit-view {
   border-color: #34d399;
   color: #ffffff;
   box-shadow: 0 0 16px rgba(16, 185, 129, 0.6);
+}
+
+/* ==========================================================================
+   BOUTON VERROUILLAGE / DÉVERROUILLAGE ROTATION D'ÉCRAN (MOBILE & TABLETTE)
+   Style inspiré de Flutter : rotation auto (cyan) vs orientation verrouillée (ambre)
+   Masqué sur ordinateur de bureau (desktop)
+   ========================================================================== */
+.btn-orientation-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 8px;
+  min-width: 32px;
+  min-height: 28px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(56, 189, 248, 0.82);
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.34), rgba(7, 15, 31, 0.92));
+  color: #e0f2fe;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  line-height: 1;
+  flex-shrink: 0;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.28);
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.btn-orientation-lock:hover {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.42), rgba(15, 23, 42, 0.95));
+  border-color: #38bdf8;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.5);
+  transform: translateY(-1px);
+}
+
+.btn-orientation-lock:active {
+  transform: translateY(0);
+}
+
+.btn-orientation-lock:focus-visible {
+  outline: 2px solid #00f0ff;
+  outline-offset: 2px;
+}
+
+.btn-orientation-lock.is-locked {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.38), rgba(146, 64, 14, 0.48));
+  border-color: #fbbf24;
+  color: #fef3c7;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.52);
+}
+
+.btn-orientation-lock.is-locked:hover {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.52), rgba(180, 83, 9, 0.56));
+  border-color: #fde68a;
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.65);
+}
+
+.btn-orientation-lock-compact {
+  padding: 3px 6px;
+  min-width: 30px;
+  min-height: 26px;
+}
+
+.btn-orientation-lock-label {
+  white-space: nowrap;
+}
+
+@media (max-width: 540px) {
+  .btn-orientation-lock-label {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .regatta-quick-nav-bar .btn-orientation-lock {
+    padding: 3px 7px;
+    min-width: 28px;
+    min-height: 24px;
+    font-size: 0.68rem;
+  }
+  .regatta-quick-nav-bar .btn-orientation-lock svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+/* Masquage strict sur ordinateur de bureau (pointeur fin + survol + grand écran) */
+@media (hover: hover) and (pointer: fine) and (min-width: 1025px) {
+  .btn-orientation-lock {
+    display: none !important;
+  }
 }
 
 /* Badge discret mode visualisation (Garmin / multi-terminaux) — toujours flottant, zéro espace vertical */

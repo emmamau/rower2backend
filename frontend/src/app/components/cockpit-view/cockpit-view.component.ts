@@ -5,6 +5,7 @@ import { I18nService } from '../../services/i18n.service';
 import { LiveRacerMetric } from '../../services/socket.service';
 import { RowerData, NextRaceInfo, PrivateRacePayload } from '../../models/rower-data.model';
 import { UserProfile } from '../../models/user.model';
+import { ScreenOrientationKind } from '../../utils/orientation-lock.util';
 
 @Component({
   selector: 'app-cockpit-view',
@@ -62,6 +63,9 @@ export class CockpitViewComponent {
   @Input() fullscreenSupported = true;
   @Input() isFullscreen = false;
   @Input() isPseudoFullscreen = false;
+  @Input() isMobileOrTablet = false;
+  @Input() isOrientationLocked = false;
+  @Input() lockedOrientation: ScreenOrientationKind | null = null;
 
   @Output() cockpitLeaderboardPointerDown = new EventEmitter<PointerEvent>();
   @Output() cockpitLeaderboardPointerMove = new EventEmitter<PointerEvent>();
@@ -77,6 +81,7 @@ export class CockpitViewComponent {
   @Output() stopActiveRaceRequest = new EventEmitter<void>();
   @Output() startActivePrivateRaceRequest = new EventEmitter<void>();
   @Output() toggleFullscreenRequest = new EventEmitter<void>();
+  @Output() toggleOrientationLockRequest = new EventEmitter<void>();
   @Output() abandonRaceRequest = new EventEmitter<void>();
 
   constructor(public i18n: I18nService) {}

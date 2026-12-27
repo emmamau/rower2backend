@@ -41,28 +41,7 @@
   </div>
 </aside>
 
-<!-- INVITATION VISUELLE À FAIRE PIVOTER L'APPAREIL EN MODE PAYSAGE -->
-<aside
-  class="orientation-rotate-notice"
-  *ngIf="(isMobileOrTablet || isMobileFullscreenOnly) && !isOrientationDismissed && (siteView === 'cockpit' || siteView === 'regatta' || isFullscreen || isPseudoFullscreen)"
-  role="status"
-  aria-live="polite">
-  <div class="orientation-rotate-card">
-    <div class="rotate-icon-anim" aria-hidden="true">🔄</div>
-    <div class="rotate-text-group">
-      <strong class="rotate-title">{{ i18n.t('ROTATE_DEVICE_TITLE') }}</strong>
-      <p class="rotate-desc">
-        {{ i18n.t('ROTATE_DEVICE_DESC') }}
-      </p>
-    </div>
-    <button
-      type="button"
-      class="btn-dismiss-rotate"
-      (click)="dismissOrientationNotice()"
-      [title]="i18n.t('OVERLAY_DISMISS_ROTATE_TIP')"
-      [attr.aria-label]="i18n.t('BTN_CLOSE')">✕</button>
-  </div>
-</aside>
+<!-- La rotation portrait/paysage est désormais automatique par défaut et contrôlée via le bouton de verrouillage dédié -->
 
 <!-- REGATTA DIRECT LAUNCH SPLASH OVERLAY (INVITATION EMAIL ?mode=regatta) -->
 <div

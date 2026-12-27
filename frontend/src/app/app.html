@@ -556,6 +556,9 @@
           [regattaZoomLevel]="regattaZoomLevel"
           [isImmersiveModeActive]="isImmersiveModeActive"
           [isForcedImmersiveMode]="isForcedImmersiveMode"
+          [isMobileOrTablet]="isMobileOrTablet"
+          [isOrientationLocked]="isOrientationLocked"
+          [lockedOrientation]="lockedOrientation"
           [regattaPreferences]="userRegattaPreferences"
           [visibleRegattaMetrics]="visibleRegattaMetrics"
           [isPreStartCountdown]="isPreStartCountdown"
@@ -585,6 +588,7 @@
           (setRegattaZoomRequest)="setRegattaZoom($event)"
           (openRegattaSettingsRequest)="openRegattaSettings()"
           (toggleImmersiveModeRequest)="toggleImmersiveMode()"
+          (toggleOrientationLockRequest)="toggleOrientationLock()"
           (kayakClaimed)="onKayakClaimed($event)"
           (regattaLeaderboardPointerDown)="onRegattaLeaderboardPointerDown($event)"
           (regattaLeaderboardPointerMove)="onRegattaLeaderboardPointerMove($event)"
@@ -640,6 +644,9 @@
           [fullscreenSupported]="fullscreenSupported"
           [isFullscreen]="isFullscreen"
           [isPseudoFullscreen]="isPseudoFullscreen"
+          [isMobileOrTablet]="isMobileOrTablet"
+          [isOrientationLocked]="isOrientationLocked"
+          [lockedOrientation]="lockedOrientation"
           (cockpitLeaderboardPointerDown)="onCockpitLeaderboardPointerDown($event)"
           (cockpitLeaderboardPointerMove)="onCockpitLeaderboardPointerMove($event)"
           (cockpitLeaderboardPointerUp)="onCockpitLeaderboardPointerUp($event)"
@@ -654,6 +661,7 @@
           (stopActiveRaceRequest)="stopActiveRace()"
           (startActivePrivateRaceRequest)="startActivePrivateRace()"
           (toggleFullscreenRequest)="toggleFullscreen()"
+          (toggleOrientationLockRequest)="toggleOrientationLock()"
           (abandonRaceRequest)="confirmAbandonRace()">
         </app-cockpit-view>
       }
