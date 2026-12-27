@@ -835,19 +835,21 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                   color: isReady ? AppColors.green : Colors.white38,
                 ),
                 const SizedBox(width: 6),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: isLandscape ? 220 : 200,
-                  ),
-                  child: Text(
-                    primaryStatusText,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: isReady ? Colors.white : Colors.white70,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: isLandscape ? 220 : 200,
+                    ),
+                    child: Text(
+                      primaryStatusText,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: isReady ? Colors.white : Colors.white70,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -862,16 +864,18 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                   color: hrConnected ? Colors.pinkAccent : Colors.white38,
                 ),
                 const SizedBox(width: 5),
-                Text(
-                  hrConnected
-                      ? (hrBpm > 0
-                          ? i18n.t('ble_hr_bpm_status', {'bpm': hrBpm})
-                          : i18n.t('ble_hr_connected_short'))
-                      : i18n.t('ble_hr_optional'),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white60, fontSize: 11),
+                Flexible(
+                  child: Text(
+                    hrConnected
+                        ? (hrBpm > 0
+                            ? i18n.t('ble_hr_bpm_status', {'bpm': hrBpm})
+                            : i18n.t('ble_hr_connected_short'))
+                        : i18n.t('ble_hr_optional'),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white60, fontSize: 11),
+                  ),
                 ),
               ],
             ),
