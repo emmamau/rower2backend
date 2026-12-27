@@ -201,6 +201,7 @@ Future<void> _pumpModal(
   required _FakeBleHeartRateService hrService,
   required _FakeBroadcasterService broadcaster,
   required GarminPairingState garminState,
+  double textScaleFactor = 1.0,
   void Function(_FakeGarminPairingNotifier)? onGarminCreated,
 }) async {
   tester.view.physicalSize = viewportSize;
@@ -238,8 +239,14 @@ Future<void> _pumpModal(
           return notifier;
         }),
       ],
-      child: const MaterialApp(
-        home: Scaffold(
+      child: MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScaleFactor),
+          ),
+          child: child!,
+        ),
+        home: const Scaffold(
           body: BleScannerSheet(requireValidationToEnter: false),
         ),
       ),
@@ -422,5 +429,83 @@ void main() {
       expect(find.byKey(const Key('connected_garmin_card')), findsNothing);
       expect(find.byKey(const Key('garmin_broadcast_card')), findsOneWidget);
     });
+  });
+
+  group('Bouton Valider / Fermer — lisibilité, FittedBox et échelle de police', () {
+    final viewports = <String, Size>{
+      'portrait compact (320x568)': const Size(320, 568),
+      'portrait standard (390x844)': const Size(390, 844),
+      'paysage compact (640x360)': const Size(640, 360),
+      'paysage standard (844x390)': const Size(844, 390),
+    };
+
+    for (final vp in viewports.entries) {
+      for (final scale in [1.0, 1.3]) {
+        testWidgets(
+            'Jamais tronqué en ${vp.key} avec textScale=${(scale * 100).round()}%',
+            (tester) async {
+          final storage = _FakeStorage(savedRowerName: 'SmartRow');
+          final ble = _FakeBleFtmsService(
+            storage,
+            initialStatus: BleConnectionStatus.connected,
+            deviceName: 'SmartRow Long Device Name 2026',
+            rssi: -65,
+          );
+          final hr = _FakeBleHeartRateService(storage);
+          final broadcaster = _FakeBroadcasterService(storage, ble);
+
+          await _pumpModal(
+            tester,
+            viewportSize: vp.value,
+            textScaleFactor: scale,
+            storage: storage,
+            bleService: ble,
+            hrService: hr,
+            broadcaster: broadcaster,
+            garminState: const GarminPairingState(),
+          );
+
+          expect(tester.takeException(), isNull);
+
+          final ctaFinder = find.byKey(const Key('ble_modal_primary_cta'));
+          final footerFinder = find.byKey(const Key('ble_modal_footer'));
+          expect(ctaFinder, findsOneWidget);
+
+          // Hauteur confortable >= 44 px et contenu dans le pied de modale
+          final ctaRect = tester.getRect(ctaFinder);
+          final footerRect = tester.getRect(footerFinder);
+          expect(ctaRect.height, greaterThanOrEqualTo(44.0));
+          expect(ctaRect.left, greaterThanOrEqualTo(footerRect.left));
+          expect(ctaRect.right, lessThanOrEqualTo(footerRect.right));
+
+          // Le libellé est dans un FittedBox(BoxFit.scaleDown) sans troncature
+          final labelFinder = find.descendant(
+            of: ctaFinder,
+            matching: find.text('Valider / Fermer'),
+          );
+          expect(labelFinder, findsOneWidget);
+
+          final fittedBoxFinder = find.ancestor(
+            of: labelFinder,
+            matching: find.byType(FittedBox),
+          );
+          expect(fittedBoxFinder, findsOneWidget);
+          final fittedBox = tester.widget<FittedBox>(fittedBoxFinder);
+          expect(fittedBox.fit, BoxFit.scaleDown);
+
+          final labelWidget = tester.widget<Text>(labelFinder);
+          expect(labelWidget.maxLines, 1);
+          expect(labelWidget.softWrap, isFalse);
+          expect(labelWidget.overflow, isNot(TextOverflow.ellipsis));
+
+          // Le textScaler appliqué au bouton est borné à <= 1.15
+          final btnContext = tester.element(ctaFinder);
+          final effectiveScale =
+              MediaQuery.textScalerOf(btnContext).scale(10.0) / 10.0;
+          expect(effectiveScale, lessThanOrEqualTo(1.15 + 1e-6));
+          expect(effectiveScale, greaterThanOrEqualTo(0.9 - 1e-6));
+        });
+      }
+    }
   });
 }

@@ -905,20 +905,35 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
         border: Border.all(color: Colors.white.withOpacity(0.12)),
       ),
       child: isLandscape
-          ? Row(
-              children: [
-                Expanded(child: statusSummary),
-                const SizedBox(width: 12),
-                ConstrainedBox(
-                  constraints:
-                      const BoxConstraints(minWidth: 180, maxWidth: 240),
-                  child: _buildPrimaryEnterButton(
-                    i18n,
-                    isReady,
-                    canUseTestMode: canUseTestMode,
-                  ),
-                ),
-              ],
+          ? LayoutBuilder(
+              builder: (context, footerConstraints) {
+                final double maxButtonWidth =
+                    (footerConstraints.maxWidth * 0.46)
+                        .clamp(150.0, 260.0)
+                        .toDouble();
+                final double minButtonWidth =
+                    maxButtonWidth < 168.0 ? maxButtonWidth : 168.0;
+                return Row(
+                  children: [
+                    Expanded(child: statusSummary),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      flex: 0,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: minButtonWidth,
+                          maxWidth: maxButtonWidth,
+                        ),
+                        child: _buildPrimaryEnterButton(
+                          i18n,
+                          isReady,
+                          canUseTestMode: canUseTestMode,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1847,31 +1862,45 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     final label = widget.requireValidationToEnter
         ? (widget.enterButtonLabel ?? i18n.t('ble_enter_race_cta'))
         : i18n.t('ble_close_cta');
+    final clampedTextScaler = MediaQuery.textScalerOf(context).clamp(
+      minScaleFactor: 0.9,
+      maxScaleFactor: 1.15,
+    );
 
-    return SizedBox(
-      height: 40,
-      child: ElevatedButton.icon(
-        key: const Key('ble_modal_primary_cta'),
-        icon: Icon(
-          canPress ? Icons.rowing_rounded : Icons.lock_outline_rounded,
-          size: 18,
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: canPress ? AppColors.cyan : Colors.white12,
-          disabledBackgroundColor: Colors.white10,
-          disabledForegroundColor: Colors.white38,
-          foregroundColor: Colors.black,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(11),
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: clampedTextScaler),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: ElevatedButton.icon(
+          key: const Key('ble_modal_primary_cta'),
+          icon: Icon(
+            canPress ? Icons.rowing_rounded : Icons.lock_outline_rounded,
+            size: 18,
           ),
-        ),
-        onPressed: canPress ? () => Navigator.of(context).pop(true) : null,
-        label: Text(
-          label,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: canPress ? AppColors.cyan : Colors.white12,
+            disabledBackgroundColor: Colors.white10,
+            disabledForegroundColor: Colors.white38,
+            foregroundColor: Colors.black,
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(11),
+            ),
+          ),
+          onPressed: canPress ? () => Navigator.of(context).pop(true) : null,
+          label: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+            ),
+          ),
         ),
       ),
     );
