@@ -1501,7 +1501,10 @@ export class RaceManager {
     const prevElapsed = Number(getVal("elapsedTime") ?? participant?.lastElapsedSec ?? 0);
     const remainingM = Math.max(0, targetDist - currentDist);
     const extraSec = speedMs > 0.5 ? remainingM / speedMs : 0;
-    const finalElapsed = Math.max(1, Math.round(prevElapsed + extraSec));
+    const raceStartMs = race.startAtServerMs || (race.startedAt ? race.startedAt.getTime() : 0);
+    const wallElapsed = raceStartMs > 0 ? Math.max(0, Math.floor((now.getTime() - raceStartMs) / 1000)) : prevElapsed;
+    const baseElapsed = raceStartMs > 0 ? wallElapsed : prevElapsed;
+    const finalElapsed = Math.max(1, Math.round(baseElapsed + extraSec));
 
     if (participant) {
       participant.status = "finished";
@@ -1557,6 +1560,7 @@ export class RaceManager {
       userId: uid,
       userName: String(getVal("userName") || participant?.userName || uid),
       elapsedTime: finalElapsed,
+      finishedAtMs: now.getTime(),
       distance: targetDist,
       telemetrySource: participant?.activeTelemetrySource || "garmin",
     });

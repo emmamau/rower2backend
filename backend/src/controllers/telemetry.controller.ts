@@ -1026,6 +1026,46 @@ export class TelemetryController {
         }
       }
 
+      const existingFinishedAtRaw =
+        (activity && typeof activity.get === "function" ? activity.get("finishedAt") : activity?.finishedAt) ||
+        (memActivity && typeof memActivity.get === "function" ? memActivity.get("finishedAt") : (memActivity as any)?.finishedAt);
+      const existingFinishedAtDate = existingFinishedAtRaw ? new Date(existingFinishedAtRaw) : null;
+      const officialFinishedAt = isFinished
+        ? (wasAlreadyFinished && existingFinishedAtDate && Number.isFinite(existingFinishedAtDate.getTime())
+            ? existingFinishedAtDate
+            : new Date(nowMs))
+        : (existingFinishedAtDate && Number.isFinite(existingFinishedAtDate.getTime()) ? existingFinishedAtDate : undefined);
+      const officialFinishedAtMs = officialFinishedAt ? officialFinishedAt.getTime() : undefined;
+
+      const prevPersistedElapsed = Math.max(
+        activity ? Number((typeof activity.get === "function" ? activity.get("elapsedTime") : activity.elapsedTime) || 0) : 0,
+        memActivity ? Number((typeof memActivity.get === "function" ? memActivity.get("elapsedTime") : (memActivity as any).elapsedTime) || 0) : 0
+      );
+
+      let persistedElapsed = 0;
+      if (falseStartDetected || isPreStartWaiting) {
+        persistedElapsed = 0;
+      } else if (wasAlreadyFinished && prevPersistedElapsed > 0) {
+        // Geler définitivement le chrono officiel une fois la ligne d'arrivée franchie
+        persistedElapsed = prevPersistedElapsed;
+      } else if (matchedRace?.startAtServerMs && matchedRace.startAtServerMs > 0) {
+        // Horloge murale officielle serveur depuis startAtServerMs (identique au chrono affiché en salon Web & Flutter)
+        const refTimeMs = isFinished && officialFinishedAtMs ? officialFinishedAtMs : nowMs;
+        const wallSec = Math.max(0, Math.floor((refTimeMs - matchedRace.startAtServerMs) / 1000));
+        persistedElapsed = isFinished ? Math.max(1, wallSec) : wallSec;
+      } else {
+        persistedElapsed = Math.max(1, Math.round(nextExactElapsed > 0 ? nextExactElapsed : currentElapsed));
+      }
+
+      if (matchedRace && userId !== "anonymous" && matchedRace.participants) {
+        const existingP = matchedRace.participants.get(userId);
+        if (existingP) {
+          existingP.lastElapsedSec = (wasAlreadyFinished && prevPersistedElapsed > 0)
+            ? prevPersistedElapsed
+            : (matchedRace.startAtServerMs && matchedRace.startAtServerMs > 0 ? persistedElapsed : nextExactElapsed);
+        }
+      }
+
       const explicitCalories = Number(body.metrics?.calories ?? body.calories ?? body.kcal ?? body.totalEnergy ?? 0);
       const computedSpeedKmh = actualSplit > 0 ? Number(((500 / actualSplit) * 3.6).toFixed(1)) : 0;
       const traceStats = activityStatus === "abandoned"
@@ -1033,7 +1073,7 @@ export class TelemetryController {
         : lastRaceTraceService.recordTick({
             raceId,
             userId,
-            elapsedSec: nextExactElapsed,
+            elapsedSec: persistedElapsed > 0 ? persistedElapsed : nextExactElapsed,
             distanceM: effectiveDistance,
             powerWatts: actualPower,
             paceSec: actualSplit,
@@ -1046,10 +1086,6 @@ export class TelemetryController {
       if (activityStatus === "abandoned") {
         lastRaceTraceService.clearBuffer(raceId, userId);
       }
-
-      const persistedElapsed = (falseStartDetected || isPreStartWaiting)
-        ? 0
-        : Math.max(1, Math.round(nextExactElapsed > 0 ? nextExactElapsed : currentElapsed));
 
       const prevAvgP = Number(
         (activity && typeof activity.get === "function" ? activity.get("avgPower") : activity?.avgPower) ||
@@ -1089,17 +1125,6 @@ export class TelemetryController {
         String(body.raceMode || "").toLowerCase() === "solo"
           ? "solo"
           : "race";
-
-      const existingFinishedAtRaw =
-        (activity && typeof activity.get === "function" ? activity.get("finishedAt") : activity?.finishedAt) ||
-        (memActivity && typeof memActivity.get === "function" ? memActivity.get("finishedAt") : (memActivity as any)?.finishedAt);
-      const existingFinishedAtDate = existingFinishedAtRaw ? new Date(existingFinishedAtRaw) : null;
-      const officialFinishedAt = isFinished
-        ? (wasAlreadyFinished && existingFinishedAtDate && Number.isFinite(existingFinishedAtDate.getTime())
-            ? existingFinishedAtDate
-            : new Date(nowMs))
-        : (existingFinishedAtDate && Number.isFinite(existingFinishedAtDate.getTime()) ? existingFinishedAtDate : undefined);
-      const officialFinishedAtMs = officialFinishedAt ? officialFinishedAt.getTime() : undefined;
 
       if (!activity) {
         try {
@@ -1466,6 +1491,7 @@ export class TelemetryController {
         distToPrev,
         distToNext,
         normDistM: effectiveDistance,
+        elapsedTime: persistedElapsed,
         isFinished,
         top3,
         normalized: true,
