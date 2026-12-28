@@ -7,6 +7,7 @@ import 'boat_progression_physics.dart';
 import 'race_camera.dart';
 import 'regatta_3d_boat_renderer.dart';
 import 'regatta_3d_scenery_renderer.dart';
+import 'regatta_3d_ultra_pipeline.dart';
 import 'regatta_3d_water_ultra_renderer.dart';
 import 'stroke_animation_controller.dart';
 
@@ -155,9 +156,11 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
   int _rippleCursor = 0;
   int _splashCursor = 0;
 
-  // Garde-fou performances automatique (hystérésis autour de 28 ms / 21 ms)
+  // Garde-fou performances automatique (ECO/BALANCED) + pipeline ULTRA dédié (DRS 55/58 FPS + shaders lazy)
   double _avgFrameMs = 16.7;
   bool _autoPerfThrottled = false;
+  final Ultra3DDrsController _ultraDrs = Ultra3DDrsController();
+  final Ultra3DResourceController _ultraResources = Ultra3DResourceController();
 
   void _spawnRipple({
     required double x,
@@ -210,7 +213,9 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     }
 
     if (quality == Regatta3DQuality.eco || _autoPerfThrottled) return;
-    final dropCount = quality == Regatta3DQuality.ultra ? 5 : 3;
+    final dropCount = quality == Regatta3DQuality.ultra
+        ? _ultraDrs.maxSplashDropsPerStroke
+        : 3;
     for (int i = 0; i < dropCount; i++) {
       final drop = _splashPool[_splashCursor];
       _splashCursor = (_splashCursor + 1) % _splashPool.length;
@@ -235,6 +240,12 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
   void initState() {
     super.initState();
     _zoomLevel = widget.zoomLevel.clamp(1.0, 3.0);
+    _ultraResources.syncQuality(
+      widget.regattaPreferences.quality3D,
+      onReady: () {
+        if (mounted) setState(() {});
+      },
+    );
     _syncBoatsFromWidget();
     _ticker = createTicker(_onTick)..start();
   }
@@ -242,6 +253,19 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
   @override
   void didUpdateWidget(covariant RegattaWater3DView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.regattaPreferences.quality3D !=
+        widget.regattaPreferences.quality3D) {
+      // Chargement paresseux si passage en ULTRA, ou libération mémoire immédiate si sortie d'ULTRA
+      _ultraResources.syncQuality(
+        widget.regattaPreferences.quality3D,
+        onReady: () {
+          if (mounted) setState(() {});
+        },
+      );
+      if (widget.regattaPreferences.quality3D != Regatta3DQuality.ultra) {
+        _ultraDrs.reset();
+      }
+    }
     if (!_isSameUserId(oldWidget.myUserId, widget.myUserId) ||
         oldWidget.targetDistance != widget.targetDistance) {
       _finishFxTriggered = false;
@@ -280,6 +304,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
 
   @override
   void dispose() {
+    _ultraResources.release();
     _ticker.dispose();
     super.dispose();
   }
@@ -436,7 +461,9 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     final dt = dtRaw.clamp(0.001, 0.05);
     _elapsed += dt;
 
-    // Surveillance douce du temps de frame pour le garde-fou FPS automatique
+    // Surveillance douce du temps de frame + Dynamic Resolution Scaling (DRS 55/58 FPS en mode ULTRA)
+    final isUltra = widget.regattaPreferences.quality3D == Regatta3DQuality.ultra;
+    _ultraDrs.update(dtRawSec: dtRaw, isUltraActive: isUltra);
     final frameMs = (dtRaw * 1000.0).clamp(4.0, 120.0);
     _avgFrameMs = smoothExp(_avgFrameMs, frameMs, dt, 1.5);
     if (!_autoPerfThrottled && _avgFrameMs > 28.0) {
@@ -749,6 +776,15 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
             ripples: _ripplePool,
             droplets: _splashPool,
             perfThrottled: _autoPerfThrottled,
+            ultraResources: widget.regattaPreferences.quality3D == Regatta3DQuality.ultra
+                ? _ultraResources
+                : null,
+            ultraDrsScale: widget.regattaPreferences.quality3D == Regatta3DQuality.ultra
+                ? _ultraDrs.resolutionScale
+                : 1.0,
+            ultraAllowSecondaryFoam: widget.regattaPreferences.quality3D == Regatta3DQuality.ultra
+                ? _ultraDrs.allowSecondaryFoamPass
+                : false,
           ),
         ),
       ),
@@ -797,6 +833,9 @@ class _Regatta3DPainter extends CustomPainter {
   final List<WaterRippleParticle> ripples;
   final List<SplashDropParticle> droplets;
   final bool perfThrottled;
+  final Ultra3DResourceController? ultraResources;
+  final double ultraDrsScale;
+  final bool ultraAllowSecondaryFoam;
 
   late final _Vec3 _forward;
   late final _Vec3 _right;
@@ -831,6 +870,9 @@ class _Regatta3DPainter extends CustomPainter {
     required this.ripples,
     required this.droplets,
     this.perfThrottled = false,
+    this.ultraResources,
+    this.ultraDrsScale = 1.0,
+    this.ultraAllowSecondaryFoam = false,
   });
 
   _Proj? _project(_Vec3 p) {
@@ -927,10 +969,21 @@ class _Regatta3DPainter extends CustomPainter {
     canvas.drawRect(hazeRect, _fillPaint);
     _fillPaint.shader = null;
 
-    // 3. Plan d'eau riche (mode Ultra : transparence, caustiques, ombres de quais/ponts et reflets par ville)
+    // 3. Plan d'eau riche (mode ULTRA : FragmentShader GPU mediump + DRS + reflets / ombres par ville)
     final useUltraWater =
         prefs.quality3D == Regatta3DQuality.ultra && !perfThrottled;
     if (useUltraWater) {
+      final opticalProfile = WaterOpticalProfile3D.forScenery(scenery, theme);
+      final gpuShader = ultraResources?.buildWaterShader(
+        size: size,
+        horizonY: horizonY,
+        elapsed: elapsed,
+        camPos: camPos,
+        sunProj: sunProj,
+        theme: theme,
+        profile: opticalProfile,
+        drsScale: ultraDrsScale,
+      );
       final ultraWater = Regatta3DWaterUltraRenderer(
         scenery: scenery,
         theme: theme,
@@ -938,6 +991,8 @@ class _Regatta3DPainter extends CustomPainter {
         camPos: camPos,
         maxLanes: maxLanes,
         elapsed: elapsed,
+        gpuWaterShader: gpuShader,
+        drsScale: ultraDrsScale,
       );
       ultraWater.drawUltraWaterSurface(canvas, size, horizonY, sunProj);
     } else {
@@ -968,13 +1023,15 @@ class _Regatta3DPainter extends CustomPainter {
     // pour délimiter strictement le plan d'eau sans débordement sous les arbres ou spectateurs.
     sceneryRenderer.drawGroundAndBanks(canvas, size, horizonY);
 
-    // 5. Éléments 3D triés par profondeur (Painter's Algorithm)
+    // 5. Éléments 3D triés par profondeur (Painter's Algorithm + Frustum Culling strict)
     final boatRenderer = Regatta3DBoatRenderer(
       project: _project,
       theme: theme,
       quality: prefs.quality3D,
       elapsed: elapsed,
       perfThrottled: perfThrottled,
+      drsScale: ultraDrsScale,
+      allowSecondaryFoam: ultraAllowSecondaryFoam,
     );
     // Effets d'impact des pales (ondes concentriques + gouttelettes poolées) à la surface
     boatRenderer.drawWaterEffects(
@@ -982,14 +1039,36 @@ class _Regatta3DPainter extends CustomPainter {
       ripples: ripples,
       droplets: droplets,
     );
+    final frustum = FrustumCuller3D(
+      viewportWidth: size.width,
+      viewportHeight: size.height,
+    );
     final items = <_RenderItem>[];
-    _collectCourseItems(items, theme);
+    _collectCourseItems(items, theme, frustum: frustum, canvas: canvas);
     sceneryRenderer.collectSceneryItems(items);
-    _collectBoatItems(items, boatRenderer);
+    _collectBoatItems(items, boatRenderer, frustum: frustum);
 
     items.sort((a, b) => b.depth.compareTo(a.depth));
     for (final item in items) {
       item.draw(canvas);
+    }
+
+    // 5b. Voile de brouillard exponentiel en altitude (Height Fog ULTRA, sans ray marching)
+    if (useUltraWater) {
+      final fogBandH = (size.height * 0.14).clamp(28.0, 86.0);
+      final fogRect = Rect.fromLTWH(0, horizonY - fogBandH * 0.35, size.width, fogBandH);
+      _fillPaint.shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.38, 1.0],
+        colors: [
+          theme.fogColor.withOpacity(0.0),
+          theme.fogColor.withOpacity(theme.isNight ? 0.30 : 0.38),
+          theme.fogColor.withOpacity(0.0),
+        ],
+      ).createShader(fogRect);
+      canvas.drawRect(fogRect, _fillPaint);
+      _fillPaint.shader = null;
     }
 
     if (finishFxRemaining > 0) {
@@ -1390,13 +1469,23 @@ class _Regatta3DPainter extends CustomPainter {
     }
   }
 
-  void _collectCourseItems(List<_RenderItem> items, _LightingTheme theme) {
+  void _collectCourseItems(
+    List<_RenderItem> items,
+    _LightingTheme theme, {
+    required FrustumCuller3D frustum,
+    required Canvas canvas,
+  }) {
     final minX = math.max(0.0, camPos.x - 20);
     final maxX = math.min(targetDistance.toDouble(), camPos.x + 240);
 
-    // Bouées de couloir tous les 50m
+    // Bouées de couloir tous les 50m (Frustum Culling strict + GPU Instancing par batch en mode ULTRA pour bouées lointaines)
     const laneWidth = 6.5;
     final highlightedLane = prefs.highlightMyLane3D ? _resolveMyLane() : null;
+    final useInstancedBuoys =
+        prefs.quality3D == Regatta3DQuality.ultra && !perfThrottled;
+    final Ultra3DInstancedBatcher? distantBuoyBatch =
+        useInstancedBuoys ? Ultra3DInstancedBatcher() : null;
+
     final firstBuoy = (minX / 50.0).ceil() * 50;
     for (int bx = firstBuoy; bx <= maxX.floor(); bx += 50) {
       final isMajor = bx % 250 == 0;
@@ -1406,8 +1495,9 @@ class _Regatta3DPainter extends CustomPainter {
         if (!isMajor && !isMyLaneBorder && i.isOdd) continue;
         final bz = (i - maxLanes * 0.5) * laneWidth;
         final proj = _project(_Vec3(bx.toDouble(), 0.12, bz));
-        if (proj == null) continue;
-        final r = (proj.scale *
+        if (!frustum.isProjectedVisible(proj, marginPx: 24.0)) continue;
+        final p = proj!;
+        final r = (p.scale *
                 (isMajor ? 0.24 : (isMyLaneBorder ? 0.20 : 0.16)))
             .clamp(1.8, 10.0);
         final buoyColor = isMyLaneBorder && !isMajor
@@ -1417,36 +1507,66 @@ class _Regatta3DPainter extends CustomPainter {
                 : (i == 0 || i == maxLanes
                     ? const Color(0xFFFF5252)
                     : const Color(0xFF00E5FF)));
-        items.add(_RenderItem(proj.depth, (canvas) {
-          final fogBuoy = theme.applyFog(buoyColor, proj.depth);
+        // En mode ULTRA, les bouées lointaines (> 75 m) sont regroupées en un seul draw call GPU `drawVertices`
+        if (distantBuoyBatch != null && p.depth > 75.0) {
+          final fogBuoy = applyExponentialHeightFog(
+            baseColor: buoyColor,
+            fogColor: theme.fogColor,
+            depthM: p.depth,
+            heightY: 0.12,
+            isNight: theme.isNight,
+            maxFog: theme.fogMax,
+          );
+          distantBuoyBatch.addQuad(
+            center: p.pt,
+            halfW: r,
+            halfH: r,
+            color: fogBuoy,
+          );
+          continue;
+        }
+        items.add(_RenderItem(p.depth, (canvas) {
+          final fogBuoy = useInstancedBuoys
+              ? applyExponentialHeightFog(
+                  baseColor: buoyColor,
+                  fogColor: theme.fogColor,
+                  depthM: p.depth,
+                  heightY: 0.12,
+                  isNight: theme.isNight,
+                  maxFog: theme.fogMax,
+                )
+              : theme.applyFog(buoyColor, p.depth);
           // Subtil reflet de la bouée dans l'eau
-          if (proj.depth < 120) {
+          if (p.depth < 120) {
             _fillPaint.color = fogBuoy.withOpacity(isMyLaneBorder ? 0.34 : 0.24);
             canvas.drawOval(
               Rect.fromCenter(
-                center: proj.pt.translate(0, r * 1.15),
+                center: p.pt.translate(0, r * 1.15),
                 width: r * (isMyLaneBorder ? 2.1 : 1.8),
                 height: r * 0.65,
               ),
               _fillPaint,
             );
           }
-          if (isMyLaneBorder && proj.depth < 140) {
+          if (isMyLaneBorder && p.depth < 140) {
             _fillPaint.color =
-                theme.applyFog(prefs.myLaneHighlightColor3D, proj.depth)
+                theme.applyFog(prefs.myLaneHighlightColor3D, p.depth)
                     .withOpacity(0.28);
-            canvas.drawCircle(proj.pt, r * 1.65, _fillPaint);
+            canvas.drawCircle(p.pt, r * 1.65, _fillPaint);
           }
           _fillPaint.color = fogBuoy;
-          canvas.drawCircle(proj.pt, r, _fillPaint);
+          canvas.drawCircle(p.pt, r, _fillPaint);
           _fillPaint.color = Colors.white.withOpacity(0.55);
           canvas.drawCircle(
-            proj.pt.translate(-r * 0.25, -r * 0.25),
+            p.pt.translate(-r * 0.25, -r * 0.25),
             r * 0.35,
             _fillPaint,
           );
         }));
       }
+    }
+    if (distantBuoyBatch != null && !distantBuoyBatch.isEmpty) {
+      distantBuoyBatch.flush(canvas);
     }
 
     // Arche Départ (0m) & Arche Arrivée (targetDistance)
@@ -1628,8 +1748,9 @@ class _Regatta3DPainter extends CustomPainter {
 
   void _collectBoatItems(
     List<_RenderItem> items,
-    Regatta3DBoatRenderer boatRenderer,
-  ) {
+    Regatta3DBoatRenderer boatRenderer, {
+    required FrustumCuller3D frustum,
+  }) {
     _BoatAnimState? myBoat;
     for (final b in boats) {
       if (b.isMe || isSameRaceUserId(b.userId, myUserId)) {
@@ -1647,10 +1768,11 @@ class _Regatta3DPainter extends CustomPainter {
       final bx = b.displayDist + b.surgeOffsetX - kKayakBowOffsetM;
       final bob = b.bobY;
       final center = _project(_Vec3(bx, 0.25 + bob, bz));
-      if (center == null) continue;
+      if (!frustum.isProjectedVisible(center, marginPx: 140.0)) continue;
+      final depth = center!.depth;
 
-      items.add(_RenderItem(center.depth, (canvas) {
-        _drawBoat3D(canvas, boatRenderer, b, bx, bz, bob, myDist, center.depth, nowSec);
+      items.add(_RenderItem(depth, (canvas) {
+        _drawBoat3D(canvas, boatRenderer, b, bx, bz, bob, myDist, depth, nowSec);
       }));
     }
   }

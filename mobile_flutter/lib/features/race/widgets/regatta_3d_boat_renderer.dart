@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/regatta_preferences.dart';
 import 'regatta_3d_scenery_renderer.dart';
+import 'regatta_3d_ultra_pipeline.dart';
 
 /// Attitude dynamique instantanée d'un kayak autour de son centre de flottaison.
 class BoatAttitude3D {
@@ -169,6 +170,8 @@ class Regatta3DBoatRenderer {
   final Regatta3DQuality quality;
   final double elapsed;
   final bool perfThrottled;
+  final double drsScale;
+  final bool allowSecondaryFoam;
 
   final Paint _fillPaint = Paint()
     ..isAntiAlias = true
@@ -193,6 +196,8 @@ class Regatta3DBoatRenderer {
     required this.quality,
     required this.elapsed,
     this.perfThrottled = false,
+    this.drsScale = 1.0,
+    this.allowSecondaryFoam = true,
   });
 
   void _setBoatTransform(double x, double z, BoatAttitude3D att) {
@@ -304,12 +309,16 @@ class Regatta3DBoatRenderer {
     final att = attitude ?? BoatAttitude3D(bobY: bob);
     _setBoatTransform(x, z, att);
 
-    final lod0Max = (quality == Regatta3DQuality.eco || perfThrottled)
-        ? 24.0
-        : (quality == Regatta3DQuality.ultra ? 50.0 : 40.0);
-    final lod1Max = quality == Regatta3DQuality.eco ? 72.0 : 98.0;
-
-    final int lod = depth < lod0Max ? 0 : (depth < lod1Max ? 1 : 2);
+    final effectiveQuality =
+        perfThrottled && quality == Regatta3DQuality.ultra
+            ? Regatta3DQuality.balanced
+            : quality;
+    final int lod = resolveManualLod3D(
+      depthM: depth,
+      quality: effectiveQuality,
+      isPlayerBoat: isMe,
+      drsScale: drsScale,
+    );
     final speedRatio = isAbandoned ? 0.0 : (speedMs / 5.5).clamp(0.0, 1.0);
     final powerRatio = isAbandoned ? 0.0 : (watts / 320.0).clamp(0.0, 1.0);
     final wakeEnergy =
@@ -403,11 +412,14 @@ class Regatta3DBoatRenderer {
     if (pBow == null || pStern == null || pL == null || pR == null) return;
 
     final fogFade = (1.0 - (depth / 150.0)).clamp(0.15, 1.0);
-    final isUltra =
-        quality == Regatta3DQuality.ultra && !perfThrottled && detailed;
+    final cascade = resolveUltraShadowCascade(
+      depthM: depth,
+      isUltraActive: quality == Regatta3DQuality.ultra && !perfThrottled,
+      drsScale: drsScale,
+    );
 
-    if (isUltra) {
-      // 1. Ombre portée directionnelle décalée à l'opposé du soleil (pénombre douce)
+    if (cascade == UltraShadowCascade.near && detailed) {
+      // CSM Cascade 0 (proche <= 38 m) : ombre portée directionnelle précise + reflet ondulé de coque
       final sunY = math.max(0.32, theme.sunDir.y);
       final castScale = (0.38 / sunY).clamp(0.28, 1.15);
       final offX = -theme.sunDir.x * castScale;
@@ -437,8 +449,9 @@ class Regatta3DBoatRenderer {
           theme.waterShallow,
           theme.isNight ? 0.58 : 0.36,
         )!;
-        for (int s = 0; s < 3; s++) {
-          final frac = (s + 1) / 3.0;
+        final reflSlices = allowSecondaryFoam ? 3 : 2;
+        for (int s = 0; s < reflSlices; s++) {
+          final frac = (s + 1) / reflSlices;
           final rippleZ = math.sin(elapsed * 4.4 + x * 0.45 + s * 1.9) * (0.05 + frac * 0.08);
           final yDrop = -0.14 * frac;
           final rBow = project(Vec3(x + 2.35 - frac * 0.25, yDrop, z + rippleZ));
@@ -459,6 +472,25 @@ class Regatta3DBoatRenderer {
           _fillPaint.color = reflHull.withOpacity(reflAlpha);
           canvas.drawPath(_path, _fillPaint);
         }
+      }
+    } else if (cascade == UltraShadowCascade.mid) {
+      // CSM Cascade 1 (intermédiaire 38..95 m) : ombre projetée douce légère (coût minimal)
+      final sunY = math.max(0.32, theme.sunDir.y);
+      final castScale = (0.32 / sunY).clamp(0.24, 0.90);
+      final midShadow = project(
+        Vec3(x - theme.sunDir.x * castScale, 0.008, z - theme.sunDir.z * castScale),
+      );
+      if (midShadow != null) {
+        _fillPaint.color = const Color(0xFF010812)
+            .withOpacity((theme.isNight ? 0.16 : 0.20) * opacity * fogFade);
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: midShadow.pt,
+            width: (midShadow.scale * 4.4).clamp(6.0, 46.0),
+            height: (midShadow.scale * 0.9).clamp(2.0, 12.0),
+          ),
+          _fillPaint,
+        );
       }
     }
 
@@ -570,6 +602,52 @@ class Regatta3DBoatRenderer {
           canvas.drawLine(bowCut.pt, bowR.pt, _strokePaint);
         }
       }
+
+      // Mode ULTRA uniquement : mousse dynamique (foam) le long de la ligne de flottaison
+      // et rubans d'écume dans les 4 premiers mètres du sillage (overdraw strictement borné).
+      if (quality == Regatta3DQuality.ultra &&
+          !perfThrottled &&
+          allowSecondaryFoam &&
+          wakeEnergy > 0.10) {
+        final foamPulse = 0.82 + 0.18 * math.sin(elapsed * 7.5 + x * 0.9);
+        final foamAlpha =
+            ((0.24 + wakeEnergy * 0.32) * foamPulse * opacity * fogFade)
+                .clamp(0.0, 0.62);
+        final cBow = project(Vec3(x + 2.52, 0.025, z));
+        final cMidL = project(Vec3(x + 0.45, 0.025, z - (0.39 + wakeEnergy * 0.08)));
+        final cMidR = project(Vec3(x + 0.45, 0.025, z + (0.39 + wakeEnergy * 0.08)));
+        final cAftL = project(Vec3(x - 1.75, 0.02, z - (0.30 + wakeEnergy * 0.12)));
+        final cAftR = project(Vec3(x - 1.75, 0.02, z + (0.30 + wakeEnergy * 0.12)));
+        if (cBow != null && cMidL != null && cMidR != null && cAftL != null && cAftR != null) {
+          _strokePaint
+            ..color = const Color(0xFFF2FDFF).withOpacity(foamAlpha)
+            ..strokeWidth = (cBow.scale * 0.062).clamp(1.0, 2.4)
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round;
+          _path
+            ..reset()
+            ..moveTo(cAftL.pt.dx, cAftL.pt.dy)
+            ..quadraticBezierTo(cMidL.pt.dx, cMidL.pt.dy, cBow.pt.dx, cBow.pt.dy)
+            ..quadraticBezierTo(cMidR.pt.dx, cMidR.pt.dy, cAftR.pt.dx, cAftR.pt.dy);
+          canvas.drawPath(_path, _strokePaint);
+        }
+
+        // Deux traînées de mousse fine dans les 4 premiers mètres derrière la poupe
+        for (int f = 0; f < 2; f++) {
+          final sign = f == 0 ? -1.0 : 1.0;
+          final wobble = math.sin(elapsed * 6.2 + f * 2.1 + x * 0.6) * 0.06;
+          final fStart = project(Vec3(x - 2.35, 0.02, z + sign * 0.16));
+          final fEnd = project(
+            Vec3(x - (4.8 + wakeEnergy * 2.4), 0.015, z + sign * (0.48 + wakeEnergy * 0.25) + wobble),
+          );
+          if (fStart != null && fEnd != null) {
+            _strokePaint
+              ..color = Colors.white.withOpacity(foamAlpha * 0.72)
+              ..strokeWidth = (fStart.scale * 0.048).clamp(0.8, 1.8);
+            canvas.drawLine(fStart.pt, fEnd.pt, _strokePaint);
+          }
+        }
+      }
     }
 
     // Lignes d'écume latérales du V
@@ -642,19 +720,39 @@ class Regatta3DBoatRenderer {
     final accentCol = isAbandoned ? const Color(0xFFFCA5A5) : kayak.glowColor;
     final specTint = Color.lerp(Colors.white, theme.sunColor, 0.35)!;
 
-    // Couleurs ombragées par normale directionnelle + brume atmosphérique
-    final leftFlankCol = theme
-        .applyFog(theme.faceShade(baseHull, const Vec3(0.0, -0.12, -1.0), 0.96), depth)
-        .withOpacity(opacity);
-    final rightFlankCol = theme
-        .applyFog(theme.faceShade(baseHull, const Vec3(0.0, -0.12, 1.0), 0.96), depth)
-        .withOpacity(opacity);
-    final deckTopCol = theme
-        .applyFog(theme.faceShade(baseHull, const Vec3(0.08, 1.0, -0.18), 1.10), depth)
-        .withOpacity(opacity);
-    final deckShadowCol = theme
-        .applyFog(theme.faceShade(baseHull, const Vec3(-0.14, 0.78, 0.38), 0.86), depth)
-        .withOpacity(opacity);
+    // Couleurs ombragées : PBR Mobile (Cook-Torrance + Baked AO + Height Fog) en ULTRA,
+    // ombrage directionnel léger standard en ECO / BALANCED.
+    final useUltraPbr =
+        quality == Regatta3DQuality.ultra && !perfThrottled && detailed;
+    Color shadeHull(Vec3 normal, double boost, double bakedAo) {
+      final lit = useUltraPbr
+          ? MobilePbrBrdf.shadeSurface(
+              albedo: baseHull,
+              normal: normal,
+              viewDir: const Vec3(-0.78, 0.42, 0.22),
+              theme: theme,
+              roughness: 0.28,
+              metallic: 0.14,
+              bakedAo: bakedAo,
+            )
+          : theme.faceShade(baseHull, normal, boost);
+      final fogged = useUltraPbr
+          ? applyExponentialHeightFog(
+              baseColor: lit,
+              fogColor: theme.fogColor,
+              depthM: depth,
+              heightY: 0.25,
+              isNight: theme.isNight,
+              maxFog: theme.fogMax,
+            )
+          : theme.applyFog(lit, depth);
+      return fogged.withOpacity(opacity);
+    }
+
+    final leftFlankCol = shadeHull(const Vec3(0.0, -0.12, -1.0), 0.96, 0.86);
+    final rightFlankCol = shadeHull(const Vec3(0.0, -0.12, 1.0), 0.96, 0.86);
+    final deckTopCol = shadeHull(const Vec3(0.08, 1.0, -0.18), 1.10, 1.00);
+    final deckShadowCol = shadeHull(const Vec3(-0.14, 0.78, 0.38), 0.86, 0.76);
 
     // 1. Flancs profilés (gauche Z- et droit Z+)
     if (pBowKeel != null &&

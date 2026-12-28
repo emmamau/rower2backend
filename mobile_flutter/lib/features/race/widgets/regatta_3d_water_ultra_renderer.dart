@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../models/regatta_preferences.dart';
@@ -362,6 +363,8 @@ class Regatta3DWaterUltraRenderer {
   final int maxLanes;
   final double elapsed;
   final WaterOpticalProfile3D profile;
+  final ui.FragmentShader? gpuWaterShader;
+  final double drsScale;
 
   final Paint _fillPaint = Paint()
     ..isAntiAlias = true
@@ -378,12 +381,16 @@ class Regatta3DWaterUltraRenderer {
     required this.camPos,
     required this.maxLanes,
     required this.elapsed,
+    this.gpuWaterShader,
+    this.drsScale = 1.0,
   }) : profile = WaterOpticalProfile3D.forScenery(scenery, theme);
 
   double get _shoreZ => maxLanes * 6.5 * 0.5 + 5.5;
 
-  /// Dessine la surface d'eau de base enrichie (transparence de profondeur + Fresnel ciel)
-  /// ainsi que toutes les couches d'ombres, caustiques, reflets de ville et vagues 3D.
+  /// Dessine la surface d'eau ULTRA :
+  /// - Passe GPU FragmentShader `mediump` (double normal map + Fresnel + reflection probe + height fog)
+  ///   lorsque disponible (1 seul draw call de surface), avec fallback procédural transparent sinon.
+  /// - Couches ciblées d'ombres de quais/ponts et reflets architecturaux (modulés par DRS).
   void drawUltraWaterSurface(
     Canvas canvas,
     Size size,
@@ -393,42 +400,51 @@ class Regatta3DWaterUltraRenderer {
     final waterH = math.max(1.0, size.height - horizonY);
     final waterRect = Rect.fromLTWH(0, horizonY, size.width, waterH);
 
-    // 1. Base aquatique Fresnel multi-stops : reflet du ciel à l'horizon -> eau translucide profonde au premier plan
-    final fresnelHorizon = Color.lerp(
-      theme.waterShallow,
-      theme.skyHorizon,
-      theme.isNight ? 0.34 : 0.56,
-    )!;
-    final fresnelMidSky = Color.lerp(
-      theme.waterShallow,
-      theme.skyMid,
-      theme.isNight ? 0.20 : 0.30,
-    )!;
-    final deepBedBlend = Color.lerp(
-      theme.waterDeep,
-      profile.bedDeepColor,
-      profile.clarity * (theme.isNight ? 0.25 : 0.58),
-    )!;
-    final foregroundTranslucent = Color.lerp(
-      deepBedBlend,
-      profile.bedShallowColor,
-      profile.clarity * (theme.isNight ? 0.08 : 0.22),
-    )!;
-
-    _fillPaint.shader = LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      stops: const [0.0, 0.12, 0.36, 0.72, 1.0],
-      colors: [
-        fresnelHorizon,
-        fresnelMidSky,
+    if (gpuWaterShader != null) {
+      // Passe GPU unique en mediump (fp16) : Normal Maps défilantes + Fresnel + Reflection Probe + Height Fog
+      _fillPaint
+        ..shader = gpuWaterShader
+        ..color = Colors.white;
+      canvas.drawRect(waterRect, _fillPaint);
+      _fillPaint.shader = null;
+    } else {
+      // Fallback procédural haute fidélité (tests unitaires / avant fin de chargement asynchrone)
+      final fresnelHorizon = Color.lerp(
         theme.waterShallow,
+        theme.skyHorizon,
+        theme.isNight ? 0.34 : 0.56,
+      )!;
+      final fresnelMidSky = Color.lerp(
+        theme.waterShallow,
+        theme.skyMid,
+        theme.isNight ? 0.20 : 0.30,
+      )!;
+      final deepBedBlend = Color.lerp(
+        theme.waterDeep,
+        profile.bedDeepColor,
+        profile.clarity * (theme.isNight ? 0.25 : 0.58),
+      )!;
+      final foregroundTranslucent = Color.lerp(
         deepBedBlend,
-        foregroundTranslucent,
-      ],
-    ).createShader(waterRect);
-    canvas.drawRect(waterRect, _fillPaint);
-    _fillPaint.shader = null;
+        profile.bedShallowColor,
+        profile.clarity * (theme.isNight ? 0.08 : 0.22),
+      )!;
+
+      _fillPaint.shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.12, 0.36, 0.72, 1.0],
+        colors: [
+          fresnelHorizon,
+          fresnelMidSky,
+          theme.waterShallow,
+          deepBedBlend,
+          foregroundTranslucent,
+        ],
+      ).createShader(waterRect);
+      canvas.drawRect(waterRect, _fillPaint);
+      _fillPaint.shader = null;
+    }
 
     // 2. Transparence des hauts-fonds le long des deux berges (fond visible à travers l'eau)
     _drawShallowTransparencyBands(canvas, horizonY);

@@ -53,3 +53,6 @@ flutter:
   assets:
     - assets/icon/
     - assets/images/
+  shaders:
+    - shaders/water_ultra.frag
+    - shaders/pbr_mobile_ultra.frag
