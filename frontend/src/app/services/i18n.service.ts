@@ -246,9 +246,9 @@ export class I18nService {
 
   /**
    * Translates a key using the fallback chain currentLang -> en -> fr -> key,
-   * substituting any `{{param}}` placeholders with provided values.
+   * substituting any `{{param}}` or `{param}` placeholders with provided values.
    */
-  t(key: string, params?: Record<string, string | number>): string {
+  t(key: string, params?: Record<string, string | number | null | undefined>): string {
     const lang = this.currentLangSignal();
     let template =
       this.translations[lang]?.[key] ||
@@ -259,7 +259,10 @@ export class I18nService {
     if (params) {
       for (const [paramKey, paramValue] of Object.entries(params)) {
         const escapedKey = paramKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        template = template.replace(new RegExp(`\\{\\{\\s*${escapedKey}\\s*\\}\\}`, 'g'), String(paramValue));
+        const replacement = paramValue === null || paramValue === undefined ? '' : String(paramValue);
+        template = template
+          .replace(new RegExp(`\\{\\{\\s*${escapedKey}\\s*\\}\\}`, 'g'), () => replacement)
+          .replace(new RegExp(`\\{\\s*${escapedKey}\\s*\\}`, 'g'), () => replacement);
       }
     }
 

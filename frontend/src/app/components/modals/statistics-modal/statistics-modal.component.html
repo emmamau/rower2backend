@@ -320,7 +320,7 @@
                   <div class="coaching-score-badge">{{ userStatisticsData.coaching.readinessScore }}</div>
                   <div>
                     <div><strong>{{ i18n.t('COACH_LOAD_TREND_' + (userStatisticsData.coaching.loadTrend || 'steady').toUpperCase()) }}</strong></div>
-                    <div class="kpi-sub">{{ i18n.t('COACH_WEEKLY_RATIO', { ratio: userStatisticsData.coaching.weeklyLoadRatio }) }}</div>
+                    <div class="kpi-sub">{{ i18n.t('COACH_WEEKLY_RATIO', { ratio: userStatisticsData.coaching.weeklyLoadRatio ?? 0 }) }}</div>
                   </div>
                 </div>
               </div>
@@ -363,7 +363,7 @@
                   @if (userStatisticsData.coaching.lastRaceAnalysis.cardiacDriftPct !== null) {
                     <li>{{ i18n.t('COACH_CARDIAC_DRIFT') }}: <strong>{{ userStatisticsData.coaching.lastRaceAnalysis.cardiacDriftPct }}%</strong></li>
                   }
-                  <li>{{ i18n.t('COACH_DOMINANT_ZONE') }}: <strong>{{ i18n.t('COACH_ZONE_' + userStatisticsData.coaching.lastRaceAnalysis.dominantZone) }}</strong></li>
+                  <li>{{ i18n.t('COACH_DOMINANT_ZONE') }}: <strong>{{ i18n.t('COACH_ZONE_' + (userStatisticsData.coaching.lastRaceAnalysis.dominantZone || 'Z3_TEMPO').toUpperCase()) }}</strong></li>
                 </ul>
               </div>
             }
