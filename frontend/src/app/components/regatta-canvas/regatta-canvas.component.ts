@@ -60,6 +60,7 @@ interface BoatRenderState {
   targetPacketDist: number;
   currentSpeedMs: number;
   targetSpeedMs: number;
+  launchBoostIntensity?: number;
   splitSec: number;
   watts: number;
   spm: number;
@@ -1762,6 +1763,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       if (!this.isRaceActive && boat.targetPacketDist <= 0) {
         boat.currentSpeedMs = 0;
         boat.currentDisplayDist = 0;
+        boat.launchBoostIntensity = 0;
         return;
       }
 
@@ -1774,6 +1776,13 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         const decayFactor = Math.exp(-silenceOverSec * coastDecayRate);
         desiredSpeedMs = baseSpeedMs * decayFactor;
       }
+
+      // Boost de démarrage progressif sur les 18 premiers mètres (1.0 à 0 m -> 0.0 à 18 m)
+      const launchZoneM = 18.0;
+      const launchBoost = (this.isRaceActive && desiredSpeedMs > 0.15 && boat.currentDisplayDist < launchZoneM)
+        ? Math.max(0, Math.min(1, (launchZoneM - Math.max(0, boat.currentDisplayDist)) / launchZoneM))
+        : 0;
+      boat.launchBoostIntensity = launchBoost;
 
       // 3. Projection cinématique bornée depuis le dernier paquet serveur (dead-reckoning)
       // Alignée au-dessus du tick serveur (1.0s) + gigue réseau pour éviter les micro-blocages à 1Hz.
@@ -1788,12 +1797,17 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         : boat.targetPacketDist + projectedAdvanceM;
       const trackingErrorM = projectedTargetDist - boat.currentDisplayDist;
 
-      const maxLeadOverProjectedM = Math.max(1.2, desiredSpeedMs * 0.45);
+      const maxLeadOverProjectedM = Math.max(1.2 + 0.6 * launchBoost, desiredSpeedMs * (0.45 + 0.15 * launchBoost));
       let effectiveTargetSpeedMs = desiredSpeedMs;
+
+      if (launchBoost > 0 && trackingErrorM > -0.4) {
+        effectiveTargetSpeedMs *= (1 + 0.30 * launchBoost);
+      }
 
       if (trackingErrorM > 0) {
         if (effectiveTargetSpeedMs > 0) {
-          const catchupBoost = Math.min(effectiveTargetSpeedMs * 0.85 + 2.5, trackingErrorM * 1.6);
+          const catchupGain = launchBoost > 0 ? 1.8 : 1.6;
+          const catchupBoost = Math.min(effectiveTargetSpeedMs * 0.85 + 2.5, trackingErrorM * catchupGain);
           effectiveTargetSpeedMs += catchupBoost;
         } else if (diff > 0) {
           effectiveTargetSpeedMs = Math.max(0.35, Math.min(8.0, diff * 2.2));
@@ -1808,9 +1822,14 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         }
       }
 
-      // 4. Inertie hydrodynamique sur la vitesse du kayak (filtre passe-bas continu indépendant du framerate)
+      if (launchBoost > 0) {
+        effectiveTargetSpeedMs = Math.min(8.33, effectiveTargetSpeedMs);
+      }
+
+      // 4. Inertie hydrodynamique sur la vitesse du kayak (réponse vive au démarrage jusqu'à 16.0)
       const currentSpeed = Number.isFinite(boat.currentSpeedMs) ? boat.currentSpeedMs : effectiveTargetSpeedMs;
-      const speedResponseRate = effectiveTargetSpeedMs >= currentSpeed ? 6.5 : 5.5;
+      const accelRate = launchBoost > 0 ? (6.5 + 9.5 * launchBoost) : 6.5;
+      const speedResponseRate = effectiveTargetSpeedMs >= currentSpeed ? accelRate : 5.5;
       const alphaSpeed = 1 - Math.exp(-speedResponseRate * deltaT);
       boat.currentSpeedMs = Math.max(0, currentSpeed + (effectiveTargetSpeedMs - currentSpeed) * alphaSpeed);
 
@@ -2093,17 +2112,21 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
   ): void {
     const speed = Math.max(0, boat.currentSpeedMs || 0);
     if (speed < 0.3) return;
-    const len = Math.min(150, 28 + speed * 16);
-    const spread = Math.min(laneH * 0.42, 3 + speed * 0.9);
+    const boost = Math.max(0, Math.min(1, boat.launchBoostIntensity || 0));
+    const len = Math.min(185, (28 + speed * 16) * (1 + boost * 0.45));
+    const spread = Math.min(laneH * 0.46, (3 + speed * 0.9) * (1 + boost * 0.25));
     ctx.save();
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.4 + boost * 1.1;
     ctx.lineCap = 'round';
-    for (let i = 0; i < 4; i++) {
-      const phase = (nowSec * (0.35 + speed * 0.12) + i / 4) % 1;
+    const chevronCount = boost > 0.15 ? 6 : 4;
+    for (let i = 0; i < chevronCount; i++) {
+      const phase = (nowSec * (0.35 + speed * 0.12 + boost * 0.35) + i / chevronCount) % 1;
       const off = hullRx * 0.6 + phase * len;
-      const alpha = (1 - phase) * 0.42;
+      const alpha = (1 - phase) * (0.42 + boost * 0.36);
       const sp = spread * (0.35 + phase * 0.65);
-      ctx.strokeStyle = `rgba(190, 245, 255, ${alpha.toFixed(3)})`;
+      ctx.strokeStyle = boost > 0.15
+        ? `rgba(120, 250, 255, ${Math.min(0.88, alpha).toFixed(3)})`
+        : `rgba(190, 245, 255, ${alpha.toFixed(3)})`;
       ctx.beginPath();
       ctx.moveTo(x - off + 5, y - sp);
       ctx.lineTo(x - off, y);

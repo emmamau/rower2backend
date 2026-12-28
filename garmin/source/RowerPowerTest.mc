@@ -2691,4 +2691,51 @@ function testWristZuptStaticFormulaBoundsAndMonotonicity(logger as Logger) as Bo
     return true;
 }
 
+//! Regression test 77: Wrist startup launch boost gives immediate non-zero launch distance & punchier initial power
+//! on the first validated stroke while converging cleanly to steady-state calibration and keeping pre-start at 0m.
+(:test)
+function testWristLaunchBoostImmediateDistanceAndSteadyConvergence(logger as Logger) as Boolean {
+    UserManager.resetWristCalibration();
+
+    // 1. Pre-start (workoutStarted == false): distance must remain strictly 0m even when strokes occur
+    var mPre = new RowerDataModel();
+    mPre.setWristModeConnected();
+    var ePre = new WristRowerEstimator(mPre, null);
+    wristFeed(ePre, 25, 2, 2.40f, 0.80f, 1.55f, null);
+    Test.assertEqual(0, mPre.totalDistance);
+    Test.assertEqual(0, mPre.strokeCount);
+
+    // 2. Active race: 1st validated full cycle immediately credits launch distance (3..10m) + launch boost watts
+    var mLaunch = newWristModel();
+    var eLaunch = new WristRowerEstimator(mLaunch, null);
+    wristFeed(eLaunch, 25, 2, 2.40f, 0.80f, 1.55f, null);
+    var firstStrokeW = mLaunch.instantPower;
+    var firstStrokeDist = mLaunch.totalDistance;
+    var baseS1W = WristRowerEstimator.estimateDynamicPowerFromZupt(
+        eLaunch.getSmoothedSpm(),
+        eLaunch.getSmoothedZuptStrokeLenM(),
+        eLaunch.getSmoothedZuptPullVelMs()
+    );
+    logger.debug("T77 launch S1: W=" + firstStrokeW + " baseW=" + baseS1W.format("%.1f")
+        + " dist=" + firstStrokeDist + "m zuptL=" + eLaunch.getSmoothedZuptStrokeLenM().format("%.2f"));
+    Test.assertEqual(1, mLaunch.strokeCount);
+    Test.assert(firstStrokeDist >= 3 && firstStrokeDist <= 10);
+    Test.assert(firstStrokeW.toFloat() >= (baseS1W * 1.15f));
+    Test.assert(firstStrokeW <= WristRowerEstimator.MAX_WATTS);
+
+    // 3. Steady state after 8 more strokes: boost tapers off cleanly to 1.00x calibration
+    wristFeed(eLaunch, 25, 8, 2.40f, 0.80f, 1.55f, { :lead => false });
+    var steadyW = mLaunch.instantPower;
+    var baseSteadyW = WristRowerEstimator.estimateDynamicPowerFromZupt(
+        eLaunch.getSmoothedSpm(),
+        eLaunch.getSmoothedZuptStrokeLenM(),
+        eLaunch.getSmoothedZuptPullVelMs()
+    );
+    logger.debug("T77 steady S9: W=" + steadyW + " baseW=" + baseSteadyW.format("%.1f") + " dist=" + mLaunch.totalDistance + "m");
+    var diffSteady = steadyW.toFloat() - baseSteadyW;
+    if (diffSteady < 0.0f) { diffSteady = -diffSteady; }
+    Test.assert(diffSteady <= 8.0f);
+    return true;
+}
+
 

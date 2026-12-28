@@ -29,7 +29,7 @@ class WristRowerEstimator {
     private static const GRAVITY_TAU_REORIENT_SEC  = 0.35f;    // Fast gravity tracking on >20 deg wrist turn
     private static const GRAVITY_REORIENT_COS2     = 0.8836f;  // cos^2(~20.0 deg) = 0.94^2 (squared-norm test)
     private static const PULL_AXIS_EMA_ALPHA       = 0.08f;    // O(1) EMA tracking horizontal pull axis
-    private static const PULL_AXIS_UPDATE_MIN      = 2.20f;    // Min horizontal accel (m/s^2) to update pull axis
+    private static const PULL_AXIS_UPDATE_MIN      = 2.00f;    // Min horizontal accel (m/s^2) to lock/update pull axis cleanly on Drive 1
     private static const MAX_RAW_ACCEL_AXIS_MG     = 4000.0f;  // 4 g per-axis hardware glitch clamp (mG)
     private static const MIN_EFFECTIVE_RATE_HZ     = 20.0f;    // Bounds for System.getTimer() sample-rate calibration
     private static const MAX_EFFECTIVE_RATE_HZ     = 32.0f;
@@ -38,14 +38,14 @@ class WristRowerEstimator {
     private static const PI_F                      = 3.14159265f;
 
     // Drive / Recovery segmentation thresholds (m/s^2)
-    private static const DRIVE_START_THRESH_MS2    = 2.00f;    // Dynamic accel to enter Drive phase (startup anti-false-start)
+    private static const DRIVE_START_THRESH_MS2    = 1.85f;    // Dynamic accel to enter Drive phase (responsive cold start; ZUPT gates shakes)
     private static const DRIVE_START_STEADY_MS2    = 1.55f;    // Relaxed entry once rhythm locked (>= 3 strokes) for soft pulls
     private static const DRIVE_END_THRESH_MS2      = 1.15f;    // Minimum floor to exit Drive phase
     private static const DRIVE_END_PEAK_FRAC       = 0.38f;    // Adaptive exit: 38% of drive peak accel (handles wrist rotation)
     private static const DRIVE_END_HOLD_SAMPLES    = 2;        // 80 ms @ 25 Hz below exit threshold
-    private static const MIN_DRIVE_PEAK_MS2        = 3.00f;    // Minimum peak dynamic accel for a real pull (rejects micro-flicks)
+    private static const MIN_DRIVE_PEAK_MS2        = 2.75f;    // Minimum peak dynamic accel for a real pull (responsive dead-stop start)
     private static const MIN_DRIVE_PEAK_STEADY_MS2 = 2.30f;    // Relaxed peak floor once rhythm locked (<95 W soft strokes)
-    private static const RAW_ACTIVE_THRESH_INIT_MS2   = 1.80f;
+    private static const RAW_ACTIVE_THRESH_INIT_MS2   = 1.65f;
     private static const RAW_ACTIVE_THRESH_STEADY_MS2 = 1.40f;
     private static const MIN_DRIVE_IMPULSE_MS      = 0.50f;    // Minimum drive velocity impulse (m/s) for a real stroke
     private static const ACTIVE_MOTION_THRESH_MS2  = 0.95f;    // Motion floor distinguishing slow rowing from immobile wrist
@@ -71,13 +71,16 @@ class WristRowerEstimator {
     public static const MISSED_STROKE_IMPUTE       = true;     // Add missed (harmonic) strokes to the stroke counter
     private static const DEBUG_STROKE_LOG          = false;    // Per-stroke println disabled in release to avoid heap allocations
 
-    // Period smoothing (3-stroke median + EMA) & fast startup convergence
+    // Period smoothing (3-stroke median + EMA) & fast startup convergence + launch boost
     private static const MEDIAN_WINDOW             = 3;
     private static const PERIOD_EMA_STEADY         = 0.38f;    // Responsive steady tracking up to 44 SPM
     private static const PERIOD_EMA_FAST           = 0.58f;
     private static const STEADY_SPM_TOL            = 1.45f;
     private static const STARTUP_STROKES           = 5;        // Fast convergence window on first 5 strokes
     private static const STARTUP_SPM_EMA_ALPHA     = 0.65f;    // Reactive SPM smoothing during strokes 3..5
+    public static const STARTUP_LAUNCH_BOOST_S1    = 1.25f;    // +25% launch boost on 1st published stroke (compensates 1-cycle ZUPT lag & inertia)
+    private static const STARTUP_LAUNCH_BOOST_S2   = 1.15f;    // +15% launch boost on 2nd published stroke
+    private static const STARTUP_LAUNCH_BOOST_S3   = 1.07f;    // +7% launch boost on 3rd published stroke (1.00x steady from stroke 4+)
 
     // -------------------------------------------------------------------------
     // Dynamic Kinetic Ergometer Power Calibration (edit here to tune)
@@ -1463,9 +1466,18 @@ class WristRowerEstimator {
             _aEffSessionBase = AEFF_SESSION_BASE_MIN;
         }
 
-        // Compute dynamic power from smoothed cadence (Float SPM) + ZUPT stroke length + peak pull velocity
+        // Compute dynamic power from smoothed cadence (Float SPM) + ZUPT stroke length + peak pull velocity.
+        // Apply a tapering Startup Launch Boost over the first 3 published strokes (_consecutiveStrokes 2..4)
+        // to compensate for the 1-cycle ZUPT verification delay & cold flywheel inertia without altering steady-state accuracy.
         var baseWatts = estimateDynamicPowerFromZupt(_smoothedSpm, _smoothedZuptLenM, _smoothedZuptVPullMs);
         var rawWatts = baseWatts * _userPowerGain;
+        if (_consecutiveStrokes == 2) {
+            rawWatts *= STARTUP_LAUNCH_BOOST_S1;
+        } else if (_consecutiveStrokes == 3) {
+            rawWatts *= STARTUP_LAUNCH_BOOST_S2;
+        } else if (_consecutiveStrokes == 4) {
+            rawWatts *= STARTUP_LAUNCH_BOOST_S3;
+        }
         var maxWCap = MAX_WATTS.toFloat();
         if (rawWatts > maxWCap) { rawWatts = maxWCap; }
         if (rawWatts <= 0.0f) {

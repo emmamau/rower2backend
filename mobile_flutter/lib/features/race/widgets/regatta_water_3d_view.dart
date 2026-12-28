@@ -457,6 +457,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     final raceDist = widget.targetDistance > 0 ? widget.targetDistance.toDouble() : 0.0;
 
     for (final b in _boats.values) {
+      final prevDisplayDist = b.displayDist;
       final step = stepBoatProgression(
         currentDisplayDist: b.displayDist,
         targetPacketDist: b.targetDist,
@@ -477,6 +478,13 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       b.prevSpeedMs = step.currentSpeedMs;
       b.speedMs = step.currentSpeedMs;
 
+      final launchBoost = computeLaunchBoostFactor(
+        currentDisplayDist: b.displayDist,
+        targetSpeedMs: b.targetSpeedMs > 0 ? b.targetSpeedMs : b.speedMs,
+        isRaceActive: widget.isRaceActive,
+        status: b.status,
+      );
+
       final timeSincePacketSec = math.max(0.0, nowSec - b.lastPacketTimeSec);
       final isStrokeActive = b.status != 'abandoned' &&
           b.status != 'finished' &&
@@ -496,10 +504,13 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
         instantForce: b.isMe ? widget.myInstantForce : 0.0,
       );
       b.strokePhase = b.strokeCycle.strokePhaseRad;
-      b.driveSurge = b.strokeCycle.driveSurge;
+      // Effet visuel boost au démarrage : amplifie la poussée et le sillage sur les 18 premiers mètres
+      b.driveSurge = (b.strokeCycle.driveSurge + launchBoost * 0.55).clamp(0.0, 1.35);
 
-      // Poussée visuelle immédiate au moment du drive (s'amortit doucement au recovery)
-      final targetSurgeOffset = isStrokeActive ? b.driveSurge * 0.34 : 0.0;
+      // Poussée visuelle immédiate au moment du drive / décollage (s'amortit doucement au recovery)
+      final targetSurgeOffset = isStrokeActive
+          ? (b.driveSurge * 0.34 + launchBoost * 0.22)
+          : 0.0;
       final surgeRate = targetSurgeOffset > b.surgeOffsetX ? 14.0 : 4.2;
       b.surgeOffsetX = smoothExp(b.surgeOffsetX, targetSurgeOffset, dt, surgeRate);
       if (b.surgeOffsetX < 0.002 && targetSurgeOffset == 0.0) {
@@ -537,6 +548,24 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       final leftInWater = !isAbandoned && isStrokeActive && tips.leftSubmerged;
       final boatX = b.displayDist + b.surgeOffsetX;
       final boatZ = _laneToZ(b.lane, _maxLanes);
+
+      // Gerbe d'écume boost dès que le kayak décolle de la ligne de départ
+      if (!isAbandoned && prevDisplayDist < 0.2 && b.displayDist >= 0.2 && launchBoost > 0.5) {
+        _spawnBladeImpact(
+          x: boatX - 1.4,
+          z: boatZ + 0.55,
+          sideSign: 1.0,
+          intensity: 1.15,
+          seed: (b.lane * 23 + 7) & 0xFF,
+        );
+        _spawnBladeImpact(
+          x: boatX - 1.4,
+          z: boatZ - 0.55,
+          sideSign: -1.0,
+          intensity: 1.15,
+          seed: (b.lane * 29 + 11) & 0xFF,
+        );
+      }
 
       if (rightInWater && !b.prevRightInWater) {
         final intensity = (0.42 + speedRatio * 0.58 + b.driveSurge * 0.25).clamp(0.35, 1.2);

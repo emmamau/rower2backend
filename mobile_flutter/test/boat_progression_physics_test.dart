@@ -281,5 +281,71 @@ void main() {
       expect(dist, lessThan(2000.0));
       expect(speed, lessThan(4.0));
     });
+
+    test('applies responsive launch boost off 0m and tapers cleanly to 0 at 18m', () {
+      // Invariant: must stay strictly at 0m before race starts
+      expect(
+        computeLaunchBoostFactor(
+          currentDisplayDist: 0.0,
+          targetSpeedMs: 4.0,
+          isRaceActive: false,
+          status: 'waiting',
+        ),
+        0.0,
+      );
+      expect(
+        computeLaunchBoostFactor(
+          currentDisplayDist: 0.0,
+          targetSpeedMs: 4.0,
+          isRaceActive: true,
+          status: 'in_progress',
+        ),
+        1.0,
+      );
+      expect(
+        computeLaunchBoostFactor(
+          currentDisplayDist: 9.0,
+          targetSpeedMs: 4.0,
+          isRaceActive: true,
+          status: 'in_progress',
+        ),
+        closeTo(0.5, 1e-6),
+      );
+      expect(
+        computeLaunchBoostFactor(
+          currentDisplayDist: 18.0,
+          targetSpeedMs: 4.0,
+          isRaceActive: true,
+          status: 'in_progress',
+        ),
+        0.0,
+      );
+
+      // Launch from dead stop (0m, 0 m/s) with first stroke packet (4.0 m/s):
+      // kayak must reach > 3.5 m/s within 0.25s instead of creeping sluggishly.
+      var dist = 0.0;
+      var speed = 0.0;
+      for (int i = 0; i < 15; i++) {
+        final step = stepBoatProgression(
+          currentDisplayDist: dist,
+          targetPacketDist: 5.0,
+          currentSpeedMs: speed,
+          targetSpeedMs: 4.0,
+          watts: 180,
+          splitSec: 125,
+          spm: 26,
+          status: 'in_progress',
+          isBot: false,
+          isRaceActive: true,
+          targetRaceDistance: 2000.0,
+          timeSincePacketSec: i * (1.0 / 60.0),
+          dt: 1.0 / 60.0,
+        );
+        dist = step.displayDist;
+        speed = step.currentSpeedMs;
+      }
+      expect(speed, greaterThan(3.5));
+      expect(dist, greaterThan(0.8));
+    });
   });
 }

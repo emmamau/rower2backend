@@ -34,6 +34,30 @@ double smoothExp(double current, double target, double dt, double rate) {
   return current + (target - current) * alpha;
 }
 
+/// Facteur de boost de démarrage (0.0 à 1.0) sur les 18 premiers mètres de la course
+/// afin d'éliminer la sensation de kayak figé sur la ligne de départ, notamment en
+/// estimation poignet Garmin. S'amortit linéairement jusqu'à 0 à 18 m.
+double computeLaunchBoostFactor({
+  required double currentDisplayDist,
+  required double targetSpeedMs,
+  required bool isRaceActive,
+  required String status,
+}) {
+  if (!isRaceActive ||
+      status == 'finished' ||
+      status == 'completed' ||
+      status == 'abandoned' ||
+      targetSpeedMs <= 0.15) {
+    return 0.0;
+  }
+  const launchZoneM = 18.0;
+  if (currentDisplayDist >= launchZoneM) {
+    return 0.0;
+  }
+  return ((launchZoneM - math.max(0.0, currentDisplayDist)) / launchZoneM)
+      .clamp(0.0, 1.0);
+}
+
 /// Avance d'un pas de simulation hydrodynamique (dead-reckoning + inertie de vitesse)
 /// pour rendre la progression des kayaks fluide entre les paquets BLE / réseau.
 ({double displayDist, double currentSpeedMs}) stepBoatProgression({
@@ -104,11 +128,21 @@ double smoothExp(double current, double target, double dt, double rate) {
       targetPacketDist >= targetRaceDistance * 0.95 &&
       targetPacketDist < targetRaceDistance;
 
+  final launchBoost = computeLaunchBoostFactor(
+    currentDisplayDist: currentDisplayDist,
+    targetSpeedMs: desiredSpeedMs,
+    isRaceActive: isRaceActive,
+    status: status,
+  );
+
   // Projection cinématique bornée (dead-reckoning) depuis l'état serveur.
   // Alignée au tick serveur (~1.0s) pour éviter les micro-blocages à 1Hz tout en bornant
   // l'écart entre clients à latences différentes (< 5m).
-  // Pour la glisse de fin de course, on intègre la décélération exponentielle afin d'éviter tout recul.
-  final maxProjectionSec = isBot ? 2.0 : (isNearFinishCoast ? 6.0 : 0.95);
+  // Au départ (< 18 m), autorise une projection plus réactive (jusqu'à 1.45s) pour
+  // décoller franchement de la ligne de départ dès le premier paquet de puissance.
+  final maxProjectionSec = isBot
+      ? 2.0
+      : (isNearFinishCoast ? 6.0 : (launchBoost > 0.0 ? 0.95 + 0.50 * launchBoost : 0.95));
   final projectedElapsedSec = math.min(maxProjectionSec, math.max(0.0, timeSincePacketSec));
   final double projectedAdvanceM;
   if (isNearFinishCoast && projectedElapsedSec > coastHoldSec) {
@@ -124,13 +158,22 @@ double smoothExp(double current, double target, double dt, double rate) {
 
   final diff = targetPacketDist - currentDisplayDist;
   final trackingErrorM = projectedTargetDist - currentDisplayDist;
-  final maxLeadOverProjectedM = math.max(0.8, desiredSpeedMs * 0.35);
+  final maxLeadOverProjectedM = math.max(
+    0.8 + 0.6 * launchBoost,
+    desiredSpeedMs * (0.35 + 0.15 * launchBoost),
+  );
   double effectiveTargetSpeedMs = desiredSpeedMs;
+
+  if (launchBoost > 0.0 && trackingErrorM > -0.4) {
+    // Effet boost de démarrage : surcroît de poussée douce au décollage qui s'efface à 18 m
+    effectiveTargetSpeedMs *= (1.0 + 0.30 * launchBoost);
+  }
 
   if (trackingErrorM > 0) {
     if (effectiveTargetSpeedMs > 0 && (isNearFinishCoast || timeSincePacketSec <= coastHoldSec)) {
+      final catchupGain = launchBoost > 0.0 ? 1.8 : 1.6;
       final catchupBoost =
-          math.min(effectiveTargetSpeedMs * 0.85 + 2.5, trackingErrorM * 1.6);
+          math.min(effectiveTargetSpeedMs * 0.85 + 2.5, trackingErrorM * catchupGain);
       effectiveTargetSpeedMs += catchupBoost;
     } else if (diff > 0) {
       effectiveTargetSpeedMs = math.max(0.35, math.min(8.0, diff * 2.2));
@@ -145,9 +188,15 @@ double smoothExp(double current, double target, double dt, double rate) {
     }
   }
 
-  // Inertie hydrodynamique sur la vitesse (filtre passe-bas continu)
+  if (launchBoost > 0.0) {
+    effectiveTargetSpeedMs = math.min(8.33, effectiveTargetSpeedMs);
+  }
+
+  // Inertie hydrodynamique sur la vitesse (filtre passe-bas continu).
+  // Réponse nettement plus nerveuse au démarrage (rate jusqu'à 16.0) pour décoller vite du 0 m.
   final safeSpeed = currentSpeedMs.isFinite ? currentSpeedMs : effectiveTargetSpeedMs;
-  final speedResponseRate = effectiveTargetSpeedMs >= safeSpeed ? 6.5 : 5.5;
+  final accelRate = launchBoost > 0.0 ? (6.5 + 9.5 * launchBoost) : 6.5;
+  final speedResponseRate = effectiveTargetSpeedMs >= safeSpeed ? accelRate : 5.5;
   final nextSpeed = math.max(0.0, smoothExp(safeSpeed, effectiveTargetSpeedMs, dt, speedResponseRate));
 
   double nextDist = currentDisplayDist + nextSpeed * dt;

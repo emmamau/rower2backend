@@ -153,6 +153,19 @@ class RowerDataModel {
             return;
         }
 
+        // Immediate Launch Distance Credit on the first validated cycle (0 extra stack locals):
+        // The player has already completed 1 full verified rowing cycle (~2.2-2.6s) during ZUPT validation,
+        // so seed distance immediately from spdCmS instead of staying stuck at 0 m until the next 1 Hz tick.
+        if (strokeCount == 0 && totalDistance == 0 && _accumulatedDistanceMetersFloat <= 0.0f && spdCmS > 0) {
+            cr = (60.0f / spm) * 0.75f;
+            if (cr < 1.2f) { cr = 1.2f; }
+            if (cr > 2.2f) { cr = 2.2f; }
+            cr = (spdCmS.toFloat() / 100.0f) * cr;
+            if (cr > 10.0f) { cr = 10.0f; }
+            _accumulatedDistanceMetersFloat = cr;
+            totalDistance = (cr + 0.5f).toNumber();
+        }
+
         onActiveRowingDetected();
         strokeCount += 1;
         instantPower = watts;

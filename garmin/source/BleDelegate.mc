@@ -1949,8 +1949,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                     _pendingStrokeSync = true;
                 }
                 var secSinceLastSend = _tickCounter - _lastFallbackSendSec;
+                var isFirstLaunchPacket = (_pendingStrokeSync && _lastSentDistance == 0 && _model.totalDistance > 0);
                 var shouldSend = false;
-                if (_pendingStrokeSync && secSinceLastSend >= 1) {
+                if (isFirstLaunchPacket || (_pendingStrokeSync && secSinceLastSend >= 1)) {
                     shouldSend = true;
                     _pendingStrokeSync = false;
                     _lastSentDistance = _model.totalDistance;
