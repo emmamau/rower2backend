@@ -89,11 +89,11 @@ class WristRowerEstimator {
     //                                * clamp(L_p2p / CAL_REF_STROKE_LEN_M)^CAL_STROKE_LEN_EXP
     //                                * clamp(vPull / CAL_REF_VPULL_MS)^CAL_VPULL_EXP
     // P = 2.80 * v_boat^3 * POWER_CALIBRATION_FACTOR * _userPowerGain
-    public static const POWER_CALIBRATION_FACTOR   = 0.607f;   // Empirical WaterRower SmartRow alignment factor (7 25Hz sessions, ZUPT L_p2p+vPull)
+    public static const POWER_CALIBRATION_FACTOR   = 0.665f;   // Empirical WaterRower SmartRow alignment factor (8 25Hz sessions, ZUPT L_p2p+vPull)
     private static const CAL_REF_BOAT_SPEED_MS     = 3.815f;   // Reference boat speed at CAL_REF_SPM
     private static const CAL_REF_SPM               = 24.0f;    // Reference endurance cadence (SPM)
     private static const CAL_REF_ACCEL_MS2         = 5.60f;    // Legacy reference drive kinetic intensity (telemetry/compat)
-    private static const CAL_SPM_EXP               = 0.585f;   // Boat-speed cadence exponent
+    private static const CAL_SPM_EXP               = 0.550f;   // Boat-speed cadence exponent
     private static const CAL_ACCEL_EXP             = 0.062f;   // Legacy damped kinetic exponent (used by estimateDynamicPower)
     private static const CAL_REF_IMPULSE_MS        = 5.48f;    // Legacy reference horizontal drive impulse (m/s, telemetry/compat)
     private static const CAL_IMPULSE_EXP           = 0.253f;   // Legacy impulse exponent (used by estimateDynamicPowerFromImpulse)
@@ -111,14 +111,14 @@ class WristRowerEstimator {
     private static const ZUPT_MAG_BYTE_SCALE       = 5.0f;     // ByteArray quantization step (5 mG/LSB -> 0..1275 mG)
     public static const ZUPT_MIN_LIN_ACCEL_FRAC    = 0.10f;    // >=10% of normal cycle with | ||a||-1g | >= 30 mG
     public static const ZUPT_MIN_LIN_RATIO         = 0.60f;    // sum(| ||a||-1g |) / sum(sqrt(g^2+a_h^2)-g) >= 0.60 (blocks wrist twists)
-    private static const ZUPT_LEN_TO_HANDLE_RATIO  = 1.38f;    // Wrist arc L_p2p / SmartRow handle travel ratio (7 real sessions)
+    private static const ZUPT_LEN_TO_HANDLE_RATIO  = 1.38f;    // Wrist arc L_p2p / SmartRow handle travel ratio (8 real sessions)
     private static const CAL_REF_STROKE_LEN_M      = 1.55f;    // Reference ZUPT L_p2p (m, ~= 1.12m SmartRow handle length)
-    private static const CAL_STROKE_LEN_EXP        = 0.550f;   // Boat-speed exponent on ZUPT stroke length L_p2p
-    private static const STROKE_LEN_RATIO_MIN      = 0.55f;    // Lower clamp on (L_p2p / CAL_REF_STROKE_LEN_M)
+    private static const CAL_STROKE_LEN_EXP        = 0.355f;   // Boat-speed exponent on ZUPT stroke length L_p2p (P ~ L^1.06)
+    private static const STROKE_LEN_RATIO_MIN      = 0.65f;    // Lower clamp on (L_p2p / CAL_REF_STROKE_LEN_M)
     private static const STROKE_LEN_RATIO_MAX      = 1.55f;    // Upper clamp on (L_p2p / CAL_REF_STROKE_LEN_M)
     private static const CAL_REF_VPULL_MS          = 2.20f;    // Reference ZUPT peak pull velocity (m/s)
-    private static const CAL_VPULL_EXP             = 0.080f;   // Boat-speed exponent on ZUPT peak pull velocity
-    private static const VPULL_RATIO_MIN           = 0.55f;
+    private static const CAL_VPULL_EXP             = 0.095f;   // Boat-speed exponent on ZUPT peak pull velocity
+    private static const VPULL_RATIO_MIN           = 0.65f;
     private static const VPULL_RATIO_MAX           = 1.70f;
     private static const ZUPT_MEDIAN_WINDOW        = 3;
     private static const ZUPT_EMA_ALPHA            = 0.25f;
