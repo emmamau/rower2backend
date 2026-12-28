@@ -282,6 +282,15 @@ const List<RegattaMetricKey> defaultRegatta3DRightMetrics = [
 
 const List<int> radar3DRangeOptions = [50, 150, 300];
 
+const List<Color> myLaneHighlightColors3D = [
+  Color(0xFF00E5FF), // Cyan RowerRace
+  Color(0xFFFFD600), // Or / Jaune
+  Color(0xFF10B981), // Émeraude
+  Color(0xFFFF6D00), // Orange vif
+  Color(0xFFF43F5E), // Rose / Corail
+  Color(0xFFA855F7), // Violet
+];
+
 class RegattaPreferences {
   final double zoomLevel;
   final List<RegattaMetricKey> selectedMetrics;
@@ -299,6 +308,8 @@ class RegattaPreferences {
   final int radarRangeMeters;
   final bool showNetworkIndicator;
   final bool showFloatingLeaderboard;
+  final bool highlightMyLane3D;
+  final Color myLaneHighlightColor3D;
 
   const RegattaPreferences({
     this.zoomLevel = 1.0,
@@ -317,6 +328,8 @@ class RegattaPreferences {
     this.radarRangeMeters = 150,
     this.showNetworkIndicator = true,
     this.showFloatingLeaderboard = false,
+    this.highlightMyLane3D = false,
+    this.myLaneHighlightColor3D = const Color(0xFF00E5FF),
   });
 
   static List<RegattaMetricKey> normalizeHud3DLeftMetrics(
@@ -392,6 +405,8 @@ class RegattaPreferences {
     int? radarRangeMeters,
     bool? showNetworkIndicator,
     bool? showFloatingLeaderboard,
+    bool? highlightMyLane3D,
+    Color? myLaneHighlightColor3D,
   }) {
     return RegattaPreferences(
       zoomLevel: zoomLevel ?? this.zoomLevel,
@@ -410,6 +425,8 @@ class RegattaPreferences {
       radarRangeMeters: radarRangeMeters ?? this.radarRangeMeters,
       showNetworkIndicator: showNetworkIndicator ?? this.showNetworkIndicator,
       showFloatingLeaderboard: showFloatingLeaderboard ?? this.showFloatingLeaderboard,
+      highlightMyLane3D: highlightMyLane3D ?? this.highlightMyLane3D,
+      myLaneHighlightColor3D: myLaneHighlightColor3D ?? this.myLaneHighlightColor3D,
     );
   }
 
@@ -490,6 +507,11 @@ class RegattaPreferences {
       radarRangeMeters: normalizeRadarRange(map['radarRangeMeters']),
       showNetworkIndicator: map['showNetworkIndicator'] != false,
       showFloatingLeaderboard: map['showFloatingLeaderboard'] == true,
+      highlightMyLane3D: map['highlightMyLane3D'] == true,
+      myLaneHighlightColor3D: KayakCustomization.parseHexColor(
+        map['myLaneHighlightColor3D']?.toString(),
+        const Color(0xFF00E5FF),
+      ),
     );
   }
 
@@ -510,6 +532,9 @@ class RegattaPreferences {
         'radarRangeMeters': radarRangeMeters,
         'showNetworkIndicator': showNetworkIndicator,
         'showFloatingLeaderboard': showFloatingLeaderboard,
+        'highlightMyLane3D': highlightMyLane3D,
+        'myLaneHighlightColor3D':
+            KayakCustomization.colorToHex(myLaneHighlightColor3D),
       };
 }
 
@@ -581,6 +606,8 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
           radarRangeMeters: _dirtyBeforeLoad.contains('radarRangeMeters') ? state.radarRangeMeters : stored.radarRangeMeters,
           showNetworkIndicator: _dirtyBeforeLoad.contains('showNetworkIndicator') ? state.showNetworkIndicator : stored.showNetworkIndicator,
           showFloatingLeaderboard: _dirtyBeforeLoad.contains('showFloatingLeaderboard') ? state.showFloatingLeaderboard : stored.showFloatingLeaderboard,
+          highlightMyLane3D: _dirtyBeforeLoad.contains('highlightMyLane3D') ? state.highlightMyLane3D : stored.highlightMyLane3D,
+          myLaneHighlightColor3D: _dirtyBeforeLoad.contains('myLaneHighlightColor3D') ? state.myLaneHighlightColor3D : stored.myLaneHighlightColor3D,
         );
       }
     }
@@ -615,6 +642,8 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       radarRangeMeters: state.radarRangeMeters,
       showNetworkIndicator: state.showNetworkIndicator,
       showFloatingLeaderboard: state.showFloatingLeaderboard,
+      highlightMyLane3D: state.highlightMyLane3D,
+      myLaneHighlightColor3D: state.myLaneHighlightColor3D,
     );
     await _enqueueLocalWrite(state.toMap());
   }
@@ -829,6 +858,18 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
 
   void toggleShowFloatingLeaderboard() {
     setShowFloatingLeaderboard(!state.showFloatingLeaderboard);
+  }
+
+  void setHighlightMyLane3D(bool enabled) {
+    _markDirty('highlightMyLane3D');
+    state = state.copyWith(highlightMyLane3D: enabled);
+    _save(syncBackend: false);
+  }
+
+  void setMyLaneHighlightColor3D(Color color) {
+    _markDirty('myLaneHighlightColor3D');
+    state = state.copyWith(myLaneHighlightColor3D: color);
+    _save(syncBackend: false);
   }
 
   void setRadarRangeMeters(int meters) {

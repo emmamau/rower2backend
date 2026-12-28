@@ -324,6 +324,98 @@ class _RegattaSettingsSheetState extends ConsumerState<RegattaSettingsSheet> {
                             ),
                           ],
                         ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            const Text('✨', style: TextStyle(fontSize: 15)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    i18n.t('race_settings_3d_highlight_lane'),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    i18n.t('race_settings_3d_highlight_lane_desc'),
+                                    style: const TextStyle(
+                                      color: Colors.white54,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch.adaptive(
+                              key: const Key('settings_3d_highlight_lane_switch'),
+                              value: prefs.highlightMyLane3D,
+                              activeColor: prefs.myLaneHighlightColor3D,
+                              onChanged: notifier.setHighlightMyLane3D,
+                            ),
+                          ],
+                        ),
+                        if (prefs.highlightMyLane3D) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            i18n.t('race_settings_3d_highlight_lane_color'),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            children: [
+                              for (final swatch in myLaneHighlightColors3D)
+                                GestureDetector(
+                                  key: Key(
+                                    'settings_3d_highlight_lane_color_${KayakCustomization.colorToHex(swatch)}',
+                                  ),
+                                  onTap: () => notifier.setMyLaneHighlightColor3D(swatch),
+                                  child: Container(
+                                    width: 30,
+                                    height: 30,
+                                    decoration: BoxDecoration(
+                                      color: swatch,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: prefs.myLaneHighlightColor3D.value == swatch.value
+                                            ? Colors.white
+                                            : Colors.white24,
+                                        width: prefs.myLaneHighlightColor3D.value == swatch.value
+                                            ? 2.6
+                                            : 1.2,
+                                      ),
+                                      boxShadow: prefs.myLaneHighlightColor3D.value == swatch.value
+                                          ? [
+                                              BoxShadow(
+                                                color: swatch.withOpacity(0.65),
+                                                blurRadius: 8,
+                                                spreadRadius: 1,
+                                              ),
+                                            ]
+                                          : null,
+                                    ),
+                                    child: prefs.myLaneHighlightColor3D.value == swatch.value
+                                        ? const Icon(
+                                            Icons.check,
+                                            size: 16,
+                                            color: Color(0xFF060D1D),
+                                          )
+                                        : null,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
                       ],
                         const SizedBox(height: 10),
                         Row(

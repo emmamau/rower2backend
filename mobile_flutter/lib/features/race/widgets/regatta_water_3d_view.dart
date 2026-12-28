@@ -733,6 +733,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
             boats: _boats.values.toList(growable: false),
             maxLanes: _maxLanes,
             myUserId: widget.myUserId,
+            myAssignedLane: widget.myAssignedLane,
             followedUserId: resolvedFollow,
             targetDistance:
                 widget.targetDistance > 0 ? widget.targetDistance : 2000,
@@ -760,10 +761,28 @@ typedef _Proj = Proj3D;
 typedef _LightingTheme = LightingTheme3D;
 typedef _RenderItem = RenderItem3D;
 
+/// Résout la ligne d'eau (1..maxLanes) du joueur connecté pour la mise en évidence 3D.
+/// Retourne `null` en mode spectateur pur (aucun bateau joueur ni couloir assigné).
+int? resolveHighlightedPlayerLane({
+  required int? myBoatLane,
+  required int myAssignedLane,
+  required int maxLanes,
+}) {
+  if (maxLanes <= 0) return null;
+  if (myBoatLane != null && myBoatLane >= 1) {
+    return myBoatLane.clamp(1, maxLanes);
+  }
+  if (myAssignedLane >= 1) {
+    return myAssignedLane.clamp(1, maxLanes);
+  }
+  return null;
+}
+
 class _Regatta3DPainter extends CustomPainter {
   final List<_BoatAnimState> boats;
   final int maxLanes;
   final String myUserId;
+  final int myAssignedLane;
   final String followedUserId;
   final int targetDistance;
   final RegattaPreferences prefs;
@@ -797,6 +816,7 @@ class _Regatta3DPainter extends CustomPainter {
     required this.boats,
     required this.maxLanes,
     required this.myUserId,
+    this.myAssignedLane = 0,
     required this.followedUserId,
     required this.targetDistance,
     required this.prefs,
@@ -1049,6 +1069,129 @@ class _Regatta3DPainter extends CustomPainter {
     }
   }
 
+  int? _resolveMyLane() {
+    int? myBoatLane;
+    for (final b in boats) {
+      if (b.isMe || isSameRaceUserId(b.userId, myUserId)) {
+        myBoatLane = b.lane;
+        break;
+      }
+    }
+    return resolveHighlightedPlayerLane(
+      myBoatLane: myBoatLane,
+      myAssignedLane: myAssignedLane,
+      maxLanes: maxLanes,
+    );
+  }
+
+  void _drawHighlightedPlayerLane(
+    Canvas canvas,
+    double horizonY,
+    _LightingTheme theme, {
+    required int myLane,
+    required double startX,
+    required double endX,
+  }) {
+    const laneWidth = 6.5;
+    final zLeft = ((myLane - 1) - maxLanes * 0.5) * laneWidth;
+    final zRight = (myLane - maxLanes * 0.5) * laneWidth;
+    final zCenter = (zLeft + zRight) * 0.5;
+    final accent = prefs.myLaneHighlightColor3D;
+
+    final corridorMinX = math.max(0.0, camPos.x - 6.0);
+    final corridorMaxX = targetDistance > 0
+        ? math.min(targetDistance.toDouble(), endX)
+        : endX;
+    if (corridorMaxX <= corridorMinX + 0.5) return;
+
+    // 1. Tapis d'eau teinté translucide + bordures lumineuses par tranches de profondeur
+    // (garantit un rendu continu sans disparition derrière le near-plane dans tous les modes caméra).
+    final sliceCount = prefs.quality3D == Regatta3DQuality.eco
+        ? 10
+        : (prefs.quality3D == Regatta3DQuality.ultra ? 20 : 14);
+    final baseFillOpacity = theme.isNight ? 0.20 : 0.16;
+    final glowColor = Color.lerp(accent, Colors.white, 0.35)!;
+    final path = Path();
+    _strokePaint
+      ..shader = null
+      ..strokeCap = StrokeCap.round;
+
+    for (int s = 0; s < sliceCount; s++) {
+      final t0 = s / sliceCount;
+      final t1 = (s + 1) / sliceCount;
+      // Répartition quadratique : tranches fines devant la caméra, plus longues vers l'horizon
+      final x0 = corridorMinX + (corridorMaxX - corridorMinX) * (t0 * t0);
+      final x1 = corridorMinX + (corridorMaxX - corridorMinX) * (t1 * t1);
+
+      final pL0 = _project(_Vec3(x0, 0.015, zLeft));
+      final pR0 = _project(_Vec3(x0, 0.015, zRight));
+      final pL1 = _project(_Vec3(x1, 0.015, zLeft));
+      final pR1 = _project(_Vec3(x1, 0.015, zRight));
+      if (pL0 == null || pR0 == null || pL1 == null || pR1 == null) continue;
+      if (pL1.pt.dy < horizonY - 2 && pR1.pt.dy < horizonY - 2) continue;
+
+      final midDepth = (pL0.depth + pL1.depth) * 0.5;
+      final fade = (1.0 - (midDepth / 220.0)).clamp(0.0, 1.0);
+      if (fade <= 0.03) continue;
+
+      path
+        ..reset()
+        ..moveTo(pL0.pt.dx, pL0.pt.dy)
+        ..lineTo(pR0.pt.dx, pR0.pt.dy)
+        ..lineTo(pR1.pt.dx, pR1.pt.dy)
+        ..lineTo(pL1.pt.dx, pL1.pt.dy)
+        ..close();
+
+      _fillPaint
+        ..shader = null
+        ..color = theme.applyFog(accent, midDepth).withOpacity(baseFillOpacity * fade);
+      canvas.drawPath(path, _fillPaint);
+
+      // Halo externe coloré sur les deux lignes latérales du couloir
+      final borderFade = (1.0 - (midDepth / 230.0)).clamp(0.0, 1.0);
+      _strokePaint
+        ..strokeWidth = (pL0.scale * 0.14).clamp(2.2, 5.2)
+        ..color = accent.withOpacity((theme.isNight ? 0.36 : 0.28) * borderFade);
+      canvas.drawLine(pL0.pt, pL1.pt, _strokePaint);
+      canvas.drawLine(pR0.pt, pR1.pt, _strokePaint);
+
+      // Cœur lumineux net sur les deux lignes latérales du couloir
+      _strokePaint
+        ..strokeWidth = (pL0.scale * 0.055).clamp(1.1, 2.3)
+        ..color = glowColor.withOpacity(0.88 * borderFade);
+      canvas.drawLine(pL0.pt, pL1.pt, _strokePaint);
+      canvas.drawLine(pR0.pt, pR1.pt, _strokePaint);
+    }
+
+    // 3. Chevrons directionnels discrets au centre du couloir (Balanced & Ultra)
+    if (prefs.quality3D != Regatta3DQuality.eco) {
+      const chevronSpacing = 16.0;
+      final phaseShift = (elapsed * 3.8) % chevronSpacing;
+      final firstChevX =
+          (corridorMinX / chevronSpacing).floor() * chevronSpacing + phaseShift;
+      _strokePaint.strokeCap = StrokeCap.round;
+
+      for (double cx = firstChevX; cx < corridorMaxX - 2.0; cx += chevronSpacing) {
+        if (cx < corridorMinX + 1.5) continue;
+        final pTip = _project(_Vec3(cx + 1.65, 0.02, zCenter));
+        final pWingL = _project(_Vec3(cx, 0.02, zCenter - 1.45));
+        final pWingR = _project(_Vec3(cx, 0.02, zCenter + 1.45));
+        if (pTip == null || pWingL == null || pWingR == null) continue;
+        if (pTip.pt.dy <= horizonY + 2) continue;
+
+        final fade = (1.0 - (pTip.depth / 150.0)).clamp(0.0, 1.0);
+        if (fade <= 0.06) continue;
+
+        _strokePaint
+          ..color = Color.lerp(accent, Colors.white, 0.28)!
+              .withOpacity((theme.isNight ? 0.34 : 0.26) * fade)
+          ..strokeWidth = (pTip.scale * 0.06).clamp(1.0, 2.6);
+        canvas.drawLine(pWingL.pt, pTip.pt, _strokePaint);
+        canvas.drawLine(pWingR.pt, pTip.pt, _strokePaint);
+      }
+    }
+  }
+
   void _drawWaterDetails(
     Canvas canvas,
     Size size,
@@ -1146,11 +1289,28 @@ class _Regatta3DPainter extends CustomPainter {
 
     // 3. Lignes de couloirs avec fondu progressif à l'horizon
     const laneWidth = 6.5;
+    final highlightedLane = prefs.highlightMyLane3D ? _resolveMyLane() : null;
+    if (highlightedLane != null) {
+      _drawHighlightedPlayerLane(
+        canvas,
+        horizonY,
+        theme,
+        myLane: highlightedLane,
+        startX: startX,
+        endX: endX,
+      );
+    }
+
     _strokePaint
       ..strokeWidth = 1.15
       ..strokeCap = StrokeCap.butt;
 
     for (int i = 0; i <= maxLanes; i++) {
+      if (highlightedLane != null &&
+          (i == highlightedLane - 1 || i == highlightedLane)) {
+        // Déjà soulignées avec halo coloré par _drawHighlightedPlayerLane
+        continue;
+      }
       final z = (i - maxLanes * 0.5) * laneWidth;
       final p1 = _project(_Vec3(math.max(-20.0, startX), 0, z));
       final p2 = _project(_Vec3(endX, 0, z));
@@ -1236,32 +1396,46 @@ class _Regatta3DPainter extends CustomPainter {
 
     // Bouées de couloir tous les 50m
     const laneWidth = 6.5;
+    final highlightedLane = prefs.highlightMyLane3D ? _resolveMyLane() : null;
     final firstBuoy = (minX / 50.0).ceil() * 50;
     for (int bx = firstBuoy; bx <= maxX.floor(); bx += 50) {
       final isMajor = bx % 250 == 0;
-      for (int i = 0; i <= maxLanes; i += (isMajor ? 1 : 2)) {
+      for (int i = 0; i <= maxLanes; i += 1) {
+        final isMyLaneBorder = highlightedLane != null &&
+            (i == highlightedLane - 1 || i == highlightedLane);
+        if (!isMajor && !isMyLaneBorder && i.isOdd) continue;
         final bz = (i - maxLanes * 0.5) * laneWidth;
         final proj = _project(_Vec3(bx.toDouble(), 0.12, bz));
         if (proj == null) continue;
-        final r = (proj.scale * (isMajor ? 0.24 : 0.16)).clamp(1.8, 10.0);
-        final buoyColor = isMajor
-            ? const Color(0xFFFFD600)
-            : (i == 0 || i == maxLanes
-                ? const Color(0xFFFF5252)
-                : const Color(0xFF00E5FF));
+        final r = (proj.scale *
+                (isMajor ? 0.24 : (isMyLaneBorder ? 0.20 : 0.16)))
+            .clamp(1.8, 10.0);
+        final buoyColor = isMyLaneBorder && !isMajor
+            ? prefs.myLaneHighlightColor3D
+            : (isMajor
+                ? const Color(0xFFFFD600)
+                : (i == 0 || i == maxLanes
+                    ? const Color(0xFFFF5252)
+                    : const Color(0xFF00E5FF)));
         items.add(_RenderItem(proj.depth, (canvas) {
           final fogBuoy = theme.applyFog(buoyColor, proj.depth);
           // Subtil reflet de la bouée dans l'eau
           if (proj.depth < 120) {
-            _fillPaint.color = fogBuoy.withOpacity(0.24);
+            _fillPaint.color = fogBuoy.withOpacity(isMyLaneBorder ? 0.34 : 0.24);
             canvas.drawOval(
               Rect.fromCenter(
                 center: proj.pt.translate(0, r * 1.15),
-                width: r * 1.8,
+                width: r * (isMyLaneBorder ? 2.1 : 1.8),
                 height: r * 0.65,
               ),
               _fillPaint,
             );
+          }
+          if (isMyLaneBorder && proj.depth < 140) {
+            _fillPaint.color =
+                theme.applyFog(prefs.myLaneHighlightColor3D, proj.depth)
+                    .withOpacity(0.28);
+            canvas.drawCircle(proj.pt, r * 1.65, _fillPaint);
           }
           _fillPaint.color = fogBuoy;
           canvas.drawCircle(proj.pt, r, _fillPaint);
