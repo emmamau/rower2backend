@@ -467,17 +467,26 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Container(
-                      width: isCompactLandscape ? 34 : 40,
-                      height: isCompactLandscape ? 34 : 40,
+                      width: isCompactLandscape ? 36 : 42,
+                      height: isCompactLandscape ? 36 : 42,
                       decoration: BoxDecoration(
-                        color: AppColors.cyan.withOpacity(0.16),
-                        borderRadius: BorderRadius.circular(isCompactLandscape ? 10 : 12),
-                        border: Border.all(color: AppColors.cyan.withOpacity(0.45)),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.cyan.withOpacity(0.28),
+                            blurRadius: 12,
+                          ),
+                        ],
                       ),
-                      child: Center(
-                        child: Text(
-                          '🚣',
-                          style: TextStyle(fontSize: isCompactLandscape ? 17 : 20),
+                      child: ClipOval(
+                        child: Image.asset(
+                          'assets/images/rowerrace-logo.png',
+                          key: const Key('hotstart_brand_logo'),
+                          width: isCompactLandscape ? 36 : 42,
+                          height: isCompactLandscape ? 36 : 42,
+                          fit: BoxFit.cover,
+                          filterQuality: FilterQuality.medium,
+                          semanticLabel: 'RowerRace',
                         ),
                       ),
                     ),

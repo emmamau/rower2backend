@@ -39,7 +39,9 @@ class _EsportSplashScreenState extends ConsumerState<EsportSplashScreen>
   }
 
   Future<void> _runStartupSequence() async {
-    ref.read(regattaPreferencesProvider.notifier).setEnable3DView(true);
+    final prefsNotifier = ref.read(regattaPreferencesProvider.notifier);
+    await prefsNotifier.ensureLoaded();
+    prefsNotifier.setEnable3DView(true);
     final ctx = await ref.read(startupBootstrapProvider.notifier).runBootstrap();
     if (!mounted || _navigated) return;
     _navigateToHotStart(ctx);

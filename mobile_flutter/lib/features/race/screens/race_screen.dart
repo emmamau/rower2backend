@@ -80,7 +80,6 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   bool _showPodiumModal = false;
   bool _podiumTriggerScheduled = false;
   final Set<String> _dismissedLeaderboardRaceIds = <String>{};
-  bool _isLeaderboardOpen = false;
   Offset _coachHudOffset = Offset.zero;
   bool _isPrivateBannerCollapsed = false;
   bool _waitingOverlayDismissed = false;
@@ -1020,7 +1019,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       metrics: sessionState.myMetrics,
                       prefs: regattaPrefs,
                       myUserId: myUserId,
-                      isLeaderboardOpen: _isLeaderboardOpen,
+                      isLeaderboardOpen: regattaPrefs.showFloatingLeaderboard,
                       onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
                       onExit3D: () => ref.read(regattaPreferencesProvider.notifier).setEnable3DView(false),
                       onToggleCockpit: () => setState(() => _isCockpitView = true),
@@ -1028,7 +1027,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       onZoomChanged: (z) {
                         ref.read(regattaPreferencesProvider.notifier).setZoomLevel(z);
                       },
-                      onToggleLeaderboard: () => setState(() => _isLeaderboardOpen = !_isLeaderboardOpen),
+                      onToggleLeaderboard: () => ref
+                          .read(regattaPreferencesProvider.notifier)
+                          .toggleShowFloatingLeaderboard(),
                       onSelectFollow: () => _openCameraSelector(sessionState, myUserId, i18n),
                       onOpenSettings: _openSettingsSheet,
                       onLeaveRace: () async {
@@ -1105,13 +1106,15 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           ],
                         ),
                       ),
-                    if (_isLeaderboardOpen)
+                    if (!showHotStartOverlay && regattaPrefs.showFloatingLeaderboard)
                       RegattaFloatingLeaderboard(
                         racers: sessionState.racers,
                         myUserId: myUserId,
                         followedUserId: _followedUserId ?? myUserId,
                         onSelectRacer: (uid) => _setFollowedCamera(uid, myUserId),
-                        onClose: () => setState(() => _isLeaderboardOpen = false),
+                        onClose: () => ref
+                            .read(regattaPreferencesProvider.notifier)
+                            .setShowFloatingLeaderboard(false),
                       ),
                   ],
                 ),
@@ -1214,7 +1217,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                                   sessionState.isFirstStrokeMode &&
                                   !sessionState.isSpectatorOnly)
                                 _buildFirstStrokeWaitingBanner(i18n),
-                              if (_isLeaderboardOpen)
+                              if (!showHotStartOverlay && regattaPrefs.showFloatingLeaderboard)
                                 RegattaFloatingLeaderboard(
                                   racers: sessionState.racers,
                                   myUserId: myUserId,
@@ -1223,7 +1226,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                                     _setFollowedCamera(uid, myUserId);
                                   },
                                   onClose: () {
-                                    setState(() => _isLeaderboardOpen = false);
+                                    ref
+                                        .read(regattaPreferencesProvider.notifier)
+                                        .setShowFloatingLeaderboard(false);
                                   },
                                 ),
                             ],
@@ -1643,8 +1648,10 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         _QuickActionChip(
                           icon: '🏆',
                           label: i18n.t('race_screen_chip_rank', {'count': state.racers.length}),
-                          active: _isLeaderboardOpen,
-                          onTap: () => setState(() => _isLeaderboardOpen = !_isLeaderboardOpen),
+                          active: prefs.showFloatingLeaderboard,
+                          onTap: () => ref
+                              .read(regattaPreferencesProvider.notifier)
+                              .toggleShowFloatingLeaderboard(),
                         ),
                         const SizedBox(width: 5),
                         _QuickActionChip(

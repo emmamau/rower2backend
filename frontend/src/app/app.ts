@@ -1987,6 +1987,23 @@ export class AppComponent implements OnInit, OnDestroy {
             this.cockpitLeaderboardPos = { x: pLbX, y: pLbY };
           }
         }
+        const savedCockpitCollapsed = localStorage.getItem('rower_cockpit_lb_collapsed');
+        if (savedCockpitCollapsed === 'true' || savedCockpitCollapsed === 'false') {
+          this.isCockpitLeaderboardCollapsed = savedCockpitCollapsed === 'true';
+        }
+        const savedRegattaLbOpen = localStorage.getItem('rower_regatta_lb_open');
+        if (savedRegattaLbOpen === 'true' || savedRegattaLbOpen === 'false') {
+          this.isRegattaLeaderboardOpen = savedRegattaLbOpen === 'true';
+        }
+        const savedRegLbX = localStorage.getItem('rower_regatta_lb_pos_x');
+        const savedRegLbY = localStorage.getItem('rower_regatta_lb_pos_y');
+        if (savedRegLbX && savedRegLbY) {
+          const pRegX = Number(savedRegLbX);
+          const pRegY = Number(savedRegLbY);
+          if (!isNaN(pRegX) && !isNaN(pRegY) && pRegX >= 0 && pRegY >= 0) {
+            this.regattaLeaderboardPos = { x: pRegX, y: pRegY };
+          }
+        }
         this.isPrestartTimerDismissed = localStorage.getItem('rower_prestart_timer_dismissed') === 'true';
       }
     } catch {}
@@ -5006,9 +5023,22 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private lastCockpitToggleTimestamp = 0;
 
-  toggleRegattaLeaderboard(): void {
-    this.isRegattaLeaderboardOpen = !this.isRegattaLeaderboardOpen;
+  setRegattaLeaderboardOpen(open: boolean): void {
+    this.isRegattaLeaderboardOpen = open;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('rower_regatta_lb_open', open ? 'true' : 'false');
+      }
+    } catch {}
     this.cdr.markForCheck();
+  }
+
+  toggleRegattaLeaderboard(): void {
+    this.setRegattaLeaderboardOpen(!this.isRegattaLeaderboardOpen);
+  }
+
+  closeRegattaLeaderboard(): void {
+    this.setRegattaLeaderboardOpen(false);
   }
 
   onRegattaLeaderboardPointerDown(event: PointerEvent): void {
@@ -5074,6 +5104,12 @@ export class AppComponent implements OnInit, OnDestroy {
         handle.releasePointerCapture(event.pointerId);
       }
     } catch {}
+    if (this.hasMovedRegattaLeaderboard && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('rower_regatta_lb_pos_x', String(this.regattaLeaderboardPos.x));
+        localStorage.setItem('rower_regatta_lb_pos_y', String(this.regattaLeaderboardPos.y));
+      } catch {}
+    }
     this.cdr.markForCheck();
   }
 
@@ -5082,6 +5118,11 @@ export class AppComponent implements OnInit, OnDestroy {
     if (now - this.lastCockpitToggleTimestamp < 250) return;
     this.lastCockpitToggleTimestamp = now;
     this.isCockpitLeaderboardCollapsed = !this.isCockpitLeaderboardCollapsed;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('rower_cockpit_lb_collapsed', this.isCockpitLeaderboardCollapsed ? 'true' : 'false');
+      }
+    } catch {}
     this.cdr.markForCheck();
     setTimeout(() => this.clampCurrentCockpitPosition(), 50);
   }

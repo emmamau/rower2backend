@@ -345,8 +345,17 @@ class Regatta3DBoatRenderer {
       );
     }
 
-    // 2. Ombre de contact sous la coque sur la surface de l'eau
-    _drawWaterShadow(canvas, x: x, z: z, opacity: opacity, depth: depth);
+    // 2. Ombre portée directionnelle + reflet translucide de la coque sur l'eau
+    _drawWaterShadow(
+      canvas,
+      x: x,
+      z: z,
+      opacity: opacity,
+      depth: depth,
+      kayak: kayak,
+      isAbandoned: isAbandoned,
+      detailed: lod == 0,
+    );
 
     // 3. Coque volumétrique 3D satinée (rocker, pont bombé, hiloire, siège, spéculaire)
     final deckCenter = _drawVolumetricHull(
@@ -383,6 +392,9 @@ class Regatta3DBoatRenderer {
     required double z,
     required double opacity,
     required double depth,
+    KayakCustomization? kayak,
+    bool isAbandoned = false,
+    bool detailed = false,
   }) {
     final pBow = project(Vec3(x + 2.75, 0.01, z));
     final pStern = project(Vec3(x - 2.55, 0.01, z));
@@ -391,6 +403,66 @@ class Regatta3DBoatRenderer {
     if (pBow == null || pStern == null || pL == null || pR == null) return;
 
     final fogFade = (1.0 - (depth / 150.0)).clamp(0.15, 1.0);
+    final isUltra =
+        quality == Regatta3DQuality.ultra && !perfThrottled && detailed;
+
+    if (isUltra) {
+      // 1. Ombre portée directionnelle décalée à l'opposé du soleil (pénombre douce)
+      final sunY = math.max(0.32, theme.sunDir.y);
+      final castScale = (0.38 / sunY).clamp(0.28, 1.15);
+      final offX = -theme.sunDir.x * castScale;
+      final offZ = -theme.sunDir.z * castScale;
+
+      final sBow = project(Vec3(x + 2.85 + offX, 0.008, z + offZ));
+      final sStern = project(Vec3(x - 2.65 + offX, 0.008, z + offZ));
+      final sL = project(Vec3(x + 0.05 + offX, 0.008, z - 0.56 + offZ));
+      final sR = project(Vec3(x + 0.05 + offX, 0.008, z + 0.56 + offZ));
+      if (sBow != null && sStern != null && sL != null && sR != null) {
+        _path
+          ..reset()
+          ..moveTo(sBow.pt.dx, sBow.pt.dy)
+          ..lineTo(sL.pt.dx, sL.pt.dy)
+          ..lineTo(sStern.pt.dx, sStern.pt.dy)
+          ..lineTo(sR.pt.dx, sR.pt.dy)
+          ..close();
+        _fillPaint.color = const Color(0xFF010812)
+            .withOpacity((theme.isNight ? 0.22 : 0.28) * opacity * fogFade);
+        canvas.drawPath(_path, _fillPaint);
+      }
+
+      // 2. Reflet translucide ondulé de la coque dans l'eau (teinte réelle du kayak)
+      if (kayak != null && !isAbandoned) {
+        final reflHull = Color.lerp(
+          kayak.hullColor,
+          theme.waterShallow,
+          theme.isNight ? 0.58 : 0.36,
+        )!;
+        for (int s = 0; s < 3; s++) {
+          final frac = (s + 1) / 3.0;
+          final rippleZ = math.sin(elapsed * 4.4 + x * 0.45 + s * 1.9) * (0.05 + frac * 0.08);
+          final yDrop = -0.14 * frac;
+          final rBow = project(Vec3(x + 2.35 - frac * 0.25, yDrop, z + rippleZ));
+          final rStern = project(Vec3(x - 2.20 + frac * 0.25, yDrop, z + rippleZ));
+          final rL = project(Vec3(x + 0.05, yDrop, z - (0.38 + frac * 0.14) + rippleZ));
+          final rR = project(Vec3(x + 0.05, yDrop, z + (0.38 + frac * 0.14) + rippleZ));
+          if (rBow == null || rStern == null || rL == null || rR == null) continue;
+
+          _path
+            ..reset()
+            ..moveTo(rBow.pt.dx, rBow.pt.dy)
+            ..lineTo(rL.pt.dx, rL.pt.dy)
+            ..lineTo(rStern.pt.dx, rStern.pt.dy)
+            ..lineTo(rR.pt.dx, rR.pt.dy)
+            ..close();
+          final reflAlpha = ((theme.isNight ? 0.16 : 0.24) * (1.0 - frac * 0.52) * opacity * fogFade)
+              .clamp(0.02, 0.26);
+          _fillPaint.color = reflHull.withOpacity(reflAlpha);
+          canvas.drawPath(_path, _fillPaint);
+        }
+      }
+    }
+
+    // 3. Occlusion ambiante de contact (cœur sombre directement sous la quille)
     _path
       ..reset()
       ..moveTo(pBow.pt.dx, pBow.pt.dy)
@@ -398,7 +470,8 @@ class Regatta3DBoatRenderer {
       ..lineTo(pStern.pt.dx, pStern.pt.dy)
       ..lineTo(pR.pt.dx, pR.pt.dy)
       ..close();
-    _fillPaint.color = const Color(0xFF020B14).withOpacity(0.34 * opacity * fogFade);
+    _fillPaint.color = const Color(0xFF020B14)
+        .withOpacity((isUltra ? 0.44 : 0.34) * opacity * fogFade);
     canvas.drawPath(_path, _fillPaint);
   }
 
@@ -434,8 +507,12 @@ class Regatta3DBoatRenderer {
           ..lineTo(wakeL.pt.dx, wakeL.pt.dy)
           ..lineTo(wakeR.pt.dx, wakeR.pt.dy)
           ..close();
-        _fillPaint.color = const Color(0xFFE0F7FA)
-            .withOpacity((0.06 + wakeEnergy * 0.14) * opacity * fogFade);
+        // En mode Ultra : lueur aquatique translucide sous-marine dans le sillage
+        final wakeOuterCol = (quality == Regatta3DQuality.ultra && !perfThrottled)
+            ? Color.lerp(theme.waterShallow, const Color(0xFFB2F7FF), 0.55)!
+            : const Color(0xFFE0F7FA);
+        _fillPaint.color = wakeOuterCol
+            .withOpacity((0.08 + wakeEnergy * 0.16) * opacity * fogFade);
         canvas.drawPath(_path, _fillPaint);
 
         _path

@@ -298,6 +298,7 @@ class RegattaPreferences {
   final bool showRadar3D;
   final int radarRangeMeters;
   final bool showNetworkIndicator;
+  final bool showFloatingLeaderboard;
 
   const RegattaPreferences({
     this.zoomLevel = 1.0,
@@ -315,6 +316,7 @@ class RegattaPreferences {
     this.showRadar3D = true,
     this.radarRangeMeters = 150,
     this.showNetworkIndicator = true,
+    this.showFloatingLeaderboard = false,
   });
 
   static List<RegattaMetricKey> normalizeHud3DLeftMetrics(
@@ -389,6 +391,7 @@ class RegattaPreferences {
     bool? showRadar3D,
     int? radarRangeMeters,
     bool? showNetworkIndicator,
+    bool? showFloatingLeaderboard,
   }) {
     return RegattaPreferences(
       zoomLevel: zoomLevel ?? this.zoomLevel,
@@ -406,6 +409,7 @@ class RegattaPreferences {
       showRadar3D: showRadar3D ?? this.showRadar3D,
       radarRangeMeters: radarRangeMeters ?? this.radarRangeMeters,
       showNetworkIndicator: showNetworkIndicator ?? this.showNetworkIndicator,
+      showFloatingLeaderboard: showFloatingLeaderboard ?? this.showFloatingLeaderboard,
     );
   }
 
@@ -485,6 +489,7 @@ class RegattaPreferences {
       showRadar3D: map['showRadar3D'] != false,
       radarRangeMeters: normalizeRadarRange(map['radarRangeMeters']),
       showNetworkIndicator: map['showNetworkIndicator'] != false,
+      showFloatingLeaderboard: map['showFloatingLeaderboard'] == true,
     );
   }
 
@@ -504,6 +509,7 @@ class RegattaPreferences {
         'showRadar3D': showRadar3D,
         'radarRangeMeters': radarRangeMeters,
         'showNetworkIndicator': showNetworkIndicator,
+        'showFloatingLeaderboard': showFloatingLeaderboard,
       };
 }
 
@@ -519,25 +525,82 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
   final SecureStorageService _storage;
   final ApiClient _apiClient;
 
+  late final Future<void> _loadFuture;
+  bool _isLoaded = false;
+  bool _pendingBackendSyncBeforeLoad = false;
+  final Set<String> _dirtyBeforeLoad = <String>{};
+  Future<void> _writeQueue = Future<void>.value();
+
   RegattaPreferencesNotifier(this._storage, this._apiClient)
       : super(const RegattaPreferences()) {
-    _load();
+    _loadFuture = _load();
+  }
+
+  /// Attend la fin du chargement initial depuis le stockage sécurisé local.
+  Future<void> ensureLoaded() => _loadFuture;
+
+  void _markDirty(String field) {
+    if (!_isLoaded) {
+      _dirtyBeforeLoad.add(field);
+    }
   }
 
   Future<void> _load() async {
+    RegattaPreferences? stored;
     try {
       final raw = await _storage.readString(_storageKey);
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map) {
-          state = RegattaPreferences.fromMap(Map<String, dynamic>.from(decoded));
+          stored = RegattaPreferences.fromMap(Map<String, dynamic>.from(decoded));
         }
       }
     } catch (_) {}
+
+    if (stored != null) {
+      if (_dirtyBeforeLoad.isEmpty) {
+        state = stored;
+      } else if (!_dirtyBeforeLoad.contains('resetDefaults')) {
+        // Fusionne les préférences persistées avec les seuls champs explicitement modifiés
+        // avant la fin de la lecture asynchrone (empêche setEnable3DView(true) au démarrage
+        // d'écraser quality3D / scenery3D / lighting3D sauvegardés !).
+        state = stored.copyWith(
+          zoomLevel: _dirtyBeforeLoad.contains('zoomLevel') ? state.zoomLevel : stored.zoomLevel,
+          selectedMetrics: _dirtyBeforeLoad.contains('selectedMetrics') ? state.selectedMetrics : stored.selectedMetrics,
+          hud3DLeftMetrics: _dirtyBeforeLoad.contains('hud3DLeftMetrics') ? state.hud3DLeftMetrics : stored.hud3DLeftMetrics,
+          hud3DRightMetrics: _dirtyBeforeLoad.contains('hud3DRightMetrics') ? state.hud3DRightMetrics : stored.hud3DRightMetrics,
+          myNamePosition: _dirtyBeforeLoad.contains('myNamePosition') ? state.myNamePosition : stored.myNamePosition,
+          opponentNamePosition: _dirtyBeforeLoad.contains('opponentNamePosition') ? state.opponentNamePosition : stored.opponentNamePosition,
+          showAllLanes: _dirtyBeforeLoad.contains('showAllLanes') ? state.showAllLanes : stored.showAllLanes,
+          enable3DView: _dirtyBeforeLoad.contains('enable3DView') ? state.enable3DView : stored.enable3DView,
+          cameraMode3D: _dirtyBeforeLoad.contains('cameraMode3D') ? state.cameraMode3D : stored.cameraMode3D,
+          quality3D: _dirtyBeforeLoad.contains('quality3D') ? state.quality3D : stored.quality3D,
+          lighting3D: _dirtyBeforeLoad.contains('lighting3D') ? state.lighting3D : stored.lighting3D,
+          scenery3D: _dirtyBeforeLoad.contains('scenery3D') ? state.scenery3D : stored.scenery3D,
+          showRadar3D: _dirtyBeforeLoad.contains('showRadar3D') ? state.showRadar3D : stored.showRadar3D,
+          radarRangeMeters: _dirtyBeforeLoad.contains('radarRangeMeters') ? state.radarRangeMeters : stored.radarRangeMeters,
+          showNetworkIndicator: _dirtyBeforeLoad.contains('showNetworkIndicator') ? state.showNetworkIndicator : stored.showNetworkIndicator,
+          showFloatingLeaderboard: _dirtyBeforeLoad.contains('showFloatingLeaderboard') ? state.showFloatingLeaderboard : stored.showFloatingLeaderboard,
+        );
+      }
+    }
+
+    final shouldFlush = _dirtyBeforeLoad.isNotEmpty;
+    final syncBackend = _pendingBackendSyncBeforeLoad;
+    _dirtyBeforeLoad.clear();
+    _pendingBackendSyncBeforeLoad = false;
+    _isLoaded = true;
+
+    if (shouldFlush) {
+      await _save(syncBackend: syncBackend);
+    }
   }
 
   Future<void> syncFromBackend(RegattaPreferences? remote) async {
     if (remote == null) return;
+    // Attendre la lecture locale pour ne jamais écraser quality3D / scenery3D / lighting3D
+    // par les valeurs par défaut lors du bootstrap.
+    await _loadFuture;
     // Conserve les réglages locaux spécifiques au mobile (lignes + vue 3D)
     state = remote.copyWith(
       showAllLanes: state.showAllLanes,
@@ -551,16 +614,30 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       showRadar3D: state.showRadar3D,
       radarRangeMeters: state.radarRangeMeters,
       showNetworkIndicator: state.showNetworkIndicator,
+      showFloatingLeaderboard: state.showFloatingLeaderboard,
     );
-    try {
-      await _storage.writeString(_storageKey, jsonEncode(state.toMap()));
-    } catch (_) {}
+    await _enqueueLocalWrite(state.toMap());
+  }
+
+  Future<void> _enqueueLocalWrite(Map<String, dynamic> snapshot) {
+    final payload = jsonEncode(snapshot);
+    _writeQueue = _writeQueue.then((_) async {
+      try {
+        await _storage.writeString(_storageKey, payload);
+      } catch (_) {}
+    });
+    return _writeQueue;
   }
 
   Future<void> _save({bool syncBackend = true}) async {
-    try {
-      await _storage.writeString(_storageKey, jsonEncode(state.toMap()));
-    } catch (_) {}
+    if (!_isLoaded) {
+      if (syncBackend) {
+        _pendingBackendSyncBeforeLoad = true;
+      }
+      return;
+    }
+    final snapshot = state.toMap();
+    await _enqueueLocalWrite(snapshot);
     if (!syncBackend) return;
     try {
       final jwt = await _storage.getJwtToken();
@@ -568,13 +645,14 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       if (jwt != null && jwt.isNotEmpty && userId != null && userId.isNotEmpty) {
         await _apiClient.updateRegattaPreferences(
           userId: userId,
-          regattaPreferences: state.toMap(),
+          regattaPreferences: snapshot,
         );
       }
     } catch (_) {}
   }
 
   void setZoomLevel(double zoom) {
+    _markDirty('zoomLevel');
     state = state.copyWith(zoomLevel: zoom.clamp(1.0, 3.0));
     _save();
   }
@@ -588,6 +666,7 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       if (current.length >= 6) return; // Max 6 (2 lignes de 3 en portrait)
       current.add(key);
     }
+    _markDirty('selectedMetrics');
     state = state.copyWith(selectedMetrics: current);
     _save();
   }
@@ -597,6 +676,7 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
     final clamped = targetCount <= 3 ? 3 : 6;
     final current = List<RegattaMetricKey>.from(state.selectedMetrics);
     if (current.length > clamped) {
+      _markDirty('selectedMetrics');
       state = state.copyWith(selectedMetrics: current.take(clamped).toList());
     } else if (current.length < clamped) {
       for (final key in defaultRegattaMetrics) {
@@ -613,6 +693,7 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
           }
         }
       }
+      _markDirty('selectedMetrics');
       state = state.copyWith(selectedMetrics: current);
     }
     _save();
@@ -635,6 +716,10 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
             exclude: current,
           )
         : state.hud3DRightMetrics;
+    _markDirty('hud3DLeftMetrics');
+    if (state.hud3DRightMetrics.contains(key)) {
+      _markDirty('hud3DRightMetrics');
+    }
     state = state.copyWith(
       hud3DLeftMetrics: current,
       hud3DRightMetrics: nextRight,
@@ -661,11 +746,14 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       if (current.length >= 3) return;
       current.add(key);
     }
+    _markDirty('hud3DRightMetrics');
     state = state.copyWith(hud3DRightMetrics: current);
     _save(syncBackend: false);
   }
 
   void setNamePositions({KayakNamePosition? mine, KayakNamePosition? opponent}) {
+    if (mine != null) _markDirty('myNamePosition');
+    if (opponent != null) _markDirty('opponentNamePosition');
     state = state.copyWith(
       myNamePosition: mine,
       opponentNamePosition: opponent,
@@ -674,16 +762,19 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
   }
 
   void setShowAllLanes(bool showAll) {
+    _markDirty('showAllLanes');
     state = state.copyWith(showAllLanes: showAll);
     _save();
   }
 
   void setEnable3DView(bool enabled) {
+    _markDirty('enable3DView');
     state = state.copyWith(enable3DView: enabled);
     _save(syncBackend: false);
   }
 
   void setCameraMode3D(Regatta3DCameraMode mode) {
+    _markDirty('cameraMode3D');
     state = state.copyWith(cameraMode3D: mode);
     _save(syncBackend: false);
   }
@@ -695,16 +786,19 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
   }
 
   void setQuality3D(Regatta3DQuality quality) {
+    _markDirty('quality3D');
     state = state.copyWith(quality3D: quality);
     _save(syncBackend: false);
   }
 
   void setLighting3D(Regatta3DLighting lighting) {
+    _markDirty('lighting3D');
     state = state.copyWith(lighting3D: lighting);
     _save(syncBackend: false);
   }
 
   void setScenery3D(Regatta3DScenery scenery) {
+    _markDirty('scenery3D');
     state = state.copyWith(scenery3D: scenery);
     _save(syncBackend: false);
   }
@@ -716,16 +810,29 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
   }
 
   void setShowRadar3D(bool enabled) {
+    _markDirty('showRadar3D');
     state = state.copyWith(showRadar3D: enabled);
     _save(syncBackend: false);
   }
 
   void setShowNetworkIndicator(bool enabled) {
+    _markDirty('showNetworkIndicator');
     state = state.copyWith(showNetworkIndicator: enabled);
     _save(syncBackend: false);
   }
 
+  void setShowFloatingLeaderboard(bool enabled) {
+    _markDirty('showFloatingLeaderboard');
+    state = state.copyWith(showFloatingLeaderboard: enabled);
+    _save(syncBackend: false);
+  }
+
+  void toggleShowFloatingLeaderboard() {
+    setShowFloatingLeaderboard(!state.showFloatingLeaderboard);
+  }
+
   void setRadarRangeMeters(int meters) {
+    _markDirty('radarRangeMeters');
     state = state.copyWith(
       radarRangeMeters: RegattaPreferences.normalizeRadarRange(meters),
     );
@@ -739,6 +846,7 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
   }
 
   void resetDefaults() {
+    _markDirty('resetDefaults');
     state = const RegattaPreferences();
     _save();
   }

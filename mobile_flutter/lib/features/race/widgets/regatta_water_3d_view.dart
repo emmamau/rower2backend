@@ -7,6 +7,7 @@ import 'boat_progression_physics.dart';
 import 'race_camera.dart';
 import 'regatta_3d_boat_renderer.dart';
 import 'regatta_3d_scenery_renderer.dart';
+import 'regatta_3d_water_ultra_renderer.dart';
 import 'stroke_animation_controller.dart';
 
 /// Vue 3D immersive du plan d'eau rendue nativement en Flutter (CustomPainter 60 FPS)
@@ -877,21 +878,42 @@ class _Regatta3DPainter extends CustomPainter {
     canvas.drawRect(hazeRect, _fillPaint);
     _fillPaint.shader = null;
 
-    // 3. Plan d'eau riche (dégradé multi-stops reflétant le ciel à l'horizon)
-    final waterRect = Rect.fromLTWH(0, horizonY, size.width, size.height - horizonY);
-    final waterHorizonTint = Color.lerp(theme.waterShallow, theme.skyHorizon, theme.isNight ? 0.28 : 0.42)!;
-    final waterMid = Color.lerp(theme.waterShallow, theme.waterDeep, 0.52)!;
-    _fillPaint.shader = LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      stops: const [0.0, 0.14, 0.48, 1.0],
-      colors: [waterHorizonTint, theme.waterShallow, waterMid, theme.waterDeep],
-    ).createShader(waterRect);
-    canvas.drawRect(waterRect, _fillPaint);
-    _fillPaint.shader = null;
+    // 3. Plan d'eau riche (mode Ultra : transparence, caustiques, ombres de quais/ponts et reflets par ville)
+    final useUltraWater =
+        prefs.quality3D == Regatta3DQuality.ultra && !perfThrottled;
+    if (useUltraWater) {
+      final ultraWater = Regatta3DWaterUltraRenderer(
+        scenery: scenery,
+        theme: theme,
+        project: _project,
+        camPos: camPos,
+        maxLanes: maxLanes,
+        elapsed: elapsed,
+      );
+      ultraWater.drawUltraWaterSurface(canvas, size, horizonY, sunProj);
+    } else {
+      final waterRect = Rect.fromLTWH(0, horizonY, size.width, size.height - horizonY);
+      final waterHorizonTint = Color.lerp(theme.waterShallow, theme.skyHorizon, theme.isNight ? 0.28 : 0.42)!;
+      final waterMid = Color.lerp(theme.waterShallow, theme.waterDeep, 0.52)!;
+      _fillPaint.shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.14, 0.48, 1.0],
+        colors: [waterHorizonTint, theme.waterShallow, waterMid, theme.waterDeep],
+      ).createShader(waterRect);
+      canvas.drawRect(waterRect, _fillPaint);
+      _fillPaint.shader = null;
+    }
 
     // 4. Reflets des berges/soleil, lignes de couloirs & ondulations/courants animés
-    _drawWaterDetails(canvas, size, horizonY, theme, sunProj);
+    _drawWaterDetails(
+      canvas,
+      size,
+      horizonY,
+      theme,
+      sunProj,
+      ultraWaterActive: useUltraWater,
+    );
 
     // 4b. Sol continu, berges naturelles (Nature) / quais continus (Delft) et champs de tulipes
     // pour délimiter strictement le plan d'eau sans débordement sous les arbres ou spectateurs.
@@ -1003,15 +1025,16 @@ class _Regatta3DPainter extends CustomPainter {
     Size size,
     double horizonY,
     _LightingTheme theme,
-    _Proj? sunProj,
-  ) {
+    _Proj? sunProj, {
+    bool ultraWaterActive = false,
+  }) {
     final startX = (camPos.x - 30).floorToDouble();
     final endX = camPos.x + 260;
     final waterH = math.max(1.0, size.height - horizonY);
     final shoreZ = maxLanes * 6.5 * 0.5 + 5.5;
 
-    // 1. Subtils reflets des berges & monuments le long des deux rives
-    if (prefs.quality3D != Regatta3DQuality.eco) {
+    // 1. Subtils reflets des berges & monuments le long des deux rives (standard / balanced ; Ultra les dessine en haute fidélité)
+    if (!ultraWaterActive && prefs.quality3D != Regatta3DQuality.eco) {
       final reflSteps = prefs.quality3D == Regatta3DQuality.ultra ? 16 : 10;
       final baseReflX = (camPos.x / 18.0).floor() * 18.0;
       final bankTone = theme.isNight
@@ -1040,8 +1063,8 @@ class _Regatta3DPainter extends CustomPainter {
       }
     }
 
-    // 2. Chemin spéculaire scintillant du soleil / de la lune sur l'eau
-    if (sunProj != null) {
+    // 2. Chemin spéculaire scintillant du soleil / de la lune sur l'eau (remplacé par la version HD en Ultra)
+    if (!ultraWaterActive && sunProj != null) {
       final glintRows = prefs.quality3D == Regatta3DQuality.eco
           ? 8
           : (prefs.quality3D == Regatta3DQuality.ultra ? 22 : 14);
@@ -1062,32 +1085,34 @@ class _Regatta3DPainter extends CustomPainter {
       }
     }
 
-    // 2b. Vagues légères & filets de vitesse sur l'eau
-    final rippleCount = prefs.quality3D == Regatta3DQuality.eco
-        ? 8
-        : (prefs.quality3D == Regatta3DQuality.ultra ? 24 : 15);
-    final baseWaveX = (camPos.x / 12.0).floor() * 12.0;
-    _strokePaint
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 1.1;
-    for (int i = 0; i < rippleCount; i++) {
-      final wx = baseWaveX + i * 12.0 + ((i % 3) * 3.5);
-      final wz = -shoreZ * 0.78 + (((i * 29) % 100) / 100.0) * (shoreZ * 1.56);
-      final pW = _project(_Vec3(wx, 0.0, wz));
-      if (pW == null || pW.pt.dy <= horizonY + 3) continue;
-      final fogFade = (1.0 - (pW.depth / 180.0)).clamp(0.0, 1.0);
-      if (fogFade <= 0.05) continue;
-      final rippleW = (pW.scale * (0.7 + 0.25 * math.sin(elapsed * 3.0 + i)))
-          .clamp(4.0, 26.0);
-      final dy = math.sin(elapsed * 2.4 + i * 1.7) * 1.2;
-      _strokePaint.color =
-          Color.lerp(theme.waterShallow, Colors.white, 0.32)!
-              .withOpacity((theme.isNight ? 0.10 : 0.16) * fogFade);
-      canvas.drawLine(
-        Offset(pW.pt.dx - rippleW, pW.pt.dy + dy),
-        Offset(pW.pt.dx + rippleW, pW.pt.dy - dy),
-        _strokePaint,
-      );
+    // 2b. Vagues légères & filets de vitesse sur l'eau (remplacés par les facettes 3D ombrées en mode Ultra)
+    if (!ultraWaterActive) {
+      final rippleCount = prefs.quality3D == Regatta3DQuality.eco
+          ? 8
+          : (prefs.quality3D == Regatta3DQuality.ultra ? 24 : 15);
+      final baseWaveX = (camPos.x / 12.0).floor() * 12.0;
+      _strokePaint
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 1.1;
+      for (int i = 0; i < rippleCount; i++) {
+        final wx = baseWaveX + i * 12.0 + ((i % 3) * 3.5);
+        final wz = -shoreZ * 0.78 + (((i * 29) % 100) / 100.0) * (shoreZ * 1.56);
+        final pW = _project(_Vec3(wx, 0.0, wz));
+        if (pW == null || pW.pt.dy <= horizonY + 3) continue;
+        final fogFade = (1.0 - (pW.depth / 180.0)).clamp(0.0, 1.0);
+        if (fogFade <= 0.05) continue;
+        final rippleW = (pW.scale * (0.7 + 0.25 * math.sin(elapsed * 3.0 + i)))
+            .clamp(4.0, 26.0);
+        final dy = math.sin(elapsed * 2.4 + i * 1.7) * 1.2;
+        _strokePaint.color =
+            Color.lerp(theme.waterShallow, Colors.white, 0.32)!
+                .withOpacity((theme.isNight ? 0.10 : 0.16) * fogFade);
+        canvas.drawLine(
+          Offset(pW.pt.dx - rippleW, pW.pt.dy + dy),
+          Offset(pW.pt.dx + rippleW, pW.pt.dy - dy),
+          _strokePaint,
+        );
+      }
     }
 
     // 3. Lignes de couloirs avec fondu progressif à l'horizon
@@ -1137,38 +1162,40 @@ class _Regatta3DPainter extends CustomPainter {
       }
     }
 
-    // 5. Ondulations transversales & reflets spéculaires animés
-    final waveCount = prefs.quality3D == Regatta3DQuality.eco
-        ? 16
-        : (prefs.quality3D == Regatta3DQuality.ultra ? 40 : 28);
+    // 5. Ondulations transversales & reflets spéculaires animés (remplacés par les facettes 3D en mode Ultra)
+    if (!ultraWaterActive) {
+      final waveCount = prefs.quality3D == Regatta3DQuality.eco
+          ? 16
+          : (prefs.quality3D == Regatta3DQuality.ultra ? 40 : 28);
 
-    final baseStep = (camPos.x / 9.0).floor() * 9.0;
-    for (int i = 0; i < waveCount; i++) {
-      final wx = baseStep + i * 8.5 + math.sin(elapsed * 1.5 + i) * 1.4;
-      final wz = ((i * 19 % 52) - 26).toDouble();
-      final wy = math.sin(wx * 0.32 + elapsed * 2.1) * 0.035;
-      final left = _project(_Vec3(wx, wy, wz - 2.3));
-      final right = _project(_Vec3(wx, wy, wz + 2.3));
-      if (left != null &&
-          right != null &&
-          left.pt.dy > horizonY + 1 &&
-          right.pt.dy > horizonY + 1) {
-        final fade = (1.0 - (left.depth / 210.0)).clamp(0.0, 1.0);
-        if (fade <= 0.04) continue;
-        _strokePaint
-          ..color = Colors.white.withOpacity(0.13 * fade)
-          ..strokeWidth = (left.scale * 0.075).clamp(0.8, 2.4);
-        canvas.drawLine(left.pt, right.pt, _strokePaint);
-        if (i % 3 == 0) {
-          _fillPaint.color = theme.sunColor.withOpacity(0.22 * fade);
-          canvas.drawOval(
-            Rect.fromCenter(
-              center: Offset((left.pt.dx + right.pt.dx) * 0.5, left.pt.dy),
-              width: (left.scale * 0.62).clamp(3.0, 22.0),
-              height: (left.scale * 0.13).clamp(1.2, 3.8),
-            ),
-            _fillPaint,
-          );
+      final baseStep = (camPos.x / 9.0).floor() * 9.0;
+      for (int i = 0; i < waveCount; i++) {
+        final wx = baseStep + i * 8.5 + math.sin(elapsed * 1.5 + i) * 1.4;
+        final wz = ((i * 19 % 52) - 26).toDouble();
+        final wy = math.sin(wx * 0.32 + elapsed * 2.1) * 0.035;
+        final left = _project(_Vec3(wx, wy, wz - 2.3));
+        final right = _project(_Vec3(wx, wy, wz + 2.3));
+        if (left != null &&
+            right != null &&
+            left.pt.dy > horizonY + 1 &&
+            right.pt.dy > horizonY + 1) {
+          final fade = (1.0 - (left.depth / 210.0)).clamp(0.0, 1.0);
+          if (fade <= 0.04) continue;
+          _strokePaint
+            ..color = Colors.white.withOpacity(0.13 * fade)
+            ..strokeWidth = (left.scale * 0.075).clamp(0.8, 2.4);
+          canvas.drawLine(left.pt, right.pt, _strokePaint);
+          if (i % 3 == 0) {
+            _fillPaint.color = theme.sunColor.withOpacity(0.22 * fade);
+            canvas.drawOval(
+              Rect.fromCenter(
+                center: Offset((left.pt.dx + right.pt.dx) * 0.5, left.pt.dy),
+                width: (left.scale * 0.62).clamp(3.0, 22.0),
+                height: (left.scale * 0.13).clamp(1.2, 3.8),
+              ),
+              _fillPaint,
+            );
+          }
         }
       }
     }

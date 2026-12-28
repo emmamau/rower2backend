@@ -172,6 +172,14 @@ void main() {
 
       await tester.tap(find.text('OPEN'));
       await tester.pumpAndSettle();
+      final logoFinder = find.byKey(const Key('exit_app_brand_logo'));
+      expect(logoFinder, findsOneWidget);
+      final logoWidget = tester.widget<Image>(logoFinder);
+      expect(logoWidget.image, isA<AssetImage>());
+      expect(
+        (logoWidget.image as AssetImage).assetName,
+        'assets/images/rowerrace-logo.png',
+      );
       await tester.tap(find.byType(TextButton));
       await tester.pumpAndSettle();
       expect(lastResult, isFalse);

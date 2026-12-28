@@ -171,6 +171,56 @@ void main() {
       });
       expect(parsed.hud3DRightMetrics, [RegattaMetricKey.chrono]);
     });
+
+    test('preserves saved quality3D and 3D settings across cold restart, early setEnable3DView, and syncFromBackend', () async {
+      final storage = _FakeStorageService();
+      final api = _FakeApiClient(storage);
+
+      // Session 1: user selects Ultra quality, Venice scenery, Sunset lighting, and opens floating leaderboard
+      final first = RegattaPreferencesNotifier(storage, api);
+      await first.ensureLoaded();
+      first.setQuality3D(Regatta3DQuality.ultra);
+      first.setScenery3D(Regatta3DScenery.venice);
+      first.setLighting3D(Regatta3DLighting.sunset);
+      first.setShowFloatingLeaderboard(true);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      // Session 2 (cold restart): simulate splash screen calling setEnable3DView(true)
+      // AND AuthController calling syncFromBackend() BEFORE _load() finishes
+      final restarted = RegattaPreferencesNotifier(storage, api);
+      restarted.setEnable3DView(true);
+      await restarted.syncFromBackend(
+        const RegattaPreferences(
+          selectedMetrics: [
+            RegattaMetricKey.chrono,
+            RegattaMetricKey.power,
+            RegattaMetricKey.pace,
+          ],
+          quality3D: Regatta3DQuality.balanced,
+        ),
+      );
+      await restarted.ensureLoaded();
+
+      expect(restarted.state.quality3D, Regatta3DQuality.ultra);
+      expect(restarted.state.scenery3D, Regatta3DScenery.venice);
+      expect(restarted.state.lighting3D, Regatta3DLighting.sunset);
+      expect(restarted.state.showFloatingLeaderboard, isTrue);
+      expect(restarted.state.enable3DView, isTrue);
+
+      // Session 3: verify persisted value was NOT clobbered in storage, then verify deactivation persists too
+      final third = RegattaPreferencesNotifier(storage, api);
+      await third.ensureLoaded();
+      expect(third.state.quality3D, Regatta3DQuality.ultra);
+      expect(third.state.scenery3D, Regatta3DScenery.venice);
+      expect(third.state.lighting3D, Regatta3DLighting.sunset);
+      expect(third.state.showFloatingLeaderboard, isTrue);
+
+      third.setShowFloatingLeaderboard(false);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final fourth = RegattaPreferencesNotifier(storage, api);
+      await fourth.ensureLoaded();
+      expect(fourth.state.showFloatingLeaderboard, isFalse);
+    });
   });
 
   group('RegattaSettingsSheet 2D/3D HUD tabs', () {

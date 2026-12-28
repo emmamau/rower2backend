@@ -616,6 +616,16 @@ void main() {
 
     expect(find.byIcon(Icons.exit_to_app_rounded), findsOneWidget);
     expect(find.byIcon(Icons.close_rounded), findsNothing);
+    // Official RowerRace logo asset (matching splash screen & web frontend) replaces emoji
+    final logoFinder = find.byKey(const Key('hotstart_brand_logo'));
+    expect(logoFinder, findsOneWidget);
+    final logoWidget = tester.widget<Image>(logoFinder);
+    expect(logoWidget.image, isA<AssetImage>());
+    expect(
+      (logoWidget.image as AssetImage).assetName,
+      'assets/images/rowerrace-logo.png',
+    );
+    expect(find.text('🚣'), findsNothing);
     await tester.tap(find.byKey(const Key('hotstart_watch_public_btn')));
     await tester.pump();
     expect(watchCount, 2);
