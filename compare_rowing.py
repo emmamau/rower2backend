@@ -73,6 +73,19 @@ DEFAULT_ALGO: Dict[str, float] = {
     "MAX_HANDLE_LENGTH_M": 1.25,
     "FORCE_FORM_FACTOR": 0.618,
     "FORCE_CALIBRATION_GAIN": 1.00,
+    "ZUPT_MIN_STROKE_LEN_M": 0.45,
+    "ZUPT_MIN_PULL_VEL_MS": 0.65,
+    "ZUPT_MIN_LIN_ACCEL_FRAC": 0.10,
+    "ZUPT_MIN_LIN_RATIO": 0.60,
+    "ZUPT_LEN_TO_HANDLE_RATIO": 1.38,
+    "CAL_REF_STROKE_LEN_M": 1.55,
+    "CAL_STROKE_LEN_EXP": 0.550,
+    "STROKE_LEN_RATIO_MIN": 0.55,
+    "STROKE_LEN_RATIO_MAX": 1.55,
+    "CAL_REF_VPULL_MS": 2.20,
+    "CAL_VPULL_EXP": 0.080,
+    "VPULL_RATIO_MIN": 0.55,
+    "VPULL_RATIO_MAX": 1.70,
 }
 
 # Alias rétro-compatible pour les appelants externes / tests
@@ -140,6 +153,11 @@ def apply_calibration_to_mc(
         "CAL_IMPULSE_EXP": 3,
         "HANDLE_LEN_IMPULSE_SLOPE": 3,
         "FORCE_FORM_FACTOR": 3,
+        "CAL_REF_STROKE_LEN_M": 2,
+        "CAL_STROKE_LEN_EXP": 3,
+        "CAL_REF_VPULL_MS": 2,
+        "CAL_VPULL_EXP": 3,
+        "ZUPT_LEN_TO_HANDLE_RATIO": 2,
     }
 
     lines = mc_path.read_text(encoding="utf-8").splitlines(keepends=True)
@@ -687,18 +705,65 @@ def load_fit_accelerometer_25hz(path: Path) -> Optional[pd.DataFrame]:
     return df
 
 
+def estimate_dynamic_power_from_zupt(
+    spm: float,
+    zupt_len_m: float,
+    zupt_vpull_ms: float,
+    algo: Optional[Dict[str, float]] = None,
+) -> float:
+    """
+    Parité exacte avec WristRowerEstimator.estimateDynamicPowerFromZupt() en Monkey C.
+    Rejette (0 W) toute cadence < MIN_SPM ou cycle sous les seuils ZUPT anti-secousse.
+    """
+    c = algo if algo is not None else CURRENT_ALGO
+    min_spm = float(c.get("MIN_SPM", 10.0))
+    max_spm = float(c.get("MAX_SPM", 44.0))
+    min_len = float(c.get("ZUPT_MIN_STROKE_LEN_M", 0.45))
+    min_vp = float(c.get("ZUPT_MIN_PULL_VEL_MS", 0.65))
+    if spm < min_spm or zupt_len_m < min_len or zupt_vpull_ms < min_vp:
+        return 0.0
+    eff_spm = min(max_spm, spm)
+    ref_len = float(c.get("CAL_REF_STROKE_LEN_M", 1.55))
+    len_ratio = float(np.clip(zupt_len_m / ref_len, float(c.get("STROKE_LEN_RATIO_MIN", 0.55)), float(c.get("STROKE_LEN_RATIO_MAX", 1.55))))
+    ref_vp = float(c.get("CAL_REF_VPULL_MS", 2.20))
+    vp_ratio = float(np.clip(zupt_vpull_ms / ref_vp, float(c.get("VPULL_RATIO_MIN", 0.55)), float(c.get("VPULL_RATIO_MAX", 1.70))))
+    v_boat = (
+        float(c.get("CAL_REF_BOAT_SPEED_MS", 3.815))
+        * ((eff_spm / float(c.get("CAL_REF_SPM", 24.0))) ** float(c.get("CAL_SPM_EXP", 0.585)))
+        * (len_ratio ** float(c.get("CAL_STROKE_LEN_EXP", 0.550)))
+        * (vp_ratio ** float(c.get("CAL_VPULL_EXP", 0.080)))
+    )
+    watts = float(c.get("ERG_DRAG_CONST", 2.80)) * (v_boat ** 3) * float(c.get("POWER_CALIBRATION_FACTOR", 0.607))
+    return float(np.clip(watts, 0.0, float(c.get("MAX_WATTS", 250.0))))
+
+
+def _median3_scalar(a: float, b: float, c: float) -> float:
+    if a > b:
+        if b > c:
+            return b
+        return c if a > c else a
+    if a > c:
+        return a
+    return c if b > c else b
+
+
 def replay_wrist_estimator_25hz(
     accel_df: pd.DataFrame,
     algo: Optional[Dict[str, float]] = None,
     mode: str = "legacy",
+    *,
+    return_strokes: bool = False,
 ) -> Dict[str, Any]:
     """
     Rejoue fidèlement en Python la détection de coups de WristRowerEstimator.processAccelSamples()
     sur un flux accéléromètre 25 Hz (Mode 2 SensorLogger).
-    Supporte mode='legacy' (norme 3D dynamique) et mode='horizontal_signed'
-    (projection horizontale perpendiculaire à g + suivi O(1) de l'axe principal de tirage).
+    Supporte :
+      - mode='legacy' (norme 3D dynamique)
+      - mode='horizontal_signed' (projection horizontale + axe principal de tirage)
+      - mode='zupt_cycle' (parité complète Monkey C : double intégration ZUPT L_p2p + vPull
+        + porte anti-secousse/anti-rotation pythagoricienne sur cycle complet).
     """
-    if mode not in ("legacy", "horizontal_signed"):
+    if mode not in ("legacy", "horizontal_signed", "zupt_cycle"):
         raise ValueError(f"Mode replay invalide : {mode}")
     c = algo if algo is not None else CURRENT_ALGO
     if accel_df is None or len(accel_df) < 25:
@@ -712,6 +777,429 @@ def replay_wrist_estimator_25hz(
     rate = float((len(t) - 1) / duration_s) if duration_s > 0.5 else 25.0
     rate = float(np.clip(rate, 20.0, 32.0))
     dt = 1.0 / rate
+
+    if mode == "zupt_cycle":
+        mg_to_ms2 = 0.00980665
+        zupt_buf_size = 240
+        zupt_min_len = float(c.get("ZUPT_MIN_STROKE_LEN_M", 0.45))
+        zupt_min_vp = float(c.get("ZUPT_MIN_PULL_VEL_MS", 0.65))
+        zupt_min_lin_frac = float(c.get("ZUPT_MIN_LIN_ACCEL_FRAC", 0.10))
+        zupt_min_lin_ratio = float(c.get("ZUPT_MIN_LIN_RATIO", 0.60))
+        zupt_len_ratio = float(c.get("ZUPT_LEN_TO_HANDLE_RATIO", 1.38))
+        min_handle_m = float(c.get("MIN_HANDLE_LENGTH_M", 0.55))
+        max_handle_m = float(c.get("MAX_HANDLE_LENGTH_M", 1.25))
+        lin_thresh_byte = int((30.0 / 5.0) + 0.5)
+
+        cyc_proj = [0.0] * zupt_buf_size
+        cyc_mag = [0] * zupt_buf_size
+        cyc_exp = [0] * zupt_buf_size
+        cyc_widx = 0
+        cyc_total = 0
+
+        gx, gy, gz = float(x[0]), float(y[0]), float(z[0])
+        ux = uy = uz = 0.0
+        pull_init = False
+        prev_neg_braking = False
+        smooth_buf = [0.0] * 4
+        smooth_idx = smooth_count = 0
+        smooth_sum = 0.0
+        period_buf = [0.0] * 3
+        period_idx = period_count = 0
+        len_buf = [0.0] * 3
+        len_idx = len_count = 0
+        vp_buf = [0.0] * 3
+        vp_idx = vp_count = 0
+
+        in_drive = False
+        drive_samples = raw_active = drive_start = 0
+        drive_impulse = drive_peak = w_sample_sum = w_sum = below_imp = 0.0
+        below_end = rec_samples = 0
+        rec_accel_sum = 0.0
+        has_first = False
+        sample_counter = 0
+        last_center = 0.0
+        prev_drive_start = 0
+        last_period = 2.4
+        ref_period = 0.0
+        outlier_run = consec = rejected_zupt = 0
+        sm_spm = sm_len = sm_vp = 0.0
+        max_drive_samples = int(1.80 * rate + 0.5)
+        end_hold_samples = max(2, int((2.0 * rate / 25.0) + 0.5))
+        strokes_z: List[Dict[str, float]] = []
+
+        for idx in range(len(t)):
+            sample_counter += 1
+            fx, fy, fz = float(x[idx]), float(y[idx]), float(z[idx])
+            is_spike = abs(fx) > 4000.0 or abs(fy) > 4000.0 or abs(fz) > 4000.0
+            fx = max(-4000.0, min(4000.0, fx))
+            fy = max(-4000.0, min(4000.0, fy))
+            fz = max(-4000.0, min(4000.0, fz))
+            raw_mag2 = fx * fx + fy * fy + fz * fz
+            mag_err = abs(math.sqrt(raw_mag2) - 1000.0)
+            if not is_spike:
+                tau_g = 0.65
+                if in_drive or prev_neg_braking or mag_err > 180.0:
+                    tau_g = 2.00
+                elif mag_err <= 140.0 and raw_mag2 > 40000.0:
+                    gn2c = gx * gx + gy * gy + gz * gz
+                    if gn2c > 40000.0:
+                        dot_g = fx * gx + fy * gy + fz * gz
+                        if dot_g <= 0.0 or (dot_g * dot_g) < (0.8836 * raw_mag2 * gn2c):
+                            tau_g = 0.35
+                ag = min(0.45, dt / tau_g)
+                gx += (fx - gx) * ag
+                gy += (fy - gy) * ag
+                gz += (fz - gz) * ag
+
+            dx = (fx - gx) * mg_to_ms2
+            dy = (fy - gy) * mg_to_ms2
+            dz = (fz - gz) * mg_to_ms2
+            gn2 = gx * gx + gy * gy + gz * gz
+            has_g = False
+            ghx = ghy = ghz = 0.0
+            hx, hy, hz = dx, dy, dz
+            if gn2 > 40000.0:
+                inv_g = 1.0 / math.sqrt(gn2)
+                ghx, ghy, ghz = gx * inv_g, gy * inv_g, gz * inv_g
+                has_g = True
+                a_dot_g = dx * ghx + dy * ghy + dz * ghz
+                hx = dx - a_dot_g * ghx
+                hy = dy - a_dot_g * ghy
+                hz = dz - a_dot_g * ghz
+
+            h_norm = math.sqrt(hx * hx + hy * hy + hz * hz)
+            proj = 0.0
+            if not pull_init:
+                if (not is_spike) and h_norm >= 2.20:
+                    ux, uy, uz = hx / h_norm, hy / h_norm, hz / h_norm
+                    pull_init = True
+                    proj = h_norm
+            else:
+                proj = hx * ux + hy * uy + hz * uz
+                if (not is_spike) and h_norm >= 2.20:
+                    hux, huy, huz = hx / h_norm, hy / h_norm, hz / h_norm
+                    elapsed_s = ((sample_counter - last_center) / rate) if last_center > 0 else 0.0
+                    can_reanchor = (not in_drive) and (elapsed_s >= 3.0)
+                    reanchored = False
+                    if can_reanchor and (proj < -2.20 or abs(proj) < 0.35 * h_norm):
+                        ux, uy, uz = hux, huy, huz
+                        proj = h_norm
+                        reanchored = True
+                    elif proj > 0.0:
+                        ux = 0.92 * ux + 0.08 * hux
+                        uy = 0.92 * uy + 0.08 * huy
+                        uz = 0.92 * uz + 0.08 * huz
+                    if reanchored or proj > 0.0:
+                        if has_g:
+                            u_dot_g = ux * ghx + uy * ghy + uz * ghz
+                            ux -= u_dot_g * ghx
+                            uy -= u_dot_g * ghy
+                            uz -= u_dot_g * ghz
+                        un2 = ux * ux + uy * uy + uz * uz
+                        if un2 > 1e-6:
+                            inv_u = 1.0 / math.sqrt(un2)
+                            ux *= inv_u
+                            uy *= inv_u
+                            uz *= inv_u
+                            proj = hx * ux + hy * uy + hz * uz
+                        else:
+                            pull_init = False
+                            prev_neg_braking = False
+                            proj = 0.0
+            if not is_spike:
+                prev_neg_braking = pull_init and (proj < -1.80)
+
+            cyc_proj[cyc_widx] = 0.0 if is_spike else proj
+            if is_spike:
+                cyc_mag[cyc_widx] = 0
+                cyc_exp[cyc_widx] = 0
+            else:
+                cyc_mag[cyc_widx] = max(0, min(255, int((mag_err / 5.0) + 0.5)))
+                h_mg = h_norm / mg_to_ms2
+                exp_err = math.sqrt(1000000.0 + h_mg * h_mg) - 1000.0
+                cyc_exp[cyc_widx] = max(0, min(255, int((exp_err / 5.0) + 0.5)))
+            cyc_widx = (cyc_widx + 1) % zupt_buf_size
+            if cyc_total < zupt_buf_size:
+                cyc_total += 1
+
+            a_pull = max(0.0, proj) if pull_init else h_norm
+            smooth_sum -= smooth_buf[smooth_idx]
+            smooth_buf[smooth_idx] = a_pull
+            smooth_sum += a_pull
+            smooth_idx = (smooth_idx + 1) % 4
+            if smooth_count < 4:
+                smooth_count += 1
+            a_sm = smooth_sum / float(smooth_count)
+
+            start_th = 1.55 if consec >= 3 else 2.00
+            raw_act_th = 1.40 if consec >= 3 else 1.80
+
+            def _finalize_z(eff_samples: int, eff_imp: float, center: float) -> bool:
+                nonlocal has_first, last_center, prev_drive_start, last_period, ref_period, outlier_run
+                nonlocal consec, rejected_zupt, sm_spm, sm_len, sm_vp
+                nonlocal period_idx, period_count, len_idx, len_count, vp_idx, vp_count
+
+                drive_s = eff_samples * dt
+                raw_act_s = raw_active * dt
+                if drive_s < 0.26 or drive_s > 1.80 or raw_act_s < 0.16:
+                    return False
+                min_pk = 2.30 if consec >= 3 else 3.00
+                if drive_peak < min_pk or eff_imp < 0.50:
+                    return False
+
+                is_first = False
+                is_harm = False
+                is_outlier = False
+                period_s = last_period
+                if last_center <= 0.0:
+                    is_first = True
+                else:
+                    cycle_s = (center - last_center) / rate
+                    if cycle_s < 1.35:
+                        return False
+                    harm_ref = ref_period if ref_period > 0.0 else last_period
+                    if consec >= 2 and harm_ref > 0.0:
+                        ratio = cycle_s / harm_ref
+                        n_mult = int(ratio + 0.5)
+                        if 2 <= n_mult <= 3 and abs(ratio - n_mult) <= 0.30:
+                            sub = cycle_s / n_mult
+                            if 1.35 <= sub <= 6.0:
+                                period_s = sub
+                                is_harm = True
+                    if not is_harm:
+                        if cycle_s > 6.0:
+                            is_first = True
+                        else:
+                            period_s = cycle_s
+                            if (rec_samples * dt) < 0.15 or (drive_s / period_s) > 0.78:
+                                return False
+                            if rec_samples > 0:
+                                rec_mean = rec_accel_sum / rec_samples
+                                if rec_mean > 0.1 and drive_peak < rec_mean * 1.35:
+                                    return False
+                            if consec >= 3 and ref_period > 0.0 and cycle_s > ref_period * 1.35:
+                                outlier_run += 1
+                                if outlier_run < 3:
+                                    is_outlier = True
+                                    period_s = ref_period
+
+                if is_first:
+                    has_first = True
+                    last_center = center
+                    prev_drive_start = drive_start
+                    consec = 1
+                    period_idx = period_count = 0
+                    return True
+
+                n_cyc = drive_start - prev_drive_start
+                age_prev = sample_counter - prev_drive_start
+                if n_cyc < 20 or age_prev >= zupt_buf_size or age_prev >= cyc_total:
+                    prev_drive_start = drive_start
+                    last_center = center
+                    rejected_zupt += 1
+                    return False
+
+                start_slot = (cyc_widx - age_prev + (zupt_buf_size * 2)) % zupt_buf_size
+                a_sum = 0.0
+                mag_sum = exp_sum = lin_cnt = 0
+                slot = start_slot
+                for _ in range(n_cyc):
+                    a_sum += cyc_proj[slot]
+                    mb = cyc_mag[slot]
+                    mag_sum += mb
+                    exp_sum += cyc_exp[slot]
+                    if mb >= lin_thresh_byte:
+                        lin_cnt += 1
+                    slot = (slot + 1) % zupt_buf_size
+                a_mean = a_sum / n_cyc
+                lin_frac = lin_cnt / n_cyc
+                lin_ratio = (mag_sum / exp_sum) if exp_sum > 0 else 0.0
+
+                v_cur = v_sum = 0.0
+                slot = start_slot
+                for _ in range(n_cyc):
+                    v_cur += (cyc_proj[slot] - a_mean) * dt
+                    v_sum += v_cur
+                    slot = (slot + 1) % zupt_buf_size
+                v_mean = v_sum / n_cyc
+
+                v_cur = x_cur = x_min = x_max = vp_max = 0.0
+                slot = start_slot
+                for _ in range(n_cyc):
+                    v_cur += (cyc_proj[slot] - a_mean) * dt
+                    vz = v_cur - v_mean
+                    if vz > vp_max:
+                        vp_max = vz
+                    x_cur += vz * dt
+                    if x_cur < x_min:
+                        x_min = x_cur
+                    if x_cur > x_max:
+                        x_max = x_cur
+                    slot = (slot + 1) % zupt_buf_size
+                l_p2p = x_max - x_min
+
+                lin_ok = (lin_cnt >= 4 and lin_ratio >= zupt_min_lin_ratio) if is_harm else (lin_frac >= zupt_min_lin_frac and lin_ratio >= zupt_min_lin_ratio)
+                if l_p2p < zupt_min_len or vp_max < zupt_min_vp or not lin_ok:
+                    if consec <= 1:
+                        prev_drive_start = drive_start
+                        last_center = center
+                    rejected_zupt += 1
+                    return False
+
+                if not is_outlier:
+                    if (not is_harm) and outlier_run < 3:
+                        outlier_run = 0
+                    if ref_period <= 0.0 or outlier_run >= 3:
+                        ref_period = period_s
+                        outlier_run = 0
+                    else:
+                        ref_period += (period_s - ref_period) * 0.10
+
+                has_first = True
+                last_center = center
+                prev_drive_start = drive_start
+                consec += 1
+                last_period = period_s
+
+                period_buf[period_idx] = period_s
+                period_idx = (period_idx + 1) % 3
+                if period_count < 3:
+                    period_count += 1
+                p_med = period_s if period_count == 1 else ((period_buf[0] + period_buf[1]) * 0.5 if period_count == 2 else _median3_scalar(*period_buf))
+                spm_cand = max(10.0, min(44.0, 60.0 / p_med))
+                if consec == 2 or sm_spm <= 0.0:
+                    sm_spm = max(10.0, min(44.0, 60.0 / period_s))
+                else:
+                    gap = abs(spm_cand - sm_spm)
+                    a_s = 0.65 if consec <= 5 else (0.58 if gap > 1.45 else 0.38)
+                    sm_spm = sm_spm * (1.0 - a_s) + spm_cand * a_s
+
+                len_buf[len_idx] = l_p2p
+                len_idx = (len_idx + 1) % 3
+                if len_count < 3:
+                    len_count += 1
+                l_med = l_p2p if len_count == 1 else ((len_buf[0] + len_buf[1]) * 0.5 if len_count == 2 else _median3_scalar(*len_buf))
+                if consec <= 2 or sm_len <= 0.0:
+                    sm_len = l_med
+                elif consec <= 5:
+                    sm_len = 0.50 * l_med + 0.50 * sm_len
+                else:
+                    ema_l = 0.25 * l_med + 0.75 * sm_len
+                    sm_len += max(-0.18, min(0.18, ema_l - sm_len))
+
+                vp_buf[vp_idx] = vp_max
+                vp_idx = (vp_idx + 1) % 3
+                if vp_count < 3:
+                    vp_count += 1
+                vp_med = vp_max if vp_count == 1 else ((vp_buf[0] + vp_buf[1]) * 0.5 if vp_count == 2 else _median3_scalar(*vp_buf))
+                if consec <= 2 or sm_vp <= 0.0:
+                    sm_vp = vp_med
+                elif consec <= 5:
+                    sm_vp = 0.50 * vp_med + 0.50 * sm_vp
+                else:
+                    ema_v = 0.25 * vp_med + 0.75 * sm_vp
+                    sm_vp += max(-0.45, min(0.45, ema_v - sm_vp))
+
+                power_w = estimate_dynamic_power_from_zupt(sm_spm, sm_len, sm_vp, c)
+                handle_m = float(np.clip(sm_len / zupt_len_ratio, min_handle_m, max_handle_m))
+                strokes_z.append({
+                    "t_s": float(t[idx]),
+                    "spm": sm_spm,
+                    "zupt_len_m": sm_len,
+                    "zupt_len_raw_m": l_p2p,
+                    "zupt_vpull_ms": sm_vp,
+                    "lin_ratio": lin_ratio,
+                    "handle_len_cm": handle_m * 100.0,
+                    "power_w": power_w,
+                    "impulse": eff_imp,
+                    "drive_ms": drive_s * 1000.0,
+                })
+                return True
+
+            if not in_drive:
+                if a_sm >= start_th:
+                    in_drive = True
+                    drive_start = sample_counter
+                    drive_samples = 1
+                    raw_active = 1 if a_pull >= raw_act_th else 0
+                    drive_impulse = a_sm * dt
+                    drive_peak = a_sm
+                    w0 = a_sm * a_sm
+                    w_sample_sum = sample_counter * w0
+                    w_sum = w0
+                    below_end = 0
+                    below_imp = 0.0
+                elif has_first:
+                    rec_samples += 1
+                    rec_accel_sum += a_sm
+            else:
+                drive_samples += 1
+                if a_pull >= raw_act_th:
+                    raw_active += 1
+                drive_impulse += a_sm * dt
+                if a_sm > drive_peak:
+                    drive_peak = a_sm
+                end_th = max(1.15, drive_peak * 0.38)
+                sprint_exit = drive_peak > 14.0 and drive_samples >= 10 and a_pull < (end_th * 0.85)
+                if a_sm < end_th or sprint_exit:
+                    below_end += 1
+                    below_imp += a_sm * dt
+                    if below_end >= end_hold_samples:
+                        eff_s = max(1, drive_samples - below_end)
+                        eff_i = drive_impulse - below_imp
+                        if eff_i < 0.05:
+                            eff_i = drive_impulse
+                        ctr = (w_sample_sum / w_sum) if w_sum > 0 else (drive_start + eff_s * 0.5)
+                        acc = _finalize_z(eff_s, eff_i, ctr)
+                        in_drive = False
+                        if acc:
+                            rec_samples = below_end
+                            rec_accel_sum = below_imp / dt
+                        elif has_first:
+                            rec_samples += drive_samples
+                            rec_accel_sum += below_imp / dt
+                else:
+                    below_end = 0
+                    below_imp = 0.0
+                    w = a_sm * a_sm
+                    w_sample_sum += sample_counter * w
+                    w_sum += w
+                    if drive_samples > max_drive_samples:
+                        min_pk_fb = 2.30 if consec >= 3 else 3.00
+                        fin_max = False
+                        if drive_peak >= min_pk_fb and a_sm < drive_peak * 0.55:
+                            ctr_fb = (w_sample_sum / w_sum) if w_sum > 0 else (drive_start + drive_samples * 0.5)
+                            fin_max = _finalize_z(max_drive_samples, drive_impulse, ctr_fb)
+                        in_drive = False
+                        drive_samples = raw_active = 0
+                        drive_impulse = drive_peak = w_sample_sum = w_sum = 0.0
+                        if fin_max:
+                            rec_samples = 1
+                            rec_accel_sum = a_sm
+                        else:
+                            rec_samples = 0
+                            rec_accel_sum = 0.0
+
+        out_z: Dict[str, Any] = {
+            "status": "ok",
+            "mode": mode,
+            "n_samples": int(len(t)),
+            "duration_s": duration_s,
+            "est_rate_hz": round(rate, 2),
+            "strokes_detected": len(strokes_z),
+            "rejected_zupt": rejected_zupt,
+            "mean_spm": float(np.mean([s["spm"] for s in strokes_z])) if strokes_z else float("nan"),
+            "mean_zupt_len_m": float(np.mean([s["zupt_len_m"] for s in strokes_z])) if strokes_z else float("nan"),
+            "mean_handle_len_cm": float(np.mean([s["handle_len_cm"] for s in strokes_z])) if strokes_z else float("nan"),
+            "mean_zupt_vpull_ms": float(np.mean([s["zupt_vpull_ms"] for s in strokes_z])) if strokes_z else float("nan"),
+            "mean_lin_ratio": float(np.mean([s["lin_ratio"] for s in strokes_z])) if strokes_z else float("nan"),
+            "mean_power_w": float(np.mean([s["power_w"] for s in strokes_z])) if strokes_z else 0.0,
+            "mean_impulse": float(np.mean([s["impulse"] for s in strokes_z])) if strokes_z else float("nan"),
+            "mean_drive_ms": float(np.mean([s["drive_ms"] for s in strokes_z])) if strokes_z else float("nan"),
+        }
+        if return_strokes:
+            out_z["strokes"] = strokes_z
+        return out_z
 
     mg_to_ms2 = 0.00980665
     w_mean = float(c.get("DRIVE_MEAN_ACCEL_WEIGHT", 0.55))

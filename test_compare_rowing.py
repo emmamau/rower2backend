@@ -731,5 +731,108 @@ class TestImpulseAbsoluteAndHorizontalSigned(unittest.TestCase):
             self.assertIn(k, gv8[0]["params"])
 
 
+class TestZuptStrokeLengthAndAntiShake(unittest.TestCase):
+    def test_load_estimator_constants_parses_zupt_constants(self) -> None:
+        algo, meta = cr.load_estimator_constants(ESTIMATOR_MC)
+        self.assertEqual(meta["status"], "parsed_from_mc")
+        for key in (
+            "ZUPT_MIN_STROKE_LEN_M",
+            "ZUPT_MIN_PULL_VEL_MS",
+            "ZUPT_MIN_LIN_ACCEL_FRAC",
+            "ZUPT_MIN_LIN_RATIO",
+            "ZUPT_LEN_TO_HANDLE_RATIO",
+            "CAL_REF_STROKE_LEN_M",
+            "CAL_STROKE_LEN_EXP",
+            "CAL_REF_VPULL_MS",
+            "CAL_VPULL_EXP",
+        ):
+            self.assertIn(key, meta["parsed_keys"])
+            self.assertGreater(algo[key], 0.0)
+
+    def test_estimate_dynamic_power_from_zupt_gates_and_monotonicity(self) -> None:
+        algo, _ = cr.load_estimator_constants(ESTIMATOR_MC)
+        self.assertEqual(cr.estimate_dynamic_power_from_zupt(8.0, 1.55, 2.20, algo), 0.0)
+        self.assertEqual(cr.estimate_dynamic_power_from_zupt(26.0, 0.30, 2.20, algo), 0.0)
+        self.assertEqual(cr.estimate_dynamic_power_from_zupt(26.0, 1.55, 0.40, algo), 0.0)
+
+        w_short = cr.estimate_dynamic_power_from_zupt(26.0, 1.15, 2.00, algo)
+        w_ref = cr.estimate_dynamic_power_from_zupt(26.0, 1.55, 2.20, algo)
+        w_long = cr.estimate_dynamic_power_from_zupt(26.0, 1.85, 2.90, algo)
+        w_cap = cr.estimate_dynamic_power_from_zupt(44.0, 2.40, 4.00, algo)
+        self.assertGreater(w_ref, w_short + 25.0)
+        self.assertGreater(w_long, w_ref + 30.0)
+        self.assertLessEqual(w_cap, algo["MAX_WATTS"])
+
+    def _make_rowing_trace(self, period_s: float, drive_s: float, stroke_len_m: float, cycles: int = 8) -> pd.DataFrame:
+        rate = 25.0
+        dt = 1.0 / rate
+        v_peak = stroke_len_m * np.pi / (2.0 * drive_s)
+        v_rec = stroke_len_m * np.pi / (2.0 * (period_s - drive_s))
+        xs = [0.0] * 12
+        ys = [0.0] * 12
+        zs = [1000.0] * 12
+
+        def _spd(u: float) -> float:
+            if u < drive_s:
+                return float(v_peak * np.sin(np.pi * u / drive_s))
+            return float(-v_rec * np.sin(np.pi * (u - drive_s) / (period_s - drive_s)))
+
+        n_cyc = int(period_s * rate + 0.5)
+        for _ in range(cycles):
+            v0 = _spd(0.0)
+            for i in range(n_cyc):
+                v1 = _spd((i + 1) * dt)
+                xs.append(((v1 - v0) / dt) / 0.00980665)
+                ys.append(0.0)
+                zs.append(1000.0)
+                v0 = v1
+        t = np.arange(len(xs), dtype=float) / rate
+        return pd.DataFrame({"t_s": t, "x_mg": xs, "y_mg": ys, "z_mg": zs})
+
+    def test_replay_zupt_cycle_rejects_shakes_and_twists_accepts_real_rowing(self) -> None:
+        algo, _ = cr.load_estimator_constants(ESTIMATOR_MC)
+        rate = 25.0
+        n = 500
+        t = np.arange(n, dtype=float) / rate
+
+        # 1. Fast 2 Hz wrist flick (+/-12 cm) -> REJECTED
+        ax_flick = -0.12 * ((2 * np.pi * 2.0) ** 2) * np.sin(2 * np.pi * 2.0 * t)
+        df_flick = pd.DataFrame({"t_s": t, "x_mg": ax_flick / 0.00980665, "y_mg": np.zeros(n), "z_mg": np.full(n, 1000.0)})
+        r_flick = cr.replay_wrist_estimator_25hz(df_flick, algo=algo, mode="zupt_cycle")
+        self.assertEqual(r_flick["strokes_detected"], 0)
+        self.assertEqual(r_flick["mean_power_w"], 0.0)
+
+        # 2. Short 25 cm arm pump at 26 SPM -> REJECTED
+        df_pump = self._make_rowing_trace(60.0 / 26.0, 0.70, 0.25, cycles=10)
+        r_pump = cr.replay_wrist_estimator_25hz(df_pump, algo=algo, mode="zupt_cycle")
+        self.assertEqual(r_pump["strokes_detected"], 0)
+        self.assertEqual(r_pump["mean_power_w"], 0.0)
+
+        # 3. Pure & noisy +/-45 deg wrist twist at 26 SPM -> REJECTED
+        period = 60.0 / 26.0
+        phase = t % period
+        theta = np.where(phase < 0.75, np.radians(45.0) * np.sin(np.pi * phase / 0.75), 0.0)
+        rng = np.random.default_rng(7)
+        df_twist = pd.DataFrame({
+            "t_s": t,
+            "x_mg": 1000.0 * np.sin(theta) + rng.normal(0.0, 14.0, n),
+            "y_mg": rng.normal(0.0, 14.0, n),
+            "z_mg": 1000.0 * np.cos(theta) + rng.normal(0.0, 14.0, n),
+        })
+        r_twist = cr.replay_wrist_estimator_25hz(df_twist, algo=algo, mode="zupt_cycle")
+        self.assertEqual(r_twist["strokes_detected"], 0)
+        self.assertEqual(r_twist["mean_power_w"], 0.0)
+
+        # 4. Real rowing at identical 26 SPM: longer stroke length yields higher power & handle_len_cm
+        df_short = self._make_rowing_trace(period, 0.76, 1.05, cycles=8)
+        df_long = self._make_rowing_trace(period, 0.76, 1.75, cycles=8)
+        r_short = cr.replay_wrist_estimator_25hz(df_short, algo=algo, mode="zupt_cycle")
+        r_long = cr.replay_wrist_estimator_25hz(df_long, algo=algo, mode="zupt_cycle")
+        self.assertGreaterEqual(r_short["strokes_detected"], 6)
+        self.assertGreaterEqual(r_long["strokes_detected"], 6)
+        self.assertGreater(r_long["mean_power_w"], r_short["mean_power_w"] + 40.0)
+        self.assertGreater(r_long["mean_handle_len_cm"], r_short["mean_handle_len_cm"] + 30.0)
+
+
 if __name__ == "__main__":
     unittest.main()
