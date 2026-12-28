@@ -107,6 +107,10 @@ void main() {
 
     testWidgets('RegattaSettingsSheet toggles highlight and selects color swatch',
         (tester) async {
+      tester.view.physicalSize = const Size(844, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       final storage = _FakeStorageService();
       final api = _FakeApiClient(storage);
       final notifier = RegattaPreferencesNotifier(storage, api);
@@ -115,6 +119,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            secureStorageServiceProvider.overrideWithValue(storage),
+            apiClientProvider.overrideWithValue(api),
             regattaPreferencesProvider.overrideWith((_) => notifier),
           ],
           child: const MaterialApp(
@@ -124,24 +130,28 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       final toggleFinder = find.byKey(const Key('settings_3d_highlight_lane_switch'));
       await tester.ensureVisible(toggleFinder);
+      await tester.pump();
       expect(toggleFinder, findsOneWidget);
       expect(notifier.state.highlightMyLane3D, isFalse);
 
       await tester.tap(toggleFinder);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(notifier.state.highlightMyLane3D, isTrue);
 
       final goldFinder = find.byKey(
         const Key('settings_3d_highlight_lane_color_#ffd600'),
       );
       await tester.ensureVisible(goldFinder);
+      await tester.pump();
       expect(goldFinder, findsOneWidget);
       await tester.tap(goldFinder);
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(notifier.state.myLaneHighlightColor3D, const Color(0xFFFFD600));
     });
   });

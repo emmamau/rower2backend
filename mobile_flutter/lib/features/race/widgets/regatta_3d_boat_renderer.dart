@@ -417,8 +417,9 @@ class Regatta3DBoatRenderer {
       isUltraActive: quality == Regatta3DQuality.ultra && !perfThrottled,
       drsScale: drsScale,
     );
+    final isUltraNear = cascade == UltraShadowCascade.near && detailed;
 
-    if (cascade == UltraShadowCascade.near && detailed) {
+    if (isUltraNear) {
       // CSM Cascade 0 (proche <= 38 m) : ombre portée directionnelle précise + reflet ondulé de coque
       final sunY = math.max(0.32, theme.sunDir.y);
       final castScale = (0.38 / sunY).clamp(0.28, 1.15);
@@ -503,7 +504,7 @@ class Regatta3DBoatRenderer {
       ..lineTo(pR.pt.dx, pR.pt.dy)
       ..close();
     _fillPaint.color = const Color(0xFF020B14)
-        .withOpacity((isUltra ? 0.44 : 0.34) * opacity * fogFade);
+        .withOpacity((isUltraNear ? 0.44 : 0.34) * opacity * fogFade);
     canvas.drawPath(_path, _fillPaint);
   }
 
