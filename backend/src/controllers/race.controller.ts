@@ -678,6 +678,19 @@ export const getRaceHistory = async (req: Request, res: Response): Promise<void>
         : [userAct];
       const podium = sortedPodium;
 
+      const userIsSimulated = Boolean(getActField(userAct, "isSimulated") ?? getActField(userAct, "is_simulated") ?? false);
+      const userStatus = String(getActField(userAct, "status") || "finished");
+      const userRawPts = getActField(userAct, "pointsEarned") ?? getActField(userAct, "points");
+      const userParsedPts = Number(userRawPts);
+      const userPointsEarned =
+        userIsSimulated || userStatus === "abandoned" || userStatus === "dnf" || userStatus === "out_of_time"
+          ? 0
+          : (Number.isFinite(userParsedPts) && userParsedPts > 0 ? Math.round(userParsedPts) : 0);
+      const userRawBreakdown = String(getActField(userAct, "pointsBreakdown") || "");
+      const userPointsBreakdown = userIsSimulated
+        ? (userRawBreakdown || "Mode Test (Rameur virtuel) - Hors classement")
+        : (userRawBreakdown || undefined);
+
       return {
         race,
         podium,
@@ -689,8 +702,12 @@ export const getRaceHistory = async (req: Request, res: Response): Promise<void>
           targetDistance: Number(getActField(userAct, "targetDistance")) || 0,
           elapsedTime: Number(getActField(userAct, "elapsedTime")) || 0,
           avgSpeedKmh: Number(getActField(userAct, "avgSpeedKmh")) || 0,
-          status: String(getActField(userAct, "status") || "finished"),
+          status: userStatus,
           finalRank: getActField(userAct, "finalRank"),
+          points: userPointsEarned,
+          pointsEarned: userPointsEarned,
+          pointsBreakdown: userPointsBreakdown,
+          isSimulated: userIsSimulated,
           createdAt: getActField(userAct, "createdAt"),
         },
       };

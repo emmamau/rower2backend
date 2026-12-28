@@ -300,7 +300,27 @@ export interface PastRaceResult {
     avgSpeedKmh: number;
     status: string;
     finalRank?: number;
+    points?: number;
+    pointsEarned?: number;
+    pointsBreakdown?: string;
+    isSimulated?: boolean;
   }>;
+  userActivity?: {
+    activityId?: string;
+    userId?: string;
+    userName?: string;
+    netDistance?: number;
+    targetDistance?: number;
+    elapsedTime?: number;
+    avgSpeedKmh?: number;
+    status?: string;
+    finalRank?: number;
+    points?: number;
+    pointsEarned?: number;
+    pointsBreakdown?: string;
+    isSimulated?: boolean;
+    createdAt?: string;
+  };
 }
 
 export interface CoachTarget {

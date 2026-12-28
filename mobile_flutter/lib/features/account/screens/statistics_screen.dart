@@ -1194,6 +1194,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
           'hr': i18n.t('acct_stats_detail_hr_avg_max'),
           'work': i18n.t('acct_stats_detail_work'),
           'calories': i18n.t('acct_stats_detail_calories'),
+          'points': i18n.t('race_metric_points'),
           'device': i18n.t('acct_stats_detail_device'),
           'status': i18n.t('acct_stats_detail_status'),
           'finished': i18n.t('acct_stats_status_finished'),
@@ -1603,6 +1604,11 @@ class StatisticsActivityTile extends StatelessWidget {
       activity['finalRank'] ?? activity['rank'] ?? activity['position'],
     );
     final isDnf = StatisticsSummaryMetrics.isDnfStatus(activity['status']);
+    final isSimulated =
+        activity['isSimulated'] == true || activity['is_simulated'] == true;
+    final pointsEarned = (isSimulated || isDnf)
+        ? 0
+        : _parseInt(activity['pointsEarned'] ?? activity['points']);
     final watchModel = (activity['watchModel'] ?? '').toString().trim();
     final rowerModel = (activity['rowerModel'] ?? '').toString().trim();
     final rawDate = (activity['date'] ?? activity['createdAt'])?.toString() ?? '';
@@ -1695,6 +1701,39 @@ class StatisticsActivityTile extends StatelessWidget {
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w800,
                                 ),
+                              ),
+                            ),
+                          ],
+                          if (isSimulated) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: Colors.orangeAccent.withOpacity(0.18),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(
+                                  color: Colors.orangeAccent.withOpacity(0.65),
+                                  width: 0.7,
+                                ),
+                              ),
+                              child: const Text(
+                                'TEST',
+                                style: TextStyle(
+                                  color: Colors.orangeAccent,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (pointsEarned > 0 || isSimulated) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              pointsEarned > 0 ? '+${pointsEarned}p' : '0p',
+                              style: TextStyle(
+                                color: pointsEarned > 0 ? Colors.amberAccent : Colors.white38,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ],
@@ -1817,6 +1856,17 @@ class StatisticsActivityDetailSheet extends StatelessWidget {
       activity['finalRank'] ?? activity['rank'] ?? activity['position'],
     );
     final isDnf = StatisticsSummaryMetrics.isDnfStatus(activity['status']);
+    final isSimulated =
+        activity['isSimulated'] == true || activity['is_simulated'] == true;
+    final pointsEarned = (isSimulated || isDnf)
+        ? 0
+        : StatisticsActivityTile._parseInt(
+            activity['pointsEarned'] ?? activity['points'],
+          );
+    final pointsBreakdown = (activity['pointsBreakdown'] ?? '').toString().trim();
+    final pointsValue = isSimulated
+        ? '0 pt (TEST)'
+        : (pointsEarned > 0 ? '+$pointsEarned pts' : (isDnf ? '0 pt' : '—'));
     final watchModel = (activity['watchModel'] ?? '').toString().trim();
     final rowerModel = (activity['rowerModel'] ?? '').toString().trim();
     final rawDate = (activity['date'] ?? activity['createdAt'])?.toString() ?? '';
@@ -1859,6 +1909,7 @@ class StatisticsActivityDetailSheet extends StatelessWidget {
       MapEntry(labels['hr'] ?? 'HR avg / max', hrText),
       MapEntry(labels['work'] ?? 'Work', workKj > 0 ? '${workKj.toStringAsFixed(1)} kJ' : '—'),
       MapEntry(labels['calories'] ?? 'Calories', calories > 0 ? '$calories kcal' : '—'),
+      MapEntry(labels['points'] ?? 'Points', pointsValue),
       MapEntry(
         labels['status'] ?? 'Status',
         isDnf ? (labels['dnf'] ?? 'DNF') : (labels['finished'] ?? 'Finished'),
@@ -1963,6 +2014,21 @@ class StatisticsActivityDetailSheet extends StatelessWidget {
                     );
                   },
                 ),
+                if (pointsBreakdown.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Icon(Icons.emoji_events_outlined, color: Colors.amberAccent, size: 15),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          pointsBreakdown,
+                          style: const TextStyle(color: Colors.amberAccent, fontSize: 11.5, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 if (deviceParts.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Row(

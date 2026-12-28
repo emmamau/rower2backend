@@ -1584,6 +1584,19 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
       const rank = rawRank !== undefined && rawRank !== null ? Number(rawRank) : undefined;
       const status = String(getActField(act, "status") || "finished");
       const raceMode = String(getActField(act, "raceMode") || "race");
+      const isSimulated = Boolean(getActField(act, "isSimulated") ?? getActField(act, "is_simulated") ?? false);
+      const rawPoints = getActField(act, "pointsEarned") ?? getActField(act, "points");
+      const statusLower = status.toLowerCase().trim();
+      const isDnfStatus = statusLower === "abandoned" || statusLower === "dnf" || statusLower === "out_of_time";
+      const parsedPoints = Number(rawPoints);
+      const pointsEarned =
+        isSimulated || isDnfStatus
+          ? 0
+          : (Number.isFinite(parsedPoints) && parsedPoints > 0 ? Math.round(parsedPoints) : 0);
+      const rawBreakdown = String(getActField(act, "pointsBreakdown") || "");
+      const pointsBreakdown = isSimulated
+        ? (rawBreakdown || "Mode Test (Rameur virtuel) - Hors classement")
+        : (rawBreakdown || undefined);
 
       totalDist += netDist;
       totalSec += elSec;
@@ -1628,6 +1641,10 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
         totalWorkKj: workKj,
         finalRank: rank,
         rank,
+        points: pointsEarned,
+        pointsEarned,
+        pointsBreakdown,
+        isSimulated,
         status,
         watchModel: getActField(act, "watchModel"),
         rowerModel: getActField(act, "rowerModel"),

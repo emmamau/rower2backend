@@ -505,6 +505,19 @@ export class StatisticsModalComponent implements OnChanges, OnDestroy {
     );
   }
 
+  getActivityPoints(act: any): number {
+    if (!act || act.isSimulated || act.is_simulated) return 0;
+    const raw = act.pointsEarned ?? act.points;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+  }
+
+  formatActivityPoints(act: any): string {
+    if (act?.isSimulated || act?.is_simulated) return 'TEST (0 pt)';
+    const pts = this.getActivityPoints(act);
+    return pts > 0 ? `+${pts} pts` : '—';
+  }
+
   formatPace(val?: any): string {
     if (val === null || val === undefined || val === '') return '--:--';
     if (typeof val === 'string') {

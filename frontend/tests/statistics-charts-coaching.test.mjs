@@ -91,6 +91,9 @@ test('StatisticsModalComponent wires Chart.js, tabs, category filter, and coachi
   assert.match(html, /STATS_PERIOD_MONTHLY/);
   assert.match(html, /STATS_PERIOD_ANNUAL/);
   assert.match(html, /COACH_NEXT_SESSION_TITLE/);
+  assert.match(html, /RACE_COL_POINTS/);
+  assert.match(html, /getActivityPoints\(act\)/);
+  assert.match(tsSrc, /getActivityPoints\(act: any\): number/);
 });
 
 test('I18nService.t interpolates all {param} and {{param}} placeholders across statistics & coaching keys in all 6 languages', () => {

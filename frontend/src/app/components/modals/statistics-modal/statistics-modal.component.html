@@ -143,6 +143,7 @@
                   <th scope="col">{{ i18n.t('STATS_COL_HR') }}</th>
                   <th scope="col">{{ i18n.t('STATS_COL_ENERGY') }}</th>
                   <th scope="col">{{ i18n.t('STATS_COL_RANK') }}</th>
+                  <th scope="col">{{ i18n.t('RACE_COL_POINTS') }}</th>
                   <th scope="col">{{ i18n.t('STATS_COL_HARDWARE') }}</th>
                 </tr>
               </thead>
@@ -164,6 +165,16 @@
                       @else if (act.finalRank) { #{{ act.finalRank }} }
                       @else { -- }
                     </td>
+                    <td class="col-points" [title]="act.pointsBreakdown || formatActivityPoints(act)">
+                      @if (act.isSimulated || act.is_simulated) {
+                        <span class="badge-test-mode" [title]="i18n.t('VR_HISTORY_BADGE_TIP')">TEST</span>
+                        <span class="stats-pts-muted">0 pt</span>
+                      } @else if (getActivityPoints(act) > 0) {
+                        <span class="stats-pts-badge">+{{ getActivityPoints(act) }} pts</span>
+                      } @else {
+                        <span class="stats-pts-muted">—</span>
+                      }
+                    </td>
                     <td class="col-hardware">
                       <span class="hw-tag" [title]="act.rowerModel || i18n.t('STATS_ROWER_TIP')">
                         🚣 {{ act.rowerModel || i18n.t('STATS_ROWER_FALLBACK') }}
@@ -172,7 +183,7 @@
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="10" class="empty-state">
+                    <td colspan="11" class="empty-state">
                       {{ i18n.t('STATS_EMPTY') }}
                     </td>
                   </tr>

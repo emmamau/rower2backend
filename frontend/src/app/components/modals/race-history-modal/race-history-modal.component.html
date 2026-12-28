@@ -15,6 +15,11 @@
               <span class="race-tag">🏁 {{ i18n.t('RACE_AT') }} {{ formatHistoryDate(item.race.startTime) }}</span>
               <span class="race-details">
                 {{ i18n.t('DISTANCE_LABEL') }}: <strong>{{ item.race.targetDistance }} m</strong>
+                @if (item.userActivity?.isSimulated) {
+                  · <span class="badge-test-mode" [title]="i18n.t('VR_HISTORY_BADGE_TIP')">TEST</span> 0 pt
+                } @else if ((item.userActivity?.pointsEarned ?? item.userActivity?.points ?? 0) > 0) {
+                  · <strong style="color: #facc15;" [title]="item.userActivity?.pointsBreakdown || ''">+{{ item.userActivity?.pointsEarned ?? item.userActivity?.points }} pts</strong>
+                }
               </span>
               <span class="race-status-tag" [class.tag-cancelled]="item.race.status === 'cancelled'">
                 {{ item.race.status === 'cancelled' ? i18n.t('HIST_STATUS_CANCELLED') : i18n.t('HIST_STATUS_FINISHED') }}
