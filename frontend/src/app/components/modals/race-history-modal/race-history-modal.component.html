@@ -112,8 +112,8 @@
                   <td class="col-dist font-mono">
                     {{ formatDist(entry.netDistance || entry.distance) }}
                   </td>
-                  <td class="col-points" [title]="entry.pointsBreakdown || formatPoints(entry.points)">
-                    {{ formatPoints(entry.points) }}
+                  <td class="col-points" [title]="entry.pointsBreakdown || formatPoints(entry.points ?? entry.pointsEarned)">
+                    {{ formatPoints(entry.points ?? entry.pointsEarned) }}
                   </td>
                   <td class="col-status">
                     <span class="status-chip" [class.status-finished]="entry.status === 'finished'" [class.status-abandoned]="entry.status === 'abandoned'">

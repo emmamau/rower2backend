@@ -562,4 +562,115 @@ void main() {
     expect(tester.getSize(find.text('Abandonné')).height, lessThan(22));
     expect(tester.getSize(find.text('DNF')).height, lessThan(22));
   });
+
+  testWidgets('Duel 1v1: winner displays points from pointsEarned/local fallback, and Mode Test winner displays TEST badge + 0p while 2nd displays +10p', (tester) async {
+    // 1. Real winner whose leaderboard snapshot only has pointsEarned (or lags behind local pointsEarned)
+    const realWinnerState = RaceSessionState(
+      phase: RacePhase.finished,
+      raceId: 'race_duel_pts_real',
+      gameMode: 'duel_1v1',
+      targetDistance: 2000,
+      myUserId: 'usr_win',
+      myRank: 1,
+      totalRacers: 2,
+      pointsEarned: 40,
+      localElapsedSeconds: 450,
+      myMetrics: RowingMetrics(totalDistance: 2000, avgPace: 112),
+      finalLeaderboard: [
+        {
+          'position': 1,
+          'userId': 'usr_win',
+          'userName': 'Manu',
+          'isBot': false,
+          'isSimulated': false,
+          'status': 'finished',
+          'elapsedTime': 450,
+          'netDistance': 2000,
+          'pointsEarned': 40,
+        },
+        {
+          'position': 2,
+          'userId': 'usr_2nd',
+          'userName': 'Alex',
+          'isBot': false,
+          'isSimulated': false,
+          'status': 'finished',
+          'elapsedTime': 470,
+          'netDistance': 2000,
+          'points': 10,
+        },
+      ],
+    );
+
+    final realEntries = buildDynamicPodiumEntries(realWinnerState);
+    expect(realEntries.first.points, 40);
+    expect(realEntries.first.isSimulated, isFalse);
+    expect(realEntries.last.points, 10);
+
+    await tester.pumpWidget(
+      _wrap(
+        PodiumFinishModal(
+          sessionState: realWinnerState,
+          onQuit: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('+40p'), findsOneWidget);
+    expect(find.text('+10p'), findsOneWidget);
+    expect(find.text('TEST'), findsNothing);
+
+    // 2. Mode Test winner (isSimulated: true) -> displays TEST badge + 0p, 2nd place displays +10p
+    const simWinnerState = RaceSessionState(
+      phase: RacePhase.finished,
+      raceId: 'race_duel_pts_sim',
+      gameMode: 'duel_1v1',
+      targetDistance: 2000,
+      myUserId: 'usr_2nd',
+      myRank: 2,
+      totalRacers: 2,
+      pointsEarned: 10,
+      localElapsedSeconds: 470,
+      myMetrics: RowingMetrics(totalDistance: 2000, avgPace: 117),
+      finalLeaderboard: [
+        {
+          'position': 1,
+          'userId': 'usr_sim',
+          'userName': 'Tester',
+          'isBot': false,
+          'isSimulated': true,
+          'status': 'finished',
+          'elapsedTime': 430,
+          'netDistance': 2000,
+          'points': 0,
+        },
+        {
+          'position': 2,
+          'userId': 'usr_2nd',
+          'userName': 'Alex',
+          'isBot': false,
+          'isSimulated': false,
+          'status': 'finished',
+          'elapsedTime': 470,
+          'netDistance': 2000,
+          'points': 10,
+        },
+      ],
+    );
+
+    await tester.pumpWidget(
+      _wrap(
+        PodiumFinishModal(
+          sessionState: simWinnerState,
+          onQuit: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('TEST'), findsOneWidget);
+    expect(find.text('0p'), findsOneWidget);
+    expect(find.text('+10p'), findsOneWidget);
+  });
 }

@@ -5,7 +5,7 @@ import socketGateway, { LiveRacerMetric } from "../websocket/socket.gateway";
 import config from "../config";
 import userStore from "./user-store.service";
 import { isEmmaAdminUser } from "./auth.service";
-import { calculateRacePoints, calculateRacePointsEarned, getLeagueByPoints, generateRealisticBotPace, calculateBotPhysics, isLeagueEligible } from "../utils/league.util";
+import { calculateRacePoints, calculateRacePointsEarned, calculateRacePointsBreakdown, getLeagueByPoints, generateRealisticBotPace, calculateBotPhysics, isLeagueEligible } from "../utils/league.util";
 import { CoachLiveState, CoachSequenceStep } from "./coach-plan.service";
 import { ensureCurrentWeek, getTodayRewardedBotRaces } from "./league-db.service";
 import { normalizeScenery, SceneryId } from "../utils/scenery.util";
@@ -406,6 +406,8 @@ export interface RaceRankingEntry {
   isBot: boolean;
   isSimulated?: boolean;
   points?: number;
+  pointsEarned?: number;
+  pointsBreakdown?: string;
   isEstimated?: boolean;
   estimatedTime?: number;
 }
@@ -2013,37 +2015,91 @@ export class RaceManager {
       const isFinisher = r.get("status") === "finished";
       const isBot = r.get("isBot") === true;
       const isSimulated = Boolean(r.get("isSimulated") ?? r.get("is_simulated") ?? false);
+      const existingPts = Number(r.get("pointsEarned") || r.get("points") || 0);
+      const existingBreakdown = String(r.get("pointsBreakdown") || "");
+      const alreadyAwarded = existingPts > 0;
       let pts = 0;
+      let breakdownDesc = existingBreakdown || undefined;
 
-      if (!isBot && !isSimulated && r.get("userId")) {
+      if (isSimulated) {
+        pts = 0;
+        breakdownDesc = existingBreakdown || "Mode Test (Rameur virtuel) - Hors classement";
+      } else if (!isBot && r.get("userId")) {
         if (isCoachPlanSession) {
           pts = 0; // Séance d'entraînement Coach : 0 point de ligue (historique + stats uniquement)
+        } else if (alreadyAwarded) {
+          // Conserver les points déjà calculés et attribués à l'arrivée (inclut les bonus ligue/palmarès de duel)
+          pts = existingPts;
         } else {
-          const rMode = r.get("raceMode") || (hasBots ? "BOT" : (humanFinishers > 2 ? "MULTIPLAYER" : "DUEL_1V1"));
+          const rawActMode = String(r.get("raceMode") || "").toUpperCase();
+          const rMode =
+            raceObj?.isDuel1v1 || raceObj?.gameMode === "duel_1v1"
+              ? "DUEL_1V1"
+              : raceObj?.isSolo || raceObj?.gameMode === "solo"
+                ? "SOLO"
+                : raceObj?.isBotDuel || raceObj?.gameMode === "bot_duel" || hasBots
+                  ? "BOT"
+                  : (rawActMode && rawActMode !== "RACE"
+                      ? rawActMode
+                      : (humanFinishers > 2 ? "MULTIPLAYER" : "DUEL_1V1"));
           const todayBots = await getTodayRewardedBotRaces(r.get("userId"));
-          pts = calculateRacePointsEarned({
+          const racerUser = await userStore.findUser(r.get("userId"));
+          let opponentLeagueTier: string | undefined = undefined;
+          let opponentWins: number | undefined = undefined;
+          if (rMode === "DUEL_1V1" || (!hasBots && humanFinishers === 2)) {
+            const oppRow = ranked.find((x: any) => !x.get("isBot") && x.get("userId") && x.get("userId") !== r.get("userId"));
+            if (oppRow) {
+              const oppUser = await userStore.findUser(oppRow.get("userId"));
+              if (oppUser) {
+                opponentLeagueTier = oppUser.league || getLeagueByPoints(oppUser.points || 0).tier;
+                opponentWins = oppUser.totalWins || 0;
+              }
+            }
+          }
+          const playerLeagueTier = racerUser?.league || getLeagueByPoints((racerUser?.points as number) || 0).tier;
+          const playerWins = (racerUser?.totalWins as number) || 0;
+          const breakdown = calculateRacePointsBreakdown({
             raceMode: rMode,
             playerRank: rank,
             totalHumanFinishers: humanFinishers,
             isFinisher,
             isDnf: !isFinisher,
             todayRewardedBotRacesCount: todayBots,
+            playerLeagueTier,
+            playerWins,
+            opponentLeagueTier,
+            opponentWins,
           });
+          pts = breakdown.totalPoints;
+          breakdownDesc = breakdown.description;
         }
       } else if (isBot) {
         pts = calculateRacePoints(rank, totalParticipants, isFinisher);
       }
 
-      const alreadyAwarded = Number(r.get("pointsEarned") || r.get("points") || 0) > 0;
       try {
         await r.update({
           finalRank: rank,
           points: isSimulated ? 0 : pts,
           pointsEarned: isSimulated ? 0 : pts,
+          pointsBreakdown: breakdownDesc,
           isDnf: !isFinisher,
           totalHumanFinishers: humanFinishers,
           avgPaceMs: ((r.get("avgPace") as number) || 0) * 1000,
         } as any);
+      } catch {}
+
+      try {
+        userStore.recordActivity({
+          id: r.get("id") || `${raceId}_${r.get("userId")}`,
+          activityId: raceId,
+          userId: r.get("userId"),
+          finalRank: rank,
+          points: isSimulated ? 0 : pts,
+          pointsEarned: isSimulated ? 0 : pts,
+          pointsBreakdown: breakdownDesc,
+          isSimulated,
+        });
       } catch {}
 
       // Mettre à jour les points et le statut de ligue du joueur humain si non déjà comptabilisés (exclu si mode test simulé)
@@ -2084,7 +2140,9 @@ export class RaceManager {
         status: r.get("status"),
         isBot: r.get("isBot") === true,
         isSimulated,
-        points: pts,
+        points: isSimulated ? 0 : pts,
+        pointsEarned: isSimulated ? 0 : pts,
+        pointsBreakdown: breakdownDesc,
         isEstimated: r.get("isEstimated") === true,
         estimatedTime: r.get("isEstimated") ? ((r.get("elapsedTime") as number) || 0) : undefined
       });

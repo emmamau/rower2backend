@@ -770,8 +770,32 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
           const mem = mergedActsMap.get(uid);
           const rDist = Number((typeof r.get === "function" ? r.get("netDistance") : (r as any).netDistance) || 0);
           const memDist = mem ? Number((typeof mem.get === "function" ? mem.get("netDistance") : mem.netDistance) || 0) : 0;
-          if (!mem || rDist >= memDist) {
+          if (!mem) {
             mergedActsMap.set(uid, r);
+          } else {
+            const primary = rDist >= memDist ? r : mem;
+            const secondary = rDist >= memDist ? mem : r;
+            const getFrom = (obj: any, field: string) => (typeof obj?.get === "function" ? obj.get(field) : obj?.[field]);
+            const primaryPts = Number(getFrom(primary, "pointsEarned") ?? getFrom(primary, "points") ?? 0);
+            const secondaryPts = Number(getFrom(secondary, "pointsEarned") ?? getFrom(secondary, "points") ?? 0);
+            const mergedPts = primaryPts > 0 ? primaryPts : secondaryPts;
+            const mergedBreakdown = getFrom(primary, "pointsBreakdown") || getFrom(secondary, "pointsBreakdown");
+            const mergedSim = Boolean(
+              getFrom(primary, "isSimulated") ?? getFrom(primary, "is_simulated") ??
+              getFrom(secondary, "isSimulated") ?? getFrom(secondary, "is_simulated") ?? false
+            );
+            const mergedEntry: any = {
+              get: (field: string) => {
+                if (field === "pointsEarned" || field === "points") {
+                  return mergedSim ? 0 : (mergedPts > 0 ? mergedPts : getFrom(primary, field));
+                }
+                if (field === "pointsBreakdown") return mergedBreakdown;
+                if (field === "isSimulated" || field === "is_simulated") return mergedSim;
+                const v = getFrom(primary, field);
+                return v !== undefined && v !== null ? v : getFrom(secondary, field);
+              },
+            };
+            mergedActsMap.set(uid, mergedEntry);
           }
         }
       }
@@ -968,16 +992,22 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
 
         const kayak = storedUser?.kayakCustomization || participantInfo?.kayak;
 
-        // Points attribués pour la course (0 si abandon ou DNF)
-        const rawPoints = getVal("pointsEarned") !== undefined && getVal("pointsEarned") !== null 
-          ? getVal("pointsEarned") 
+        const isSimulated = Boolean(getVal("isSimulated") ?? getVal("is_simulated") ?? false);
+
+        // Points attribués pour la course (0 si abandon, DNF ou mode Test simulé)
+        const rawPoints = getVal("pointsEarned") !== undefined && getVal("pointsEarned") !== null
+          ? getVal("pointsEarned")
           : getVal("points");
-        let earnedPoints = (status === "abandoned" || status === "out_of_time" || status === "dnf")
+        const rawBreakdown = String(getVal("pointsBreakdown") || "");
+        let earnedPoints = (isSimulated || status === "abandoned" || status === "out_of_time" || status === "dnf")
           ? 0
           : (rawPoints !== undefined && rawPoints !== null ? Number(rawPoints) : calculateRacePoints(rank, sortedAll.length, isFinisher));
         if (!Number.isFinite(earnedPoints) || earnedPoints < 0) {
           earnedPoints = 0;
         }
+        const resolvedBreakdown = isSimulated
+          ? (rawBreakdown || "Mode Test (Rameur virtuel) - Hors classement")
+          : (rawBreakdown || undefined);
 
         const assignedLane = resolvedLeaderboardLanes[idx] || (idx + 1);
 
@@ -987,6 +1017,7 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
           userName,
           lane: assignedLane,
           isBot,
+          isSimulated,
           isEstimated: Boolean(getVal("isEstimated")),
           isPaired,
           status,
@@ -999,7 +1030,8 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
           netDistance: Number.isFinite(dist) ? dist : 0,
           gap,
           points: earnedPoints,
-          pointsBreakdown: String(getVal("pointsBreakdown") || "") || undefined,
+          pointsEarned: earnedPoints,
+          pointsBreakdown: resolvedBreakdown,
           league,
           kayak,
         };

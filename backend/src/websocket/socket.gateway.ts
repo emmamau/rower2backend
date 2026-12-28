@@ -396,6 +396,9 @@ export class SocketGateway {
       finishedAtMs?: number;
       distance: number;
       telemetrySource?: string;
+      points?: number;
+      pointsEarned?: number;
+      isSimulated?: boolean;
     }
   ): void {
     if (!this.io) return;

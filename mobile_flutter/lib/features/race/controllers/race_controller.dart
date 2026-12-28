@@ -2953,8 +2953,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
                 );
               }
 
-              final rawPts = entry['points'];
-              if (rawPts is num && rawPts.isFinite && rawPts > 0) {
+              final isEntrySimulated =
+                  entry['isSimulated'] == true || entry['is_simulated'] == true;
+              final rawPts = entry['points'] ?? entry['pointsEarned'];
+              if (isEntrySimulated) {
+                nextPoints = 0;
+              } else if (rawPts is num && rawPts.isFinite && rawPts > 0) {
                 nextPoints = rawPts.toInt();
               }
 
@@ -3191,6 +3195,13 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
 
     final evRank = data['rank'] is num ? (data['rank'] as num).toInt() : state.myRank;
+    final evIsSimulated = data['isSimulated'] == true;
+    final rawEvPts = data['pointsEarned'] ?? data['points'];
+    final evPts = evIsSimulated
+        ? 0
+        : (rawEvPts is num && rawEvPts.isFinite && rawEvPts > 0
+            ? rawEvPts.toInt()
+            : state.pointsEarned);
     final computedAvgPace = computeEffectiveAvgPaceSeconds(
       elapsedSeconds: evElapsed,
       distanceMeters: targetDist,
@@ -3206,6 +3217,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       localElapsedSeconds: evElapsed > 0 ? evElapsed : state.localElapsedSeconds,
       myRank: resolvedRank,
       totalRacers: rankData?.totalRacers ?? state.totalRacers,
+      pointsEarned: evPts,
       racers: updatedRacers,
       myMetrics: state.myMetrics.copyWith(
         totalDistance: targetDist,
@@ -3218,6 +3230,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
       try {
         HapticFeedback.vibrate();
       } catch (_) {}
+      fetchFullLeaderboard();
+    } else if (evPts > 0 || state.finalLeaderboard.isEmpty) {
       fetchFullLeaderboard();
     }
   }

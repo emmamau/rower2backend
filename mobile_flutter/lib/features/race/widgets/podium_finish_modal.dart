@@ -44,6 +44,7 @@ class PodiumLeaderboardEntry {
   final String userId;
   final String displayName;
   final bool isBot;
+  final bool isSimulated;
   final bool isMe;
   final bool isFinished;
   final bool isAbandoned;
@@ -60,6 +61,7 @@ class PodiumLeaderboardEntry {
     required this.userId,
     required this.displayName,
     required this.isBot,
+    this.isSimulated = false,
     required this.isMe,
     required this.isFinished,
     required this.isAbandoned,
@@ -199,6 +201,9 @@ List<PodiumLeaderboardEntry> buildDynamicPodiumEntries(RaceSessionState sessionS
     final isBot = (official?['isBot'] == true) ||
         (live?.isBot == true) ||
         uidLower.startsWith('bot_');
+    final isSimulated =
+        (official?['isSimulated'] == true) ||
+        (official?['is_simulated'] == true);
     final isEstimated = official?['isEstimated'] == true;
 
     final displayName = (official?['userName']?.toString().trim().isNotEmpty == true)
@@ -215,7 +220,13 @@ List<PodiumLeaderboardEntry> buildDynamicPodiumEntries(RaceSessionState sessionS
         : 0.0;
     final officialElapsed = official != null ? _extractOfficialElapsedSeconds(official) : null;
     final officialPos = official != null ? _safeIntVal(official['position']) : 0;
-    final officialPts = official != null ? _safeIntVal(official['points']) : 0;
+    final officialPts = official != null
+        ? _safeIntVal(official['points'] ?? official['pointsEarned'])
+        : 0;
+    final localFallbackPts =
+        (isMe && !isSimulated && sessionState.pointsEarned > 0)
+            ? sessionState.pointsEarned
+            : 0;
     final officialAvgPace = official != null ? _extractOfficialAvgPaceSeconds(official) : null;
 
     final liveStatus = live?.status;
@@ -253,14 +264,18 @@ List<PodiumLeaderboardEntry> buildDynamicPodiumEntries(RaceSessionState sessionS
       resolvedElapsed = officialElapsed ?? liveElapsed;
       final maxDist = math.max(officialDist, liveDist);
       resolvedExactDist = targetDist > 0 ? math.max(targetDist.toDouble(), maxDist) : maxDist;
-      resolvedPoints = officialPts > 0 ? officialPts : 0;
+      resolvedPoints = isSimulated
+          ? 0
+          : (officialPts > 0 ? officialPts : localFallbackPts);
     } else if (liveFinished) {
       resolvedFinished = true;
       resolvedAbandoned = false;
       resolvedElapsed = liveElapsed ?? officialElapsed;
       final maxDist = math.max(liveDist, officialDist);
       resolvedExactDist = targetDist > 0 ? math.max(targetDist.toDouble(), maxDist) : maxDist;
-      resolvedPoints = officialPts > 0 ? officialPts : 0;
+      resolvedPoints = isSimulated
+          ? 0
+          : (officialPts > 0 ? officialPts : localFallbackPts);
     } else if (liveAbandoned || officialAbandoned) {
       resolvedFinished = false;
       resolvedAbandoned = true;
@@ -282,6 +297,7 @@ List<PodiumLeaderboardEntry> buildDynamicPodiumEntries(RaceSessionState sessionS
         userId: uid,
         displayName: displayName,
         isBot: isBot,
+        isSimulated: isSimulated,
         isMe: isMe,
         isFinished: resolvedFinished,
         isAbandoned: resolvedAbandoned,
@@ -628,6 +644,33 @@ class PodiumFinishModal extends ConsumerWidget {
                                       padding: EdgeInsets.only(right: 4),
                                       child: Text('🤖', style: TextStyle(fontSize: 12)),
                                     ),
+                                  if (entry.isSimulated)
+                                    Container(
+                                      margin: const EdgeInsets.only(right: 4),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.orangeAccent.withOpacity(0.18),
+                                        borderRadius: BorderRadius.circular(4),
+                                        border: Border.all(
+                                          color: Colors.orangeAccent.withOpacity(0.7),
+                                          width: 0.8,
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'TEST',
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        style: TextStyle(
+                                          color: Colors.orangeAccent,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 9,
+                                          letterSpacing: 0.4,
+                                        ),
+                                      ),
+                                    ),
                                   Expanded(
                                     child: Text(
                                       entry.displayName,
@@ -679,14 +722,16 @@ class PodiumFinishModal extends ConsumerWidget {
                                   ],
                                   if (entry.isFinished &&
                                       !entry.isAbandoned &&
-                                      entry.points > 0) ...[
+                                      (entry.points > 0 || entry.isSimulated)) ...[
                                     const SizedBox(width: 6),
                                     Text(
-                                      '+${entry.points}p',
+                                      entry.points > 0 ? '+${entry.points}p' : '0p',
                                       maxLines: 1,
                                       softWrap: false,
-                                      style: const TextStyle(
-                                        color: Colors.amberAccent,
+                                      style: TextStyle(
+                                        color: entry.points > 0
+                                            ? Colors.amberAccent
+                                            : Colors.white38,
                                         fontWeight: FontWeight.w800,
                                         fontSize: 11,
                                       ),

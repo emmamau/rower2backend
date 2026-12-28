@@ -1478,17 +1478,6 @@ export class TelemetryController {
         matchedRace
       );
       socketGateway.broadcastLeaderboard(raceId, liveList);
-      if (isFinished && !wasAlreadyFinished) {
-        socketGateway.broadcastPlayerFinished(raceId, {
-          userId,
-          userName: effectiveUserName,
-          rank: myRank,
-          elapsedTime: persistedElapsed,
-          finishedAtMs: officialFinishedAtMs,
-          distance: effectiveDistance,
-          telemetrySource: incomingSource,
-        });
-      }
 
       let pointsEarned: number | undefined = undefined;
       let pointsBreakdownDesc: string | undefined = undefined;
@@ -1499,6 +1488,7 @@ export class TelemetryController {
           if (activity) {
             try {
               await activity.update({
+                finalRank: myRank,
                 points: 0,
                 pointsEarned: 0,
                 pointsBreakdown: pointsBreakdownDesc,
@@ -1508,16 +1498,37 @@ export class TelemetryController {
               } as any);
             } catch {}
           }
+          try {
+            userStore.recordActivity({
+              id: compositeId,
+              activityId: raceId,
+              userId,
+              finalRank: myRank,
+              points: 0,
+              pointsEarned: 0,
+              pointsBreakdown: pointsBreakdownDesc,
+              isSimulated: true,
+            });
+          } catch {}
         } else {
         try {
-          await ensureCurrentWeek();
+          try {
+            await ensureCurrentWeek();
+          } catch {}
           const humanFinishers = activeRacers.filter((a: any) => {
             const b = typeof a.get === "function" ? a.get("isBot") : a.isBot;
             const st = typeof a.get === "function" ? a.get("status") : a.status;
             return !b && (st === "finished" || st === "in_progress");
           }).length || 1;
           const hasBots = activeRacers.some((a: any) => (typeof a.get === "function" ? a.get("isBot") : a.isBot));
-          const rMode = String(body.raceMode || (hasBots ? "BOT" : (humanFinishers > 2 ? "MULTIPLAYER" : "DUEL_1V1")));
+          const rMode =
+            matchedRace?.isDuel1v1 || matchedRace?.gameMode === "duel_1v1"
+              ? "DUEL_1V1"
+              : matchedRace?.isSolo || matchedRace?.gameMode === "solo"
+                ? "SOLO"
+                : matchedRace?.isBotDuel || matchedRace?.gameMode === "bot_duel" || hasBots
+                  ? "BOT"
+                  : String(body.raceMode || (humanFinishers > 2 ? "MULTIPLAYER" : "DUEL_1V1"));
           const todayBots = await getTodayRewardedBotRaces(userId);
 
           let opponentLeagueTier: string | undefined = undefined;
@@ -1558,26 +1569,59 @@ export class TelemetryController {
           pointsBreakdownDesc = breakdown.description;
 
           if (activity) {
-            await activity.update({
+            try {
+              await activity.update({
+                finalRank: myRank,
+                points: pointsEarned,
+                pointsEarned,
+                pointsBreakdown: pointsBreakdownDesc,
+                isDnf: false,
+                totalHumanFinishers: humanFinishers,
+                avgPaceMs: actualSplit * 1000,
+              } as any);
+            } catch {}
+          }
+
+          try {
+            userStore.recordActivity({
+              id: compositeId,
+              activityId: raceId,
+              userId,
+              finalRank: myRank,
               points: pointsEarned,
               pointsEarned,
               pointsBreakdown: pointsBreakdownDesc,
-              isDnf: false,
-              totalHumanFinishers: humanFinishers,
-              avgPaceMs: actualSplit * 1000,
-            } as any);
-          }
+              isSimulated: false,
+            });
+          } catch {}
 
           if (user) {
-            const curPts = (user.points as number) || 0;
-            const curCareer = (user.totalCareerPoints as number) || curPts;
-            await userStore.updateUser(user.id, {
-              points: curPts + pointsEarned,
-              totalCareerPoints: curCareer + pointsEarned,
-            });
+            try {
+              const curPts = (user.points as number) || 0;
+              const curCareer = (user.totalCareerPoints as number) || curPts;
+              await userStore.updateUser(user.id, {
+                points: curPts + pointsEarned,
+                totalCareerPoints: curCareer + pointsEarned,
+              });
+            } catch {}
           }
         } catch {}
         }
+      }
+
+      if (isFinished && !wasAlreadyFinished) {
+        socketGateway.broadcastPlayerFinished(raceId, {
+          userId,
+          userName: effectiveUserName,
+          rank: myRank,
+          elapsedTime: persistedElapsed,
+          finishedAtMs: officialFinishedAtMs,
+          distance: effectiveDistance,
+          telemetrySource: incomingSource,
+          points: pointsEarned,
+          pointsEarned,
+          isSimulated,
+        });
       }
 
       // Si le joueur vient de franchir la ligne d'arrivée sur une course publique en cours, déclencher immédiatement un tick de vérification pour clôturer la course si tous les joueurs ont franchi la ligne
