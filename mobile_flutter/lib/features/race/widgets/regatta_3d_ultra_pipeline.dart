@@ -230,7 +230,7 @@ class Ultra3DDrsController {
     final alpha = 1.0 - math.exp(-2.8 * safeDt);
     _smoothedFps += (instantFps - _smoothedFps) * alpha;
 
-    if (_smoothedFps < targetDownFps) {
+    if (_smoothedFps < targetDownFps && instantFps < targetDownFps) {
       _highFpsAccumSec = 0.0;
       _lowFpsAccumSec += safeDt;
       if (_lowFpsAccumSec >= 0.55) {
