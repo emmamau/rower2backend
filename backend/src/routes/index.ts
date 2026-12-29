@@ -15,6 +15,7 @@ import duelRoutes from "./duel.routes";
 import coachRoutes from "./coach.routes";
 import notificationRoutes from "./notification.routes";
 import friendRoutes from "./friend.routes";
+import stravaRoutes from "./strava.routes";
 
 export default (app: Application): void => {
   authRoutes(app);
@@ -33,4 +34,5 @@ export default (app: Application): void => {
   coachRoutes(app);
   notificationRoutes(app);
   friendRoutes(app);
+  stravaRoutes(app);
 };

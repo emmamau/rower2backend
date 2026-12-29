@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { I18nService } from '../../../services/i18n.service';
 import { FriendsService } from '../../../services/friends.service';
 import { SocketService } from '../../../services/socket.service';
+import { StravaService } from '../../../services/strava.service';
 import {
   UserProfile,
   KayakPattern,
@@ -257,12 +258,73 @@ export class AccountModalComponent implements OnChanges, OnDestroy {
   isSavingFriendPreferences = false;
   friendPreferencesFeedback = '';
   friendPreferencesError = '';
+  stravaActionBusy = false;
+  stravaFeedback = '';
+  stravaError = '';
 
   constructor(
     public i18n: I18nService,
     private friendsService: FriendsService,
-    private socketService: SocketService
+    private socketService: SocketService,
+    public stravaService: StravaService
   ) {}
+
+  onConnectStrava(): void {
+    if (this.stravaActionBusy || !this.stravaService.isEnabled()) return;
+    this.stravaActionBusy = true;
+    this.stravaError = '';
+    this.stravaFeedback = '';
+    this.stravaService.getAuthorizeUrl().subscribe({
+      next: (res) => {
+        this.stravaActionBusy = false;
+        if (res?.authorizeUrl && typeof window !== 'undefined') {
+          window.location.href = res.authorizeUrl;
+        } else {
+          this.stravaError = this.i18n.t('STRAVA_ERR_CONNECT');
+        }
+      },
+      error: (err) => {
+        this.stravaActionBusy = false;
+        this.stravaError = err?.error?.message || this.i18n.t('STRAVA_ERR_CONNECT');
+      }
+    });
+  }
+
+  onToggleStravaAutoSync(nextValue: boolean): void {
+    if (this.stravaActionBusy || !this.stravaService.isConnected()) return;
+    this.stravaActionBusy = true;
+    this.stravaError = '';
+    this.stravaFeedback = '';
+    this.stravaService.updateAutoSync(nextValue).subscribe({
+      next: () => {
+        this.stravaActionBusy = false;
+        this.stravaFeedback = nextValue
+          ? this.i18n.t('STRAVA_AUTO_SYNC_ON')
+          : this.i18n.t('STRAVA_AUTO_SYNC_OFF');
+      },
+      error: (err) => {
+        this.stravaActionBusy = false;
+        this.stravaError = err?.error?.message || this.i18n.t('STRAVA_ERR_PREFS');
+      }
+    });
+  }
+
+  onDisconnectStrava(): void {
+    if (this.stravaActionBusy || !this.stravaService.isConnected()) return;
+    this.stravaActionBusy = true;
+    this.stravaError = '';
+    this.stravaFeedback = '';
+    this.stravaService.disconnect().subscribe({
+      next: () => {
+        this.stravaActionBusy = false;
+        this.stravaFeedback = this.i18n.t('STRAVA_DISCONNECTED_OK');
+      },
+      error: (err) => {
+        this.stravaActionBusy = false;
+        this.stravaError = err?.error?.message || this.i18n.t('STRAVA_ERR_DISCONNECT');
+      }
+    });
+  }
 
   get isNetworkIndicatorVisible(): boolean {
     return this.socketService.isNetworkIndicatorVisible();

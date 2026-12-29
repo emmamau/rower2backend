@@ -15,6 +15,7 @@ import defineCoachTrainingPlans, { CoachTrainingPlanModel } from "./coach-traini
 import definePushTokens, { PushDeviceTokenModel } from "./push-token.model";
 import definePermanentRooms, { PermanentRoomModel } from "./permanent-room.model";
 import defineFriendships, { FriendshipModel } from "./friendship.model";
+import defineStravaConnections, { StravaConnectionModel } from "./strava-connection.model";
 
 const connectionUrl =
   process.env.DATABASE_URL ||
@@ -60,6 +61,7 @@ export interface Database {
   pushTokens: PushDeviceTokenModel;
   permanentRooms: PermanentRoomModel;
   friendships: FriendshipModel;
+  stravaConnections: StravaConnectionModel;
 }
 
 export const db: Database = {
@@ -80,6 +82,7 @@ export const db: Database = {
   pushTokens: definePushTokens(sequelize, DataTypes),
   permanentRooms: definePermanentRooms(sequelize, DataTypes),
   friendships: defineFriendships(sequelize, DataTypes),
+  stravaConnections: defineStravaConnections(sequelize, DataTypes),
 };
 
 export default db;

@@ -11,6 +11,7 @@ import '../../auth/widgets/kayak_customizer_modal.dart';
 import '../../auth/widgets/login_modal.dart';
 import '../../legal/screens/legal_terms_screen.dart';
 import '../../friends/services/friends_service.dart';
+import '../services/strava_service.dart';
 import '../../race/models/regatta_preferences.dart';
 import '../../race/widgets/regatta_settings_sheet.dart';
 import 'duel_availability_screen.dart';
@@ -27,21 +28,32 @@ class AccountScreen extends ConsumerStatefulWidget {
   ConsumerState<AccountScreen> createState() => _AccountScreenState();
 }
 
-class _AccountScreenState extends ConsumerState<AccountScreen> {
+class _AccountScreenState extends ConsumerState<AccountScreen>
+    with WidgetsBindingObserver {
   bool _savingFriendPrivacy = false;
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (!widget.embedded) {
       OrientationHelper.enterFlexibleModal();
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(authControllerProvider.notifier).refreshProfile();
+      ref.read(stravaStatusProvider.notifier).refresh();
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(stravaStatusProvider.notifier).refresh();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (!widget.embedded) {
       OrientationHelper.exitFlexibleModal();
     }
@@ -182,7 +194,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () => ref.read(authControllerProvider.notifier).refreshProfile(),
+        onRefresh: () async {
+          await ref.read(authControllerProvider.notifier).refreshProfile();
+          await ref.read(stravaStatusProvider.notifier).refresh();
+        },
         color: AppColors.cyan,
         child: ListView(
           padding: EdgeInsets.fromLTRB(
@@ -343,6 +358,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               ),
               onTap: () {},
             ),
+
+            const StravaAccountCard(),
 
             const SizedBox(height: 24),
             OutlinedButton.icon(

@@ -9,6 +9,7 @@ import { I18nService, SupportedLang } from './services/i18n.service';
 import { SocketService, LiveRacerMetric } from './services/socket.service';
 import { NotificationToastService, NotificationToastItem } from './services/notification-toast.service';
 import { VirtualRowerService } from './services/virtual-rower.service';
+import { StravaService } from './services/strava.service';
 import { PrivateRoomManagerComponent } from './components/private-room-manager/private-room-manager.component';
 import { PrivateModalTab } from './models/private-room.model';
 import { RowerData, NextRaceInfo, PastRaceResult, PrivateRacePayload, CoachLiveState } from './models/rower-data.model';
@@ -1667,7 +1668,8 @@ export class AppComponent implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef,
     public virtualRowerService: VirtualRowerService,
     public notificationToasts: NotificationToastService,
-    private friendsService: FriendsService
+    private friendsService: FriendsService,
+    private stravaService: StravaService
   ) {
     this.unsubscribeOrientationChange = this.orientationLockService.onOrientationChange(() => {
       if (!this.userOverrodeViewMode) {
@@ -1826,6 +1828,25 @@ export class AppComponent implements OnInit, OnDestroy {
           } else if (subscriptionParam === 'canceled') {
             this.subscriptionError = this.i18n.translateError('ERR_STRIPE_INTERRUPTED');
             this.isSubscriptionModalOpen = true;
+            const cleanUrl = window.location.pathname + (window.location.hash || '');
+            window.history.replaceState({}, '', cleanUrl || '/');
+          }
+
+          const stravaParam = urlParams.get('strava');
+          if (stravaParam === 'connected' || stravaParam === 'cancelled' || stravaParam === 'error' || stravaParam === 'invalid_state') {
+            const feedback =
+              stravaParam === 'connected'
+                ? 'connected'
+                : stravaParam === 'cancelled'
+                  ? 'cancelled'
+                  : 'error';
+            this.stravaService.callbackFeedback.set(feedback);
+            this.stravaService.refreshStatus().subscribe(() => {
+              if (this.stravaService.isEnabled()) {
+                this.openAccountModal('profile');
+                this.cdr.markForCheck();
+              }
+            });
             const cleanUrl = window.location.pathname + (window.location.hash || '');
             window.history.replaceState({}, '', cleanUrl || '/');
           }
@@ -2529,6 +2550,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   loadUserProfile(): void {
+    this.stravaService.refreshStatus().subscribe();
     this.rowerService.getUserProfile(this.activeUserId).pipe(
       catchError(() => of(null))
     ).subscribe((res) => {

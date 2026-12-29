@@ -51,6 +51,12 @@ export interface ActivityAttributes {
   rowerModel?: string;
   country?: string;
 
+  // Strava synchronization metadata
+  stravaActivityId?: string | null;
+  stravaUploadId?: string | null;
+  stravaUploadStatus?: string | null;
+  stravaSyncedAt?: Date | null;
+
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -224,6 +230,26 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Act
       },
       country: {
         type: DataTypes.STRING(64),
+        allowNull: true,
+      },
+      stravaActivityId: {
+        type: DataTypes.STRING(64),
+        field: "strava_activity_id",
+        allowNull: true,
+      },
+      stravaUploadId: {
+        type: DataTypes.STRING(64),
+        field: "strava_upload_id",
+        allowNull: true,
+      },
+      stravaUploadStatus: {
+        type: DataTypes.STRING(24),
+        field: "strava_upload_status",
+        allowNull: true,
+      },
+      stravaSyncedAt: {
+        type: DataTypes.DATE,
+        field: "strava_synced_at",
         allowNull: true,
       },
     },

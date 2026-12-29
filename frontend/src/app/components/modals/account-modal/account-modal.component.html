@@ -457,6 +457,66 @@
               </button>
             </div>
 
+            <!-- Intégration Strava (strictement masquée tant que les clés Strava ne sont pas activées sur le serveur) -->
+            @if (stravaService.isEnabled()) {
+              <div class="profile-garmin-box" [class.is-paired]="stravaService.isConnected()" style="border-color: rgba(252, 76, 2, 0.45);">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                  <h5 style="margin: 0; color: #fc4c02;">🟠 Strava</h5>
+                  <span style="font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; color: #94a3b8;">
+                    {{ i18n.t('STRAVA_POWERED_BY') }}
+                  </span>
+                </div>
+
+                @if (stravaService.callbackFeedback() === 'connected') {
+                  <p class="field-hint" style="color: #4ade80; margin-top: 8px;">✓ {{ i18n.t('STRAVA_CONNECTED_OK') }}</p>
+                } @else if (stravaService.callbackFeedback() === 'cancelled') {
+                  <p class="field-hint" style="color: #fbbf24; margin-top: 8px;">{{ i18n.t('STRAVA_OAUTH_CANCELLED') }}</p>
+                } @else if (stravaService.callbackFeedback() === 'error') {
+                  <p class="field-hint" style="color: #f87171; margin-top: 8px;">{{ i18n.t('STRAVA_ERR_CONNECT') }}</p>
+                }
+
+                @if (!stravaService.isConnected()) {
+                  <p class="field-hint">{{ i18n.t('STRAVA_CONNECT_HINT') }}</p>
+                  <div class="profile-garmin-action-row">
+                    <button
+                      type="button"
+                      [disabled]="stravaActionBusy"
+                      (click)="onConnectStrava()"
+                      style="background: #fc4c02; color: #ffffff; border: none; border-radius: 8px; padding: 10px 18px; font-weight: 800; cursor: pointer; font-size: 0.9rem;">
+                      {{ i18n.t('STRAVA_CONNECT_BTN') }}
+                    </button>
+                  </div>
+                } @else {
+                  <p class="field-hint" style="margin-bottom: 10px;">
+                    {{ i18n.t('STRAVA_CONNECTED_AS') }}
+                    <strong style="color: #ffffff;">{{ stravaService.status().athleteName || stravaService.status().athleteUsername || ('#' + stravaService.status().athleteId) }}</strong>
+                  </p>
+                  <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 0.88rem; color: #e2e8f0; margin-bottom: 12px;">
+                    <input
+                      type="checkbox"
+                      [checked]="stravaService.status().autoSync"
+                      [disabled]="stravaActionBusy"
+                      (change)="onToggleStravaAutoSync($any($event.target).checked)" />
+                    <span>{{ i18n.t('STRAVA_AUTO_SYNC_LABEL') }}</span>
+                  </label>
+                  <button
+                    type="button"
+                    class="btn-unsubscribe"
+                    [disabled]="stravaActionBusy"
+                    (click)="onDisconnectStrava()">
+                    {{ i18n.t('STRAVA_DISCONNECT_BTN') }}
+                  </button>
+                }
+
+                @if (stravaFeedback) {
+                  <p class="field-hint" style="color: #4ade80; margin-top: 8px;">{{ stravaFeedback }}</p>
+                }
+                @if (stravaError) {
+                  <p class="field-hint" style="color: #f87171; margin-top: 8px;">{{ stravaError }}</p>
+                }
+              </div>
+            }
+
             <!-- Système de Ligue Hebdomadaire & Mode Repos -->
             <div class="profile-league-card">
               <div class="profile-league-card-top">

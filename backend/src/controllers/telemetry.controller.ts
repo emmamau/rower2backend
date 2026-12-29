@@ -16,6 +16,7 @@ import { ensureCurrentWeek, getTodayRewardedBotRaces } from "../services/league-
 import duelService from "../services/duel.service";
 import pushNotificationService from "../services/push-notification.service";
 import lastRaceTraceService from "../services/last-race-trace.service";
+import stravaService from "../services/strava.service";
 import platformSettingsService from "../services/platform-settings.service";
 import { normalizeScenery, resolveRoomScenery } from "../utils/scenery.util";
 import { detectRequestPlatform } from "../utils/client-platform.util";
@@ -1350,19 +1351,48 @@ export class TelemetryController {
 
       if (isFinished && !wasAlreadyFinished) {
         const canonicalIds = [user?.id, user?.login, user?.watchUserId, userId].filter((v): v is string => Boolean(v));
-        lastRaceTraceService.finalizeLastRaceTrace({
-          raceId,
-          userId,
-          canonicalUserIds: canonicalIds,
-          targetDistance: targetDist,
-          netDistance: effectiveDistance,
-          elapsedTime: persistedElapsed,
-          avgPower: resolvedAvgPower,
-          avgPace: resolvedAvgPace,
-          avgSpeedKmh: resolvedSpeedKmh,
-          avgStrokeRate: resolvedAvgSpm,
-          finalRank: activity ? (activity.get("finalRank") as number | null) : null,
-        }).catch(() => {});
+        const finalRankVal = activity ? (activity.get("finalRank") as number | null) : null;
+        lastRaceTraceService
+          .finalizeLastRaceTrace({
+            raceId,
+            userId,
+            canonicalUserIds: canonicalIds,
+            targetDistance: targetDist,
+            netDistance: effectiveDistance,
+            elapsedTime: persistedElapsed,
+            avgPower: resolvedAvgPower,
+            avgPace: resolvedAvgPace,
+            avgSpeedKmh: resolvedSpeedKmh,
+            avgStrokeRate: resolvedAvgSpm,
+            finalRank: finalRankVal,
+          })
+          .catch(() => {})
+          .finally(() => {
+            if (!isSimulated && userId && userId !== "anonymous") {
+              stravaService
+                .handleFinishedActivityAutoSync({
+                  raceId,
+                  raceTitle: matchedRace?.title,
+                  raceMode: resolvedRaceMode,
+                  userId,
+                  canonicalUserIds: canonicalIds,
+                  targetDistance: targetDist,
+                  netDistance: effectiveDistance,
+                  elapsedTime: persistedElapsed,
+                  avgPower: resolvedAvgPower,
+                  avgPace: resolvedAvgPace,
+                  avgStrokeRate: resolvedAvgSpm,
+                  avgHeartRate: traceStats.avgHeartRate,
+                  maxHeartRate: traceStats.maxHeartRate,
+                  totalEnergy: traceStats.totalEnergy,
+                  finalRank: finalRankVal,
+                  finishedAt: officialFinishedAt || new Date(),
+                  isSimulated,
+                  isBot: false,
+                })
+                .catch(() => {});
+            }
+          });
       }
 
       // Sync equipment to user profile if user exists (skip for simulated virtual rower)

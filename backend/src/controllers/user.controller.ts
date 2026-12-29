@@ -25,6 +25,7 @@ import { detectRequestPlatform, resolveUserTargetPlatform } from "../utils/clien
 import pushNotificationService from "../services/push-notification.service";
 import { normalizeNotificationLang } from "../utils/notification-i18n.util";
 import friendService from "../services/friend.service";
+import stravaService from "../services/strava.service";
 import {
   getLocalizedPlanName,
   isFrenchCountryName,
@@ -1618,6 +1619,9 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
       if (rank === 1) wins++;
       if (rank && rank <= 3) podiums++;
 
+      const compositeId = String(getActField(act, "id") || `${getActField(act, "activityId")}_${getActField(act, "userId") || ""}`);
+      const stravaMem = stravaService.getSyncedActivityMeta(compositeId);
+
       return {
         id: getActField(act, "id"),
         activityId: getActField(act, "activityId"),
@@ -1646,6 +1650,8 @@ export const getUserStatistics = async (req: Request, res: Response): Promise<vo
         status,
         watchModel: getActField(act, "watchModel"),
         rowerModel: getActField(act, "rowerModel"),
+        stravaActivityId: getActField(act, "stravaActivityId") || stravaMem?.stravaActivityId || null,
+        stravaUploadStatus: getActField(act, "stravaUploadStatus") || stravaMem?.stravaUploadStatus || null,
       };
     });
 

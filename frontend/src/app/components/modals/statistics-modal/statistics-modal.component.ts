@@ -13,6 +13,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { Chart, registerables } from 'chart.js';
 import { I18nService } from '../../../services/i18n.service';
+import { StravaService } from '../../../services/strava.service';
 import {
   CoachingAnalyticsResult,
   CoachingInsightItem,
@@ -59,8 +60,47 @@ export class StatisticsModalComponent implements OnChanges, OnDestroy {
   coachingInsights: CoachingAnalyticsResult | null = null;
 
   private charts: Chart[] = [];
+  stravaUploadingIds = new Set<string>();
+  stravaUploadedIds = new Set<string>();
+  stravaUploadErrors = new Map<string, string>();
 
-  constructor(public i18n: I18nService) {}
+  constructor(
+    public i18n: I18nService,
+    public stravaService: StravaService
+  ) {}
+
+  isActivitySyncedToStrava(act: any): boolean {
+    const aid = String(act?.activityId || act?.id || '');
+    return Boolean(
+      act?.stravaActivityId ||
+      act?.stravaUploadStatus === 'synced' ||
+      act?.stravaUploadStatus === 'processing' ||
+      (aid && this.stravaUploadedIds.has(aid))
+    );
+  }
+
+  onUploadActivityToStrava(act: any): void {
+    const aid = String(act?.activityId || act?.id || '').trim();
+    if (!aid || this.stravaUploadingIds.has(aid) || this.isActivitySyncedToStrava(act)) return;
+    this.stravaUploadingIds.add(aid);
+    this.stravaUploadErrors.delete(aid);
+    this.stravaService.uploadActivity(aid).subscribe({
+      next: (res) => {
+        this.stravaUploadingIds.delete(aid);
+        if (res?.success) {
+          this.stravaUploadedIds.add(aid);
+          act.stravaUploadStatus = 'synced';
+          if (res.stravaActivityId) act.stravaActivityId = res.stravaActivityId;
+        } else {
+          this.stravaUploadErrors.set(aid, res?.error || res?.message || this.i18n.t('STRAVA_UPLOAD_ERR'));
+        }
+      },
+      error: (err) => {
+        this.stravaUploadingIds.delete(aid);
+        this.stravaUploadErrors.set(aid, err?.error?.message || this.i18n.t('STRAVA_UPLOAD_ERR'));
+      }
+    });
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['userStatisticsData']) {

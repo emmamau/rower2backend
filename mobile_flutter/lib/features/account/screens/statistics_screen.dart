@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../models/coaching_analytics.dart';
+import '../services/strava_service.dart';
 import 'subscription_screen.dart';
 
 class StatisticsScreen extends ConsumerStatefulWidget {
@@ -29,6 +30,9 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     super.initState();
     OrientationHelper.enterFlexibleModal();
     _fetchStats();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(stravaStatusProvider.notifier).refresh();
+    });
   }
 
   @override
@@ -2045,6 +2049,7 @@ class StatisticsActivityDetailSheet extends StatelessWidget {
                     ],
                   ),
                 ],
+                StravaActivityUploadRow(activity: activity),
               ],
             ),
           ),

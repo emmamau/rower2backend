@@ -847,4 +847,33 @@ class ApiClient {
       },
     );
   }
+
+  // ===== INTÉGRATION STRAVA (désactivée côté UI tant que non configurée serveur) =====
+  Future<Response> getStravaStatus() async {
+    return _dio.get('/api/integrations/strava/status');
+  }
+
+  Future<Response> getStravaAuthUrl() async {
+    return _dio.get(
+      '/api/integrations/strava/auth-url',
+      queryParameters: {'platform': 'mobile'},
+    );
+  }
+
+  Future<Response> updateStravaPreferences({required bool autoSync}) async {
+    return _dio.put(
+      '/api/integrations/strava/preferences',
+      data: {'autoSync': autoSync},
+    );
+  }
+
+  Future<Response> disconnectStrava() async {
+    return _dio.delete('/api/integrations/strava');
+  }
+
+  Future<Response> uploadActivityToStrava(String activityId) async {
+    return _dio.post(
+      '/api/integrations/strava/activities/${Uri.encodeComponent(activityId)}/upload',
+    );
+  }
 }
