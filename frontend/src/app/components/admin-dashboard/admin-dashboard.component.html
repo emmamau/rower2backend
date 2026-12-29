@@ -111,6 +111,7 @@
             <input
               type="text"
               maxlength="5"
+              class="pin-code-font"
               [(ngModel)]="permanentForm.pinCode"
               [disabled]="!!editingPermanentRoomId"
               placeholder="ex: DIM10"
@@ -240,7 +241,7 @@
           <div>
             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
               <strong style="font-size: 1.1rem; color: #f8fafc;">{{ room.title }}</strong>
-              <span style="background: #1e293b; color: #38bdf8; border: 1px solid #0284c7; border-radius: 6px; padding: 2px 10px; font-weight: 800; letter-spacing: 2px;">
+              <span class="pin-code-font" style="background: #1e293b; color: #38bdf8; border: 1px solid #0284c7; border-radius: 6px; padding: 2px 10px; font-weight: 800; letter-spacing: 2px;">
                 {{ room.pinCode }}
               </span>
               <span

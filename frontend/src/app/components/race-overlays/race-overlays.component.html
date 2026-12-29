@@ -201,7 +201,7 @@
         
         <div class="invite-pin-display-box">
           <span class="invite-pin-label">{{ i18n.t('OVERLAY_ROOM_PIN_LABEL') }}</span>
-          <div class="invite-pin-digits font-mono">
+          <div class="invite-pin-digits pin-code-font">
             {{ activeFullscreenPinCode || activePrivateRoom?.pinCode || activePrivateRoom?.race?.pinCode || '----' }}
           </div>
         </div>
@@ -213,7 +213,7 @@
           </div>
           <div class="step-row">
             <span class="step-num">2</span>
-            <span class="step-txt">{{ i18n.t('INVITE_PIN_WATCH_STEP2') }} <strong>{{ activeFullscreenPinCode || activePrivateRoom?.pinCode || activePrivateRoom?.race?.pinCode }}</strong></span>
+            <span class="step-txt">{{ i18n.t('INVITE_PIN_WATCH_STEP2') }} <strong class="pin-code-font">{{ activeFullscreenPinCode || activePrivateRoom?.pinCode || activePrivateRoom?.race?.pinCode }}</strong></span>
           </div>
           <div class="step-row">
             <span class="step-num">3</span>

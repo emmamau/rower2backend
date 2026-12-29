@@ -1942,11 +1942,18 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 isGarmin
                     ? i18n.t('race_private_garmin_pin_hint')
                     : i18n.t('race_pin_label', {'pin': pin}),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: isGarmin
+                    ? const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      )
+                    : AppTheme.pinCodeStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
+                      ),
                 textAlign: TextAlign.center,
                 softWrap: true,
                 maxLines: 2,
@@ -1962,12 +1969,11 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
               ),
               child: Text(
                 _isPinCopied ? '✓' : pin,
-                style: const TextStyle(
+                style: AppTheme.pinCodeStyle(
                   color: AppColors.cyan,
-                  fontFamily: 'monospace',
                   fontSize: 13,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: 1.5,
+                  letterSpacing: 1.8,
                 ),
               ),
             ),
@@ -2035,11 +2041,11 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 ),
                 child: Text(
                   _isPinCopied ? i18n.t('race_pin_copied') : '🔑 $pin',
-                  style: const TextStyle(
+                  style: AppTheme.pinCodeStyle(
                     color: AppColors.cyan,
-                    fontFamily: 'monospace',
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
                   ),
                 ),
               ),

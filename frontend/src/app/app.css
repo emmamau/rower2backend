@@ -739,7 +739,9 @@ body.app-pseudo-fullscreen .game-container {
   font-size: 0.72rem;
 }
 .timer-pairing-code-pill .pair-code-num {
-  font-family: monospace;
+  font-family: var(--font-pin);
+  font-variant-numeric: slashed-zero tabular-nums;
+  font-feature-settings: "zero" 1, "tnum" 1;
   font-size: 1rem;
   font-weight: 900;
   color: #ffe600;
@@ -4641,7 +4643,9 @@ select:autofill:focus {
   color: #94a3b8;
 }
 .code-glow-digits {
-  font-family: var(--font-race, 'Courier New', monospace);
+  font-family: var(--font-pin);
+  font-variant-numeric: slashed-zero tabular-nums;
+  font-feature-settings: "zero" 1, "tnum" 1;
   font-size: clamp(2.2rem, 5vw, 3.2rem);
   font-weight: 900;
   letter-spacing: 8px;
@@ -4792,7 +4796,9 @@ select:autofill:focus {
   transform: translateY(-1px);
 }
 .code-digits-compact {
-  font-family: var(--font-race, 'Courier New', monospace);
+  font-family: var(--font-pin);
+  font-variant-numeric: slashed-zero tabular-nums;
+  font-feature-settings: "zero" 1, "tnum" 1;
   font-size: 1.5rem;
   font-weight: 900;
   letter-spacing: 4px;
@@ -4883,7 +4889,9 @@ select:autofill:focus {
   text-align: center;
 }
 .code-glow-digits-profile {
-  font-family: var(--font-race, monospace);
+  font-family: var(--font-pin);
+  font-variant-numeric: slashed-zero tabular-nums;
+  font-feature-settings: "zero" 1, "tnum" 1;
   font-size: 2rem;
   font-weight: 900;
   letter-spacing: 6px;
@@ -5103,6 +5111,13 @@ body.rigid-viewport {
   transition: all 0.2s ease;
 }
 
+.rwb-pin-pill strong {
+  font-family: var(--font-pin);
+  font-variant-numeric: slashed-zero tabular-nums;
+  font-feature-settings: "zero" 1, "tnum" 1;
+  letter-spacing: 1.2px;
+}
+
 .rwb-pin-pill:hover {
   background: rgba(0, 240, 255, 0.28);
   border-color: #00f0ff;
@@ -5217,8 +5232,11 @@ body.rigid-viewport {
 }
 
 .rwb-pin-val {
+  font-family: var(--font-pin);
+  font-variant-numeric: slashed-zero tabular-nums;
+  font-feature-settings: "zero" 1, "tnum" 1;
   font-size: 0.95rem;
-  letter-spacing: 1px;
+  letter-spacing: 1.2px;
 }
 
 .rwb-time-group {
@@ -7959,7 +7977,9 @@ app-cockpit-view {
 }
 
 .guidance-code-digits {
-  font-family: monospace;
+  font-family: var(--font-pin);
+  font-variant-numeric: slashed-zero tabular-nums;
+  font-feature-settings: "zero" 1, "tnum" 1;
   font-size: 2.2rem;
   font-weight: 900;
   letter-spacing: 6px;
@@ -10767,6 +10787,9 @@ app-cockpit-view {
 }
 
 .invite-pin-digits {
+  font-family: var(--font-pin);
+  font-variant-numeric: slashed-zero tabular-nums;
+  font-feature-settings: "zero" 1, "tnum" 1;
   font-size: 2.75rem;
   font-weight: 900;
   letter-spacing: 6px;
@@ -11196,7 +11219,9 @@ app-cockpit-view {
 }
 
 .sf-pin-digits {
-  font-family: 'Courier New', Courier, monospace;
+  font-family: var(--font-pin);
+  font-variant-numeric: slashed-zero tabular-nums;
+  font-feature-settings: "zero" 1, "tnum" 1;
   font-size: clamp(3.2rem, 11vw, 5rem);
   font-weight: 900;
   letter-spacing: 0.35em;

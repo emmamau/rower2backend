@@ -1045,12 +1045,11 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                 HapticFeedback.lightImpact();
                 _submitPinJoin();
               },
-              style: const TextStyle(
+              style: AppTheme.pinCodeStyle(
                 color: Colors.white,
                 fontSize: 13.5,
                 fontWeight: FontWeight.w800,
-                letterSpacing: 1.4,
-                fontFamily: 'monospace',
+                letterSpacing: 1.6,
               ),
               decoration: InputDecoration(
                 counterText: '',

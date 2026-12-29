@@ -1594,8 +1594,7 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
                     fit: BoxFit.scaleDown,
                     child: SelectableText(
                       garmin.pairingCode!,
-                      style: TextStyle(
-                        fontFamily: 'monospace',
+                      style: AppTheme.pinCodeStyle(
                         fontSize: compact ? 22 : 26,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 6,

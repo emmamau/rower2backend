@@ -113,7 +113,7 @@
             (click)="openWatchGuidanceRequest.emit()"
             [title]="i18n.t('HEADER_PIN_TAP_TIP')">
             <span>⌚ {{ i18n.t('HEADER_PIN_PREFIX') }}</span>
-            <strong>{{ pairingCode }}</strong>
+            <strong class="pin-code-font">{{ pairingCode }}</strong>
             <span class="dsb-pin-timer">⏱️ {{ formattedPairingCountdown }}</span>
           </button>
         }
@@ -287,7 +287,7 @@
       <div class="cyber-code-stage">
         <div class="code-instruction-banner">
           <span class="step-num">1</span>
-          <span>{{ i18n.t('HOME_PIN_STEP_BEFORE') }} <strong>{{ i18n.t('HOME_PIN_STEP_STRONG') }}</strong> {{ i18n.t('HOME_PIN_STEP_AFTER') }} <strong>[{{ pairingCode }}]</strong><!-- sélectionnez <strong>« Entrer un code »</strong> (ou « Entrer un code PIN ») et saisissez votre code PIN --></span>
+          <span>{{ i18n.t('HOME_PIN_STEP_BEFORE') }} <strong>{{ i18n.t('HOME_PIN_STEP_STRONG') }}</strong> {{ i18n.t('HOME_PIN_STEP_AFTER') }} <strong class="pin-code-font">[{{ pairingCode }}]</strong><!-- sélectionnez <strong>« Entrer un code »</strong> (ou « Entrer un code PIN ») et saisissez votre code PIN --></span>
         </div>
 
         <div class="code-digits-wrapper">

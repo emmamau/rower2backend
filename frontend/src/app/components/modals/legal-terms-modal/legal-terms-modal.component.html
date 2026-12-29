@@ -260,7 +260,7 @@
     @if (pairingCode) {
       <div class="guidance-active-code-box">
         <span class="guidance-code-lbl">{{ i18n.t('GUIDE_PIN_LABEL') }}</span>
-        <strong class="guidance-code-digits">{{ pairingCode }}</strong>
+        <strong class="guidance-code-digits pin-code-font">{{ pairingCode }}</strong>
         <span class="guidance-code-timer">⏱️ {{ i18n.t('GUIDE_PIN_VALID_FOR', { time: formattedPairingCountdown }) }}</span>
       </div>
     }

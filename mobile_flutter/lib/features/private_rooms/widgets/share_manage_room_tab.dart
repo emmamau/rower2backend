@@ -322,11 +322,11 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                           const SizedBox(height: 2),
                           Text(
                             pin.isNotEmpty ? pin : '----',
-                            style: const TextStyle(
+                            style: AppTheme.pinCodeStyle(
                               color: AppColors.cyan,
                               fontSize: 24,
                               fontWeight: FontWeight.w900,
-                              letterSpacing: 3,
+                              letterSpacing: 3.5,
                             ),
                           ),
                         ],

@@ -646,12 +646,11 @@ class _PrivateRoomWaitingOverlayState
                 _pinCopied
                     ? i18n.t('race_pin_copied_upper')
                     : i18n.t('race_pin_label_with_key', {'pin': pin}),
-                style: const TextStyle(
+                style: AppTheme.pinCodeStyle(
                   color: AppColors.cyan,
-                  fontFamily: 'monospace',
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: 1.2,
+                  letterSpacing: 1.4,
                 ),
               ),
               const SizedBox(width: 6),
@@ -755,12 +754,11 @@ class _PrivateRoomWaitingOverlayState
                   _pinCopied
                       ? i18n.t('race_pin_copied_upper')
                       : i18n.t('race_pin_label_with_key', {'pin': pin}),
-                  style: TextStyle(
+                  style: AppTheme.pinCodeStyle(
                     color: AppColors.cyan,
-                    fontFamily: 'monospace',
                     fontSize: isCompactLandscape ? 15 : 18,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 2.0,
+                    letterSpacing: 2.2,
                   ),
                 ),
                 const SizedBox(width: 8),

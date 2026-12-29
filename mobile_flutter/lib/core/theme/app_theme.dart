@@ -1,3 +1,4 @@
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 
 class AppColors {
@@ -22,6 +23,30 @@ class AppColors {
 }
 
 class AppTheme {
+  /// Police monospace à zéro barré (`0` vs `O`) dédiée aux codes PIN.
+  static const String pinFontFamily = 'PinMono';
+  static const List<FontFeature> pinFontFeatures = [
+    FontFeature.slashedZero(),
+    FontFeature.tabularFigures(),
+  ];
+
+  static TextStyle pinCodeStyle({
+    double? fontSize,
+    FontWeight fontWeight = FontWeight.w800,
+    Color? color,
+    double? letterSpacing,
+  }) {
+    return TextStyle(
+      fontFamily: pinFontFamily,
+      fontFamilyFallback: const ['monospace'],
+      fontFeatures: pinFontFeatures,
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      color: color,
+      letterSpacing: letterSpacing,
+    );
+  }
+
   static ThemeData get darkTheme {
     return ThemeData(
       brightness: Brightness.dark,

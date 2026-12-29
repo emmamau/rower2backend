@@ -177,9 +177,24 @@ class MyRoomsTab extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        '${i18n.t('race_pin_label', {'pin': pin})} · ${_localizedGameMode(room.gameMode, i18n)} · ${_localizedRoomStatus(room.status, i18n)}',
-                        style: const TextStyle(color: Colors.white60, fontSize: 12),
+                      Text.rich(
+                        TextSpan(
+                          style: const TextStyle(color: Colors.white60, fontSize: 12),
+                          children: [
+                            TextSpan(
+                              text: i18n.t('race_pin_label', {'pin': pin}),
+                              style: AppTheme.pinCodeStyle(
+                                color: AppColors.cyan,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.0,
+                              ),
+                            ),
+                            TextSpan(
+                              text: ' · ${_localizedGameMode(room.gameMode, i18n)} · ${_localizedRoomStatus(room.status, i18n)}',
+                            ),
+                          ],
+                        ),
                       ),
                       if (room.scheduledStartTime != null && room.scheduledStartTime!.isNotEmpty) ...[
                         Builder(

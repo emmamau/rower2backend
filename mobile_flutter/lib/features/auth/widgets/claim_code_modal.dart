@@ -470,7 +470,7 @@ class _ClaimCodeModalState extends ConsumerState<ClaimCodeModal> {
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
                   ],
-                  style: const TextStyle(
+                  style: AppTheme.pinCodeStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 6,

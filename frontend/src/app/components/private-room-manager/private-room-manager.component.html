@@ -309,7 +309,7 @@
         <div class="priv-watch-pending-alert" role="status">
           <span class="priv-watch-alert-badge">{{ i18n.t('WATCH_PENDING_BADGE') }}</span>
           <span class="priv-watch-alert-text">
-            {{ i18n.t('WATCH_PENDING_AUTO_BEFORE') }} <strong>{{ activeRoomPin || '----' }}</strong> {{ i18n.t('WATCH_PENDING_AUTO_AFTER') }}
+            {{ i18n.t('WATCH_PENDING_AUTO_BEFORE') }} <strong class="pin-code-font">{{ activeRoomPin || '----' }}</strong> {{ i18n.t('WATCH_PENDING_AUTO_AFTER') }}
           </span>
         </div>
       }
@@ -2087,7 +2087,7 @@
                     <div class="priv-saved-codes">
                       <span>{{ i18n.t('PRIV_CODE_LABEL') }} <code>{{ salon.code }}</code></span>
                       @if (salon.pinCode) {
-                        <span>{{ i18n.t('PRIV_PIN_GARMIN_LABEL') }}: <strong>{{ salon.pinCode }}</strong></span>
+                        <span>{{ i18n.t('PRIV_PIN_GARMIN_LABEL') }}: <strong class="pin-code-font">{{ salon.pinCode }}</strong></span>
                       }
                       @if (isSalonScheduled(salon)) {
                         <span class="priv-schedule-chip">{{ getSalonScheduledDisplay(salon) }}</span>

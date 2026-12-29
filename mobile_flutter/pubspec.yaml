@@ -56,3 +56,7 @@ flutter:
   shaders:
     - shaders/water_ultra.frag
     - shaders/pbr_mobile_ultra.frag
+  fonts:
+    - family: PinMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Bold.ttf

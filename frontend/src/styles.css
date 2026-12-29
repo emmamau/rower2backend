@@ -1,3 +1,11 @@
+@font-face {
+  font-family: 'PinMono';
+  src: url('/fonts/JetBrainsMono-Bold.woff2') format('woff2');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
   --bg-deep: #060913;
@@ -14,6 +22,7 @@
   --text-main: #ffffff;
   --text-dim: #e2e8f0;
   --font-race: 'Impact', 'Segoe UI Black', -apple-system, sans-serif;
+  --font-pin: 'PinMono', 'JetBrains Mono', 'Fira Code', 'Consolas', 'DejaVu Sans Mono', monospace;
   --brand-title-gradient: linear-gradient(90deg, #00E5FF 0%, #6EE7B7 25%, #FACC15 50%, #FB923C 75%, #F43F5E 100%);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -99,6 +108,12 @@ button:hover:not(:disabled),
   -webkit-text-fill-color: transparent;
   color: transparent;
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+}
+
+.pin-code-font {
+  font-family: var(--font-pin) !important;
+  font-variant-numeric: slashed-zero tabular-nums;
+  font-feature-settings: "zero" 1, "tnum" 1;
 }
 
 input,
