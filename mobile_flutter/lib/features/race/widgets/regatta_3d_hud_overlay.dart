@@ -505,7 +505,7 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
       final officialDist = myRacer.dist > 0 ? myRacer.dist : metrics.totalDistance;
       final clampedCovered = myRacer.isFinished
           ? target
-          : officialDist.clamp(0, math.max(0, target - 1));
+          : officialDist.clamp(0, math.max(0, target - 1)).toInt();
       covered = clampedCovered;
       remaining = myRacer.isFinished ? 0 : math.max(1, target - clampedCovered);
     } else {

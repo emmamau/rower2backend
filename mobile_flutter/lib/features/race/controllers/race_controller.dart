@@ -324,8 +324,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final m = _bleService.currentMetrics;
     final isStillMoving = m.instantPower > 0 || m.strokeRate > 0.0 || m.isMoving;
 
-    final hasLocalRower = _bleService.isHardwareReady(allowTestMode: true) ||
-        _bleService.currentStatus == BleConnectionStatus.connected;
+    final hasLocalRower =
+        _bleService.currentStatus == BleConnectionStatus.connected ||
+            _bleService.isVirtualRower;
     final clearReadOnlyOnStart = !state.isSpectatorOnly && hasLocalRower;
     if (isStillMoving && !state.isSpectatorOnly && !_bleService.isVirtualRower) {
       state = state.copyWith(
@@ -1826,7 +1827,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         final targetDistD = state.targetDistance > 0 ? state.targetDistance.toDouble() : 2000.0;
         final maxPreFinish = targetDistD > 1.0 ? targetDistD - 0.5 : targetDistD;
         final nextExact = exactDistVal > 0
-            ? exactDistVal.clamp(0.0, maxPreFinish)
+            ? exactDistVal.clamp(0.0, maxPreFinish).toDouble()
             : cur.exactDist;
         final wattsVal = state.myMetrics.instantPower;
         final speedMs = wattsVal > 0
@@ -2529,9 +2530,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
     bool newlyFinishedByServer = false;
     final myClientId = _socketService.socketId ?? '';
     final garminPairedLocal = _isGarminPaired?.call() ?? false;
-    final bleConnected = _bleService.currentStatus == BleConnectionStatus.connected ||
-        _bleService.isHardwareReady(allowTestMode: true);
-    final localRowerActive = _bleService.isPhysicalRowerConnected || _bleService.isVirtualRower;
+    final bleConnected =
+        _bleService.currentStatus == BleConnectionStatus.connected ||
+            _bleService.isVirtualRower;
+    final localRowerActive =
+        _bleService.isPhysicalRowerConnected || _bleService.isVirtualRower;
 
     for (final r in merged) {
       if (_isSameUserId(r.userId, state.myUserId)) {
@@ -2809,7 +2812,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       final syncedNow = _socketService.getSyncedServerNowMs();
       final clearReadOnlyOnRun = !state.isSpectatorOnly &&
           (_bleService.currentStatus == BleConnectionStatus.connected ||
-              _bleService.isHardwareReady(allowTestMode: true));
+              _bleService.isVirtualRower);
       if (state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
         try {
           HapticFeedback.heavyImpact().catchError((_) {});

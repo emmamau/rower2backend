@@ -330,7 +330,7 @@ class TelemetryHudBar extends ConsumerWidget {
       final resolvedDist = officialMyDist > 0 ? officialMyDist : metrics.totalDistance;
       distCovered = officialMyFinished
           ? target
-          : resolvedDist.clamp(0, math.max(0, target - 1));
+          : resolvedDist.clamp(0, math.max(0, target - 1)).toInt();
       distRemaining = officialMyFinished ? 0 : math.max(1, target - distCovered);
     } else {
       distCovered = metrics.totalDistance;
