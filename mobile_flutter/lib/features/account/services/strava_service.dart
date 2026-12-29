@@ -122,14 +122,28 @@ class StravaStatusNotifier extends StateNotifier<StravaStatus> {
 
 /// Carte Strava dans Mon Compte : retourne SizedBox.shrink() tant que les clés Strava
 /// ne sont pas activées sur le serveur (strictement invisible pour l'utilisateur).
-class StravaAccountCard extends ConsumerStatefulWidget {
+class StravaAccountCard extends StatelessWidget {
   const StravaAccountCard({super.key});
 
   @override
-  ConsumerState<StravaAccountCard> createState() => _StravaAccountCardState();
+  Widget build(BuildContext context) {
+    try {
+      ProviderScope.containerOf(context, listen: false);
+    } catch (_) {
+      return const SizedBox.shrink();
+    }
+    return const _StravaAccountCardBody();
+  }
 }
 
-class _StravaAccountCardState extends ConsumerState<StravaAccountCard> {
+class _StravaAccountCardBody extends ConsumerStatefulWidget {
+  const _StravaAccountCardBody();
+
+  @override
+  ConsumerState<_StravaAccountCardBody> createState() => _StravaAccountCardState();
+}
+
+class _StravaAccountCardState extends ConsumerState<_StravaAccountCardBody> {
   static const Color _stravaOrange = Color(0xFFFC4C02);
   bool _busy = false;
 
@@ -203,7 +217,7 @@ class _StravaAccountCardState extends ConsumerState<StravaAccountCard> {
                     color: _stravaOrange.withOpacity(0.16),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.directions_boat_filled_outlined,
+                  child: const Icon(Icons.rowing,
                       color: _stravaOrange, size: 18),
                 ),
                 const SizedBox(width: 10),
@@ -297,19 +311,36 @@ class _StravaAccountCardState extends ConsumerState<StravaAccountCard> {
 }
 
 /// Bouton/badge d'envoi manuel Strava dans le détail d'une activité.
-/// Strictement invisible (SizedBox.shrink) tant que Strava n'est pas activé et associé.
-class StravaActivityUploadRow extends ConsumerStatefulWidget {
+/// Strictement invisible (SizedBox.shrink) tant que Strava n'est pas activé et associé
+/// (ou hors d'un ProviderScope, par exemple dans des tests widgets isolés).
+class StravaActivityUploadRow extends StatelessWidget {
   final Map<String, dynamic> activity;
 
   const StravaActivityUploadRow({super.key, required this.activity});
 
   @override
-  ConsumerState<StravaActivityUploadRow> createState() =>
+  Widget build(BuildContext context) {
+    try {
+      ProviderScope.containerOf(context, listen: false);
+    } catch (_) {
+      return const SizedBox.shrink();
+    }
+    return _StravaActivityUploadRowBody(activity: activity);
+  }
+}
+
+class _StravaActivityUploadRowBody extends ConsumerStatefulWidget {
+  final Map<String, dynamic> activity;
+
+  const _StravaActivityUploadRowBody({required this.activity});
+
+  @override
+  ConsumerState<_StravaActivityUploadRowBody> createState() =>
       _StravaActivityUploadRowState();
 }
 
 class _StravaActivityUploadRowState
-    extends ConsumerState<StravaActivityUploadRow> {
+    extends ConsumerState<_StravaActivityUploadRowBody> {
   static const Color _stravaOrange = Color(0xFFFC4C02);
   bool _uploading = false;
   bool _syncedLocally = false;
@@ -377,7 +408,9 @@ class _StravaActivityUploadRowState
                           _uploading = false;
                           if (ok) {
                             _syncedLocally = true;
-                            widget.activity['stravaUploadStatus'] = 'synced';
+                            try {
+                              widget.activity['stravaUploadStatus'] = 'synced';
+                            } catch (_) {}
                           }
                         });
                         if (!ok) {

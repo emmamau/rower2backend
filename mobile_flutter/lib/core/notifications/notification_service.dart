@@ -302,19 +302,23 @@ class NotificationService {
   }
 
   Future<void> syncLanguagePreference(String lang) async {
-    final storage = _ref.read(secureStorageServiceProvider);
-    final jwt = await storage.getJwtToken();
-    if (jwt == null || jwt.trim().isEmpty) return;
-    final apiClient = _ref.read(apiClientProvider);
     try {
-      await apiClient.updateUserLanguage(lang);
+      final storage = _ref.read(secureStorageServiceProvider);
+      final jwt = await storage.getJwtToken();
+      if (jwt == null || jwt.trim().isEmpty) return;
+      final apiClient = _ref.read(apiClientProvider);
+      try {
+        await apiClient.updateUserLanguage(lang);
+      } catch (_) {
+        // Best-effort
+      }
+      try {
+        await apiClient.updateNotificationPreferences(language: lang);
+      } catch (_) {
+        // Best-effort
+      }
     } catch (_) {
-      // Best-effort
-    }
-    try {
-      await apiClient.updateNotificationPreferences(language: lang);
-    } catch (_) {
-      // Best-effort
+      // Best-effort (ex. tests unitaires sans plugin FlutterSecureStorage)
     }
   }
 
