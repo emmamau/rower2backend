@@ -1018,6 +1018,19 @@ export class RaceManager {
     return Math.max(updatedAtMs, startMs);
   }
 
+  public static computeAgeCategoryLabel(birthYear?: number, currentYear: number = new Date().getFullYear()): string | undefined {
+    if (!birthYear || !Number.isInteger(birthYear) || birthYear < 1900 || birthYear > currentYear) {
+      return undefined;
+    }
+    const age = currentYear - birthYear;
+    if (age < 19) return "U19";
+    if (age <= 29) return "Senior";
+    if (age <= 39) return "Master A";
+    if (age <= 49) return "Master B";
+    if (age <= 59) return "Master C";
+    return "Master D+";
+  }
+
   public static toLiveMetrics(sortedRows: any[], race?: RaceState | null): LiveRacerMetric[] {
     const usedLanes = new Set<number>();
     const preassignedLanes = new Map<string, number>();
@@ -1161,7 +1174,23 @@ export class RaceManager {
       const heartRate = (getVal("lastHeartRate") as number) || undefined;
       const rawCalories = Number(getVal("totalEnergy"));
       const calories = Number.isFinite(rawCalories) && rawCalories >= 0 ? Math.round(rawCalories) : undefined;
-      const country = getVal("country") || undefined;
+      const country =
+        getVal("country") ||
+        (!isBot ? (userObj?.country || userObj?.pays) : undefined) ||
+        participantInfo?.country ||
+        undefined;
+      const gender = !isBot
+        ? (String(userObj?.gender || userObj?.sexe || getVal("gender") || "").trim() || undefined)
+        : undefined;
+      const rawBirthYear = !isBot
+        ? Number(userObj?.birthYear || userObj?.anneeNaissance || getVal("birthYear") || 0)
+        : 0;
+      const currentYear = new Date().getFullYear();
+      const birthYear =
+        Number.isInteger(rawBirthYear) && rawBirthYear >= 1900 && rawBirthYear <= currentYear
+          ? rawBirthYear
+          : undefined;
+      const ageCategory = RaceManager.computeAgeCategoryLabel(birthYear, currentYear);
       const status = getVal("status") || "in_progress";
       const isRacePreStart = Boolean(race && (race.status === "LOBBY" || race.status === "COUNTDOWN"));
       const elapsedTime = isRacePreStart
@@ -1232,6 +1261,9 @@ export class RaceManager {
         heartRate,
         calories,
         country,
+        ...(gender ? { gender } : {}),
+        ...(birthYear ? { birthYear } : {}),
+        ...(ageCategory ? { ageCategory } : {}),
         status,
         elapsedTime,
         ...(finishedAtMs !== undefined ? { finishedAtMs } : {}),

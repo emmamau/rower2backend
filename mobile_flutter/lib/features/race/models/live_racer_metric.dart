@@ -10,6 +10,9 @@ class LiveRacerMetric {
   final double spm;
   final int? heartRate;
   final String? country;
+  final String? gender;
+  final int? birthYear;
+  final String? ageCategory;
   final String status;
   final int? elapsedTime;
   final int? finishedAtMs;
@@ -35,6 +38,9 @@ class LiveRacerMetric {
     required this.spm,
     this.heartRate,
     this.country,
+    this.gender,
+    this.birthYear,
+    this.ageCategory,
     required this.status,
     this.elapsedTime,
     this.finishedAtMs,
@@ -80,6 +86,9 @@ class LiveRacerMetric {
     double? spm,
     int? heartRate,
     String? country,
+    String? gender,
+    int? birthYear,
+    String? ageCategory,
     String? status,
     int? elapsedTime,
     int? finishedAtMs,
@@ -107,6 +116,9 @@ class LiveRacerMetric {
       spm: spm ?? this.spm,
       heartRate: heartRate ?? this.heartRate,
       country: country ?? this.country,
+      gender: gender ?? this.gender,
+      birthYear: birthYear ?? this.birthYear,
+      ageCategory: ageCategory ?? this.ageCategory,
       status: status ?? this.status,
       elapsedTime: elapsedTime ?? this.elapsedTime,
       finishedAtMs: finishedAtMs ?? this.finishedAtMs,
@@ -148,6 +160,13 @@ class LiveRacerMetric {
         ? rawInactivity.toDouble()
         : null;
 
+    final rawBirthYear = map['birthYear'] ?? map['anneeNaissance'];
+    final parsedBirthYear = rawBirthYear is num
+        ? rawBirthYear.toInt()
+        : int.tryParse(rawBirthYear?.toString() ?? '');
+    final rawGender = (map['gender'] ?? map['sexe'])?.toString().trim();
+    final rawAgeCat = (map['ageCategory'] ?? map['category'])?.toString().trim();
+
     return LiveRacerMetric(
       lane: map['lane'] is num ? (map['lane'] as num).toInt() : 1,
       userId: uid,
@@ -160,6 +179,9 @@ class LiveRacerMetric {
       spm: rawSpm is num ? rawSpm.toDouble() : 0.0,
       heartRate: map['heartRate'] is num ? (map['heartRate'] as num).toInt() : null,
       country: map['country']?.toString(),
+      gender: (rawGender != null && rawGender.isNotEmpty) ? rawGender : null,
+      birthYear: (parsedBirthYear != null && parsedBirthYear >= 1900) ? parsedBirthYear : null,
+      ageCategory: (rawAgeCat != null && rawAgeCat.isNotEmpty) ? rawAgeCat : null,
       status: map['status']?.toString() ?? 'waiting',
       elapsedTime: map['elapsedTime'] is num ? (map['elapsedTime'] as num).toInt() : null,
       finishedAtMs: map['finishedAtMs'] is num ? (map['finishedAtMs'] as num).toInt() : null,

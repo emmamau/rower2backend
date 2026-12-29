@@ -451,6 +451,41 @@ class _RegattaSettingsSheetState extends ConsumerState<RegattaSettingsSheet> {
                             ),
                           ],
                         ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            const Text('🌍', style: TextStyle(fontSize: 15)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    i18n.t('race_settings_3d_lb_meta'),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    i18n.t('race_settings_3d_lb_meta_desc'),
+                                    style: const TextStyle(
+                                      color: Colors.white54,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch.adaptive(
+                              key: const Key('settings_3d_lb_meta_switch'),
+                              value: prefs.showLeaderboardPlayerMeta3D,
+                              activeColor: AppColors.cyan,
+                              onChanged: notifier.setShowLeaderboardPlayerMeta3D,
+                            ),
+                          ],
+                        ),
                       ],
                         const SizedBox(height: 10),
                         Row(

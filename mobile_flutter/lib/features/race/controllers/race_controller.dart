@@ -2500,6 +2500,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
         speedMs: double.parse(computedSpeedMs.toStringAsFixed(3)),
         watts: wattsVal,
         split: c2Split,
+        country: (m.country != null && m.country!.trim().isNotEmpty) ? m.country : existing?.country,
+        gender: (m.gender != null && m.gender!.trim().isNotEmpty) ? m.gender : existing?.gender,
+        birthYear: m.birthYear ?? existing?.birthYear,
+        ageCategory: (m.ageCategory != null && m.ageCategory!.trim().isNotEmpty)
+            ? m.ageCategory
+            : existing?.ageCategory,
         status: safeStatus,
         finishedAtMs: existing?.finishedAtMs ?? m.finishedAtMs,
         inactivityRemainingSec: clearInactivity ? null : m.inactivityRemainingSec,

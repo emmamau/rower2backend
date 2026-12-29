@@ -897,6 +897,8 @@ const Map<String, String> stringsEn = {
   'race_settings_3d_highlight_lane': 'Highlight my water lane',
   'race_settings_3d_highlight_lane_desc': 'Tints and illuminates your lane in 3D view',
   'race_settings_3d_highlight_lane_color': 'Lane highlight colour',
+  'race_settings_3d_lb_meta': 'Player details in 3D leaderboard',
+  'race_settings_3d_lb_meta_desc': 'Shows country flag, gender icon and age category in parentheses',
   'race_settings_3d_speaker': 'Speaker Mode (3D Commentary)',
   'race_settings_3d_speaker_desc': 'Displays live race commentary popups in the centre of the 3D view',
   'race_speaker_abandoned': '{name} just abandoned the race',

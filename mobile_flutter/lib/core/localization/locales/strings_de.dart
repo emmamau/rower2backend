@@ -897,6 +897,8 @@ const Map<String, String> stringsDe = {
   'race_settings_3d_highlight_lane': 'Meine Bahn hervorheben',
   'race_settings_3d_highlight_lane_desc': 'Färbt und beleuchtet deine Bahn in der 3D-Ansicht',
   'race_settings_3d_highlight_lane_color': 'Bahnfarbe',
+  'race_settings_3d_lb_meta': 'Spielerinfos in der 3D-Rangliste',
+  'race_settings_3d_lb_meta_desc': 'Zeigt Landesflagge, Geschlechtssymbol und Altersklasse in Klammern',
   'race_settings_3d_speaker': 'Speaker-Modus (3D-Kommentar)',
   'race_settings_3d_speaker_desc': 'Zeigt wichtige Rennereignisse als Popup in der Mitte der 3D-Ansicht',
   'race_speaker_abandoned': '{name} hat das Rennen aufgegeben',

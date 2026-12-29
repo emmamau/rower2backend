@@ -897,6 +897,8 @@ const Map<String, String> stringsEs = {
   'race_settings_3d_highlight_lane': 'Resaltar mi calle de agua',
   'race_settings_3d_highlight_lane_desc': 'Colorea e ilumina tu calle en la vista 3D',
   'race_settings_3d_highlight_lane_color': 'Color de la calle',
+  'race_settings_3d_lb_meta': 'Info de jugadores en clasificación 3D',
+  'race_settings_3d_lb_meta_desc': 'Muestra bandera, sexo y categoría de edad entre paréntesis',
   'race_settings_3d_speaker': 'Modo Speaker (Comentarista 3D)',
   'race_settings_3d_speaker_desc': 'Muestra anuncios en el centro de la pantalla con los eventos de la carrera',
   'race_speaker_abandoned': '{name} acaba de abandonar',

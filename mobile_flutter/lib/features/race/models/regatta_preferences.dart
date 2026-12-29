@@ -312,6 +312,7 @@ class RegattaPreferences {
   final bool highlightMyLane3D;
   final Color myLaneHighlightColor3D;
   final bool enableSpeaker3D;
+  final bool showLeaderboardPlayerMeta3D;
 
   const RegattaPreferences({
     this.zoomLevel = 1.0,
@@ -334,6 +335,7 @@ class RegattaPreferences {
     this.highlightMyLane3D = false,
     this.myLaneHighlightColor3D = const Color(0xFF00E5FF),
     this.enableSpeaker3D = false,
+    this.showLeaderboardPlayerMeta3D = false,
   });
 
   static List<RegattaMetricKey> normalizeHud3DLeftMetrics(
@@ -413,6 +415,7 @@ class RegattaPreferences {
     bool? highlightMyLane3D,
     Color? myLaneHighlightColor3D,
     bool? enableSpeaker3D,
+    bool? showLeaderboardPlayerMeta3D,
   }) {
     return RegattaPreferences(
       zoomLevel: zoomLevel ?? this.zoomLevel,
@@ -436,6 +439,8 @@ class RegattaPreferences {
       highlightMyLane3D: highlightMyLane3D ?? this.highlightMyLane3D,
       myLaneHighlightColor3D: myLaneHighlightColor3D ?? this.myLaneHighlightColor3D,
       enableSpeaker3D: enableSpeaker3D ?? this.enableSpeaker3D,
+      showLeaderboardPlayerMeta3D:
+          showLeaderboardPlayerMeta3D ?? this.showLeaderboardPlayerMeta3D,
     );
   }
 
@@ -524,6 +529,7 @@ class RegattaPreferences {
         const Color(0xFF00E5FF),
       ),
       enableSpeaker3D: map['enableSpeaker3D'] == true,
+      showLeaderboardPlayerMeta3D: map['showLeaderboardPlayerMeta3D'] == true,
     );
   }
 
@@ -549,6 +555,7 @@ class RegattaPreferences {
         'myLaneHighlightColor3D':
             KayakCustomization.colorToHex(myLaneHighlightColor3D),
         'enableSpeaker3D': enableSpeaker3D,
+        'showLeaderboardPlayerMeta3D': showLeaderboardPlayerMeta3D,
       };
 }
 
@@ -624,6 +631,7 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
           highlightMyLane3D: _dirtyBeforeLoad.contains('highlightMyLane3D') ? state.highlightMyLane3D : stored.highlightMyLane3D,
           myLaneHighlightColor3D: _dirtyBeforeLoad.contains('myLaneHighlightColor3D') ? state.myLaneHighlightColor3D : stored.myLaneHighlightColor3D,
           enableSpeaker3D: _dirtyBeforeLoad.contains('enableSpeaker3D') ? state.enableSpeaker3D : stored.enableSpeaker3D,
+          showLeaderboardPlayerMeta3D: _dirtyBeforeLoad.contains('showLeaderboardPlayerMeta3D') ? state.showLeaderboardPlayerMeta3D : stored.showLeaderboardPlayerMeta3D,
         );
       }
     }
@@ -662,6 +670,7 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       highlightMyLane3D: state.highlightMyLane3D,
       myLaneHighlightColor3D: state.myLaneHighlightColor3D,
       enableSpeaker3D: state.enableSpeaker3D,
+      showLeaderboardPlayerMeta3D: state.showLeaderboardPlayerMeta3D,
     );
     await _enqueueLocalWrite(state.toMap());
   }
@@ -905,6 +914,12 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
   void setEnableSpeaker3D(bool enabled) {
     _markDirty('enableSpeaker3D');
     state = state.copyWith(enableSpeaker3D: enabled);
+    _save(syncBackend: false);
+  }
+
+  void setShowLeaderboardPlayerMeta3D(bool enabled) {
+    _markDirty('showLeaderboardPlayerMeta3D');
+    state = state.copyWith(showLeaderboardPlayerMeta3D: enabled);
     _save(syncBackend: false);
   }
 

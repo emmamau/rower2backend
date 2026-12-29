@@ -15,6 +15,9 @@ export interface LiveRacerMetric {
   spm: number;
   heartRate?: number;
   country?: string;
+  gender?: string;
+  birthYear?: number;
+  ageCategory?: string;
   status: string;
   elapsedTime?: number;
   finishedAtMs?: number;

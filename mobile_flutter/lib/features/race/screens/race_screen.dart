@@ -1118,6 +1118,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         racers: sessionState.racers,
                         myUserId: myUserId,
                         followedUserId: _followedUserId ?? myUserId,
+                        showPlayerMeta: regattaPrefs.showLeaderboardPlayerMeta3D,
                         onSelectRacer: (uid) => _setFollowedCamera(uid, myUserId),
                         onClose: () => ref
                             .read(regattaPreferencesProvider.notifier)

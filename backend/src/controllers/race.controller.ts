@@ -1027,6 +1027,23 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
           : (rawBreakdown || undefined);
 
         const assignedLane = resolvedLeaderboardLanes[idx] || (idx + 1);
+        const resolvedCountry =
+          (!isBot ? (storedUser?.country || storedUser?.pays) : undefined) ||
+          participantInfo?.country ||
+          getVal("country") ||
+          undefined;
+        const resolvedGender = !isBot
+          ? (String(storedUser?.gender || storedUser?.sexe || getVal("gender") || "").trim() || undefined)
+          : undefined;
+        const rawBirthYear = !isBot
+          ? Number(storedUser?.birthYear || storedUser?.anneeNaissance || getVal("birthYear") || 0)
+          : 0;
+        const curYear = new Date().getFullYear();
+        const resolvedBirthYear =
+          Number.isInteger(rawBirthYear) && rawBirthYear >= 1900 && rawBirthYear <= curYear
+            ? rawBirthYear
+            : undefined;
+        const resolvedAgeCategory = RaceManager.computeAgeCategoryLabel(resolvedBirthYear, curYear);
 
         return {
           position: rank,
@@ -1037,6 +1054,10 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
           isSimulated,
           isEstimated: Boolean(getVal("isEstimated")),
           isPaired,
+          ...(resolvedCountry ? { country: resolvedCountry } : {}),
+          ...(resolvedGender ? { gender: resolvedGender } : {}),
+          ...(resolvedBirthYear ? { birthYear: resolvedBirthYear } : {}),
+          ...(resolvedAgeCategory ? { ageCategory: resolvedAgeCategory } : {}),
           status,
           chrono,
           formattedDuration: chrono,

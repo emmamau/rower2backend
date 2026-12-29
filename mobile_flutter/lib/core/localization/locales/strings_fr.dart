@@ -897,6 +897,8 @@ const Map<String, String> stringsFr = {
   'race_settings_3d_highlight_lane': 'Mettre en évidence ma ligne d\'eau',
   'race_settings_3d_highlight_lane_desc': 'Colore et éclaire votre couloir en vue 3D',
   'race_settings_3d_highlight_lane_color': 'Couleur du couloir',
+  'race_settings_3d_lb_meta': 'Infos joueurs dans le classement 3D',
+  'race_settings_3d_lb_meta_desc': 'Affiche drapeau, sexe et catégorie d\'âge entre parenthèses',
   'race_settings_3d_speaker': 'Mode Speaker (Commentateur 3D)',
   'race_settings_3d_speaker_desc': 'Annonce au centre de l\'écran les événements clés autour de vous',
   'race_speaker_abandoned': '{name} vient d\'abandonner',

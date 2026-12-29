@@ -64,12 +64,168 @@ String formatLeaderboardGapValue({
   return '-${gap}m';
 }
 
+/// Convertit un code pays ISO-2 (ex: `fr`, `de`, `US`) ou un nom de pays en drapeau emoji.
+String? countryToFlagEmoji(String? country) {
+  if (country == null) return null;
+  final raw = country.trim();
+  if (raw.isEmpty) return null;
+  final lower = raw.toLowerCase();
+
+  const nameToIso = <String, String>{
+    'france': 'FR',
+    'allemagne': 'DE',
+    'germany': 'DE',
+    'deutschland': 'DE',
+    'suisse': 'CH',
+    'switzerland': 'CH',
+    'schweiz': 'CH',
+    'belgique': 'BE',
+    'belgium': 'BE',
+    'belgie': 'BE',
+    'belgië': 'BE',
+    'canada': 'CA',
+    'royaume-uni': 'GB',
+    'royaume uni': 'GB',
+    'united kingdom': 'GB',
+    'uk': 'GB',
+    'great britain': 'GB',
+    'angleterre': 'GB',
+    'england': 'GB',
+    'états-unis': 'US',
+    'etats-unis': 'US',
+    'united states': 'US',
+    'usa': 'US',
+    'espagne': 'ES',
+    'spain': 'ES',
+    'españa': 'ES',
+    'italie': 'IT',
+    'italy': 'IT',
+    'italia': 'IT',
+    'pays-bas': 'NL',
+    'pays bas': 'NL',
+    'netherlands': 'NL',
+    'nederland': 'NL',
+    'portugal': 'PT',
+    'australie': 'AU',
+    'australia': 'AU',
+    'nouvelle-zélande': 'NZ',
+    'nouvelle-zelande': 'NZ',
+    'new zealand': 'NZ',
+    'irlande': 'IE',
+    'ireland': 'IE',
+    'maroc': 'MA',
+    'morocco': 'MA',
+    'tunisie': 'TN',
+    'tunisia': 'TN',
+    'algérie': 'DZ',
+    'algerie': 'DZ',
+    'algeria': 'DZ',
+    'japon': 'JP',
+    'japan': 'JP',
+    'brésil': 'BR',
+    'bresil': 'BR',
+    'brazil': 'BR',
+    'brasil': 'BR',
+    'suède': 'SE',
+    'suede': 'SE',
+    'sweden': 'SE',
+    'norvège': 'NO',
+    'norvege': 'NO',
+    'norway': 'NO',
+    'danemark': 'DK',
+    'denmark': 'DK',
+    'finlande': 'FI',
+    'finland': 'FI',
+    'pologne': 'PL',
+    'poland': 'PL',
+    'autriche': 'AT',
+    'austria': 'AT',
+    'österreich': 'AT',
+    'république tchèque': 'CZ',
+    'czechia': 'CZ',
+    'czech republic': 'CZ',
+    'grèce': 'GR',
+    'grece': 'GR',
+    'greece': 'GR',
+    'turquie': 'TR',
+    'turkey': 'TR',
+    'türkiye': 'TR',
+    'hongrie': 'HU',
+    'hungary': 'HU',
+    'luxembourg': 'LU',
+    'mexique': 'MX',
+    'mexico': 'MX',
+    'argentine': 'AR',
+    'argentina': 'AR',
+    'chine': 'CN',
+    'china': 'CN',
+    'corée du sud': 'KR',
+    'south korea': 'KR',
+  };
+
+  String? iso = nameToIso[lower];
+  if (iso == null && raw.length == 2) {
+    final upper = raw.toUpperCase();
+    final c0 = upper.codeUnitAt(0);
+    final c1 = upper.codeUnitAt(1);
+    if (c0 >= 65 && c0 <= 90 && c1 >= 65 && c1 <= 90) {
+      iso = upper;
+    }
+  }
+  if (iso == null || iso.length != 2) return null;
+  final first = 0x1F1E6 + (iso.codeUnitAt(0) - 65);
+  final second = 0x1F1E6 + (iso.codeUnitAt(1) - 65);
+  return String.fromCharCodes([first, second]);
+}
+
+enum RacerGenderKind { male, female, other }
+
+/// Normalise le sexe/genre d'un joueur en type canonique pour l'icône.
+RacerGenderKind? normalizeRacerGender(String? gender) {
+  if (gender == null) return null;
+  final g = gender.trim().toLowerCase();
+  if (g.isEmpty) return null;
+  if (g == 'm' || g == 'h' || g == 'male' || g == 'homme' || g == 'man' || g == 'masculin') {
+    return RacerGenderKind.male;
+  }
+  if (g == 'f' || g == 'w' || g == 'female' || g == 'femme' || g == 'woman' || g == 'féminin' || g == 'feminin') {
+    return RacerGenderKind.female;
+  }
+  if (g == 'autre' || g == 'other' || g == 'divers' || g == 'x' || g == 'nb') {
+    return RacerGenderKind.other;
+  }
+  return null;
+}
+
+/// Retourne la catégorie d'âge officielle RowerRace (U19, Senior, Master A/B/C/D+).
+String? resolveRacerAgeCategory({
+  String? ageCategory,
+  int? birthYear,
+  int? referenceYear,
+}) {
+  final explicit = ageCategory?.trim();
+  if (explicit != null && explicit.isNotEmpty) {
+    return explicit;
+  }
+  if (birthYear == null || birthYear < 1900) return null;
+  final year = referenceYear ?? DateTime.now().year;
+  if (birthYear > year) return null;
+  final age = year - birthYear;
+  if (age < 19) return 'U19';
+  if (age <= 29) return 'Senior';
+  if (age <= 39) return 'Master A';
+  if (age <= 49) return 'Master B';
+  if (age <= 59) return 'Master C';
+  return 'Master D+';
+}
+
 class RegattaFloatingLeaderboard extends ConsumerStatefulWidget {
   final List<LiveRacerMetric> racers;
   final String myUserId;
   final String followedUserId;
   final ValueChanged<String> onSelectRacer;
   final VoidCallback onClose;
+  final bool showPlayerMeta;
 
   const RegattaFloatingLeaderboard({
     super.key,
@@ -78,6 +234,7 @@ class RegattaFloatingLeaderboard extends ConsumerStatefulWidget {
     required this.followedUserId,
     required this.onSelectRacer,
     required this.onClose,
+    this.showPlayerMeta = false,
   });
 
   @override
@@ -202,7 +359,7 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
       child: Material(
         color: Colors.transparent,
         child: Container(
-          width: 272,
+          width: widget.showPlayerMeta ? 324 : 272,
           constraints: const BoxConstraints(maxHeight: 260),
           decoration: BoxDecoration(
             color: const Color(0xEB0A1426),
@@ -398,14 +555,22 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
                                   ),
                                 ),
                               Expanded(
-                                child: Text(
-                                  isMe ? i18n.t('race_leaderboard_you', {'name': r.name}) : r.name,
-                                  style: TextStyle(
-                                    color: isMe ? AppColors.cyan : Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: isMe ? FontWeight.w900 : FontWeight.w600,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
+                                child: Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        isMe ? i18n.t('race_leaderboard_you', {'name': r.name}) : r.name,
+                                        style: TextStyle(
+                                          color: isMe ? AppColors.cyan : Colors.white,
+                                          fontSize: 11,
+                                          fontWeight: isMe ? FontWeight.w900 : FontWeight.w600,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    if (widget.showPlayerMeta)
+                                      _buildPlayerMetaBadge(r),
+                                  ],
                                 ),
                               ),
                               Text(
@@ -443,6 +608,79 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPlayerMetaBadge(LiveRacerMetric r) {
+    final flag = countryToFlagEmoji(r.country);
+    final gender = normalizeRacerGender(r.gender);
+    final ageCat = resolveRacerAgeCategory(
+      ageCategory: r.ageCategory,
+      birthYear: r.birthYear,
+    );
+    if (flag == null && gender == null && ageCat == null) {
+      return const SizedBox.shrink();
+    }
+
+    final parts = <Widget>[
+      const Text(
+        ' (',
+        style: TextStyle(color: Colors.white54, fontSize: 9.5, fontWeight: FontWeight.w600),
+      ),
+    ];
+
+    bool needSpace = false;
+    if (flag != null) {
+      parts.add(Text(flag, style: const TextStyle(fontSize: 10.5)));
+      needSpace = true;
+    }
+    if (gender != null) {
+      if (needSpace) parts.add(const SizedBox(width: 2));
+      final IconData iconData;
+      final Color iconColor;
+      switch (gender) {
+        case RacerGenderKind.male:
+          iconData = Icons.male;
+          iconColor = const Color(0xFF38BDF8);
+          break;
+        case RacerGenderKind.female:
+          iconData = Icons.female;
+          iconColor = const Color(0xFFF472B6);
+          break;
+        case RacerGenderKind.other:
+          iconData = Icons.person_outline;
+          iconColor = Colors.white70;
+          break;
+      }
+      parts.add(Icon(iconData, size: 12, color: iconColor));
+      needSpace = true;
+    }
+    if (ageCat != null) {
+      if (needSpace) parts.add(const SizedBox(width: 2));
+      parts.add(
+        Text(
+          ageCat,
+          style: const TextStyle(
+            color: Colors.white70,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+    }
+    parts.add(
+      const Text(
+        ')',
+        style: TextStyle(color: Colors.white54, fontSize: 9.5, fontWeight: FontWeight.w600),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: parts,
       ),
     );
   }

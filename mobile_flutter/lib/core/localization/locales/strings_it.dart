@@ -897,6 +897,8 @@ const Map<String, String> stringsIt = {
   'race_settings_3d_highlight_lane': 'Evidenzia la mia corsia',
   'race_settings_3d_highlight_lane_desc': 'Colora e illumina la tua corsia nella vista 3D',
   'race_settings_3d_highlight_lane_color': 'Colore corsia',
+  'race_settings_3d_lb_meta': 'Info giocatori nella classifica 3D',
+  'race_settings_3d_lb_meta_desc': 'Mostra bandiera, sesso e categoria d\'età tra parentesi',
   'race_settings_3d_speaker': 'Modalità Speaker (Commento 3D)',
   'race_settings_3d_speaker_desc': 'Mostra al centro dello schermo gli eventi chiave della gara intorno a te',
   'race_speaker_abandoned': '{name} si è appena ritirato',

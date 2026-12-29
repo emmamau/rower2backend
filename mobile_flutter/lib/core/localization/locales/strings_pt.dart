@@ -897,6 +897,8 @@ const Map<String, String> stringsPt = {
   'race_settings_3d_highlight_lane': 'Destacar minha raia',
   'race_settings_3d_highlight_lane_desc': 'Colore e ilumina sua raia na vista 3D',
   'race_settings_3d_highlight_lane_color': 'Cor da raia',
+  'race_settings_3d_lb_meta': 'Info dos jogadores na classificação 3D',
+  'race_settings_3d_lb_meta_desc': 'Mostra bandeira, sexo e categoria etária entre parênteses',
   'race_settings_3d_speaker': 'Modo Speaker (Comentador 3D)',
   'race_settings_3d_speaker_desc': 'Exibe popups no centro do ecrã com os eventos importantes da corrida',
   'race_speaker_abandoned': '{name} acabou de abandonar',

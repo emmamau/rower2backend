@@ -50,6 +50,10 @@ LiveRacerMetric _racer({
   String status = 'racing',
   int? elapsedTime,
   int? finishedAtMs,
+  String? country,
+  String? gender,
+  int? birthYear,
+  String? ageCategory,
 }) {
   return LiveRacerMetric(
     lane: lane,
@@ -59,6 +63,10 @@ LiveRacerMetric _racer({
     split: 120,
     watts: 200,
     spm: 28,
+    country: country,
+    gender: gender,
+    birthYear: birthYear,
+    ageCategory: ageCategory,
     status: status,
     elapsedTime: elapsedTime,
     finishedAtMs: finishedAtMs,
@@ -278,5 +286,101 @@ void main() {
     final persistedOff = RegattaPreferencesNotifier(storage, _FakeApiClient(storage));
     await persistedOff.ensureLoaded();
     expect(persistedOff.state.followPlayerInFloatingLeaderboard, isFalse);
+  });
+
+  group('3D leaderboard demographic meta (flag, gender, age category)', () {
+    test('converts ISO codes and country names to flag emoji, gender kinds, and age categories', () {
+      expect(countryToFlagEmoji('fr'), '🇫🇷');
+      expect(countryToFlagEmoji('DE'), '🇩🇪');
+      expect(countryToFlagEmoji('France'), '🇫🇷');
+      expect(countryToFlagEmoji('Allemagne'), '🇩🇪');
+      expect(countryToFlagEmoji('United Kingdom'), '🇬🇧');
+      expect(countryToFlagEmoji(''), isNull);
+
+      expect(normalizeRacerGender('M'), RacerGenderKind.male);
+      expect(normalizeRacerGender('homme'), RacerGenderKind.male);
+      expect(normalizeRacerGender('F'), RacerGenderKind.female);
+      expect(normalizeRacerGender('femme'), RacerGenderKind.female);
+      expect(normalizeRacerGender('Autre'), RacerGenderKind.other);
+
+      expect(resolveRacerAgeCategory(birthYear: 2010, referenceYear: 2026), 'U19');
+      expect(resolveRacerAgeCategory(birthYear: 2000, referenceYear: 2026), 'Senior');
+      expect(resolveRacerAgeCategory(birthYear: 1990, referenceYear: 2026), 'Master A');
+      expect(resolveRacerAgeCategory(birthYear: 1980, referenceYear: 2026), 'Master B');
+      expect(resolveRacerAgeCategory(birthYear: 1970, referenceYear: 2026), 'Master C');
+      expect(resolveRacerAgeCategory(birthYear: 1960, referenceYear: 2026), 'Master D+');
+    });
+
+    testWidgets('renders flag, gender icon and age category in parentheses only when showPlayerMeta is true', (tester) async {
+      tester.view.physicalSize = const Size(800, 360);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final racers = [
+        _racer(
+          userId: 'u_fr',
+          name: 'Manu',
+          lane: 1,
+          dist: 350,
+          country: 'fr',
+          gender: 'M',
+          birthYear: 1982,
+          ageCategory: 'Master B',
+        ),
+        _racer(
+          userId: 'u_de',
+          name: 'Lena',
+          lane: 2,
+          dist: 310,
+          country: 'de',
+          gender: 'F',
+          birthYear: 1998,
+          ageCategory: 'Senior',
+        ),
+      ];
+
+      // Off par défaut : ni drapeau, ni icône sexe, ni catégorie
+      await tester.pumpWidget(
+        _wrap(
+          RegattaFloatingLeaderboard(
+            racers: racers,
+            myUserId: 'u_fr',
+            followedUserId: 'u_fr',
+            showPlayerMeta: false,
+            onSelectRacer: (_) {},
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('🇫🇷'), findsNothing);
+      expect(find.byIcon(Icons.male), findsNothing);
+      expect(find.text('Master B'), findsNothing);
+
+      // Activé : drapeaux, icônes homme/femme et catégories affichés entre parenthèses sans overflow
+      await tester.pumpWidget(
+        _wrap(
+          RegattaFloatingLeaderboard(
+            racers: racers,
+            myUserId: 'u_fr',
+            followedUserId: 'u_fr',
+            showPlayerMeta: true,
+            onSelectRacer: (_) {},
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('🇫🇷'), findsOneWidget);
+      expect(find.text('🇩🇪'), findsOneWidget);
+      expect(find.byIcon(Icons.male), findsOneWidget);
+      expect(find.byIcon(Icons.female), findsOneWidget);
+      expect(find.text('Master B'), findsOneWidget);
+      expect(find.text('Senior'), findsOneWidget);
+    });
   });
 }
