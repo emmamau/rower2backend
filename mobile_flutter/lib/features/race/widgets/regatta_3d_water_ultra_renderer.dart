@@ -387,10 +387,9 @@ class Regatta3DWaterUltraRenderer {
 
   double get _shoreZ => maxLanes * 6.5 * 0.5 + 5.5;
 
-  /// Dessine la surface d'eau ULTRA :
-  /// - Passe GPU FragmentShader `mediump` (double normal map + Fresnel + reflection probe + height fog)
-  ///   lorsque disponible (1 seul draw call de surface), avec fallback procédural transparent sinon.
-  /// - Couches ciblées d'ombres de quais/ponts et reflets architecturaux (modulés par DRS).
+  /// Dessine la surface d'eau ULTRA stable et économe en ressources :
+  /// - Dégradé optique par ville (sans fragment shader plein écran sujet au moiré/DRS instable)
+  /// - Couches ciblées ancrées en coordonnées monde (zéro snap/téléportation, zéro createShader en boucle).
   void drawUltraWaterSurface(
     Canvas canvas,
     Size size,
@@ -400,96 +399,82 @@ class Regatta3DWaterUltraRenderer {
     final waterH = math.max(1.0, size.height - horizonY);
     final waterRect = Rect.fromLTWH(0, horizonY, size.width, waterH);
 
-    if (gpuWaterShader != null) {
-      // Passe GPU unique en mediump (fp16) : Normal Maps défilantes + Fresnel + Reflection Probe + Height Fog
-      _fillPaint
-        ..shader = gpuWaterShader
-        ..color = Colors.white;
-      canvas.drawRect(waterRect, _fillPaint);
-      _fillPaint.shader = null;
-    } else {
-      // Fallback procédural haute fidélité (tests unitaires / avant fin de chargement asynchrone)
-      final fresnelHorizon = Color.lerp(
+    final fresnelHorizon = Color.lerp(
+      theme.waterShallow,
+      theme.skyHorizon,
+      theme.isNight ? 0.34 : 0.56,
+    )!;
+    final fresnelMidSky = Color.lerp(
+      theme.waterShallow,
+      theme.skyMid,
+      theme.isNight ? 0.20 : 0.30,
+    )!;
+    final deepBedBlend = Color.lerp(
+      theme.waterDeep,
+      profile.bedDeepColor,
+      profile.clarity * (theme.isNight ? 0.25 : 0.58),
+    )!;
+    final foregroundTranslucent = Color.lerp(
+      deepBedBlend,
+      profile.bedShallowColor,
+      profile.clarity * (theme.isNight ? 0.08 : 0.22),
+    )!;
+
+    _fillPaint.shader = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: const [0.0, 0.12, 0.36, 0.72, 1.0],
+      colors: [
+        fresnelHorizon,
+        fresnelMidSky,
         theme.waterShallow,
-        theme.skyHorizon,
-        theme.isNight ? 0.34 : 0.56,
-      )!;
-      final fresnelMidSky = Color.lerp(
-        theme.waterShallow,
-        theme.skyMid,
-        theme.isNight ? 0.20 : 0.30,
-      )!;
-      final deepBedBlend = Color.lerp(
-        theme.waterDeep,
-        profile.bedDeepColor,
-        profile.clarity * (theme.isNight ? 0.25 : 0.58),
-      )!;
-      final foregroundTranslucent = Color.lerp(
         deepBedBlend,
-        profile.bedShallowColor,
-        profile.clarity * (theme.isNight ? 0.08 : 0.22),
-      )!;
+        foregroundTranslucent,
+      ],
+    ).createShader(waterRect);
+    canvas.drawRect(waterRect, _fillPaint);
+    _fillPaint.shader = null;
 
-      _fillPaint.shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const [0.0, 0.12, 0.36, 0.72, 1.0],
-        colors: [
-          fresnelHorizon,
-          fresnelMidSky,
-          theme.waterShallow,
-          deepBedBlend,
-          foregroundTranslucent,
-        ],
-      ).createShader(waterRect);
-      canvas.drawRect(waterRect, _fillPaint);
-      _fillPaint.shader = null;
-    }
-
-    // 2. Transparence des hauts-fonds le long des deux berges (fond visible à travers l'eau)
+    // 2. Transparence douce des hauts-fonds le long des deux berges (ancrée monde, sans createShader en boucle)
     _drawShallowTransparencyBands(canvas, horizonY);
 
-    // 3. Caustiques lumineuses réfractées sous la surface de l'eau
-    _drawUnderwaterCaustics(canvas, horizonY);
-
-    // 4. Reflet diffus de la silhouette de la ville / horizon juste sous la ligne d'horizon
+    // 3. Reflet diffus de la silhouette de la ville / horizon juste sous la ligne d'horizon
     _drawHorizonSkylineReflection(canvas, size, horizonY);
 
-    // 5. Ombres portées directionnelles des quais, berges et ponts sur le plan d'eau
+    // 4. Ombres portées directionnelles des quais, berges et ponts sur le plan d'eau
     _drawBankAndBridgeShadows(canvas, horizonY);
 
-    // 6. Reflets verticaux ondulés des façades urbaines & lampadaires de chaque ville
+    // 5. Reflets verticaux ondulés des façades urbaines & lampadaires (ancrés en coordonnées monde)
     _drawCityBankReflections(canvas, horizonY);
 
-    // 7. Facettes de vagues 3D ombrées (creux sombres + crêtes éclairées)
+    // 6. Ondulations subtiles de surface ancrées en coordonnées monde (zéro saut/téléportation)
     _drawShadedWaveFacets(canvas, horizonY);
 
-    // 8. Ménisque lumineux & légère écume léchant le pied des quais / berges
+    // 7. Liseré discret le long des quais / berges (ancré en coordonnées monde)
     _drawShorelineMeniscus(canvas, horizonY);
 
-    // 9. Reflet spéculaire haute définition du soleil / de la lune (halo + scintillements)
+    // 8. Reflet spéculaire naturel du soleil / de la lune
     if (sunProj != null) {
       _drawUltraSunPath(canvas, size, horizonY, waterH, sunProj);
     }
   }
 
   void _drawShallowTransparencyBands(Canvas canvas, double horizonY) {
-    final clarityAlpha = (profile.clarity * (theme.isNight ? 0.14 : 0.34)).clamp(0.06, 0.36);
-    final startX = math.max(-20.0, camPos.x - 12.0);
+    final clarityAlpha = (profile.clarity * (theme.isNight ? 0.10 : 0.24)).clamp(0.04, 0.26);
+    const stepX = 24.0;
+    final startX = math.max(-24.0, ((camPos.x - 16.0) / stepX).floor() * stepX);
     final endX = camPos.x + 150.0;
-    const segs = 10;
-    final stepX = (endX - startX) / segs;
 
-    // La rive exposée au soleil révèle davantage le fond translucide
     final sunSide = theme.sunDir.z >= 0 ? -1.0 : 1.0;
+    _fillPaint.shader = null;
 
     for (final side in const [-1.0, 1.0]) {
       final isSunlitBank = side == sunSide;
-      final bandWidth = isSunlitBank ? 5.2 : 3.4;
-      final sideBoost = isSunlitBank ? 1.15 : 0.72;
+      final bandWidth = isSunlitBank ? 4.6 : 3.0;
+      final sideBoost = isSunlitBank ? 1.12 : 0.72;
+      final shallowCol = theme.shade(profile.bedShallowColor, isSunlitBank ? 1.04 : 0.80);
 
-      for (int i = 0; i < segs; i++) {
-        final x0 = startX + i * stepX;
+      for (double x0 = startX; x0 < endX; x0 += stepX) {
         final x1 = x0 + stepX;
         final zOuter = side * _shoreZ;
         final zInner = side * (_shoreZ - bandWidth);
@@ -502,8 +487,8 @@ class Regatta3DWaterUltraRenderer {
         if (p0o.pt.dy <= horizonY && p1o.pt.dy <= horizonY) continue;
 
         final avgDepth = (p0o.depth + p1o.depth) * 0.5;
-        final fogFade = (1.0 - (avgDepth / 155.0)).clamp(0.0, 1.0);
-        if (fogFade <= 0.04) continue;
+        final fogFade = (1.0 - (avgDepth / 150.0)).clamp(0.0, 1.0);
+        if (fogFade <= 0.05) continue;
 
         _path
           ..reset()
@@ -513,90 +498,8 @@ class Regatta3DWaterUltraRenderer {
           ..lineTo(p0i.pt.dx, p0i.pt.dy)
           ..close();
 
-        final shallowCol = theme.shade(profile.bedShallowColor, isSunlitBank ? 1.05 : 0.78);
-        final rect = _path.getBounds();
-        if (rect.width <= 1 || rect.height <= 1) continue;
-        _fillPaint.shader = LinearGradient(
-          begin: side < 0 ? Alignment.centerLeft : Alignment.centerRight,
-          end: side < 0 ? Alignment.centerRight : Alignment.centerLeft,
-          colors: [
-            shallowCol.withOpacity((clarityAlpha * sideBoost * fogFade).clamp(0.0, 0.42)),
-            shallowCol.withOpacity(0.0),
-          ],
-        ).createShader(rect);
+        _fillPaint.color = shallowCol.withOpacity((clarityAlpha * sideBoost * fogFade).clamp(0.0, 0.30));
         canvas.drawPath(_path, _fillPaint);
-      }
-    }
-    _fillPaint.shader = null;
-  }
-
-  void _drawUnderwaterCaustics(Canvas canvas, double horizonY) {
-    final intensity = profile.causticIntensity * (theme.isNight ? 0.55 : 1.0);
-    if (intensity <= 0.05) return;
-
-    final baseX = (camPos.x / 6.0).floor() * 6.0;
-    const rows = 16;
-    const cols = 6;
-    final halfSpanZ = _shoreZ - 1.4;
-
-    _strokePaint
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    for (int r = 0; r < rows; r++) {
-      final wx = baseX + r * 6.0;
-      for (int c = 0; c < cols; c++) {
-        final tZ = (c + 0.5) / cols;
-        final wz = -halfSpanZ + tZ * (halfSpanZ * 2.0);
-        // Caustiques plus marquées vers les rives peu profondes et le premier plan
-        final edgeFactor = 0.55 + 0.45 * (wz.abs() / math.max(1.0, halfSpanZ));
-        final driftX = math.sin(elapsed * 1.45 + r * 0.9 + c * 1.7) * 0.85;
-        final driftZ = math.cos(elapsed * 1.20 + r * 1.3 - c * 1.1) * 0.75;
-
-        final center = project(Vec3(wx + driftX, -0.02, wz + driftZ));
-        if (center == null || center.pt.dy <= horizonY + 4 || center.depth > 105.0) {
-          continue;
-        }
-        // Fresnel : à angle rasant (loin), les caustiques sous-marines s'estompent
-        final depthFade = math.pow((1.0 - (center.depth / 105.0)).clamp(0.0, 1.0), 1.45).toDouble();
-        if (depthFade <= 0.04) continue;
-
-        final pulse = 0.55 + 0.45 * math.sin(elapsed * 2.6 + r * 1.9 + c * 2.3);
-        final alpha = (intensity * edgeFactor * depthFade * pulse * 0.52).clamp(0.0, 0.28);
-        if (alpha <= 0.015) continue;
-
-        final rx = (center.scale * (0.95 + 0.30 * pulse)).clamp(4.0, 34.0);
-        final ry = (center.scale * (0.24 + 0.08 * pulse)).clamp(1.2, 9.5);
-
-        // Maille lumineuse en losange organique (réfraction solaire sous-marine)
-        _strokePaint
-          ..color = profile.causticColor.withOpacity(alpha)
-          ..strokeWidth = (center.scale * 0.042).clamp(0.7, 1.9);
-        _path
-          ..reset()
-          ..moveTo(center.pt.dx - rx, center.pt.dy)
-          ..quadraticBezierTo(
-            center.pt.dx,
-            center.pt.dy - ry * 1.15,
-            center.pt.dx + rx,
-            center.pt.dy,
-          )
-          ..quadraticBezierTo(
-            center.pt.dx,
-            center.pt.dy + ry * 1.15,
-            center.pt.dx - rx,
-            center.pt.dy,
-          );
-        canvas.drawPath(_path, _strokePaint);
-
-        // Petit nœud lumineux d'intersection de caustiques sur 1 maille sur 2
-        if ((r + c).isEven && depthFade > 0.22) {
-          _fillPaint.color = profile.causticColor.withOpacity((alpha * 0.65).clamp(0.0, 0.20));
-          canvas.drawOval(
-            Rect.fromCenter(center: center.pt, width: rx * 0.65, height: ry * 0.72),
-            _fillPaint,
-          );
-        }
       }
     }
   }
@@ -640,45 +543,39 @@ class Regatta3DWaterUltraRenderer {
   }
 
   void _drawBankAndBridgeShadows(Canvas canvas, double horizonY) {
-    final startX = math.max(-20.0, camPos.x - 14.0);
-    final endX = camPos.x + 190.0;
-    const segs = 12;
-    final stepX = (endX - startX) / segs;
+    const stepX = 24.0;
+    final startX = math.max(-24.0, ((camPos.x - 16.0) / stepX).floor() * stepX);
+    final endX = camPos.x + 185.0;
 
     // La rive du côté du soleil bloque les rayons et projette une ombre plus large sur l'eau
     final shadowCastSide = theme.sunDir.z >= 0 ? 1.0 : -1.0;
     final shadowBaseColor = theme.isNight
         ? const Color(0xFF01050D)
         : Color.lerp(const Color(0xFF020B16), theme.waterDeep, 0.30)!;
+    _fillPaint.shader = null;
 
     for (final side in const [-1.0, 1.0]) {
       final isCastSide = side == shadowCastSide;
-      // Largeur d'ombre plus longue au coucher du soleil (soleil rasant)
-      final sunElevationBoost = theme.isSunset ? 1.38 : (theme.isNight ? 0.82 : 1.0);
+      final sunElevationBoost = theme.isSunset ? 1.32 : (theme.isNight ? 0.80 : 1.0);
       final widthM = (isCastSide ? profile.bankShadowWidthM : profile.bankShadowWidthM * 0.42) *
           sunElevationBoost;
       final strength = profile.bankShadowStrength *
-          (isCastSide ? 1.0 : 0.62) *
-          (theme.isNight ? 0.78 : 1.0);
+          (isCastSide ? 0.58 : 0.34) *
+          (theme.isNight ? 0.75 : 1.0);
 
-      for (int i = 0; i < segs; i++) {
-        final x0 = startX + i * stepX;
+      for (double x0 = startX; x0 < endX; x0 += stepX) {
         final x1 = x0 + stepX;
-        final wobble0 = math.sin(x0 * 0.09 + elapsed * 1.6 + side) * 0.45;
-        final wobble1 = math.sin(x1 * 0.09 + elapsed * 1.6 + side) * 0.45;
-
         final p0o = project(Vec3(x0, 0.0, side * _shoreZ));
         final p1o = project(Vec3(x1, 0.0, side * _shoreZ));
-        final p1i = project(Vec3(x1, 0.0, side * (_shoreZ - widthM + wobble1)));
-        final p0i = project(Vec3(x0, 0.0, side * (_shoreZ - widthM + wobble0)));
+        final p1i = project(Vec3(x1, 0.0, side * (_shoreZ - widthM)));
+        final p0i = project(Vec3(x0, 0.0, side * (_shoreZ - widthM)));
         if (p0o == null || p1o == null || p1i == null || p0i == null) continue;
         if (p0o.pt.dy <= horizonY && p1o.pt.dy <= horizonY) continue;
 
         final avgDepth = (p0o.depth + p1o.depth) * 0.5;
-        final fogFade = (1.0 - (avgDepth / 195.0)).clamp(0.0, 1.0);
-        if (fogFade <= 0.04) continue;
+        final fogFade = (1.0 - (avgDepth / 185.0)).clamp(0.0, 1.0);
+        if (fogFade <= 0.05) continue;
 
-        // 1. Pénombre large dégradée depuis le quai vers le chenal
         _path
           ..reset()
           ..moveTo(p0o.pt.dx, p0o.pt.dy)
@@ -687,22 +584,10 @@ class Regatta3DWaterUltraRenderer {
           ..lineTo(p0i.pt.dx, p0i.pt.dy)
           ..close();
 
-        final bounds = _path.getBounds();
-        if (bounds.width <= 1 || bounds.height <= 1) continue;
-        _fillPaint.shader = LinearGradient(
-          begin: side < 0 ? Alignment.centerLeft : Alignment.centerRight,
-          end: side < 0 ? Alignment.centerRight : Alignment.centerLeft,
-          stops: const [0.0, 0.42, 1.0],
-          colors: [
-            shadowBaseColor.withOpacity((strength * fogFade).clamp(0.0, 0.62)),
-            shadowBaseColor.withOpacity((strength * 0.45 * fogFade).clamp(0.0, 0.34)),
-            shadowBaseColor.withOpacity(0.0),
-          ],
-        ).createShader(bounds);
+        _fillPaint.color = shadowBaseColor.withOpacity((strength * fogFade).clamp(0.0, 0.36));
         canvas.drawPath(_path, _fillPaint);
       }
     }
-    _fillPaint.shader = null;
 
     // 2. Bandes d'ombres transversales subtiles (ponts / arches urbains)
     if (profile.hasBridgeShadows && !theme.isNight) {
@@ -710,7 +595,7 @@ class Regatta3DWaterUltraRenderer {
       final firstBridge = ((camPos.x - 15.0) / spacing).floor() * spacing + spacing * 0.5;
       for (double bx = firstBridge; bx < camPos.x + 175.0; bx += spacing) {
         if (bx < 15.0) continue;
-        final halfBand = 5.5 + (theme.isSunset ? 3.0 : 0.0);
+        final halfBand = 5.0 + (theme.isSunset ? 2.5 : 0.0);
         final pL0 = project(Vec3(bx - halfBand, 0.0, -_shoreZ));
         final pR0 = project(Vec3(bx - halfBand, 0.0, _shoreZ));
         final pR1 = project(Vec3(bx + halfBand, 0.0, _shoreZ));
@@ -730,80 +615,71 @@ class Regatta3DWaterUltraRenderer {
           ..lineTo(pL1.pt.dx, pL1.pt.dy)
           ..close();
 
-        final bounds = _path.getBounds();
-        if (bounds.width <= 1 || bounds.height <= 1) continue;
-        final bAlpha = (0.24 * fogFade * (theme.isSunset ? 1.15 : 1.0)).clamp(0.0, 0.30);
-        _fillPaint.shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: const [0.0, 0.5, 1.0],
-          colors: [
-            shadowBaseColor.withOpacity(0.0),
-            shadowBaseColor.withOpacity(bAlpha),
-            shadowBaseColor.withOpacity(0.0),
-          ],
-        ).createShader(bounds);
+        final bAlpha = (0.16 * fogFade * (theme.isSunset ? 1.15 : 1.0)).clamp(0.0, 0.22);
+        _fillPaint.color = shadowBaseColor.withOpacity(bAlpha);
         canvas.drawPath(_path, _fillPaint);
       }
-      _fillPaint.shader = null;
     }
   }
 
   void _drawCityBankReflections(Canvas canvas, double horizonY) {
-    final baseX = (camPos.x / 14.0).floor() * 14.0;
-    const steps = 14;
+    const spacing = 18.0;
+    final baseCell = (camPos.x / spacing).floor();
+    const steps = 10;
     final palette = profile.reflectionPalette;
     final lampPalette = profile.nightLampPalette;
+    _fillPaint.shader = null;
 
     for (final side in const [-1.0, 1.0]) {
       for (int i = 0; i < steps; i++) {
-        final rx = baseX + i * 14.0;
+        final cell = baseCell + i;
+        final rx = cell * spacing;
         final pAnchor = project(Vec3(rx, 0.0, side * (_shoreZ - 0.8)));
-        if (pAnchor == null || pAnchor.pt.dy <= horizonY + 2 || pAnchor.depth > 185.0) {
+        if (pAnchor == null || pAnchor.pt.dy <= horizonY + 2 || pAnchor.depth > 180.0) {
           continue;
         }
-        final fogFade = (1.0 - (pAnchor.depth / 185.0)).clamp(0.0, 1.0);
+        final fogFade = (1.0 - (pAnchor.depth / 180.0)).clamp(0.0, 1.0);
         if (fogFade <= 0.05) continue;
 
-        final seed = ((rx * 0.13).round().abs() + (side > 0 ? 7 : 3));
+        // Seed et phase strictement ancrés sur `cell` (coordonnée monde) -> zéro saut au défilement
+        final seed = (cell.abs() * 13 + (side > 0 ? 7 : 3));
         final baseCol = theme.shade(palette[seed % palette.length], theme.isNight ? 0.65 : 0.92);
-        final colAlpha = (0.20 * profile.mirrorStrength * fogFade * (theme.isNight ? 0.65 : 1.0))
-            .clamp(0.02, 0.24);
+        final colAlpha = (0.16 * profile.mirrorStrength * fogFade * (theme.isNight ? 0.62 : 1.0))
+            .clamp(0.02, 0.18);
 
-        // Reflet architectural découpé en 4 tranches horizontales ondulantes (effet miroir d'eau)
-        const sliceCount = 4;
+        const sliceCount = 2;
         for (int s = 0; s < sliceCount; s++) {
           final frac = (s + 0.5) / sliceCount;
-          final zOff = side * (_shoreZ - 1.1 - frac * (3.2 + (seed % 3) * 0.9));
-          final rippleDx = math.sin(elapsed * (2.6 + profile.chopAmplitude * 0.9) + i * 1.4 + s * 1.9) *
-              (0.30 + frac * 0.55) *
-              profile.chopAmplitude;
+          final zOff = side * (_shoreZ - 1.1 - frac * (2.6 + (seed % 3) * 0.7));
+          final rippleDx = math.sin(elapsed * 1.4 + cell * 1.1 + s * 1.7) *
+              (0.18 + frac * 0.28) *
+              profile.chopAmplitude.clamp(0.5, 1.1);
           final pSlice = project(Vec3(rx + rippleDx, 0.0, zOff));
           if (pSlice == null || pSlice.pt.dy <= horizonY + 2) continue;
 
-          final sw = (pSlice.scale * (2.8 - frac * 0.8)).clamp(5.0, 44.0);
-          final sh = (pSlice.scale * (0.28 + frac * 0.14)).clamp(1.2, 6.2);
-          _fillPaint.color = baseCol.withOpacity((colAlpha * (1.0 - frac * 0.52)).clamp(0.01, 0.22));
+          final sw = (pSlice.scale * (2.6 - frac * 0.6)).clamp(5.0, 38.0);
+          final sh = (pSlice.scale * (0.24 + frac * 0.10)).clamp(1.2, 5.2);
+          _fillPaint.color = baseCol.withOpacity((colAlpha * (1.0 - frac * 0.45)).clamp(0.01, 0.16));
           canvas.drawOval(
             Rect.fromCenter(center: pSlice.pt, width: sw, height: sh),
             _fillPaint,
           );
         }
 
-        // Colonnes lumineuses scintillantes (réverbères, fenêtres, monuments) la nuit et au coucher
+        // Colonnes lumineuses douces la nuit et au coucher
         if (theme.lightsOn && seed % 2 == 0) {
           final lampCol = lampPalette[seed % lampPalette.length];
-          for (int k = 0; k < 4; k++) {
-            final kf = (k + 0.4) / 4.0;
-            final zLamp = side * (_shoreZ - 1.2 - kf * 4.6);
-            final jitter = math.sin(elapsed * 4.2 + i * 2.1 + k * 1.7) * (0.22 + kf * 0.48);
+          for (int k = 0; k < 2; k++) {
+            final kf = (k + 0.4) / 2.0;
+            final zLamp = side * (_shoreZ - 1.2 - kf * 3.8);
+            final jitter = math.sin(elapsed * 2.2 + cell * 1.7 + k * 1.5) * (0.14 + kf * 0.24);
             final pLamp = project(Vec3(rx + jitter, 0.0, zLamp));
             if (pLamp == null || pLamp.pt.dy <= horizonY + 2) continue;
 
-            final lw = (pLamp.scale * (0.75 + kf * 0.85)).clamp(3.0, 22.0);
-            final lh = (pLamp.scale * (0.14 + kf * 0.08)).clamp(1.1, 3.6);
-            final lAlpha = ((theme.isNight ? 0.34 : 0.22) * (1.0 - kf * 0.58) * fogFade)
-                .clamp(0.02, 0.36);
+            final lw = (pLamp.scale * (0.70 + kf * 0.65)).clamp(3.0, 18.0);
+            final lh = (pLamp.scale * (0.13 + kf * 0.07)).clamp(1.1, 3.2);
+            final lAlpha = ((theme.isNight ? 0.28 : 0.18) * (1.0 - kf * 0.50) * fogFade)
+                .clamp(0.02, 0.30);
             _fillPaint.color = lampCol.withOpacity(lAlpha);
             canvas.drawOval(
               Rect.fromCenter(center: pLamp.pt, width: lw, height: lh),
@@ -816,64 +692,48 @@ class Regatta3DWaterUltraRenderer {
   }
 
   void _drawShadedWaveFacets(Canvas canvas, double horizonY) {
-    final baseX = (camPos.x / 7.5).floor() * 7.5;
-    const waveCount = 34;
-    final halfSpanZ = _shoreZ - 1.5;
+    const spacing = 11.0;
+    final baseCell = (camPos.x / spacing).floor();
+    const waveCount = 18;
+    final halfSpanZ = _shoreZ - 1.8;
 
-    final troughColor = theme.isNight
-        ? const Color(0xFF01060F)
-        : Color.lerp(theme.waterDeep, const Color(0xFF020B16), 0.52)!;
     final crestColor = Color.lerp(
       theme.waterShallow,
       theme.isSunset ? theme.sunColor : Colors.white,
-      theme.isNight ? 0.26 : 0.48,
+      theme.isNight ? 0.20 : 0.38,
     )!;
+    _strokePaint.strokeCap = StrokeCap.round;
 
     for (int i = 0; i < waveCount; i++) {
-      final wx = baseX + i * 7.5 + math.sin(elapsed * 1.65 + i * 1.2) * 1.3 * profile.chopAmplitude;
-      final wz = -halfSpanZ + (((i * 37 + 13) % 100) / 100.0) * (halfSpanZ * 2.0);
-      final wy = math.sin(wx * 0.28 + elapsed * 2.3 + wz * 0.18) * 0.04 * profile.chopAmplitude;
+      // Toutes les coordonnées et phases dépendent de `cell` (monde) -> zéro téléportation !
+      final cell = baseCell + i;
+      final wx = cell * spacing + math.sin(elapsed * 1.1 + cell * 0.85) * 0.65;
+      final hashZ = ((cell * 37 + 13) % 97 + 97) % 97;
+      final wz = -halfSpanZ + (hashZ / 97.0) * (halfSpanZ * 2.0);
 
-      final pCenter = project(Vec3(wx, wy, wz));
-      if (pCenter == null || pCenter.pt.dy <= horizonY + 3 || pCenter.depth > 165.0) {
+      final pCenter = project(Vec3(wx, 0.0, wz));
+      if (pCenter == null || pCenter.pt.dy <= horizonY + 3 || pCenter.depth > 155.0) {
         continue;
       }
-      final fogFade = (1.0 - (pCenter.depth / 165.0)).clamp(0.0, 1.0);
-      if (fogFade <= 0.05) continue;
+      final fogFade = (1.0 - (pCenter.depth / 155.0)).clamp(0.0, 1.0);
+      if (fogFade <= 0.06) continue;
 
-      final facetW = (pCenter.scale * (1.45 + (i % 3) * 0.45)).clamp(6.0, 44.0);
-      final facetH = (pCenter.scale * (0.20 + 0.08 * profile.chopAmplitude)).clamp(1.2, 6.4);
-      final skew = math.sin(elapsed * 2.1 + i * 0.9) * facetH * 0.45;
-
-      // 1. Face ombrée du creux de vague (donne le relief 3D)
-      _fillPaint.color = troughColor.withOpacity((0.20 * fogFade).clamp(0.01, 0.22));
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(pCenter.pt.dx, pCenter.pt.dy + facetH * 0.42),
-          width: facetW * 1.08,
-          height: facetH * 1.05,
-        ),
-        _fillPaint,
-      );
-
-      // 2. Crête lumineuse spéculaire légèrement décalée vers la lumière
+      final facetW = (pCenter.scale * (1.35 + (cell.abs() % 3) * 0.35)).clamp(6.0, 36.0);
       _strokePaint
-        ..color = crestColor.withOpacity(((theme.isNight ? 0.14 : 0.24) * fogFade).clamp(0.01, 0.26))
-        ..strokeWidth = (pCenter.scale * 0.055).clamp(0.7, 2.0)
-        ..strokeCap = StrokeCap.round;
+        ..color = crestColor.withOpacity(((theme.isNight ? 0.10 : 0.18) * fogFade).clamp(0.01, 0.20))
+        ..strokeWidth = (pCenter.scale * 0.048).clamp(0.7, 1.7);
       canvas.drawLine(
-        Offset(pCenter.pt.dx - facetW * 0.46, pCenter.pt.dy - skew * 0.35),
-        Offset(pCenter.pt.dx + facetW * 0.46, pCenter.pt.dy + skew * 0.35),
+        Offset(pCenter.pt.dx - facetW * 0.45, pCenter.pt.dy),
+        Offset(pCenter.pt.dx + facetW * 0.45, pCenter.pt.dy),
         _strokePaint,
       );
     }
   }
 
   void _drawShorelineMeniscus(Canvas canvas, double horizonY) {
-    final startX = math.max(-18.0, camPos.x - 10.0);
-    final endX = camPos.x + 145.0;
-    const segs = 14;
-    final stepX = (endX - startX) / segs;
+    const stepX = 14.0;
+    final startX = math.max(-14.0, ((camPos.x - 10.0) / stepX).floor() * stepX);
+    final endX = camPos.x + 140.0;
 
     final foamCol = Color.lerp(
       Colors.white,
@@ -883,23 +743,22 @@ class Regatta3DWaterUltraRenderer {
     _strokePaint.strokeCap = StrokeCap.round;
 
     for (final side in const [-1.0, 1.0]) {
-      for (int i = 0; i < segs; i++) {
-        final x0 = startX + i * stepX;
+      for (double x0 = startX; x0 < endX; x0 += stepX) {
         final x1 = x0 + stepX * 0.78;
-        final lap0 = 0.24 + 0.16 * math.sin(elapsed * 2.8 + x0 * 0.22 + side);
-        final lap1 = 0.24 + 0.16 * math.sin(elapsed * 2.8 + x1 * 0.22 + side);
+        final lap0 = 0.22 + 0.08 * math.sin(elapsed * 1.8 + x0 * 0.20 + side);
+        final lap1 = 0.22 + 0.08 * math.sin(elapsed * 1.8 + x1 * 0.20 + side);
         final p0 = project(Vec3(x0, 0.01, side * (_shoreZ - lap0)));
         final p1 = project(Vec3(x1, 0.01, side * (_shoreZ - lap1)));
         if (p0 == null || p1 == null) continue;
         if (p0.pt.dy <= horizonY + 2 && p1.pt.dy <= horizonY + 2) continue;
 
         final avgDepth = (p0.depth + p1.depth) * 0.5;
-        final fogFade = (1.0 - (avgDepth / 145.0)).clamp(0.0, 1.0);
+        final fogFade = (1.0 - (avgDepth / 140.0)).clamp(0.0, 1.0);
         if (fogFade <= 0.06) continue;
 
         _strokePaint
-          ..color = foamCol.withOpacity(((theme.isNight ? 0.12 : 0.26) * fogFade).clamp(0.01, 0.28))
-          ..strokeWidth = (p0.scale * 0.08).clamp(0.8, 2.6);
+          ..color = foamCol.withOpacity(((theme.isNight ? 0.10 : 0.22) * fogFade).clamp(0.01, 0.24))
+          ..strokeWidth = (p0.scale * 0.075).clamp(0.8, 2.2);
         canvas.drawLine(p0.pt, p1.pt, _strokePaint);
       }
     }
@@ -916,48 +775,39 @@ class Regatta3DWaterUltraRenderer {
 
     // 1. Voile spéculaire doux dans l'axe du soleil / de la lune
     final pathRect = Rect.fromLTWH(
-      sunX - size.width * 0.16,
+      sunX - size.width * 0.15,
       horizonY,
-      size.width * 0.32,
-      waterH * 0.76,
+      size.width * 0.30,
+      waterH * 0.72,
     );
     _fillPaint.shader = RadialGradient(
       center: const Alignment(0.0, -0.88),
       radius: 0.92,
       colors: [
-        theme.sunColor.withOpacity(theme.isNight ? 0.14 : (theme.isSunset ? 0.28 : 0.18)),
+        theme.sunColor.withOpacity(theme.isNight ? 0.12 : (theme.isSunset ? 0.24 : 0.15)),
         theme.sunColor.withOpacity(0.0),
       ],
     ).createShader(pathRect);
     canvas.drawRect(pathRect, _fillPaint);
     _fillPaint.shader = null;
 
-    // 2. Scintillements d'eau fins et dynamiques (double couche cœur blanc + halo solaire)
-    const glintRows = 26;
+    // 2. Scintillements d'eau naturels et calmes (14 bandes douces)
+    const glintRows = 14;
     for (int i = 0; i < glintRows; i++) {
       final t = (i + 0.5) / glintRows;
       final perspectiveT = t * t;
-      final gy = horizonY + 3.0 + perspectiveT * (waterH * 0.78);
-      final spread = (7.0 + perspectiveT * 30.0) * profile.chopAmplitude;
-      final jitter = math.sin(elapsed * 3.4 + i * 2.17) * spread;
-      final gw = (12.0 + perspectiveT * 62.0) * (0.68 + 0.32 * math.sin(elapsed * 4.5 + i * 1.4));
-      final gh = (1.1 + perspectiveT * 2.5).clamp(1.1, 3.8);
-      final alpha = ((theme.isNight ? 0.18 : 0.30) * (1.0 - perspectiveT * 0.52)).clamp(0.04, 0.32);
+      final gy = horizonY + 3.0 + perspectiveT * (waterH * 0.74);
+      final spread = (5.0 + perspectiveT * 18.0) * profile.chopAmplitude.clamp(0.6, 1.1);
+      final jitter = math.sin(elapsed * 1.9 + i * 2.17) * spread;
+      final gw = (12.0 + perspectiveT * 48.0) * (0.76 + 0.24 * math.sin(elapsed * 2.3 + i * 1.4));
+      final gh = (1.1 + perspectiveT * 2.0).clamp(1.1, 3.0);
+      final alpha = ((theme.isNight ? 0.14 : 0.22) * (1.0 - perspectiveT * 0.55)).clamp(0.03, 0.24);
 
       _fillPaint.color = theme.sunColor.withOpacity(alpha);
       canvas.drawOval(
         Rect.fromCenter(center: Offset(sunX + jitter, gy), width: gw, height: gh),
         _fillPaint,
       );
-
-      // Cœur brillant sur les crêtes principales
-      if (i % 2 == 0) {
-        _fillPaint.color = Colors.white.withOpacity((alpha * 0.72).clamp(0.02, 0.28));
-        canvas.drawOval(
-          Rect.fromCenter(center: Offset(sunX + jitter * 0.85, gy), width: gw * 0.42, height: gh * 0.60),
-          _fillPaint,
-        );
-      }
     }
   }
 }

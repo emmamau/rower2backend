@@ -240,12 +240,6 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
   void initState() {
     super.initState();
     _zoomLevel = widget.zoomLevel.clamp(1.0, 3.0);
-    _ultraResources.syncQuality(
-      widget.regattaPreferences.quality3D,
-      onReady: () {
-        if (mounted) setState(() {});
-      },
-    );
     _syncBoatsFromWidget();
     _ticker = createTicker(_onTick)..start();
   }
@@ -255,15 +249,9 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.regattaPreferences.quality3D !=
         widget.regattaPreferences.quality3D) {
-      // Chargement paresseux si passage en ULTRA, ou libération mémoire immédiate si sortie d'ULTRA
-      _ultraResources.syncQuality(
-        widget.regattaPreferences.quality3D,
-        onReady: () {
-          if (mounted) setState(() {});
-        },
-      );
       if (widget.regattaPreferences.quality3D != Regatta3DQuality.ultra) {
         _ultraDrs.reset();
+        _ultraResources.release();
       }
     }
     if (!_isSameUserId(oldWidget.myUserId, widget.myUserId) ||
@@ -969,21 +957,10 @@ class _Regatta3DPainter extends CustomPainter {
     canvas.drawRect(hazeRect, _fillPaint);
     _fillPaint.shader = null;
 
-    // 3. Plan d'eau riche (mode ULTRA : FragmentShader GPU mediump + DRS + reflets / ombres par ville)
+    // 3. Plan d'eau riche (mode ULTRA : rendu optique stable par ville sans shader fragment instable)
     final useUltraWater =
         prefs.quality3D == Regatta3DQuality.ultra && !perfThrottled;
     if (useUltraWater) {
-      final opticalProfile = WaterOpticalProfile3D.forScenery(scenery, theme);
-      final gpuShader = ultraResources?.buildWaterShader(
-        size: size,
-        horizonY: horizonY,
-        elapsed: elapsed,
-        camPos: camPos,
-        sunProj: sunProj,
-        theme: theme,
-        profile: opticalProfile,
-        drsScale: ultraDrsScale,
-      );
       final ultraWater = Regatta3DWaterUltraRenderer(
         scenery: scenery,
         theme: theme,
@@ -991,7 +968,7 @@ class _Regatta3DPainter extends CustomPainter {
         camPos: camPos,
         maxLanes: maxLanes,
         elapsed: elapsed,
-        gpuWaterShader: gpuShader,
+        gpuWaterShader: null,
         drsScale: ultraDrsScale,
       );
       ultraWater.drawUltraWaterSurface(canvas, size, horizonY, sunProj);
