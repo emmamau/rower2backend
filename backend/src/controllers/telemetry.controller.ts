@@ -300,6 +300,9 @@ async function buildPrivateRacePayload(race: RaceState, options?: { compact?: bo
 }
 
 export class TelemetryController {
+  private static readonly DB_FLUSH_INTERVAL_MS = 10_000;
+  private static lastActivityDbFlushMs = new Map<string, number>();
+
   /**
    * POST /api/v1/telemetry
    * Stroke-by-Stroke ingestion endpoint according to specification:
@@ -534,7 +537,7 @@ export class TelemetryController {
         let testerUser: any = null;
         let isAllowedTester = false;
         for (const candId of testerCandidateIds) {
-          let found: any = await userStore.findUser(candId);
+          let found: any = await userStore.findUserCached(candId);
           if (!found) {
             try {
               found = await Users.findByPk(candId);
@@ -574,14 +577,14 @@ export class TelemetryController {
 
       const compositeId = `${raceId}_${userId}`;
       const memActivity = userStore.findActivityById(compositeId);
-      let activity: any = null;
-      try {
-        activity = await Activities.findByPk(compositeId);
-      } catch {
-        // Tolerant to offline DB
-      }
+      let activity: any = memActivity;
+      // N'interroge PostgreSQL que si l'activité n'est pas encore dans le cache RAM (1er paquet)
       if (!activity) {
-        activity = memActivity;
+        try {
+          activity = await Activities.findByPk(compositeId);
+        } catch {
+          // Tolerant to offline DB
+        }
       }
 
       const prevDistance = activity ? (Number(activity.get("currentDistance")) || 0) : 0;
@@ -786,11 +789,16 @@ export class TelemetryController {
               `[TELEMETRY-DIAG] stalePacket race=${matchedRace.id} user=${userId} src=${incomingSource} client=${incomingClientId} seq=${incomingSeq} lastSeq=${participantEntry.lastTelemetrySeq} dist=${prevNetDist}`
             );
           }
+          const staleIsFinished =
+            participantEntry.status === "finished" ||
+            (targetDist > 0 && prevNetDist >= targetDist);
           res.status(200).json({
             accepted: false,
             stalePacket: true,
             normDistM: prevNetDist,
             exactDistM: Number(participantEntry.exactDistance ?? prevNetDist),
+            isFinished: staleIsFinished,
+            elapsedTime: Number(participantEntry.lastElapsedSec || 0),
             status: (matchedRace?.status === "RUNNING" ? "RUNNING" : matchedRace?.status) || "RUNNING",
             ...computeQuickRankSnapshot(raceId, userId, prevNetDist),
           });
@@ -1014,8 +1022,17 @@ export class TelemetryController {
 
       if (!falseStartDetected && targetDist > 0 && (wasAlreadyFinished || body.status !== "abandoned")) {
         const raceIsClosing = Boolean(matchedRace && (matchedRace.status === "COMPLETED" || matchedRace.status === "STOPPED"));
+        const isExplicitFinish = Boolean(
+          body.status === "completed" || body.status === "finished" || body.finished === true
+        );
+        const isWithinFinalStrokeSnap = Boolean(
+          isExplicitFinish &&
+          validatedWatchDistance >= targetDist &&
+          exactDistance >= targetDist - 2
+        );
         if (
           wasAlreadyFinished ||
+          isWithinFinalStrokeSnap ||
           (raceIsClosing && (effectiveDistance >= targetDist - 5 || validatedWatchDistance >= targetDist - 5))
         ) {
           effectiveDistance = targetDist;
@@ -1033,8 +1050,23 @@ export class TelemetryController {
       const isFinished = isCoachPlanRace ? Boolean(matchedRaceForUser?.coachRuntime?.finished) : (effectiveDistance >= targetDist);
       const activityStatus = isFinished ? "finished" : (body.status === "abandoned" ? "abandoned" : "in_progress");
 
-      const user = await userStore.findUser(String(userId));
-      const country = user?.country || user?.pays || (await IpGeoService.resolveCountryFromRequest(req));
+      const user = await userStore.findUserCached(String(userId));
+      const explicitCountry =
+        typeof body.country === "string" && body.country.trim()
+          ? body.country.trim().slice(0, 64)
+          : "";
+      const cachedCountry =
+        String(
+          (memActivity && typeof memActivity.get === "function" ? memActivity.get("country") : memActivity?.country) ||
+          (participantEntry as any)?.country ||
+          ""
+        ).trim();
+      const country =
+        user?.country ||
+        user?.pays ||
+        explicitCountry ||
+        cachedCountry ||
+        (await IpGeoService.resolveCountryFromRequest(req));
 
       // Résolution unifiée et déterministe des pseudos :
       // Priorité 1 : Le username / login enregistré sur le compte utilisateur (si authentifié)
@@ -1235,79 +1267,111 @@ export class TelemetryController {
           ? "solo"
           : "race";
 
-      if (!activity) {
-        try {
-          activity = await Activities.create({
-            id: compositeId,
-            activityId: raceId,
-            userId,
-            userName: effectiveUserName,
-            country,
-            raceMode: resolvedRaceMode,
-            targetDistance: targetDist,
-            status: activityStatus,
-            initialDistance: 0,
-            currentDistance: actualDistance,
-            netDistance: effectiveDistance,
-            progressPercent: Math.min(100, Number(((effectiveDistance / targetDist) * 100).toFixed(1))),
-            lastStrokeRate: actualSpm,
-            lastPower: actualPower,
-            lastPace: actualSplit,
-            lastHeartRate: heartRate,
-            avgPower: resolvedAvgPower,
-            avgPace: resolvedAvgPace,
-            avgStrokeRate: resolvedAvgSpm,
-            totalStrokes: Number(body.seq || 1),
-            elapsedTime: persistedElapsed,
-            lastStrokeCount: Number(body.seq || 1),
-            lastResistance: 1,
-            totalEnergy: traceStats.totalEnergy,
-            totalWorkKj: traceStats.totalWorkKj,
-            avgHeartRate: traceStats.avgHeartRate,
-            maxHeartRate: traceStats.maxHeartRate,
-            avgSpeedKmh: resolvedSpeedKmh,
-            finishedAt: officialFinishedAt,
-            watchModel,
-            rowerModel,
-            isSimulated
-          });
-        } catch {}
-      } else {
-        try {
-          if ((!activity.get("userName") || String(activity.get("userName")).startsWith("Garmin_")) && effectiveUserName && !effectiveUserName.startsWith("Garmin_")) {
-            await activity.update({ userName: effectiveUserName } as any);
-          }
-          if (!activity.get("country") && country) {
-            await activity.update({ country } as any);
-          }
-          const prevLastP = (activity.get("lastPower") as number) || 0;
-          const effectiveLastP = actualPower > 0 ? actualPower : (isFinished ? prevLastP : 0);
+      const isTerminalTransition = (isFinished && !wasAlreadyFinished) || activityStatus === "abandoned";
+      const lastDbFlush = TelemetryController.lastActivityDbFlushMs.get(compositeId) || 0;
+      const shouldFlushDbNow =
+        !memActivity ||
+        isTerminalTransition ||
+        (nowMs - lastDbFlush >= TelemetryController.DB_FLUSH_INTERVAL_MS);
 
-          await activity.update({
-            currentDistance: actualDistance,
-            netDistance: effectiveDistance,
-            progressPercent: Math.min(100, Number(((effectiveDistance / targetDist) * 100).toFixed(1))),
-            status: activityStatus,
-            lastStrokeRate: actualSpm,
-            lastPower: effectiveLastP,
-            lastPace: actualSplit,
-            lastHeartRate: heartRate,
-            avgPower: resolvedAvgPower,
-            avgPace: resolvedAvgPace,
-            avgStrokeRate: resolvedAvgSpm,
-            totalStrokes: Number(body.seq || (activity.get("totalStrokes") as number) + 1),
-            elapsedTime: persistedElapsed,
-            totalEnergy: traceStats.totalEnergy || (activity.get("totalEnergy") as number) || 0,
-            totalWorkKj: traceStats.totalWorkKj || (activity.get("totalWorkKj") as number) || 0,
-            avgHeartRate: traceStats.avgHeartRate || (activity.get("avgHeartRate") as number) || 0,
-            maxHeartRate: traceStats.maxHeartRate || (activity.get("maxHeartRate") as number) || 0,
-            avgSpeedKmh: resolvedSpeedKmh,
-            finishedAt: officialFinishedAt,
-            watchModel,
-            rowerModel,
-            ...(isSimulated ? { isSimulated: true } : {}),
-          });
-        } catch {}
+      const prevLastP = activity ? ((activity.get("lastPower") as number) || 0) : 0;
+      const effectiveLastP = actualPower > 0 ? actualPower : (isFinished ? prevLastP : 0);
+      const progressPct = Math.min(100, Number(((effectiveDistance / targetDist) * 100).toFixed(1)));
+      const totalStrokesVal = Number(body.seq || (activity ? ((activity.get("totalStrokes") as number) || 0) + 1 : 1));
+      const totalEnergyVal = traceStats.totalEnergy || (activity ? ((activity.get("totalEnergy") as number) || 0) : 0);
+      const totalWorkKjVal = traceStats.totalWorkKj || (activity ? ((activity.get("totalWorkKj") as number) || 0) : 0);
+      const avgHrVal = traceStats.avgHeartRate || (activity ? ((activity.get("avgHeartRate") as number) || 0) : 0);
+      const maxHrVal = traceStats.maxHeartRate || (activity ? ((activity.get("maxHeartRate") as number) || 0) : 0);
+
+      const dbActivityPayload = {
+        id: compositeId,
+        activityId: raceId,
+        userId,
+        userName: effectiveUserName,
+        country,
+        raceMode: resolvedRaceMode,
+        targetDistance: targetDist,
+        status: activityStatus,
+        initialDistance: 0,
+        currentDistance: actualDistance,
+        netDistance: effectiveDistance,
+        progressPercent: progressPct,
+        lastStrokeRate: actualSpm,
+        lastPower: effectiveLastP,
+        lastPace: actualSplit,
+        lastHeartRate: heartRate,
+        avgPower: resolvedAvgPower,
+        avgPace: resolvedAvgPace,
+        avgStrokeRate: resolvedAvgSpm,
+        totalStrokes: totalStrokesVal,
+        elapsedTime: persistedElapsed,
+        lastStrokeCount: totalStrokesVal,
+        lastResistance: 1,
+        totalEnergy: totalEnergyVal,
+        totalWorkKj: totalWorkKjVal,
+        avgHeartRate: avgHrVal,
+        maxHeartRate: maxHrVal,
+        avgSpeedKmh: resolvedSpeedKmh,
+        finishedAt: officialFinishedAt,
+        watchModel,
+        rowerModel,
+        isSimulated,
+      };
+
+      if (shouldFlushDbNow) {
+        TelemetryController.lastActivityDbFlushMs.set(compositeId, nowMs);
+        if (TelemetryController.lastActivityDbFlushMs.size > 5000) {
+          TelemetryController.lastActivityDbFlushMs.clear();
+        }
+        const persistToDb = async () => {
+          try {
+            const dbRow = await Activities.findByPk(compositeId);
+            if (!dbRow) {
+              activity = await Activities.create(dbActivityPayload);
+            } else {
+              const updateFields: Record<string, any> = {
+                currentDistance: actualDistance,
+                netDistance: effectiveDistance,
+                progressPercent: progressPct,
+                status: activityStatus,
+                lastStrokeRate: actualSpm,
+                lastPower: effectiveLastP,
+                lastPace: actualSplit,
+                lastHeartRate: heartRate,
+                avgPower: resolvedAvgPower,
+                avgPace: resolvedAvgPace,
+                avgStrokeRate: resolvedAvgSpm,
+                totalStrokes: totalStrokesVal,
+                elapsedTime: persistedElapsed,
+                totalEnergy: totalEnergyVal,
+                totalWorkKj: totalWorkKjVal,
+                avgHeartRate: avgHrVal,
+                maxHeartRate: maxHrVal,
+                avgSpeedKmh: resolvedSpeedKmh,
+                finishedAt: officialFinishedAt,
+                watchModel,
+                rowerModel,
+                ...(isSimulated ? { isSimulated: true } : {}),
+              };
+              if ((!dbRow.get("userName") || String(dbRow.get("userName")).startsWith("Garmin_")) && effectiveUserName && !effectiveUserName.startsWith("Garmin_")) {
+                updateFields.userName = effectiveUserName;
+              }
+              if (!dbRow.get("country") && country) {
+                updateFields.country = country;
+              }
+              await dbRow.update(updateFields as any);
+              activity = dbRow;
+            }
+          } catch {}
+        };
+
+        // Création initiale ou transition finale (finished/abandoned) : persistance attendue.
+        // Paquets intermédiaires (toutes les 10s) : flush asynchrone non bloquant pour garder p95 < 20ms.
+        if (!memActivity || isTerminalTransition) {
+          await persistToDb();
+        } else {
+          void persistToDb();
+        }
       }
 
       try {
@@ -1395,20 +1459,18 @@ export class TelemetryController {
           });
       }
 
-      // Sync equipment to user profile if user exists (skip for simulated virtual rower)
-      if (!isSimulated && userId && userId !== "anonymous") {
-        try {
-          const targetAccount = user || (await userStore.findUser(userId));
-          if (targetAccount?.id) {
-            await Users.update(
-              { watchModel, rowerModel },
-              { where: { id: targetAccount.id } }
-            );
-          }
-        } catch {}
+      // Sync equipment to user profile ONLY when changed (non-blocking, skip for simulated virtual rower)
+      if (!isSimulated && user?.id && (user.watchModel !== watchModel || user.rowerModel !== rowerModel)) {
+        user.watchModel = watchModel;
+        user.rowerModel = rowerModel;
+        void Users.update(
+          { watchModel, rowerModel },
+          { where: { id: user.id } }
+        ).catch(() => {});
       }
 
-      // Compute rank & gaps (merge DB and in-memory store so bots and other players are always included)
+      // Compute rank & gaps directly from O(1)-indexed in-memory store during in_progress ticks
+      // (only cross-check DB on cold cache or official finish transition)
       const racersMap = new Map<string, any>();
       for (const m of userStore.findActivitiesByRaceId(raceId)) {
         const st = typeof m.get === "function" ? m.get("status") : m.status;
@@ -1417,29 +1479,31 @@ export class TelemetryController {
           racersMap.set(uid, m);
         }
       }
-      try {
-        const dbRacers = (await Activities.findAll({
-          where: { activityId: raceId, status: { [Op.ne]: "abandoned" } },
-          order: [
-            ["status", "ASC"], // finished first
-            ["netDistance", "DESC"],
-            ["elapsedTime", "ASC"]
-          ]
-        })) as any[];
-        for (const r of dbRacers) {
-          const uid = String((typeof r.get === "function" ? r.get("userId") : r.userId) || "");
-          if (uid) {
-            const mem = racersMap.get(uid);
-            const rDist = Number((typeof r.get === "function" ? r.get("netDistance") : r.netDistance) || 0);
-            const memDist = mem ? Number((typeof mem.get === "function" ? mem.get("netDistance") : mem.netDistance) || 0) : 0;
-            const rFin = String((typeof r.get === "function" ? r.get("status") : r.status) || "") === "finished";
-            const memFin = mem ? String((typeof mem.get === "function" ? mem.get("status") : mem.status) || "") === "finished" : false;
-            if (!mem || (rFin && !memFin) || (rFin === memFin && rDist > memDist)) {
-              racersMap.set(uid, r);
+      if (racersMap.size === 0 || (isFinished && !wasAlreadyFinished)) {
+        try {
+          const dbRacers = (await Activities.findAll({
+            where: { activityId: raceId, status: { [Op.ne]: "abandoned" } },
+            order: [
+              ["status", "ASC"], // finished first
+              ["netDistance", "DESC"],
+              ["elapsedTime", "ASC"]
+            ]
+          })) as any[];
+          for (const r of dbRacers) {
+            const uid = String((typeof r.get === "function" ? r.get("userId") : r.userId) || "");
+            if (uid) {
+              const mem = racersMap.get(uid);
+              const rDist = Number((typeof r.get === "function" ? r.get("netDistance") : r.netDistance) || 0);
+              const memDist = mem ? Number((typeof mem.get === "function" ? mem.get("netDistance") : mem.netDistance) || 0) : 0;
+              const rFin = String((typeof r.get === "function" ? r.get("status") : r.status) || "") === "finished";
+              const memFin = mem ? String((typeof mem.get === "function" ? mem.get("status") : mem.status) || "") === "finished" : false;
+              if (!mem || (rFin && !memFin) || (rFin === memFin && rDist > memDist)) {
+                racersMap.set(uid, r);
+              }
             }
           }
-        }
-      } catch {}
+        } catch {}
+      }
 
       let activeRacers: any[] = RaceManager.sortRanking(Array.from(racersMap.values()));
 
@@ -1507,7 +1571,11 @@ export class TelemetryController {
         }),
         matchedRace
       );
-      socketGateway.broadcastLeaderboard(raceId, liveList);
+      if (isFinished || activityStatus === "abandoned" || activeRacers.length <= 4) {
+        socketGateway.broadcastLeaderboard(raceId, liveList);
+      } else {
+        socketGateway.broadcastLeaderboardThrottled(raceId, liveList, undefined, 250);
+      }
 
       let pointsEarned: number | undefined = undefined;
       let pointsBreakdownDesc: string | undefined = undefined;

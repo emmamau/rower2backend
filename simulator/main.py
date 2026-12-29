@@ -2,7 +2,7 @@ import asyncio
 import os
 import sys
 import time
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Callable, Awaitable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -20,6 +20,35 @@ from guest_swarm import (
     MAX_GUESTS,
     parse_pace_mmss,
 )
+from telegram_bot import TelegramSimulatorBot
+
+
+def _load_dotenv_if_present() -> None:
+    """Charge automatiquement les variables .env (racine repo ou dossier simulator) sans écraser l'env existant."""
+    sim_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.path.join(os.path.dirname(sim_dir), ".env"),
+        os.path.join(sim_dir, ".env"),
+    ]
+    for path in candidates:
+        if not os.path.exists(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                for raw_line in f:
+                    line = raw_line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    k = k.strip()
+                    v = v.strip().strip('"').strip("'")
+                    if k and k not in os.environ:
+                        os.environ[k] = v
+        except Exception:
+            pass
+
+
+_load_dotenv_if_present()
 
 store = SimulatorStore(count=30, filepath="simulator/virtual_watches.json")
 engine = SimulationEngine(store)
@@ -31,6 +60,162 @@ _guest_swarm_started_at: Optional[float] = None
 _guest_swarm_finished_at: Optional[float] = None
 _guest_swarm_last_error: Optional[str] = None
 _guest_swarm_last_snapshot: Optional[Dict[str, Any]] = None
+
+
+def _build_guest_swarm_status_payload() -> Dict[str, Any]:
+    running = _guest_swarm_task is not None and not _guest_swarm_task.done()
+    snapshot = _guest_swarm.get_status_snapshot() if _guest_swarm is not None else _guest_swarm_last_snapshot
+    elapsed_sec = 0.0
+    if _guest_swarm_started_at is not None:
+        end_ts = time.time() if running else (_guest_swarm_finished_at or time.time())
+        elapsed_sec = max(0.0, round(end_ts - _guest_swarm_started_at, 1))
+    return {
+        "running": running,
+        "elapsed_sec": elapsed_sec,
+        "error": _guest_swarm_last_error,
+        "snapshot": snapshot,
+    }
+
+
+async def _launch_guest_swarm_internal(
+    pin_code: str,
+    guest_count: int,
+    max_pace: str,
+    min_pace: str = "3:30",
+    human_names: bool = False,
+    stagger_ms: int = 100,
+    on_complete: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None,
+) -> Dict[str, Any]:
+    global _guest_swarm, _guest_swarm_task, _guest_swarm_started_at, _guest_swarm_finished_at, _guest_swarm_last_error, _guest_swarm_last_snapshot
+
+    if _guest_swarm_task is not None and not _guest_swarm_task.done():
+        raise HTTPException(status_code=409, detail="Un essaim d'invités est déjà en cours. Arrêtez-le d'abord.")
+
+    clean_pin = (pin_code or "").strip().upper()
+    if not clean_pin:
+        raise HTTPException(status_code=400, detail="Le code PIN cible est obligatoire.")
+
+    count_val = int(guest_count)
+    if count_val < MIN_GUESTS or count_val > MAX_GUESTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Le nombre d'invités doit être compris entre {MIN_GUESTS} et {MAX_GUESTS}.",
+        )
+
+    try:
+        max_pace_sec = parse_pace_mmss(max_pace or "2:00")
+        min_pace_sec = parse_pace_mmss(min_pace or "3:30")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    clean_stagger = max(0, min(2000, int(stagger_ms if stagger_ms is not None else 100)))
+
+    swarm = GuestSwarmSimulator(
+        pin_code=clean_pin,
+        guest_count=count_val,
+        max_pace_sec=max_pace_sec,
+        min_pace_sec=min_pace_sec,
+        human_names=bool(human_names),
+        backend_url=store.backend_url,
+        load_test_key=getattr(store, "load_test_key", "") or "",
+        spoof_signature=bool(getattr(store, "spoof_garmin_signature", False)),
+        stagger_ms=clean_stagger,
+        send_ready=True,
+    )
+
+    _guest_swarm = swarm
+    _guest_swarm_started_at = time.time()
+    _guest_swarm_finished_at = None
+    _guest_swarm_last_error = None
+    _guest_swarm_last_snapshot = swarm.get_status_snapshot()
+
+    async def _runner():
+        global _guest_swarm_finished_at, _guest_swarm_last_error, _guest_swarm_last_snapshot
+        try:
+            await swarm.run()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _guest_swarm_last_error = str(exc)
+        finally:
+            _guest_swarm_last_snapshot = swarm.get_status_snapshot()
+            _guest_swarm_finished_at = time.time()
+            if on_complete is not None:
+                try:
+                    await on_complete(_build_guest_swarm_status_payload())
+                except Exception:
+                    pass
+
+    _guest_swarm_task = asyncio.create_task(_runner())
+    return {
+        "success": True,
+        "message": f"Essaim de {count_val} invité(s) engagé sur le code PIN {clean_pin}.",
+        "status": _guest_swarm.get_status_snapshot(),
+    }
+
+
+def _resolve_initial_telegram_token() -> str:
+    return (os.environ.get("SIMULATOR_TELEGRAM_BOT_TOKEN") or store.telegram_bot_token or "").strip()
+
+
+def _resolve_initial_telegram_allowed_chats() -> str:
+    return (os.environ.get("SIMULATOR_TELEGRAM_ALLOWED_CHAT_IDS") or store.telegram_allowed_chat_ids or "").strip()
+
+
+async def _tg_start_swarm(
+    pin_code: str,
+    guest_count: int,
+    max_pace: str,
+    min_pace: str = "3:30",
+    human_names: bool = False,
+    on_complete: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None,
+) -> Dict[str, Any]:
+    return await _launch_guest_swarm_internal(
+        pin_code=pin_code,
+        guest_count=guest_count,
+        max_pace=max_pace,
+        min_pace=min_pace,
+        human_names=human_names,
+        stagger_ms=100,
+        on_complete=on_complete,
+    )
+
+
+async def _tg_stop_swarm() -> Dict[str, Any]:
+    await _stop_guest_swarm_internal()
+    return {
+        "success": True,
+        "message": "Essaim d'invités arrêté et nettoyage déclenché.",
+        "status": _guest_swarm_last_snapshot,
+    }
+
+
+async def _tg_get_status() -> Dict[str, Any]:
+    return _build_guest_swarm_status_payload()
+
+
+def _tg_set_backend_url(url: str) -> str:
+    store.backend_url = url.strip().rstrip("/")
+    store.save()
+    return store.backend_url
+
+
+def _tg_set_load_test_key(key: str) -> str:
+    store.load_test_key = key.strip()
+    store.save()
+    return store.load_test_key
+
+
+telegram_bot = TelegramSimulatorBot(
+    start_swarm_cb=_tg_start_swarm,
+    stop_swarm_cb=_tg_stop_swarm,
+    get_status_cb=_tg_get_status,
+    get_backend_url_cb=lambda: store.backend_url,
+    set_backend_url_cb=_tg_set_backend_url,
+    set_load_test_key_cb=_tg_set_load_test_key,
+    bot_token=_resolve_initial_telegram_token(),
+    allowed_chat_ids_raw=_resolve_initial_telegram_allowed_chats(),
+)
 
 
 async def _stop_guest_swarm_internal() -> None:
@@ -53,14 +238,17 @@ async def _stop_guest_swarm_internal() -> None:
 async def lifespan(app: FastAPI):
     # Startup
     await engine.init_session()
+    await telegram_bot.start()
     print("\n=======================================================")
     print("  SIMULATEUR DE CHARGE GARMIN FTMS (30 MONTRES)")
     print("  Essaim d'invités temporaires     : 1 à 100 kayaks")
     print(f"  Dashboard Web actif sur : http://localhost:8080")
     print(f"  Backend cible           : {store.backend_url}")
+    print(f"  Bot Telegram            : {'Actif' if telegram_bot.configured else 'Non configuré'}")
     print("=======================================================\n")
     yield
     # Shutdown
+    await telegram_bot.stop()
     await _stop_guest_swarm_internal()
     await engine.stop_all()
     await engine.close_session()
@@ -88,6 +276,10 @@ class SpoofSignatureRequest(BaseModel):
 class SyncConfigRequest(BaseModel):
     auto_sync_on_engage: Optional[bool] = None
     first_stroke_auto_delay_sec: Optional[float] = None
+
+class TelegramConfigRequest(BaseModel):
+    bot_token: Optional[str] = None
+    allowed_chat_ids: Optional[str] = None
 
 class PinRequest(BaseModel):
     pin: str
@@ -186,6 +378,7 @@ async def get_state():
         "spoof_garmin_signature": store.spoof_garmin_signature,
         "auto_sync_on_engage": store.auto_sync_on_engage,
         "first_stroke_auto_delay_sec": store.first_stroke_auto_delay_sec,
+        "telegram": telegram_bot.get_status(),
         "metrics": engine.metrics.get_stats(),
         "active_races": engine.get_active_races_summary(),
         "watches": [w.to_dict() for w in store.get_all_watches()],
@@ -220,6 +413,31 @@ async def update_sync_config(req: SyncConfigRequest):
         "success": True,
         "auto_sync_on_engage": store.auto_sync_on_engage,
         "first_stroke_auto_delay_sec": store.first_stroke_auto_delay_sec,
+    }
+
+
+@app.get("/api/config/telegram")
+async def get_telegram_config():
+    return {
+        "success": True,
+        "telegram": telegram_bot.get_status(),
+    }
+
+
+@app.post("/api/config/telegram")
+async def update_telegram_config(req: TelegramConfigRequest):
+    if req.bot_token is not None:
+        store.telegram_bot_token = req.bot_token.strip()
+    if req.allowed_chat_ids is not None:
+        store.telegram_allowed_chat_ids = req.allowed_chat_ids.strip()
+    store.save()
+    status = await telegram_bot.reconfigure(
+        bot_token=req.bot_token,
+        allowed_chat_ids_raw=req.allowed_chat_ids,
+    )
+    return {
+        "success": True,
+        "telegram": status,
     }
 
 @app.post("/api/watches/{watch_id}/pair")
@@ -535,69 +753,21 @@ class GuestSwarmStartRequest(BaseModel):
     pin_code: str
     guest_count: int = 10
     max_pace: str = "2:00"
+    min_pace: Optional[str] = "3:30"
+    human_names: Optional[bool] = False
     stagger_ms: Optional[int] = 100
 
 
 @app.post("/api/guest-swarm/start")
 async def start_guest_swarm(req: GuestSwarmStartRequest):
-    global _guest_swarm, _guest_swarm_task, _guest_swarm_started_at, _guest_swarm_finished_at, _guest_swarm_last_error, _guest_swarm_last_snapshot
-
-    if _guest_swarm_task is not None and not _guest_swarm_task.done():
-        raise HTTPException(status_code=409, detail="Un essaim d'invités est déjà en cours. Arrêtez-le d'abord.")
-
-    pin_code = (req.pin_code or "").strip().upper()
-    if not pin_code:
-        raise HTTPException(status_code=400, detail="Le code PIN cible est obligatoire.")
-
-    guest_count = int(req.guest_count)
-    if guest_count < MIN_GUESTS or guest_count > MAX_GUESTS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Le nombre d'invités doit être compris entre {MIN_GUESTS} et {MAX_GUESTS}.",
-        )
-
-    try:
-        max_pace_sec = parse_pace_mmss(req.max_pace or "2:00")
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-    stagger_ms = max(0, min(2000, int(req.stagger_ms if req.stagger_ms is not None else 100)))
-
-    swarm = GuestSwarmSimulator(
-        pin_code=pin_code,
-        guest_count=guest_count,
-        max_pace_sec=max_pace_sec,
-        backend_url=store.backend_url,
-        load_test_key=getattr(store, "load_test_key", "") or "",
-        spoof_signature=bool(getattr(store, "spoof_garmin_signature", False)),
-        stagger_ms=stagger_ms,
-        send_ready=True,
+    return await _launch_guest_swarm_internal(
+        pin_code=req.pin_code,
+        guest_count=req.guest_count,
+        max_pace=req.max_pace,
+        min_pace=req.min_pace or "3:30",
+        human_names=bool(req.human_names),
+        stagger_ms=req.stagger_ms if req.stagger_ms is not None else 100,
     )
-
-    _guest_swarm = swarm
-    _guest_swarm_started_at = time.time()
-    _guest_swarm_finished_at = None
-    _guest_swarm_last_error = None
-    _guest_swarm_last_snapshot = swarm.get_status_snapshot()
-
-    async def _runner():
-        global _guest_swarm_finished_at, _guest_swarm_last_error, _guest_swarm_last_snapshot
-        try:
-            await swarm.run()
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            _guest_swarm_last_error = str(exc)
-        finally:
-            _guest_swarm_last_snapshot = swarm.get_status_snapshot()
-            _guest_swarm_finished_at = time.time()
-
-    _guest_swarm_task = asyncio.create_task(_runner())
-    return {
-        "success": True,
-        "message": f"Essaim de {guest_count} invité(s) engagé sur le code PIN {pin_code}.",
-        "status": _guest_swarm.get_status_snapshot(),
-    }
 
 
 @app.post("/api/guest-swarm/stop")
@@ -612,18 +782,7 @@ async def stop_guest_swarm():
 
 @app.get("/api/guest-swarm/status")
 async def get_guest_swarm_status():
-    running = _guest_swarm_task is not None and not _guest_swarm_task.done()
-    snapshot = _guest_swarm.get_status_snapshot() if _guest_swarm is not None else _guest_swarm_last_snapshot
-    elapsed_sec = 0.0
-    if _guest_swarm_started_at is not None:
-        end_ts = time.time() if running else (_guest_swarm_finished_at or time.time())
-        elapsed_sec = max(0.0, round(end_ts - _guest_swarm_started_at, 1))
-    return {
-        "running": running,
-        "elapsed_sec": elapsed_sec,
-        "error": _guest_swarm_last_error,
-        "snapshot": snapshot,
-    }
+    return _build_guest_swarm_status_payload()
 
 
 if __name__ == "__main__":

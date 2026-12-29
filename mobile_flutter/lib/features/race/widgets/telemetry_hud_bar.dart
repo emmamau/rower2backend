@@ -306,9 +306,39 @@ class TelemetryHudBar extends ConsumerWidget {
     RegattaMetricKey key,
     I18nNotifier i18n,
   ) {
-    final distCovered = metrics.totalDistance;
     final target = raceState.targetDistance > 0 ? raceState.targetDistance : 2000;
-    final distRemaining = math.max(0, target - distCovered);
+    final isOnlineRace =
+        raceState.raceId.isNotEmpty && raceState.raceId != 'offline_solo';
+    final normMyId = raceState.myUserId.trim().toLowerCase();
+    int? officialMyDist;
+    bool officialMyFinished = false;
+    if (isOnlineRace && normMyId.isNotEmpty && raceState.racers.isNotEmpty) {
+      for (final r in raceState.racers) {
+        if (r.userId.trim().toLowerCase() == normMyId) {
+          officialMyDist = r.dist;
+          officialMyFinished = r.isFinished;
+          break;
+        }
+      }
+    }
+    final int distCovered;
+    final int distRemaining;
+    if (isOnlineRace && raceState.phase == RacePhase.finished) {
+      distCovered = target;
+      distRemaining = 0;
+    } else if (isOnlineRace && raceState.phase == RacePhase.racing && officialMyDist != null) {
+      final resolvedDist = officialMyDist > 0 ? officialMyDist : metrics.totalDistance;
+      distCovered = officialMyFinished
+          ? target
+          : resolvedDist.clamp(0, math.max(0, target - 1));
+      distRemaining = officialMyFinished ? 0 : math.max(1, target - distCovered);
+    } else {
+      distCovered = metrics.totalDistance;
+      final rawRem = math.max(0, target - distCovered);
+      distRemaining = (isOnlineRace && raceState.phase == RacePhase.racing && rawRem == 0)
+          ? 1
+          : rawRem;
+    }
     final avgSpeedKmh = (metrics.avgPace > 0 && metrics.avgPace < 600)
         ? (500.0 / metrics.avgPace) * 3.6
         : 0.0;

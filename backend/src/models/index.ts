@@ -30,6 +30,12 @@ export const sequelize = new Sequelize(connectionUrl, {
   dialect: "postgres",
   protocol: "postgres",
   logging: process.env.NODE_ENV === "development" ? console.log : false,
+  pool: {
+    max: Math.max(5, Number(process.env.DB_POOL_MAX || 15)),
+    min: 2,
+    acquire: 15000,
+    idle: 10000,
+  },
   dialectOptions: useSsl
     ? {
         ssl: {

@@ -1469,19 +1469,24 @@ export class RaceManager {
         mergedMap.set(key, m);
       }
     }
-    try {
-      const rows = (await Activities.findAll({ where: { activityId: raceId } })) as any[];
-      if (rows && rows.length > 0) {
-        for (const r of rows) {
-          const uid = String(typeof r.get === "function" ? r.get("userId") : r.userId);
-          const key = resolveCanonicalKey(uid);
-          if (key && shouldReplaceRow(mergedMap.get(key), r)) {
-            mergedMap.set(key, r);
+    // En cours de course (RUNNING), le cache RAM userStore contient déjà les positions temps réel :
+    // éviter de marteler PostgreSQL par un SELECT * à chaque tick/hydratation.
+    const skipDbDuringRunning = Boolean(managed && managed.status === "RUNNING" && memRows.length > 0);
+    if (!skipDbDuringRunning) {
+      try {
+        const rows = (await Activities.findAll({ where: { activityId: raceId } })) as any[];
+        if (rows && rows.length > 0) {
+          for (const r of rows) {
+            const uid = String(typeof r.get === "function" ? r.get("userId") : r.userId);
+            const key = resolveCanonicalKey(uid);
+            if (key && shouldReplaceRow(mergedMap.get(key), r)) {
+              mergedMap.set(key, r);
+            }
           }
         }
+      } catch {
+        // Tolérance DB hors ligne
       }
-    } catch {
-      // Tolérance DB hors ligne
     }
     if (managed && managed.participants) {
       for (const p of managed.participants.values()) {

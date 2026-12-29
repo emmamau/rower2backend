@@ -120,6 +120,26 @@ python simulator/guest_swarm.py --pin A8K9Z --count 10 --max-pace 1:55
 python simulator/guest_swarm.py --pin PERM1 --count 100 --max-pace 1:45 --backend-url https://rower-api-service.onrender.com --load-test-key LTK-XXXX --stagger-ms 100
 ```
 
-Options disponibles : `--pin` (obligatoire), `--count` (`1`–`100`), `--max-pace` (`1:45`–`3:30`, défaut `3:30`), `--backend-url`, `--load-test-key`, `--spoof-signature`, `--stagger-ms` (défaut `100`), `--no-ready`.
+Options disponibles : `--pin` (obligatoire), `--count` (`1`–`100`), `--max-pace` (`1:45`–`3:30`, défaut `3:30`), `--min-pace` (`1:45`–`3:30`, défaut `3:30`), `--humans` (vrais prénoms internationaux aléatoires + pays), `--backend-url`, `--load-test-key`, `--spoof-signature`, `--stagger-ms` (défaut `100`), `--no-ready`.
+
+---
+
+## 🤖 Pilotage par Telegram
+
+Vous pouvez lancer, suivre et arrêter une simulation d'essaim d'invités directement depuis Telegram :
+
+1. Créez un bot via `@BotFather` et récupérez son token.
+2. Renseignez le token soit dans le dashboard web (`http://localhost:8080`, panneau **Pilotage par Telegram**), soit via variables d'environnement :
+   ```bash
+   set SIMULATOR_TELEGRAM_BOT_TOKEN=123456:ABC-DEF...
+   set SIMULATOR_TELEGRAM_ALLOWED_CHAT_IDS=987654321
+   ```
+3. Envoyez directement dans Telegram :
+   * `/sim A8K9Z 15 1:50 2:20 humain` *(ou `A8K9Z 15 1:50 2:20 humain`, ou `A8K9Z 15 1:50-2:20 humain`)* — lance 15 joueurs humains avec de vrais prénoms internationaux aléatoires et leur pays, répartis entre `1:50` et `2:20 / 500m`. Sans l'option `humain` (`human`), les noms restent `SimGuest_001…`. Si une seule allure est fournie (`A8K9Z 15 1:55 humain`), l'allure min vaut `3:30 / 500m`.
+   * `/status` — état en direct de la simulation.
+   * `/stop` — arrêt immédiat et nettoyage des kayaks.
+   * `/backend https://rower-api-service.onrender.com` — changer le serveur cible.
+   * `/key LTK-XXXX` — définir la clé admin anti-triche (`/key clear` pour l'effacer).
+   * `/id` — afficher votre `chat_id` Telegram pour verrouiller la liste blanche.
 
 URL de prod : https://rower-api-service.onrender.com

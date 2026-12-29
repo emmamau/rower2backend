@@ -220,6 +220,8 @@ class SimulatorStore:
         self.spoof_garmin_signature: bool = False
         self.auto_sync_on_engage: bool = True
         self.first_stroke_auto_delay_sec: float = 3.0
+        self.telegram_bot_token: str = ""
+        self.telegram_allowed_chat_ids: str = ""
         self.watches: Dict[int, VirtualWatch] = {i: VirtualWatch(i) for i in range(1, count + 1)}
         self.load()
 
@@ -293,6 +295,8 @@ class SimulatorStore:
                 "spoof_garmin_signature": self.spoof_garmin_signature,
                 "auto_sync_on_engage": self.auto_sync_on_engage,
                 "first_stroke_auto_delay_sec": self.first_stroke_auto_delay_sec,
+                "telegram_bot_token": self.telegram_bot_token,
+                "telegram_allowed_chat_ids": self.telegram_allowed_chat_ids,
                 "watches": {
                     str(w.id): {
                         "user_id": w.user_id,
@@ -335,6 +339,10 @@ class SimulatorStore:
                 self.auto_sync_on_engage = bool(data["auto_sync_on_engage"])
             if "first_stroke_auto_delay_sec" in data:
                 self.first_stroke_auto_delay_sec = float(data["first_stroke_auto_delay_sec"])
+            if "telegram_bot_token" in data and data["telegram_bot_token"] is not None:
+                self.telegram_bot_token = str(data["telegram_bot_token"]).strip()
+            if "telegram_allowed_chat_ids" in data and data["telegram_allowed_chat_ids"] is not None:
+                self.telegram_allowed_chat_ids = str(data["telegram_allowed_chat_ids"]).strip()
             saved_watches = data.get("watches", {})
             for str_id, w_data in saved_watches.items():
                 w_id = int(str_id)

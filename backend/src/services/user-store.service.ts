@@ -106,20 +106,40 @@ export class UserStoreService {
   private static instance: UserStoreService;
   private inMemoryUsers: Map<string, StoredUser> = new Map();
   private inMemoryLoginRequests: Map<string, StoredLoginRequest> = new Map();
-  private inMemoryActivities: any[] = [];
+  private activitiesById: Map<string, any> = new Map();
+  private activitiesByRace: Map<string, Map<string, any>> = new Map();
+  private missingUserCache: Map<string, number> = new Map();
+
+  private indexActivityByRace(act: any): void {
+    const raceKey = String(act.activityId || "").trim().toLowerCase();
+    if (!raceKey) return;
+    let raceMap = this.activitiesByRace.get(raceKey);
+    if (!raceMap) {
+      raceMap = new Map<string, any>();
+      this.activitiesByRace.set(raceKey, raceMap);
+    }
+    raceMap.set(String(act.id), act);
+  }
 
   public recordActivity(activity: any): any {
     const id = String(activity.id || `${activity.activityId}_${activity.userId}`);
-    const existingIdx = this.inMemoryActivities.findIndex((a) => String(a.id) === id);
-    if (existingIdx >= 0) {
-      const target = this.inMemoryActivities[existingIdx];
+    const existing = this.activitiesById.get(id);
+    if (existing) {
+      const prevRaceKey = String(existing.activityId || "").trim().toLowerCase();
       for (const [k, v] of Object.entries(activity)) {
         if (v !== undefined && k !== "get" && k !== "update" && k !== "setDataValue") {
-          target[k] = v;
+          existing[k] = v;
         }
       }
-      target.updatedAt = activity.updatedAt ? new Date(activity.updatedAt) : new Date();
-      return target;
+      existing.updatedAt = activity.updatedAt ? new Date(activity.updatedAt) : new Date();
+      const nextRaceKey = String(existing.activityId || "").trim().toLowerCase();
+      if (nextRaceKey && nextRaceKey !== prevRaceKey) {
+        if (prevRaceKey) {
+          this.activitiesByRace.get(prevRaceKey)?.delete(id);
+        }
+        this.indexActivityByRace(existing);
+      }
+      return existing;
     }
 
     const act: Record<string, any> = {
@@ -150,20 +170,32 @@ export class UserStoreService {
       act.updatedAt = new Date();
       return act;
     };
-    this.inMemoryActivities.push(act);
+    this.activitiesById.set(id, act);
+    this.indexActivityByRace(act);
     return act;
   }
 
   public findActivityById(id: string): any | null {
     if (!id) return null;
     const clean = String(id).trim();
-    return this.inMemoryActivities.find((a) => String(a.id) === clean) || null;
+    return this.activitiesById.get(clean) || null;
   }
 
   public deleteActivityById(id: string): void {
     if (!id) return;
     const clean = String(id).trim();
-    this.inMemoryActivities = this.inMemoryActivities.filter((a) => String(a.id) !== clean);
+    const existing = this.activitiesById.get(clean);
+    if (existing) {
+      const raceKey = String(existing.activityId || "").trim().toLowerCase();
+      if (raceKey) {
+        const raceMap = this.activitiesByRace.get(raceKey);
+        if (raceMap) {
+          raceMap.delete(clean);
+          if (raceMap.size === 0) this.activitiesByRace.delete(raceKey);
+        }
+      }
+      this.activitiesById.delete(clean);
+    }
   }
 
   public updateActivitiesWhere(
@@ -173,44 +205,53 @@ export class UserStoreService {
   ): void {
     if (!activityId) return;
     const cleanRaceId = String(activityId).trim();
-    for (const act of this.inMemoryActivities) {
-      if (String(act.activityId) === cleanRaceId) {
-        const matchesStatus =
-          !filterStatus ||
-          (Array.isArray(filterStatus)
-            ? filterStatus.includes(String(act.status))
-            : act.status === filterStatus);
-        if (matchesStatus) {
-          for (const [k, v] of Object.entries(updates)) {
-            if (v !== undefined) {
-              act[k] = v;
-            }
+    const raceMap = this.activitiesByRace.get(cleanRaceId.toLowerCase());
+    if (!raceMap) return;
+    for (const act of raceMap.values()) {
+      const matchesStatus =
+        !filterStatus ||
+        (Array.isArray(filterStatus)
+          ? filterStatus.includes(String(act.status))
+          : act.status === filterStatus);
+      if (matchesStatus) {
+        for (const [k, v] of Object.entries(updates)) {
+          if (v !== undefined) {
+            act[k] = v;
           }
-          act.updatedAt = updates.updatedAt ? new Date(updates.updatedAt) : new Date();
         }
+        act.updatedAt = updates.updatedAt ? new Date(updates.updatedAt) : new Date();
       }
     }
   }
 
   public findActivitiesForUser(userId: string, additionalIds: string[] = []): any[] {
-    if (!userId) return [...this.inMemoryActivities];
+    if (!userId) return Array.from(this.activitiesById.values());
     const valid = new Set([
       userId.trim().toLowerCase(),
       ...additionalIds.map((id) => String(id || '').trim().toLowerCase()).filter(Boolean),
     ]);
-    return this.inMemoryActivities.filter((a) => {
+    const results: any[] = [];
+    for (const a of this.activitiesById.values()) {
       const u = String(a.userId || '').toLowerCase();
-      return valid.has(u);
-    });
+      if (valid.has(u)) results.push(a);
+    }
+    return results;
   }
 
   public findActivitiesByRaceId(raceId: string): any[] {
     if (!raceId) return [];
     const clean = raceId.trim().toLowerCase();
-    return this.inMemoryActivities.filter((a) => {
+    const exact = this.activitiesByRace.get(clean);
+    if (exact) {
+      return Array.from(exact.values());
+    }
+    // Fallback compatibilité (recherche par sous-chaîne sur activityId/id)
+    const results: any[] = [];
+    for (const a of this.activitiesById.values()) {
       const actId = String(a.activityId || a.id || '').toLowerCase();
-      return actId.includes(clean);
-    });
+      if (actId.includes(clean)) results.push(a);
+    }
+    return results;
   }
 
   public purgeUserActivities(userId: string, additionalIds: string[] = []): void {
@@ -219,10 +260,14 @@ export class UserStoreService {
       userId.trim().toLowerCase(),
       ...additionalIds.map((id) => String(id || '').trim().toLowerCase()).filter(Boolean),
     ]);
-    this.inMemoryActivities = this.inMemoryActivities.filter((a) => {
+    const toDelete: string[] = [];
+    for (const [id, a] of this.activitiesById.entries()) {
       const u = String(a.userId || '').toLowerCase();
-      return !targets.has(u);
-    });
+      if (targets.has(u)) toDelete.push(id);
+    }
+    for (const id of toDelete) {
+      this.deleteActivityById(id);
+    }
   }
 
   private constructor() {
@@ -1156,10 +1201,57 @@ export class UserStoreService {
     return null;
   }
 
+  /**
+   * Résolution utilisateur ultra-rapide pour la télémétrie temps réel :
+   * 1. Hit O(1) en mémoire (0 requête SQL).
+   * 2. Cache négatif TTL 30s pour les invités/bots absents de la table Users (0 requête SQL).
+   * 3. Fallback DB unique uniquement au 1er paquet d'un compte non encore en cache.
+   */
+  public async findUserCached(identifier: string): Promise<StoredUser | null> {
+    if (!identifier) return null;
+    const raw = String(identifier).trim();
+    const clean = raw.toLowerCase();
+    if (!clean || clean === "anonymous") return null;
+
+    const cached = this.findUserSync(raw);
+    if (cached) return cached;
+
+    const now = Date.now();
+    const missingUntil = this.missingUserCache.get(clean);
+    if (missingUntil && missingUntil > now) {
+      return null;
+    }
+
+    const found = await this.findUser(raw);
+    if (!found) {
+      if (this.missingUserCache.size > 5000) {
+        this.missingUserCache.clear();
+      }
+      this.missingUserCache.set(clean, now + 30_000);
+    }
+    return found;
+  }
+
   public cacheUser(user: StoredUser): void {
-    if (user.id) this.inMemoryUsers.set(user.id.toLowerCase(), user);
-    if (user.login) this.inMemoryUsers.set(user.login.toLowerCase(), user);
-    if (user.email) this.inMemoryUsers.set(user.email.toLowerCase(), user);
+    if (user.id) {
+      const k = user.id.toLowerCase();
+      this.inMemoryUsers.set(k, user);
+      this.missingUserCache.delete(k);
+    }
+    if (user.login) {
+      const k = user.login.toLowerCase();
+      this.inMemoryUsers.set(k, user);
+      this.missingUserCache.delete(k);
+    }
+    if (user.email) {
+      const k = user.email.toLowerCase();
+      this.inMemoryUsers.set(k, user);
+      this.missingUserCache.delete(k);
+    }
+    if (user.watchUserId) {
+      const k = user.watchUserId.toLowerCase();
+      this.missingUserCache.delete(k);
+    }
   }
 }
 

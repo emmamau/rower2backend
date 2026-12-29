@@ -451,9 +451,17 @@
         <input type="text" id="guestSwarmMaxPace" value="2:00" placeholder="mm:ss" maxlength="5" style="width:96px; background:#0b1120; border:1px solid var(--card-border); color:#fff; padding:7px 10px; border-radius:6px; font-size:13px; font-weight:bold; text-align:center;">
       </div>
       <div style="display:flex; flex-direction:column; gap:4px;">
+        <label for="guestSwarmMinPace" style="font-size:12px; color:#94a3b8;">Allure min (1:45–3:30)</label>
+        <input type="text" id="guestSwarmMinPace" value="3:30" placeholder="mm:ss" maxlength="5" style="width:96px; background:#0b1120; border:1px solid var(--card-border); color:#fff; padding:7px 10px; border-radius:6px; font-size:13px; font-weight:bold; text-align:center;">
+      </div>
+      <div style="display:flex; flex-direction:column; gap:4px;">
         <label for="guestSwarmStagger" style="font-size:12px; color:#94a3b8;">Délai (ms)</label>
         <input type="number" id="guestSwarmStagger" min="0" max="2000" value="100" style="width:86px; background:#0b1120; border:1px solid var(--card-border); color:#fff; padding:7px 10px; border-radius:6px; font-size:13px; font-weight:bold; text-align:center;">
       </div>
+      <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:#e2e8f0; cursor:pointer; padding:7px 10px; background:#0b1120; border:1px solid var(--card-border); border-radius:6px;">
+        <input type="checkbox" id="guestSwarmHumanNames">
+        <span>👤 Prénoms humains</span>
+      </label>
       <button class="btn btn-success" id="guestSwarmStartBtn" onclick="startGuestSwarm()">🚀 Engager les invités</button>
       <button class="btn btn-danger" id="guestSwarmStopBtn" onclick="stopGuestSwarm()" disabled>⏹ Arrêter / Nettoyer</button>
     </div>
@@ -484,6 +492,31 @@
       </div>
     </div>
     <div id="guestSwarmErrorBox" style="display:none; margin-top:10px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.4); border-radius:8px; padding:8px 10px; font-size:12px; color:#fca5a5;"></div>
+
+    <!-- Pilotage Telegram de l'essaim d'invités -->
+    <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--card-border);">
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <div style="font-size:13px; font-weight:700; color:#e2e8f0;">
+          🤖 Pilotage par Telegram
+          <span style="font-weight:400; color:#94a3b8; font-size:12px; margin-left:6px;">
+            Commande : <code style="color:#38bdf8;">/sim &lt;PIN&gt; &lt;nb&gt; &lt;max&gt; [min] [humain]</code> ou <code style="color:#38bdf8;">A8K9Z 15 1:50 2:20 humain</code> · <code>/status</code> · <code>/stop</code>
+          </span>
+        </div>
+        <span id="telegramBotStatusBadge" class="badge" style="background:#1e293b; color:#94a3b8; padding:4px 10px; border-radius:999px; font-size:11px;">Non configuré</span>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+        <div style="display:flex; flex-direction:column; gap:4px; flex:1; min-width:220px;">
+          <label for="telegramBotToken" style="font-size:11px; color:#94a3b8;">Token Bot Telegram (@BotFather)</label>
+          <input type="password" id="telegramBotToken" placeholder="123456:ABC-DEF..." style="background:#0b1120; border:1px solid var(--card-border); color:#fff; padding:7px 10px; border-radius:6px; font-size:12px;">
+        </div>
+        <div style="display:flex; flex-direction:column; gap:4px; flex:1; min-width:200px;">
+          <label for="telegramAllowedChats" style="font-size:11px; color:#94a3b8;">Chat IDs autorisés (optionnel, séparés par virgule)</label>
+          <input type="text" id="telegramAllowedChats" placeholder="Ex: 123456789 (tapez /id sur le bot)" style="background:#0b1120; border:1px solid var(--card-border); color:#fff; padding:7px 10px; border-radius:6px; font-size:12px;">
+        </div>
+        <button class="btn btn-primary" onclick="saveTelegramConfig()">💾 Enregistrer Telegram</button>
+      </div>
+      <div id="telegramBotInfo" style="margin-top:6px; font-size:11px; color:#94a3b8;"></div>
+    </div>
   </div>
 
   <!-- Realtime Multi-Race Water Regatta View -->
@@ -1646,7 +1679,9 @@
       const pinCode = (document.getElementById("guestSwarmPin")?.value || "").trim().toUpperCase();
       const guestCount = parseInt(document.getElementById("guestSwarmCount")?.value, 10);
       const maxPace = (document.getElementById("guestSwarmMaxPace")?.value || "2:00").trim();
+      const minPace = (document.getElementById("guestSwarmMinPace")?.value || "3:30").trim();
       const staggerMs = parseInt(document.getElementById("guestSwarmStagger")?.value, 10);
+      const humanNames = Boolean(document.getElementById("guestSwarmHumanNames")?.checked);
 
       if (!pinCode) {
         showToast("Veuillez saisir un code PIN cible pour l'essaim.", "error");
@@ -1659,8 +1694,13 @@
         return;
       }
       if (!/^\d{1,2}:[0-5]\d$/.test(maxPace)) {
-        showToast("Format d'allure invalide (attendu : mm:ss, entre 1:45 et 3:30).", "error");
+        showToast("Format d'allure max invalide (attendu : mm:ss, entre 1:45 et 3:30).", "error");
         document.getElementById("guestSwarmMaxPace")?.focus();
+        return;
+      }
+      if (!/^\d{1,2}:[0-5]\d$/.test(minPace)) {
+        showToast("Format d'allure min invalide (attendu : mm:ss, entre 1:45 et 3:30).", "error");
+        document.getElementById("guestSwarmMinPace")?.focus();
         return;
       }
 
@@ -1672,6 +1712,8 @@
             pin_code: pinCode,
             guest_count: guestCount,
             max_pace: maxPace,
+            min_pace: minPace,
+            human_names: humanNames,
             stagger_ms: isNaN(staggerMs) ? 100 : staggerMs
           })
         });
@@ -1759,14 +1801,100 @@
       }
     }
 
+    let _telegramInitialized = false;
+
+    async function fetchTelegramConfig() {
+      try {
+        const res = await fetch("/api/config/telegram");
+        if (!res.ok) return;
+        const data = await res.json();
+        renderTelegramStatus(data.telegram);
+      } catch (_e) {}
+    }
+
+    function renderTelegramStatus(tg) {
+      if (!tg) return;
+      const badge = document.getElementById("telegramBotStatusBadge");
+      const info = document.getElementById("telegramBotInfo");
+      const chatsInput = document.getElementById("telegramAllowedChats");
+      const tokenInput = document.getElementById("telegramBotToken");
+      if (!_telegramInitialized) {
+        if (chatsInput && tg.allowed_chat_ids !== undefined) {
+          chatsInput.value = tg.allowed_chat_ids || "";
+        }
+        if (tokenInput && tg.token_masked) {
+          tokenInput.placeholder = `Configuré (${tg.token_masked}) — laisser vide pour conserver`;
+        }
+        _telegramInitialized = true;
+      }
+      if (badge) {
+        if (tg.connected) {
+          badge.textContent = `🟢 Connecté${tg.bot_username ? " (@" + tg.bot_username + ")" : ""}`;
+          badge.style.background = "rgba(34,197,94,0.18)";
+          badge.style.color = "#4ade80";
+        } else if (tg.configured) {
+          badge.textContent = tg.last_error ? "🟠 Erreur connexion" : "🟡 Connexion...";
+          badge.style.background = "rgba(245,158,11,0.18)";
+          badge.style.color = "#fbbf24";
+        } else {
+          badge.textContent = "Non configuré";
+          badge.style.background = "#1e293b";
+          badge.style.color = "#94a3b8";
+        }
+      }
+      if (info) {
+        const parts = [];
+        if (tg.allowed_count > 0) parts.push(`🔒 ${tg.allowed_count} chat(s) autorisé(s)`);
+        if (tg.last_command_summary) parts.push(`Dernière commande : ${tg.last_command_summary}`);
+        if (tg.last_error) parts.push(`⚠️ ${tg.last_error}`);
+        info.textContent = parts.join(" • ");
+      }
+    }
+
+    async function saveTelegramConfig() {
+      const tokenInput = document.getElementById("telegramBotToken");
+      const chatsInput = document.getElementById("telegramAllowedChats");
+      const payload = {
+        allowed_chat_ids: (chatsInput?.value || "").trim()
+      };
+      const rawToken = (tokenInput?.value || "").trim();
+      if (rawToken) {
+        payload.bot_token = rawToken;
+      }
+      try {
+        const res = await fetch("/api/config/telegram", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || "Erreur enregistrement Telegram.", "error");
+          return;
+        }
+        if (tokenInput && rawToken) {
+          tokenInput.value = "";
+          if (data.telegram?.token_masked) {
+            tokenInput.placeholder = `Configuré (${data.telegram.token_masked}) — laisser vide pour conserver`;
+          }
+        }
+        renderTelegramStatus(data.telegram);
+        showToast("Configuration Telegram enregistrée.", "success");
+      } catch (e) {
+        showToast("Erreur réseau: " + e.message, "error");
+      }
+    }
+
     // Polling 1s
     addQuotaRow("", 4);
     onDistributeModeChange();
     updateSeedPrefixState();
     setInterval(fetchState, 1000);
     setInterval(fetchGuestSwarmStatus, 1000);
+    setInterval(fetchTelegramConfig, 4000);
     fetchState();
     fetchGuestSwarmStatus();
+    fetchTelegramConfig();
   </script>
 </body>
 </html>

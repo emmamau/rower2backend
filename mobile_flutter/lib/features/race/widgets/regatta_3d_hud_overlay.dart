@@ -482,8 +482,39 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
     MetricTrend? trend,
   }) {
     final target = sessionState.targetDistance > 0 ? sessionState.targetDistance : 2000;
-    final covered = metrics.totalDistance;
-    final remaining = math.max(0, target - covered);
+    final isOnlineRace =
+        sessionState.raceId.isNotEmpty && sessionState.raceId != 'offline_solo';
+    LiveRacerMetric? myRacer;
+    if (isOnlineRace && myUserId.trim().isNotEmpty && sessionState.racers.isNotEmpty) {
+      final normId = myUserId.trim().toLowerCase();
+      for (final r in sessionState.racers) {
+        if (r.userId.trim().toLowerCase() == normId) {
+          myRacer = r;
+          break;
+        }
+      }
+    }
+    final int covered;
+    final int remaining;
+    if (isOnlineRace && sessionState.phase == RacePhase.finished) {
+      covered = target;
+      remaining = 0;
+    } else if (isOnlineRace && sessionState.phase == RacePhase.racing && myRacer != null) {
+      // Distance officielle serveur alignée avec la position du kayak 3D :
+      // évite d'afficher 0m restant avant le franchissement officiel de la ligne.
+      final officialDist = myRacer.dist > 0 ? myRacer.dist : metrics.totalDistance;
+      final clampedCovered = myRacer.isFinished
+          ? target
+          : officialDist.clamp(0, math.max(0, target - 1));
+      covered = clampedCovered;
+      remaining = myRacer.isFinished ? 0 : math.max(1, target - clampedCovered);
+    } else {
+      covered = metrics.totalDistance;
+      final rawRem = math.max(0, target - covered);
+      remaining = (isOnlineRace && sessionState.phase == RacePhase.racing && rawRem == 0)
+          ? 1
+          : rawRem;
+    }
     String label = '';
     String value = '--';
     Color color = Colors.white;

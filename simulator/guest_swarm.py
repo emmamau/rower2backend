@@ -26,8 +26,9 @@ import re
 import signal
 import sys
 import time
+import unicodedata
 from dataclasses import dataclass, field
-from typing import Any, Deque, Dict, List, Optional
+from typing import Any, Deque, Dict, List, Optional, Tuple
 
 import aiohttp
 
@@ -48,6 +49,89 @@ FASTEST_PACE_SEC = 105.0  # 1:45 / 500m
 MIN_GUESTS = 1
 MAX_GUESTS = 100
 DEFAULT_BACKEND_URL = "http://localhost:3000"
+
+# Vivier de 120 vrais prénoms internationaux (prénom, pays) pour le mode "humains"
+INTERNATIONAL_HUMAN_FIRST_NAMES: List[Tuple[str, str]] = [
+    # France
+    ("Léa", "France"), ("Lucas", "France"), ("Camille", "France"), ("Hugo", "France"),
+    ("Chloé", "France"), ("Théo", "France"), ("Manon", "France"), ("Arthur", "France"),
+    ("Inès", "France"), ("Jules", "France"), ("Clara", "France"), ("Raphaël", "France"),
+    ("Juliette", "France"), ("Antoine", "France"), ("Margaux", "France"), ("Maxime", "France"),
+    # Royaume-Uni / Irlande
+    ("Oliver", "United Kingdom"), ("Amelia", "United Kingdom"), ("George", "United Kingdom"),
+    ("Isla", "United Kingdom"), ("Harry", "United Kingdom"), ("Poppy", "United Kingdom"),
+    ("Jack", "United Kingdom"), ("Freya", "United Kingdom"), ("Charlie", "United Kingdom"),
+    ("Emily", "United Kingdom"), ("Liam", "Ireland"), ("Aoife", "Ireland"),
+    # États-Unis / Canada / Australie / Nouvelle-Zélande
+    ("Noah", "United States"), ("Olivia", "United States"), ("Ethan", "United States"),
+    ("Ava", "United States"), ("Mason", "United States"), ("Harper", "United States"),
+    ("Logan", "Canada"), ("Charlotte", "Canada"), ("Owen", "Canada"), ("Maya", "Canada"),
+    ("Lachlan", "Australia"), ("Ruby", "Australia"), ("Cooper", "Australia"), ("Zoe", "New Zealand"),
+    # Allemagne / Autriche / Suisse
+    ("Lukas", "Germany"), ("Hannah", "Germany"), ("Leon", "Germany"), ("Mia", "Germany"),
+    ("Finn", "Germany"), ("Lena", "Germany"), ("Jonas", "Germany"), ("Sophie", "Germany"),
+    ("Felix", "Austria"), ("Emilia", "Austria"), ("Moritz", "Switzerland"), ("Nina", "Switzerland"),
+    # Espagne / Amérique Latine
+    ("Mateo", "Spain"), ("Sofía", "Spain"), ("Alejandro", "Spain"), ("Lucía", "Spain"),
+    ("Javier", "Spain"), ("Elena", "Spain"), ("Pablo", "Spain"), ("Carmen", "Spain"),
+    ("Diego", "Mexico"), ("Valentina", "Mexico"), ("Santiago", "Argentina"), ("Camila", "Argentina"),
+    ("Sebastián", "Colombia"), ("Isabella", "Colombia"), ("Andrés", "Chile"), ("Martina", "Chile"),
+    # Italie
+    ("Lorenzo", "Italy"), ("Giulia", "Italy"), ("Matteo", "Italy"), ("Chiara", "Italy"),
+    ("Alessandro", "Italy"), ("Alice", "Italy"), ("Leonardo", "Italy"), ("Francesca", "Italy"),
+    ("Marco", "Italy"), ("Beatrice", "Italy"),
+    # Portugal / Brésil
+    ("Tiago", "Portugal"), ("Beatriz", "Portugal"), ("João", "Portugal"), ("Mariana", "Portugal"),
+    ("Diogo", "Portugal"), ("Lara", "Portugal"), ("Rafael", "Brazil"), ("Gabriela", "Brazil"),
+    ("Pedro", "Brazil"), ("Luiza", "Brazil"),
+    # Pays-Bas / Belgique / Nordiques
+    ("Daan", "Netherlands"), ("Sanne", "Netherlands"), ("Bram", "Netherlands"), ("Lotte", "Netherlands"),
+    ("Wouter", "Belgium"), ("Noor", "Belgium"), ("Sven", "Sweden"), ("Astrid", "Sweden"),
+    ("Erik", "Norway"), ("Nora", "Norway"), ("Mikkel", "Denmark"), ("Maja", "Denmark"),
+    ("Aino", "Finland"), ("Elias", "Finland"),
+    # Europe Centrale / Grèce
+    ("Jakub", "Poland"), ("Zuzanna", "Poland"), ("Marek", "Czechia"), ("Tereza", "Czechia"),
+    ("Nikos", "Greece"), ("Eleni", "Greece"), ("Tomaž", "Slovenia"), ("Petra", "Croatia"),
+    # Japon / Corée / Asie
+    ("Kenji", "Japan"), ("Yuki", "Japan"), ("Haruto", "Japan"), ("Sakura", "Japan"),
+    ("Sora", "Japan"), ("Hana", "Japan"), ("Minjun", "South Korea"), ("Jisoo", "South Korea"),
+    ("Rohan", "India"), ("Ananya", "India"), ("Wei", "Singapore"), ("Mei", "Singapore"),
+    # Afrique / Maghreb
+    ("Youssef", "Morocco"), ("Amina", "Morocco"), ("Karim", "Tunisia"), ("Salma", "Morocco"),
+    ("Tariq", "Egypt"), ("Nadia", "Algeria"), ("Kofi", "Ghana"), ("Amadou", "Senegal"),
+]
+
+
+def _slugify_id(raw: str) -> str:
+    norm = unicodedata.normalize("NFKD", (raw or "").strip())
+    ascii_only = "".join(ch for ch in norm if not unicodedata.combining(ch))
+    cleaned = re.sub(r"[^a-zA-Z0-9]+", "", ascii_only.lower())
+    return cleaned or "rower"
+
+
+def generate_international_human_identities(
+    count: int,
+    rng: Optional[random.Random] = None,
+) -> List[Tuple[str, str]]:
+    """
+    Tire `count` prénoms internationaux réalistes et uniques avec leur pays associé.
+    """
+    if count < MIN_GUESTS or count > MAX_GUESTS:
+        raise ValueError(f"count doit être compris entre {MIN_GUESTS} et {MAX_GUESTS}.")
+    gen = rng or random
+    pool = list(INTERNATIONAL_HUMAN_FIRST_NAMES)
+    gen.shuffle(pool)
+
+    chosen: List[Tuple[str, str]] = []
+    seen_names: Dict[str, int] = {}
+    for i in range(count):
+        first_name, country = pool[i % len(pool)]
+        key = first_name.lower()
+        occ = seen_names.get(key, 0)
+        seen_names[key] = occ + 1
+        display_name = first_name if occ == 0 else f"{first_name} {occ + 1}"
+        chosen.append((display_name, country))
+    return chosen
 
 
 def parse_pace_mmss(value: str) -> float:
@@ -74,20 +158,30 @@ def format_pace_mmss(split_sec: float) -> str:
     return f"{total // 60}:{total % 60:02d}"
 
 
-def compute_guest_paces(guest_count: int, max_pace_sec: float) -> List[float]:
+def compute_guest_paces(
+    guest_count: int,
+    max_pace_sec: float,
+    min_pace_sec: float = SLOWEST_PACE_SEC,
+) -> List[float]:
     """
-    Répartit linéairement les allures cibles dans [max_pace_sec, 3:30].
-    - guest_count == 1 -> [max_pace_sec]
-    - guest_count > 1  -> du plus rapide (max_pace_sec) au plus lent (210.0s) inclus.
+    Répartit linéairement les allures cibles entre l'allure la plus rapide (max_pace_sec)
+    et l'allure la plus lente (min_pace_sec, défaut 3:30).
+    Si les deux bornes sont inversées, elles sont réordonnées automatiquement.
+    - guest_count == 1 -> [fastest]
+    - guest_count > 1  -> du plus rapide (fastest) au plus lent (slowest) inclus.
     """
     if guest_count < MIN_GUESTS or guest_count > MAX_GUESTS:
         raise ValueError(f"guestCount doit être compris entre {MIN_GUESTS} et {MAX_GUESTS}.")
     if max_pace_sec < FASTEST_PACE_SEC or max_pace_sec > SLOWEST_PACE_SEC:
         raise ValueError("maxPace doit être compris entre 1:45 et 3:30.")
+    if min_pace_sec < FASTEST_PACE_SEC or min_pace_sec > SLOWEST_PACE_SEC:
+        raise ValueError("minPace doit être compris entre 1:45 et 3:30.")
+    fastest = min(max_pace_sec, min_pace_sec)
+    slowest = max(max_pace_sec, min_pace_sec)
     if guest_count == 1:
-        return [round(max_pace_sec, 1)]
-    step = (SLOWEST_PACE_SEC - max_pace_sec) / float(guest_count - 1)
-    return [round(max_pace_sec + i * step, 1) for i in range(guest_count)]
+        return [round(fastest, 1)]
+    step = (slowest - fastest) / float(guest_count - 1)
+    return [round(fastest + i * step, 1) for i in range(guest_count)]
 
 
 def load_default_backend_url() -> str:
@@ -134,7 +228,9 @@ class SwarmMetrics:
 
     def record_http_exception(self, exc: Exception) -> None:
         self.http_errors += 1
-        self.last_error = f"HTTP ERR: {str(exc)[:60]}"
+        detail = str(exc).strip()
+        label = f"{type(exc).__name__}: {detail}" if detail else type(exc).__name__
+        self.last_error = f"HTTP ERR: {label[:60]}"
 
     def record_ws_error(self, detail: str) -> None:
         self.ws_errors += 1
@@ -169,6 +265,7 @@ class GuestRacer:
     target_power: int
     watch_model: str
     rower_model: str
+    country: Optional[str] = None
 
     # Session & salon
     device_token: Optional[str] = None
@@ -188,6 +285,7 @@ class GuestRacer:
     current_distance: float = 0.0
     elapsed_time: float = 0.0
     stroke_count: int = 0
+    packet_seq: int = 0
     current_power: float = 0.0
     current_split: float = 0.0
     current_spm: float = 24.0
@@ -210,6 +308,8 @@ class GuestSwarmSimulator:
         guest_count: int,
         max_pace_sec: float,
         backend_url: str,
+        min_pace_sec: float = SLOWEST_PACE_SEC,
+        human_names: bool = False,
         load_test_key: str = "",
         spoof_signature: bool = False,
         stagger_ms: int = 100,
@@ -217,7 +317,9 @@ class GuestSwarmSimulator:
     ):
         self.pin_code = pin_code.strip().upper()
         self.guest_count = guest_count
-        self.max_pace_sec = max_pace_sec
+        self.max_pace_sec = min(max_pace_sec, min_pace_sec)
+        self.min_pace_sec = max(max_pace_sec, min_pace_sec)
+        self.human_names = bool(human_names)
         self.backend_url = backend_url.rstrip("/")
         self.load_test_key = load_test_key.strip()
         self.spoof_signature = spoof_signature
@@ -227,26 +329,47 @@ class GuestSwarmSimulator:
         self.run_tag = f"{int(time.time()) % 100000}"
         self.metrics = SwarmMetrics()
         self.stop_event = asyncio.Event()
+        self.capacity_reached = False
         self.session: Optional[aiohttp.ClientSession] = None
         self._poll_cache: Dict[str, Dict[str, Any]] = {}
         self._poll_lock = asyncio.Lock()
 
-        paces = compute_guest_paces(guest_count, max_pace_sec)
-        self.guests: List[GuestRacer] = [
-            GuestRacer(
-                index=i + 1,
-                user_id=f"simguest_{self.run_tag}_{i + 1:03d}",
-                user_name=f"SimGuest_{i + 1:03d}",
-                device_id=f"SIM_GUEST_{self.run_tag}_{i + 1:03d}",
-                target_split=pace,
-                target_power=split_to_watts(pace),
-                watch_model=GARMIN_MODELS[i % len(GARMIN_MODELS)],
-                rower_model=ROWER_MODELS[i % len(ROWER_MODELS)],
-                current_power=float(split_to_watts(pace)),
-                current_split=pace,
-            )
-            for i, pace in enumerate(paces)
-        ]
+        paces = compute_guest_paces(guest_count, self.max_pace_sec, self.min_pace_sec)
+        if self.human_names:
+            random.shuffle(paces)
+            identities = generate_international_human_identities(guest_count)
+            self.guests: List[GuestRacer] = [
+                GuestRacer(
+                    index=i + 1,
+                    user_id=f"{_slugify_id(name)}_{self.run_tag}_{i + 1:02d}",
+                    user_name=name,
+                    device_id=f"GARMIN_{self.run_tag}_{i + 1:03d}",
+                    target_split=pace,
+                    target_power=split_to_watts(pace),
+                    watch_model=GARMIN_MODELS[i % len(GARMIN_MODELS)],
+                    rower_model=ROWER_MODELS[i % len(ROWER_MODELS)],
+                    country=country,
+                    current_power=float(split_to_watts(pace)),
+                    current_split=pace,
+                )
+                for i, (pace, (name, country)) in enumerate(zip(paces, identities))
+            ]
+        else:
+            self.guests = [
+                GuestRacer(
+                    index=i + 1,
+                    user_id=f"simguest_{self.run_tag}_{i + 1:03d}",
+                    user_name=f"SimGuest_{i + 1:03d}",
+                    device_id=f"SIM_GUEST_{self.run_tag}_{i + 1:03d}",
+                    target_split=pace,
+                    target_power=split_to_watts(pace),
+                    watch_model=GARMIN_MODELS[i % len(GARMIN_MODELS)],
+                    rower_model=ROWER_MODELS[i % len(ROWER_MODELS)],
+                    current_power=float(split_to_watts(pace)),
+                    current_split=pace,
+                )
+                for i, pace in enumerate(paces)
+            ]
 
     def _headers(self, guest: Optional[GuestRacer] = None) -> Dict[str, str]:
         headers = {"Content-Type": "application/json"}
@@ -264,7 +387,7 @@ class GuestSwarmSimulator:
     async def _init_session(self) -> None:
         if self.session is None or self.session.closed:
             limit = max(200, self.guest_count * 3)
-            timeout = aiohttp.ClientTimeout(total=8.0)
+            timeout = aiohttp.ClientTimeout(total=12.0, connect=5.0)
             connector = aiohttp.TCPConnector(limit=limit, limit_per_host=limit, keepalive_timeout=30.0)
             self.session = aiohttp.ClientSession(timeout=timeout, connector=connector)
 
@@ -276,6 +399,10 @@ class GuestSwarmSimulator:
     async def _claim_guest(self, guest: GuestRacer) -> bool:
         """Étape 1 : Création de session invité et embarquement dans le salon via PIN."""
         assert self.session is not None
+        if self.capacity_reached:
+            guest.state = "ERROR"
+            guest.error_message = "Capacité maximale atteinte pour ce salon"
+            return False
         guest.state = "CREATING"
         url = f"{self.backend_url}/api/garmin/claim-ticket"
         payload = {
@@ -287,6 +414,8 @@ class GuestSwarmSimulator:
             "userName": guest.user_name,
             "guestName": guest.user_name,
         }
+        if guest.country:
+            payload["country"] = guest.country
         try:
             t0 = time.perf_counter()
             async with self.session.post(url, json=payload, headers=self._headers(guest)) as resp:
@@ -320,6 +449,8 @@ class GuestSwarmSimulator:
 
                 guest.state = "ERROR"
                 guest.error_message = msg or f"HTTP {resp.status}"
+                if "capacit" in msg.lower() or "complet" in msg.lower() or "full" in msg.lower():
+                    self.capacity_reached = True
                 return False
         except Exception as exc:
             self.metrics.record_http_exception(exc)
@@ -486,6 +617,14 @@ class GuestSwarmSimulator:
 
         return guest.start_event.is_set() and not self.stop_event.is_set() and not guest.abort_event.is_set()
 
+    def _adaptive_send_interval(self) -> float:
+        """Cadence d'envoi FTMS adaptée au nombre de kayaks pour éviter de saturer le backend."""
+        if self.guest_count <= 25:
+            return 1.5
+        if self.guest_count <= 50:
+            return 2.5
+        return 3.5
+
     async def _send_ftms(self, guest: GuestRacer, status: str) -> None:
         """Envoie un paquet FTMS temps réel sur POST /api/garmin/boost."""
         if self.session is None or not guest.race_id or not guest.device_token:
@@ -495,6 +634,8 @@ class GuestSwarmSimulator:
         send_power = round(guest.current_power)
         send_split = round(guest.current_split)
         send_spm = round(guest.current_spm, 1)
+        guest.packet_seq += 1
+        elapsed_ms = max(0, int(round(guest.elapsed_time * 1000.0)))
 
         payload = {
             "raceId": guest.race_id,
@@ -502,9 +643,10 @@ class GuestSwarmSimulator:
             "userName": guest.user_name,
             "deviceToken": guest.device_token,
             "deviceId": guest.device_id,
-            "seq": guest.stroke_count,
+            "seq": guest.packet_seq,
             "timestamp": int(time.time() * 1000),
-            "elapsedTime": round(guest.elapsed_time),
+            "elapsedTime": round(guest.elapsed_time, 2),
+            "elapsedTimeMs": elapsed_ms,
             "currentDistance": round(send_dist),
             "instantPower": send_power,
             "instantPace": send_split,
@@ -523,6 +665,8 @@ class GuestSwarmSimulator:
             "watchModel": guest.watch_model,
             "rowerModel": guest.rower_model,
         }
+        if guest.country:
+            payload["country"] = guest.country
         try:
             t0 = time.perf_counter()
             async with self.session.post(url, json=payload, headers=self._headers(guest)) as resp:
@@ -530,7 +674,7 @@ class GuestSwarmSimulator:
                 data = await resp.json(content_type=None)
                 msg = str(data.get("message") or data.get("error") or "") if isinstance(data, dict) else ""
                 self.metrics.record_http(resp.status, rtt, msg)
-                guest.last_sync_ts = time.time()
+                guest.last_sync_ts = time.monotonic()
 
                 if resp.status == 200 and isinstance(data, dict):
                     server_dist = data.get("normDistM")
@@ -547,16 +691,34 @@ class GuestSwarmSimulator:
             self.metrics.record_http_exception(exc)
 
     async def _run_race(self, guest: GuestRacer) -> None:
-        """Étape 3 : Simulation FTMS autonome (Concept2 + bruit ±2.5%) jusqu'à FINISHED."""
+        """
+        Étape 3 : Simulation FTMS autonome (Concept2 + bruit ±2.5%) jusqu'à FINISHED.
+        Utilise l'horloge murale réelle (time.monotonic) afin que la latence HTTP
+        ne ralentisse jamais la progression réelle des kayaks.
+        """
         guest.state = "RACING"
         guest.elapsed_time = 0.0
         guest.current_distance = 0.0
         guest.stroke_count = 0
+        guest.packet_seq = 0
         guest.last_sync_ts = 0.0
 
+        send_interval = self._adaptive_send_interval()
+        # Étale le 1er paquet (>= 0.2s pour avoir elapsedTimeMs > 0 et éviter un pic à t=0)
+        initial_jitter = (
+            random.uniform(0.2, min(1.5, send_interval * 0.5))
+            if self.guest_count > 10
+            else random.uniform(0.2, 0.4)
+        )
+        race_start_mono = time.monotonic()
+        last_tick_mono = race_start_mono
+        next_send_mono = race_start_mono + initial_jitter
+        tick_period = 0.5
+
         while not self.stop_event.is_set() and not guest.finish_event.is_set() and not guest.abort_event.is_set():
-            tick_start = time.time()
-            dt = 1.0
+            now_mono = time.monotonic()
+            real_dt = max(0.0, now_mono - last_tick_mono)
+            last_tick_mono = now_mono
 
             # Physique Concept2 + fluctuation naturelle ±2.5%
             jitter = 1.0 + random.gauss(0.0, 0.025)
@@ -566,12 +728,12 @@ class GuestSwarmSimulator:
             spm_base = 18.0 + 0.45 * math.sqrt(guest.current_power)
             guest.current_spm = max(18.0, min(38.0, spm_base + random.uniform(-0.8, 0.8)))
 
-            stroke_occurred = random.random() < ((guest.current_spm / 60.0) * dt)
-            if stroke_occurred:
-                guest.stroke_count += 1
+            if real_dt > 0.0:
+                if random.random() < min(1.0, (guest.current_spm / 60.0) * real_dt):
+                    guest.stroke_count += 1
+                guest.current_distance += v * real_dt
 
-            guest.elapsed_time += dt
-            guest.current_distance += v * dt
+            guest.elapsed_time = max(0.0, now_mono - race_start_mono)
             progress = min(1.0, guest.current_distance / max(100, guest.target_distance))
             guest.current_hr = int(130 + 45.0 * progress + random.randint(-1, 1))
 
@@ -579,18 +741,21 @@ class GuestSwarmSimulator:
             if is_final:
                 guest.current_distance = float(guest.target_distance)
 
-            since_sync = time.time() - guest.last_sync_ts
-            should_send = is_final or guest.last_sync_ts == 0.0 or (stroke_occurred and since_sync >= 1.5) or (since_sync >= 2.0)
-
+            should_send = is_final or (now_mono >= next_send_mono)
             if should_send:
                 await self._send_ftms(guest, status="finished" if is_final else "in_progress")
                 if is_final and not guest.finish_event.is_set():
                     guest.state = "FINISHED"
                     guest.finish_event.set()
                     break
+                send_done_mono = time.monotonic()
+                send_duration = send_done_mono - now_mono
+                # Conserve un répit minimum de 0.5s sans dépasser ~7s entre 2 paquets (plafond backend = 10s)
+                remaining_budget = max(0.5, min(send_interval, 7.0 - send_duration))
+                next_send_mono = send_done_mono + remaining_budget * random.uniform(0.9, 1.1)
 
-            elapsed = time.time() - tick_start
-            await asyncio.sleep(max(0.05, dt - elapsed))
+            sleep_for = min(tick_period, max(0.05, next_send_mono - time.monotonic()))
+            await asyncio.sleep(sleep_for)
 
     async def _cleanup_guest(self, guest: GuestRacer) -> None:
         """
@@ -723,6 +888,9 @@ class GuestSwarmSimulator:
             "pin_code": self.pin_code,
             "guest_count": self.guest_count,
             "max_pace": format_pace_mmss(self.max_pace_sec),
+            "min_pace": format_pace_mmss(self.min_pace_sec),
+            "human_names": self.human_names,
+            "sample_names": [g.user_name for g in self.guests[:6]],
             "backend_url": self.backend_url,
             "counts": counts,
             "metrics": metrics,
@@ -821,6 +989,18 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Allure maximale (la plus rapide) au format mm:ss entre 1:45 et 3:30 (défaut: 3:30).",
     )
     parser.add_argument(
+        "--min-pace",
+        default="3:30",
+        help="Allure minimale (la plus lente) au format mm:ss entre 1:45 et 3:30 (défaut: 3:30).",
+    )
+    parser.add_argument(
+        "--humans",
+        "--human-names",
+        dest="human_names",
+        action="store_true",
+        help="Utilise de vrais prénoms internationaux aléatoires (au lieu de SimGuest_001..).",
+    )
+    parser.add_argument(
         "--backend-url",
         default=load_default_backend_url(),
         help="URL du backend RowerRace (défaut: virtual_watches.json ou http://localhost:3000).",
@@ -857,6 +1037,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.error(f"--count doit être compris entre {MIN_GUESTS} et {MAX_GUESTS}.")
     try:
         max_pace_sec = parse_pace_mmss(args.max_pace)
+        min_pace_sec = parse_pace_mmss(args.min_pace)
     except ValueError as exc:
         parser.error(str(exc))
 
@@ -864,6 +1045,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         pin_code=args.pin,
         guest_count=args.count,
         max_pace_sec=max_pace_sec,
+        min_pace_sec=min_pace_sec,
+        human_names=bool(args.human_names),
         backend_url=args.backend_url,
         load_test_key=args.load_test_key,
         spoof_signature=bool(args.spoof_signature),
