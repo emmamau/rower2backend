@@ -43,6 +43,7 @@ import '../widgets/post_race_conversion_screen.dart';
 import '../widgets/pre_start_countdown_overlay.dart';
 import '../widgets/private_room_waiting_overlay.dart';
 import '../widgets/race_radar_widget.dart';
+import '../widgets/race_speaker_overlay.dart';
 import '../widgets/regatta_floating_leaderboard.dart';
 import '../widgets/regatta_settings_sheet.dart';
 import '../widgets/regatta_3d_hud_overlay.dart';
@@ -1105,6 +1106,12 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                               _buildFirstStrokeWaitingPill(i18n),
                           ],
                         ),
+                      ),
+                    if (!showHotStartOverlay && regattaPrefs.enableSpeaker3D)
+                      RaceSpeakerOverlay(
+                        sessionState: sessionState,
+                        myUserId: myUserId,
+                        enabled: regattaPrefs.enableSpeaker3D,
                       ),
                     if (!showHotStartOverlay && regattaPrefs.showFloatingLeaderboard)
                       RegattaFloatingLeaderboard(

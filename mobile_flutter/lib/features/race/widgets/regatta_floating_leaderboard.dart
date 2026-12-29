@@ -4,6 +4,7 @@ import '../../../core/localization/i18n_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../controllers/race_controller.dart';
 import '../models/live_racer_metric.dart';
+import '../models/regatta_preferences.dart';
 
 /// Formate une durée finale en `mm:ss` (ou `hh:mm:ss` si >= 1 h).
 /// Retourne `--:--` si la valeur est absente, nulle ou négative.
@@ -83,14 +84,99 @@ class RegattaFloatingLeaderboard extends ConsumerStatefulWidget {
   ConsumerState<RegattaFloatingLeaderboard> createState() => _RegattaFloatingLeaderboardState();
 }
 
+/// Calcule l'offset de scroll permettant de centrer la ligne du joueur dans le tableau.
+double computeFloatingLeaderboardFollowOffset({
+  required int targetIndex,
+  required double itemExtent,
+  required double viewportExtent,
+  required double maxScrollExtent,
+  double topPadding = 4.0,
+}) {
+  if (targetIndex < 0 || maxScrollExtent <= 0) return 0.0;
+  final itemCenter = topPadding + (targetIndex * itemExtent) + (itemExtent * 0.5);
+  final desired = itemCenter - (viewportExtent * 0.5);
+  return desired.clamp(0.0, maxScrollExtent).toDouble();
+}
+
 class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLeaderboard> {
+  static const double _rowExtent = 30.0;
+  static const double _listVerticalPadding = 4.0;
+
+  final ScrollController _scrollController = ScrollController();
   double _left = 12.0;
   double _top = 56.0;
+  int _lastScrolledIndex = -1;
+  int _lastScrolledCount = -1;
+  bool _wasFollowing = false;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  int _findTrackedPlayerIndex(List<LiveRacerMetric> sorted) {
+    final myNorm = widget.myUserId.trim().toLowerCase();
+    if (myNorm.isNotEmpty) {
+      final idx = sorted.indexWhere((r) => r.userId.trim().toLowerCase() == myNorm);
+      if (idx >= 0) return idx;
+    }
+    final followedNorm = widget.followedUserId.trim().toLowerCase();
+    if (followedNorm.isNotEmpty) {
+      return sorted.indexWhere((r) => r.userId.trim().toLowerCase() == followedNorm);
+    }
+    return -1;
+  }
+
+  void _scheduleFollowScroll({
+    required bool isFollowing,
+    required int targetIndex,
+    required int totalCount,
+  }) {
+    final justEnabled = isFollowing && !_wasFollowing;
+    _wasFollowing = isFollowing;
+    if (!isFollowing || targetIndex < 0) {
+      if (!isFollowing) {
+        _lastScrolledIndex = -1;
+        _lastScrolledCount = -1;
+      }
+      return;
+    }
+    if (!justEnabled &&
+        targetIndex == _lastScrolledIndex &&
+        totalCount == _lastScrolledCount) {
+      return;
+    }
+    _lastScrolledIndex = targetIndex;
+    _lastScrolledCount = totalCount;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final position = _scrollController.position;
+      if (!position.hasViewportDimension || position.maxScrollExtent <= 0) return;
+      final targetOffset = computeFloatingLeaderboardFollowOffset(
+        targetIndex: targetIndex,
+        itemExtent: _rowExtent,
+        viewportExtent: position.viewportDimension,
+        maxScrollExtent: position.maxScrollExtent,
+        topPadding: _listVerticalPadding,
+      );
+      if ((targetOffset - position.pixels).abs() < 1.0) return;
+      _scrollController.animateTo(
+        targetOffset,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
+    final isFollowingPlayer = ref.watch(
+      regattaPreferencesProvider.select((p) => p.followPlayerInFloatingLeaderboard),
+    );
     final dedupMap = <String, LiveRacerMetric>{};
     for (final r in widget.racers) {
       final key = r.userId.trim().toLowerCase();
@@ -103,6 +189,12 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
     final sorted = dedupMap.values.toList()..sort(compareRacersForRanking);
 
     final leader = sorted.isNotEmpty ? sorted.first : null;
+    final trackedIndex = _findTrackedPlayerIndex(sorted);
+    _scheduleFollowScroll(
+      isFollowing: isFollowingPlayer,
+      targetIndex: trackedIndex,
+      totalCount: sorted.length,
+    );
 
     return Positioned(
       left: _left,
@@ -159,6 +251,45 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      Tooltip(
+                        message: i18n.t(
+                          isFollowingPlayer
+                              ? 'race_leaderboard_follow_me_on'
+                              : 'race_leaderboard_follow_me_off',
+                        ),
+                        child: InkWell(
+                          key: const Key('floating_leaderboard_follow_toggle'),
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () {
+                            ref
+                                .read(regattaPreferencesProvider.notifier)
+                                .toggleFollowPlayerInFloatingLeaderboard();
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: isFollowingPlayer
+                                  ? AppColors.cyan.withOpacity(0.22)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: isFollowingPlayer
+                                    ? AppColors.cyan.withOpacity(0.75)
+                                    : Colors.transparent,
+                                width: 1,
+                              ),
+                            ),
+                            child: Icon(
+                              isFollowingPlayer
+                                  ? Icons.my_location
+                                  : Icons.location_searching,
+                              color: isFollowingPlayer ? AppColors.cyan : Colors.white54,
+                              size: 15,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
                       InkWell(
                         onTap: widget.onClose,
                         child: const Padding(
@@ -181,8 +312,10 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
               else
                 Flexible(
                   child: ListView.builder(
+                    controller: _scrollController,
                     shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    itemExtent: _rowExtent,
+                    padding: const EdgeInsets.symmetric(vertical: _listVerticalPadding),
                     itemCount: sorted.length,
                     itemBuilder: (context, index) {
                       final r = sorted[index];
@@ -203,7 +336,8 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
                       return InkWell(
                         onTap: () => widget.onSelectRacer(r.userId),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                           decoration: BoxDecoration(
                             color: isMe
                                 ? AppColors.cyan.withOpacity(0.16)

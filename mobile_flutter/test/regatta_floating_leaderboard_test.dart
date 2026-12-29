@@ -2,16 +2,38 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rower_race_mobile/core/localization/i18n_service.dart';
+import 'package:rower_race_mobile/core/network/api_client.dart';
 import 'package:rower_race_mobile/core/storage/secure_storage_service.dart';
 import 'package:rower_race_mobile/features/race/models/live_racer_metric.dart';
+import 'package:rower_race_mobile/features/race/models/regatta_preferences.dart';
 import 'package:rower_race_mobile/features/race/widgets/regatta_floating_leaderboard.dart';
 
 class _FakeSecureStorageService extends SecureStorageService {
+  final Map<String, String> _values = <String, String>{};
+
   @override
   Future<String?> getLanguage() async => 'fr';
 
   @override
   Future<void> saveLanguage(String lang) async {}
+
+  @override
+  Future<String?> readString(String key) async => _values[key];
+
+  @override
+  Future<void> writeString(String key, String value) async {
+    _values[key] = value;
+  }
+
+  @override
+  Future<String?> getJwtToken() async => null;
+
+  @override
+  Future<String?> getUserId() async => null;
+}
+
+class _FakeApiClient extends ApiClient {
+  _FakeApiClient(super.storage);
 }
 
 class _FixedFrI18nNotifier extends I18nNotifier {
@@ -43,10 +65,15 @@ LiveRacerMetric _racer({
   );
 }
 
-Widget _wrap(Widget child) {
+Widget _wrap(
+  Widget child, {
+  _FakeSecureStorageService? storage,
+}) {
+  final fakeStorage = storage ?? _FakeSecureStorageService();
   return ProviderScope(
     overrides: [
-      secureStorageServiceProvider.overrideWithValue(_FakeSecureStorageService()),
+      secureStorageServiceProvider.overrideWithValue(fakeStorage),
+      apiClientProvider.overrideWithValue(_FakeApiClient(fakeStorage)),
       i18nProvider.overrideWith((ref) => _FixedFrI18nNotifier()),
     ],
     child: MaterialApp(
@@ -158,5 +185,98 @@ void main() {
     expect(yFin2 < yRace1, isTrue);
     expect(yRace1 < yRace2, isTrue);
     expect(yRace2 < yDnf, isTrue);
+  });
+
+  group('computeFloatingLeaderboardFollowOffset', () {
+    test('centers target row in viewport and clamps cleanly at bounds', () {
+      expect(
+        computeFloatingLeaderboardFollowOffset(
+          targetIndex: 0,
+          itemExtent: 30.0,
+          viewportExtent: 210.0,
+          maxScrollExtent: 540.0,
+        ),
+        0.0,
+      );
+      expect(
+        computeFloatingLeaderboardFollowOffset(
+          targetIndex: 10,
+          itemExtent: 30.0,
+          viewportExtent: 210.0,
+          maxScrollExtent: 540.0,
+        ),
+        closeTo(214.0, 0.01),
+      );
+      expect(
+        computeFloatingLeaderboardFollowOffset(
+          targetIndex: 24,
+          itemExtent: 30.0,
+          viewportExtent: 210.0,
+          maxScrollExtent: 540.0,
+        ),
+        540.0,
+      );
+    });
+  });
+
+  testWidgets('follow-player icon in header is disabled by default, persists toggle, and auto-scrolls to player in large leaderboard', (tester) async {
+    tester.view.physicalSize = const Size(800, 360);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final storage = _FakeSecureStorageService();
+    final racers = List<LiveRacerMetric>.generate(
+      25,
+      (i) => _racer(
+        userId: 'u_${i + 1}',
+        name: 'Rower ${i + 1}',
+        lane: i + 1,
+        dist: 480 - (i * 15),
+        status: 'in_progress',
+      ),
+    );
+
+    await tester.pumpWidget(
+      _wrap(
+        RegattaFloatingLeaderboard(
+          racers: racers,
+          myUserId: 'u_20',
+          followedUserId: 'u_20',
+          onSelectRacer: (_) {},
+          onClose: () {},
+        ),
+        storage: storage,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Par défaut désactivé : icône inactive et le joueur 20e n'est pas auto-centré
+    final toggleFinder = find.byKey(const Key('floating_leaderboard_follow_toggle'));
+    expect(toggleFinder, findsOneWidget);
+    expect(find.byIcon(Icons.location_searching), findsOneWidget);
+    expect(find.byIcon(Icons.my_location), findsNothing);
+    expect(find.text('Rower 20 (Vous)'), findsNothing);
+
+    // Activation du suivi : l'icône s'allume et la liste défile jusqu'au joueur 20e
+    await tester.tap(toggleFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.my_location), findsOneWidget);
+    expect(find.text('Rower 20 (Vous)'), findsOneWidget);
+
+    // Vérifier la persistance après redémarrage à froid
+    final persistedOn = RegattaPreferencesNotifier(storage, _FakeApiClient(storage));
+    await persistedOn.ensureLoaded();
+    expect(persistedOn.state.followPlayerInFloatingLeaderboard, isTrue);
+
+    // Désactivation du suivi : persiste aussi à false
+    await tester.tap(toggleFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.location_searching), findsOneWidget);
+    final persistedOff = RegattaPreferencesNotifier(storage, _FakeApiClient(storage));
+    await persistedOff.ensureLoaded();
+    expect(persistedOff.state.followPlayerInFloatingLeaderboard, isFalse);
   });
 }
