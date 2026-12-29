@@ -12,6 +12,27 @@ import 'package:rower_race_mobile/features/race/models/live_racer_metric.dart';
 import 'package:rower_race_mobile/features/race/models/race_session_state.dart';
 
 class _FakeApiClient implements ApiClient {
+  Response<dynamic>? nextBoostResponse;
+  final List<Map<String, dynamic>> sentBoostPayloads = [];
+
+  @override
+  Future<Response> sendBoostTelemetry(Map<String, dynamic> payload) async {
+    sentBoostPayloads.add(Map<String, dynamic>.from(payload));
+    if (nextBoostResponse != null) {
+      return nextBoostResponse!;
+    }
+    return Response(
+      requestOptions: RequestOptions(path: '/api/garmin/boost'),
+      statusCode: 200,
+      data: {
+        'accepted': true,
+        'normDistM': payload['currentDistance'] ?? 0,
+        'exactDistM': (payload['currentDistance'] as num?)?.toDouble() ?? 0.0,
+        'isFinished': false,
+      },
+    );
+  }
+
   @override
   Future<Response> getRaceLeaderboard(String raceId) async {
     return Response(
@@ -121,6 +142,9 @@ class _FakeSocketService implements RealtimeSocketService {
 class _FakeBleService implements BleFtmsService {
   final _metricsController = StreamController<RowingMetrics>.broadcast();
   int reTareCount = 0;
+  BleConnectionStatus fakeStatus = BleConnectionStatus.disconnected;
+  bool fakeVirtual = false;
+  bool fakePhysical = false;
 
   @override
   Stream<RowingMetrics> get metricsStream => _metricsController.stream;
@@ -129,16 +153,19 @@ class _FakeBleService implements BleFtmsService {
   RowingMetrics get currentMetrics => const RowingMetrics();
 
   @override
-  BleConnectionStatus get currentStatus => BleConnectionStatus.disconnected;
+  BleConnectionStatus get currentStatus => fakeStatus;
 
   @override
-  bool get isVirtualRower => false;
+  bool get isVirtualRower => fakeVirtual;
 
   @override
-  bool get isPhysicalRowerConnected => false;
+  bool get isPhysicalRowerConnected => fakePhysical;
 
   @override
   String? get deviceName => null;
+
+  @override
+  void alignDistance(int authoritativeDistance) {}
 
   @override
   void reTareToZero() {
@@ -439,6 +466,169 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(controller.state.phase, RacePhase.racing);
       expect(controller.state.myMetrics.totalDistance, 0);
+    });
+
+    test('local BLE/virtual boat stays aligned with server distance near finish instead of stalling 1m behind line', () async {
+      bleService.fakeStatus = BleConnectionStatus.connected;
+      bleService.fakePhysical = true;
+
+      controller.setupFromPrivateRoom({
+        'raceId': 'multi_finish_sync',
+        'userId': 'usr_garmin_1',
+        'lane': 1,
+        'targetDistance': 500,
+        'gameMode': 'multi',
+        'pinCode': 'F5001',
+        'code': 'F5001',
+        'isOrganizer': true,
+        'participants': const [],
+      });
+      socketService.statusChangeController.add({
+        'raceId': 'multi_finish_sync',
+        'status': 'RUNNING',
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      // Le serveur rapporte 485 m (ex. intégration Concept2 légèrement en retrait d'un odomètre BLE)
+      apiClient.nextBoostResponse = Response(
+        requestOptions: RequestOptions(path: '/api/garmin/boost'),
+        statusCode: 200,
+        data: {
+          'accepted': true,
+          'normDistM': 485,
+          'exactDistM': 485.0,
+          'isFinished': false,
+        },
+      );
+      bleService._metricsController.add(
+        const RowingMetrics(
+          totalDistance: 492,
+          instantPower: 220,
+          instantPace: 117,
+          strokeRate: 28.0,
+          strokeCount: 45,
+          isMoving: true,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      // Même si le rameur local atteint déjà 500 m, le kayak ne doit PAS foncer à 499.95 m
+      // pour y rester figé plusieurs secondes : il reste aligné à <= 1.5 m devant le serveur (<= 486.5 m).
+      bleService._metricsController.add(
+        const RowingMetrics(
+          totalDistance: 500,
+          instantPower: 220,
+          instantPace: 117,
+          strokeRate: 28.0,
+          strokeCount: 46,
+          isMoving: true,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      final myRacerBeforeFinish = controller.state.racers
+          .firstWhere((r) => r.userId == 'usr_garmin_1');
+      expect(myRacerBeforeFinish.exactDist, lessThanOrEqualTo(486.5));
+      expect(myRacerBeforeFinish.exactDist, greaterThanOrEqualTo(485.0));
+
+      // Dès que le serveur confirme isFinished: true, franchissement immédiat à 500 m
+      apiClient.nextBoostResponse = Response(
+        requestOptions: RequestOptions(path: '/api/garmin/boost'),
+        statusCode: 200,
+        data: {
+          'accepted': true,
+          'normDistM': 500,
+          'exactDistM': 500.0,
+          'isFinished': true,
+          'elapsedTime': 118,
+          'finalRank': 1,
+        },
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+
+      expect(controller.state.phase, RacePhase.finished);
+      final myRacerAfterFinish = controller.state.racers
+          .firstWhere((r) => r.userId == 'usr_garmin_1');
+      expect(myRacerAfterFinish.exactDist, 500.0);
+      expect(myRacerAfterFinish.isFinished, isTrue);
+    });
+
+    test('finishes immediately on server alias userId without waiting for last kayak COMPLETED event', () async {
+      controller.setupFromPrivateRoom({
+        'raceId': 'multi_alias_finish',
+        'userId': 'usr_local_alias_99',
+        'lane': 1,
+        'targetDistance': 500,
+        'gameMode': 'multi',
+        'pinCode': 'A5002',
+        'code': 'A5002',
+        'isOrganizer': true,
+        'participants': const [],
+      });
+      socketService.statusChangeController.add({
+        'raceId': 'multi_alias_finish',
+        'status': 'RUNNING',
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      // Le serveur diffuse le joueur local sous un alias canonique ("EmmaCanonical") avec un autre joueur encore en course
+      socketService.leaderboardController.add(
+        LeaderboardPayload(
+          raceId: 'multi_alias_finish',
+          seq: 10,
+          timestamp: DateTime.now().millisecondsSinceEpoch,
+          leaderboard: [
+            const LiveRacerMetric(
+              lane: 1,
+              userId: 'EmmaCanonical',
+              name: 'Emma',
+              dist: 499,
+              exactDist: 499.0,
+              split: 120,
+              watts: 210,
+              spm: 28,
+              status: 'in_progress',
+              elapsedTime: 118,
+              telemetrySource: 'garmin',
+            ),
+            const LiveRacerMetric(
+              lane: 2,
+              userId: 'guest_slow_1',
+              name: 'SlowGuest',
+              dist: 320,
+              exactDist: 320.0,
+              split: 145,
+              watts: 130,
+              spm: 22,
+              status: 'in_progress',
+              elapsedTime: 118,
+            ),
+          ],
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      // Le contrôleur doit adopter l'ID canonique serveur dès réception du leaderboard
+      expect(controller.state.myUserId, 'EmmaCanonical');
+      expect(controller.state.phase, RacePhase.racing);
+
+      // Le joueur local franchit la ligne alors que SlowGuest est encore à 320 m (pas de COMPLETED global)
+      socketService.playerFinishedController.add({
+        'raceId': 'multi_alias_finish',
+        'userId': 'EmmaCanonical',
+        'userName': 'Emma',
+        'rank': 1,
+        'elapsedTime': 119,
+        'distance': 500,
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.state.phase, RacePhase.finished);
+      expect(controller.state.myRank, 1);
+      final localAfter = controller.state.racers
+          .firstWhere((r) => r.userId == 'EmmaCanonical');
+      expect(localAfter.isFinished, isTrue);
+      expect(localAfter.exactDist, 500.0);
     });
   });
 }

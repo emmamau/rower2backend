@@ -795,6 +795,7 @@ export class TelemetryController {
           res.status(200).json({
             accepted: false,
             stalePacket: true,
+            userId,
             normDistM: prevNetDist,
             exactDistM: Number(participantEntry.exactDistance ?? prevNetDist),
             isFinished: staleIsFinished,
@@ -852,6 +853,7 @@ export class TelemetryController {
           res.status(200).json({
             accepted: false,
             isReadOnlyViewer: true,
+            userId,
             activeTelemetrySource: participantEntry.activeTelemetrySource || (isGarminActive ? "garmin" : "ftms"),
             activeTelemetryClientId: participantEntry.activeTelemetryClientId,
             normDistM: prevNetDist,
@@ -1026,9 +1028,8 @@ export class TelemetryController {
           body.status === "completed" || body.status === "finished" || body.finished === true
         );
         const isWithinFinalStrokeSnap = Boolean(
-          isExplicitFinish &&
-          validatedWatchDistance >= targetDist &&
-          exactDistance >= targetDist - 5
+          (isExplicitFinish && validatedWatchDistance >= targetDist - 1 && exactDistance >= targetDist - 8) ||
+          (validatedWatchDistance >= targetDist && exactDistance >= targetDist - 2)
         );
         if (
           wasAlreadyFinished ||
@@ -1735,6 +1736,7 @@ export class TelemetryController {
       }));
 
       res.status(200).json({
+        userId,
         rk: myRank,
         finalRank: myRank,
         tot: totalRacers,

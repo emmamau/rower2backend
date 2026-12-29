@@ -1535,19 +1535,34 @@ export class RaceManager {
     const getVal = (f: string) => (typeof row?.get === "function" ? row.get(f) : row?.[f]);
     const targetDist = race.targetDistance || 0;
     const actId = getVal("id") || `${race.id}_${uid}`;
+    const memAct = userStore.findActivityById(actId);
     const currentDist = Number(getVal("exactDistance") ?? getVal("netDistance") ?? participant?.exactDistance ?? 0);
     const speedMs = Number(getVal("speed") ?? getVal("lastSpeed") ?? 0);
     const prevElapsed = Number(getVal("elapsedTime") ?? participant?.lastElapsedSec ?? 0);
     const remainingM = Math.max(0, targetDist - currentDist);
-    const extraSec = speedMs > 0.5 ? remainingM / speedMs : 0;
+    const extraSec = speedMs > 0.5 ? Math.min(5, remainingM / speedMs) : 0;
     const raceStartMs = race.startAtServerMs || (race.startedAt ? race.startedAt.getTime() : 0);
-    const wallElapsed = raceStartMs > 0 ? Math.max(0, Math.floor((now.getTime() - raceStartMs) / 1000)) : prevElapsed;
-    const baseElapsed = raceStartMs > 0 ? wallElapsed : prevElapsed;
-    const finalElapsed = Math.max(1, Math.round(baseElapsed + extraSec));
+    const lastActiveMs = Math.max(
+      Number(participant?.lastRowedAtMs || 0),
+      Number(memAct?.lastRowedAtMs || 0),
+      Number(participant?.lastTelemetryAtMs || 0),
+      Number(memAct?.lastTelemetryAtMs || 0)
+    );
+    const anchoredMs =
+      lastActiveMs > 0 && (raceStartMs <= 0 || lastActiveMs >= raceStartMs)
+        ? Math.min(now.getTime(), lastActiveMs + Math.round(extraSec * 1000))
+        : now.getTime();
+    const finishedAtDate = new Date(anchoredMs);
+    const anchoredElapsed =
+      raceStartMs > 0
+        ? Math.max(1, Math.round((anchoredMs - raceStartMs) / 1000))
+        : Math.max(1, Math.round(prevElapsed + extraSec));
+    const finalElapsed = Math.max(1, anchoredElapsed);
 
     if (participant) {
       participant.status = "finished";
       participant.exactDistance = targetDist;
+      participant.lastElapsedSec = finalElapsed;
       participant.hasLeft = false;
     }
     if (typeof row?.update === "function") {
@@ -1558,7 +1573,7 @@ export class RaceManager {
         exactDistance: targetDist,
         progressPercent: 100,
         elapsedTime: finalElapsed,
-        finishedAt: now,
+        finishedAt: finishedAtDate,
       } as any);
     } else if (row && typeof row === "object") {
       row.status = "finished";
@@ -1566,7 +1581,7 @@ export class RaceManager {
       row.netDistance = targetDist;
       row.exactDistance = targetDist;
       row.elapsedTime = finalElapsed;
-      row.finishedAt = now;
+      row.finishedAt = finishedAtDate;
     }
     userStore.recordActivity({
       id: actId,
@@ -1578,7 +1593,7 @@ export class RaceManager {
       exactDistance: targetDist,
       progressPercent: 100,
       elapsedTime: finalElapsed,
-      finishedAt: now,
+      finishedAt: finishedAtDate,
     });
     try {
       await Activities.update(
@@ -1589,7 +1604,7 @@ export class RaceManager {
           exactDistance: targetDist,
           progressPercent: 100,
           elapsedTime: finalElapsed,
-          finishedAt: now,
+          finishedAt: finishedAtDate,
         } as any,
         { where: { activityId: race.id, userId: uid } }
       );
@@ -1599,7 +1614,7 @@ export class RaceManager {
       userId: uid,
       userName: String(getVal("userName") || participant?.userName || uid),
       elapsedTime: finalElapsed,
-      finishedAtMs: now.getTime(),
+      finishedAtMs: anchoredMs,
       distance: targetDist,
       telemetrySource: participant?.activeTelemetrySource || "garmin",
     });
@@ -1611,6 +1626,7 @@ export class RaceManager {
    */
   private async markInactiveParticipantsAbandoned(race: RaceState, rows: any[], now: Date): Promise<void> {
     const inactivityThresholdMs = this.getInactivityAbandonMs(race);
+    const NEAR_FINISH_FAST_VALIDATE_MS = 3500;
     for (const row of rows) {
       const getVal = (f: string) => (typeof row?.get === "function" ? row.get(f) : row?.[f]);
       const status = String(getVal("status") || "");
@@ -1623,12 +1639,29 @@ export class RaceManager {
       if (!getVal("isBot") && (status === "waiting" || status === "in_progress" || status === "paused")) {
         const baselineMs = RaceManager.getLastRowedBaselineMs(row, participant, memAct, race);
         const ageMs = now.getTime() - baselineMs;
+        const targetDist = race.targetDistance || Number(getVal("targetDistance") || 0);
+        const currentDist = Number(getVal("exactDistance") ?? getVal("netDistance") ?? participant?.exactDistance ?? memAct?.netDistance ?? 0);
+        const isGarmin = participant?.activeTelemetrySource === "garmin" || Boolean(participant?.lastGarminAtMs);
+        const lastRowedMs = Number(participant?.lastRowedAtMs || memAct?.lastRowedAtMs || 0);
+
+        // Validation rapide (3.5s sans nouveau coup) lorsqu'un rameur actif s'arrête juste devant la ligne
+        // (<= 2m sur 500m, <= 0.4% sur distances plus longues, ou >= 99% en Garmin) : évite de bloquer
+        // le joueur 1m avant la ligne pendant 60s et de le classer dernier après tous les autres concurrents.
+        const finalStrokeBandM = Math.max(2, targetDist * 0.004);
+        const inImmediateFinishBand =
+          targetDist > 0 &&
+          lastRowedMs > 0 &&
+          (currentDist >= targetDist - finalStrokeBandM || (isGarmin && currentDist >= targetDist * 0.99));
+        if (inImmediateFinishBand && ageMs >= NEAR_FINISH_FAST_VALIDATE_MS) {
+          console.log(
+            `[RaceManager] Validation rapide fin de course pour ${uid} ` +
+            `(serverDistance=${currentDist}m/${targetDist}m, silence=${Math.round(ageMs / 1000)}s, src=${participant?.activeTelemetrySource || "unknown"}) -> FINISHED.`
+          );
+          await this.completeParticipantAtFinish(race, row, participant, uid, now);
+          continue;
+        }
 
         if (ageMs > inactivityThresholdMs) {
-          const targetDist = race.targetDistance || Number(getVal("targetDistance") || 0);
-          const currentDist = Number(getVal("exactDistance") ?? getVal("netDistance") ?? participant?.exactDistance ?? memAct?.netDistance ?? 0);
-          const isGarmin = participant?.activeTelemetrySource === "garmin" || Boolean(participant?.lastGarminAtMs);
-          const lastRowedMs = Number(participant?.lastRowedAtMs || memAct?.lastRowedAtMs || 0);
           const lastTelMs = Number(participant?.lastGarminAtMs || participant?.lastTelemetryAtMs || memAct?.lastTelemetryAtMs || 0);
           const wasRowingRecently =
             lastRowedMs > 0 &&
@@ -2565,14 +2598,42 @@ export class RaceManager {
       const closeActivities = userStore.findActivitiesByRaceId(race.id).filter(
         (a: any) => ["in_progress", "waiting", "paused"].includes(a.status) && Number(a.netDistance || a.currentDistance || 0) >= snapThreshold
       );
+      const raceStartMs = race.startAtServerMs || (race.startedAt ? race.startedAt.getTime() : 0);
+      const closeNowMs = race.endedAt.getTime();
       for (const a of closeActivities) {
+        const pInfo = race.participants?.get(a.userId);
+        const lastActiveMs = Math.max(
+          Number(pInfo?.lastRowedAtMs || 0),
+          Number(a.lastRowedAtMs || 0),
+          Number(pInfo?.lastTelemetryAtMs || 0),
+          Number(a.lastTelemetryAtMs || 0)
+        );
+        const anchoredMs =
+          lastActiveMs > 0 && (raceStartMs <= 0 || lastActiveMs >= raceStartMs)
+            ? Math.min(closeNowMs, lastActiveMs)
+            : closeNowMs;
+        const anchoredDate = new Date(anchoredMs);
+        const anchoredElapsed =
+          raceStartMs > 0
+            ? Math.max(1, Math.round((anchoredMs - raceStartMs) / 1000))
+            : Math.max(1, Number(a.elapsedTime || 1));
         a.status = "finished";
         a.netDistance = race.targetDistance;
         a.currentDistance = race.targetDistance;
+        a.exactDistance = race.targetDistance;
         a.progressPercent = 100;
+        a.elapsedTime = anchoredElapsed;
+        a.finishedAt = anchoredDate;
         try {
           await Activities.update(
-            { status: "finished", netDistance: race.targetDistance, currentDistance: race.targetDistance, progressPercent: 100 },
+            {
+              status: "finished",
+              netDistance: race.targetDistance,
+              currentDistance: race.targetDistance,
+              progressPercent: 100,
+              elapsedTime: anchoredElapsed,
+              finishedAt: anchoredDate,
+            } as any,
             { where: { id: a.id } }
           );
         } catch {}
@@ -3130,14 +3191,42 @@ export class RaceManager {
       const closeActivities = userStore.findActivitiesByRaceId(raceId).filter(
         (a: any) => ["in_progress", "waiting", "paused"].includes(a.status) && Number(a.netDistance || a.currentDistance || 0) >= snapThreshold
       );
+      const raceStartMs = managed?.startAtServerMs || (managed?.startedAt ? managed.startedAt.getTime() : 0);
+      const closeNowMs = Date.now();
       for (const a of closeActivities) {
+        const pInfo = managed?.participants?.get(a.userId);
+        const lastActiveMs = Math.max(
+          Number(pInfo?.lastRowedAtMs || 0),
+          Number(a.lastRowedAtMs || 0),
+          Number(pInfo?.lastTelemetryAtMs || 0),
+          Number(a.lastTelemetryAtMs || 0)
+        );
+        const anchoredMs =
+          lastActiveMs > 0 && (raceStartMs <= 0 || lastActiveMs >= raceStartMs)
+            ? Math.min(closeNowMs, lastActiveMs)
+            : closeNowMs;
+        const anchoredDate = new Date(anchoredMs);
+        const anchoredElapsed =
+          raceStartMs > 0
+            ? Math.max(1, Math.round((anchoredMs - raceStartMs) / 1000))
+            : Math.max(1, Number(a.elapsedTime || 1));
         a.status = "finished";
         a.netDistance = targetDist;
         a.currentDistance = targetDist;
+        a.exactDistance = targetDist;
         a.progressPercent = 100;
+        a.elapsedTime = anchoredElapsed;
+        a.finishedAt = anchoredDate;
         try {
           await Activities.update(
-            { status: "finished", netDistance: targetDist, currentDistance: targetDist, progressPercent: 100 },
+            {
+              status: "finished",
+              netDistance: targetDist,
+              currentDistance: targetDist,
+              progressPercent: 100,
+              elapsedTime: anchoredElapsed,
+              finishedAt: anchoredDate,
+            } as any,
             { where: { id: a.id } }
           );
         } catch {}

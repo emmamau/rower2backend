@@ -217,6 +217,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   Timer? _highFreqTimer;
   int _raceMaxDurationSeconds = 3300;
   int _lastSentDistance = -1;
+  double _lastServerExactDistM = 0.0;
   int _lastSentStrokeCount = -1;
   int _lastSentPower = 0;
   int _lastSentBoostMs = 0;
@@ -357,6 +358,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       HapticFeedback.vibrate();
     }
     _lastSentDistance = -1;
+    _lastServerExactDistM = 0.0;
     _lastSentStrokeCount = -1;
     _lastSentBoostMs = 0;
     _isSendingBoost = false;
@@ -1169,6 +1171,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _offlinePausedDistanceOffset = 0;
     _offlinePausedStrokesOffset = 0;
     _lastSentDistance = -1;
+    _lastServerExactDistM = 0.0;
     _lastSentStrokeCount = -1;
     state = state.copyWith(
       phase: RacePhase.solo,
@@ -1362,6 +1365,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _offlinePausedDistanceOffset = 0;
     _offlinePausedStrokesOffset = 0;
     _lastSentDistance = -1;
+    _lastServerExactDistM = 0.0;
     _lastSentStrokeCount = -1;
     _lastSentPower = 0;
     _lastSentBoostMs = 0;
@@ -1805,23 +1809,62 @@ class RaceController extends StateNotifier<RaceSessionState> {
       );
     } finally {
       _isSendingBoost = false;
-      // Si la ligne d'arrivée a été franchie localement pendant que la requête précédente était en vol,
-      // pousser immédiatement le paquet final sans attendre le tick 1 Hz.
+      // Si la ligne d'arrivée a été franchie localement pendant que la requête précédente était en vol
+      // (ou que le serveur n'a pas encore confirmé isFinished), pousser rapidement le paquet suivant
+      // sans attendre le tick 1 Hz.
       if (mounted &&
           state.raceId == requestRaceId &&
           state.phase == RacePhase.racing &&
           !state.isReadOnlyViewer &&
           state.targetDistance > 0 &&
-          state.myMetrics.totalDistance >= state.targetDistance &&
-          _lastSentDistance < state.targetDistance) {
-        unawaited(_checkDistanceProgressAndSync(state.myMetrics));
+          state.myMetrics.totalDistance >= state.targetDistance) {
+        if (_lastSentDistance < state.targetDistance) {
+          unawaited(_checkDistanceProgressAndSync(state.myMetrics));
+        } else if (_lastServerExactDistM < state.targetDistance) {
+          Future<void>.delayed(const Duration(milliseconds: 220), () {
+            if (mounted &&
+                state.raceId == requestRaceId &&
+                state.phase == RacePhase.racing &&
+                !state.isReadOnlyViewer &&
+                state.targetDistance > 0 &&
+                state.myMetrics.totalDistance >= state.targetDistance) {
+              unawaited(_checkDistanceProgressAndSync(state.myMetrics));
+            }
+          });
+        }
       }
     }
   }
 
   void _updateLiveRankFromBoost(Map<String, dynamic> data) {
+    final serverCanonicalUid = data['userId']?.toString().trim() ?? '';
+    final effectiveMyUid = (serverCanonicalUid.isNotEmpty &&
+            !_isSameUserId(serverCanonicalUid, state.myUserId))
+        ? serverCanonicalUid
+        : state.myUserId;
+    List<LiveRacerMetric> baseRacers = state.racers;
+    if (effectiveMyUid.isNotEmpty &&
+        !_isSameUserId(effectiveMyUid, state.myUserId) &&
+        baseRacers.isNotEmpty) {
+      final hasCanonical = baseRacers.any((r) => _isSameUserId(r.userId, effectiveMyUid));
+      if (hasCanonical) {
+        baseRacers = baseRacers
+            .where((r) => !_isSameUserId(r.userId, state.myUserId))
+            .toList();
+      } else {
+        baseRacers = baseRacers.map((r) {
+          if (_isSameUserId(r.userId, state.myUserId)) {
+            return r.copyWith(userId: effectiveMyUid);
+          }
+          return r;
+        }).toList();
+      }
+    }
+
     if (data['isReadOnlyViewer'] == true) {
       state = state.copyWith(
+        myUserId: effectiveMyUid.isNotEmpty ? effectiveMyUid : state.myUserId,
+        racers: baseRacers,
         isReadOnlyViewer: true,
         activeTelemetrySource: data['activeTelemetrySource']?.toString() ?? 'garmin',
       );
@@ -1831,6 +1874,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final exactDistVal = data['exactDistM'] is num
         ? (data['exactDistM'] as num).toDouble()
         : normDist.toDouble();
+    if (exactDistVal > _lastServerExactDistM) {
+      _lastServerExactDistM = exactDistVal;
+    }
     if (normDist > 0) {
       if (normDist > _lastSentDistance) {
         _lastSentDistance = normDist;
@@ -1840,15 +1886,16 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
     // Synchroniser immédiatement state.racers avec la distance autoritaire renvoyée par /boost
     // afin que le kayak 3D/2D progresse même si le flux WebSocket est retardé ou filtré.
-    List<LiveRacerMetric>? syncedRacersFromBoost;
+    List<LiveRacerMetric>? syncedRacersFromBoost =
+        identical(baseRacers, state.racers) ? null : baseRacers;
     if (data['isFinished'] != true &&
         state.phase == RacePhase.racing &&
-        state.myUserId.isNotEmpty &&
-        state.racers.isNotEmpty &&
+        effectiveMyUid.isNotEmpty &&
+        baseRacers.isNotEmpty &&
         (normDist > 0 || state.myMetrics.instantPower > 0 || state.myMetrics.strokeRate > 0)) {
-      final myIdx = state.racers.indexWhere((r) => _isSameUserId(r.userId, state.myUserId));
+      final myIdx = _findLocalPlayerIndex(baseRacers, myUserId: effectiveMyUid);
       if (myIdx >= 0) {
-        final cur = state.racers[myIdx];
+        final cur = baseRacers[myIdx];
         final targetDistD = state.targetDistance > 0 ? state.targetDistance.toDouble() : 2000.0;
         final maxPreFinish = targetDistD > 1.0 ? targetDistD - 0.05 : targetDistD;
         final nextExact = exactDistVal > 0
@@ -1865,7 +1912,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         } else {
           speedMs = 0.0;
         }
-        syncedRacersFromBoost = List<LiveRacerMetric>.from(state.racers);
+        syncedRacersFromBoost = List<LiveRacerMetric>.from(baseRacers);
         syncedRacersFromBoost[myIdx] = cur.copyWith(
           dist: nextExact.round(),
           exactDist: nextExact,
@@ -1909,26 +1956,27 @@ class RaceController extends StateNotifier<RaceSessionState> {
         distanceMeters: targetDist,
         fallbackAvgPace: state.myMetrics.avgPace,
       );
-      final updatedRacers = state.racers.map((r) {
-        if (_isSameUserId(r.userId, state.myUserId)) {
-          return r.copyWith(
-            dist: targetDist,
-            exactDist: targetDist.toDouble(),
-            speedMs: 0.0,
-            status: 'finished',
-            elapsedTime: serverElapsed > 0 ? serverElapsed : r.elapsedTime,
-            clearInactivity: true,
-          );
-        }
-        return r;
-      }).toList();
+      final localIdx = _findLocalPlayerIndex(baseRacers, myUserId: effectiveMyUid);
+      final updatedRacers = List<LiveRacerMetric>.from(baseRacers);
+      if (localIdx >= 0) {
+        final r = updatedRacers[localIdx];
+        updatedRacers[localIdx] = r.copyWith(
+          dist: targetDist,
+          exactDist: targetDist.toDouble(),
+          speedMs: 0.0,
+          status: 'finished',
+          elapsedTime: serverElapsed > 0 ? serverElapsed : r.elapsedTime,
+          clearInactivity: true,
+        );
+      }
       final rankData = updatedRacers.isNotEmpty
-          ? computeLiveRankAndGaps(updatedRacers, state.myUserId)
+          ? computeLiveRankAndGaps(updatedRacers, effectiveMyUid)
           : null;
 
       _bleService.pauseVirtualRowerSimulation();
       state = state.copyWith(
         phase: RacePhase.finished,
+        myUserId: effectiveMyUid.isNotEmpty ? effectiveMyUid : state.myUserId,
         isAbandoned: false,
         localElapsedSeconds: serverElapsed > 0 ? serverElapsed : state.localElapsedSeconds,
         myRank: finalRank > 0 ? finalRank : (rankData?.myRank ?? state.myRank),
@@ -1950,13 +1998,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
       return;
     }
 
-    final effectiveRacers = syncedRacersFromBoost ?? state.racers;
+    final effectiveRacers = syncedRacersFromBoost ?? baseRacers;
     final hasRacers = effectiveRacers.isNotEmpty &&
-        state.myUserId.isNotEmpty &&
-        effectiveRacers.any((r) => _isSameUserId(r.userId, state.myUserId));
+        effectiveMyUid.isNotEmpty &&
+        _findLocalPlayerIndex(effectiveRacers, myUserId: effectiveMyUid) >= 0;
     if (hasRacers) {
-      final rankData = computeLiveRankAndGaps(effectiveRacers, state.myUserId);
+      final rankData = computeLiveRankAndGaps(effectiveRacers, effectiveMyUid);
       state = state.copyWith(
+        myUserId: effectiveMyUid.isNotEmpty ? effectiveMyUid : state.myUserId,
         racers: syncedRacersFromBoost,
         myRank: rankData.myRank,
         totalRacers: rankData.totalRacers,
@@ -1978,6 +2027,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         : (data['gapM'] is num ? (data['gapM'] as num).abs().toInt() : state.distToLeader);
 
     state = state.copyWith(
+      myUserId: effectiveMyUid.isNotEmpty ? effectiveMyUid : state.myUserId,
       myRank: rk,
       totalRacers: tot,
       distToLeader: dLead,
@@ -2286,17 +2336,44 @@ class RaceController extends StateNotifier<RaceSessionState> {
     required String myUserId,
     required int myAssignedLane,
   }) {
-    final trimmedUid = myUserId.trim();
-    if (trimmedUid.isEmpty) return false;
-    if (list.any((r) => _isSameUserId(r.userId, trimmedUid))) return true;
+    return _findLocalPlayerIndex(
+          list,
+          myUserId: myUserId,
+          myAssignedLane: myAssignedLane,
+        ) >=
+        0;
+  }
+
+  /// Trouve l'index du joueur connecté dans une liste de participants en gérant les alias serveur
+  /// (ex: userId canonique vs login/pseudo sur la même ligne d'eau).
+  int _findLocalPlayerIndex(
+    List<LiveRacerMetric> list, {
+    String? myUserId,
+    int? myAssignedLane,
+  }) {
+    final trimmedUid = (myUserId ?? state.myUserId).trim();
+    if (trimmedUid.isNotEmpty) {
+      final directIdx = list.indexWhere((r) => _isSameUserId(r.userId, trimmedUid));
+      if (directIdx >= 0) return directIdx;
+    }
     final trimmedDisplayName = _userDisplayName.trim().toLowerCase();
-    if (trimmedDisplayName.isEmpty) return false;
-    return list.any(
+    if (trimmedDisplayName.isEmpty) return -1;
+    final lane = myAssignedLane ?? state.myAssignedLane;
+    final laneIdx = list.indexWhere(
       (r) =>
           !r.isBot &&
           r.name.trim().toLowerCase() == trimmedDisplayName &&
-          (myAssignedLane <= 0 || r.lane == myAssignedLane),
+          (lane <= 0 || r.lane == lane),
     );
+    if (laneIdx >= 0) return laneIdx;
+    final nameMatches = <int>[];
+    for (var i = 0; i < list.length; i++) {
+      final r = list[i];
+      if (!r.isBot && r.name.trim().toLowerCase() == trimmedDisplayName) {
+        nameMatches.add(i);
+      }
+    }
+    return nameMatches.length == 1 ? nameMatches.first : -1;
   }
 
   /// jamais sa cible pendant le lobby, le compte à rebours ou le démarrage.
@@ -2484,8 +2561,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
   /// Met à jour immédiatement le kayak du joueur local dans `racers` dès réception BLE/mode test
   /// (plafonné sous la ligne d'arrivée tant que le serveur n'a pas confirmé `isFinished`).
   void _updateMyLocalRacerMetrics(RowingMetrics metrics) {
-    if (state.myUserId.isEmpty || state.racers.isEmpty) return;
-    final idx = state.racers.indexWhere((r) => _isSameUserId(r.userId, state.myUserId));
+    if (state.racers.isEmpty) return;
+    final idx = _findLocalPlayerIndex(state.racers);
     if (idx < 0) return;
 
     final current = state.racers[idx];
@@ -2493,7 +2570,20 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final targetDist = state.targetDistance > 0 ? state.targetDistance.toDouble() : 2000.0;
     final preFinishCap = targetDist > 1.0 ? targetDist - 0.05 : targetDist;
     final localDist = metrics.totalDistance.toDouble();
-    final safeDist = math.min(preFinishCap, math.max(current.exactDist, localDist));
+    // Synchronisation stricte avec la distance autoritaire serveur (comme le front web Angular) :
+    // empêche un rameur BLE ou virtuel plus rapide que l'intégration Concept2 serveur de foncer
+    // vers 499.95 m et de rester visuellement bloqué plusieurs secondes derrière la ligne d'arrivée.
+    // Au démarrage (avant le 1er accusé serveur), autorise jusqu'à 6 m de réactivité immédiate.
+    final double boundedLocalDist;
+    if (_lastServerExactDistM > 0.0) {
+      final double maxLeadM =
+          (targetDist > 0 && _lastServerExactDistM >= targetDist - 10.0) ? 0.8 : 1.5;
+      boundedLocalDist = math.min(localDist, _lastServerExactDistM + maxLeadM);
+    } else {
+      boundedLocalDist = math.min(localDist, 6.0);
+    }
+    final anchorDist = _lastServerExactDistM > 0.0 ? _lastServerExactDistM : current.exactDist;
+    final safeDist = math.min(preFinishCap, math.max(anchorDist, boundedLocalDist));
     final wattsVal = metrics.instantPower;
     final speedMs = wattsVal > 0
         ? math.min(8.33, math.pow(math.min(1200, wattsVal) / 2.80, 1.0 / 3.0).toDouble())
@@ -2553,7 +2643,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
     _lastLeaderboardUpdateMs = DateTime.now().millisecondsSinceEpoch;
     final merged = _mergeWithExistingRacers(payload.leaderboard);
-    final rankData = computeLiveRankAndGaps(merged, state.myUserId);
+    final localIdx = _findLocalPlayerIndex(merged);
+    final resolvedMyUserId = (localIdx >= 0 && merged[localIdx].userId.trim().isNotEmpty)
+        ? merged[localIdx].userId.trim()
+        : state.myUserId;
+    final rankData = computeLiveRankAndGaps(merged, resolvedMyUserId);
 
     bool nextReadOnly = state.isReadOnlyViewer;
     String? nextSource = state.activeTelemetrySource;
@@ -2569,8 +2663,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final localRowerActive =
         _bleService.isPhysicalRowerConnected || _bleService.isVirtualRower;
 
-    for (final r in merged) {
-      if (_isSameUserId(r.userId, state.myUserId)) {
+    if (localIdx >= 0) {
+      final r = merged[localIdx];
+      {
+        if (r.exactDist > _lastServerExactDistM) {
+          _lastServerExactDistM = r.exactDist;
+        }
         final isGarminSource = !localRowerActive &&
             (r.telemetrySource == 'garmin' ||
                 ((r.telemetrySource == null || r.telemetrySource!.isEmpty) &&
@@ -2670,7 +2768,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
             isMoving: false,
           );
         }
-        break;
       }
     }
 
@@ -2679,7 +2776,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     };
     final otherStatusChanged = state.phase == RacePhase.finished &&
         merged.any((r) {
-          if (_isSameUserId(r.userId, state.myUserId)) return false;
+          if (_isSameUserId(r.userId, resolvedMyUserId)) return false;
           final prev = previousById[r.userId.trim().toLowerCase()];
           if (prev == null) return r.isFinished || r.isAbandoned;
           return (r.isFinished && !prev.isFinished) ||
@@ -2691,6 +2788,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
     state = state.copyWith(
       phase: nextPhase,
+      myUserId: resolvedMyUserId,
       isAbandoned: nextPhase == RacePhase.finished ? false : state.isAbandoned,
       localElapsedSeconds: frozenElapsed ?? state.localElapsedSeconds,
       racers: merged,
@@ -3009,10 +3107,23 @@ class RaceController extends StateNotifier<RaceSessionState> {
           int nextPoints = state.pointsEarned;
           RowingMetrics nextMetrics = state.myMetrics;
 
-          if (parsed.isNotEmpty && state.myUserId.isNotEmpty) {
-            final myIdx = parsed.indexWhere(
-              (entry) => _isSameUserId(entry['userId']?.toString() ?? '', state.myUserId),
-            );
+          if (parsed.isNotEmpty && (state.myUserId.isNotEmpty || _userDisplayName.trim().isNotEmpty)) {
+            int myIdx = state.myUserId.isNotEmpty
+                ? parsed.indexWhere(
+                    (entry) => _isSameUserId(entry['userId']?.toString() ?? '', state.myUserId),
+                  )
+                : -1;
+            if (myIdx < 0 && _userDisplayName.trim().isNotEmpty) {
+              final normName = _userDisplayName.trim().toLowerCase();
+              final matches = <int>[];
+              for (var i = 0; i < parsed.length; i++) {
+                final e = parsed[i];
+                if (e['isBot'] == true) continue;
+                final eName = (e['userName'] ?? e['name'] ?? '').toString().trim().toLowerCase();
+                if (eName == normName) matches.add(i);
+              }
+              if (matches.length == 1) myIdx = matches.first;
+            }
             if (myIdx >= 0) {
               final entry = parsed[myIdx];
               final rawPos = entry['position'];
@@ -3207,8 +3318,19 @@ class RaceController extends StateNotifier<RaceSessionState> {
     if (evUserId.isEmpty) {
       return;
     }
+    final evUserName = (data['userName'] ?? data['name'] ?? '').toString().trim().toLowerCase();
+    final localIdxInRacers = _findLocalPlayerIndex(state.racers);
+    final isLocalByAlias = !state.isSpectatorOnly &&
+        ((localIdxInRacers >= 0 &&
+                _isSameUserId(state.racers[localIdxInRacers].userId, evUserId)) ||
+            (evUserName.isNotEmpty &&
+                _userDisplayName.trim().isNotEmpty &&
+                evUserName == _userDisplayName.trim().toLowerCase() &&
+                !state.racers.any((r) => _isSameUserId(r.userId, state.myUserId))));
     final isLocalPlayer =
-        state.myUserId.isNotEmpty && _isSameUserId(evUserId, state.myUserId);
+        (state.myUserId.isNotEmpty && _isSameUserId(evUserId, state.myUserId)) ||
+            isLocalByAlias;
+    final resolvedLocalUid = isLocalPlayer ? evUserId : state.myUserId;
     final evFinishedAtMs =
         data['finishedAtMs'] is num ? (data['finishedAtMs'] as num).toInt() : null;
     final targetDist = state.targetDistance > 0
@@ -3228,10 +3350,13 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
     var foundInRacers = false;
     final updatedRacers = state.racers.map((r) {
-      if (_isSameUserId(r.userId, evUserId)) {
+      final matchesEvent = _isSameUserId(r.userId, evUserId) ||
+          (isLocalPlayer && _isSameUserId(r.userId, state.myUserId));
+      if (matchesEvent) {
         foundInRacers = true;
         final resolvedDist = targetDist > 0 ? targetDist : r.dist;
         return r.copyWith(
+          userId: isLocalPlayer ? evUserId : r.userId,
           dist: resolvedDist,
           exactDist: resolvedDist.toDouble(),
           speedMs: 0.0,
@@ -3272,7 +3397,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
 
     final rankData = updatedRacers.isNotEmpty
-        ? computeLiveRankAndGaps(updatedRacers, state.myUserId)
+        ? computeLiveRankAndGaps(updatedRacers, resolvedLocalUid)
         : null;
 
     if (!isLocalPlayer) {
@@ -3313,6 +3438,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _bleService.pauseVirtualRowerSimulation();
     state = state.copyWith(
       phase: RacePhase.finished,
+      myUserId: resolvedLocalUid.isNotEmpty ? resolvedLocalUid : state.myUserId,
       isAbandoned: false,
       localElapsedSeconds: evElapsed > 0 ? evElapsed : state.localElapsedSeconds,
       myRank: resolvedRank,
