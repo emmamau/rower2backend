@@ -907,14 +907,25 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final parsedInitialRacers = _parseParticipantsList(
       raceObj?['participants'] ?? data['participants'],
     );
-    final initialRacers = _ensureMyRacerPresent(
-      parsedInitialRacers,
-      myUserId: canonicalUserId,
-      myAssignedLane: lane,
-      isRacing: isInProgress,
-      forceNonSpectator: true,
-      forceZeroMetrics: isSwitchingOrRestarting && !isInProgress,
-    );
+    final bool isServerAdminSpectator =
+        !isFirstStroke &&
+        lane == 0 &&
+        (data['adminAsSpectator'] == true ||
+            raceObj?['adminAsSpectator'] == true ||
+            data['hostParticipates'] == false ||
+            raceObj?['hostParticipates'] == false);
+    final bool isExplicitSpectator =
+        data['spectator'] == true || isServerAdminSpectator;
+    final initialRacers = isExplicitSpectator
+        ? parsedInitialRacers
+        : _ensureMyRacerPresent(
+            parsedInitialRacers,
+            myUserId: canonicalUserId,
+            myAssignedLane: lane,
+            isRacing: isInProgress,
+            forceNonSpectator: true,
+            forceZeroMetrics: isSwitchingOrRestarting && !isInProgress,
+          );
     final maxDurSec = data['maxDurationSeconds'] is num ? (data['maxDurationSeconds'] as num).toInt() : 3300;
     _raceMaxDurationSeconds = maxDurSec > 0 ? maxDurSec : 3300;
     final rawStatusUpper = (raceObj?['internalStatus'] ??
@@ -953,7 +964,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       localElapsedSeconds: isSwitchingOrRestarting ? 0 : state.localElapsedSeconds,
       targetDistance: target,
       isPrivateSalon: true,
-      isSpectatorOnly: false,
+      isSpectatorOnly: isExplicitSpectator,
       gameMode: mode,
       botStartMode: resolvedBotStartMode,
       scenery: resolvedScenery,
@@ -1701,7 +1712,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       return;
     }
 
-    if (state.isReadOnlyViewer) return;
+    if (state.isSpectatorOnly || state.isReadOnlyViewer) return;
     if (state.raceId.isEmpty ||
         state.phase == RacePhase.idle ||
         state.phase == RacePhase.finished ||

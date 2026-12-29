@@ -1963,9 +1963,17 @@ export class TelemetryController {
       }
 
       // Valider et borner les quotas selon le forfait d'abonnement
+      // Sur mobile (Flutter BLE/SmartRow), un administrateur qui crée un salon participe par défaut
+      // (sauf s'il demande explicitement adminAsSpectator: true ou hostParticipates: false).
       const allowAdminSpectator = (isSolo || isBotDuel)
         ? false
-        : (isUserAdmin ? (adminAsSpectator !== undefined ? Boolean(adminAsSpectator) : true) : false);
+        : (isUserAdmin
+            ? (adminAsSpectator !== undefined
+                ? Boolean(adminAsSpectator)
+                : (req.body?.hostParticipates !== undefined
+                    ? !Boolean(req.body.hostParticipates)
+                    : !isMobileRequest))
+            : false);
 
       const planMax = Math.min(30, Math.max(2, Number(limits.maxParticipants) || 5));
       const maxAllowed = isSolo ? 1 : (isBotDuel || isDuel1v1) ? 2 : (isUserAdmin ? 100 : planMax);

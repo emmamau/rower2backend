@@ -630,6 +630,8 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           'coachPlanId': _selectedCoachPlanId,
         'isDuel1v1': false,
         'isSolo': isSolo,
+        'adminAsSpectator': false,
+        'hostParticipates': true,
         'gameMode': _gameMode.apiValue,
         'mode': _gameMode.apiValue,
         'scenery': _canSelectScenery ? _selectedScenery.name : Regatta3DScenery.nature.name,

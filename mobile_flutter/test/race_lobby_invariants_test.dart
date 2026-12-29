@@ -580,5 +580,47 @@ void main() {
       );
       expect(timing.startAtServerMs, isNull);
     });
+
+    test('pure spectator room (adminAsSpectator=true, lane=0) sets isSpectatorOnly and does not inject a phantom local kayak', () {
+      final api = _FakeApiClient();
+      final socket = _FakeSocketService();
+      final ble = _FakeBleService();
+      final storage = _FakeStorage();
+
+      final controller = RaceController(api, socket, ble, storage, 'Manu');
+      addTearDown(() {
+        controller.dispose();
+        socket.dispose();
+        ble.dispose();
+      });
+
+      controller.setupFromPrivateRoom({
+        'raceId': 'race_spectator_only',
+        'userId': 'Manu',
+        'lane': 0,
+        'adminAsSpectator': true,
+        'hostParticipates': false,
+        'gameMode': 'multi',
+        'targetDistance': 2000,
+        'race': {
+          'id': 'race_spectator_only',
+          'status': 'waiting',
+          'internalStatus': 'LOBBY',
+          'adminAsSpectator': true,
+          'hostParticipates': false,
+          'participants': [
+            {'lane': 1, 'userId': 'racer_1', 'name': 'Wouter', 'dist': 0},
+          ],
+        },
+      });
+
+      expect(controller.state.isSpectatorOnly, isTrue);
+      expect(
+        controller.state.racers.where((r) => r.userId == 'Manu'),
+        isEmpty,
+        reason: 'Pure spectator must not spawn a phantom local kayak',
+      );
+      expect(controller.state.racers, hasLength(1));
+    });
   });
 }

@@ -444,6 +444,8 @@ export class RoomController {
         ? String(body.deviceId).trim()
         : (req.headers["x-device-id"] ? String(req.headers["x-device-id"]).trim() : undefined);
       const explicitReady = body.ready !== undefined ? Boolean(body.ready) : undefined;
+      const isMobileJoin = detectRequestPlatform(req) === "mobile";
+      const explicitMobileEngagement = !openOnly && isMobileJoin;
       const joinResult = raceManager.joinPrivateRace(
         rawCode,
         String(userId),
@@ -454,7 +456,7 @@ export class RoomController {
           isAdmin,
           userLeague,
           isDeviceAuthenticated,
-          viaPin: Boolean(viaPin || hasValidatedPinOnWatch),
+          viaPin: Boolean(viaPin || hasValidatedPinOnWatch || explicitMobileEngagement),
           bypassApproval: Boolean(viaPin || hasValidatedPinOnWatch || isDeviceAuthenticated),
           sameAccountAsHost,
           fallbackUserId: (pairedUserId && !pairedUserId.toLowerCase().startsWith("guest_") ? pairedUserId : bodyUserId) || undefined,

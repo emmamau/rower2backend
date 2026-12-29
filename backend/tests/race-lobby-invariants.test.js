@@ -222,3 +222,149 @@ test('Invariant: human duel (duel_player / duel_1v1) allows early 15s start with
     await close();
   }
 });
+
+test('Invariant: admin creating multiplayer room from mobile participates by default (lane 1) and keeps race open while still rowing', async () => {
+  const { baseUrl, close } = await createTestServer();
+  try {
+    const adminId = 'EmmaRacer';
+    const racer2Id = `sim_fin_${Date.now()}`;
+    const racer3Id = `sim_dnf_${Date.now()}`;
+
+    // Mobile creation without explicit adminAsSpectator -> admin MUST participate (lane 1)
+    const createRes = await fetch(`${baseUrl}/api/v1/races/private`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-client-platform': 'mobile',
+      },
+      body: JSON.stringify({
+        title: 'Régate 2000m Admin Mobile',
+        targetDistance: 2000,
+        maxParticipants: 3,
+        hostUserId: adminId,
+        hostUserName: 'EmmaRacer',
+        gameMode: 'multi',
+        mode: 'multi',
+        requireApproval: false,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    assert.equal(created.race.adminAsSpectator, false, 'Admin on mobile must default to participant');
+    assert.equal(created.race.hostParticipates, true, 'Admin on mobile must have hostParticipates=true');
+    assert.equal(created.lane, 1, 'Admin on mobile must reserve lane 1');
+
+    const raceId = created.race.id;
+    const managed = raceManager.findPrivateRace(raceId);
+    assert.ok(managed && managed.participants.has(adminId), 'Admin must be registered in race.participants');
+
+    // Join 2 other players (fills remaining 2/3 slots; a 4th player must be rejected as full)
+    for (const uid of [racer2Id, racer3Id]) {
+      const jr = await fetch(`${baseUrl}/api/rooms/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: created.pinCode, pin: created.pinCode, userId: uid, userName: uid }),
+      });
+      assert.equal(jr.status, 200);
+    }
+    const overflowRes = await fetch(`${baseUrl}/api/rooms/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: created.pinCode, pin: created.pinCode, userId: `overflow_${Date.now()}`, userName: 'Overflow' }),
+    });
+    assert.equal(overflowRes.status, 409, 'Room capacity must count admin host lane 1');
+
+    // Force RUNNING state to simulate race in progress
+    managed.status = 'RUNNING';
+    managed.startedAt = new Date(Date.now() - 500_000);
+    managed.startAtServerMs = managed.startedAt.getTime();
+
+    // Admin sends active telemetry (~1700m) -> must be accepted (200 OK, NOT 403)
+    const adminTelemRes = await fetch(`${baseUrl}/api/v1/telemetry`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-client-platform': 'mobile' },
+      body: JSON.stringify({
+        raceId,
+        userId: adminId,
+        userName: 'EmmaRacer',
+        seq: 1,
+        elapsedTime: 480,
+        metrics: { distanceM: 1700, powerWatts: 150, splitSec: 135, strokeRate: 26 },
+      }),
+    });
+    assert.equal(adminTelemRes.status, 200, 'Admin telemetry must be accepted');
+    const adminTelem = await adminTelemRes.json();
+    assert.equal(adminTelem.accepted, true);
+    assert.equal(adminTelem.isFinished, false);
+
+    // Racer 2 finishes 2000m
+    const r2Res = await fetch(`${baseUrl}/api/v1/telemetry`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        raceId,
+        userId: racer2Id,
+        userName: racer2Id,
+        seq: 1,
+        status: 'completed',
+        finished: true,
+        elapsedTime: 500,
+        metrics: { distanceM: 2000, powerWatts: 200, splitSec: 120, strokeRate: 28 },
+      }),
+    });
+    assert.equal(r2Res.status, 200);
+
+    // Racer 3 abandons
+    const r3Leave = raceManager.leavePrivateRace(raceId, racer3Id, { forceAbandon: true });
+    assert.equal(r3Leave.success, true);
+
+    // Evaluate completion: race MUST STAY RUNNING because admin is still rowing at < 2000m
+    const rows = await raceManager.getMergedRaceActivities(raceId);
+    const closed = await raceManager.evaluateRunningRaceCompletion(managed, rows, false, new Date());
+    assert.equal(closed, false, 'Race must NOT close while admin participant is still rowing');
+    assert.equal(managed.status, 'RUNNING');
+  } finally {
+    await close();
+  }
+});
+
+test('Invariant: admin joining an existing adminAsSpectator room from mobile (openOnly=false) transitions to active racer', async () => {
+  const { baseUrl, close } = await createTestServer();
+  try {
+    const adminId = 'EmmaRacer';
+    const race = raceManager.createPrivateRace({
+      title: 'Web Admin Spectator Joined On Mobile',
+      targetDistance: 2000,
+      maxParticipants: 6,
+      hostUserId: adminId,
+      hostUserName: 'EmmaRacer',
+      adminAsSpectator: true,
+      hostParticipates: false,
+    });
+    assert.equal(race.adminAsSpectator, true);
+    assert.equal(race.hostParticipates, false);
+
+    const joinRes = await fetch(`${baseUrl}/api/rooms/join`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-client-platform': 'mobile',
+      },
+      body: JSON.stringify({
+        code: race.code,
+        userId: adminId,
+        userName: 'EmmaRacer',
+        openOnly: false,
+        ready: false,
+      }),
+    });
+    assert.equal(joinRes.status, 200);
+    const joined = await joinRes.json();
+    assert.ok(joined.lane >= 1, 'Admin joining from mobile with openOnly=false must get a lane >= 1');
+    assert.equal(race.adminAsSpectator, false);
+    assert.equal(race.hostParticipates, true);
+    assert.equal(race.participants.has(adminId), true);
+  } finally {
+    await close();
+  }
+});
