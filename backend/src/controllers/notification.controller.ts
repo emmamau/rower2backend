@@ -1,6 +1,7 @@
 import { Response } from "express";
 import { AuthenticatedUserRequest } from "../middleware/auth.middleware";
 import pushNotificationService from "../services/push-notification.service";
+import userStore from "../services/user-store.service";
 import { normalizeNotificationLang } from "../utils/notification-i18n.util";
 
 export const registerPushToken = async (
@@ -31,7 +32,7 @@ export const registerPushToken = async (
             ? String(req.headers["x-device-id"]).trim()
             : null);
     const language = normalizeNotificationLang(
-      req.body?.language || req.user?.language || "fr"
+      req.body?.language || req.user?.language || "en"
     );
     const notificationsEnabled =
       typeof req.body?.notificationsEnabled === "boolean"
@@ -46,6 +47,10 @@ export const registerPushToken = async (
       language,
       notificationsEnabled,
     });
+
+    if (req.body?.language) {
+      userStore.updateUser(userId, { language }).catch(() => {});
+    }
 
     res.status(200).json({
       success: true,
@@ -122,6 +127,10 @@ export const updateNotificationPreferences = async (
     }
 
     const updated = await pushNotificationService.updatePreferences(userId, prefs);
+
+    if (prefs.language) {
+      userStore.updateUser(userId, { language: prefs.language }).catch(() => {});
+    }
 
     res.status(200).json({
       success: true,

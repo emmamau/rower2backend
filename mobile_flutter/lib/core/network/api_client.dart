@@ -826,6 +826,13 @@ class ApiClient {
     );
   }
 
+  Future<Response> updateUserLanguage(String language) async {
+    return _dio.put(
+      '/api/user/language',
+      data: {'language': language.trim()},
+    );
+  }
+
   Future<Response> updateNotificationPreferences({
     bool? notificationsEnabled,
     String? language,

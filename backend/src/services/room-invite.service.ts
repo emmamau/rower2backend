@@ -7,6 +7,13 @@ import { buildShareableRoomUrl } from "../utils/room-link.util";
 import { buildEmailActionUrl } from "../utils/email-link.util";
 import { resolveUserTargetPlatform, UserPlatform } from "../utils/client-platform.util";
 import {
+  getDefaultOrganizerLabel,
+  isFrenchCountryName,
+  normalizeEmailLang,
+  parseExplicitEmailLang,
+  resolveRecipientEmailLang,
+} from "../utils/email-i18n.util";
+import {
   generateIcsCalendar,
   generateGoogleCalendarUrl,
   generateOutlookCalendarUrl,
@@ -263,22 +270,25 @@ export function detectOrganizerLang(params: {
   hostUser?: StoredUser | null;
   acceptLanguage?: string;
 }): string {
-  const requested = String(params.requestedLang || "").toLowerCase().trim();
+  const requested = parseExplicitEmailLang(params.requestedLang);
   if (requested) {
-    return requested.startsWith("fr") ? "fr" : "en";
+    return requested;
   }
   if (params.hostUser) {
-    const userLang = String(params.hostUser.language || (params.hostUser as any).preferredLanguage || "").toLowerCase().trim();
-    const userCountry = String(params.hostUser.country || (params.hostUser as any).pays || "").toLowerCase().trim();
-    const isFrenchCountry = ["france", "fr", "belgique", "belgium", "suisse", "switzerland", "canada", "luxembourg"].some((c) =>
-      userCountry.includes(c)
+    const explicitUserLang = parseExplicitEmailLang(
+      params.hostUser.language || (params.hostUser as any).preferredLanguage
     );
-    if (userLang.startsWith("fr") || isFrenchCountry) {
+    if (explicitUserLang) {
+      return explicitUserLang;
+    }
+    const userCountry = String(params.hostUser.country || (params.hostUser as any).pays || "");
+    if (isFrenchCountryName(userCountry)) {
       return "fr";
     }
   }
-  if (String(params.acceptLanguage || "").toLowerCase().startsWith("fr")) {
-    return "fr";
+  const acceptLang = parseExplicitEmailLang(params.acceptLanguage);
+  if (acceptLang) {
+    return acceptLang;
   }
   return "en";
 }
@@ -317,7 +327,7 @@ export async function dispatchRoomInvitations(params: {
     race.hostUserName ||
     hostUser?.name ||
     hostUserId ||
-    (organizerLang.startsWith("fr") ? "L'organisateur" : "The Organizer");
+    getDefaultOrganizerLabel(normalizeEmailLang(organizerLang));
 
   let frCalIcs: string | undefined;
   let frGoogleCalUrl: string | undefined;
@@ -364,13 +374,9 @@ export async function dispatchRoomInvitations(params: {
       if (targetPlayer) {
         RaceManager.getInstance().addInvitedUserToRace(race, targetPlayer);
       }
-      let recipientLang = organizerLang;
-      if (targetPlayer) {
-        const playerLang = String(targetPlayer.language || (targetPlayer as any).preferredLanguage || "").toLowerCase().trim();
-        if (playerLang) {
-          recipientLang = playerLang.startsWith("fr") ? "fr" : "en";
-        }
-      }
+      const recipientLang = targetPlayer
+        ? resolveRecipientEmailLang(targetPlayer, organizerLang)
+        : normalizeEmailLang(organizerLang);
 
       const recipientPlatform = resolveUserTargetPlatform(
         targetPlayer,

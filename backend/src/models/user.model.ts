@@ -198,7 +198,7 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Use
       language: {
         type: DataTypes.STRING(8),
         allowNull: true,
-        defaultValue: "fr",
+        defaultValue: "en",
       },
       passwordHash: {
         type: DataTypes.STRING(256),

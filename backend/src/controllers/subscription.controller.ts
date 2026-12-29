@@ -8,6 +8,12 @@ import emailService from "../services/email.service";
 import subscriptionPlanService from "../services/subscription-plan.service";
 import promoTrialService from "../services/promo-trial.service";
 import { resolveUserTargetPlatform } from "../utils/client-platform.util";
+import {
+  getDefaultRowerLabel,
+  getLocalizedPlanName,
+  getLocalizedPlanPrice,
+  resolveRecipientEmailLang,
+} from "../utils/email-i18n.util";
 
 export interface SubscriptionTierConfig {
   id: "free" | "competitor" | "club_elite" | "intermediate" | "premium";
@@ -396,12 +402,12 @@ export const simulateCheckout = async (req: Request, res: Response): Promise<voi
 
     if (updated && updated.email && cleanTier !== "free") {
       const planConfig = SUBSCRIPTION_TIERS[cleanTier] || SUBSCRIPTION_TIERS.intermediate;
-      const userLang = (updated.language || ((updated as any).country || (updated as any).pays || "").toString().toLowerCase().includes("fr") ? "fr" : "en");
+      const userLang = resolveRecipientEmailLang(updated);
       await emailService.sendSubscriptionConfirmationEmail(
         updated.email,
-        updated.name || updated.login,
-        planConfig.name,
-        planConfig.priceFormatted,
+        updated.name || updated.login || getDefaultRowerLabel(userLang),
+        getLocalizedPlanName(planConfig.id, userLang),
+        getLocalizedPlanPrice(planConfig.priceEur, userLang),
         undefined,
         userLang,
         resolveUserTargetPlatform(updated)
@@ -685,12 +691,12 @@ export const handleStripeWebhook = async (req: Request, res: Response): Promise<
           const recipientEmail = updatedUser?.email || session.customer_details?.email || session.customer_email;
           if (recipientEmail) {
             const planConfig = SUBSCRIPTION_TIERS[tier] || SUBSCRIPTION_TIERS.intermediate;
-            const userLang = (updatedUser?.language || (session.locale?.startsWith("fr") ? "fr" : "en"));
+            const userLang = resolveRecipientEmailLang(updatedUser, session.locale);
             await emailService.sendSubscriptionConfirmationEmail(
               recipientEmail,
-              updatedUser?.name || updatedUser?.login || (userLang === "fr" ? "Rameur" : "Rower"),
-              planConfig.name,
-              planConfig.priceFormatted,
+              updatedUser?.name || updatedUser?.login || getDefaultRowerLabel(userLang),
+              getLocalizedPlanName(planConfig.id, userLang),
+              getLocalizedPlanPrice(planConfig.priceEur, userLang),
               undefined,
               userLang,
               resolveUserTargetPlatform(updatedUser)
@@ -729,11 +735,11 @@ export const handleStripeWebhook = async (req: Request, res: Response): Promise<
             });
             if (targetUser.email) {
               const planConfig = SUBSCRIPTION_TIERS[tier] || SUBSCRIPTION_TIERS.intermediate;
-              const userLang = (targetUser.language || "fr").startsWith("fr") ? "fr" : "en";
+              const userLang = resolveRecipientEmailLang(targetUser);
               await emailService.sendSubscriptionCancellationEmail(
                 targetUser.email,
-                targetUser.name || targetUser.login || (userLang === "fr" ? "Rameur" : "Rower"),
-                planConfig.name,
+                targetUser.name || targetUser.login || getDefaultRowerLabel(userLang),
+                getLocalizedPlanName(planConfig.id, userLang),
                 undefined,
                 userLang,
                 resolveUserTargetPlatform(targetUser)
@@ -764,11 +770,11 @@ export const handleStripeWebhook = async (req: Request, res: Response): Promise<
           });
           if (targetUser.email) {
             const planConfig = SUBSCRIPTION_TIERS[oldTier] || SUBSCRIPTION_TIERS.intermediate;
-            const userLang = (targetUser.language || "fr").startsWith("fr") ? "fr" : "en";
+            const userLang = resolveRecipientEmailLang(targetUser);
             await emailService.sendSubscriptionCancellationEmail(
               targetUser.email,
-              targetUser.name || targetUser.login || (userLang === "fr" ? "Rameur" : "Rower"),
-              planConfig.name,
+              targetUser.name || targetUser.login || getDefaultRowerLabel(userLang),
+              getLocalizedPlanName(planConfig.id, userLang),
               undefined,
               userLang,
               resolveUserTargetPlatform(targetUser)

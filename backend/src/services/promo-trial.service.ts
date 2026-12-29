@@ -5,6 +5,11 @@ import userStore, { StoredUser } from "./user-store.service";
 import emailService from "./email.service";
 import { isEmmaAdminUser } from "./auth.service";
 import { resolveUserTargetPlatform } from "../utils/client-platform.util";
+import {
+  getDefaultRowerLabel,
+  getLocalizedPlanName,
+  resolveRecipientEmailLang,
+} from "../utils/email-i18n.util";
 
 export type WelcomePromoCode = "WELCOME_CLUB" | "WELCOME_COMPET";
 
@@ -168,12 +173,13 @@ export async function ensureTrialFreshness(user: StoredUser | null, now: Date = 
   const updated = (await userStore.updateUser(user.id, updates)) || { ...user, ...updates };
 
   if (needsExpiredEmail && user.email) {
-    const lang = (user.language || "fr").startsWith("fr") ? "fr" : "en";
+    const lang = resolveRecipientEmailLang(user);
+    const planTierKey = String(user?.trialTier || (user as any)?.trial_tier || user?.subscriptionTier || "competitor");
     emailService
       .sendTrialExpiredEmail(
         user.email,
-        user.name || user.login || (lang === "fr" ? "Rameur" : "Rower"),
-        lang === "fr" ? planLabel.fr : planLabel.en,
+        user.name || user.login || getDefaultRowerLabel(lang),
+        getLocalizedPlanName(planTierKey, lang),
         lang,
         resolveUserTargetPlatform(user)
       )
@@ -228,12 +234,12 @@ export async function processPendingTrialNotificationsAndExpirations(now: Date =
       if (isTrialActive(stored, now) && stored.email && !stored.trialReminderSentAt) {
         const expiresAt = new Date(stored.trialExpiresAt);
         if (expiresAt.getTime() <= reminderThreshold.getTime()) {
-          const lang = (stored.language || "fr").startsWith("fr") ? "fr" : "en";
-          const planLabel = getPlanLabelForTrial(stored);
+          const lang = resolveRecipientEmailLang(stored);
+          const planTierKey = String(stored?.trialTier || stored?.trial_tier || stored?.subscriptionTier || "competitor");
           const sent = await emailService.sendTrialReminderEmail(
             stored.email,
-            stored.name || stored.login || (lang === "fr" ? "Rameur" : "Rower"),
-            lang === "fr" ? planLabel.fr : planLabel.en,
+            stored.name || stored.login || getDefaultRowerLabel(lang),
+            getLocalizedPlanName(planTierKey, lang),
             expiresAt,
             lang,
             resolveUserTargetPlatform(stored)

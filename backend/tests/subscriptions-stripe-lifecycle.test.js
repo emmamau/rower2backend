@@ -207,12 +207,13 @@ test('Stripe Webhook & Transactional Emails: Subscription Confirmation', async (
     assert.ok(upgradedUser.subscriptionTier === 'premium' || upgradedUser.subscriptionTier === 'club_elite');
     assert.equal(upgradedUser.stripeSubscriptionId, stripeSubId);
 
-    // Verify subscription confirmation email was triggered
+    // Verify subscription confirmation email was triggered (default English when no language chosen)
     const sentEmails = emailService.getSentEmails();
-    const confirmationEmail = sentEmails.find((e) => e.to === userEmail && /Confirmation de votre abonnement/i.test(e.subject));
-    assert.ok(confirmationEmail, 'Subscription confirmation email should be logged');
-    assert.match(confirmationEmail.subject, /Élite|premium/i);
-    assert.match(confirmationEmail.html, /Abonnement Activé/i);
+    const confirmationEmail = sentEmails.find((e) => e.to === userEmail && /Subscription Confirmed/i.test(e.subject));
+    assert.ok(confirmationEmail, 'Subscription confirmation email should be logged in English by default');
+    assert.match(confirmationEmail.subject, /Elite|premium/i);
+    assert.match(confirmationEmail.html, /Subscription Active/i);
+    assert.ok(confirmationEmail.html.includes('<html lang="en">'));
   } finally {
     await ctx.close();
   }
@@ -263,12 +264,13 @@ test('User Unsubscribe: Cancels Subscription & Sends Cancellation Email', async 
     assert.equal(userAfter.subscriptionTier, 'free');
     assert.equal(userAfter.subscriptionStatus, 'canceled');
 
-    // Verify cancellation email was sent
+    // Verify cancellation email was sent (default English when no language chosen)
     const sentEmails = emailService.getSentEmails();
-    const cancelEmail = sentEmails.find((e) => e.to === userEmail && /Confirmation de résiliation/i.test(e.subject));
-    assert.ok(cancelEmail, 'Subscription cancellation email should be logged');
-    assert.match(cancelEmail.html, /Offre Club/i);
-    assert.match(cancelEmail.html, /Offre Gratuite/i);
+    const cancelEmail = sentEmails.find((e) => e.to === userEmail && /Subscription Cancellation Confirmation/i.test(e.subject));
+    assert.ok(cancelEmail, 'Subscription cancellation email should be logged in English by default');
+    assert.match(cancelEmail.html, /Competitor/i);
+    assert.match(cancelEmail.html, /Free Tier/i);
+    assert.ok(cancelEmail.html.includes('<html lang="en">'));
   } finally {
     await ctx.close();
   }
@@ -315,12 +317,13 @@ test('Account Deletion: Purges Data & Sends Account Closure Email', async () => 
     const deletedUser = await userStore.findUser(delUserId);
     assert.equal(deletedUser, null);
 
-    // Verify account closure email was sent
+    // Verify account closure email was sent (default English when no language chosen)
     const sentEmails = emailService.getSentEmails();
-    const closureEmail = sentEmails.find((e) => e.to === userEmail && /fermeture définitive de votre compte/i.test(e.subject));
-    assert.ok(closureEmail, 'Account closure email should be logged');
-    assert.match(closureEmail.html, /RGPD Art\. 17/i);
-    assert.match(closureEmail.html, /Compte Fermé/i);
+    const closureEmail = sentEmails.find((e) => e.to === userEmail && /Permanent Account Closure/i.test(e.subject));
+    assert.ok(closureEmail, 'Account closure email should be logged in English by default');
+    assert.match(closureEmail.html, /GDPR Art\. 17/i);
+    assert.match(closureEmail.html, /Account Closed/i);
+    assert.ok(closureEmail.html.includes('<html lang="en">'));
   } finally {
     await ctx.close();
   }

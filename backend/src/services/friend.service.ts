@@ -6,6 +6,7 @@ import userStore from "./user-store.service";
 import emailService from "./email.service";
 import pushNotificationService from "./push-notification.service";
 import socketGateway from "../websocket/socket.gateway";
+import { resolveRecipientEmailLang } from "../utils/email-i18n.util";
 
 export type FriendRelationState =
   | "self"
@@ -935,7 +936,7 @@ class FriendService {
     const reqName = String(requester.name || requester.login || requester.id || "Rower");
     const reqLogin = String(requester.login || requester.id || "");
     const recId = String(recipient.id);
-    const recLang = String(recipient.language || "en");
+    const recLang = resolveRecipientEmailLang(recipient);
 
     // 1. Socket.IO temps réel
     socketGateway.emitToUser(recId, "friends:request", {

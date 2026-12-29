@@ -25,6 +25,12 @@ import { detectRequestPlatform, resolveUserTargetPlatform } from "../utils/clien
 import pushNotificationService from "../services/push-notification.service";
 import { normalizeNotificationLang } from "../utils/notification-i18n.util";
 import friendService from "../services/friend.service";
+import {
+  getLocalizedPlanName,
+  isFrenchCountryName,
+  parseExplicitEmailLang,
+  resolveRecipientEmailLang,
+} from "../utils/email-i18n.util";
 
 const Activities = db.activities;
 
@@ -216,7 +222,7 @@ function sanitizeUser(user: any): Record<string, any> {
   plain.duelsDrawn = Number(plain.duelsDrawn || 0);
   plain.duelPoints = Number(plain.duelPoints || 0);
   plain.referredBy = plain.referredBy ?? null;
-  plain.language = plain.language ? String(plain.language).toLowerCase().trim() : "fr";
+  plain.language = plain.language ? String(plain.language).toLowerCase().trim() : "en";
   plain.promoCodeUsed = plain.promoCodeUsed ?? plain.promo_code_used ?? null;
   plain.trialTier = plain.trialTier ?? plain.trial_tier ?? null;
   plain.trialStartedAt = plain.trialStartedAt ?? plain.trial_started_at ?? null;
@@ -441,21 +447,18 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
       }
     }
 
-    // Détection de la langue préférée de l'utilisateur
+    // Détection de la langue préférée de l'utilisateur (repli strict par défaut en anglais)
     const rawLang = String(req.body?.language || req.body?.lang || "").toLowerCase().trim();
     const acceptLang = String(req.headers["accept-language"] || "").toLowerCase();
-    const isFrenchCountry = ["france", "fr", "belgique", "belgium", "suisse", "switzerland", "canada", "luxembourg"].some((c) =>
-      cleanCountry.toLowerCase().includes(c)
-    );
-    let userLanguage = "fr";
-    if (rawLang) {
-      userLanguage = rawLang.startsWith("fr") ? "fr" : "en";
-    } else if (isFrenchCountry) {
+    const explicitLang = parseExplicitEmailLang(rawLang);
+    const acceptExplicitLang = parseExplicitEmailLang(acceptLang);
+    let userLanguage = "en";
+    if (explicitLang) {
+      userLanguage = explicitLang;
+    } else if (isFrenchCountryName(cleanCountry)) {
       userLanguage = "fr";
-    } else if (acceptLang.startsWith("fr")) {
-      userLanguage = "fr";
-    } else if (acceptLang) {
-      userLanguage = "en";
+    } else if (acceptExplicitLang) {
+      userLanguage = acceptExplicitLang;
     }
 
     const resolvedDuelPreferences = sanitizeDuelPreferences(
@@ -861,20 +864,15 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
     });
 
     if (user.email) {
-      const rawLang = String(req.body?.language || req.body?.lang || user.language || "").toLowerCase().trim();
-      const acceptLang = String(req.headers["accept-language"] || "").toLowerCase();
-      const userCountry = String(user.country || user.pays || "").toLowerCase();
-      const isFrenchCountry = ["france", "fr", "belgique", "belgium", "suisse", "switzerland", "canada", "luxembourg"].some((c) =>
-        userCountry.includes(c)
-      );
-      let userLang = "en";
-      if (rawLang) {
-        userLang = rawLang.startsWith("fr") ? "fr" : "en";
-      } else if (user.language) {
-        userLang = user.language.startsWith("fr") ? "fr" : "en";
-      } else if (isFrenchCountry || acceptLang.startsWith("fr")) {
-        userLang = "fr";
-      }
+      const explicitReqLang = parseExplicitEmailLang(String(req.body?.language || req.body?.lang || ""));
+      const acceptHeader = String(req.headers["accept-language"] || "");
+      const countryFallback = isFrenchCountryName(String(user.country || user.pays || "")) ? "fr" : null;
+      const userLang =
+        explicitReqLang ||
+        parseExplicitEmailLang(user.language) ||
+        countryFallback ||
+        parseExplicitEmailLang(acceptHeader) ||
+        "en";
       const requestPlatform = detectRequestPlatform(req);
       const targetPlatform =
         requestPlatform === "mobile" ? "mobile" : resolveUserTargetPlatform(user);
@@ -1405,8 +1403,8 @@ export const unsubscribeUser = async (req: Request, res: Response): Promise<void
 
     // Envoi du courriel transactionnel de confirmation de résiliation
     if (!isEmma && user.email) {
-      const planName = oldTier === "premium" ? "Offre Élite Pro" : "Offre Club";
-      const userLang = (user.language || (req.headers["accept-language"] || "fr")).toString().toLowerCase().startsWith("fr") ? "fr" : "en";
+      const userLang = resolveRecipientEmailLang(user, String(req.headers["accept-language"] || ""));
+      const planName = getLocalizedPlanName(oldTier || "competitor", userLang);
       try {
         await emailService.sendSubscriptionCancellationEmail(
           user.email,
@@ -1478,7 +1476,7 @@ export const deleteUserAccount = async (req: Request, res: Response): Promise<vo
     // Envoi de l'email de confirmation de fermeture de compte
     if (userEmail) {
       try {
-        const userLang = (user.language || (req.headers["accept-language"] || "fr")).toString().toLowerCase().startsWith("fr") ? "fr" : "en";
+        const userLang = resolveRecipientEmailLang(user, String(req.headers["accept-language"] || ""));
         await emailService.sendAccountClosureEmail(userEmail, userDisplayName, userLang);
       } catch (err) {
         console.warn("[deleteUserAccount] Erreur envoi email suppression compte:", err);

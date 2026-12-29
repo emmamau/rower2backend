@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/localization/i18n_service.dart';
+import '../../../core/notifications/notification_service.dart';
 import '../../../core/theme/app_theme.dart';
 
 /// Écran natif affichant les Conditions Générales d'Utilisation & Conformité RGPD
@@ -76,7 +77,10 @@ class LegalTermsScreen extends ConsumerWidget {
                         child: ChoiceChip(
                           label: Text('${opt.flag} ${opt.label}'),
                           selected: active,
-                          onSelected: (_) => i18n.setLanguage(opt.code),
+                          onSelected: (_) {
+                            i18n.setLanguage(opt.code);
+                            ref.read(notificationServiceProvider).syncLanguagePreference(opt.code);
+                          },
                           selectedColor: AppColors.cyan.withOpacity(0.22),
                           backgroundColor: const Color(0xFF1A2234),
                           labelStyle: TextStyle(

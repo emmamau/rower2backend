@@ -305,10 +305,14 @@ class NotificationService {
     final storage = _ref.read(secureStorageServiceProvider);
     final jwt = await storage.getJwtToken();
     if (jwt == null || jwt.trim().isEmpty) return;
+    final apiClient = _ref.read(apiClientProvider);
     try {
-      await _ref
-          .read(apiClientProvider)
-          .updateNotificationPreferences(language: lang);
+      await apiClient.updateUserLanguage(lang);
+    } catch (_) {
+      // Best-effort
+    }
+    try {
+      await apiClient.updateNotificationPreferences(language: lang);
     } catch (_) {
       // Best-effort
     }

@@ -3,6 +3,7 @@ import db from "../models";
 import { KayakCustomization, RegattaPreferences, DuelPreferences } from "../models/user.model";
 import { isEmmaAdminUser, hashPassword } from "./auth.service";
 import { getLeagueByPoints } from "../utils/league.util";
+import { isFrenchCountryName, normalizeEmailLang } from "../utils/email-i18n.util";
 
 const Users = db.users;
 const LoginRequests = db.loginRequests;
@@ -576,10 +577,8 @@ export class UserStoreService {
       country,
       pays: country,
       language: data.language
-        ? String(data.language).toLowerCase().trim()
-        : (country && !["france", "fr", "belgique", "belgium", "suisse", "switzerland", "canada", "luxembourg"].some(c => String(country).toLowerCase().includes(c))
-          ? "en"
-          : "fr"),
+        ? normalizeEmailLang(String(data.language))
+        : (isFrenchCountryName(country) ? "fr" : "en"),
       passwordHash: data.passwordHash,
       passwordSalt: data.passwordSalt,
       isSubscriber: isEmma

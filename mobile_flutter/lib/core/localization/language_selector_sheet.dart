@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../notifications/notification_service.dart';
 import '../theme/app_theme.dart';
 import 'i18n_service.dart';
 
@@ -97,6 +98,7 @@ Future<void> showLanguagePickerSheet(BuildContext context, WidgetRef ref) {
                     borderRadius: BorderRadius.circular(12),
                     onTap: () {
                       ref.read(i18nProvider.notifier).setLanguage(opt.code);
+                      ref.read(notificationServiceProvider).syncLanguagePreference(opt.code);
                       Navigator.of(ctx).pop();
                     },
                     child: Container(

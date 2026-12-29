@@ -13,6 +13,7 @@ import { isEmmaAdminUser } from "./auth.service";
 import { resolveRoomScenery } from "../utils/scenery.util";
 import { resolveUserTargetPlatform, UserPlatform } from "../utils/client-platform.util";
 import { isDuelChallengeObsolete } from "../utils/room-cleanup.util";
+import { resolveRecipientEmailLang } from "../utils/email-i18n.util";
 
 const DuelChallenges = db.duelChallenges;
 
@@ -266,7 +267,7 @@ export class DuelService {
 
   private async dispatchGuestInvitationEmail(
     challenge: StoredDuelChallenge,
-    lang: string = "fr",
+    lang: string = "en",
     targetPlatform: UserPlatform = "web"
   ): Promise<void> {
     if (!challenge.challengedEmail) return;
@@ -405,7 +406,7 @@ export class DuelService {
     }
 
     const challenger = await userStore.findUser(challenge.challengerUserId);
-    await this.dispatchGuestInvitationEmail(challenge, challenger?.language || "fr");
+    await this.dispatchGuestInvitationEmail(challenge, resolveRecipientEmailLang(challenger));
     this.resendCooldowns.set(challenge.id, Date.now());
 
     return { success: true, statusCode: 200, message: "Invitation renvoyée avec succès !" };
@@ -938,7 +939,7 @@ export class DuelService {
 
     const fallbackPlatform: UserPlatform = params.senderPlatform || "web";
     if (!challenged && targetEmail && inviteToken) {
-      await this.dispatchGuestInvitationEmail(challenge, challenger.language || "fr", fallbackPlatform);
+      await this.dispatchGuestInvitationEmail(challenge, resolveRecipientEmailLang(challenger), fallbackPlatform);
     } else if (challenged?.email) {
       await emailService.sendDuelChallengeEmail({
         to: challenged.email,
@@ -952,7 +953,7 @@ export class DuelService {
         targetDistance,
         roomCode: challenge.roomCode,
         roomPin: challenge.roomPin,
-        lang: challenged.language || "fr",
+        lang: resolveRecipientEmailLang(challenged),
         targetPlatform: resolveUserTargetPlatform(challenged, now, fallbackPlatform),
       }).catch(() => {});
     }
@@ -1070,7 +1071,7 @@ export class DuelService {
           slotEnd: new Date(challenge.slotEnd).toISOString(),
           timezone: challenge.timezone,
           targetDistance: challenge.targetDistance,
-          lang: challenger.language || "fr",
+          lang: resolveRecipientEmailLang(challenger),
           targetPlatform: resolveUserTargetPlatform(challenger),
         }).catch(() => {});
       }
@@ -1142,7 +1143,7 @@ export class DuelService {
         targetDistance: challenge.targetDistance,
         roomCode: challenge.roomCode,
         roomPin: challenge.roomPin,
-        lang: challenger.language || "fr",
+        lang: resolveRecipientEmailLang(challenger),
         targetPlatform: resolveUserTargetPlatform(challenger),
       }).catch(() => {});
     }
@@ -1238,7 +1239,7 @@ export class DuelService {
           timezone: challenge.timezone,
           isForfeit: true,
           pointsAwarded: DUEL_WIN_POINTS,
-          lang: opponent.language || "fr",
+          lang: resolveRecipientEmailLang(opponent),
           targetPlatform: resolveUserTargetPlatform(opponent),
         }).catch(() => {});
       }
@@ -1300,7 +1301,7 @@ export class DuelService {
         slotEnd: new Date(challenge.slotEnd).toISOString(),
         timezone: challenge.timezone,
         isForfeit: false,
-        lang: opponent.language || "fr",
+        lang: resolveRecipientEmailLang(opponent),
         targetPlatform: resolveUserTargetPlatform(opponent),
       }).catch(() => {});
     }

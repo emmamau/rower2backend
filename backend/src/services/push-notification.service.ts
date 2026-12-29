@@ -181,7 +181,7 @@ class PushNotificationService {
             ? String(input.deviceId).trim()
             : null
           : existing?.deviceId || null,
-      language: normalizeNotificationLang(input.language || existing?.language || "fr"),
+      language: normalizeNotificationLang(input.language || existing?.language || "en"),
       notificationsEnabled:
         typeof input.notificationsEnabled === "boolean"
           ? input.notificationsEnabled
@@ -358,7 +358,7 @@ class PushNotificationService {
             token: row.token,
             platform: this.normalizePlatform(row.platform),
             deviceId: row.deviceId || null,
-            language: normalizeNotificationLang(row.language || "fr"),
+            language: normalizeNotificationLang(row.language || "en"),
             notificationsEnabled: row.notificationsEnabled !== false,
             lastSeenAt: row.lastSeenAt ? new Date(row.lastSeenAt) : new Date(),
           };
@@ -433,7 +433,7 @@ class PushNotificationService {
       if (tokenMap.size === 0) continue;
 
       for (const rec of tokenMap.values()) {
-        const lang = normalizeNotificationLang(user?.language || rec.language || "fr");
+        const lang = normalizeNotificationLang(user?.language || rec.language || "en");
         const rendered = renderPushNotificationText(payload.type, lang, {
           title: payload.title,
           hostName: payload.hostName,
