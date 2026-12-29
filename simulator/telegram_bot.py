@@ -390,8 +390,9 @@ class TelegramSimulatorBot:
         self._stop_event.clear()
         self.last_error = None
         if self._session is None or self._session.closed:
-            timeout = aiohttp.ClientTimeout(total=35.0)
-            self._session = aiohttp.ClientSession(timeout=timeout)
+            timeout = aiohttp.ClientTimeout(total=35.0, connect=8.0)
+            connector = aiohttp.TCPConnector(force_close=True)
+            self._session = aiohttp.ClientSession(timeout=timeout, connector=connector)
         self._poll_task = asyncio.create_task(self._poll_loop())
 
     async def stop(self) -> None:
@@ -435,7 +436,11 @@ class TelegramSimulatorBot:
         if not self.bot_token:
             raise RuntimeError("Token Telegram non configuré.")
         if self._session is None or self._session.closed:
-            self._session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=35.0))
+            connector = aiohttp.TCPConnector(force_close=True)
+            self._session = aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=35.0, connect=8.0),
+                connector=connector,
+            )
         url = f"{TELEGRAM_API_BASE}/bot{self.bot_token}/{method}"
         async with self._session.post(url, json=payload or {}) as resp:
             data = await resp.json(content_type=None)

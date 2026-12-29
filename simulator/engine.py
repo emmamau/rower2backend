@@ -70,8 +70,12 @@ class SimulationEngine:
 
     async def init_session(self):
         if self.session is None or self.session.closed:
-            timeout = aiohttp.ClientTimeout(total=4.0)
-            connector = aiohttp.TCPConnector(limit=100, limit_per_host=100, keepalive_timeout=30.0)
+            timeout = aiohttp.ClientTimeout(total=8.0, connect=4.0)
+            connector = aiohttp.TCPConnector(
+                limit=100,
+                limit_per_host=100,
+                force_close=True,
+            )
             self.session = aiohttp.ClientSession(timeout=timeout, connector=connector)
 
     async def close_session(self):

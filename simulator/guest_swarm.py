@@ -389,8 +389,15 @@ class GuestSwarmSimulator:
     async def _init_session(self) -> None:
         if self.session is None or self.session.closed:
             limit = max(200, self.guest_count * 3)
-            timeout = aiohttp.ClientTimeout(total=12.0, connect=5.0)
-            connector = aiohttp.TCPConnector(limit=limit, limit_per_host=limit, keepalive_timeout=30.0)
+            timeout = aiohttp.ClientTimeout(total=10.0, connect=5.0)
+            # Sur Windows (ProactorEventLoop), la réutilisation de sockets TLS keep-alive
+            # derrière le proxy Render/Cloudflare provoque des blocages jusqu'au TimeoutError.
+            # force_close=True garantit des connexions fraîches (<200ms).
+            connector = aiohttp.TCPConnector(
+                limit=limit,
+                limit_per_host=limit,
+                force_close=True,
+            )
             self.session = aiohttp.ClientSession(timeout=timeout, connector=connector)
 
     async def _close_session(self) -> None:
@@ -418,47 +425,58 @@ class GuestSwarmSimulator:
         }
         if guest.country:
             payload["country"] = guest.country
-        try:
-            t0 = time.perf_counter()
-            async with self.session.post(url, json=payload, headers=self._headers(guest)) as resp:
-                rtt = (time.perf_counter() - t0) * 1000
-                data = await resp.json(content_type=None)
-                msg = str(data.get("message") or data.get("error") or "") if isinstance(data, dict) else ""
-                self.metrics.record_http(resp.status, rtt, msg)
+        last_exc: Optional[Exception] = None
+        for attempt in range(2):
+            try:
+                t0 = time.perf_counter()
+                async with self.session.post(url, json=payload, headers=self._headers(guest)) as resp:
+                    rtt = (time.perf_counter() - t0) * 1000
+                    data = await resp.json(content_type=None)
+                    msg = str(data.get("message") or data.get("error") or "") if isinstance(data, dict) else ""
+                    self.metrics.record_http(resp.status, rtt, msg)
 
-                if resp.status == 200 and isinstance(data, dict) and data.get("success"):
-                    guest.device_token = data.get("deviceToken")
-                    guest.user_id = str(data.get("userId") or guest.user_id)
-                    guest.user_name = str(data.get("userName") or data.get("guestName") or guest.user_name)
-                    race_obj = data.get("race") or {}
-                    guest.race_id = str(data.get("raceId") or data.get("roomId") or race_obj.get("id") or self.pin_code)
-                    guest.race_pin = str(data.get("pinCode") or race_obj.get("pinCode") or self.pin_code)
-                    guest.lane = int(data.get("lane") or guest.index)
-                    td = data.get("targetDistance") or race_obj.get("targetDistance")
-                    if isinstance(td, (int, float)) and td > 0:
-                        guest.target_distance = int(td)
-                    guest.created = True
+                    if resp.status == 200 and isinstance(data, dict) and data.get("success"):
+                        guest.device_token = data.get("deviceToken")
+                        guest.user_id = str(data.get("userId") or guest.user_id)
+                        guest.user_name = str(data.get("userName") or data.get("guestName") or guest.user_name)
+                        race_obj = data.get("race") or {}
+                        guest.race_id = str(data.get("raceId") or data.get("roomId") or race_obj.get("id") or self.pin_code)
+                        guest.race_pin = str(data.get("pinCode") or race_obj.get("pinCode") or self.pin_code)
+                        guest.lane = int(data.get("lane") or guest.index)
+                        td = data.get("targetDistance") or race_obj.get("targetDistance")
+                        if isinstance(td, (int, float)) and td > 0:
+                            guest.target_distance = int(td)
+                        guest.created = True
 
-                    initial_status = str(data.get("internalStatus") or data.get("status") or race_obj.get("internalStatus") or "").upper()
-                    if initial_status in ("RUNNING", "RACING", "IN_PROGRESS"):
-                        guest.state = "RACING"
-                        guest.start_event.set()
-                    elif initial_status == "COUNTDOWN":
-                        guest.state = "COUNTDOWN"
-                    else:
-                        guest.state = "WAITING"
-                    return True
+                        initial_status = str(data.get("internalStatus") or data.get("status") or race_obj.get("internalStatus") or "").upper()
+                        if initial_status in ("RUNNING", "RACING", "IN_PROGRESS"):
+                            guest.state = "RACING"
+                            guest.start_event.set()
+                        elif initial_status == "COUNTDOWN":
+                            guest.state = "COUNTDOWN"
+                        else:
+                            guest.state = "WAITING"
+                        return True
 
+                    guest.state = "ERROR"
+                    guest.error_message = msg or f"HTTP {resp.status}"
+                    if "capacit" in msg.lower() or "complet" in msg.lower() or "full" in msg.lower():
+                        self.capacity_reached = True
+                    return False
+            except Exception as exc:
+                last_exc = exc
+                if attempt == 0 and not self.stop_event.is_set():
+                    await asyncio.sleep(0.4)
+                    continue
+                self.metrics.record_http_exception(exc)
                 guest.state = "ERROR"
-                guest.error_message = msg or f"HTTP {resp.status}"
-                if "capacit" in msg.lower() or "complet" in msg.lower() or "full" in msg.lower():
-                    self.capacity_reached = True
+                guest.error_message = str(exc)[:60] or type(exc).__name__
                 return False
-        except Exception as exc:
-            self.metrics.record_http_exception(exc)
+        if last_exc is not None:
+            self.metrics.record_http_exception(last_exc)
             guest.state = "ERROR"
-            guest.error_message = str(exc)[:60]
-            return False
+            guest.error_message = str(last_exc)[:60] or type(last_exc).__name__
+        return False
 
     async def _notify_ready(self, guest: GuestRacer) -> None:
         """Notifie éventuellement le salon que le rameur est READY sans envoyer de télémétrie FTMS."""
@@ -493,7 +511,13 @@ class GuestSwarmSimulator:
         """Étape 2a : Connexion Socket.IO individuelle + identify + join_race."""
         if socketio is None or not guest.race_id:
             return
-        sio = socketio.AsyncClient(reconnection=False, logger=False, engineio_logger=False)
+        sio = socketio.AsyncClient(
+            reconnection=True,
+            reconnection_attempts=5,
+            reconnection_delay=1,
+            logger=False,
+            engineio_logger=False,
+        )
         guest.sio = sio
 
         @sio.event
@@ -550,7 +574,7 @@ class GuestSwarmSimulator:
         try:
             await sio.connect(
                 self.backend_url,
-                transports=["websocket", "polling"],
+                transports=["websocket"],
                 wait_timeout=6,
             )
         except Exception as exc:
@@ -957,7 +981,7 @@ class GuestSwarmSimulator:
         print(f"  Backend cible  : {self.backend_url}")
         print(f"  Code PIN       : {self.pin_code}")
         print(f"  Invités        : {self.guest_count} (SimGuest_001 -> SimGuest_{self.guest_count:03d})")
-        print(f"  Plage d'allure : {format_pace_mmss(self.max_pace_sec)} -> {format_pace_mmss(SLOWEST_PACE_SEC)} / 500m")
+        print(f"  Plage d'allure : {format_pace_mmss(self.max_pace_sec)} -> {format_pace_mmss(self.min_pace_sec)} / 500m")
         print(f"  Échelonnement  : {int(self.stagger_sec * 1000)} ms")
         if socketio is None:
             print("  [ATTENTION] python-socketio absent -> fallback polling HTTP uniquement.")

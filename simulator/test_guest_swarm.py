@@ -288,6 +288,66 @@ class TestGuestSwarm(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_init_session_uses_force_close_and_claim_retries_once_on_timeout(self):
+        """
+        Vérifie que le connecteur aiohttp active force_close=True (évite les blocages
+        TLS keep-alive sur Windows/Render) et que _claim_guest retente 1 fois sur TimeoutError.
+        """
+        async def _run():
+            sim = GuestSwarmSimulator(
+                pin_code="NET01",
+                guest_count=1,
+                max_pace_sec=120.0,
+                min_pace_sec=120.0,
+                backend_url="https://rower-api-service.onrender.com",
+            )
+            await sim._init_session()
+            try:
+                self.assertIsNotNone(sim.session)
+                self.assertTrue(sim.session.connector.force_close)
+            finally:
+                await sim._close_session()
+
+            attempts = 0
+
+            class _FlakyResp:
+                status = 200
+
+                async def __aenter__(self):
+                    nonlocal attempts
+                    attempts += 1
+                    if attempts == 1:
+                        raise asyncio.TimeoutError()
+                    return self
+
+                async def __aexit__(self, *args):
+                    return False
+
+                async def json(self, content_type=None):
+                    return {
+                        "success": True,
+                        "deviceToken": "tok_retry",
+                        "userId": "u_retry",
+                        "userName": "RetryRower",
+                        "raceId": "PRIV_retry",
+                        "lane": 1,
+                        "targetDistance": 500,
+                        "internalStatus": "LOBBY",
+                    }
+
+            class _FlakySession:
+                def post(self, url, json=None, headers=None):
+                    return _FlakyResp()
+
+            sim.session = _FlakySession()
+            ok = await sim._claim_guest(sim.guests[0])
+            self.assertTrue(ok)
+            self.assertEqual(attempts, 2)
+            self.assertTrue(sim.guests[0].created)
+            self.assertEqual(sim.guests[0].state, "WAITING")
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()

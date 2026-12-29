@@ -241,7 +241,8 @@ async def seed_and_pair_test_users(
 
     target_count = max(1, min(store.count, count))
 
-    async with aiohttp.ClientSession(timeout=timeout) as session:
+    connector = aiohttp.TCPConnector(force_close=True)
+    async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
         admin_token = await _try_obtain_admin_token(session, backend_url, admin_login, admin_password)
 
         for i in range(1, target_count + 1):
@@ -432,7 +433,8 @@ async def reset_and_recreate_test_users(
     # 1. Admin authentication
     admin_token = None
     try:
-        async with aiohttp.ClientSession(timeout=timeout) as session:
+        connector = aiohttp.TCPConnector(force_close=True)
+        async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
             async with session.post(f"{backend_url}/api/user/login", json={"login": admin_login, "password": admin_password}) as resp:
                 if resp.status == 200:
                     d = await resp.json()
