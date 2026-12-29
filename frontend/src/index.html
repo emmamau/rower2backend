@@ -2,14 +2,14 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <title>RowerRace – Aviron en ligne | App mobile Android (FTMS) &amp; Garmin</title>
+  <title>RowerRace – Rameur Indoor, Ergomètre &amp; Aviron en Ligne | FTMS &amp; Garmin</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#060913">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="description" content="Courses d'aviron en ligne sur RowerRace : connectez votre rameur en direct via l'app mobile Android (FTMS) sans montre Garmin, ou avec votre montre Garmin (Concept2, WaterRower, SmartRow et rameurs non connectés via IA).">
+  <meta name="description" content="Courses de rameur indoor, ergomètre et aviron en ligne sur rowerrace.com : sport, cardio et fitness en direct sur Concept2 RowErg PM5, WaterRower SmartRow, Bluetooth FTMS (app Android sans montre) ou tout rameur non connecté via montre Garmin IA.">
   <meta name="robots" content="index, follow">
-  <meta name="keywords" content="RowerRace, application mobile Android RowerRace, Google Play aviron, aviron indoor multijoueur, course aviron en ligne, Concept2 PM5, WaterRower, SmartRow, ergomètre Bluetooth FTMS, rameur sans montre Garmin, rameur non connecté, montre Garmin Connect IQ, estimation puissance au poignet, algorithme IA puissance vitesse, régate 2D, mode cockpit, ligues aviron">
+  <meta name="keywords" content="RowerRace, rameur indoor, rameur d'appartement, rameur connecté, rameur non connecté, ergomètre, ergo, aviron indoor, aviron de salle, aviron en ligne, course rameur en ligne, sport indoor, fitness rameur, cardio rameur, home gym, entraînement rameur, préparation physique, Hyrox rameur, CrossFit ergomètre, 2000m ergomètre, sprint 500m, allure 500m, watts, cadence SPM, Concept2 RowErg PM5, WaterRower SmartRow, rameur Bluetooth FTMS, rameur à eau, rameur à air, rameur magnétique, application mobile Android RowerRace, Google Play rameur, montre Garmin Connect IQ, estimation puissance au poignet IA, régate virtuelle 2D 3D, mode cockpit, e-sport aviron, ligues aviron">
   <meta name="author" content="RowerRace (contact@rowerrace.com)">
   <link rel="canonical" href="https://rowerrace.com/">
 
@@ -24,22 +24,27 @@
 
   <!-- Open Graph / Réseaux sociaux -->
   <meta property="og:type" content="website">
-  <meta property="og:title" content="RowerRace – Aviron en ligne | App mobile Android (FTMS) &amp; Garmin">
-  <meta property="og:description" content="Affrontez d'autres rameurs en ligne sur RowerRace ! Utilisez l'application mobile Android RowerRace pour envoyer vos données FTMS en direct sans montre Garmin, ou appairez votre montre Garmin (Concept2, WaterRower, SmartRow &amp; rameurs non connectés via IA).">
+  <meta property="og:title" content="RowerRace – Rameur Indoor, Ergomètre &amp; Aviron en Ligne | FTMS &amp; Garmin">
+  <meta property="og:description" content="Transformez votre rameur d'appartement ou ergomètre en arène sportive multijoueur sur rowerrace.com ! Connectez Concept2 PM5, WaterRower SmartRow, rameurs Bluetooth FTMS via l'app Android (sans montre Garmin) ou tout rameur non connecté via montre Garmin IA.">
   <meta property="og:url" content="https://rowerrace.com/">
   <meta property="og:site_name" content="RowerRace">
   <meta property="og:locale" content="fr_FR">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:locale:alternate" content="de_DE">
+  <meta property="og:locale:alternate" content="es_ES">
+  <meta property="og:locale:alternate" content="it_IT">
+  <meta property="og:locale:alternate" content="pt_PT">
   <meta property="og:image" content="https://rowerrace.com/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="RowerRace — Courses d'aviron en ligne : Application mobile Android (Bluetooth FTMS) &amp; Montre Garmin Connect IQ">
+  <meta property="og:image:alt" content="RowerRace — Plateforme sport, fitness et courses de rameur indoor &amp; ergomètre en ligne (Bluetooth FTMS Android &amp; Garmin Connect IQ)">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="RowerRace – Aviron en ligne | App mobile Android (FTMS) &amp; Garmin">
-  <meta name="twitter:description" content="Connectez directement votre rameur Bluetooth FTMS avec l'application mobile Android RowerRace (sans montre Garmin) ou utilisez votre montre Garmin Connect IQ (Concept2, WaterRower, SmartRow &amp; rameurs non connectés).">
+  <meta name="twitter:title" content="RowerRace – Rameur Indoor, Ergomètre &amp; Aviron en Ligne | FTMS &amp; Garmin">
+  <meta name="twitter:description" content="Sport, cardio et régates de rameur indoor en direct sur rowerrace.com : Concept2 RowErg PM5, WaterRower SmartRow, ergomètres Bluetooth FTMS (app Android sans montre) &amp; rameurs non connectés via Garmin Connect IQ.">
   <meta name="twitter:image" content="https://rowerrace.com/og-image.png">
-  <meta name="twitter:image:alt" content="RowerRace — Courses d'aviron en ligne : Application mobile Android (Bluetooth FTMS) &amp; Montre Garmin Connect IQ">
+  <meta name="twitter:image:alt" content="RowerRace — Plateforme sport, fitness et courses de rameur indoor &amp; ergomètre en ligne (Bluetooth FTMS Android &amp; Garmin Connect IQ)">
 
   <!-- Données structurées JSON-LD pour les moteurs de recherche -->
   <script type="application/ld+json">
@@ -47,10 +52,20 @@
     "@context": "https://schema.org",
     "@graph": [
       {
+        "@type": "WebSite",
+        "@id": "https://rowerrace.com/#website",
+        "name": "RowerRace",
+        "alternateName": ["RowerRace Indoor Rowing", "RowerRace Rameur & Ergomètre"],
+        "url": "https://rowerrace.com/",
+        "inLanguage": ["fr", "en", "de", "es", "it", "pt"]
+      },
+      {
         "@type": "WebApplication",
         "@id": "https://rowerrace.com/#app",
         "name": "RowerRace",
+        "alternateName": ["RowerRace Indoor Rowing", "RowerRace Ergomètre & Rameur Indoor"],
         "inLanguage": "fr",
+        "availableLanguage": ["fr", "en", "de", "es", "it", "pt"],
         "url": "https://rowerrace.com/",
         "downloadUrl": [
           "https://play.google.com/store/apps/details?id=com.rowerrace.appmobile",
@@ -62,9 +77,18 @@
         ],
         "image": "https://rowerrace.com/og-image.png",
         "applicationCategory": "SportsApplication",
+        "applicationSubCategory": "Indoor Rowing, Ergometer, Cardio & Fitness Racing",
         "operatingSystem": "Web, Android, Garmin Connect IQ",
         "browserRequirements": "Requires JavaScript. Pair via the RowerRace Android mobile app (Bluetooth FTMS, no Garmin watch required) or a Garmin Connect IQ watch.",
-        "description": "Courses d'aviron en ligne sur RowerRace : connectez votre rameur en direct via l'app mobile Android (FTMS) sans montre Garmin, ou avec votre montre Garmin (Concept2, WaterRower, SmartRow et rameurs non connectés via IA).",
+        "keywords": "rameur indoor, ergomètre, rameur d'appartement, aviron indoor, sport, fitness, cardio, Concept2 RowErg PM5, WaterRower SmartRow, Bluetooth FTMS, rameur non connecté, Hyrox, CrossFit, 2000m, watts, allure 500m, Garmin Connect IQ",
+        "featureList": [
+          "Courses multijoueurs de rameur indoor et d'ergomètre de 500 m à 10 000 m",
+          "Compatibilité Concept2 RowErg PM5, WaterRower SmartRow, ergomètres Bluetooth FTMS (air, eau, magnétique) et rameurs non connectés via IA Garmin",
+          "Application mobile Android Bluetooth FTMS utilisable sans montre Garmin",
+          "Mode Cockpit temps réel : watts, allure au 500 m, cadence (SPM), fréquence cardiaque et calories",
+          "Duels 1v1, salons privés, Mode Coach (Fantôme PR & plans d'entraînement cardio/fitness) et ligues hebdomadaires"
+        ],
+        "description": "Courses de rameur indoor, ergomètre et aviron en ligne sur rowerrace.com : sport, cardio et fitness en direct sur Concept2 RowErg PM5, WaterRower SmartRow, Bluetooth FTMS (app Android sans montre) ou tout rameur non connecté via montre Garmin IA.",
         "contactPoint": {
           "@type": "ContactPoint",
           "email": "contact@rowerrace.com",
@@ -76,21 +100,21 @@
             "name": "Accès Gratuit & Invité",
             "price": "0",
             "priceCurrency": "EUR",
-            "description": "Accès direct sans inscription obligatoire, courses publiques, salons privés 2 coureurs jusqu'à 2 000m et historique 10 jours"
+            "description": "Accès direct sans inscription obligatoire, courses publiques de rameur indoor, salons privés 2 coureurs jusqu'à 2 000m et historique 10 jours"
           },
           {
             "@type": "Offer",
             "name": "Offre Club",
             "price": "5.99",
             "priceCurrency": "EUR",
-            "description": "Salons privés jusqu'à 5 coureurs, courses jusqu'à 5 000m, 3 bots, Mode Coach (Fantôme PR & plans guidés) et historique illimité"
+            "description": "Salons privés jusqu'à 5 rameurs, courses ergomètre jusqu'à 5 000m, 3 bots, Mode Coach (Fantôme PR & plans guidés fitness/cardio) et historique illimité"
           },
           {
             "@type": "Offer",
             "name": "Offre Élite Pro",
             "price": "8.99",
             "priceCurrency": "EUR",
-            "description": "Salons privés jusqu'à 10 coureurs, courses jusqu'à 10 000m, 5 bots, Mode Coach (Fantôme PR & plans guidés) et historique illimité"
+            "description": "Salons privés jusqu'à 10 rameurs, courses endurance jusqu'à 10 000m, 5 bots, Mode Coach (Fantôme PR & plans guidés) et historique illimité"
           }
         ]
       },
@@ -101,50 +125,50 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "Quels rameurs, applications mobiles et montres connectées sont compatibles avec RowerRace ?",
+            "name": "Quels rameurs d'appartement, ergomètres, applications mobiles et montres sont compatibles avec RowerRace ?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "RowerRace fonctionne de deux façons : 1) directement avec l'application mobile Android RowerRace (Google Play), qui se connecte en Bluetooth FTMS au rameur et envoie les données en temps réel sans nécessiter de montre Garmin ; 2) avec une montre Garmin (Fenix, Forerunner, Epix, Venu, etc.) via l'application Garmin Connect IQ. RowerRace est compatible avec les moniteurs Concept2 PM5, les poulies WaterRower SmartRow, les ergomètres Bluetooth FTMS et tout rameur non connecté (via notre algorithme IA sur montre Garmin)."
+              "text": "RowerRace fonctionne de deux façons : 1) directement avec l'application mobile Android RowerRace (Google Play), qui se connecte en Bluetooth FTMS à votre rameur indoor ou ergomètre et transmet watts, cadence (SPM) et allure au 500 m en temps réel sans montre Garmin ; 2) avec une montre Garmin (Fenix, Forerunner, Epix, Venu, etc.) via Garmin Connect IQ. Compatible Concept2 RowErg PM5, WaterRower SmartRow, ergomètres Bluetooth FTMS (air, eau ou magnétiques : Domyos, Merach, Kettler, Technogym, Schwinn...) et tout rameur non connecté via notre algorithme IA sur montre Garmin."
             }
           },
           {
             "@type": "Question",
-            "name": "RowerRace est-il compatible avec un rameur non connecté (sans Bluetooth) ?",
+            "name": "RowerRace est-il compatible avec un rameur non connecté (sans Bluetooth) pour le sport et le fitness à domicile ?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Oui. En plus d'être compatible avec Concept2, WaterRower, SmartRow et tous les rameurs Bluetooth FTMS, RowerRace fonctionne avec n'importe quel rameur grâce à votre montre Garmin : un algorithme exclusif conçu par RowerRace avec l'aide de l'IA estime la puissance instantanée directement au poignet et la convertit en vitesse en temps réel, sans jamais écraser un capteur BLE/FTMS déjà connecté."
+              "text": "Oui. En plus de Concept2 RowErg, WaterRower SmartRow et tous les ergomètres Bluetooth FTMS, RowerRace transforme n'importe quel rameur mécanique, magnétique, à air ou à eau non connecté en rameur interactif grâce à votre montre Garmin : un algorithme exclusif conçu avec l'aide de l'IA estime la puissance instantanée (watts) au poignet et la convertit en allure 500 m et vitesse temps réel, sans jamais écraser un capteur BLE/FTMS connecté."
             }
           },
           {
             "@type": "Question",
-            "name": "Quelles sont les règles du jeu, le barème des points et les ligues hebdomadaires ?",
+            "name": "Quelles sont les règles du jeu, le barème des points et les ligues hebdomadaires d'aviron indoor ?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Courses de 500 m à 10 000 m en mode Bot/Solo, Duel 1v1 ou Multijoueur. Abandon / DNF : 0 pt. Mode Bot/Solo : +10 pts (1er) ou +5 pts (2e+), plafonné à 3 courses/jour (heure de Paris). Duel 1v1 : +40 pts (victoire) ou +10 pts (défaite terminée), +25 pts contre une ligue supérieure et +15 pts contre un adversaire plus titré. Multijoueur : base +10 pts, +10 pts par rameur humain devancé, bonus podium (+20/+10/+5 pts) et bonus peloton ×1,25 si plus de 4 humains terminent. Chaque lundi, les ligues Bronze, Argent et Or sont mises à jour (Top 25%/20% promus, derniers 20% relégués selon l'effectif actif)."
+              "text": "Courses d'ergomètre de 500 m (sprint) à 2 000 m, 5 000 m et 10 000 m (endurance) en mode Bot/Solo, Duel 1v1 ou Multijoueur. Abandon / DNF : 0 pt. Mode Bot/Solo : +10 pts (1er) ou +5 pts (2e+), plafonné à 3 courses/jour (heure de Paris). Duel 1v1 : +40 pts (victoire) ou +10 pts (défaite terminée), +25 pts contre une ligue supérieure et +15 pts contre un adversaire plus titré. Multijoueur : base +10 pts, +10 pts par rameur humain devancé, bonus podium (+20/+10/+5 pts) et bonus peloton ×1,25 si plus de 4 humains terminent. Chaque lundi, les ligues Bronze, Argent et Or sont mises à jour (Top 25%/20% promus, derniers 20% relégués selon l'effectif actif)."
             }
           },
           {
             "@type": "Question",
-            "name": "Peut-on essayer RowerRace sans créer de compte ?",
+            "name": "Peut-on essayer l'entraînement rameur indoor sur RowerRace sans créer de compte ?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Oui, RowerRace propose un accès direct en Mode Invité. Vous pouvez lancer ou rejoindre une course immédiatement, appairer votre montre Garmin avec le code PIN affiché à l'écran et ramer sans avoir besoin de créer un compte à l'avance."
+              "text": "Oui, RowerRace propose un accès direct en Mode Invité. Vous pouvez lancer une séance cardio, un test 2000 m ou une course multijoueur immédiatement, connecter votre rameur FTMS sur Android ou votre montre Garmin avec le code PIN affiché à l'écran et ramer sans inscription préalable."
             }
           },
           {
             "@type": "Question",
-            "name": "Comment inviter un ami ou lancer un duel ?",
+            "name": "Comment inviter un ami, organiser une course de club ou préparer un test 2000m / Hyrox ?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Vous pouvez créer un salon privé ou un duel 1v1 et inviter un ami en un clic via un lien de partage direct ou une invitation e-mail. Le lien configure automatiquement la course et le code PIN de la montre dès l'ouverture."
+              "text": "Créez un salon privé ou un duel 1v1 sur la distance de votre choix (500 m, 1000 m Hyrox, 2000 m ergomètre, 5000 m ou 10 000 m) et invitez vos partenaires en un clic via un lien direct ou par e-mail. Le lien configure automatiquement la course et le code PIN dès l'ouverture."
             }
           },
           {
             "@type": "Question",
-            "name": "Quelles sont les formules et comment mes données sont-elles protégées (RGPD) ?",
+            "name": "Quelles sont les formules et comment mes données sportives sont-elles protégées (RGPD) ?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "L'accès de base est 100 % gratuit avec 10 jours d'historique. Les formules Club (5,99 €/mois) et Élite Pro (8,99 €/mois) offrent le Mode Coach (duel contre votre Fantôme PR et plans d'entraînement guidés), des salons jusqu'à 10 rameurs et un historique illimité. Vos données de performance sont pseudonymisées et conformes au RGPD (Art. 17 droit à l'effacement en un clic ou via contact@rowerrace.com)."
+              "text": "L'accès de base est 100 % gratuit avec 10 jours d'historique. Les formules Club (5,99 €/mois) et Élite Pro (8,99 €/mois) débloquent le Mode Coach (duel contre votre Fantôme PR et plans d'entraînement cardio/aviron indoor), des salons jusqu'à 10 rameurs et un historique illimité. Vos données de performance sont pseudonymisées et conformes au RGPD (Art. 17 droit à l'effacement en un clic ou via contact@rowerrace.com)."
             }
           }
         ]
@@ -162,5 +186,20 @@
 </head>
 <body>
   <app-root></app-root>
+  <noscript>
+    <main style="max-width:960px;margin:2rem auto;padding:1.5rem;font-family:system-ui,sans-serif;color:#f8fafc;background:#060913;line-height:1.6;">
+      <h1>RowerRace — Rameur Indoor, Ergomètre &amp; Aviron en Ligne</h1>
+      <p>Plateforme multijoueur de rameur indoor, d'ergomètre, de sport cardio et de fitness à domicile. Compatible Concept2 RowErg PM5, WaterRower SmartRow, rameurs Bluetooth FTMS (air, eau, magnétique) via l'application mobile Android ou tout rameur non connecté via montre Garmin Connect IQ.</p>
+      <p lang="en"><strong>Indoor Rowing &amp; Ergometer Online Racing:</strong> Connect your rowing machine (Concept2 RowErg PM5, WaterRower SmartRow, Bluetooth FTMS air/water/magnetic ergometer) via the Android app or any non-connected rower with your Garmin watch for live cardio, fitness, Hyrox, CrossFit and 500m–10,000m regattas.</p>
+      <p lang="de"><strong>Indoor-Rudern &amp; Ruderergometer Online-Rennen:</strong> Verbinden Sie Ihr Rudergerät (Concept2 PM5, WaterRower SmartRow, Bluetooth FTMS oder nicht vernetztes Ergometer per Garmin-Uhr) für Live-Cardio, Fitness und Regatten.</p>
+      <p lang="es"><strong>Remo Indoor y Ergómetro Online:</strong> Conecta tu máquina de remo (Concept2 PM5, WaterRower SmartRow, Bluetooth FTMS o remo no conectado con reloj Garmin) para deporte, fitness, cardio y regatas multijugador.</p>
+      <p lang="it"><strong>Canottaggio Indoor e Remoergometro Online:</strong> Connetti il tuo vogatore (Concept2 PM5, WaterRower SmartRow, Bluetooth FTMS o vogatore non connesso con Garmin) per sport, fitness, cardio e regate live.</p>
+      <p lang="pt"><strong>Remo Indoor e Ergómetro Online:</strong> Ligue a sua máquina de remo (Concept2 PM5, WaterRower SmartRow, Bluetooth FTMS ou remo não conectado com Garmin) para desporto, fitness, cardio e regatas ao vivo.</p>
+      <p>
+        <a href="https://play.google.com/store/apps/details?id=com.rowerrace.appmobile" style="color:#38bdf8;">Application Android Google Play</a> ·
+        <a href="https://apps.garmin.com/fr-FR/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" style="color:#38bdf8;">Application Garmin Connect IQ</a>
+      </p>
+    </main>
+  </noscript>
 </body>
 </html>

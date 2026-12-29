@@ -4415,6 +4415,10 @@ export class AppComponent implements OnInit, OnDestroy {
         question: this.i18n.t(`SEO_FAQ_Q${idx}`),
         answer: this.i18n.t(`SEO_FAQ_A${idx}`)
       }));
+      const queryLang = typeof window !== 'undefined' ? extractQueryLang(window.location.search) : null;
+      const canonicalUrl = queryLang
+        ? `https://rowerrace.com/?lang=${targetLang}`
+        : 'https://rowerrace.com/';
       syncDocumentSeoMeta({
         lang: targetLang,
         title: this.i18n.t('SEO_META_TITLE'),
@@ -4424,6 +4428,7 @@ export class AppComponent implements OnInit, OnDestroy {
         ogDescription: this.i18n.t('SEO_OG_DESCRIPTION'),
         twitterDescription: this.i18n.t('SEO_TWITTER_DESCRIPTION'),
         imageAlt: this.i18n.t('SEO_IMAGE_ALT'),
+        canonicalUrl,
         garminAppUrl: this.i18n.t('GARMIN_APP_URL'),
         mobileAppUrl: 'https://play.google.com/store/apps/details?id=com.rowerrace.appmobile',
         faqItems

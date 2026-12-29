@@ -1,7 +1,8 @@
 {
-  "name": "RowerRace",
+  "name": "RowerRace — Rameur Indoor & Ergomètre en Ligne",
   "short_name": "RowerRace",
-  "description": "Courses d'aviron en ligne temps réel — FTMS & Garmin",
+  "description": "Courses de rameur indoor, ergomètre et aviron en ligne temps réel — Sport, cardio, fitness, Concept2, WaterRower, Bluetooth FTMS & Garmin",
+  "categories": ["sports", "fitness", "games"],
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

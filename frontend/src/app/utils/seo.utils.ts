@@ -25,6 +25,17 @@ export function setMetaTagByProperty(property: string, content: string): void {
   meta.content = content;
 }
 
+export function setCanonicalLink(href: string): void {
+  if (typeof document === 'undefined' || !href) return;
+  let link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'canonical';
+    document.head.appendChild(link);
+  }
+  link.href = href;
+}
+
 export interface SeoFaqItem {
   question: string;
   answer: string;
@@ -39,6 +50,7 @@ export interface DocumentSeoMetaOptions {
   ogDescription: string;
   twitterDescription: string;
   imageAlt: string;
+  canonicalUrl?: string;
   garminAppUrl?: string;
   mobileAppUrl?: string;
   faqItems?: SeoFaqItem[];
@@ -57,6 +69,10 @@ export function syncDocumentSeoMeta(options: DocumentSeoMetaOptions): void {
   setMetaTagByName('twitter:title', options.title);
   setMetaTagByName('twitter:description', options.twitterDescription);
   setMetaTagByName('twitter:image:alt', options.imageAlt);
+  if (options.canonicalUrl) {
+    setCanonicalLink(options.canonicalUrl);
+    setMetaTagByProperty('og:url', options.canonicalUrl);
+  }
 
   const ldScript = document.querySelector<HTMLScriptElement>('script[type="application/ld+json"]');
   if (ldScript?.textContent) {
@@ -68,8 +84,13 @@ export function syncDocumentSeoMeta(options: DocumentSeoMetaOptions): void {
         if (appNode) {
           appNode.name = 'RowerRace';
           appNode.inLanguage = options.lang;
+          appNode.availableLanguage = ['fr', 'en', 'de', 'es', 'it', 'pt'];
           appNode.description = options.description;
+          appNode.keywords = options.keywords;
           appNode.operatingSystem = 'Web, Android, Garmin Connect IQ';
+          if (options.canonicalUrl) {
+            appNode.url = options.canonicalUrl;
+          }
           if (options.mobileAppUrl && options.garminAppUrl) {
             appNode.downloadUrl = [options.mobileAppUrl, options.garminAppUrl];
             appNode.installUrl = [options.mobileAppUrl, options.garminAppUrl];
