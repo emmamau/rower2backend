@@ -740,8 +740,11 @@ export class TelemetryController {
         }
         const sorted = RaceManager.sortRanking(Array.from(racersMap.values()));
         if (sorted.length === 0) return {};
-        const myIdx = sorted.findIndex((a: any) => String(typeof a.get === "function" ? a.get("userId") : a.userId) === targetUserId);
-        const myRank = myIdx >= 0 ? myIdx + 1 : 1;
+        const normTargetUid = String(targetUserId || "").trim().toLowerCase();
+        const myIdx = sorted.findIndex(
+          (a: any) => String((typeof a.get === "function" ? a.get("userId") : a.userId) || "").trim().toLowerCase() === normTargetUid
+        );
+        const myRank = myIdx >= 0 ? myIdx + 1 : sorted.length;
         const leaderDist = Number((typeof sorted[0].get === "function" ? sorted[0].get("netDistance") : sorted[0].netDistance) || myDist);
         const gapM = -Math.max(0, Number((leaderDist - myDist).toFixed(1)));
         let distToPrev = 0;
@@ -1525,8 +1528,11 @@ export class TelemetryController {
       }
 
       const totalRacers = activeRacers.length;
-      const myIdx = activeRacers.findIndex((a: any) => a.get("userId") === userId);
-      const myRank = myIdx >= 0 ? myIdx + 1 : 1;
+      const normCurrentUid = String(userId || "").trim().toLowerCase();
+      const myIdx = activeRacers.findIndex(
+        (a: any) => String((typeof a.get === "function" ? a.get("userId") : a.userId) || "").trim().toLowerCase() === normCurrentUid
+      );
+      const myRank = myIdx >= 0 ? myIdx + 1 : Math.max(1, totalRacers);
       const leaderDist = activeRacers.length > 0 ? (activeRacers[0].get("netDistance") as number) : effectiveDistance;
       const gapM = -Math.max(0, Number((leaderDist - effectiveDistance).toFixed(1)));
 

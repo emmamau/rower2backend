@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rower_race_mobile/core/localization/i18n_service.dart';
 import 'package:rower_race_mobile/core/network/api_client.dart';
 import 'package:rower_race_mobile/core/storage/secure_storage_service.dart';
+import 'package:rower_race_mobile/features/race/controllers/race_controller.dart';
 import 'package:rower_race_mobile/features/race/models/live_racer_metric.dart';
 import 'package:rower_race_mobile/features/race/models/regatta_preferences.dart';
 import 'package:rower_race_mobile/features/race/widgets/regatta_floating_leaderboard.dart';
@@ -381,6 +382,59 @@ void main() {
       expect(find.byIcon(Icons.female), findsOneWidget);
       expect(find.text('Master B'), findsOneWidget);
       expect(find.text('Senior'), findsOneWidget);
+    });
+  });
+
+  group('Leader / last-place ranking invariants', () {
+    test('computeLiveRankAndGaps never reports rank 1 when myUserId is missing and ranks last player accurately', () {
+      final racers = [
+        _racer(userId: 'u_fast', name: 'Fast', lane: 2, dist: 450, status: 'in_progress'),
+        _racer(userId: 'u_mid', name: 'Mid', lane: 3, dist: 320, status: 'in_progress'),
+        _racer(userId: 'u_last', name: 'MeLast', lane: 1, dist: 120, status: 'in_progress'),
+      ];
+
+      final unknownRank = computeLiveRankAndGaps(racers, 'usr_unmatched_alias');
+      expect(unknownRank.myRank, 0);
+      expect(unknownRank.totalRacers, 3);
+
+      final lastRank = computeLiveRankAndGaps(racers, 'u_last');
+      expect(lastRank.myRank, 3);
+      expect(lastRank.totalRacers, 3);
+      expect(lastRank.distToLeader, 330);
+    });
+
+    test('compareRacersForRanking uses finishedAtMs before elapsedTime fallback so a late finisher never jumps to 1st', () {
+      final earlyFinisherNoElapsed = _racer(
+        userId: 'u_early',
+        name: 'EarlyGuest',
+        lane: 2,
+        dist: 500,
+        status: 'finished',
+        elapsedTime: 0,
+        finishedAtMs: 1700000100000,
+      );
+      final lateFinisherWithElapsed = _racer(
+        userId: 'u_late',
+        name: 'LateMe',
+        lane: 1,
+        dist: 500,
+        status: 'finished',
+        elapsedTime: 185,
+        finishedAtMs: 1700000185000,
+      );
+
+      final sorted = [lateFinisherWithElapsed, earlyFinisherNoElapsed]
+        ..sort(compareRacersForRanking);
+      expect(sorted.first.userId, 'u_early');
+      expect(sorted.last.userId, 'u_late');
+    });
+
+    test('formatLeaderboardGapValue does not crown a 0m waiting player as 1er', () {
+      final atZero = _racer(userId: 'u_zero', name: 'Waiting', lane: 1, dist: 0, status: 'in_progress');
+      expect(
+        formatLeaderboardGapValue(racer: atZero, leader: atZero, index: 0, firstLabel: '1er'),
+        '--',
+      );
     });
   });
 }

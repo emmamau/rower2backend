@@ -30,8 +30,8 @@ enum RaceEntryMode {
 /// Comparateur canonique de classement :
 /// 1. Non-abandonnés avant abandonnés (DNF)
 /// 2. Arrivés avant en course
-/// 3. Parmi les arrivés : temps d'arrivée croissant (les temps connus > 0 d'abord)
-/// 4. Sinon : distance exacte décroissante
+/// 3. Parmi les arrivés : horodatage d'arrivée (finishedAtMs) puis temps final (elapsedTime) croissant
+/// 4. Sinon : distance exacte décroissante (puis couloir croissant pour un ordre stable)
 int compareRacersForRanking(LiveRacerMetric a, LiveRacerMetric b) {
   if (a.isAbandoned != b.isAbandoned) {
     return a.isAbandoned ? 1 : -1;
@@ -48,20 +48,22 @@ int compareRacersForRanking(LiveRacerMetric a, LiveRacerMetric b) {
     final tb = b.finishTimeSeconds;
     final hasTa = ta != null && ta > 0;
     final hasTb = tb != null && tb > 0;
-    if (hasTa && hasTb && ta != tb) {
-      return ta.compareTo(tb);
-    }
     if (hasFa && hasFb && fa != fb) {
       return fa.compareTo(fb);
     }
-    if (hasTa != hasTb) {
-      return hasTa ? -1 : 1;
+    if (hasTa && hasTb && ta != tb) {
+      return ta.compareTo(tb);
     }
     if (hasFa != hasFb) {
       return hasFa ? -1 : 1;
     }
+    if (hasTa != hasTb) {
+      return hasTa ? -1 : 1;
+    }
   }
-  return b.exactDist.compareTo(a.exactDist);
+  final byDist = b.exactDist.compareTo(a.exactDist);
+  if (byDist != 0) return byDist;
+  return a.lane.compareTo(b.lane);
 }
 
 /// Calcule l'allure moyenne (/500m en secondes) depuis la distance réelle et le temps écoulé,
@@ -109,14 +111,26 @@ computeLiveRankAndGaps(List<LiveRacerMetric> racers, String myUserId) {
   if (racers.isEmpty) {
     return (myRank: 1, totalRacers: 1, distToLeader: 0, distToPrev: 0, distToNext: 0);
   }
-  final sorted = List<LiveRacerMetric>.from(racers)..sort(compareRacersForRanking);
+  final dedupMap = <String, LiveRacerMetric>{};
+  for (final r in racers) {
+    final k = r.userId.trim().toLowerCase();
+    if (k.isEmpty) continue;
+    final existing = dedupMap[k];
+    if (existing == null || compareRacersForRanking(r, existing) < 0) {
+      dedupMap[k] = r;
+    }
+  }
+  final sorted = dedupMap.values.toList()..sort(compareRacersForRanking);
+  if (sorted.isEmpty) {
+    return (myRank: 1, totalRacers: 1, distToLeader: 0, distToPrev: 0, distToNext: 0);
+  }
   final targetId = myUserId.trim().toLowerCase();
   final idx = targetId.isEmpty
       ? -1
       : sorted.indexWhere((r) => r.userId.trim().toLowerCase() == targetId);
   if (idx < 0) {
     return (
-      myRank: 1,
+      myRank: 0,
       totalRacers: sorted.length,
       distToLeader: 0,
       distToPrev: 0,
@@ -2507,6 +2521,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
             ? m.ageCategory
             : existing?.ageCategory,
         status: safeStatus,
+        elapsedTime: (m.elapsedTime != null && m.elapsedTime! > 0)
+            ? m.elapsedTime
+            : existing?.elapsedTime,
         finishedAtMs: existing?.finishedAtMs ?? m.finishedAtMs,
         inactivityRemainingSec: clearInactivity ? null : m.inactivityRemainingSec,
         clearInactivity: clearInactivity,

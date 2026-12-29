@@ -47,7 +47,10 @@ String formatLeaderboardGapValue({
   required String firstLabel,
 }) {
   if (racer.isAbandoned) return '';
-  if (index == 0) return firstLabel;
+  if (index == 0) {
+    if (!racer.isFinished && racer.dist <= 0) return '--';
+    return firstLabel;
+  }
   if (racer.isFinished) {
     final leaderTime = leader.finishTimeSeconds;
     final racerTime = racer.finishTimeSeconds;

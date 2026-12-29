@@ -412,12 +412,16 @@ class TelemetryHudBar extends ConsumerWidget {
           color: Colors.white,
         );
       case RegattaMetricKey.position:
+        final hasRank = raceState.myRank > 0;
+        final isTrueLeader = raceState.myRank == 1 && (distCovered > 0 || raceState.isFinished);
         return (
           label: i18n.t('race_hud_rank'),
-          value: i18n.t('race_hud_rank_value', {'rank': raceState.myRank}),
-          unit: '/${raceState.totalRacers}',
-          sub: raceState.distToLeader > 0 ? '-${raceState.distToLeader}m' : i18n.t('race_hud_leader_badge'),
-          color: raceState.myRank == 1 ? AppColors.green : AppColors.yellow,
+          value: hasRank ? i18n.t('race_hud_rank_value', {'rank': raceState.myRank}) : '--',
+          unit: hasRank ? '/${raceState.totalRacers}' : '',
+          sub: raceState.distToLeader > 0
+              ? '-${raceState.distToLeader}m'
+              : (isTrueLeader ? i18n.t('race_hud_leader_badge') : '--'),
+          color: isTrueLeader ? AppColors.green : AppColors.yellow,
         );
       case RegattaMetricKey.distCovered:
         return (
@@ -444,11 +448,12 @@ class TelemetryHudBar extends ConsumerWidget {
           color: AppColors.orange,
         );
       case RegattaMetricKey.distToLeader:
+        final isLeaderHere = raceState.myRank == 1 && (distCovered > 0 || raceState.isFinished);
         return (
           label: i18n.t('race_hud_leader'),
           value: '${raceState.distToLeader}',
           unit: 'm',
-          sub: raceState.myRank == 1 ? i18n.t('race_hud_leader_badge') : '#1',
+          sub: isLeaderHere ? i18n.t('race_hud_leader_badge') : '#1',
           color: AppColors.yellow,
         );
       case RegattaMetricKey.distToNext:

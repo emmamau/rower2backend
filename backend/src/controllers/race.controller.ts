@@ -1045,6 +1045,13 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
             : undefined;
         const resolvedAgeCategory = RaceManager.computeAgeCategoryLabel(resolvedBirthYear, curYear);
 
+        const rawFinishedAt = getVal("finishedAt");
+        const finishedAtDate = rawFinishedAt ? new Date(rawFinishedAt) : null;
+        const finishedAtMs =
+          finishedAtDate && Number.isFinite(finishedAtDate.getTime())
+            ? finishedAtDate.getTime()
+            : undefined;
+
         return {
           position: rank,
           userId,
@@ -1063,6 +1070,7 @@ export const getRaceLeaderboard = async (req: Request, res: Response): Promise<v
           formattedDuration: chrono,
           duration: chrono,
           elapsedTime: Number.isFinite(elapsed) ? elapsed : 0,
+          ...(finishedAtMs !== undefined ? { finishedAtMs } : {}),
           avgPace: formattedPace,
           avgPaceSec: rawPace,
           netDistance: Number.isFinite(dist) ? dist : 0,

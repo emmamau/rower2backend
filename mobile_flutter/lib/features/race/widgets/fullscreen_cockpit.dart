@@ -393,14 +393,17 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
         );
 
       case CockpitMetricType.liveRanking:
+        final hasRank = raceState.myRank > 0;
+        final isTrueLeader =
+            raceState.myRank == 1 && (metrics.totalDistance > 0 || raceState.isFinished);
         return _buildBigMeter(
           label: i18n.t('race_cockpit_tile_live_ranking'),
-          value: '#${raceState.myRank}',
-          unit: '/ ${raceState.totalRacers}',
+          value: hasRank ? '#${raceState.myRank}' : '--',
+          unit: hasRank ? '/ ${raceState.totalRacers}' : '',
           sub: raceState.distToLeader > 0
               ? i18n.t('race_cockpit_sub_from_leader', {'dist': raceState.distToLeader})
-              : i18n.t('race_cockpit_sub_leading'),
-          color: raceState.myRank == 1 ? AppColors.green : AppColors.yellow,
+              : (isTrueLeader ? i18n.t('race_cockpit_sub_leading') : '--'),
+          color: isTrueLeader ? AppColors.green : AppColors.yellow,
         );
     }
   }

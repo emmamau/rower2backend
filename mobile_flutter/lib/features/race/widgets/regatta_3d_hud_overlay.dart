@@ -462,13 +462,25 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
     );
   }
 
+  List<LiveRacerMetric> _dedupedSortedRacers() {
+    final dedupMap = <String, LiveRacerMetric>{};
+    for (final r in sessionState.racers) {
+      final key = r.userId.trim().toLowerCase();
+      if (key.isEmpty) continue;
+      final existing = dedupMap[key];
+      if (existing == null || compareRacersForRanking(r, existing) < 0) {
+        dedupMap[key] = r;
+      }
+    }
+    return dedupMap.values.toList()..sort(compareRacersForRanking);
+  }
+
   ({int rank, int total}) _computeMyRank() {
     if (sessionState.isFinished && sessionState.totalRacers > 0 && sessionState.myRank > 0) {
       return (rank: sessionState.myRank, total: sessionState.totalRacers);
     }
     if (sessionState.racers.isEmpty) return (rank: 0, total: 0);
-    final sorted = List<LiveRacerMetric>.from(sessionState.racers)
-      ..sort(compareRacersForRanking);
+    final sorted = _dedupedSortedRacers();
     final normalizedMyId = myUserId.trim().toLowerCase();
     final idx = sorted.indexWhere((r) => r.userId.trim().toLowerCase() == normalizedMyId);
     return (rank: idx >= 0 ? idx + 1 : 0, total: sorted.length);
@@ -656,8 +668,7 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
 
   String _computeGap(RegattaMetricKey key) {
     if (sessionState.racers.isEmpty) return '--';
-    final sorted = List<LiveRacerMetric>.from(sessionState.racers)
-      ..sort((a, b) => b.exactDist.compareTo(a.exactDist));
+    final sorted = _dedupedSortedRacers();
     final normalizedMyId = myUserId.trim().toLowerCase();
     final idx = sorted.indexWhere(
       (r) => r.userId.trim().toLowerCase() == normalizedMyId,
@@ -665,17 +676,18 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
     if (idx < 0) return '--';
     final me = sorted[idx];
     if (key == RegattaMetricKey.distToLeader) {
+      if (idx == 0) return '0m';
       final d = (sorted.first.exactDist - me.exactDist).round();
       return d <= 0 ? '0m' : '-${d}m';
     }
     if (key == RegattaMetricKey.distToPrev) {
       if (idx == 0) return '0m';
       final d = (sorted[idx - 1].exactDist - me.exactDist).round();
-      return '-${d}m';
+      return d <= 0 ? '0m' : '-${d}m';
     }
     if (idx >= sorted.length - 1) return '--';
     final d = (me.exactDist - sorted[idx + 1].exactDist).round();
-    return '+${d}m';
+    return '+${math.max(0, d)}m';
   }
 
   String _cameraIcon(Regatta3DCameraMode mode) {
