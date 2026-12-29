@@ -373,5 +373,72 @@ void main() {
       expect(controller.state.myMetrics.instantPace, 117);
       expect(controller.state.myMetrics.totalDistance, 30);
     });
+
+    test('second 500m multiplayer race starts strictly at 0m without inheriting finished 500m distance from race 1', () async {
+      // Course 1 (500 m) terminée à 500 m
+      controller.setupFromPrivateRoom({
+        'raceId': 'multi_500_1',
+        'userId': 'usr_garmin_1',
+        'lane': 1,
+        'targetDistance': 500,
+        'gameMode': 'multi',
+        'pinCode': 'M1111',
+        'code': 'M1111',
+        'isOrganizer': true,
+        'participants': const [],
+      });
+      socketService.statusChangeController.add({
+        'raceId': 'multi_500_1',
+        'status': 'RUNNING',
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      socketService.leaderboardController.add(
+        _garminLeaderboard(
+          raceId: 'multi_500_1',
+          seq: 15,
+          watts: 210,
+          spm: 28,
+          split: 118,
+          dist: 500,
+          status: 'finished',
+          elapsedTime: 118,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.state.phase, RacePhase.finished);
+      expect(controller.state.myMetrics.totalDistance, 500);
+
+      // Lancement immédiat d'une 2e course multijoueur de 500 m (même distance, sans reset() intermédiaire)
+      controller.setupFromPrivateRoom({
+        'raceId': 'multi_500_2',
+        'userId': 'usr_garmin_1',
+        'lane': 1,
+        'targetDistance': 500,
+        'gameMode': 'multi',
+        'pinCode': 'M2222',
+        'code': 'M2222',
+        'isOrganizer': true,
+        'participants': const [],
+      });
+
+      expect(controller.state.raceId, 'multi_500_2');
+      expect(controller.state.phase, RacePhase.lobbyWaiting);
+      expect(controller.state.myMetrics.totalDistance, 0);
+      expect(controller.state.myMetrics.instantPower, 0);
+      expect(controller.state.racers.length, 1);
+      expect(controller.state.racers.first.dist, 0);
+      expect(controller.state.racers.first.exactDist, 0.0);
+      expect(controller.state.racers.first.isFinished, isFalse);
+
+      // Démarrage de la course 2 : ne doit PAS se clôturer immédiatement
+      socketService.statusChangeController.add({
+        'raceId': 'multi_500_2',
+        'status': 'RUNNING',
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.state.phase, RacePhase.racing);
+      expect(controller.state.myMetrics.totalDistance, 0);
+    });
   });
 }

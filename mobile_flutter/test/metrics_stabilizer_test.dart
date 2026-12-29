@@ -141,5 +141,41 @@ void main() {
       );
       expect(corrupted.strokeRate, equals(44.0));
     });
+
+    test('Retombe à 0 W et isMoving=false si distance et coups stagnent >= 4.5s malgré watts/SPM répétés', () {
+      final stabilizer = RowingMetricsStabilizer(holdDurationMs: 4500);
+
+      // Rame active à t = 1000ms (distance et coups progressent)
+      final active = stabilizer.stabilize(
+        const RowingMetrics(
+          instantPower: 210,
+          instantPace: 118,
+          strokeRate: 25.0,
+          totalDistance: 120,
+          strokeCount: 12,
+          isMoving: true,
+        ),
+        nowMs: 1000,
+      );
+      expect(active.instantPower, equals(210));
+      expect(active.isMoving, isTrue);
+
+      // L'utilisateur s'arrête mais le rameur BLE répète les derniers 210W/25SPM avec distance/coups figés à t=6000ms (> 4.5s)
+      final stale = stabilizer.stabilize(
+        const RowingMetrics(
+          instantPower: 210,
+          instantPace: 118,
+          strokeRate: 25.0,
+          totalDistance: 120,
+          strokeCount: 12,
+          isMoving: true,
+        ),
+        nowMs: 6000,
+      );
+      expect(stale.instantPower, equals(0));
+      expect(stale.instantPace, equals(0));
+      expect(stale.strokeRate, equals(0.0));
+      expect(stale.isMoving, isFalse);
+    });
   });
 }

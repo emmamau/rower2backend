@@ -84,6 +84,11 @@ class BleFtmsDecoder {
     _baselineRawStrokes = _lastRawStrokes;
     _distanceOffset = 0;
     _strokesOffset = 0;
+    _wattsSum = 0;
+    _wattsCount = 0;
+    _spmSum = 0.0;
+    _spmCount = 0;
+    _lastSmartRowWork = 0.0;
     _hasNativeDistanceProgress = false;
     _syntheticDistanceMeters = 0.0;
     _lastDecodeTimestampMs = null;
@@ -386,7 +391,9 @@ class BleFtmsDecoder {
     } else {
       if (packetWatts > 0) {
         resolvedWatts = packetWatts;
-      } else if (hasPacketWatts && hasPacketSpm && packetSpm <= 0.0) {
+      } else if (hasPacketWatts) {
+        // Trame portant explicitement 0 W (arrêt ou roue libre) : ne jamais recopier l'ancienne puissance,
+        // le stabilisateur assure le maintien anti-scintillement entre deux coups puis le retour à 0.
         resolvedWatts = 0;
       } else {
         resolvedWatts = current.instantPower;
@@ -394,7 +401,7 @@ class BleFtmsDecoder {
 
       if (packetPace > 0) {
         resolvedPace = packetPace;
-      } else if (hasPacketPace && hasPacketSpm && packetSpm <= 0.0) {
+      } else if (hasPacketPace) {
         resolvedPace = 0;
       } else {
         resolvedPace = current.instantPace;
@@ -758,6 +765,10 @@ class BleFtmsDecoder {
         }
       } else if (_hasNativeSmartRowWatts) {
         instantPower = 0;
+        if (strokeRate <= 0.0) {
+          instantPace = 0;
+          isMoving = false;
+        }
       } else {
         // Trame 'c' SmartRow V3 verrouillée ("  0") : dérivation mécanique P = Work * SPM / 60
         final int fallbackW = _deriveSmartRowFallbackPower(strokeRate, instantPace, srAvgWatts);

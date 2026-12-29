@@ -237,5 +237,34 @@ void main() {
       expect(m.strokeRate, equals(26.0));
       expect(m.strokeCount, equals(4));
     });
+
+    test('Trame FTMS portant explicitement 0 W remet la puissance à 0 même si SPM > 0', () {
+      final decoder = BleFtmsDecoder();
+
+      // Trame active : 26 SPM, 10 coups, 100m, 118s, 215W
+      final activePacket = <int>[
+        0x2C, 0x00,
+        0x34, // 26.0 SPM
+        0x0A, 0x00, // 10 strokes
+        0x64, 0x00, 0x00, // 100m
+        0x76, 0x00, // 118s
+        0xD7, 0x00, // 215W
+      ];
+      var m = decoder.decode(activePacket);
+      expect(m.instantPower, equals(215));
+
+      // Arrêt : la roue ralentit -> 0W, 0 pace, même distance/coups, mais SPM matériel encore à 20
+      final stopPacket = <int>[
+        0x2C, 0x00,
+        0x28, // 20.0 SPM résiduel
+        0x0A, 0x00, // toujours 10 strokes
+        0x64, 0x00, 0x00, // toujours 100m
+        0x00, 0x00, // pace = 0
+        0x00, 0x00, // power = 0W
+      ];
+      m = decoder.decode(stopPacket, m);
+      expect(m.instantPower, equals(0));
+      expect(m.instantPace, equals(0));
+    });
   });
 }

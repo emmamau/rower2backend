@@ -377,12 +377,18 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
         final prevTargetDist = existing.targetDist;
         final dtPacketSec = math.max(0.05, nowSec - existing.lastPacketTimeSec);
 
-        // Protection anti-recul sauf réinitialisation de course
-        if (safeRawDist == 0.0 && existing.targetDist > 50.0 && !isFinished) {
+        // Protection anti-recul sauf réinitialisation de course (ex. enchaînement de 2 courses de même distance)
+        if ((safeRawDist == 0.0 && existing.targetDist > 50.0 && !isFinished) ||
+            (!widget.isRaceActive && safeRawDist == 0.0 && !isFinished && existing.displayDist > 0.0)) {
           existing.targetDist = 0.0;
           existing.displayDist = 0.0;
           existing.speedMs = 0.0;
           existing.targetSpeedMs = 0.0;
+          if (isMe) {
+            _finishFxTriggered = false;
+            _finishFxRemaining = 0.0;
+            _prevFollowedDist = 0.0;
+          }
         } else if (isFinished && raceDist > 0) {
           existing.targetDist = raceDist;
           existing.displayDist = raceDist;

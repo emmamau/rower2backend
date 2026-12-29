@@ -1018,12 +1018,11 @@ class BleFtmsService {
         }());
       }
 
-      // Remise à zéro des métriques instantanées après expiration du délai de maintien (4,5 s)
-      if (_secondsWithoutData >= 4) {
-        final resetMetrics = _stabilizer.checkIdleTimeout(_currentMetrics);
-        if (resetMetrics != null) {
-          _publishMetrics(resetMetrics, trackFtmsHr: false);
-        }
+      // Remise à zéro des métriques instantanées dès expiration du délai de maintien (4,5 s),
+      // même lorsque le rameur continue d'émettre des trames idle à 0 W (_secondsWithoutData == 0).
+      final resetMetrics = _stabilizer.checkIdleTimeout(_currentMetrics);
+      if (resetMetrics != null) {
+        _publishMetrics(resetMetrics, trackFtmsHr: false);
       }
 
       // Gestion du handshake V3 et du keep-alive '$' sur la poulie SmartRow directe
@@ -1139,18 +1138,16 @@ class BleFtmsService {
         _currentMetrics.strokeCount == 0 &&
         _currentMetrics.elapsedTime == 0 &&
         _currentMetrics.instantPower == 0 &&
+        _currentMetrics.avgPower == 0 &&
         _currentMetrics.strokeRate == 0.0 &&
+        _currentMetrics.avgStrokeRate == 0.0 &&
         _currentMetrics.instantPace == 0 &&
+        _currentMetrics.avgPace == 0 &&
+        _currentMetrics.calories == 0 &&
         !_currentMetrics.isMoving;
     if (alreadyZero) return;
-    _currentMetrics = _currentMetrics.copyWith(
-      totalDistance: 0,
-      strokeCount: 0,
-      elapsedTime: 0,
-      instantPower: 0,
-      strokeRate: 0.0,
-      instantPace: 0,
-      isMoving: false,
+    _currentMetrics = RowingMetrics(
+      heartRate: _dedicatedHeartRateBpm > 0 ? _dedicatedHeartRateBpm : 0,
     );
     _publishMetrics(_currentMetrics, trackFtmsHr: false, emitToBroadcaster: false);
   }

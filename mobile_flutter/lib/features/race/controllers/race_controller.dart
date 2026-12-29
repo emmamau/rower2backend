@@ -218,6 +218,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   int _raceMaxDurationSeconds = 3300;
   int _lastSentDistance = -1;
   int _lastSentStrokeCount = -1;
+  int _lastSentPower = 0;
   int _lastSentBoostMs = 0;
   String? _lastSentClientId;
   String? _cachedDeviceId;
@@ -612,6 +613,16 @@ class RaceController extends StateNotifier<RaceSessionState> {
           : 5;
       final isInProgress = data['isRaceInProgress'] == true || raceObj?['status'] == 'in_progress';
 
+      final isSwitchingPublicRace =
+          state.raceId != raceId ||
+          state.phase == RacePhase.finished ||
+          state.phase == RacePhase.abandoned ||
+          state.phase == RacePhase.idle;
+      _resetPerRaceTransientState(
+        leavePreviousSocketRoom: state.raceId.isNotEmpty && state.raceId != raceId,
+      );
+      _sessionChronometerSec = elapsedSec;
+
       final parsedPublicRacers = _parseParticipantsList(raceObj?['participants']);
       final initialRacers = _ensureMyRacerPresent(
         parsedPublicRacers,
@@ -619,12 +630,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
         myAssignedLane: lane,
         isRacing: isInProgress,
         forceNonSpectator: true,
+        forceZeroMetrics: isSwitchingPublicRace && !isInProgress,
       );
-
-      _resetPerRaceTransientState(
-        leavePreviousSocketRoom: state.raceId.isNotEmpty && state.raceId != raceId,
-      );
-      _sessionChronometerSec = elapsedSec;
 
       state = state.copyWith(
         phase: isInProgress
@@ -658,7 +665,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         finalLeaderboard: const [],
         podiumTop3: const [],
         pointsEarned: 0,
-        myMetrics: isInProgress ? state.myMetrics : const RowingMetrics(),
+        myMetrics: isSwitchingPublicRace ? const RowingMetrics() : state.myMetrics,
         racers: initialRacers,
         myRank: computeLiveRankAndGaps(initialRacers, canonicalUserId).myRank,
         totalRacers: initialRacers.length,
@@ -867,6 +874,20 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final overtakeM = raceObj?['overtakeThresholdM'] is num
         ? (raceObj!['overtakeThresholdM'] as num).toInt()
         : 5;
+    final isSwitchingOrRestarting =
+        state.raceId != raceId ||
+        state.phase == RacePhase.finished ||
+        state.phase == RacePhase.abandoned ||
+        state.phase == RacePhase.idle;
+    if (isSwitchingOrRestarting) {
+      _resetPerRaceTransientState(
+        leavePreviousSocketRoom: state.raceId.isNotEmpty && state.raceId != raceId,
+      );
+      _bleService.reTareToZero();
+    } else if (!isInProgress) {
+      _bleService.reTareToZero();
+    }
+
     final parsedInitialRacers = _parseParticipantsList(
       raceObj?['participants'] ?? data['participants'],
     );
@@ -876,6 +897,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       myAssignedLane: lane,
       isRacing: isInProgress,
       forceNonSpectator: true,
+      forceZeroMetrics: isSwitchingOrRestarting && !isInProgress,
     );
     final maxDurSec = data['maxDurationSeconds'] is num ? (data['maxDurationSeconds'] as num).toInt() : 3300;
     _raceMaxDurationSeconds = maxDurSec > 0 ? maxDurSec : 3300;
@@ -899,22 +921,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final isActiveCountdown15s = !isInProgress &&
         !isFirstStroke &&
         (isCountdownStatus || (startAtMs != null && computedCd > 0 && computedCd <= 15));
-    final syncedCd = isActiveCountdown15s ? computedCd.clamp(1, 15) : 0;
-
-    final isSwitchingOrRestarting =
-        state.raceId != raceId ||
-        state.phase == RacePhase.finished ||
-        state.phase == RacePhase.abandoned ||
-        state.phase == RacePhase.idle;
-    if (isSwitchingOrRestarting) {
-      _resetPerRaceTransientState(
-        leavePreviousSocketRoom: state.raceId.isNotEmpty && state.raceId != raceId,
-      );
-    }
-
-    if (!isInProgress) {
-      _bleService.reTareToZero();
-    }
+    final syncedCd = isActiveCountdown15s ? computedCd.clamp(1, 15).toInt() : 0;
 
     state = state.copyWith(
       phase: isInProgress
@@ -947,7 +954,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       finalLeaderboard: isSwitchingOrRestarting ? const [] : state.finalLeaderboard,
       podiumTop3: isSwitchingOrRestarting ? const [] : state.podiumTop3,
       pointsEarned: isSwitchingOrRestarting ? 0 : state.pointsEarned,
-      myMetrics: (isSwitchingOrRestarting && !isInProgress)
+      myMetrics: isSwitchingOrRestarting
           ? const RowingMetrics()
           : state.myMetrics,
       privateRoomPin: pin,
@@ -1356,6 +1363,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _offlinePausedStrokesOffset = 0;
     _lastSentDistance = -1;
     _lastSentStrokeCount = -1;
+    _lastSentPower = 0;
     _lastSentBoostMs = 0;
     _lastSentClientId = null;
     _telemetrySeq = 0;
@@ -1370,11 +1378,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _lastZeroDistDiagMs = 0;
     _clearGarminPinPushCache?.call();
     _bleService.resumeVirtualRowerSimulation(resetEngine: true);
+    _bleService.reTareToZero();
   }
 
   void reset() {
     _resetPerRaceTransientState(leavePreviousSocketRoom: true);
-    state = RaceSessionState(myMetrics: _bleService.currentMetrics);
+    state = const RaceSessionState(myMetrics: RowingMetrics());
   }
 
   void _onBleMetricsReceived(RowingMetrics metrics) {
@@ -1687,12 +1696,15 @@ class RaceController extends StateNotifier<RaceSessionState> {
         m.strokeRate > 0.0 ||
         (m.instantPace > 0 && m.instantPace < 600) ||
         m.isMoving;
+    final stoppedTransition = !isActivelyRowing && _lastSentPower > 0;
     final elapsedSinceLastSendMs = nowMs - _lastSentBoostMs;
     final heartbeatDue = (isActivelyRowing || localReachedTarget) && (elapsedSinceLastSendMs >= 900);
-    // Cadencement doux (500 ms min hors premier coup et approche/franchissement de la ligne d'arrivée)
+    // Cadencement doux (500 ms min hors premier coup, transition d'arrêt et franchissement de la ligne)
     final canSendProgressed = hasProgressed && (elapsedSinceLastSendMs >= 500 || _lastSentBoostMs == 0);
-    final forceFinishSync = localReachedTarget && elapsedSinceLastSendMs >= 350;
-    if ((!canSendProgressed && !heartbeatDue && !forceFirstStroke && !forceFinishSync) || _isSendingBoost) {
+    final firstFinishCrossing = localReachedTarget && _lastSentDistance < state.targetDistance;
+    final forceFinishSync = localReachedTarget && (firstFinishCrossing || elapsedSinceLastSendMs >= 200);
+    if ((!canSendProgressed && !heartbeatDue && !forceFirstStroke && !forceFinishSync && !stoppedTransition) ||
+        _isSendingBoost) {
       return;
     }
 
@@ -1711,8 +1723,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
       }
     }
 
+    final requestRaceId = state.raceId;
     _lastSentDistance = dist;
     _lastSentStrokeCount = strokes;
+    _lastSentPower = m.instantPower;
     _lastSentBoostMs = nowMs;
     _telemetrySeq += 1;
     final outgoingSeq = _telemetrySeq;
@@ -1771,7 +1785,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       };
 
       final res = await _apiClient.sendBoostTelemetry(payload);
-      if (!mounted) return;
+      if (!mounted || state.raceId != requestRaceId) return;
       if (res.statusCode == 200 && res.data is Map) {
         final d = Map<String, dynamic>.from(res.data as Map);
         if (d['accepted'] == false) {
@@ -1791,6 +1805,17 @@ class RaceController extends StateNotifier<RaceSessionState> {
       );
     } finally {
       _isSendingBoost = false;
+      // Si la ligne d'arrivée a été franchie localement pendant que la requête précédente était en vol,
+      // pousser immédiatement le paquet final sans attendre le tick 1 Hz.
+      if (mounted &&
+          state.raceId == requestRaceId &&
+          state.phase == RacePhase.racing &&
+          !state.isReadOnlyViewer &&
+          state.targetDistance > 0 &&
+          state.myMetrics.totalDistance >= state.targetDistance &&
+          _lastSentDistance < state.targetDistance) {
+        unawaited(_checkDistanceProgressAndSync(state.myMetrics));
+      }
     }
   }
 
@@ -1825,24 +1850,31 @@ class RaceController extends StateNotifier<RaceSessionState> {
       if (myIdx >= 0) {
         final cur = state.racers[myIdx];
         final targetDistD = state.targetDistance > 0 ? state.targetDistance.toDouble() : 2000.0;
-        final maxPreFinish = targetDistD > 1.0 ? targetDistD - 0.5 : targetDistD;
+        final maxPreFinish = targetDistD > 1.0 ? targetDistD - 0.05 : targetDistD;
         final nextExact = exactDistVal > 0
             ? exactDistVal.clamp(0.0, maxPreFinish).toDouble()
             : cur.exactDist;
         final wattsVal = state.myMetrics.instantPower;
-        final speedMs = wattsVal > 0
-            ? math.min(8.33, math.pow(math.min(1200, wattsVal) / 2.80, 1.0 / 3.0).toDouble())
-            : cur.speedMs;
+        final spmVal = state.myMetrics.strokeRate;
+        final paceVal = state.myMetrics.instantPace;
+        final double speedMs;
+        if (wattsVal > 0) {
+          speedMs = math.min(8.33, math.pow(math.min(1200, wattsVal) / 2.80, 1.0 / 3.0).toDouble());
+        } else if (spmVal > 0 && paceVal >= 60 && paceVal <= 360) {
+          speedMs = math.min(8.33, 500.0 / paceVal);
+        } else {
+          speedMs = 0.0;
+        }
         syncedRacersFromBoost = List<LiveRacerMetric>.from(state.racers);
         syncedRacersFromBoost[myIdx] = cur.copyWith(
           dist: nextExact.round(),
           exactDist: nextExact,
           speedMs: speedMs,
-          watts: wattsVal > 0 ? wattsVal : cur.watts,
-          split: state.myMetrics.instantPace > 0 ? state.myMetrics.instantPace : cur.split,
-          spm: state.myMetrics.strokeRate > 0 ? state.myMetrics.strokeRate : cur.spm,
+          watts: wattsVal,
+          split: paceVal > 0 ? paceVal : (wattsVal == 0 && spmVal == 0 ? 0 : cur.split),
+          spm: spmVal,
           status: cur.isFinished ? 'finished' : 'in_progress',
-          clearInactivity: true,
+          clearInactivity: wattsVal > 0 || spmVal > 0,
         );
       }
     }
@@ -2274,6 +2306,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     required int myAssignedLane,
     required bool isRacing,
     bool forceNonSpectator = false,
+    bool forceZeroMetrics = false,
   }) {
     final trimmedUid = myUserId.trim();
     if (trimmedUid.isEmpty || (!forceNonSpectator && state.isSpectatorOnly)) return list;
@@ -2296,7 +2329,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         resolvedLane++;
       }
     }
-    final localDist = state.myMetrics.totalDistance.toDouble();
+    final localDist = forceZeroMetrics ? 0.0 : state.myMetrics.totalDistance.toDouble();
     final targetDist = state.targetDistance > 0 ? state.targetDistance.toDouble() : 0.0;
     final safeDist = targetDist > 0 ? math.min(targetDist, localDist) : localDist;
 
@@ -2308,9 +2341,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
         name: _userDisplayName,
         dist: safeDist.round(),
         exactDist: safeDist,
-        split: state.myMetrics.instantPace > 0 ? state.myMetrics.instantPace : 120,
-        watts: state.myMetrics.instantPower,
-        spm: state.myMetrics.strokeRate,
+        split: forceZeroMetrics ? 0 : (state.myMetrics.instantPace > 0 ? state.myMetrics.instantPace : 120),
+        watts: forceZeroMetrics ? 0 : state.myMetrics.instantPower,
+        spm: forceZeroMetrics ? 0.0 : state.myMetrics.strokeRate,
         status: isRacing ? 'in_progress' : 'waiting',
       ),
     ];
@@ -2458,7 +2491,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final current = state.racers[idx];
     if (current.isFinished || current.isAbandoned) return;
     final targetDist = state.targetDistance > 0 ? state.targetDistance.toDouble() : 2000.0;
-    final preFinishCap = targetDist > 1.0 ? targetDist - 0.5 : targetDist;
+    final preFinishCap = targetDist > 1.0 ? targetDist - 0.05 : targetDist;
     final localDist = metrics.totalDistance.toDouble();
     final safeDist = math.min(preFinishCap, math.max(current.exactDist, localDist));
     final wattsVal = metrics.instantPower;
@@ -2474,11 +2507,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
       exactDist: safeDist,
       speedMs: speedMs,
       watts: wattsVal,
-      split: metrics.instantPace > 0 ? metrics.instantPace : current.split,
+      split: metrics.instantPace > 0 ? metrics.instantPace : (wattsVal == 0 && metrics.strokeRate == 0 ? 0 : current.split),
       spm: metrics.strokeRate,
       isSimulated: _bleService.isVirtualRower || current.isSimulated,
       status: 'in_progress',
-      clearInactivity: true,
+      clearInactivity: wattsVal > 0 || metrics.strokeRate > 0,
     );
     final rankData = computeLiveRankAndGaps(updatedList, state.myUserId);
     state = state.copyWith(

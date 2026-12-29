@@ -1028,7 +1028,7 @@ export class TelemetryController {
         const isWithinFinalStrokeSnap = Boolean(
           isExplicitFinish &&
           validatedWatchDistance >= targetDist &&
-          exactDistance >= targetDist - 2
+          exactDistance >= targetDist - 5
         );
         if (
           wasAlreadyFinished ||

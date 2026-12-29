@@ -12,6 +12,8 @@ class RowingMetricsStabilizer {
   int _spmSmoothingWindow;
 
   int? _lastActiveMs;
+  int? _lastProgressMs;
+  bool _hasSeenNativeProgress = false;
   int _lastObservedStrokeCount = 0;
   int _lastObservedDistance = 0;
   double _lastRawSpm = 0.0;
@@ -43,6 +45,8 @@ class RowingMetricsStabilizer {
 
   void reset() {
     _lastActiveMs = null;
+    _lastProgressMs = null;
+    _hasSeenNativeProgress = false;
     _lastObservedStrokeCount = 0;
     _lastObservedDistance = 0;
     _lastRawSpm = 0.0;
@@ -91,6 +95,11 @@ class RowingMetricsStabilizer {
     _lastObservedStrokeCount = raw.strokeCount;
     _lastObservedDistance = raw.totalDistance;
 
+    if (strokeProgressed || distanceProgressed) {
+      _hasSeenNativeProgress = true;
+      _lastProgressMs = ts;
+    }
+
     // 2. Priorité stricte à la cadence native de la source (rejet uniquement si <= 0 ou > 60 SPM)
     final bool isValidNativeSpm =
         raw.strokeRate > 0.0 && raw.strokeRate <= maxValidSpm;
@@ -115,17 +124,31 @@ class RowingMetricsStabilizer {
     final double smoothedSpm = _computeSmoothedSpm();
 
     // 3. Détection d'activité réelle sur ce paquet (tolère les trames partielles :
-    //    watts seuls, allure seule, cadence seule, distance seule ou coups seuls)
+    //    watts seuls, allure seule, cadence seule, distance seule ou coups seuls).
+    //    Garde-fou matériel : si le rameur fournit distance/coups natifs et qu'aucun des deux
+    //    n'a progressé depuis >= holdDurationMs (et force <= 15 N), le rameur est à l'arrêt même
+    //    s'il répète encore sa dernière puissance/cadence figée.
     final bool hasActivePower = raw.instantPower > 0;
     final bool hasActivePace = raw.instantPace > 0 && raw.instantPace < 600;
     final bool hasActiveForce = raw.instantForce > 15.0;
     final bool hasActiveSpm = isValidNativeSpm && raw.strokeRate >= 8.0;
-    final bool isActivelyRowing = hasActivePower ||
-        hasActivePace ||
-        hasActiveForce ||
-        hasActiveSpm ||
-        strokeProgressed ||
-        distanceProgressed;
+    if (hasActiveForce) {
+      _lastProgressMs = ts;
+    }
+    final bool staleWithoutProgress = _hasSeenNativeProgress &&
+        !strokeProgressed &&
+        !distanceProgressed &&
+        !hasActiveForce &&
+        _lastProgressMs != null &&
+        (ts - _lastProgressMs!) >= holdDurationMs;
+
+    final bool isActivelyRowing = !staleWithoutProgress &&
+        (hasActivePower ||
+            hasActivePace ||
+            hasActiveForce ||
+            hasActiveSpm ||
+            strokeProgressed ||
+            distanceProgressed);
 
     if (isActivelyRowing) {
       _lastActiveMs = ts;
@@ -138,7 +161,8 @@ class RowingMetricsStabilizer {
       if (smoothedSpm > 0.0) {
         _heldSpm = smoothedSpm;
       }
-    } else if (isValidNativeSpm &&
+    } else if (!staleWithoutProgress &&
+        isValidNativeSpm &&
         _lastActiveMs != null &&
         (ts - _lastActiveMs!) < holdDurationMs &&
         smoothedSpm > 0.0) {
@@ -146,8 +170,9 @@ class RowingMetricsStabilizer {
     }
 
     // 4. Maintien anti-scintillement entre les coups (phase de récupération)
-    final bool withinHold =
-        _lastActiveMs != null && (ts - _lastActiveMs!) < holdDurationMs;
+    final bool withinHold = !staleWithoutProgress &&
+        _lastActiveMs != null &&
+        (ts - _lastActiveMs!) < holdDurationMs;
 
     int finalPower = raw.instantPower;
     int finalPace = raw.instantPace;
