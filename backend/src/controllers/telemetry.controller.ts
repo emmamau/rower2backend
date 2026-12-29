@@ -1744,6 +1744,7 @@ export class TelemetryController {
         distToPrev,
         distToNext,
         normDistM: effectiveDistance,
+        exactDistM: Number(exactDistance.toFixed(2)),
         elapsedTime: persistedElapsed,
         isFinished,
         top3,

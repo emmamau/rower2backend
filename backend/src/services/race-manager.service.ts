@@ -1634,8 +1634,12 @@ export class RaceManager {
             lastRowedMs > 0 &&
             ((lastTelMs > 0 && lastTelMs - lastRowedMs <= 5000) || (now.getTime() - lastRowedMs <= inactivityThresholdMs + 5000));
 
-          if (isGarmin && targetDist > 0 && currentDist >= targetDist * 0.98 && wasRowingRecently) {
-            console.log(`[RaceManager] Tolérance arrivée Garmin >= 98% pour ${uid} (${currentDist}m/${targetDist}m) -> validation FINISHED.`);
+          const nearFinishGraceRatio = isGarmin ? 0.98 : 0.99;
+          if (targetDist > 0 && currentDist >= targetDist * nearFinishGraceRatio && wasRowingRecently) {
+            console.log(
+              `[RaceManager] Tolérance arrivée >= ${Math.round(nearFinishGraceRatio * 100)}% pour ${uid} ` +
+              `(serverDistance=${currentDist}m/${targetDist}m, src=${participant?.activeTelemetrySource || "unknown"}) -> validation FINISHED.`
+            );
             await this.completeParticipantAtFinish(race, row, participant, uid, now);
             continue;
           }
@@ -1648,7 +1652,12 @@ export class RaceManager {
             continue;
           }
 
-          console.log(`[RaceManager] Rupture de flux / inactivité détectée pour ${uid} (${Math.round(ageMs / 1000)}s > ${Math.round(inactivityThresholdMs / 1000)}s). Marquage Abandon (DNF).`);
+          const dnfReason = lastRowedMs <= 0 ? "never_rowed_after_start" : "inactivity_timeout";
+          console.log(
+            `[RaceManager] Abandon (DNF) race=${race.id} user=${uid} dnfReason=${dnfReason} ` +
+            `serverDistance=${currentDist}m/${targetDist}m inactiveSec=${Math.round(ageMs / 1000)}s ` +
+            `thresholdSec=${Math.round(inactivityThresholdMs / 1000)}s`
+          );
           if (participant) {
             participant.status = "abandoned";
           }

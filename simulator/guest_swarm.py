@@ -280,6 +280,8 @@ class GuestRacer:
     error_message: Optional[str] = None
     created: bool = False
     cleaned: bool = False
+    server_finished: bool = False
+    server_dist: float = 0.0
 
     # Télémétrie temps réel
     current_distance: float = 0.0
@@ -536,6 +538,8 @@ class GuestSwarmSimulator:
             if ev_race_id and guest.race_id and ev_race_id != guest.race_id:
                 return
             if str(payload.get("userId") or "") == guest.user_id:
+                guest.server_finished = True
+                guest.server_dist = float(guest.target_distance)
                 guest.current_distance = float(guest.target_distance)
                 guest.state = "FINISHED"
                 guest.finish_event.set()
@@ -678,9 +682,13 @@ class GuestSwarmSimulator:
 
                 if resp.status == 200 and isinstance(data, dict):
                     server_dist = data.get("normDistM")
-                    if isinstance(server_dist, (int, float)) and server_dist > guest.current_distance:
-                        guest.current_distance = float(server_dist)
+                    if isinstance(server_dist, (int, float)):
+                        guest.server_dist = float(server_dist)
+                        if server_dist > guest.current_distance:
+                            guest.current_distance = float(server_dist)
                     if data.get("isFinished"):
+                        guest.server_finished = True
+                        guest.server_dist = float(guest.target_distance)
                         guest.current_distance = float(guest.target_distance)
                         guest.state = "FINISHED"
                         guest.finish_event.set()
@@ -699,6 +707,8 @@ class GuestSwarmSimulator:
         guest.state = "RACING"
         guest.elapsed_time = 0.0
         guest.current_distance = 0.0
+        guest.server_dist = 0.0
+        guest.server_finished = False
         guest.stroke_count = 0
         guest.packet_seq = 0
         guest.last_sync_ts = 0.0
@@ -713,6 +723,7 @@ class GuestSwarmSimulator:
         race_start_mono = time.monotonic()
         last_tick_mono = race_start_mono
         next_send_mono = race_start_mono + initial_jitter
+        local_finish_reached_mono: Optional[float] = None
         tick_period = 0.5
 
         while not self.stop_event.is_set() and not guest.finish_event.is_set() and not guest.abort_event.is_set():
@@ -737,21 +748,40 @@ class GuestSwarmSimulator:
             progress = min(1.0, guest.current_distance / max(100, guest.target_distance))
             guest.current_hr = int(130 + 45.0 * progress + random.randint(-1, 1))
 
-            is_final = guest.current_distance >= guest.target_distance
-            if is_final:
+            local_reached_target = guest.current_distance >= guest.target_distance
+            if local_reached_target:
                 guest.current_distance = float(guest.target_distance)
+                if local_finish_reached_mono is None:
+                    local_finish_reached_mono = now_mono
 
-            should_send = is_final or (now_mono >= next_send_mono)
+            # Si le serveur est encore derrière la ligne, on continue de ramer et d'envoyer
+            # des paquets (status="finished" uniquement quand on a atteint target_distance)
+            # jusqu'à confirmation autoritaire `isFinished: true` du serveur (plafond sécurité 45s).
+            should_send = (now_mono >= next_send_mono) or (
+                local_reached_target and local_finish_reached_mono == now_mono
+            )
             if should_send:
-                await self._send_ftms(guest, status="finished" if is_final else "in_progress")
-                if is_final and not guest.finish_event.is_set():
+                await self._send_ftms(
+                    guest,
+                    status="finished" if local_reached_target else "in_progress",
+                )
+                if guest.finish_event.is_set() or guest.server_finished:
                     guest.state = "FINISHED"
                     guest.finish_event.set()
                     break
+                if local_finish_reached_mono is not None and (time.monotonic() - local_finish_reached_mono) >= 45.0:
+                    # Garde-fou anti-boucle infinie si le backend ne confirme jamais après 45s
+                    guest.error_message = (
+                        f"Finish timeout (server_dist={guest.server_dist:.0f}/{guest.target_distance}m)"
+                    )
+                    guest.state = "ERROR"
+                    guest.abort_event.set()
+                    break
                 send_done_mono = time.monotonic()
                 send_duration = send_done_mono - now_mono
-                # Conserve un répit minimum de 0.5s sans dépasser ~7s entre 2 paquets (plafond backend = 10s)
-                remaining_budget = max(0.5, min(send_interval, 7.0 - send_duration))
+                # Une fois la distance locale atteinte, cadence accélérée (1.5s) pour obtenir vite isFinished=true
+                target_cadence = 1.5 if local_reached_target else send_interval
+                remaining_budget = max(0.5, min(target_cadence, 7.0 - send_duration))
                 next_send_mono = send_done_mono + remaining_budget * random.uniform(0.9, 1.1)
 
             sleep_for = min(tick_period, max(0.05, next_send_mono - time.monotonic()))
@@ -786,8 +816,9 @@ class GuestSwarmSimulator:
             if not guest.created or self.session is None:
                 return
 
-            # 2. Quitter le salon via HTTP
-            if guest.race_id:
+            # 2. Quitter le salon via HTTP UNIQUEMENT si le kayak n'a PAS déjà terminé officiellement
+            #    (un kayak qui a franchi la ligne doit rester classé FINISHED sur le podium sans risquer un DNF).
+            if guest.race_id and not guest.server_finished:
                 try:
                     url = f"{self.backend_url}/api/rooms/leave"
                     payload = {
@@ -815,7 +846,9 @@ class GuestSwarmSimulator:
                 except Exception:
                     pass
 
-            if guest.state != "ERROR":
+            if guest.server_finished:
+                guest.state = "FINISHED"
+            elif guest.state != "ERROR":
                 guest.state = "CLEANED"
 
     async def _run_guest_lifecycle(self, guest: GuestRacer, start_delay: float) -> None:

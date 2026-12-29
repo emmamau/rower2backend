@@ -324,9 +324,10 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final m = _bleService.currentMetrics;
     final isStillMoving = m.instantPower > 0 || m.strokeRate > 0.0 || m.isMoving;
 
-    final clearReadOnlyOnStart =
-        !state.isSpectatorOnly && _bleService.currentStatus == BleConnectionStatus.connected;
-    if (isStillMoving && !state.isSpectatorOnly) {
+    final hasLocalRower = _bleService.isHardwareReady(allowTestMode: true) ||
+        _bleService.currentStatus == BleConnectionStatus.connected;
+    final clearReadOnlyOnStart = !state.isSpectatorOnly && hasLocalRower;
+    if (isStillMoving && !state.isSpectatorOnly && !_bleService.isVirtualRower) {
       state = state.copyWith(
         phase: RacePhase.racing,
         countdownSeconds: 0,
@@ -336,7 +337,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
         isReadOnlyViewer: clearReadOnlyOnStart ? false : state.isReadOnlyViewer,
       );
       _bleService.reTareToZero();
-      _bleService.resumeVirtualRowerSimulation();
       HapticFeedback.heavyImpact();
     } else {
       state = state.copyWith(
@@ -1498,9 +1498,23 @@ class RaceController extends StateNotifier<RaceSessionState> {
       }
     }
 
-    // 4. Session de course active en ligne : émission de télémétrie coup par coup vers /boost
-    // En mode hors-ligne (RacePhase.solo), zéro appel réseau.
+    // 4. Session de course active en ligne : mise à jour visuelle immédiate du kayak local
+    //    et émission de télémétrie coup par coup vers /boost.
+    //    En mode hors-ligne (RacePhase.solo), zéro appel réseau.
     if (state.phase == RacePhase.racing) {
+      if (!state.isReadOnlyViewer) {
+        _updateMyLocalRacerMetrics(metrics);
+      } else {
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        if (metrics.totalDistance > 5 && nowMs - _lastZeroDistDiagMs >= 3000) {
+          _lastZeroDistDiagMs = nowMs;
+          debugPrint(
+            '[RaceController][SYNC-DIAG] localBlockedByReadOnly race=${state.raceId} '
+            'phase=${state.phase.name} hudDist=${metrics.totalDistance} '
+            'src=${state.activeTelemetrySource} virtual=${_bleService.isVirtualRower}',
+          );
+        }
+      }
       _checkDistanceProgressAndSync(metrics);
     }
   }
@@ -1788,11 +1802,48 @@ class RaceController extends StateNotifier<RaceSessionState> {
       return;
     }
     final normDist = data['normDistM'] is num ? (data['normDistM'] as num).toInt() : 0;
+    final exactDistVal = data['exactDistM'] is num
+        ? (data['exactDistM'] as num).toDouble()
+        : normDist.toDouble();
     if (normDist > 0) {
       if (normDist > _lastSentDistance) {
         _lastSentDistance = normDist;
       }
       _bleService.alignDistance(normDist);
+    }
+
+    // Synchroniser immédiatement state.racers avec la distance autoritaire renvoyée par /boost
+    // afin que le kayak 3D/2D progresse même si le flux WebSocket est retardé ou filtré.
+    List<LiveRacerMetric>? syncedRacersFromBoost;
+    if (data['isFinished'] != true &&
+        state.phase == RacePhase.racing &&
+        state.myUserId.isNotEmpty &&
+        state.racers.isNotEmpty &&
+        (normDist > 0 || state.myMetrics.instantPower > 0 || state.myMetrics.strokeRate > 0)) {
+      final myIdx = state.racers.indexWhere((r) => _isSameUserId(r.userId, state.myUserId));
+      if (myIdx >= 0) {
+        final cur = state.racers[myIdx];
+        final targetDistD = state.targetDistance > 0 ? state.targetDistance.toDouble() : 2000.0;
+        final maxPreFinish = targetDistD > 1.0 ? targetDistD - 0.5 : targetDistD;
+        final nextExact = exactDistVal > 0
+            ? exactDistVal.clamp(0.0, maxPreFinish)
+            : cur.exactDist;
+        final wattsVal = state.myMetrics.instantPower;
+        final speedMs = wattsVal > 0
+            ? math.min(8.33, math.pow(math.min(1200, wattsVal) / 2.80, 1.0 / 3.0).toDouble())
+            : cur.speedMs;
+        syncedRacersFromBoost = List<LiveRacerMetric>.from(state.racers);
+        syncedRacersFromBoost[myIdx] = cur.copyWith(
+          dist: nextExact.round(),
+          exactDist: nextExact,
+          speedMs: speedMs,
+          watts: wattsVal > 0 ? wattsVal : cur.watts,
+          split: state.myMetrics.instantPace > 0 ? state.myMetrics.instantPace : cur.split,
+          spm: state.myMetrics.strokeRate > 0 ? state.myMetrics.strokeRate : cur.spm,
+          status: cur.isFinished ? 'finished' : 'in_progress',
+          clearInactivity: true,
+        );
+      }
     }
 
     // Fin de course autoritaire confirmée par le serveur dans la réponse /boost :
@@ -1866,12 +1917,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
       return;
     }
 
-    final hasRacers = state.racers.isNotEmpty &&
+    final effectiveRacers = syncedRacersFromBoost ?? state.racers;
+    final hasRacers = effectiveRacers.isNotEmpty &&
         state.myUserId.isNotEmpty &&
-        state.racers.any((r) => _isSameUserId(r.userId, state.myUserId));
+        effectiveRacers.any((r) => _isSameUserId(r.userId, state.myUserId));
     if (hasRacers) {
-      final rankData = computeLiveRankAndGaps(state.racers, state.myUserId);
+      final rankData = computeLiveRankAndGaps(effectiveRacers, state.myUserId);
       state = state.copyWith(
+        racers: syncedRacersFromBoost,
         myRank: rankData.myRank,
         totalRacers: rankData.totalRacers,
         distToLeader: rankData.distToLeader,
@@ -2394,16 +2447,19 @@ class RaceController extends StateNotifier<RaceSessionState> {
     return merged;
   }
 
-  /// Met à jour immédiatement le kayak du joueur local dans `racers` dès réception BLE
+  /// Met à jour immédiatement le kayak du joueur local dans `racers` dès réception BLE/mode test
+  /// (plafonné sous la ligne d'arrivée tant que le serveur n'a pas confirmé `isFinished`).
   void _updateMyLocalRacerMetrics(RowingMetrics metrics) {
     if (state.myUserId.isEmpty || state.racers.isEmpty) return;
     final idx = state.racers.indexWhere((r) => _isSameUserId(r.userId, state.myUserId));
     if (idx < 0) return;
 
     final current = state.racers[idx];
+    if (current.isFinished || current.isAbandoned) return;
     final targetDist = state.targetDistance > 0 ? state.targetDistance.toDouble() : 2000.0;
+    final preFinishCap = targetDist > 1.0 ? targetDist - 0.5 : targetDist;
     final localDist = metrics.totalDistance.toDouble();
-    final safeDist = math.min(targetDist, math.max(current.exactDist, localDist));
+    final safeDist = math.min(preFinishCap, math.max(current.exactDist, localDist));
     final wattsVal = metrics.instantPower;
     final speedMs = wattsVal > 0
         ? math.min(8.33, math.pow(math.min(1200, wattsVal) / 2.80, 1.0 / 3.0).toDouble())
@@ -2420,7 +2476,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
       split: metrics.instantPace > 0 ? metrics.instantPace : current.split,
       spm: metrics.strokeRate,
       isSimulated: _bleService.isVirtualRower || current.isSimulated,
-      status: safeDist >= targetDist ? 'finished' : 'in_progress',
+      status: 'in_progress',
+      clearInactivity: true,
     );
     final rankData = computeLiveRankAndGaps(updatedList, state.myUserId);
     state = state.copyWith(
@@ -2472,12 +2529,13 @@ class RaceController extends StateNotifier<RaceSessionState> {
     bool newlyFinishedByServer = false;
     final myClientId = _socketService.socketId ?? '';
     final garminPairedLocal = _isGarminPaired?.call() ?? false;
-    final bleConnected = _bleService.currentStatus == BleConnectionStatus.connected;
-    final physicalFtmsConnected = _bleService.isPhysicalRowerConnected;
+    final bleConnected = _bleService.currentStatus == BleConnectionStatus.connected ||
+        _bleService.isHardwareReady(allowTestMode: true);
+    final localRowerActive = _bleService.isPhysicalRowerConnected || _bleService.isVirtualRower;
 
     for (final r in merged) {
       if (_isSameUserId(r.userId, state.myUserId)) {
-        final isGarminSource = !physicalFtmsConnected &&
+        final isGarminSource = !localRowerActive &&
             (r.telemetrySource == 'garmin' ||
                 ((r.telemetrySource == null || r.telemetrySource!.isEmpty) &&
                     garminPairedLocal &&
@@ -2527,7 +2585,8 @@ class RaceController extends StateNotifier<RaceSessionState> {
             strokeCount: math.max(state.myMetrics.strokeCount, _garminSyntheticStrokeCount),
             isMoving: !playerReachedFinish && (r.watts > 0 || r.spm > 0),
           );
-        } else if (r.telemetrySource != null &&
+        } else if (!localRowerActive &&
+            r.telemetrySource != null &&
             r.activeTelemetryClientId != null &&
             myClientId.isNotEmpty &&
             r.activeTelemetryClientId != myClientId &&
@@ -2535,6 +2594,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
             r.activeTelemetryClientId != _cachedDeviceId) {
           nextReadOnly = true;
           nextSource = r.telemetrySource;
+        } else if (localRowerActive) {
+          nextReadOnly = false;
+          nextSource = _bleService.isVirtualRower ? 'simulator' : (r.telemetrySource ?? 'ftms');
         } else if (r.telemetrySource != null) {
           nextReadOnly = false;
           nextSource = r.telemetrySource;
@@ -2745,8 +2807,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     } else if (normalizedStatus == 'in_progress' || normalizedStatus == 'running') {
       final startAtMs = _extractStartAtServerMs(data) ?? state.startAtServerMs ?? _socketService.getSyncedServerNowMs();
       final syncedNow = _socketService.getSyncedServerNowMs();
-      final clearReadOnlyOnRun =
-          !state.isSpectatorOnly && _bleService.currentStatus == BleConnectionStatus.connected;
+      final clearReadOnlyOnRun = !state.isSpectatorOnly &&
+          (_bleService.currentStatus == BleConnectionStatus.connected ||
+              _bleService.isHardwareReady(allowTestMode: true));
       if (state.phase != RacePhase.racing && state.phase != RacePhase.finished) {
         try {
           HapticFeedback.heavyImpact().catchError((_) {});

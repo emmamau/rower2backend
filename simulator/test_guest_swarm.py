@@ -168,7 +168,9 @@ class TestGuestSwarm(unittest.TestCase):
             sent_payloads = []
 
             class _FakeResp:
-                status = 200
+                def __init__(self, payload):
+                    self.status = 200
+                    self._payload = payload
 
                 async def __aenter__(self):
                     return self
@@ -177,12 +179,17 @@ class TestGuestSwarm(unittest.TestCase):
                     return False
 
                 async def json(self, content_type=None):
-                    return {"accepted": True}
+                    is_done = self._payload.get("status") == "finished"
+                    return {
+                        "accepted": True,
+                        "normDistM": self._payload.get("currentDistance", 0),
+                        "isFinished": is_done,
+                    }
 
             class _FakeSession:
                 def post(self, url, json=None, headers=None):
                     sent_payloads.append(dict(json))
-                    return _FakeResp()
+                    return _FakeResp(dict(json))
 
             sim.session = _FakeSession()
             orig_send = sim._send_ftms
@@ -207,6 +214,77 @@ class TestGuestSwarm(unittest.TestCase):
             # elapsedTimeMs présent et cohérent avec le temps réel
             self.assertIn("elapsedTimeMs", sent_payloads[-1])
             self.assertGreaterEqual(sent_payloads[-1]["elapsedTimeMs"], 1500)
+            self.assertTrue(guest.server_finished)
+
+        asyncio.run(_run())
+
+    def test_guest_waits_for_server_finish_and_skips_room_leave_when_finished(self):
+        """
+        Vérifie qu'un kayak simulé ne quitte PAS prématurément avant `isFinished: true`
+        du serveur (même si le serveur renvoie encore 980m sur le 1er paquet `finished`),
+        et n'appelle PAS `/api/rooms/leave` après une arrivée officielle (évite les faux DNF).
+        """
+        async def _run():
+            sim = GuestSwarmSimulator(
+                pin_code="FIN99",
+                guest_count=1,
+                max_pace_sec=110.0,
+                min_pace_sec=110.0,
+                backend_url="http://localhost:3000",
+            )
+            guest = sim.guests[0]
+            guest.created = True
+            guest.race_id = "race_fin99"
+            guest.device_token = "tok_fin99"
+            guest.target_distance = 5
+
+            called_urls = []
+            finish_attempts = 0
+
+            class _FakeResp:
+                def __init__(self, body):
+                    self.status = 200
+                    self._body = body
+
+                async def __aenter__(self):
+                    return self
+
+                async def __aexit__(self, *args):
+                    return False
+
+                async def json(self, content_type=None):
+                    return self._body
+
+                async def read(self):
+                    return b"{}"
+
+            class _FakeSession:
+                def post(self, url, json=None, headers=None):
+                    nonlocal finish_attempts
+                    called_urls.append(url)
+                    if url.endswith("/api/garmin/boost"):
+                        if (json or {}).get("status") == "finished":
+                            finish_attempts += 1
+                            # 1ère tentative : serveur encore juste derrière la ligne (4m/5m)
+                            if finish_attempts == 1:
+                                return _FakeResp({"accepted": True, "normDistM": 4, "isFinished": False})
+                            # 2ème tentative : serveur confirme le franchissement
+                            return _FakeResp({"accepted": True, "normDistM": 5, "isFinished": True})
+                        return _FakeResp({"accepted": True, "normDistM": 3, "isFinished": False})
+                    return _FakeResp({"success": True})
+
+            sim.session = _FakeSession()
+            await asyncio.wait_for(sim._run_race(guest), timeout=6.0)
+            self.assertGreaterEqual(finish_attempts, 2)
+            self.assertTrue(guest.server_finished)
+            self.assertEqual(guest.state, "FINISHED")
+
+            await sim._cleanup_guest(guest)
+            # Aucun POST /api/rooms/leave ne doit être envoyé après une arrivée confirmée
+            self.assertFalse(any(u.endswith("/api/rooms/leave") for u in called_urls))
+            # Le deviceToken temporaire reste révoqué proprement
+            self.assertTrue(any(u.endswith("/api/garmin/reset") for u in called_urls))
+            self.assertEqual(guest.state, "FINISHED")
 
         asyncio.run(_run())
 
