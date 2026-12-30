@@ -10,7 +10,8 @@ const AVAILABLE_INFOGRAPHIC_LANGS: ReadonlySet<SupportedLang> = new Set([
   'de',
   'es',
   'it',
-  'pt'
+  'pt',
+  'nl'
 ]);
 
 @Component({

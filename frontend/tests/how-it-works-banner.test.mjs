@@ -15,9 +15,9 @@ const bannerTsPath = path.join(bannerDir, 'how-it-works-banner.component.ts');
 const bannerHtmlPath = path.join(bannerDir, 'how-it-works-banner.component.html');
 const bannerCssPath = path.join(bannerDir, 'how-it-works-banner.component.css');
 
-const LANGS = ['fr', 'en', 'de', 'es', 'it', 'pt'];
+const LANGS = ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl'];
 
-test('How-it-works assets: all 6 languages have optimized banner and HD WebP variants alongside JPG fallbacks', () => {
+test('How-it-works assets: all 7 languages have optimized banner and HD WebP variants alongside JPG fallbacks', () => {
   for (const lang of LANGS) {
     const jpgPath = path.join(infographicsDir, `how-it-works-${lang}.jpg`);
     const bannerWebpPath = path.join(infographicsDir, `how-it-works-${lang}-banner.webp`);
