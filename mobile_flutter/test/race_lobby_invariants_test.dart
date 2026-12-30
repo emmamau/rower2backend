@@ -19,7 +19,68 @@ import 'package:rower_race_mobile/features/race/widgets/regatta_3d_hud_overlay.d
 class _FakeApiClient implements ApiClient {
   List<Map<String, dynamic>> leaderboardResponse = const [];
   Map<String, dynamic> privateRaceResponse = const {};
+  Map<String, dynamic> nextPublicRaceResponse = const {};
   int startPrivateRaceCalls = 0;
+  int joinPublicRaceCalls = 0;
+  int leaveRoomCalls = 0;
+
+  @override
+  Future<Response> getNextPublicRace() async {
+    return Response(
+      requestOptions: RequestOptions(path: '/api/race/next'),
+      statusCode: 200,
+      data: nextPublicRaceResponse.isNotEmpty
+          ? nextPublicRaceResponse
+          : {
+              'race': {
+                'id': 'RACE_PUB_WATCH_1',
+                'status': 'in_progress',
+                'targetDistance': 2000,
+                'participants': [
+                  {'lane': 1, 'userId': 'alice', 'name': 'Alice', 'dist': 250, 'status': 'in_progress'},
+                  {'lane': 2, 'userId': 'bob', 'name': 'Bob', 'dist': 210, 'status': 'in_progress'},
+                ],
+              },
+              'isRaceInProgress': true,
+              'secondsRemaining': 0,
+              'remainingSeconds': 3000,
+              'targetDistance': 2000,
+            },
+    );
+  }
+
+  @override
+  Future<Response> joinPublicRace({
+    required String userId,
+    required String userName,
+    required String deviceId,
+    String? deviceToken,
+    String action = 'join',
+  }) async {
+    joinPublicRaceCalls++;
+    return Response(
+      requestOptions: RequestOptions(path: '/api/race/join'),
+      statusCode: 200,
+      data: {'success': true, 'raceId': 'RACE_PUB_WATCH_1', 'userId': userId, 'lane': 3},
+    );
+  }
+
+  @override
+  Future<Response> leaveRoom({
+    required String roomId,
+    required String userId,
+    String? deviceToken,
+    String? socketId,
+    bool? detachOnly,
+    bool? forceAbandon,
+  }) async {
+    leaveRoomCalls++;
+    return Response(
+      requestOptions: RequestOptions(path: '/api/rooms/$roomId/leave'),
+      statusCode: 200,
+      data: {'success': true},
+    );
+  }
 
   @override
   Future<Response> getRaceLeaderboard(String raceId) async {
@@ -621,6 +682,76 @@ void main() {
         reason: 'Pure spectator must not spawn a phantom local kayak',
       );
       expect(controller.state.racers, hasLength(1));
+    });
+
+    test('Hot Start "Voir" (watchPublicRace) enters pure spectator mode without registering a rower or leaving server room', () async {
+      final api = _FakeApiClient();
+      api.leaderboardResponse = [
+        {'lane': 1, 'userId': 'alice', 'name': 'Alice', 'dist': 300, 'status': 'in_progress'},
+        {'lane': 2, 'userId': 'other_manu', 'name': 'Manu', 'dist': 280, 'status': 'in_progress'},
+      ];
+      final socket = _FakeSocketService();
+      final ble = _FakeBleService();
+      final storage = _FakeStorage();
+
+      final controller = RaceController(api, socket, ble, storage, 'Manu');
+      addTearDown(() {
+        controller.dispose();
+        socket.dispose();
+        ble.dispose();
+      });
+
+      await controller.watchPublicRace();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(api.joinPublicRaceCalls, 0, reason: 'watchPublicRace must never call POST /api/race/join');
+      expect(controller.state.isSpectatorOnly, isTrue);
+      expect(controller.state.myUserId, isEmpty);
+      expect(controller.state.myAssignedLane, 0);
+      expect(controller.state.racers.map((r) => r.userId).toList(), isNot(contains('player_1')));
+
+      // Leaderboard update containing another racer with same displayName must not hijack spectator identity
+      socket.leaderboardController.add(
+        LeaderboardPayload(
+          raceId: 'RACE_PUB_WATCH_1',
+          leaderboard: [
+            LiveRacerMetric(
+              lane: 1,
+              userId: 'alice',
+              name: 'Alice',
+              dist: 420,
+              exactDist: 420,
+              split: 120,
+              watts: 210,
+              spm: 26,
+              status: 'in_progress',
+            ),
+            LiveRacerMetric(
+              lane: 2,
+              userId: 'other_manu',
+              name: 'Manu',
+              dist: 400,
+              exactDist: 400,
+              split: 122,
+              watts: 200,
+              spm: 25,
+              status: 'in_progress',
+            ),
+          ],
+          seq: 1,
+          timestamp: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(controller.state.isSpectatorOnly, isTrue);
+      expect(controller.state.myUserId, isEmpty);
+      expect(controller.state.myAssignedLane, 0);
+      expect(controller.state.racers, hasLength(2));
+
+      // Leaving pure spectator view must NOT send a server leaveRoom request
+      await controller.leavePublicRace();
+      expect(api.leaveRoomCalls, 0);
     });
   });
 }

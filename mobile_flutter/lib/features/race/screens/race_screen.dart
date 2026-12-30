@@ -844,9 +844,11 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
 
-    final myUserId = sessionState.myUserId.isNotEmpty
-        ? sessionState.myUserId
-        : (authState.value?.id ?? 'usr_me');
+    final myUserId = sessionState.isSpectatorOnly
+        ? ''
+        : (sessionState.myUserId.isNotEmpty
+            ? sessionState.myUserId
+            : (authState.value?.id ?? 'usr_me'));
     if (sessionState.raceId != _lastCameraRaceId) {
       final nextRaceId = sessionState.raceId;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1176,6 +1178,21 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                                 !sessionState.isSpectatorOnly)
                               _buildFirstStrokeWaitingPill(i18n),
                           ],
+                        ),
+                      ),
+                    if (!showHotStartOverlay && sessionState.isSpectatorOnly)
+                      Positioned(
+                        top: cutoutPadding.top + 54,
+                        left: 16,
+                        right: 16,
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 460),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: _buildSpectatorBanner(sessionState),
+                            ),
+                          ),
                         ),
                       ),
                     if (!showHotStartOverlay && regattaPrefs.enableSpeaker3D)

@@ -775,7 +775,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
                 : RacePhase.lobbyWaiting),
         raceId: raceId,
         myUserId: '',
-        myAssignedLane: 1,
+        myAssignedLane: 0,
         countdownSeconds: syncedCd,
         startAtServerMs: startAtMs,
         clearStartAtServerMs: startAtMs == null,
@@ -2279,8 +2279,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
   Future<void> leavePublicRace() async {
     final leavingRaceId = state.raceId;
     final leavingMyUserId = state.myUserId;
+    final wasPureSpectator = state.isSpectatorOnly && leavingMyUserId.isEmpty;
     reset();
-    if (leavingRaceId.isEmpty) return;
+    if (leavingRaceId.isEmpty || wasPureSpectator) return;
     try {
       final userId = leavingMyUserId.isNotEmpty
           ? leavingMyUserId
@@ -2700,10 +2701,12 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
     _lastLeaderboardUpdateMs = DateTime.now().millisecondsSinceEpoch;
     final merged = _mergeWithExistingRacers(payload.leaderboard);
-    final localIdx = _findLocalPlayerIndex(merged);
-    final resolvedMyUserId = (localIdx >= 0 && merged[localIdx].userId.trim().isNotEmpty)
-        ? merged[localIdx].userId.trim()
-        : state.myUserId;
+    final localIdx = state.isSpectatorOnly ? -1 : _findLocalPlayerIndex(merged);
+    final resolvedMyUserId = state.isSpectatorOnly
+        ? ''
+        : ((localIdx >= 0 && merged[localIdx].userId.trim().isNotEmpty)
+            ? merged[localIdx].userId.trim()
+            : state.myUserId);
     final rankData = computeLiveRankAndGaps(merged, resolvedMyUserId);
 
     bool nextReadOnly = state.isReadOnlyViewer;
@@ -2843,9 +2846,11 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final preserveOfficialRanking =
         state.phase == RacePhase.finished && state.finalLeaderboard.isNotEmpty;
 
-    final resolvedMyLane = (localIdx >= 0 && merged[localIdx].lane > 0)
-        ? merged[localIdx].lane
-        : state.myAssignedLane;
+    final resolvedMyLane = state.isSpectatorOnly
+        ? 0
+        : ((localIdx >= 0 && merged[localIdx].lane > 0)
+            ? merged[localIdx].lane
+            : state.myAssignedLane);
 
     state = state.copyWith(
       phase: nextPhase,
