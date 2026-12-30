@@ -24,17 +24,24 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Set
 import aiohttp
 
 from guest_swarm import (
+    DEFAULT_PUBLIC_PACE_SEC,
     FASTEST_PACE_SEC,
     MAX_GUESTS,
     MIN_GUESTS,
+    PUBLIC_RACE_PIN,
     SLOWEST_PACE_SEC,
     format_pace_mmss,
+    is_public_race_pin,
     parse_pace_mmss,
 )
 
 TELEGRAM_API_BASE = "https://api.telegram.org"
 
+DEFAULT_PUBLIC_GUEST_COUNT = 1
+DEFAULT_PUBLIC_PACE_STR = format_pace_mmss(DEFAULT_PUBLIC_PACE_SEC)  # "2:30"
+
 _PIN_REGEX = re.compile(r"^[A-Z0-9_-]{3,16}$")
+_INT_REGEX = re.compile(r"^\d{1,3}$")
 _PACE_REGEX = re.compile(r"^\d{1,2}:[0-5]\d$")
 _PACE_RANGE_REGEX = re.compile(r"^(\d{1,2}:[0-5]\d)\s*[-/→]\s*(\d{1,2}:[0-5]\d)$")
 
@@ -82,6 +89,7 @@ class ParsedSimRequest:
     min_pace: str = "3:30"
     min_pace_sec: float = SLOWEST_PACE_SEC
     human_names: bool = False
+    is_public: bool = False
 
 
 @dataclass
@@ -107,14 +115,15 @@ def _validate_sim_args(
     pace_min_raw: Optional[str] = None,
     human_names: bool = False,
 ) -> ParsedTelegramCommand:
-    pin = pin_raw.strip().upper()
-    if not _PIN_REGEX.fullmatch(pin):
+    is_public = is_public_race_pin(pin_raw)
+    pin = PUBLIC_RACE_PIN if is_public else pin_raw.strip().upper()
+    if not is_public and not _PIN_REGEX.fullmatch(pin):
         return ParsedTelegramCommand(
             action="error",
             error=(
                 f"Code PIN invalide : '{pin_raw}'.\n"
-                "Attendu : 3 à 16 caractères alphanumériques (ex. A8K9Z).\n"
-                "Exemple : /sim A8K9Z 15 1:50 2:20"
+                "Attendu : 3 à 16 caractères alphanumériques (ex. A8K9Z), ou aucun PIN pour la course publique.\n"
+                "Exemples : /sim | /sim 5 2:10 | /sim A8K9Z 15 1:50 2:20"
             ),
         )
 
@@ -126,7 +135,7 @@ def _validate_sim_args(
             error=(
                 f"Nombre de joueurs invalide : '{count_raw}'.\n"
                 f"Attendu : un entier entre {MIN_GUESTS} et {MAX_GUESTS}.\n"
-                "Exemple : /sim A8K9Z 15 1:50 2:20"
+                "Exemples : /sim 5 2:10 | /sim A8K9Z 15 1:50 2:20"
             ),
         )
 
@@ -155,7 +164,7 @@ def _validate_sim_args(
     except ValueError as exc:
         return ParsedTelegramCommand(
             action="error",
-            error=f"{exc}\nExemple : /sim A8K9Z 15 1:50 2:20",
+            error=f"{exc}\nExemples : /sim 5 2:10 | /sim A8K9Z 15 1:50 2:20",
         )
 
     # Réordonne automatiquement : max_pace = plus rapide (sec plus petite), min_pace = plus lente
@@ -172,7 +181,150 @@ def _validate_sim_args(
             min_pace=format_pace_mmss(slowest_sec),
             min_pace_sec=slowest_sec,
             human_names=bool(human_names),
+            is_public=is_public,
         ),
+    )
+
+
+def _is_pace_or_range(token: str) -> bool:
+    clean = token.strip()
+    return bool(_PACE_REGEX.fullmatch(clean) or _PACE_RANGE_REGEX.fullmatch(clean))
+
+
+def _parse_sim_args(args: List[str]) -> ParsedTelegramCommand:
+    """
+    Parse les arguments de `/sim` avec la course publique comme cible par défaut :
+      - `/sim`                                  -> Course publique, 1 joueur, allure 2:30
+      - `/sim [humain]`                         -> Course publique, 1 joueur, allure 2:30
+      - `/sim <nb> [humain]`                    -> Course publique, <nb> joueurs, allure 2:30
+      - `/sim <allure> [allure_min] [humain]`   -> Course publique, 1 joueur, allure(s)
+      - `/sim <nb> <allure_max> [allure_min]`   -> Course publique, <nb> joueurs, allure(s)
+      - `/sim <PIN> <nb> <allure_max> [min]`    -> Salon privé PIN
+    """
+    filtered_args, human_names = _extract_human_flag(args)
+
+    # 0 argument -> 1 joueur simulé sur la course publique à 2:30
+    if not filtered_args:
+        return _validate_sim_args(
+            PUBLIC_RACE_PIN,
+            str(DEFAULT_PUBLIC_GUEST_COUNT),
+            DEFAULT_PUBLIC_PACE_STR,
+            DEFAULT_PUBLIC_PACE_STR,
+            human_names=human_names,
+        )
+
+    # Support des arguments nommés (pin=..., count=..., max=..., min=...)
+    if any("=" in a for a in filtered_args):
+        kv: Dict[str, str] = {}
+        positionals: List[str] = []
+        for a in filtered_args:
+            if "=" in a:
+                k, v = a.split("=", 1)
+                kv[k.strip().lower()] = v.strip()
+            else:
+                positionals.append(a.strip())
+        pin_val = kv.get("pin") or kv.get("code") or (positionals[0] if len(positionals) >= 3 else PUBLIC_RACE_PIN)
+        count_val = kv.get("count") or kv.get("nb") or kv.get("guests") or str(DEFAULT_PUBLIC_GUEST_COUNT)
+        max_val = kv.get("max") or kv.get("pace") or kv.get("max_pace") or DEFAULT_PUBLIC_PACE_STR
+        min_val = kv.get("min") or kv.get("min_pace")
+        if min_val is None and "max" not in kv and "pace" not in kv and "max_pace" not in kv:
+            min_val = DEFAULT_PUBLIC_PACE_STR
+        return _validate_sim_args(pin_val, count_val, max_val, min_val, human_names=human_names)
+
+    first = filtered_args[0].strip()
+
+    # Mot-clé explicite "public" / "publique" / "pub" en 1er argument
+    if is_public_race_pin(first):
+        rest = filtered_args[1:]
+        if not rest:
+            return _validate_sim_args(
+                PUBLIC_RACE_PIN,
+                str(DEFAULT_PUBLIC_GUEST_COUNT),
+                DEFAULT_PUBLIC_PACE_STR,
+                DEFAULT_PUBLIC_PACE_STR,
+                human_names=human_names,
+            )
+        if len(rest) == 1:
+            if _is_pace_or_range(rest[0]):
+                p_min = None if _PACE_RANGE_REGEX.fullmatch(rest[0].strip()) else rest[0].strip()
+                return _validate_sim_args(PUBLIC_RACE_PIN, str(DEFAULT_PUBLIC_GUEST_COUNT), rest[0], p_min, human_names=human_names)
+            return _validate_sim_args(PUBLIC_RACE_PIN, rest[0], DEFAULT_PUBLIC_PACE_STR, DEFAULT_PUBLIC_PACE_STR, human_names=human_names)
+        if len(rest) == 2:
+            if _is_pace_or_range(rest[0]) and _PACE_REGEX.fullmatch(rest[1].strip()):
+                return _validate_sim_args(PUBLIC_RACE_PIN, str(DEFAULT_PUBLIC_GUEST_COUNT), rest[0], rest[1], human_names=human_names)
+            return _validate_sim_args(PUBLIC_RACE_PIN, rest[0], rest[1], None, human_names=human_names)
+        return _validate_sim_args(PUBLIC_RACE_PIN, rest[0], rest[1], rest[2], human_names=human_names)
+
+    # 1 argument : soit un nombre de joueurs (ex. /sim 5), soit une allure (ex. /sim 2:05 ou /sim 1:55-2:15)
+    if len(filtered_args) == 1:
+        if _is_pace_or_range(first):
+            p_min = None if _PACE_RANGE_REGEX.fullmatch(first) else first
+            return _validate_sim_args(
+                PUBLIC_RACE_PIN,
+                str(DEFAULT_PUBLIC_GUEST_COUNT),
+                first,
+                p_min,
+                human_names=human_names,
+            )
+        if _INT_REGEX.fullmatch(first):
+            return _validate_sim_args(
+                PUBLIC_RACE_PIN,
+                first,
+                DEFAULT_PUBLIC_PACE_STR,
+                DEFAULT_PUBLIC_PACE_STR,
+                human_names=human_names,
+            )
+        return ParsedTelegramCommand(
+            action="error",
+            error=(
+                "Paramètres incomplets.\n"
+                "Course publique : /sim | /sim <nb> | /sim <nb> <allure_max> [allure_min] [humain]\n"
+                "Salon privé : /sim <PIN> <nb> <allure_max> [allure_min] [humain]"
+            ),
+        )
+
+    # 2 arguments :
+    # - "<nb> <allure_max>" (course publique)
+    # - "<allure_max> <allure_min>" (course publique, 1 joueur)
+    if len(filtered_args) == 2:
+        second = filtered_args[1].strip()
+        if _INT_REGEX.fullmatch(first):
+            return _validate_sim_args(PUBLIC_RACE_PIN, first, second, None, human_names=human_names)
+        if _is_pace_or_range(first) and _PACE_REGEX.fullmatch(second):
+            return _validate_sim_args(
+                PUBLIC_RACE_PIN,
+                str(DEFAULT_PUBLIC_GUEST_COUNT),
+                first,
+                second,
+                human_names=human_names,
+            )
+        return ParsedTelegramCommand(
+            action="error",
+            error=(
+                "Paramètres manquants.\n"
+                "Usage course publique : /sim [nb_joueurs] [allure_max] [allure_min] [humain]\n"
+                "Usage salon privé : /sim <PIN> <nb_joueurs> <allure_max> [allure_min] [humain]\n"
+                "Exemples : /sim | /sim 5 2:10 | /sim A8K9Z 15 1:50 2:20 humain"
+            ),
+        )
+
+    # 3 arguments :
+    # - "<nb> <allure_max> <allure_min>" (course publique) si arg0 est un entier 1..3 chiffres et arg1+arg2 sont des allures
+    # - sinon "<PIN> <nb> <allure_max>" (salon privé)
+    if len(filtered_args) == 3:
+        second = filtered_args[1].strip()
+        third = filtered_args[2].strip()
+        if _INT_REGEX.fullmatch(first) and _PACE_REGEX.fullmatch(second) and _PACE_REGEX.fullmatch(third):
+            return _validate_sim_args(PUBLIC_RACE_PIN, first, second, third, human_names=human_names)
+        return _validate_sim_args(first, second, third, None, human_names=human_names)
+
+    # 4+ arguments : "<PIN> <nb> <allure_max> <allure_min>"
+    return _validate_sim_args(
+        filtered_args[0],
+        filtered_args[1],
+        filtered_args[2],
+        filtered_args[3],
+        human_names=human_names,
     )
 
 
@@ -225,33 +377,43 @@ def parse_telegram_command(text: Optional[str]) -> ParsedTelegramCommand:
         if cmd == "/key":
             return ParsedTelegramCommand(action="key", arg=args[0].strip() if args else "")
         if cmd in ("/sim", "/simulate", "/swarm"):
-            filtered_args, human_names = _extract_human_flag(args)
-            if len(filtered_args) < 3:
-                return ParsedTelegramCommand(
-                    action="error",
-                    error=(
-                        "Paramètres manquants.\n"
-                        "Usage : /sim <PIN> <nb_joueurs> <allure_max> [allure_min] [humain]\n"
-                        "Exemple : /sim A8K9Z 15 1:50 2:20 humain\n"
-                        f"(joueurs : {MIN_GUESTS}..{MAX_GUESTS}, allures /500m : "
-                        f"{format_pace_mmss(FASTEST_PACE_SEC)}..{format_pace_mmss(SLOWEST_PACE_SEC)})"
-                    ),
-                )
-            # Supporte aussi pin=A8K9Z count=15 max=1:50 min=2:20 human=true
-            cleaned = [a.split("=", 1)[1] if "=" in a else a for a in filtered_args[:4]]
-            pace_min_arg = cleaned[3] if len(cleaned) >= 4 else None
-            return _validate_sim_args(cleaned[0], cleaned[1], cleaned[2], pace_min_arg, human_names=human_names)
+            return _parse_sim_args(args)
 
         return ParsedTelegramCommand(
             action="error",
             error="Commande inconnue. Envoyez /help pour voir les commandes disponibles.",
         )
 
-    # Format court sans slash : "<PIN> <nb_joueurs> <allure_max> [allure_min] [humain]"
+    # Raccourci sans slash commençant par "sim" / "simulate" / "swarm"
+    if first.lower() in ("sim", "simulate", "swarm"):
+        return _parse_sim_args(parts[1:])
+
+    # Format court sans slash :
+    # - "<nb_joueurs> <allure_max> [allure_min] [humain]" (course publique par défaut)
+    # - "<PIN> <nb_joueurs> <allure_max> [allure_min] [humain]" (salon privé)
     short_parts, human_names = _extract_human_flag(parts)
-    if len(short_parts) == 3 and (
-        _PACE_REGEX.fullmatch(short_parts[2].strip()) or _PACE_RANGE_REGEX.fullmatch(short_parts[2].strip())
+    if (
+        len(short_parts) == 2
+        and _INT_REGEX.fullmatch(short_parts[0].strip())
+        and _is_pace_or_range(short_parts[1])
     ):
+        return _validate_sim_args(
+            PUBLIC_RACE_PIN,
+            short_parts[0],
+            short_parts[1],
+            human_names=human_names,
+        )
+    if len(short_parts) == 3 and (
+        _is_pace_or_range(short_parts[2])
+    ):
+        if _INT_REGEX.fullmatch(short_parts[0].strip()) and _PACE_REGEX.fullmatch(short_parts[1].strip()) and _PACE_REGEX.fullmatch(short_parts[2].strip()):
+            return _validate_sim_args(
+                PUBLIC_RACE_PIN,
+                short_parts[0],
+                short_parts[1],
+                short_parts[2],
+                human_names=human_names,
+            )
         return _validate_sim_args(short_parts[0], short_parts[1], short_parts[2], human_names=human_names)
     if (
         len(short_parts) == 4
@@ -270,8 +432,8 @@ def parse_telegram_command(text: Optional[str]) -> ParsedTelegramCommand:
         action="error",
         error=(
             "Format non reconnu.\n"
-            "Envoyez : /sim <PIN> <nb_joueurs> <allure_max> [allure_min] [humain]\n"
-            "Ou directement : A8K9Z 15 1:50 2:20 humain\n"
+            "Course publique (défaut) : /sim | /sim 5 2:10 | /sim 5 1:55 2:20 humain\n"
+            "Salon privé : /sim <PIN> <nb_joueurs> <allure_max> [allure_min] [humain]\n"
             "Tapez /help pour l'aide complète."
         ),
     )
@@ -289,6 +451,8 @@ def format_swarm_status_message(status_data: Dict[str, Any]) -> str:
     counts = snap.get("counts") or {}
     metrics = snap.get("metrics") or {}
     pin = snap.get("pin_code", "?")
+    is_pub = bool(snap.get("is_public_race")) or is_public_race_pin(str(pin))
+    target_label = "Course publique" if is_pub else f"PIN {pin}"
     total = snap.get("guest_count", 0)
     max_pace = snap.get("max_pace", "?")
     min_pace = snap.get("min_pace", format_pace_mmss(SLOWEST_PACE_SEC))
@@ -297,7 +461,7 @@ def format_swarm_status_message(status_data: Dict[str, Any]) -> str:
     waiting_total = int(counts.get("waiting", 0)) + int(counts.get("countdown", 0))
     errors_total = int(counts.get("errors", counts.get("error", 0)))
     lines = [
-        f"🚣 Simulation {state_label} — PIN {pin}",
+        f"🚣 Simulation {state_label} — {target_label}",
         f"• Joueurs : {counts.get('created', 0)}/{total} créés (allures {max_pace} → {min_pace}/500m)",
         f"• En attente : {waiting_total} (WS connectés : {counts.get('ws_connected', 0)})",
         f"• En course : {counts.get('racing', 0)} | Arrivés : {counts.get('finished', 0)}",
@@ -465,7 +629,11 @@ class TelegramSimulatorBot:
     def _build_help_text(self) -> str:
         return (
             "🚣 Simulateur RowerRace — Commandes Telegram\n\n"
-            "• Lancer une simulation :\n"
+            "• Course publique (par défaut sans code PIN) :\n"
+            "  /sim → 1 joueur simulé sur la course publique à 2:30/500m\n"
+            "  /sim <nb_joueurs> [allure_max] [allure_min] [humain]\n"
+            "  ex. : /sim 5 | /sim 5 2:10 | /sim 10 1:55 2:20 humain\n\n"
+            "• Salon privé (avec code PIN) :\n"
             "  /sim <PIN> <nb_joueurs> <allure_max> [allure_min] [humain]\n"
             "  ou directement : A8K9Z 15 1:50 2:20 humain\n"
             "  ou avec tiret  : A8K9Z 15 1:50-2:20 humain\n"
@@ -585,9 +753,14 @@ class TelegramSimulatorBot:
                 if sim_req.human_names
                 else "• Mode : 🤖 Invités standard (SimGuest_001…)\n"
             )
+            target_line = (
+                "• Cible : 🌍 Course publique\n"
+                if sim_req.is_public or is_public_race_pin(sim_req.pin_code)
+                else f"• Code PIN : {sim_req.pin_code}\n"
+            )
             reply = (
                 f"🚀 Simulation lancée !\n"
-                f"• Code PIN : {sim_req.pin_code}\n"
+                f"{target_line}"
                 f"• Joueurs simulés : {sim_req.guest_count}\n"
                 f"• Plage d'allures : {pace_range}\n"
                 f"{mode_line}"

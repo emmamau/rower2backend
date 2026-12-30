@@ -18,6 +18,8 @@ from guest_swarm import (
     GuestSwarmSimulator,
     MIN_GUESTS,
     MAX_GUESTS,
+    PUBLIC_RACE_PIN,
+    is_public_race_pin,
     parse_pace_mmss,
 )
 from telegram_bot import TelegramSimulatorBot
@@ -91,9 +93,7 @@ async def _launch_guest_swarm_internal(
     if _guest_swarm_task is not None and not _guest_swarm_task.done():
         raise HTTPException(status_code=409, detail="Un essaim d'invités est déjà en cours. Arrêtez-le d'abord.")
 
-    clean_pin = (pin_code or "").strip().upper()
-    if not clean_pin:
-        raise HTTPException(status_code=400, detail="Le code PIN cible est obligatoire.")
+    clean_pin = PUBLIC_RACE_PIN if is_public_race_pin(pin_code) else (pin_code or "").strip().upper()
 
     count_val = int(guest_count)
     if count_val < MIN_GUESTS or count_val > MAX_GUESTS:
@@ -147,9 +147,10 @@ async def _launch_guest_swarm_internal(
                     pass
 
     _guest_swarm_task = asyncio.create_task(_runner())
+    target_desc = "la course publique" if is_public_race_pin(clean_pin) else f"le code PIN {clean_pin}"
     return {
         "success": True,
-        "message": f"Essaim de {count_val} invité(s) engagé sur le code PIN {clean_pin}.",
+        "message": f"Essaim de {count_val} invité(s) engagé sur {target_desc}.",
         "status": _guest_swarm.get_status_snapshot(),
     }
 
@@ -759,10 +760,10 @@ async def reset_users(req: ResetUsersRequest):
     )
 
 class GuestSwarmStartRequest(BaseModel):
-    pin_code: str
-    guest_count: int = 10
-    max_pace: str = "2:00"
-    min_pace: Optional[str] = "3:30"
+    pin_code: Optional[str] = PUBLIC_RACE_PIN
+    guest_count: int = 1
+    max_pace: str = "2:30"
+    min_pace: Optional[str] = "2:30"
     human_names: Optional[bool] = False
     stagger_ms: Optional[int] = 100
 

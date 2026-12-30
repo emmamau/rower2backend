@@ -107,6 +107,82 @@ class TestTelegramBotParsing(unittest.TestCase):
         self.assertEqual(cmd6.action, "sim")
         self.assertFalse(cmd6.sim.human_names)
 
+    def test_parse_sim_public_default_and_no_args(self):
+        # /sim sans paramètre -> 1 joueur sur la course publique à 2:30
+        cmd_empty = parse_telegram_command("/sim")
+        self.assertEqual(cmd_empty.action, "sim")
+        self.assertIsNotNone(cmd_empty.sim)
+        self.assertTrue(cmd_empty.sim.is_public)
+        self.assertEqual(cmd_empty.sim.pin_code, "PUBLIC")
+        self.assertEqual(cmd_empty.sim.guest_count, 1)
+        self.assertEqual(cmd_empty.sim.max_pace, "2:30")
+        self.assertEqual(cmd_empty.sim.min_pace, "2:30")
+        self.assertEqual(cmd_empty.sim.max_pace_sec, 150.0)
+        self.assertFalse(cmd_empty.sim.human_names)
+
+        # Raccourci "sim" sans slash ni paramètre
+        cmd_short_sim = parse_telegram_command("sim")
+        self.assertEqual(cmd_short_sim.action, "sim")
+        self.assertTrue(cmd_short_sim.sim.is_public)
+        self.assertEqual(cmd_short_sim.sim.guest_count, 1)
+        self.assertEqual(cmd_short_sim.sim.max_pace, "2:30")
+
+        # /sim humain -> 1 joueur humain sur la course publique à 2:30
+        cmd_human_only = parse_telegram_command("/sim humain")
+        self.assertEqual(cmd_human_only.action, "sim")
+        self.assertTrue(cmd_human_only.sim.is_public)
+        self.assertEqual(cmd_human_only.sim.guest_count, 1)
+        self.assertEqual(cmd_human_only.sim.max_pace, "2:30")
+        self.assertTrue(cmd_human_only.sim.human_names)
+
+        # /sim <nb> -> N joueurs sur la course publique à 2:30
+        cmd_count = parse_telegram_command("/sim 6")
+        self.assertEqual(cmd_count.action, "sim")
+        self.assertTrue(cmd_count.sim.is_public)
+        self.assertEqual(cmd_count.sim.guest_count, 6)
+        self.assertEqual(cmd_count.sim.max_pace, "2:30")
+        self.assertEqual(cmd_count.sim.min_pace, "2:30")
+
+        # /sim <allure> -> 1 joueur sur la course publique à l'allure demandée
+        cmd_pace = parse_telegram_command("/sim 2:05")
+        self.assertEqual(cmd_pace.action, "sim")
+        self.assertTrue(cmd_pace.sim.is_public)
+        self.assertEqual(cmd_pace.sim.guest_count, 1)
+        self.assertEqual(cmd_pace.sim.max_pace, "2:05")
+        self.assertEqual(cmd_pace.sim.min_pace, "2:05")
+
+        # /sim <nb> <allure_max> [allure_min] [humain] -> course publique
+        cmd_pub_2 = parse_telegram_command("/sim 8 2:00")
+        self.assertEqual(cmd_pub_2.action, "sim")
+        self.assertTrue(cmd_pub_2.sim.is_public)
+        self.assertEqual(cmd_pub_2.sim.guest_count, 8)
+        self.assertEqual(cmd_pub_2.sim.max_pace, "2:00")
+        self.assertEqual(cmd_pub_2.sim.min_pace, "3:30")
+
+        cmd_pub_3 = parse_telegram_command("/sim 8 1:55 2:20 humain")
+        self.assertEqual(cmd_pub_3.action, "sim")
+        self.assertTrue(cmd_pub_3.sim.is_public)
+        self.assertEqual(cmd_pub_3.sim.guest_count, 8)
+        self.assertEqual(cmd_pub_3.sim.max_pace, "1:55")
+        self.assertEqual(cmd_pub_3.sim.min_pace, "2:20")
+        self.assertTrue(cmd_pub_3.sim.human_names)
+
+        # Format court sans slash et sans PIN : "10 1:55 2:20 humain"
+        cmd_short_pub = parse_telegram_command("10 1:55 2:20 humain")
+        self.assertEqual(cmd_short_pub.action, "sim")
+        self.assertTrue(cmd_short_pub.sim.is_public)
+        self.assertEqual(cmd_short_pub.sim.guest_count, 10)
+        self.assertEqual(cmd_short_pub.sim.max_pace, "1:55")
+        self.assertEqual(cmd_short_pub.sim.min_pace, "2:20")
+        self.assertTrue(cmd_short_pub.sim.human_names)
+
+        # Mot-clé explicite "public"
+        cmd_explicit_pub = parse_telegram_command("/sim public 4 2:10")
+        self.assertEqual(cmd_explicit_pub.action, "sim")
+        self.assertTrue(cmd_explicit_pub.sim.is_public)
+        self.assertEqual(cmd_explicit_pub.sim.guest_count, 4)
+        self.assertEqual(cmd_explicit_pub.sim.max_pace, "2:10")
+
     def test_parse_sim_key_value_args(self):
         cmd = parse_telegram_command("/sim pin=XYZ99 count=12 max=1:50 min=2:20")
         self.assertEqual(cmd.action, "sim")
@@ -228,6 +304,12 @@ class TestTelegramBotLifecycle(unittest.TestCase):
     def test_full_sim_status_completion_and_stop_flow(self):
         async def _run():
             bot, state = self._build_bot(allowed_chats="111")
+
+            # Launch public default with /sim (no args)
+            reply_pub = await bot.handle_message({"chat": {"id": 111}, "text": "/sim"})
+            self.assertEqual(state["started_args"], ("PUBLIC", 1, "2:30", "2:30", False))
+            self.assertIn("Course publique", reply_pub)
+            self.assertIn("2:30/500m", reply_pub)
 
             # Launch with short format (no slash) with max and min pace
             reply_sim = await bot.handle_message({"chat": {"id": 111}, "text": "A8K9Z 12 1:55 2:20"})

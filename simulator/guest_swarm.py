@@ -46,9 +46,16 @@ from store import GARMIN_MODELS, ROWER_MODELS, split_to_watts  # noqa: E402
 
 SLOWEST_PACE_SEC = 210.0  # 3:30 / 500m
 FASTEST_PACE_SEC = 105.0  # 1:45 / 500m
+DEFAULT_PUBLIC_PACE_SEC = 150.0  # 2:30 / 500m
+PUBLIC_RACE_PIN = "PUBLIC"
 MIN_GUESTS = 1
 MAX_GUESTS = 100
 DEFAULT_BACKEND_URL = "http://localhost:3000"
+
+
+def is_public_race_pin(pin_code: Optional[str]) -> bool:
+    clean = (pin_code or "").strip().upper()
+    return clean in ("", "PUBLIC", "PUBLIQUE", "PUB")
 
 # Vivier de 120 vrais prénoms internationaux (prénom, pays) pour le mode "humains"
 INTERNATIONAL_HUMAN_FIRST_NAMES: List[Tuple[str, str]] = [
@@ -282,6 +289,7 @@ class GuestRacer:
     cleaned: bool = False
     server_finished: bool = False
     server_dist: float = 0.0
+    wait_next_public: bool = False
 
     # Télémétrie temps réel
     current_distance: float = 0.0
@@ -317,7 +325,8 @@ class GuestSwarmSimulator:
         stagger_ms: int = 100,
         send_ready: bool = True,
     ):
-        self.pin_code = pin_code.strip().upper()
+        self.is_public_race = is_public_race_pin(pin_code)
+        self.pin_code = PUBLIC_RACE_PIN if self.is_public_race else pin_code.strip().upper()
         self.guest_count = guest_count
         self.max_pace_sec = min(max_pace_sec, min_pace_sec)
         self.min_pace_sec = max(max_pace_sec, min_pace_sec)
@@ -405,8 +414,96 @@ class GuestSwarmSimulator:
             await self.session.close()
             self.session = None
 
+    async def _join_public_guest(self, guest: GuestRacer) -> bool:
+        """Étape 1 (Course publique) : engagement direct via POST /api/race/join."""
+        assert self.session is not None
+        if self.capacity_reached:
+            guest.state = "ERROR"
+            guest.error_message = "Capacité maximale atteinte pour la course publique"
+            return False
+        guest.state = "CREATING"
+        url = f"{self.backend_url}/api/race/join"
+        payload: Dict[str, Any] = {
+            "userId": guest.user_id,
+            "userName": guest.user_name,
+            "deviceId": guest.device_id,
+            "action": "join",
+        }
+        if guest.country:
+            payload["country"] = guest.country
+        last_exc: Optional[Exception] = None
+        for attempt in range(2):
+            try:
+                t0 = time.perf_counter()
+                async with self.session.post(url, json=payload, headers=self._headers(guest)) as resp:
+                    rtt = (time.perf_counter() - t0) * 1000
+                    data = await resp.json(content_type=None)
+                    msg = str(data.get("message") or data.get("error") or "") if isinstance(data, dict) else ""
+                    self.metrics.record_http(resp.status, rtt, msg)
+
+                    if resp.status == 200 and isinstance(data, dict) and data.get("success", True):
+                        guest.device_token = data.get("deviceToken") or guest.device_token
+                        guest.user_id = str(data.get("userId") or guest.user_id)
+                        guest.user_name = str(data.get("userName") or guest.user_name)
+                        race_obj = data.get("race") if isinstance(data.get("race"), dict) else {}
+                        action = str(data.get("action") or "").strip().lower()
+                        guest.created = True
+                        guest.race_pin = str(race_obj.get("pinCode") or PUBLIC_RACE_PIN)
+
+                        td = data.get("targetDistance") or race_obj.get("targetDistance")
+                        if isinstance(td, (int, float)) and td > 0:
+                            guest.target_distance = int(td)
+
+                        if action == "wait_next":
+                            # Course publique déjà en cours ou en pause : pré-inscrit pour le prochain départ
+                            guest.wait_next_public = True
+                            guest.race_id = str(data.get("raceId") or race_obj.get("id") or "")
+                            guest.state = "WAITING"
+                            return True
+
+                        guest.wait_next_public = False
+                        guest.race_id = str(data.get("raceId") or race_obj.get("id") or PUBLIC_RACE_PIN)
+                        guest.lane = int(data.get("lane") or guest.index)
+                        initial_status = str(
+                            race_obj.get("internalStatus")
+                            or data.get("internalStatus")
+                            or race_obj.get("status")
+                            or data.get("status")
+                            or ""
+                        ).upper()
+                        if data.get("isRaceInProgress") is True or initial_status in ("RUNNING", "RACING", "IN_PROGRESS"):
+                            guest.state = "RACING"
+                            guest.start_event.set()
+                        elif initial_status == "COUNTDOWN":
+                            guest.state = "COUNTDOWN"
+                        else:
+                            guest.state = "WAITING"
+                        return True
+
+                    guest.state = "ERROR"
+                    guest.error_message = msg or f"HTTP {resp.status}"
+                    if "capacit" in msg.lower() or "complet" in msg.lower() or "full" in msg.lower():
+                        self.capacity_reached = True
+                    return False
+            except Exception as exc:
+                last_exc = exc
+                if attempt == 0 and not self.stop_event.is_set():
+                    await asyncio.sleep(0.4)
+                    continue
+                self.metrics.record_http_exception(exc)
+                guest.state = "ERROR"
+                guest.error_message = str(exc)[:60] or type(exc).__name__
+                return False
+        if last_exc is not None:
+            self.metrics.record_http_exception(last_exc)
+            guest.state = "ERROR"
+            guest.error_message = str(last_exc)[:60] or type(last_exc).__name__
+        return False
+
     async def _claim_guest(self, guest: GuestRacer) -> bool:
-        """Étape 1 : Création de session invité et embarquement dans le salon via PIN."""
+        """Étape 1 : Création de session invité et embarquement (course publique ou salon via PIN)."""
+        if self.is_public_race:
+            return await self._join_public_guest(guest)
         assert self.session is not None
         if self.capacity_reached:
             guest.state = "ERROR"
@@ -480,7 +577,7 @@ class GuestSwarmSimulator:
 
     async def _notify_ready(self, guest: GuestRacer) -> None:
         """Notifie éventuellement le salon que le rameur est READY sans envoyer de télémétrie FTMS."""
-        if not self.send_ready or not guest.race_id or self.session is None:
+        if self.is_public_race or not self.send_ready or not guest.race_id or self.session is None:
             return
         url = f"{self.backend_url}/api/rooms/{guest.race_id}/status"
         payload = {
@@ -583,15 +680,22 @@ class GuestSwarmSimulator:
 
     async def _poll_race_status(self, guest: GuestRacer) -> Optional[Dict[str, Any]]:
         """Fallback HTTP léger avec cache partagé (1.2s) pour détecter RUNNING/COMPLETED si WS indisponible."""
-        if not guest.race_id or self.session is None:
+        if self.session is None:
             return None
+        if not self.is_public_race and not guest.race_id:
+            return None
+        cache_key = "__PUBLIC__" if self.is_public_race else str(guest.race_id)
         now = time.time()
         async with self._poll_lock:
-            cached = self._poll_cache.get(guest.race_id)
+            cached = self._poll_cache.get(cache_key)
             if cached and (now - cached.get("_ts", 0.0) < 1.2):
                 return cached
 
-            url = f"{self.backend_url}/api/v1/races/private/{guest.race_id}"
+            url = (
+                f"{self.backend_url}/api/race/next"
+                if self.is_public_race
+                else f"{self.backend_url}/api/v1/races/private/{guest.race_id}"
+            )
             try:
                 t0 = time.perf_counter()
                 async with self.session.get(url, headers=self._headers(guest)) as resp:
@@ -604,10 +708,12 @@ class GuestSwarmSimulator:
                             race = data if isinstance(data, dict) else {}
                         info = {
                             "_ts": now,
+                            "raceId": str(race.get("id") or data.get("raceId") or ""),
+                            "isPostRacePause": bool(data.get("isPostRacePause") if isinstance(data, dict) else False),
                             "status": str(race.get("internalStatus") or data.get("internalStatus") or race.get("status") or data.get("status") or "").upper(),
                             "targetDistance": race.get("targetDistance") or data.get("targetDistance"),
                         }
-                        self._poll_cache[guest.race_id] = info
+                        self._poll_cache[cache_key] = info
                         return info
             except Exception as exc:
                 self.metrics.record_http_exception(exc)
@@ -616,7 +722,7 @@ class GuestSwarmSimulator:
     async def _wait_for_start(self, guest: GuestRacer) -> bool:
         """Étape 2b : Attente passive stricte (ZERO télémétrie FTMS) jusqu'à RUNNING."""
         while not self.stop_event.is_set() and not guest.start_event.is_set() and not guest.abort_event.is_set():
-            poll_interval = 3.0 if guest.ws_connected else 1.2
+            poll_interval = 3.0 if (guest.ws_connected and not guest.wait_next_public) else 1.2
             try:
                 await asyncio.wait_for(guest.start_event.wait(), timeout=poll_interval)
                 break
@@ -633,6 +739,32 @@ class GuestSwarmSimulator:
             if isinstance(td, (int, float)) and td > 0:
                 guest.target_distance = int(td)
             st = info.get("status") or ""
+            live_race_id = str(info.get("raceId") or "")
+
+            if self.is_public_race and guest.wait_next_public:
+                # Pré-inscrit sur le prochain départ : adopter la nouvelle course dès qu'elle entre en LOBBY/COUNTDOWN
+                if (
+                    live_race_id
+                    and not info.get("isPostRacePause")
+                    and live_race_id != guest.race_id
+                    and st in ("LOBBY", "WAITING", "COUNTDOWN")
+                ):
+                    guest.race_id = live_race_id
+                    guest.wait_next_public = False
+                    guest.state = "COUNTDOWN" if st == "COUNTDOWN" else "WAITING"
+                    if guest.sio is not None and guest.ws_connected:
+                        try:
+                            await guest.sio.emit("join_race", {"raceId": guest.race_id, "userId": guest.user_id})
+                        except Exception:
+                            pass
+                    elif guest.sio is None:
+                        await self._connect_ws(guest)
+                continue
+
+            if self.is_public_race and live_race_id and guest.race_id and guest.race_id != PUBLIC_RACE_PIN and live_race_id != guest.race_id:
+                guest.abort_event.set()
+                return False
+
             if st in ("RUNNING", "RACING", "IN_PROGRESS"):
                 guest.state = "RACING"
                 guest.start_event.set()
@@ -655,7 +787,9 @@ class GuestSwarmSimulator:
 
     async def _send_ftms(self, guest: GuestRacer, status: str) -> None:
         """Envoie un paquet FTMS temps réel sur POST /api/garmin/boost."""
-        if self.session is None or not guest.race_id or not guest.device_token:
+        if self.session is None or not guest.race_id:
+            return
+        if not self.is_public_race and not guest.device_token:
             return
         url = f"{self.backend_url}/api/garmin/boost"
         send_dist = float(guest.target_distance) if (status == "finished" or guest.current_distance >= guest.target_distance) else guest.current_distance
@@ -669,7 +803,6 @@ class GuestSwarmSimulator:
             "raceId": guest.race_id,
             "userId": guest.user_id,
             "userName": guest.user_name,
-            "deviceToken": guest.device_token,
             "deviceId": guest.device_id,
             "seq": guest.packet_seq,
             "timestamp": int(time.time() * 1000),
@@ -693,6 +826,8 @@ class GuestSwarmSimulator:
             "watchModel": guest.watch_model,
             "rowerModel": guest.rower_model,
         }
+        if guest.device_token:
+            payload["deviceToken"] = guest.device_token
         if guest.country:
             payload["country"] = guest.country
         try:
@@ -943,6 +1078,7 @@ class GuestSwarmSimulator:
         ][:5]
         return {
             "pin_code": self.pin_code,
+            "is_public_race": self.is_public_race,
             "guest_count": self.guest_count,
             "max_pace": format_pace_mmss(self.max_pace_sec),
             "min_pace": format_pace_mmss(self.min_pace_sec),

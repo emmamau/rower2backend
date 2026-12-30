@@ -348,6 +348,100 @@ class TestGuestSwarm(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_public_race_default_join_poll_and_boost_without_device_token(self):
+        async def _run():
+            sim = GuestSwarmSimulator(
+                pin_code="PUBLIC",
+                guest_count=1,
+                max_pace_sec=150.0,
+                min_pace_sec=150.0,
+                backend_url="http://fake-backend",
+            )
+            self.assertTrue(sim.is_public_race)
+            self.assertEqual(sim.pin_code, "PUBLIC")
+            self.assertEqual(sim.guests[0].target_split, 150.0)
+
+            called_urls = []
+            boost_payloads = []
+
+            class _Resp:
+                def __init__(self, status, data):
+                    self.status = status
+                    self._data = data
+
+                async def __aenter__(self):
+                    return self
+
+                async def __aexit__(self, *args):
+                    return False
+
+                async def json(self, content_type=None):
+                    return self._data
+
+            class _FakeSession:
+                def post(self, url, json=None, headers=None):
+                    called_urls.append(("POST", url))
+                    if url.endswith("/api/race/join"):
+                        return _Resp(
+                            200,
+                            {
+                                "success": True,
+                                "raceId": "RACE_PUB_1",
+                                "userId": json["userId"],
+                                "userName": json["userName"],
+                                "lane": 2,
+                                "race": {
+                                    "id": "RACE_PUB_1",
+                                    "pinCode": "99887",
+                                    "targetDistance": 1000,
+                                    "internalStatus": "LOBBY",
+                                },
+                            },
+                        )
+                    if url.endswith("/api/garmin/boost"):
+                        boost_payloads.append(json)
+                        return _Resp(200, {"normDistM": 500, "isFinished": False})
+                    raise AssertionError(f"Unexpected POST {url}")
+
+                def get(self, url, headers=None):
+                    called_urls.append(("GET", url))
+                    if url.endswith("/api/race/next"):
+                        return _Resp(
+                            200,
+                            {
+                                "race": {
+                                    "id": "RACE_PUB_1",
+                                    "internalStatus": "RUNNING",
+                                    "targetDistance": 1000,
+                                },
+                                "isPostRacePause": False,
+                            },
+                        )
+                    raise AssertionError(f"Unexpected GET {url}")
+
+            sim.session = _FakeSession()
+            guest = sim.guests[0]
+
+            ok = await sim._claim_guest(guest)
+            self.assertTrue(ok)
+            self.assertEqual(guest.race_id, "RACE_PUB_1")
+            self.assertEqual(guest.lane, 2)
+            self.assertEqual(guest.state, "WAITING")
+            self.assertIsNone(guest.device_token)
+
+            info = await sim._poll_race_status(guest)
+            self.assertEqual(info["status"], "RUNNING")
+            self.assertEqual(info["raceId"], "RACE_PUB_1")
+
+            # Must send FTMS boost even when device_token is None on public race
+            guest.current_distance = 500.0
+            await sim._send_ftms(guest, status="in_progress")
+            self.assertEqual(len(boost_payloads), 1)
+            self.assertEqual(boost_payloads[0]["raceId"], "RACE_PUB_1")
+            self.assertNotIn("deviceToken", boost_payloads[0])
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()
