@@ -1108,7 +1108,10 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       onOpenSettings: _openSettingsSheet,
                       onTogglePowerChart: () => ref
                           .read(regattaPreferencesProvider.notifier)
-                          .toggleShowPowerChart3D(),
+                          .setShowPowerChart3D(false),
+                      onToggleChartMetric: (metric) => ref
+                          .read(regattaPreferencesProvider.notifier)
+                          .toggleChart3DMetric(metric),
                       onCyclePowerChartScale: () => ref
                           .read(regattaPreferencesProvider.notifier)
                           .cyclePowerChartStrokes3D(),

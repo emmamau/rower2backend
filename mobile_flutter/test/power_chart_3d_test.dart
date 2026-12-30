@@ -8,6 +8,7 @@ import 'package:rower_race_mobile/features/race/models/live_racer_metric.dart';
 import 'package:rower_race_mobile/features/race/models/race_session_state.dart';
 import 'package:rower_race_mobile/features/race/models/regatta_preferences.dart';
 import 'package:rower_race_mobile/features/race/models/stroke_power_tracker.dart';
+import 'package:rower_race_mobile/features/race/widgets/power_chart_3d_overlay.dart';
 import 'package:rower_race_mobile/features/race/widgets/regatta_3d_hud_overlay.dart';
 
 class _FakeStorageService extends SecureStorageService {
@@ -34,16 +35,17 @@ class _FakeApiClient extends ApiClient {
 
 void main() {
   group('StrokePowerHistoryTracker', () {
-    test('records peak watts per stroke and slices only the last X strokes', () {
+    test('records synchronized power, pace, spm and heartRate per stroke and slices last X strokes', () {
       final tracker = StrokePowerHistoryTracker();
       tracker.syncRaceContext(raceId: 'RACE_1', phase: RacePhase.racing);
 
       for (int stroke = 1; stroke <= 35; stroke++) {
-        // Intra-stroke drive peak then recovery dip before next stroke count
         tracker.recordMetrics(
           instantPower: 180 + stroke * 3,
+          instantPace: 135 - stroke, // Plus rapide au fil des coups
           strokeCount: stroke,
-          strokeRate: 26.0,
+          strokeRate: 22.0 + (stroke % 8),
+          heartRate: 130 + stroke,
           elapsedSeconds: stroke * 2,
           timestampMs: stroke * 2000,
         );
@@ -55,6 +57,10 @@ void main() {
       expect(last10.first.strokeNumber, 26);
       expect(last10.last.strokeNumber, 35);
       expect(last10.last.watts, 180 + 35 * 3);
+      expect(last10.last.paceSec, 100);
+      expect(last10.last.heartRate, 165);
+      expect(last10.last.valueForMetric(RegattaMetricKey.pace), 100.0);
+      expect(last10.last.valueForMetric(RegattaMetricKey.heartRate), 165.0);
 
       final last20 = tracker.recentStrokes(20);
       expect(last20.length, 20);
@@ -65,6 +71,14 @@ void main() {
 
       expect(tracker.windowPeakWatts(10), 180 + 35 * 3);
       expect(tracker.windowAverageWatts(10), greaterThan(250));
+      expect(
+        tracker.windowAverageForMetric(RegattaMetricKey.pace, 10),
+        closeTo(104.5, 0.01),
+      );
+      expect(
+        tracker.windowAverageForMetric(RegattaMetricKey.heartRate, 10),
+        closeTo(160.5, 0.01),
+      );
     });
 
     test('synthesizes strokes by SPM cadence when strokeCount stays 0', () {
@@ -75,30 +89,36 @@ void main() {
       expect(
         tracker.recordMetrics(
           instantPower: 210,
+          instantPace: 120,
           strokeCount: 0,
           strokeRate: 30.0,
+          heartRate: 150,
           elapsedSeconds: 2,
           timestampMs: 1000,
         ),
         isTrue,
       );
-      // Too early (< 2000ms) -> ignored as new stroke, but captures peak (240W)
+      // Too early (< 2000ms) -> ignored as new stroke, but captures peak (240W) & fastest pace (114s)
       expect(
         tracker.recordMetrics(
           instantPower: 240,
+          instantPace: 114,
           strokeCount: 0,
           strokeRate: 30.0,
+          heartRate: 152,
           elapsedSeconds: 3,
           timestampMs: 2000,
         ),
         isFalse,
       );
-      // After 2000ms -> records synthetic stroke #2 with captured peak 240W
+      // After 2000ms -> records synthetic stroke #2 with captured peak 240W & fastest pace 114s
       expect(
         tracker.recordMetrics(
           instantPower: 225,
+          instantPace: 118,
           strokeCount: 0,
           strokeRate: 30.0,
+          heartRate: 155,
           elapsedSeconds: 4,
           timestampMs: 3100,
         ),
@@ -108,6 +128,8 @@ void main() {
       expect(tracker.totalStrokesRecorded, 2);
       expect(tracker.allSamples[0].watts, 210);
       expect(tracker.allSamples[1].watts, 240);
+      expect(tracker.allSamples[1].paceSec, 114);
+      expect(tracker.allSamples[1].heartRate, 155);
     });
 
     test('resets cleanly on new raceId or return to lobbyWaiting', () {
@@ -115,8 +137,10 @@ void main() {
       tracker.syncRaceContext(raceId: 'RACE_A', phase: RacePhase.racing);
       tracker.recordMetrics(
         instantPower: 250,
+        instantPace: 112,
         strokeCount: 1,
         strokeRate: 28.0,
+        heartRate: 160,
         elapsedSeconds: 2,
       );
       expect(tracker.totalStrokesRecorded, 1);
@@ -126,8 +150,10 @@ void main() {
 
       tracker.recordMetrics(
         instantPower: 260,
+        instantPace: 110,
         strokeCount: 1,
         strokeRate: 28.0,
+        heartRate: 162,
         elapsedSeconds: 2,
       );
       expect(tracker.totalStrokesRecorded, 1);
@@ -137,41 +163,101 @@ void main() {
     });
   });
 
-  group('RegattaPreferences power chart persistence', () {
-    test('serializes, deserializes and normalizes power chart settings', () {
+  group('PowerChart3DPainter inverted pace axis', () {
+    test('faster pace (lower seconds/500m) maps higher on the chart', () {
+      // bottomValue = slow (135s = 2:15), topValue = fast (105s = 1:45)
+      final fastY = PowerChart3DPainter.normalizedHeightForValue(
+        metric: RegattaMetricKey.pace,
+        value: 108.0,
+        bottomValue: 135.0,
+        topValue: 105.0,
+      );
+      final slowY = PowerChart3DPainter.normalizedHeightForValue(
+        metric: RegattaMetricKey.pace,
+        value: 130.0,
+        bottomValue: 135.0,
+        topValue: 105.0,
+      );
+      expect(isChart3DMetricInverted(RegattaMetricKey.pace), isTrue);
+      expect(isChart3DMetricInverted(RegattaMetricKey.power), isFalse);
+      expect(fastY, greaterThan(slowY));
+      expect(fastY, closeTo(0.9, 0.01));
+      expect(slowY, closeTo(5.0 / 30.0, 0.01));
+    });
+  });
+
+  group('RegattaPreferences multi-metric chart persistence & cumulation', () {
+    test('serializes, deserializes and normalizes multi-metric chart settings', () {
       const prefs = RegattaPreferences(
         showPowerChart3D: true,
         powerChartStrokes3D: 30,
         powerChartType3D: PowerChartType3D.bars,
+        chart3DMetrics: [
+          RegattaMetricKey.pace,
+          RegattaMetricKey.power,
+          RegattaMetricKey.heartRate,
+        ],
       );
       final roundtrip = RegattaPreferences.fromMap(prefs.toMap());
       expect(roundtrip.showPowerChart3D, isTrue);
       expect(roundtrip.powerChartStrokes3D, 30);
       expect(roundtrip.powerChartType3D, PowerChartType3D.bars);
+      expect(roundtrip.chart3DMetrics, [
+        RegattaMetricKey.pace,
+        RegattaMetricKey.power,
+        RegattaMetricKey.heartRate,
+      ]);
 
       final invalid = RegattaPreferences.fromMap({
         'showPowerChart3D': 'invalid',
         'powerChartStrokes3D': 999,
         'powerChartType3D': 'unknown',
+        'chart3DMetrics': ['chrono', 'invalid'],
       });
       expect(invalid.showPowerChart3D, isFalse);
       expect(invalid.powerChartStrokes3D, 20);
       expect(invalid.powerChartType3D, PowerChartType3D.area);
+      expect(invalid.chart3DMetrics, [RegattaMetricKey.power]);
     });
 
-    test('notifier toggles visibility and cycles scale & chart type', () async {
+    test('notifier cumulates metrics on open chart and closes when last metric is toggled off', () async {
       final storage = _FakeStorageService();
       final api = _FakeApiClient(storage);
       final notifier = RegattaPreferencesNotifier(storage, api);
       await notifier.ensureLoaded();
 
       expect(notifier.state.showPowerChart3D, isFalse);
-      expect(notifier.state.powerChartStrokes3D, 20);
-      expect(notifier.state.powerChartType3D, PowerChartType3D.area);
+      expect(notifier.state.chart3DMetrics, [RegattaMetricKey.power]);
 
-      notifier.toggleShowPowerChart3D();
+      // Opening from pace starts with [pace]
+      notifier.toggleChart3DMetric(RegattaMetricKey.pace);
       expect(notifier.state.showPowerChart3D, isTrue);
+      expect(notifier.state.chart3DMetrics, [RegattaMetricKey.pace]);
 
+      // Cumulating power, spm, heartRate on the same single chart
+      notifier.toggleChart3DMetric(RegattaMetricKey.power);
+      notifier.toggleChart3DMetric(RegattaMetricKey.spm);
+      notifier.toggleChart3DMetric(RegattaMetricKey.heartRate);
+      expect(notifier.state.showPowerChart3D, isTrue);
+      expect(notifier.state.chart3DMetrics, [
+        RegattaMetricKey.pace,
+        RegattaMetricKey.power,
+        RegattaMetricKey.spm,
+        RegattaMetricKey.heartRate,
+      ]);
+
+      // Removing individual metrics keeps chart open until last metric
+      notifier.toggleChart3DMetric(RegattaMetricKey.power);
+      notifier.toggleChart3DMetric(RegattaMetricKey.spm);
+      notifier.toggleChart3DMetric(RegattaMetricKey.heartRate);
+      expect(notifier.state.showPowerChart3D, isTrue);
+      expect(notifier.state.chart3DMetrics, [RegattaMetricKey.pace]);
+
+      // Removing last remaining metric closes the popup
+      notifier.toggleChart3DMetric(RegattaMetricKey.pace);
+      expect(notifier.state.showPowerChart3D, isFalse);
+
+      // Scale & chart type cycling
       notifier.cyclePowerChartStrokes3D();
       expect(notifier.state.powerChartStrokes3D, 30);
       notifier.cyclePowerChartStrokes3D();
@@ -190,9 +276,9 @@ void main() {
     });
   });
 
-  group('Regatta3DHudOverlay instant power chart popup', () {
+  group('Regatta3DHudOverlay single multi-metric chart popup', () {
     testWidgets(
-      'shows toggle icon right of power, opens right-half 1/5-height popup above HUD and switches scale/type without overflow',
+      'displays toggle icons on power/pace/spm/hr, cumulates all 4 on one popup (50% x 20% above HUD) and switches scale/type without overflow',
       (tester) async {
         const viewport = Size(844, 390);
         tester.view.physicalSize = viewport;
@@ -203,7 +289,7 @@ void main() {
         final api = _FakeApiClient(storage);
 
         const sessionState = RaceSessionState(
-          raceId: 'RACE_POWER_3D',
+          raceId: 'RACE_MULTI_CHART_3D',
           phase: RacePhase.racing,
           targetDistance: 2000,
           localElapsedSeconds: 45,
@@ -229,6 +315,7 @@ void main() {
           instantPace: 115,
           strokeCount: 1,
           totalDistance: 240,
+          heartRate: 162,
         );
         final metricsNotifier = ValueNotifier<RowingMetrics>(initialMetrics);
         addTearDown(metricsNotifier.dispose);
@@ -272,81 +359,99 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
 
-        // Toggle icon sits to the right of the power value text
-        final powerTextFinder = find.text('245W');
-        final toggleFinder = find.byKey(const Key('hud_3d_power_chart_toggle'));
-        expect(powerTextFinder, findsOneWidget);
-        expect(toggleFinder, findsOneWidget);
+        // Toggle icons present to the right of Power, Pace, SPM, and auto Heart Rate
+        final powerToggle = find.byKey(const Key('hud_3d_power_chart_toggle'));
+        final paceToggle = find.byKey(const Key('hud_3d_chart_toggle_pace'));
+        final spmToggle = find.byKey(const Key('hud_3d_chart_toggle_spm'));
+        final hrToggle = find.byKey(const Key('hud_3d_chart_toggle_heartRate'));
+
+        expect(powerToggle, findsOneWidget);
+        expect(paceToggle, findsOneWidget);
+        expect(spmToggle, findsOneWidget);
+        expect(hrToggle, findsOneWidget);
+
         expect(
-          tester.getRect(toggleFinder).left,
-          greaterThan(tester.getRect(powerTextFinder).left),
+          tester.getRect(powerToggle).left,
+          greaterThan(tester.getRect(find.text('245W')).left),
+        );
+        expect(
+          tester.getRect(paceToggle).left,
+          greaterThan(tester.getRect(find.text('1:55')).left),
         );
 
         // Popup hidden by default
         expect(find.byKey(const Key('power_chart_3d_popup')), findsNothing);
 
-        // Feed several strokes before opening to verify history capture while closed
+        // Feed strokes across all 4 metrics while popup is closed
         for (int s = 2; s <= 15; s++) {
           metricsNotifier.value = initialMetrics.copyWith(
             instantPower: 200 + (s % 5) * 25,
+            instantPace: 122 - (s % 5) * 3,
+            strokeRate: 24.0 + (s % 6),
+            heartRate: 155 + s,
             strokeCount: s,
             totalDistance: 240 + s * 10,
           );
           await tester.pump();
         }
 
-        // Open popup by tapping icon right of power
-        await tester.tap(toggleFinder);
+        // Open via Pace icon -> single popup appears
+        await tester.tap(paceToggle);
         await tester.pump();
         expect(tester.takeException(), isNull);
-
-        final popupFinder = find.byKey(const Key('power_chart_3d_popup'));
-        final leftHudFinder = find.byKey(const Key('hud_3d_left_card'));
-        final rightHudFinder = find.byKey(const Key('hud_3d_right_card'));
-        expect(popupFinder, findsOneWidget);
+        expect(find.byKey(const Key('power_chart_3d_popup')), findsOneWidget);
         expect(find.byKey(const Key('power_chart_3d_canvas')), findsOneWidget);
 
-        final popupRect = tester.getRect(popupFinder);
-        final hudTop = tester.getRect(leftHudFinder).top <
-                tester.getRect(rightHudFinder).top
-            ? tester.getRect(leftHudFinder).top
-            : tester.getRect(rightHudFinder).top;
+        final popupRect = tester.getRect(find.byKey(const Key('power_chart_3d_popup')));
+        final leftHudTop = tester.getRect(find.byKey(const Key('hud_3d_left_card'))).top;
+        final rightHudTop = tester.getRect(find.byKey(const Key('hud_3d_right_card'))).top;
+        final hudTop = leftHudTop < rightHudTop ? leftHudTop : rightHudTop;
 
-        // Positioned on right half of screen, 1/5 height, strictly above HUD
         expect(popupRect.width, closeTo(viewport.width * 0.50, 2.0));
         expect(popupRect.height, closeTo(viewport.height * 0.20, 2.0));
         expect(popupRect.left, greaterThanOrEqualTo(viewport.width * 0.45));
         expect(popupRect.bottom, lessThanOrEqualTo(hudTop));
 
-        // Cycle scale (20 -> 30 -> 50 -> 10) directly inside popup
-        final scaleBtn = find.byKey(const Key('power_chart_3d_scale_btn'));
-        expect(scaleBtn, findsOneWidget);
-        expect(find.descendant(of: scaleBtn, matching: find.textContaining('20')), findsOneWidget);
+        // Cumulate Power, SPM and Heart Rate onto the same single popup
+        await tester.tap(powerToggle);
+        await tester.pump();
+        expect(find.byKey(const Key('power_chart_3d_popup')), findsOneWidget);
+        expect(tester.takeException(), isNull);
 
+        await tester.tap(spmToggle);
+        await tester.pump();
+        await tester.tap(hrToggle);
+        await tester.pump();
+        expect(find.byKey(const Key('power_chart_3d_popup')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Cycle scale (20 -> 30 -> 50 -> 10) & chart type (area -> bars -> line) with 4 series cumulated
+        final scaleBtn = find.byKey(const Key('power_chart_3d_scale_btn'));
         await tester.tap(scaleBtn);
         await tester.pump();
         expect(find.descendant(of: scaleBtn, matching: find.textContaining('30')), findsOneWidget);
-
         await tester.tap(scaleBtn);
         await tester.pump();
         expect(find.descendant(of: scaleBtn, matching: find.textContaining('50')), findsOneWidget);
-
         await tester.tap(scaleBtn);
         await tester.pump();
         expect(find.descendant(of: scaleBtn, matching: find.textContaining('10')), findsOneWidget);
 
-        // Cycle chart type (area -> bars -> line) directly inside popup without exceptions
         final typeBtn = find.byKey(const Key('power_chart_3d_type_btn'));
-        expect(typeBtn, findsOneWidget);
-        await tester.tap(typeBtn);
+        await tester.tap(typeBtn); // bars + overlay lines
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        await tester.tap(typeBtn); // multi-line
         await tester.pump();
         expect(tester.takeException(), isNull);
 
-        await tester.tap(typeBtn);
+        // Toggle off a metric directly via popup header chip
+        await tester.tap(find.byKey(const Key('power_chart_3d_metric_heartRate')));
         await tester.pump();
+        expect(find.byKey(const Key('power_chart_3d_popup')), findsOneWidget);
         expect(tester.takeException(), isNull);
 
-        // Close popup via close button
+        // Close popup cleanly via close button
         await tester.tap(find.byKey(const Key('power_chart_3d_close_btn')));
         await tester.pump();
         expect(find.byKey(const Key('power_chart_3d_popup')), findsNothing);

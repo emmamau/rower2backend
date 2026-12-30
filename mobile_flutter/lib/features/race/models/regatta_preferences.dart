@@ -297,6 +297,17 @@ const List<int> radar3DRangeOptions = [50, 150, 300];
 
 const List<int> powerChart3DStrokeOptions = [10, 20, 30, 50];
 
+const List<RegattaMetricKey> chart3DSupportedMetrics = [
+  RegattaMetricKey.power,
+  RegattaMetricKey.pace,
+  RegattaMetricKey.spm,
+  RegattaMetricKey.heartRate,
+];
+
+const List<RegattaMetricKey> defaultChart3DMetrics = [
+  RegattaMetricKey.power,
+];
+
 const List<Color> myLaneHighlightColors3D = [
   Color(0xFF00E5FF), // Cyan RowerRace
   Color(0xFFFFD600), // Or / Jaune
@@ -331,6 +342,7 @@ class RegattaPreferences {
   final bool showPowerChart3D;
   final int powerChartStrokes3D;
   final PowerChartType3D powerChartType3D;
+  final List<RegattaMetricKey> chart3DMetrics;
 
   const RegattaPreferences({
     this.zoomLevel = 1.0,
@@ -357,6 +369,7 @@ class RegattaPreferences {
     this.showPowerChart3D = false,
     this.powerChartStrokes3D = 20,
     this.powerChartType3D = PowerChartType3D.area,
+    this.chart3DMetrics = defaultChart3DMetrics,
   });
 
   static List<RegattaMetricKey> normalizeHud3DLeftMetrics(
@@ -423,6 +436,17 @@ class RegattaPreferences {
     return 20;
   }
 
+  static List<RegattaMetricKey> normalizeChart3DMetrics(
+      Iterable<RegattaMetricKey> raw) {
+    final normalized = <RegattaMetricKey>[];
+    for (final k in raw) {
+      if (chart3DSupportedMetrics.contains(k) && !normalized.contains(k)) {
+        normalized.add(k);
+      }
+    }
+    return normalized.isNotEmpty ? normalized : List<RegattaMetricKey>.from(defaultChart3DMetrics);
+  }
+
   RegattaPreferences copyWith({
     double? zoomLevel,
     List<RegattaMetricKey>? selectedMetrics,
@@ -448,6 +472,7 @@ class RegattaPreferences {
     bool? showPowerChart3D,
     int? powerChartStrokes3D,
     PowerChartType3D? powerChartType3D,
+    List<RegattaMetricKey>? chart3DMetrics,
   }) {
     return RegattaPreferences(
       zoomLevel: zoomLevel ?? this.zoomLevel,
@@ -476,6 +501,7 @@ class RegattaPreferences {
       showPowerChart3D: showPowerChart3D ?? this.showPowerChart3D,
       powerChartStrokes3D: powerChartStrokes3D ?? this.powerChartStrokes3D,
       powerChartType3D: powerChartType3D ?? this.powerChartType3D,
+      chart3DMetrics: chart3DMetrics ?? this.chart3DMetrics,
     );
   }
 
@@ -539,6 +565,21 @@ class RegattaPreferences {
       );
     }
 
+    final rawChartMetrics = map['chart3DMetrics'];
+    final parsedChartMetrics = <RegattaMetricKey>[];
+    if (rawChartMetrics is List) {
+      for (final item in rawChartMetrics) {
+        final k = RegattaMetricKey.fromString(item?.toString());
+        if (chart3DSupportedMetrics.contains(k) &&
+            !parsedChartMetrics.contains(k)) {
+          parsedChartMetrics.add(k);
+        }
+      }
+    }
+    final resolvedChartMetrics = parsedChartMetrics.isNotEmpty
+        ? parsedChartMetrics
+        : defaultChart3DMetrics;
+
     return RegattaPreferences(
       zoomLevel: map['zoomLevel'] is num ? (map['zoomLevel'] as num).toDouble().clamp(1.0, 3.0) : 1.0,
       selectedMetrics: resolved2DMetrics,
@@ -568,6 +609,7 @@ class RegattaPreferences {
       showPowerChart3D: map['showPowerChart3D'] == true,
       powerChartStrokes3D: normalizePowerChartStrokes(map['powerChartStrokes3D']),
       powerChartType3D: PowerChartType3D.fromString(map['powerChartType3D']?.toString()),
+      chart3DMetrics: resolvedChartMetrics,
     );
   }
 
@@ -597,6 +639,7 @@ class RegattaPreferences {
         'showPowerChart3D': showPowerChart3D,
         'powerChartStrokes3D': powerChartStrokes3D,
         'powerChartType3D': powerChartType3D.name,
+        'chart3DMetrics': chart3DMetrics.map((m) => m.name).toList(),
       };
 }
 
@@ -676,6 +719,7 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
           showPowerChart3D: _dirtyBeforeLoad.contains('showPowerChart3D') ? state.showPowerChart3D : stored.showPowerChart3D,
           powerChartStrokes3D: _dirtyBeforeLoad.contains('powerChartStrokes3D') ? state.powerChartStrokes3D : stored.powerChartStrokes3D,
           powerChartType3D: _dirtyBeforeLoad.contains('powerChartType3D') ? state.powerChartType3D : stored.powerChartType3D,
+          chart3DMetrics: _dirtyBeforeLoad.contains('chart3DMetrics') ? state.chart3DMetrics : stored.chart3DMetrics,
         );
       }
     }
@@ -718,6 +762,7 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       showPowerChart3D: state.showPowerChart3D,
       powerChartStrokes3D: state.powerChartStrokes3D,
       powerChartType3D: state.powerChartType3D,
+      chart3DMetrics: state.chart3DMetrics,
     );
     await _enqueueLocalWrite(state.toMap());
   }
@@ -978,6 +1023,51 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
 
   void toggleShowPowerChart3D() {
     setShowPowerChart3D(!state.showPowerChart3D);
+  }
+
+  /// Active/désactive une métrique (Puissance, Allure, Cadence, Cardio) dans
+  /// le graphique unique de la vue 3D en mode cumul :
+  /// - si le popup est fermé : l'ouvre avec uniquement [metric] ;
+  /// - si le popup est ouvert : ajoute [metric] si absente, la retire si déjà active
+  ///   (et ferme le popup si c'était la dernière métrique active).
+  void toggleChart3DMetric(RegattaMetricKey metric) {
+    if (!chart3DSupportedMetrics.contains(metric)) return;
+    _markDirty('showPowerChart3D');
+    _markDirty('chart3DMetrics');
+
+    if (!state.showPowerChart3D) {
+      state = state.copyWith(
+        showPowerChart3D: true,
+        chart3DMetrics: [metric],
+      );
+      _save(syncBackend: false);
+      return;
+    }
+
+    final current = RegattaPreferences.normalizeChart3DMetrics(
+      state.chart3DMetrics,
+    );
+    if (current.contains(metric)) {
+      if (current.length <= 1) {
+        // Dernière série désactivée -> ferme le popup en mémorisant la métrique
+        state = state.copyWith(showPowerChart3D: false);
+      } else {
+        current.remove(metric);
+        state = state.copyWith(chart3DMetrics: current);
+      }
+    } else {
+      current.add(metric);
+      state = state.copyWith(chart3DMetrics: current);
+    }
+    _save(syncBackend: false);
+  }
+
+  void setChart3DMetrics(List<RegattaMetricKey> metrics) {
+    _markDirty('chart3DMetrics');
+    state = state.copyWith(
+      chart3DMetrics: RegattaPreferences.normalizeChart3DMetrics(metrics),
+    );
+    _save(syncBackend: false);
   }
 
   void setPowerChartStrokes3D(int strokes) {

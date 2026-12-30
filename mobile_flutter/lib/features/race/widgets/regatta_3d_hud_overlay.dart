@@ -34,6 +34,7 @@ class Regatta3DHudOverlay extends ConsumerStatefulWidget {
   final VoidCallback onOpenSettings;
   final VoidCallback onLeaveRace;
   final VoidCallback? onTogglePowerChart;
+  final ValueChanged<RegattaMetricKey>? onToggleChartMetric;
   final VoidCallback? onCyclePowerChartScale;
   final VoidCallback? onCyclePowerChartType;
 
@@ -54,6 +55,7 @@ class Regatta3DHudOverlay extends ConsumerStatefulWidget {
     required this.onOpenSettings,
     required this.onLeaveRace,
     this.onTogglePowerChart,
+    this.onToggleChartMetric,
     this.onCyclePowerChartScale,
     this.onCyclePowerChartType,
   });
@@ -78,11 +80,17 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
       raceId: widget.sessionState.raceId,
       phase: widget.sessionState.phase,
     );
-    if (widget.metrics.instantPower > 0 || widget.metrics.strokeCount > 0) {
+    if (widget.metrics.instantPower > 0 ||
+        widget.metrics.instantPace > 0 ||
+        widget.metrics.strokeRate > 0 ||
+        widget.metrics.heartRate > 0 ||
+        widget.metrics.strokeCount > 0) {
       _powerTracker.recordMetrics(
         instantPower: widget.metrics.instantPower,
+        instantPace: widget.metrics.instantPace,
         strokeCount: widget.metrics.strokeCount,
         strokeRate: widget.metrics.strokeRate,
+        heartRate: widget.metrics.heartRate,
         elapsedSeconds: widget.sessionState.elapsedTimeSeconds,
       );
     }
@@ -105,23 +113,35 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
       );
     }
     if (widget.metrics.instantPower != oldWidget.metrics.instantPower ||
+        widget.metrics.instantPace != oldWidget.metrics.instantPace ||
         widget.metrics.strokeCount != oldWidget.metrics.strokeCount ||
         widget.metrics.strokeRate != oldWidget.metrics.strokeRate ||
+        widget.metrics.heartRate != oldWidget.metrics.heartRate ||
         widget.metrics.elapsedTime != oldWidget.metrics.elapsedTime) {
       _powerTracker.recordMetrics(
         instantPower: widget.metrics.instantPower,
+        instantPace: widget.metrics.instantPace,
         strokeCount: widget.metrics.strokeCount,
         strokeRate: widget.metrics.strokeRate,
+        heartRate: widget.metrics.heartRate,
         elapsedSeconds: widget.sessionState.elapsedTimeSeconds,
       );
     }
   }
 
-  void _handleTogglePowerChart() {
+  void _handleClosePowerChart() {
     if (widget.onTogglePowerChart != null) {
       widget.onTogglePowerChart!();
     } else {
-      ref.read(regattaPreferencesProvider.notifier).toggleShowPowerChart3D();
+      ref.read(regattaPreferencesProvider.notifier).setShowPowerChart3D(false);
+    }
+  }
+
+  void _handleToggleChartMetric(RegattaMetricKey metric) {
+    if (widget.onToggleChartMetric != null) {
+      widget.onToggleChartMetric!(metric);
+    } else {
+      ref.read(regattaPreferencesProvider.notifier).toggleChart3DMetric(metric);
     }
   }
 
@@ -182,12 +202,14 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
       math.max(180.0, screenSize.width * 0.50),
     );
     final powerChartHeight = math.max(76.0, screenSize.height * 0.20);
+    final activeChartMetrics =
+        RegattaPreferences.normalizeChart3DMetrics(prefs.chart3DMetrics);
     final powerChartSamples =
         _powerTracker.recentStrokes(prefs.powerChartStrokes3D);
-    final powerChartAvg =
-        _powerTracker.windowAverageWatts(prefs.powerChartStrokes3D);
-    final powerChartPeak =
-        _powerTracker.windowPeakWatts(prefs.powerChartStrokes3D);
+    final chartWindowAverages = <RegattaMetricKey, double?>{
+      for (final m in activeChartMetrics)
+        m: _powerTracker.windowAverageForMetric(m, prefs.powerChartStrokes3D),
+    };
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -258,16 +280,17 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
                     alignment: Alignment.centerRight,
                     child: PowerChart3DOverlay(
                       samples: powerChartSamples,
-                      currentPowerWatts: metrics.instantPower,
-                      windowAvgWatts: powerChartAvg,
-                      windowPeakWatts: powerChartPeak,
+                      liveMetrics: metrics,
+                      activeMetrics: activeChartMetrics,
+                      windowAverages: chartWindowAverages,
                       strokesWindow: prefs.powerChartStrokes3D,
                       chartType: prefs.powerChartType3D,
                       width: powerChartWidth,
                       height: powerChartHeight,
+                      onToggleMetric: _handleToggleChartMetric,
                       onCycleScale: _handleCyclePowerChartScale,
                       onCycleChartType: _handleCyclePowerChartType,
-                      onClose: _handleTogglePowerChart,
+                      onClose: _handleClosePowerChart,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -744,9 +767,9 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
                 const SizedBox(width: 3),
                 _buildTrendIcon(trend),
               ],
-              if (key == RegattaMetricKey.power) ...[
+              if (chart3DSupportedMetrics.contains(key)) ...[
                 const SizedBox(width: 4),
-                _buildPowerChartToggleButton(i18n, isPrimary: isPrimary),
+                _buildMetricChartToggleButton(key, i18n, isPrimary: isPrimary),
               ],
             ],
           ),
@@ -755,29 +778,53 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
     );
   }
 
-  Widget _buildPowerChartToggleButton(
+  Widget _buildMetricChartToggleButton(
+    RegattaMetricKey metric,
     I18nNotifier i18n, {
     required bool isPrimary,
   }) {
-    final active = prefs.showPowerChart3D;
+    final activeMetrics =
+        RegattaPreferences.normalizeChart3DMetrics(prefs.chart3DMetrics);
+    final active = prefs.showPowerChart3D && activeMetrics.contains(metric);
+    final accent = chart3DMetricColor(metric);
+    final buttonKey = metric == RegattaMetricKey.power
+        ? const Key('hud_3d_power_chart_toggle')
+        : Key('hud_3d_chart_toggle_${metric.name}');
+    final String tooltip;
+    switch (metric) {
+      case RegattaMetricKey.pace:
+        tooltip = i18n.t('race_3d_chart_toggle_pace');
+        break;
+      case RegattaMetricKey.spm:
+        tooltip = i18n.t('race_3d_chart_toggle_spm');
+        break;
+      case RegattaMetricKey.heartRate:
+        tooltip = i18n.t('race_3d_chart_toggle_hr');
+        break;
+      case RegattaMetricKey.power:
+      default:
+        tooltip = i18n.t('race_3d_power_chart_toggle');
+        break;
+    }
+
     return Tooltip(
-      message: i18n.t('race_3d_power_chart_toggle'),
+      message: tooltip,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          key: const Key('hud_3d_power_chart_toggle'),
-          onTap: _handleTogglePowerChart,
+          key: buttonKey,
+          onTap: () => _handleToggleChartMetric(metric),
           borderRadius: BorderRadius.circular(6),
           child: Container(
             padding: EdgeInsets.all(isPrimary ? 3.5 : 2.5),
             decoration: BoxDecoration(
               color: active
-                  ? AppColors.cyan.withOpacity(0.24)
+                  ? accent.withOpacity(0.24)
                   : Colors.white.withOpacity(0.08),
               borderRadius: BorderRadius.circular(6),
               border: Border.all(
                 color: active
-                    ? AppColors.cyan.withOpacity(0.90)
+                    ? accent.withOpacity(0.90)
                     : Colors.white24,
                 width: 1,
               ),
@@ -785,7 +832,7 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
             child: Icon(
               Icons.show_chart_rounded,
               size: isPrimary ? 14 : 12,
-              color: active ? AppColors.cyan : Colors.white70,
+              color: active ? accent : Colors.white70,
             ),
           ),
         ),
