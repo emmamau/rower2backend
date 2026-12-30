@@ -1106,6 +1106,15 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           .toggleShowFloatingLeaderboard(),
                       onSelectFollow: () => _openCameraSelector(sessionState, myUserId, i18n),
                       onOpenSettings: _openSettingsSheet,
+                      onTogglePowerChart: () => ref
+                          .read(regattaPreferencesProvider.notifier)
+                          .toggleShowPowerChart3D(),
+                      onCyclePowerChartScale: () => ref
+                          .read(regattaPreferencesProvider.notifier)
+                          .cyclePowerChartStrokes3D(),
+                      onCyclePowerChartType: () => ref
+                          .read(regattaPreferencesProvider.notifier)
+                          .cyclePowerChartType3D(),
                       onLeaveRace: () async {
                         final allow = await _onWillPop();
                         if (allow && mounted) {

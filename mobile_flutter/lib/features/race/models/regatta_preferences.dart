@@ -173,6 +173,19 @@ enum Regatta3DLighting {
   }
 }
 
+enum PowerChartType3D {
+  area,
+  bars,
+  line;
+
+  static PowerChartType3D fromString(String? value) {
+    for (final t in PowerChartType3D.values) {
+      if (t.name == value) return t;
+    }
+    return PowerChartType3D.area;
+  }
+}
+
 enum Regatta3DScenery {
   nature,
   paris,
@@ -282,6 +295,8 @@ const List<RegattaMetricKey> defaultRegatta3DRightMetrics = [
 
 const List<int> radar3DRangeOptions = [50, 150, 300];
 
+const List<int> powerChart3DStrokeOptions = [10, 20, 30, 50];
+
 const List<Color> myLaneHighlightColors3D = [
   Color(0xFF00E5FF), // Cyan RowerRace
   Color(0xFFFFD600), // Or / Jaune
@@ -313,6 +328,9 @@ class RegattaPreferences {
   final Color myLaneHighlightColor3D;
   final bool enableSpeaker3D;
   final bool showLeaderboardPlayerMeta3D;
+  final bool showPowerChart3D;
+  final int powerChartStrokes3D;
+  final PowerChartType3D powerChartType3D;
 
   const RegattaPreferences({
     this.zoomLevel = 1.0,
@@ -336,6 +354,9 @@ class RegattaPreferences {
     this.myLaneHighlightColor3D = const Color(0xFF00E5FF),
     this.enableSpeaker3D = false,
     this.showLeaderboardPlayerMeta3D = false,
+    this.showPowerChart3D = false,
+    this.powerChartStrokes3D = 20,
+    this.powerChartType3D = PowerChartType3D.area,
   });
 
   static List<RegattaMetricKey> normalizeHud3DLeftMetrics(
@@ -394,6 +415,14 @@ class RegattaPreferences {
     return 150;
   }
 
+  static int normalizePowerChartStrokes(dynamic raw) {
+    final v = raw is num ? raw.toInt() : int.tryParse(raw?.toString() ?? '');
+    if (v != null && powerChart3DStrokeOptions.contains(v)) {
+      return v;
+    }
+    return 20;
+  }
+
   RegattaPreferences copyWith({
     double? zoomLevel,
     List<RegattaMetricKey>? selectedMetrics,
@@ -416,6 +445,9 @@ class RegattaPreferences {
     Color? myLaneHighlightColor3D,
     bool? enableSpeaker3D,
     bool? showLeaderboardPlayerMeta3D,
+    bool? showPowerChart3D,
+    int? powerChartStrokes3D,
+    PowerChartType3D? powerChartType3D,
   }) {
     return RegattaPreferences(
       zoomLevel: zoomLevel ?? this.zoomLevel,
@@ -441,6 +473,9 @@ class RegattaPreferences {
       enableSpeaker3D: enableSpeaker3D ?? this.enableSpeaker3D,
       showLeaderboardPlayerMeta3D:
           showLeaderboardPlayerMeta3D ?? this.showLeaderboardPlayerMeta3D,
+      showPowerChart3D: showPowerChart3D ?? this.showPowerChart3D,
+      powerChartStrokes3D: powerChartStrokes3D ?? this.powerChartStrokes3D,
+      powerChartType3D: powerChartType3D ?? this.powerChartType3D,
     );
   }
 
@@ -530,6 +565,9 @@ class RegattaPreferences {
       ),
       enableSpeaker3D: map['enableSpeaker3D'] == true,
       showLeaderboardPlayerMeta3D: map['showLeaderboardPlayerMeta3D'] == true,
+      showPowerChart3D: map['showPowerChart3D'] == true,
+      powerChartStrokes3D: normalizePowerChartStrokes(map['powerChartStrokes3D']),
+      powerChartType3D: PowerChartType3D.fromString(map['powerChartType3D']?.toString()),
     );
   }
 
@@ -556,6 +594,9 @@ class RegattaPreferences {
             KayakCustomization.colorToHex(myLaneHighlightColor3D),
         'enableSpeaker3D': enableSpeaker3D,
         'showLeaderboardPlayerMeta3D': showLeaderboardPlayerMeta3D,
+        'showPowerChart3D': showPowerChart3D,
+        'powerChartStrokes3D': powerChartStrokes3D,
+        'powerChartType3D': powerChartType3D.name,
       };
 }
 
@@ -632,6 +673,9 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
           myLaneHighlightColor3D: _dirtyBeforeLoad.contains('myLaneHighlightColor3D') ? state.myLaneHighlightColor3D : stored.myLaneHighlightColor3D,
           enableSpeaker3D: _dirtyBeforeLoad.contains('enableSpeaker3D') ? state.enableSpeaker3D : stored.enableSpeaker3D,
           showLeaderboardPlayerMeta3D: _dirtyBeforeLoad.contains('showLeaderboardPlayerMeta3D') ? state.showLeaderboardPlayerMeta3D : stored.showLeaderboardPlayerMeta3D,
+          showPowerChart3D: _dirtyBeforeLoad.contains('showPowerChart3D') ? state.showPowerChart3D : stored.showPowerChart3D,
+          powerChartStrokes3D: _dirtyBeforeLoad.contains('powerChartStrokes3D') ? state.powerChartStrokes3D : stored.powerChartStrokes3D,
+          powerChartType3D: _dirtyBeforeLoad.contains('powerChartType3D') ? state.powerChartType3D : stored.powerChartType3D,
         );
       }
     }
@@ -671,6 +715,9 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
       myLaneHighlightColor3D: state.myLaneHighlightColor3D,
       enableSpeaker3D: state.enableSpeaker3D,
       showLeaderboardPlayerMeta3D: state.showLeaderboardPlayerMeta3D,
+      showPowerChart3D: state.showPowerChart3D,
+      powerChartStrokes3D: state.powerChartStrokes3D,
+      powerChartType3D: state.powerChartType3D,
     );
     await _enqueueLocalWrite(state.toMap());
   }
@@ -921,6 +968,42 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
     _markDirty('showLeaderboardPlayerMeta3D');
     state = state.copyWith(showLeaderboardPlayerMeta3D: enabled);
     _save(syncBackend: false);
+  }
+
+  void setShowPowerChart3D(bool enabled) {
+    _markDirty('showPowerChart3D');
+    state = state.copyWith(showPowerChart3D: enabled);
+    _save(syncBackend: false);
+  }
+
+  void toggleShowPowerChart3D() {
+    setShowPowerChart3D(!state.showPowerChart3D);
+  }
+
+  void setPowerChartStrokes3D(int strokes) {
+    _markDirty('powerChartStrokes3D');
+    state = state.copyWith(
+      powerChartStrokes3D: RegattaPreferences.normalizePowerChartStrokes(strokes),
+    );
+    _save(syncBackend: false);
+  }
+
+  void cyclePowerChartStrokes3D() {
+    final idx = powerChart3DStrokeOptions.indexOf(state.powerChartStrokes3D);
+    final next = powerChart3DStrokeOptions[(idx + 1) % powerChart3DStrokeOptions.length];
+    setPowerChartStrokes3D(next);
+  }
+
+  void setPowerChartType3D(PowerChartType3D type) {
+    _markDirty('powerChartType3D');
+    state = state.copyWith(powerChartType3D: type);
+    _save(syncBackend: false);
+  }
+
+  void cyclePowerChartType3D() {
+    final values = PowerChartType3D.values;
+    final next = values[(state.powerChartType3D.index + 1) % values.length];
+    setPowerChartType3D(next);
   }
 
   void setRadarRangeMeters(int meters) {

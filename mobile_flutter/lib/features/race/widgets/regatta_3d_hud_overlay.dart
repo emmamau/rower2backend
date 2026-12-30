@@ -13,6 +13,8 @@ import '../models/live_racer_metric.dart';
 import '../models/metric_trend_tracker.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
+import '../models/stroke_power_tracker.dart';
+import 'power_chart_3d_overlay.dart';
 import 'virtual_rower_control_bar.dart';
 
 /// HUD transparent façon jeu vidéo superposé à la vue 3D en mode paysage.
@@ -31,6 +33,9 @@ class Regatta3DHudOverlay extends ConsumerStatefulWidget {
   final VoidCallback onSelectFollow;
   final VoidCallback onOpenSettings;
   final VoidCallback onLeaveRace;
+  final VoidCallback? onTogglePowerChart;
+  final VoidCallback? onCyclePowerChartScale;
+  final VoidCallback? onCyclePowerChartType;
 
   const Regatta3DHudOverlay({
     super.key,
@@ -48,6 +53,9 @@ class Regatta3DHudOverlay extends ConsumerStatefulWidget {
     required this.onSelectFollow,
     required this.onOpenSettings,
     required this.onLeaveRace,
+    this.onTogglePowerChart,
+    this.onCyclePowerChartScale,
+    this.onCyclePowerChartType,
   });
 
   @override
@@ -56,6 +64,7 @@ class Regatta3DHudOverlay extends ConsumerStatefulWidget {
 
 class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
   final MetricTrendTracker _tracker = MetricTrendTracker();
+  final StrokePowerHistoryTracker _powerTracker = StrokePowerHistoryTracker();
 
   RaceSessionState get sessionState => widget.sessionState;
   RowingMetrics get metrics => widget.metrics;
@@ -63,8 +72,29 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
   String get myUserId => widget.myUserId;
 
   @override
+  void initState() {
+    super.initState();
+    _powerTracker.syncRaceContext(
+      raceId: widget.sessionState.raceId,
+      phase: widget.sessionState.phase,
+    );
+    if (widget.metrics.instantPower > 0 || widget.metrics.strokeCount > 0) {
+      _powerTracker.recordMetrics(
+        instantPower: widget.metrics.instantPower,
+        strokeCount: widget.metrics.strokeCount,
+        strokeRate: widget.metrics.strokeRate,
+        elapsedSeconds: widget.sessionState.elapsedTimeSeconds,
+      );
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant Regatta3DHudOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _powerTracker.syncRaceContext(
+      raceId: widget.sessionState.raceId,
+      phase: widget.sessionState.phase,
+    );
     if (widget.metrics.instantPower != oldWidget.metrics.instantPower ||
         widget.metrics.strokeRate != oldWidget.metrics.strokeRate ||
         widget.metrics.instantPace != oldWidget.metrics.instantPace) {
@@ -73,6 +103,41 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
         spm: widget.metrics.strokeRate,
         paceSec: widget.metrics.instantPace,
       );
+    }
+    if (widget.metrics.instantPower != oldWidget.metrics.instantPower ||
+        widget.metrics.strokeCount != oldWidget.metrics.strokeCount ||
+        widget.metrics.strokeRate != oldWidget.metrics.strokeRate ||
+        widget.metrics.elapsedTime != oldWidget.metrics.elapsedTime) {
+      _powerTracker.recordMetrics(
+        instantPower: widget.metrics.instantPower,
+        strokeCount: widget.metrics.strokeCount,
+        strokeRate: widget.metrics.strokeRate,
+        elapsedSeconds: widget.sessionState.elapsedTimeSeconds,
+      );
+    }
+  }
+
+  void _handleTogglePowerChart() {
+    if (widget.onTogglePowerChart != null) {
+      widget.onTogglePowerChart!();
+    } else {
+      ref.read(regattaPreferencesProvider.notifier).toggleShowPowerChart3D();
+    }
+  }
+
+  void _handleCyclePowerChartScale() {
+    if (widget.onCyclePowerChartScale != null) {
+      widget.onCyclePowerChartScale!();
+    } else {
+      ref.read(regattaPreferencesProvider.notifier).cyclePowerChartStrokes3D();
+    }
+  }
+
+  void _handleCyclePowerChartType() {
+    if (widget.onCyclePowerChartType != null) {
+      widget.onCyclePowerChartType!();
+    } else {
+      ref.read(regattaPreferencesProvider.notifier).cyclePowerChartType3D();
     }
   }
 
@@ -106,7 +171,24 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
       currentPaceSec: metrics.instantPace,
     );
 
+    final screenSize = MediaQuery.sizeOf(context);
     final cutoutPadding = SystemUiHelper.cutoutOnlyPaddingOf(context);
+    final availableWidth = math.max(
+      180.0,
+      screenSize.width - cutoutPadding.left - cutoutPadding.right - 24.0,
+    );
+    final powerChartWidth = math.min(
+      availableWidth,
+      math.max(180.0, screenSize.width * 0.50),
+    );
+    final powerChartHeight = math.max(76.0, screenSize.height * 0.20);
+    final powerChartSamples =
+        _powerTracker.recentStrokes(prefs.powerChartStrokes3D);
+    final powerChartAvg =
+        _powerTracker.windowAverageWatts(prefs.powerChartStrokes3D);
+    final powerChartPeak =
+        _powerTracker.windowPeakWatts(prefs.powerChartStrokes3D);
+
     return Padding(
       padding: EdgeInsets.fromLTRB(
         cutoutPadding.left + 12,
@@ -159,7 +241,7 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
               ],
             ),
 
-            // Zone inférieure : Mode Test (si actif) + Barre HUD 3D configurable (gauche + droite)
+            // Zone inférieure : Mode Test (si actif) + Popup puissance + Barre HUD 3D configurable (gauche + droite)
             Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -169,7 +251,26 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
                     alignment: Alignment.centerRight,
                     child: VirtualRower3DOverlay(),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
+                ],
+                if (prefs.showPowerChart3D) ...[
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: PowerChart3DOverlay(
+                      samples: powerChartSamples,
+                      currentPowerWatts: metrics.instantPower,
+                      windowAvgWatts: powerChartAvg,
+                      windowPeakWatts: powerChartPeak,
+                      strokesWindow: prefs.powerChartStrokes3D,
+                      chartType: prefs.powerChartType3D,
+                      width: powerChartWidth,
+                      height: powerChartHeight,
+                      onCycleScale: _handleCyclePowerChartScale,
+                      onCycleChartType: _handleCyclePowerChartType,
+                      onClose: _handleTogglePowerChart,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
                 ],
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -643,10 +744,52 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
                 const SizedBox(width: 3),
                 _buildTrendIcon(trend),
               ],
+              if (key == RegattaMetricKey.power) ...[
+                const SizedBox(width: 4),
+                _buildPowerChartToggleButton(i18n, isPrimary: isPrimary),
+              ],
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildPowerChartToggleButton(
+    I18nNotifier i18n, {
+    required bool isPrimary,
+  }) {
+    final active = prefs.showPowerChart3D;
+    return Tooltip(
+      message: i18n.t('race_3d_power_chart_toggle'),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const Key('hud_3d_power_chart_toggle'),
+          onTap: _handleTogglePowerChart,
+          borderRadius: BorderRadius.circular(6),
+          child: Container(
+            padding: EdgeInsets.all(isPrimary ? 3.5 : 2.5),
+            decoration: BoxDecoration(
+              color: active
+                  ? AppColors.cyan.withOpacity(0.24)
+                  : Colors.white.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: active
+                    ? AppColors.cyan.withOpacity(0.90)
+                    : Colors.white24,
+                width: 1,
+              ),
+            ),
+            child: Icon(
+              Icons.show_chart_rounded,
+              size: isPrimary ? 14 : 12,
+              color: active ? AppColors.cyan : Colors.white70,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
