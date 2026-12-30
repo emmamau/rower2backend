@@ -155,11 +155,20 @@ async def _launch_guest_swarm_internal(
 
 
 def _resolve_initial_telegram_token() -> str:
-    return (os.environ.get("SIMULATOR_TELEGRAM_BOT_TOKEN") or store.telegram_bot_token or "").strip()
+    """Privilégie le token dédié enregistré dans la config du simulateur avant l'env,
+    et évite d'hériter du token du bridge Telegram (TELEGRAM_BOT_TOKEN)."""
+    stored = (store.telegram_bot_token or "").strip()
+    if stored:
+        return stored
+    env_token = (os.environ.get("SIMULATOR_TELEGRAM_BOT_TOKEN") or "").strip()
+    bridge_token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    if env_token and env_token != bridge_token:
+        return env_token
+    return env_token
 
 
 def _resolve_initial_telegram_allowed_chats() -> str:
-    return (os.environ.get("SIMULATOR_TELEGRAM_ALLOWED_CHAT_IDS") or store.telegram_allowed_chat_ids or "").strip()
+    return (store.telegram_allowed_chat_ids or os.environ.get("SIMULATOR_TELEGRAM_ALLOWED_CHAT_IDS") or "").strip()
 
 
 async def _tg_start_swarm(

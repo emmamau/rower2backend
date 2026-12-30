@@ -327,9 +327,9 @@ class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
       }
 
       final completeProfile = UserProfile.fromMap(userMap, deviceToken: devToken);
-      await _ref
-          .read(regattaPreferencesProvider.notifier)
-          .syncFromBackend(completeProfile.regattaPreferences);
+      final regattaPrefsNotifier = _ref.read(regattaPreferencesProvider.notifier);
+      await regattaPrefsNotifier.syncFromBackend(completeProfile.regattaPreferences);
+      await regattaPrefsNotifier.applyNewAccountDefaults();
       _hasValidJwt = token.isNotEmpty;
       state = AsyncValue.data(completeProfile);
       unawaited(() async {

@@ -942,4 +942,17 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
     state = const RegattaPreferences();
     _save();
   }
+
+  /// Active par défaut les options d'immersion 3D clés lors de la création
+  /// d'un nouveau compte sur l'application Flutter :
+  /// - mise en évidence de la ligne d'eau (`highlightMyLane3D`)
+  /// - Speaker Live 3D (`enableSpeaker3D`)
+  Future<void> applyNewAccountDefaults() async {
+    await _loadFuture;
+    state = state.copyWith(
+      highlightMyLane3D: true,
+      enableSpeaker3D: true,
+    );
+    await _enqueueLocalWrite(state.toMap());
+  }
 }
