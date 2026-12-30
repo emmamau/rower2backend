@@ -27,11 +27,13 @@ import '../widgets/share_manage_room_tab.dart';
 class PrivateRoomManagerScreen extends ConsumerStatefulWidget {
   final int initialTabIndex;
   final String? prefilledDuelLogin;
+  final PrivateRoomSummary? initialActiveRoom;
 
   const PrivateRoomManagerScreen({
     super.key,
     this.initialTabIndex = 0,
     this.prefilledDuelLogin,
+    this.initialActiveRoom,
   });
 
   @override
@@ -60,6 +62,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
   void initState() {
     super.initState();
     OrientationHelper.enterFlexibleModal();
+    _activeRoom = widget.initialActiveRoom;
     _tabController = TabController(
       length: 4,
       vsync: this,

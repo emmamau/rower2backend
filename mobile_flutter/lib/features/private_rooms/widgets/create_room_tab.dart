@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -11,6 +12,7 @@ import '../../auth/controllers/auth_controller.dart';
 import '../../auth/models/user_profile.dart';
 import '../../account/screens/subscription_screen.dart';
 import '../../race/models/regatta_preferences.dart';
+import '../models/favorite_private_challenge.dart';
 import '../models/private_room_models.dart';
 import '../models/coach_models.dart';
 import '../models/room_creation_prefs.dart';
@@ -240,11 +242,13 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
     }
   }
 
-  Future<void> _saveCurrentModePrefs() async {
+  RoomCreationModePrefs _buildCurrentModePrefs() {
     final mode = _gameMode;
-    final prefs = RoomCreationModePrefs(
+    final parsedDist = int.tryParse(_distanceController.text.trim());
+    final effectiveDist = parsedDist ?? _targetDistance;
+    return RoomCreationModePrefs(
       roomTitle: _titleController.text.trim(),
-      targetDistance: _targetDistance,
+      targetDistance: effectiveDist,
       sceneryName: _selectedScenery.name,
       soloStartMode: mode == PrivateGameMode.solo ? _soloStartMode : null,
       botMaxPace: (mode == PrivateGameMode.botDuel || mode == PrivateGameMode.multi)
@@ -275,6 +279,11 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           ? _duelFindFriendsOnly
           : (mode == PrivateGameMode.multi ? _multiFriendsOnly : null),
     );
+  }
+
+  Future<void> _saveCurrentModePrefs() async {
+    final mode = _gameMode;
+    final prefs = _buildCurrentModePrefs();
     final updatedModes = Map<String, RoomCreationModePrefs>.from(_prefsStore?.modes ?? {})
       ..[mode.apiValue] = prefs;
     _prefsStore = RoomCreationPrefsStore(
@@ -286,6 +295,70 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
           mode.apiValue,
           prefs,
         );
+  }
+
+  Future<void> _saveAsFavorite() async {
+    final i18n = ref.read(i18nProvider.notifier);
+    setState(() {
+      _errorMessage = null;
+      _errorSuggestsUpgrade = false;
+    });
+
+    final parsedDist = int.tryParse(_distanceController.text.trim());
+    if (parsedDist != null) {
+      _targetDistance = parsedDist;
+    }
+    if (_targetDistance < 100) {
+      _rejectWithOffer(i18n.t('room_create_min_distance'), suggestUpgrade: false);
+      return;
+    }
+    if (_gameMode == PrivateGameMode.duel1v1 &&
+        _duelTargetController.text.trim().isEmpty) {
+      _rejectWithOffer(
+        i18n.t('room_create_duel_target_required'),
+        suggestUpgrade: false,
+      );
+      return;
+    }
+    if (_gameMode == PrivateGameMode.botDuel &&
+        _coachModeEnabled &&
+        _coachModeType == 'plan' &&
+        (_selectedCoachPlanId == null || _selectedCoachPlanId!.isEmpty)) {
+      _rejectWithOffer(i18n.t('room_create_select_plan'), suggestUpgrade: false);
+      return;
+    }
+
+    final prefs = _buildCurrentModePrefs();
+    int? savedHour;
+    int? savedMinute;
+    if (_gameMode == PrivateGameMode.duel1v1) {
+      savedHour = _duelSlotStart.hour;
+      savedMinute = _duelSlotStart.minute;
+    } else if (_gameMode == PrivateGameMode.multi && _startMode == 'scheduled') {
+      savedHour = _scheduledDateTime.hour;
+      savedMinute = _scheduledDateTime.minute;
+    }
+
+    final favorite = FavoritePrivateChallenge(
+      gameModeApiValue: _gameMode.apiValue,
+      prefs: prefs,
+      savedTimeHour: savedHour,
+      savedTimeMinute: savedMinute,
+      savedAtIso: DateTime.now().toUtc().toIso8601String(),
+    );
+
+    await ref
+        .read(favoritePrivateChallengeProvider.notifier)
+        .saveFavorite(widget.user.id, favorite);
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(i18n.t('room_favorite_saved_toast')),
+        backgroundColor: const Color(0xFFD97706),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
@@ -730,7 +803,26 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
   Widget build(BuildContext context) {
     final lang = ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
+    final savedFavorite = ref.watch(favoritePrivateChallengeProvider);
     final isQuotaBlocked = widget.quota.isConcurrentReached || widget.quota.isWeeklyReached;
+    final currentPrefs = _buildCurrentModePrefs();
+    final currentTimeHour = _gameMode == PrivateGameMode.duel1v1
+        ? _duelSlotStart.hour
+        : (_gameMode == PrivateGameMode.multi && _startMode == 'scheduled'
+            ? _scheduledDateTime.hour
+            : null);
+    final currentTimeMinute = _gameMode == PrivateGameMode.duel1v1
+        ? _duelSlotStart.minute
+        : (_gameMode == PrivateGameMode.multi && _startMode == 'scheduled'
+            ? _scheduledDateTime.minute
+            : null);
+    final isCurrentFavorite = savedFavorite != null &&
+        savedFavorite.matchesConfig(
+          _gameMode,
+          currentPrefs,
+          hour: currentTimeHour,
+          minute: currentTimeMinute,
+        );
 
     final isCompactLandscape = MediaQuery.of(context).size.height < 520;
 
@@ -838,32 +930,74 @@ class _CreateRoomTabState extends ConsumerState<CreateRoomTab> {
               color: Color(0xFF0F141E),
               border: Border(top: BorderSide(color: Colors.white10)),
             ),
-            child: SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: _isSubmitting ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.cyan,
-                  foregroundColor: AppColors.background,
-                  padding: EdgeInsets.symmetric(vertical: isCompactLandscape ? 9 : 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _isSubmitting ? null : _submit,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.cyan,
+                      foregroundColor: AppColors.background,
+                      padding: EdgeInsets.symmetric(vertical: isCompactLandscape ? 9 : 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: _isSubmitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.background),
+                          )
+                        : Icon(_gameMode == PrivateGameMode.duel1v1 ? Icons.send : Icons.add_circle_outline),
+                    label: Text(
+                      _isSubmitting
+                          ? i18n.t('room_create_creating')
+                          : _gameMode == PrivateGameMode.duel1v1
+                              ? i18n.t('room_create_send_duel')
+                              : i18n.t('room_create_submit_room'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                    ),
+                  ),
                 ),
-                icon: _isSubmitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.background),
-                      )
-                    : Icon(_gameMode == PrivateGameMode.duel1v1 ? Icons.send : Icons.add_circle_outline),
-                label: Text(
-                  _isSubmitting
-                      ? i18n.t('room_create_creating')
-                      : _gameMode == PrivateGameMode.duel1v1
-                          ? i18n.t('room_create_send_duel')
-                          : i18n.t('room_create_submit_room'),
-                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                const SizedBox(width: 10),
+                Tooltip(
+                  message: i18n.t('room_favorite_btn_tooltip'),
+                  child: OutlinedButton.icon(
+                    key: const Key('create_room_favorite_btn'),
+                    onPressed: _isSubmitting ? null : _saveAsFavorite,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.yellow,
+                      backgroundColor: isCurrentFavorite
+                          ? AppColors.yellow.withOpacity(0.18)
+                          : const Color(0xFF161E2E),
+                      side: BorderSide(
+                        color: isCurrentFavorite
+                            ? AppColors.yellow
+                            : AppColors.yellow.withOpacity(0.55),
+                        width: isCurrentFavorite ? 1.6 : 1.1,
+                      ),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isCompactLandscape ? 10 : 12,
+                        vertical: isCompactLandscape ? 9 : 14,
+                      ),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: Icon(
+                      isCurrentFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
+                      size: 20,
+                      color: AppColors.yellow,
+                    ),
+                    label: Text(
+                      i18n.t('room_favorite_btn_label'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ],

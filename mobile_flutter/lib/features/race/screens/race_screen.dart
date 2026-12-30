@@ -23,6 +23,7 @@ import '../../ble/services/garmin_pairing_service.dart';
 import '../../ble/widgets/ble_diagnostic_panel.dart';
 import '../../ble/widgets/ble_scanner_sheet.dart';
 import '../../ble/widgets/ble_status_button.dart';
+import '../../private_rooms/models/private_room_models.dart';
 import '../../private_rooms/screens/private_room_manager_screen.dart';
 import '../../splash/controllers/startup_bootstrap_service.dart';
 import '../controllers/race_controller.dart';
@@ -492,6 +493,76 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         setState(() => _isWatchingPublic = false);
       }
     }
+  }
+
+  Future<void> _handleHotStartFavoriteRoomCreated(
+    PrivateRoomSummary room,
+    Map<String, dynamic> rawPayload,
+  ) async {
+    if (!mounted) return;
+    final i18n = ref.read(i18nProvider.notifier);
+    final user = ref.read(authControllerProvider).valueOrNull;
+
+    if (room.startMode == 'scheduled') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(i18n.t('room_favorite_created_toast')),
+          backgroundColor: AppColors.green,
+        ),
+      );
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => PrivateRoomManagerScreen(
+            initialTabIndex: 1,
+            initialActiveRoom: room,
+          ),
+        ),
+      );
+      return;
+    }
+
+    final ready = await _ensureHardwareReadyForRace(
+      enterLabel: i18n.t('ble_enter_room_cta'),
+    );
+    if (!ready || !mounted) return;
+
+    final payload = Map<String, dynamic>.from(rawPayload);
+    if (user != null && user.id.isNotEmpty) {
+      payload['userId'] = payload['userId'] ?? user.id;
+      payload['hostUserId'] = payload['hostUserId'] ?? user.id;
+      payload['isOrganizer'] = true;
+    }
+    payload['raceId'] = payload['raceId'] ?? room.id;
+    payload['pinCode'] = payload['pinCode'] ?? room.pinCode;
+    payload['code'] = payload['code'] ?? room.code;
+    payload['targetDistance'] = payload['targetDistance'] ?? room.targetDistance;
+    payload['maxParticipants'] = payload['maxParticipants'] ?? room.maxParticipants;
+    payload['startMode'] = payload['startMode'] ?? room.startMode;
+    payload['gameMode'] = payload['gameMode'] ?? room.gameMode;
+
+    ref.read(raceControllerProvider.notifier).setupFromPrivateRoom(payload);
+    final target = room.targetDistance > 0 ? room.targetDistance.toDouble() : 2000.0;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RaceScreen(
+          mode: RaceEntryMode.privateRoom,
+          roomId: room.id.isNotEmpty ? room.id : 'salon',
+          targetDistance: target,
+        ),
+      ),
+    );
+  }
+
+  void _handleHotStartFavoriteDuelCreated(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: AppColors.green),
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const PrivateRoomManagerScreen(initialTabIndex: 3),
+      ),
+    );
   }
 
   Future<void> _handleHotStartJoinPublic([String? guestPseudo]) async {
@@ -1388,6 +1459,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                     ),
                   );
                 },
+                onFavoriteRoomCreated: _handleHotStartFavoriteRoomCreated,
+                onFavoriteDuelCreated: _handleHotStartFavoriteDuelCreated,
                 onOpenLogin: _handleHotStartLogin,
                 onOpenAccount: () {
                   Navigator.of(context).push(

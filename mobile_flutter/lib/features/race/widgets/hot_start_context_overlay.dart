@@ -15,7 +15,10 @@ import '../../../core/widgets/exit_app_dialog.dart';
 import '../../../core/widgets/orientation_lock_button.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../ble/widgets/ble_status_button.dart';
+import '../../private_rooms/models/favorite_private_challenge.dart';
 import '../../private_rooms/models/pin_join_helper.dart';
+import '../../private_rooms/models/private_room_models.dart';
+import '../../private_rooms/widgets/favorite_date_picker_dialog.dart';
 import '../../splash/controllers/startup_bootstrap_service.dart';
 import 'view_mode_toggle_button.dart';
 
@@ -31,6 +34,9 @@ class HotStartContextOverlay extends ConsumerStatefulWidget {
   final VoidCallback onOpenPrivateRooms;
   final VoidCallback? onOpenMyRooms;
   final ValueChanged<PinJoinResult>? onJoinRoomByPin;
+  final void Function(PrivateRoomSummary room, Map<String, dynamic> rawPayload)?
+      onFavoriteRoomCreated;
+  final ValueChanged<String>? onFavoriteDuelCreated;
   final VoidCallback onOpenLogin;
   final VoidCallback? onOpenAccount;
   final VoidCallback? onOpenLeaderboard;
@@ -46,6 +52,8 @@ class HotStartContextOverlay extends ConsumerStatefulWidget {
     required this.onOpenPrivateRooms,
     this.onOpenMyRooms,
     this.onJoinRoomByPin,
+    this.onFavoriteRoomCreated,
+    this.onFavoriteDuelCreated,
     required this.onOpenLogin,
     this.onOpenAccount,
     this.onOpenLeaderboard,
@@ -68,6 +76,7 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
   late final TextEditingController _guestPseudoController;
   final TextEditingController _pinController = TextEditingController();
   bool _isJoiningPin = false;
+  bool _isLaunchingFavorite = false;
   String? _pinError;
   PinJoinResult? _pendingPinResult;
 
@@ -403,10 +412,163 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
     widget.onJoinPublicRace(isGuest ? (rawPseudo.isEmpty ? null : rawPseudo) : null);
   }
 
+  String _favoriteSummaryLabel(
+    FavoritePrivateChallenge favorite,
+    I18nNotifier i18n,
+  ) {
+    final dist = favorite.prefs.targetDistance ?? 2000;
+    final title = (favorite.prefs.roomTitle ?? '').trim();
+    if (title.isNotEmpty) {
+      return '$title (${dist}m)';
+    }
+    switch (favorite.gameMode) {
+      case PrivateGameMode.solo:
+        return i18n.t('room_default_solo_dist', {'distance': dist});
+      case PrivateGameMode.botDuel:
+        return i18n.t('room_default_bot_duel_dist', {'distance': dist});
+      case PrivateGameMode.duel1v1:
+        final opp = (favorite.prefs.duelTargetLogin ?? '').trim();
+        return opp.isNotEmpty
+            ? '${i18n.t('room_favorite_mode_duel1v1')} vs $opp (${dist}m)'
+            : '${i18n.t('room_favorite_mode_duel1v1')} (${dist}m)';
+      case PrivateGameMode.multi:
+        return i18n.t('room_default_name_dist', {'distance': dist});
+    }
+  }
+
+  Future<void> _launchFavorite(FavoritePrivateChallenge favorite) async {
+    if (_isLaunchingFavorite) return;
+    final i18n = ref.read(i18nProvider.notifier);
+    final user = ref.read(authControllerProvider).valueOrNull;
+    if (user == null || user.id.trim().isEmpty) return;
+
+    DateTime? pickedDateTime;
+    if (favorite.requiresDateSelection) {
+      pickedDateTime = await FavoriteDatePickerDialog.show(
+        context,
+        favorite: favorite,
+        i18n: i18n,
+      );
+      if (pickedDateTime == null || !mounted) return;
+    }
+
+    setState(() => _isLaunchingFavorite = true);
+    try {
+      final api = ref.read(apiClientProvider);
+      if (favorite.gameMode == PrivateGameMode.duel1v1) {
+        final payload = favorite.buildCreateDuelPayload(
+          user: user,
+          slotStartLocal: pickedDateTime ?? favorite.defaultNextDateTime(),
+        );
+        final res = await api.createDuelChallenge(payload);
+        if (!mounted) return;
+        setState(() => _isLaunchingFavorite = false);
+        final msg = (res.data is Map ? res.data['message'] : null)?.toString() ??
+            i18n.t('room_create_duel_sent');
+        if (widget.onFavoriteDuelCreated != null) {
+          widget.onFavoriteDuelCreated!(msg);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(msg), backgroundColor: AppColors.green),
+          );
+        }
+        return;
+      }
+
+      final ensuredToken = await ref
+          .read(authControllerProvider.notifier)
+          .ensureDeviceToken(guestName: user.displayPseudo);
+      final devToken = ensuredToken.isNotEmpty
+          ? ensuredToken
+          : (user.deviceToken ?? '');
+      final dist = favorite.prefs.targetDistance ?? 2000;
+      final defaultTitle = favorite.gameMode == PrivateGameMode.solo
+          ? i18n.t('room_default_solo_dist', {'distance': dist})
+          : favorite.gameMode == PrivateGameMode.botDuel
+              ? i18n.t('room_default_bot_duel_dist', {'distance': dist})
+              : i18n.t('room_default_name_dist', {'distance': dist});
+
+      final payload = favorite.buildCreatePrivateRacePayload(
+        user: user,
+        deviceToken: devToken,
+        defaultTitle: defaultTitle,
+        scheduledStartLocal: pickedDateTime,
+      );
+      final res = await api.createPrivateRace(payload);
+      if (!mounted) return;
+      if (res.data is Map) {
+        final rawMap = Map<String, dynamic>.from(res.data as Map);
+        final created = PrivateRoomSummary.fromJson(rawMap);
+        setState(() => _isLaunchingFavorite = false);
+        widget.onFavoriteRoomCreated?.call(created, rawMap);
+      } else {
+        setState(() => _isLaunchingFavorite = false);
+        throw Exception(i18n.t('room_create_invalid_response'));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLaunchingFavorite = false);
+      final errMsg = ApiClient.extractUserFriendlyError(e, tr: (k) => i18n.t(k));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(errMsg),
+          backgroundColor: AppColors.red,
+        ),
+      );
+    }
+  }
+
+  Widget _buildFavoriteStarButton(
+    FavoritePrivateChallenge favorite,
+    I18nNotifier i18n,
+  ) {
+    final summary = _favoriteSummaryLabel(favorite, i18n);
+    return Tooltip(
+      message: i18n.t('hotstart_favorite_tooltip', {'summary': summary}),
+      child: InkWell(
+        key: const Key('hotstart_favorite_btn'),
+        onTap: _isLaunchingFavorite
+            ? null
+            : () {
+                HapticFeedback.mediumImpact();
+                _launchFavorite(favorite);
+              },
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          width: 32,
+          height: 32,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: AppColors.yellow.withOpacity(0.16),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: AppColors.yellow.withOpacity(0.65),
+            ),
+          ),
+          child: _isLaunchingFavorite
+              ? const SizedBox(
+                  width: 15,
+                  height: 15,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.yellow,
+                  ),
+                )
+              : const Icon(
+                  Icons.star_rounded,
+                  color: AppColors.yellow,
+                  size: 18,
+                ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(i18nProvider);
     final i18n = ref.read(i18nProvider.notifier);
+    final favorite = ref.watch(favoritePrivateChallengeProvider);
     final authUser = ref.watch(authControllerProvider).valueOrNull;
     final isAuthenticated =
         ref.read(authControllerProvider.notifier).isAuthenticatedMember &&
@@ -525,6 +687,10 @@ class _HotStartContextOverlayState extends ConsumerState<HotStartContextOverlay>
                       ),
                     ),
                     const SizedBox(width: 6),
+                    if (!isGuest && favorite != null) ...[
+                      _buildFavoriteStarButton(favorite, i18n),
+                      const SizedBox(width: 6),
+                    ],
                     const ViewModeToggleButton(),
                     const SizedBox(width: 6),
                     const BleStatusButton(
