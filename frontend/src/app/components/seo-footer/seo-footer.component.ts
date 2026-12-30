@@ -1,6 +1,6 @@
 import { Component, Input, Output, EventEmitter, ViewEncapsulation } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { I18nService } from '../../services/i18n.service';
+import { I18nService, SupportedLang } from '../../services/i18n.service';
 import { PrivateModalTab } from '../../models/private-room.model';
 
 @Component({
@@ -16,7 +16,7 @@ export class SeoFooterComponent {
   @Input() isMobileOrTablet = false;
   @Input() isMobileFullscreenOnly = false;
   @Input() isMobileSeoGuideOpen = false;
-  @Input() activeSeoLang: 'fr' | 'en' | 'de' | 'es' | 'it' | 'pt' = 'fr';
+  @Input() activeSeoLang: SupportedLang = 'fr';
   @Input() activeViewMode: 'canvas' | 'cockpit' = 'canvas';
   @Input() isPrivateModalOpen = false;
   @Input() isStandingsOpen = false;
@@ -25,7 +25,7 @@ export class SeoFooterComponent {
   @Input() hasActivePrivateRoom = false;
 
   @Output() toggleMobileSeoGuideRequest = new EventEmitter<Event>();
-  @Output() seoLangChange = new EventEmitter<'fr' | 'en' | 'de' | 'es' | 'it' | 'pt'>();
+  @Output() seoLangChange = new EventEmitter<SupportedLang>();
   @Output() openPrivateModalRequest = new EventEmitter<PrivateModalTab | undefined>();
   @Output() openSubscriptionModalRequest = new EventEmitter<void>();
   @Output() openStatisticsModalRequest = new EventEmitter<void>();
@@ -40,7 +40,7 @@ export class SeoFooterComponent {
     this.toggleMobileSeoGuideRequest.emit(event);
   }
 
-  setSeoLang(lang: 'fr' | 'en' | 'de' | 'es' | 'it' | 'pt'): void {
+  setSeoLang(lang: SupportedLang): void {
     this.seoLangChange.emit(lang);
   }
 

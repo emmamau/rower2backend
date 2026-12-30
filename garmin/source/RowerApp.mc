@@ -95,6 +95,7 @@ class RowerApp extends Application.AppBase {
     }
 
     public function onSettingsChanged() as Void {
+        I18n.reloadLanguage();
         UserManager.applyWristPowerGainSettingIfChanged();
         RaceDataFieldManager.reloadConfig();
         WatchUi.requestUpdate();

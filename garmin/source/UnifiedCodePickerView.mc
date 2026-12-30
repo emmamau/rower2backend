@@ -87,6 +87,10 @@ class UnifiedCodePickerView extends WatchUi.View {
         return _screenTitle;
     }
 
+    public function setScreenTitle(title as String) as Void {
+        _screenTitle = title;
+    }
+
     public function getCurrentSlot() as Number {
         return _currentSlot;
     }

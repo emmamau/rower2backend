@@ -1,4 +1,4 @@
-export type NotificationLang = "fr" | "en" | "de" | "es" | "it" | "pt";
+export type NotificationLang = "fr" | "en" | "de" | "es" | "it" | "pt" | "nl";
 
 export type PushNotificationType =
   | "INVITATION_ROOM"
@@ -29,6 +29,7 @@ const SUPPORTED_LANGS: readonly NotificationLang[] = [
   "es",
   "it",
   "pt",
+  "nl",
 ];
 
 export function normalizeNotificationLang(raw?: string | null): NotificationLang {
@@ -207,6 +208,32 @@ const NOTIFICATION_TEMPLATES: Record<
     FRIEND_ACCEPTED: {
       title: "Pedido de amizade aceito",
       body: "{friendName} aceitou seu pedido de amizade.",
+    },
+  },
+  nl: {
+    INVITATION_ROOM: {
+      title: "Uitnodiging voor privékamer",
+      body: "{hostName} nodigt je uit voor de kamer «{title}» ({distance} m).",
+    },
+    INVITATION_DUEL: {
+      title: "Nieuw 1v1-duel",
+      body: "{challengerName} daagt je uit voor een duel over {distance} m.",
+    },
+    ROOM_CANCELLED: {
+      title: "Privékamer geannuleerd",
+      body: "De organisator heeft de kamer «{title}» geannuleerd.",
+    },
+    DUEL_CANCELLED: {
+      title: "Duel geannuleerd",
+      body: "{opponentName} heeft jullie duel over {distance} m geannuleerd.",
+    },
+    FRIEND_REQUEST: {
+      title: "Nieuw vriendschapsverzoek",
+      body: "{friendName} wil je toevoegen als vriend op RowerRace.",
+    },
+    FRIEND_ACCEPTED: {
+      title: "Vriendschapsverzoek geaccepteerd",
+      body: "{friendName} heeft je vriendschapsverzoek geaccepteerd.",
     },
   },
 };

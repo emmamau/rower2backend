@@ -1,6 +1,6 @@
 import type { SupportedLang } from '../i18n';
 
-export const SUPPORTED_LEGAL_LANGS: readonly SupportedLang[] = ['fr', 'en', 'de', 'es', 'it', 'pt'];
+export const SUPPORTED_LEGAL_LANGS: readonly SupportedLang[] = ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl'];
 
 export const LEGAL_ROUTE_SLUGS = [
   'cgu',

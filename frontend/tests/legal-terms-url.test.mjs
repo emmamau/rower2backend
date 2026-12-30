@@ -57,9 +57,12 @@ test('1. app.routes.ts declares direct CGU / terms / legal routes with optional 
 test('2. legal-link.util parses direct CGU paths, aliases, query params, and language tags', () => {
   assert.equal(normalizeSupportedLang('EN'), 'en');
   assert.equal(normalizeSupportedLang('fr-FR'), 'fr');
+  assert.equal(normalizeSupportedLang('nl-NL'), 'nl');
+  assert.equal(normalizeSupportedLang('nl-BE'), 'nl');
   assert.equal(normalizeSupportedLang('jp'), null);
 
   assert.equal(extractQueryLang('?foo=bar&lang=de'), 'de');
+  assert.equal(extractQueryLang('?lang=nl'), 'nl');
   assert.equal(extractQueryLang('?lang=invalid'), null);
 
   assert.deepEqual(extractLegalRouteFromLocation('/cgu', ''), {
@@ -95,6 +98,13 @@ test('2. legal-link.util parses direct CGU paths, aliases, query params, and lan
     lang: 'pt',
     baseSlug: 'legal',
     hasPathLang: false
+  });
+
+  assert.deepEqual(extractLegalRouteFromLocation('/cgu/nl', ''), {
+    isLegalPage: true,
+    lang: 'nl',
+    baseSlug: 'cgu',
+    hasPathLang: true
   });
 
   assert.deepEqual(extractLegalRouteFromLocation('/conditions-generales-utilisation/de', ''), {
@@ -155,7 +165,7 @@ test('4. LegalTermsModalComponent provides standalone mode and direct language s
   assert.ok(modalHtml.includes('[attr.lang]="i18n.getCurrentLang()"'), 'Document article must set lang attribute');
   assert.ok(modalHtml.includes('LEGAL_BACK_HOME'), 'Template must include back-to-home label in standalone mode');
 
-  for (const lang of ['fr', 'en', 'de', 'es', 'it', 'pt']) {
+  for (const lang of ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl']) {
     const localeContent = fs.readFileSync(path.join(frontendAppDir, `i18n/locales/${lang}.ts`), 'utf8');
     for (const key of ['LEGAL_BACK_HOME', 'LEGAL_PAGE_LANG_LABEL', 'LEGAL_DIRECT_LINK_LABEL']) {
       assert.ok(localeContent.includes(`'${key}'`), `Locale ${lang}.ts must define key ${key}`);

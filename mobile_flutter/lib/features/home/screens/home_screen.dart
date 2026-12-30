@@ -1132,6 +1132,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (lang == 'fr') {
       return rank == 1 ? '1er' : '${rank}e';
     }
+    if (lang == 'nl') {
+      return '${rank}e';
+    }
     return '#$rank';
   }
 }

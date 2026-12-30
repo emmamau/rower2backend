@@ -84,7 +84,7 @@ export function syncDocumentSeoMeta(options: DocumentSeoMetaOptions): void {
         if (appNode) {
           appNode.name = 'RowerRace';
           appNode.inLanguage = options.lang;
-          appNode.availableLanguage = ['fr', 'en', 'de', 'es', 'it', 'pt'];
+          appNode.availableLanguage = ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl'];
           appNode.description = options.description;
           appNode.keywords = options.keywords;
           appNode.operatingSystem = 'Web, Android, Garmin Connect IQ';

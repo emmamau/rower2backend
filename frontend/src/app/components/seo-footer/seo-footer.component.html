@@ -99,6 +99,14 @@
             (click)="seoLangChange.emit('pt')">
             🇵🇹 Português
           </button>
+          <button
+            type="button"
+            role="tab"
+            class="seo-lang-tab"
+            [class.active]="activeSeoLang === 'nl'"
+            (click)="seoLangChange.emit('nl')">
+            🇳🇱 Nederlands
+          </button>
         </div>
       </header>
 
@@ -560,6 +568,83 @@
         </div>
         <div class="seo-contact-box">
           <span>Contacto oficial, apoio a clubes e pedidos RGPD:</span>
+          <a href="mailto:contact@rowerrace.com" class="seo-email-link">contact@rowerrace.com</a>
+        </div>
+      </article>
+
+      <!-- CONTENU NL -->
+      <article class="seo-article" *ngIf="activeSeoLang === 'nl'" lang="nl">
+        <h3>Indoor roeitrainer, ergometer &amp; verbonden sport: koppelen via Android-app (FTMS) of Garmin-horloge</h3>
+        <p>
+          RowerRace is het platform voor <strong>indoor roeien</strong>, <strong>cardio-fitness</strong> en <strong>e-sport roeien</strong> dat jouw <strong>roeitrainer</strong> of <strong>ergometer</strong> omtovert tot een live multiplayer regattabaan. Koppel rechtstreeks <strong>Concept2 RowErg PM5</strong>, <strong>WaterRower SmartRow</strong>, <strong>Bluetooth FTMS-ergometers</strong> (lucht-, water- of magnetische roeitrainers direct via de <strong>RowerRace mobiele Android-app</strong>, zonder Garmin-horloge) — en zelfs elke <strong>niet-verbonden roeitrainer</strong> dankzij de <strong>RowerRace Garmin Connect IQ-app</strong> met zijn exclusieve <strong>AI-algoritme</strong> dat het actuele vermogen (Watt) aan je pols schat en omzet in live 500m-tempo en snelheid. Ideaal voor home gym, duurtraining, HIIT, Hyrox, CrossFit, 2.000m-tests en roeiverenigingen.
+        </p>
+        <div class="seo-features-grid">
+          <div class="seo-card">
+            <h4>🚣 Virtuele Regatta's &amp; Ergometer Cockpit-modus</h4>
+            <p>Indoor roeiwedstrijden van 500 m (sprint) tot 2.000 m, 5.000 m en 10.000 m (duur) met vloeiende 60 FPS-fysica. Schakel met één klik over naar de Cockpit-modus op volledig scherm voor nauwkeurige sporttelemetrie: <strong>Watt</strong>, <strong>tempo /500m</strong>, <strong>slagfrequentie (SPM)</strong>, hartslag en calorieën.</p>
+          </div>
+          <div class="seo-card">
+            <h4>⚡ Cardio, Fitness, Directe Gastmodus &amp; 1v1-duels</h4>
+            <p>Train zonder drempels: met de Gastmodus start je direct een cardiotraining, een 2000m-ergometertest of een 1v1-duel zonder een account aan te maken. Nodig vrienden uit met één klik via e-mail of directe link (automatische horloge-pincode) of daag bots, je PR-Ghost of de Coach-modus uit.</p>
+          </div>
+          <div class="seo-card">
+            <h4>📊 Roeistatistieken &amp; Trainingsanalyses</h4>
+            <p>Diepgaande telemetrie voor elke roeihaal: gemiddeld en piekvermogen in Watt, 500m-tempocurve, slagfrequentie (SPM), hartslag en verbrande calorieën. Gratis accounts bevatten 10 dagen geschiedenis, terwijl Club- en Elite Pro-abonnees onbeperkte sportarchieven ontgrendelen.</p>
+          </div>
+          <div class="seo-card">
+            <h4>⌚ Niet-verbonden Roeitrainers &amp; Garmin AI-algoritme</h4>
+            <p>Mechanische, magnetische, lucht- of waterroeitrainer zonder Bluetooth? De Garmin Connect IQ-app van RowerRace gebruikt een exclusief AI-algoritme dat het actuele vermogen (Watt) aan je pols schat en in realtime omzet naar snelheid, zonder ooit een verbonden BLE/FTMS-sensor te overschrijven. <a href="https://apps.garmin.com/nl-NL/apps/1a93aebb-cb01-4d7c-8f10-9c3ccead7734" target="_blank" rel="noopener noreferrer" class="seo-email-link">Downloaden in de Garmin Connect IQ Store →</a></p>
+          </div>
+          <div class="seo-card">
+            <h4>📘 Spelregels &amp; Puntensysteem</h4>
+            <p>Ergometerwedstrijden van 500 m tot 10.000 m (verbonden of niet-verbonden via Garmin). Opgave / DNF: 0 ptn. Bot/Solo: +10 ptn (1e) of +5 ptn (2e+), max. 3 beloonde races per dag (Parijse tijd). 1v1-duel: +40 ptn (zege) of +10 ptn (uitgeroeid verlies), +25 ptn tegen hogere competitie en +15 ptn tegen meer zeges. Multiplayer: +10 basis, +10 per verslagen menselijke roeier, podium (+20/+10/+5 ptn) en ×1,25 pelotonbonus bij meer dan 4 finishers.</p>
+          </div>
+          <div class="seo-card">
+            <h4>🏆 Wekelijkse Competities (Goud / Zilver / Brons)</h4>
+            <p>De weekpunten worden elke maandag gereset. Brons: Top 25% promoveert naar Zilver (bij ≥ 4 actieven), geen degradatie. Zilver: Top 20% promoveert naar Goud en onderste 20% degradeert naar Brons (bij ≥ 5 actieven). Goud: onderste 20% degradeert naar Zilver (bij ≥ 5 actieven).</p>
+          </div>
+        </div>
+        <ul class="seo-topics-list" aria-label="Disciplines en apparatuur voor indoor roeien">
+          <li>Indoor roeitrainer</li>
+          <li>Ergometer (Ergo)</li>
+          <li>Concept2 RowErg PM5</li>
+          <li>WaterRower SmartRow</li>
+          <li>Bluetooth FTMS (Lucht · Water · Magnetisch)</li>
+          <li>Niet-verbonden roeitrainer (Garmin AI)</li>
+          <li>Sport Cardio &amp; Home Gym Fitness</li>
+          <li>2000m Test · Hyrox · CrossFit</li>
+          <li>500m Split · Watt · SPM</li>
+        </ul>
+
+        <div class="seo-faq-section">
+          <h4>Veelgestelde vragen (FAQ)</h4>
+          <details class="seo-faq-item">
+            <summary>{{ i18n.t('SEO_FAQ_Q1') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A1') }}</p>
+          </details>
+          <details class="seo-faq-item">
+            <summary>{{ i18n.t('SEO_FAQ_Q2') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A2') }} <a [href]="i18n.t('GARMIN_APP_URL')" target="_blank" rel="noopener noreferrer" class="seo-email-link">Garmin Connect IQ Store →</a></p>
+          </details>
+          <details class="seo-faq-item">
+            <summary>{{ i18n.t('SEO_FAQ_Q3') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A3') }}</p>
+          </details>
+          <details class="seo-faq-item">
+            <summary>{{ i18n.t('SEO_FAQ_Q4') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A4') }}</p>
+          </details>
+          <details class="seo-faq-item">
+            <summary>{{ i18n.t('SEO_FAQ_Q5') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A5') }}</p>
+          </details>
+          <details class="seo-faq-item">
+            <summary>{{ i18n.t('SEO_FAQ_Q6') }}</summary>
+            <p>{{ i18n.t('SEO_FAQ_A6') }}</p>
+          </details>
+        </div>
+        <div class="seo-contact-box">
+          <span>Officiële ondersteuning, verenigingssamenwerkingen &amp; AVG-vragen:</span>
           <a href="mailto:contact@rowerrace.com" class="seo-email-link">contact@rowerrace.com</a>
         </div>
       </article>

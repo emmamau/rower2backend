@@ -163,14 +163,20 @@ class RowerNavigationDrawer extends ConsumerWidget {
                   _DrawerItem(
                     icon: Icons.people_rounded,
                     iconColor: AppColors.cyan,
-                    title: lang == 'fr' ? 'Amis' : 'Friends',
+                    title: lang == 'fr'
+                        ? 'Amis'
+                        : (lang == 'nl' ? 'Vrienden' : 'Friends'),
                     subtitle: pendingFriendsCount > 0
                         ? (lang == 'fr'
                             ? '$pendingFriendsCount invitation(s) en attente'
-                            : '$pendingFriendsCount pending request(s)')
+                            : (lang == 'nl'
+                                ? '$pendingFriendsCount openstaand(e) verzoek(en)'
+                                : '$pendingFriendsCount pending request(s)'))
                         : (lang == 'fr'
                             ? 'Liste, défis & invitations'
-                            : 'List, duels & requests'),
+                            : (lang == 'nl'
+                                ? 'Lijst, duels & verzoeken'
+                                : 'List, duels & requests')),
                     onTap: () {
                       Navigator.of(context).pop();
                       if (isMember) {

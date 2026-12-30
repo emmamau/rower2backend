@@ -4,6 +4,7 @@ import 'package:rower_race_mobile/core/localization/locales/strings_en.dart';
 import 'package:rower_race_mobile/core/localization/locales/strings_es.dart';
 import 'package:rower_race_mobile/core/localization/locales/strings_fr.dart';
 import 'package:rower_race_mobile/core/localization/locales/strings_it.dart';
+import 'package:rower_race_mobile/core/localization/locales/strings_nl.dart';
 import 'package:rower_race_mobile/core/localization/locales/strings_pt.dart';
 import 'package:rower_race_mobile/core/notifications/reminder_scheduler_logic.dart';
 import 'package:rower_race_mobile/features/private_rooms/models/private_room_models.dart';
@@ -116,7 +117,7 @@ void main() {
       'notif_reminder_duel_body',
     ];
 
-    test('all 6 Flutter locales define non-empty notification keys', () {
+    test('all 7 Flutter locales define non-empty notification keys', () {
       final locales = {
         'fr': stringsFr,
         'en': stringsEn,
@@ -124,6 +125,7 @@ void main() {
         'es': stringsEs,
         'it': stringsIt,
         'pt': stringsPt,
+        'nl': stringsNl,
       };
       for (final entry in locales.entries) {
         for (final key in requiredKeys) {

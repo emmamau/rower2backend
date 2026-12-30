@@ -8,6 +8,7 @@ import 'package:rower_race_mobile/core/localization/locales/strings_en.dart';
 import 'package:rower_race_mobile/core/localization/locales/strings_es.dart';
 import 'package:rower_race_mobile/core/localization/locales/strings_fr.dart';
 import 'package:rower_race_mobile/core/localization/locales/strings_it.dart';
+import 'package:rower_race_mobile/core/localization/locales/strings_nl.dart';
 import 'package:rower_race_mobile/core/localization/locales/strings_pt.dart';
 import 'package:rower_race_mobile/core/network/api_client.dart';
 import 'package:rower_race_mobile/core/network/realtime_socket_service.dart';
@@ -304,6 +305,7 @@ void main() {
       'es': stringsEs,
       'it': stringsIt,
       'pt': stringsPt,
+      'nl': stringsNl,
     };
     final forbiddenRoomClaim = RegExp(
       r'garmin.*(requis|obligat|required|requerid|erforderlich|obbligat).*(salon|room|sala|raum|stanza|créer|create|crear|erstellen|creare|criar)',

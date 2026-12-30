@@ -1,10 +1,10 @@
 /**
  * Internationalisation centralisée des courriels sortants Rower Race.
- * Langues supportées : fr, en, de, es, it, pt.
+ * Langues supportées : fr, en, de, es, it, pt, nl.
  * Repli strict par défaut : anglais ("en") lorsqu'aucune langue n'est définie ou reconnue.
  */
 
-export type EmailLang = "fr" | "en" | "de" | "es" | "it" | "pt";
+export type EmailLang = "fr" | "en" | "de" | "es" | "it" | "pt" | "nl";
 
 export const SUPPORTED_EMAIL_LANGS: readonly EmailLang[] = [
   "fr",
@@ -13,6 +13,7 @@ export const SUPPORTED_EMAIL_LANGS: readonly EmailLang[] = [
   "es",
   "it",
   "pt",
+  "nl",
 ];
 
 export const EMAIL_LOCALE_BY_LANG: Record<EmailLang, string> = {
@@ -22,6 +23,7 @@ export const EMAIL_LOCALE_BY_LANG: Record<EmailLang, string> = {
   es: "es-ES",
   it: "it-IT",
   pt: "pt-PT",
+  nl: "nl-NL",
 };
 
 const FRENCH_COUNTRY_HINTS = [
@@ -114,6 +116,7 @@ export function getLocalizedPlanName(tierOrName: string, lang: EmailLang): strin
       es: "Club / Élite",
       it: "Club / Élite",
       pt: "Club / Elite",
+      nl: "Club / Elite",
     };
     return map[lang];
   }
@@ -134,6 +137,7 @@ export function getLocalizedPlanName(tierOrName: string, lang: EmailLang): strin
       es: "Competidor",
       it: "Competitore",
       pt: "Competidor",
+      nl: "Competitor",
     };
     return map[lang];
   }
@@ -146,6 +150,7 @@ export function getLocalizedPlanName(tierOrName: string, lang: EmailLang): strin
       es: "Descubrimiento",
       it: "Scoperta",
       pt: "Descoberta",
+      nl: "Ontdekking",
     };
     return map[lang];
   }
@@ -164,6 +169,7 @@ export function getLocalizedPlanPrice(priceEurOrFormatted: number | string, lang
     es: "€ / mes",
     it: "€ / mese",
     pt: "€ / mês",
+    nl: "€ / maand",
   };
 
   if (typeof priceEurOrFormatted === "number" && Number.isFinite(priceEurOrFormatted)) {
@@ -190,6 +196,7 @@ export function getDefaultRowerLabel(lang: EmailLang): string {
     es: "Remero",
     it: "Canottiere",
     pt: "Remador",
+    nl: "Roeier",
   };
   return map[lang];
 }
@@ -202,6 +209,7 @@ export function getDefaultAnonymousRowerLabel(lang: EmailLang): string {
     es: "Un remero",
     it: "Un canottiere",
     pt: "Um remador",
+    nl: "Een roeier",
   };
   return map[lang];
 }
@@ -214,6 +222,7 @@ export function getDefaultOrganizerLabel(lang: EmailLang): string {
     es: "El organizador",
     it: "L'organizzatore",
     pt: "O organizador",
+    nl: "De organisator",
   };
   return map[lang];
 }
@@ -248,6 +257,11 @@ export function getEmailChromeCopy(lang: EmailLang): {
       return {
         subtitle: "Plataforma de Remo Indoor Conectado &amp; Regatas ao Vivo",
         footer: `&copy; ${year} Rower Race &bull; Todos os direitos reservados.<br>Este e-mail foi enviado automaticamente, por favor não responda diretamente.`,
+      };
+    case "nl":
+      return {
+        subtitle: "Platform voor Verbonden Indoorroeien &amp; Live Regatta's",
+        footer: `&copy; ${year} Rower Race &bull; Alle rechten voorbehouden.<br>Deze e-mail is automatisch verzonden, beantwoord deze niet rechtstreeks.`,
       };
     case "en":
     default:
@@ -404,6 +418,32 @@ export function getGarminGuideCopy(lang: EmailLang): {
           "4. As suas métricas (Watts, cadência, ritmo /500m, FC) serão transmitidas em direto.",
         pinWithCodeText: (pin) => `e introduza o código PIN: ${pin}`,
         pinNoCodeText: "e introduza o código PIN da sala apresentado na plataforma",
+      };
+    case "nl":
+      return {
+        title: "Hoe neem je deel met je Garmin-horloge?",
+        step1Html: (appUrl) =>
+          `<strong>Installeer de Rower Race-app</strong>: Download en installeer <strong>«Rower Race»</strong> op je Garmin-horloge via Garmin Connect IQ: <a href="${appUrl}" style="color: #00f0ff; text-decoration: underline;">${appUrl}</a>.`,
+        step2Html:
+          "<strong>Open de app</strong> op je Garmin-horloge in de buurt van je roeitrainer (Concept2 PM5, WaterRower, SmartRow of FTMS-ergometer).",
+        step3Html: (pinHtml) =>
+          `<strong>Doe mee aan de race met de pincode</strong>: Selecteer in het hoofdmenu van je horloge <strong>«Kamer betreden»</strong> (of «Room Code») ${pinHtml}`,
+        step4Html:
+          "<strong>Klaar voor de start!</strong> Je sensoren (slagtempo, vermogen in watt, 500m-tempo en hartslag) worden live gesynchroniseerd op de virtuele regattabaan.",
+        pinWithCodeHtml: (safePin) =>
+          `en voer de pincode in: <span style="background-color: #131c31; border: 1px solid #ffe600; color: #ffe600; font-family: monospace; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 15px; letter-spacing: 1px;">${safePin}</span>.`,
+        pinNoCodeHtml:
+          "en voer de <strong>pincode</strong> van de kamer in zoals weergegeven op het platform.",
+        textHeader: "HOE NEEM JE DEEL MET JE GARMIN-HORLOGE:",
+        textStep1: (appUrl) => `1. Installeer de 'Rower Race'-app op je Garmin-horloge: ${appUrl}`,
+        textStep2:
+          "2. Open de app op je Garmin-horloge in de buurt van je roeitrainer (Concept2 PM5, WaterRower, SmartRow of FTMS-ergometer).",
+        textStep3: (pinText) =>
+          `3. Selecteer in het menu van je horloge 'Join Room' (of 'Room Code') ${pinText}.`,
+        textStep4:
+          "4. Je gegevens (watt, slagtempo, 500m-tempo, hartslag) worden live uitgezonden tijdens de race.",
+        pinWithCodeText: (pin) => `en voer de pincode in: ${pin}`,
+        pinNoCodeText: "en voer de pincode van de kamer in zoals weergegeven op het platform",
       };
     case "en":
     default:
@@ -2235,6 +2275,264 @@ const PT_COPY: EmailTranslations = {
   },
 };
 
+const NL_COPY: EmailTranslations = {
+  welcome: {
+    subject: "Welkom bij Rower Race - Je account is actief",
+    greeting: (name) => `Hallo <span style="color: #00f0ff;">${name}</span>,`,
+    introHtml: `Bedankt voor je aanmelding bij <strong>Rower Race</strong>! Je account is succesvol aangemaakt en geactiveerd.`,
+    loginLabel: "Je unieke login-ID:",
+    garminTitle: "⌚ Garmin Connect IQ-horloge koppelen",
+    garminInstallHtml: `Installeer de <strong>Rower Race</strong>-app op je Garmin-horloge via Garmin Connect IQ of op <a href="https://apps.garmin.com" style="color: #00f0ff; text-decoration: underline;">apps.garmin.com</a>.`,
+    garminPinHtml: (login) =>
+      `Voer je unieke login-ID <strong>${login}</strong> in of gebruik de pincode-koppeling om je telemetrie in realtime te synchroniseren (watt, slagtempo, 500m-tempo, hartslag).`,
+    perksIntro: "Ontdek vanaf vandaag alle functies van Rower Race:",
+    perk1Html: `<strong>Privékamers:</strong> organiseer live regatta's met vrienden of je roeivereniging.`,
+    perk2Html: `<strong>Garmin-horlogekoppeling:</strong> directe synchronisatie van je roeigegevens.`,
+    perk3Html: `<strong>Competities &amp; ranglijsten:</strong> neem het wereldwijd op tegen andere roeiers in wekelijkse divisies.`,
+    preheader: (login) => `Welkom bij Rower Race! Je unieke login is: ${login}`,
+    ctaWeb: "Open Rower Race",
+    ctaMobile: "Open in de app",
+    securityNote: "Bewaar je login goed; je kunt deze gebruiken om je Garmin-horloge te koppelen.",
+    text: (name, login, url) =>
+      `Hallo ${name},\n\nBedankt voor je aanmelding bij Rower Race! Je account is klaar voor gebruik.\nJe unieke login: ${login}\n\nGarmin-horloge koppelen: Installeer de Rower Race-app op je Garmin-horloge via Garmin Connect IQ (apps.garmin.com) en gebruik je login om je gegevens te synchroniseren.\n\nOpen het platform: ${url}\n\nSportieve groeten,\nHet Rower Race-team`,
+  },
+  registrationConfirm: {
+    subject: "Rower Race - Registratie bevestigd door je Garmin-horloge",
+    heading: (login) => `Gefeliciteerd <span style="color: #00f0ff;">${login}</span>!`,
+    p1: "Je registratie en de koppeling met je Garmin Connect IQ-horloge zijn bevestigd.",
+    p2: "Je roeisensoren zijn nu rechtstreeks verbonden met je live racedashboard. Je kunt meteen privéregatta's organiseren.",
+    preheader: (login) => `Je Garmin-horloge is gekoppeld aan account ${login}`,
+    ctaWeb: "Start een regatta",
+    ctaMobile: "Open in de app",
+    text: (login, url) =>
+      `Gefeliciteerd!\n\nJe registratie met login ${login} is bevestigd vanaf je Garmin Connect IQ-horloge.\nJe kunt nu privéregatta's organiseren op: ${url}\n\nHet Rower Race-team`,
+  },
+  passwordReset: {
+    subject: "Rower Race - Wachtwoord opnieuw instellen",
+    heading: "Wachtwoord opnieuw instellen",
+    p1Html: (login) =>
+      `Er is een verzoek ingediend om het wachtwoord opnieuw in te stellen voor account <strong style="color: #00f0ff;">${login}</strong>.`,
+    p2Html: `Klik op de knop hieronder om een nieuw veilig wachtwoord te kiezen. Deze eenmalige link is <strong>1 uur</strong> geldig.`,
+    preheader: (login) => `Wachtwoord opnieuw instellen voor account ${login}`,
+    ctaWeb: "Wachtwoord opnieuw instellen",
+    ctaMobile: "Opnieuw instellen in de app",
+    securityNote:
+      "Als je dit verzoek niet hebt ingediend, kun je deze e-mail veilig negeren. Je huidige wachtwoord blijft ongewijzigd.",
+    text: (login, url) =>
+      `Hallo,\n\nEr is een verzoek ingediend om het wachtwoord opnieuw in te stellen voor account ${login}.\nGebruik de volgende beveiligde link (1 uur geldig) om een nieuw wachtwoord in te stellen:\n${url}\n\nAls je dit niet hebt aangevraagd, kun je dit bericht negeren.\n\nSportieve groeten,\nHet Rower Race-team`,
+  },
+  roomInvite: {
+    duelBadge: "⚔️ 1-tegen-1-duel",
+    multiBadge: "🚣 Multiplayer-regatta",
+    duelSubject: (org) => `⚔️ Rower Race - Uitnodiging voor 1v1-duel van ${org}`,
+    multiSubject: (title, org) => `🚣 Rower Race - Uitnodiging voor "${title}" door ${org}`,
+    duelPreheader: (org, title, dist) => `${org} daagt je uit voor een 1v1-duel in ${title} (${dist}m)`,
+    multiPreheader: (org, title, dist) => `${org} nodigt je uit voor privékamer ${title} (${dist}m)`,
+    ctaWebDuel: "Duel bevestigen",
+    ctaWebMulti: "Naar de kamer",
+    ctaMobileDuel: "Open duel in de app",
+    ctaMobileMulti: "Deelnemen in de app",
+    securityNote: (url) => `Deze kamer is privé en beveiligd. Je directe toegangslink: ${url}`,
+    greetingHtml: (org) => `Hallo,<br><span style="color: #00f0ff;">${org}</span> nodigt je uit om te roeien!`,
+    duelIntroHtml: `Je bent uitgedaagd voor een rechtstreeks 1-tegen-1-duel op <strong>Rower Race</strong>.`,
+    multiIntroHtml: `Je bent uitgenodigd aan de startlijn van een privé multiplayer-regatta op <strong>Rower Race</strong>.`,
+    raceNameLabel: "Naam van de race:",
+    distanceLabel: "Officiële afstand:",
+    metersUnit: "meter",
+    webCodeLabel: "Webkamercode",
+    garminCodeLabel: "Garmin-horlogecode",
+    schedHeader: "⏰ Geplande start",
+    calGoogleLabel: "📅 Google Agenda",
+    calOutlookLabel: "📅 Outlook / Office 365",
+    icsNoteHtml: "📎 Een <strong>.ics</strong>-agendabestand is bij deze e-mail gevoegd om dit evenement aan je agenda toe te voegen.",
+    schedTextLine: (date) => `\n⏰ Geplande start: ${date}\n`,
+    mobileOptionHtml: (isDuel, url) =>
+      `📱 <strong>Deelnemen vanaf je smartphone, computer of tablet:</strong> Klik hieronder om de kamerdetails te bekijken ${isDuel ? "en het duel te bevestigen" : ""}: <a href="${url}" style="color: #00f0ff; text-decoration: underline;">${url}</a>.`,
+    text: (p) =>
+      `Hallo,\n\n${p.org} nodigt je uit voor een verbonden race op Rower Race!\n\nRace: ${p.title}\nAfstand: ${p.dist}m\n${p.schedText}\nDirecte link naar de kamer: ${p.url}\nWebkamercode: ${p.code}\nGarmin-horlogecode: ${p.pin}\n\n${p.guideText}\n\nSportieve groeten,\nHet Rower Race-team`,
+  },
+  subConfirm: {
+    subject: (plan) => `🚣 Rower Race - Bevestiging van je abonnement: ${plan}`,
+    badge: "✓ Abonnement actief",
+    heading: (name) => `Gefeliciteerd <span style="color: #00f0ff;">${name}</span>!`,
+    introHtml: (plan, price) =>
+      `We bevestigen de directe activering van je <strong>${plan}</strong>-abonnement (${price}).`,
+    perksTitle: "Je ontgrendelde voordelen:",
+    perksProHtml: `
+      <li style="margin-bottom: 8px;"><strong>Privékamers tot 10 roeiers</strong> en <strong>10.000 m (10 km)</strong>.</li>
+      <li style="margin-bottom: 8px;"><strong>Tot 5 virtuele trainingsbots</strong> met geavanceerde temporegeling.</li>
+      <li style="margin-bottom: 8px;"><strong>Onbeperkte racegeschiedenis en analyses</strong> inclusief gegevensexport.</li>
+      <li style="margin-bottom: 8px;"><strong>Geplande starttijden</strong> en voorrang op nieuwe functies.</li>
+    `,
+    perksStdHtml: `
+      <li style="margin-bottom: 8px;"><strong>Privékamers tot 5 roeiers</strong> en <strong>5.000 m (5 km)</strong>.</li>
+      <li style="margin-bottom: 8px;"><strong>Tot 3 instelbare virtuele bots</strong>.</li>
+      <li style="margin-bottom: 8px;"><strong>Onbeperkte racegeschiedenis en analyses</strong>.</li>
+      <li style="margin-bottom: 8px;"><strong>Directe of geplande racestart</strong>.</li>
+    `,
+    billingNextHtml: (date) =>
+      `<p style="margin-top: 16px; font-size: 13px; color: #94a3b8;">Je volgende maandelijkse verlenging vindt plaats op <strong>${date}</strong>.</p>`,
+    billingRecurringHtml:
+      `<p style="margin-top: 16px; font-size: 13px; color: #94a3b8;">Maandelijks automatisch verlengbaar abonnement zonder verplichting.</p>`,
+    manageHtml:
+      `Je kunt je betaalgegevens beheren of op elk moment opzeggen via «Mijn account» of je beveiligde Stripe-klantenportaal.`,
+    preheader: (plan) => `Je ${plan}-abonnement is actief op Rower Race!`,
+    ctaWeb: "Open platform",
+    ctaMobile: "Open in de app",
+    securityNote: "Betaling veilig verwerkt via Stripe Payments (PCI-DSS Niveau 1-gecertificeerd).",
+    text: (name, plan, price, url) =>
+      `Hallo ${name},\n\nJe abonnement ${plan} (${price}) is nu actief op Rower Race!\n\nBekijk direct je voordelen op het platform: ${url}\n\nSportieve groeten,\nHet Rower Race-team`,
+  },
+  subCancel: {
+    subject: "Rower Race - Bevestiging van opzegging van je abonnement",
+    badge: "ℹ️ Abonnement opgezegd",
+    greeting: (name) => `Hallo <span style="color: #00f0ff;">${name}</span>,`,
+    introHtml: (plan) =>
+      `We bevestigen de opzegging van je <strong>${plan}</strong>-abonnement op Rower Race.`,
+    dateEffectiveHtml: (date) =>
+      `<p style="margin-bottom: 16px;">Je opzegging gaat in op <strong>${date}</strong>, aan het einde van je reeds betaalde factureringsperiode.</p>`,
+    dateImmediateHtml:
+      `<p style="margin-bottom: 16px;">Je opzegging is verwerkt en er vinden geen verdere afschrijvingen plaats.</p>`,
+    changesTitle: "Wat verandert er voor je account:",
+    change1Html:
+      `<strong>Je account blijft actief:</strong> je inloggegevens en Garmin-koppeling blijven behouden.`,
+    change2Html:
+      `<strong>Automatische overstap naar het gratis pakket:</strong> je behoudt toegang tot openbare races en je statistieken van de laatste 10 dagen.`,
+    change3Html:
+      `<strong>Geen verplichtingen:</strong> je kunt op elk moment opnieuw een abonnement afsluiten.`,
+    preheader: (plan) => `De opzegging van je ${plan}-abonnement is bevestigd.`,
+    ctaWeb: "Ga naar Mijn account",
+    ctaMobile: "Open Mijn account in de app",
+    securityNote: "Je terugkerende Stripe-abonnement is beëindigd. Er worden geen kosten meer in rekening gebracht.",
+    text: (name, plan, url) =>
+      `Hallo ${name},\n\nWe bevestigen de opzegging van je ${plan}-abonnement.\nJe account blijft actief op het gratis pakket, zonder verdere afschrijvingen.\n\nMijn account: ${url}\n\nSportieve groeten,\nHet Rower Race-team`,
+  },
+  accountClosure: {
+    subject: "Rower Race - Bevestiging van definitieve sluiting van je account",
+    badge: "✕ Account gesloten",
+    greeting: (name) => `Tot ziens <span style="color: #00f0ff;">${name}</span>,`,
+    introHtml:
+      `We bevestigen de definitieve verwijdering van je <strong>Rower Race</strong>-gebruikersaccount en het volledig wissen van alle bijbehorende gegevens, conform artikel 17 van de AVG (Recht op gegevenswissing).`,
+    bullet1Html:
+      `<strong>Abonnementen beëindigd:</strong> eventuele lopende abonnementen zijn direct stopgezet zonder verdere kosten.`,
+    bullet2Html:
+      `<strong>Gegevens verwijderd:</strong> je racegeschiedenis, telemetrie, Garmin-horlogekoppelingen en inloggegevens zijn onomkeerbaar gewist.`,
+    farewellHtml:
+      "Bedankt dat je met onze community hebt geroeid. Als je in de toekomst weer mee wilt doen, kun je op elk moment een nieuw account aanmaken.",
+    preheader: "Je Rower Race-account en gegevens zijn definitief verwijderd.",
+    securityNote: "Conform AVG art. 17. Deze actie is onomkeerbaar.",
+    text: (name) =>
+      `Hallo ${name},\n\nWe bevestigen de definitieve verwijdering van je Rower Race-account en persoonlijke gegevens (AVG art. 17).\nAlle abonnementen zijn direct stopgezet zonder verdere kosten.\n\nBedankt voor het roeien met ons,\nHet Rower Race-team`,
+  },
+  duelChallenge: {
+    subject: (c) => `⚔️ Rower Race - ${c} daagt je uit voor een 1v1-duel!`,
+    badge: "⚔️ Nieuwe 1v1-dueluitdaging",
+    greeting: (name) => `Hallo <span style="color: #00f0ff;">${name}</span>,`,
+    introHtml: (c, login) =>
+      `Je bent uitgedaagd voor een <strong>1-tegen-1-duel</strong> door <strong>${c}</strong> (<code style="color:#00f0ff;">@${login}</code>) op <strong>Rower Race</strong>!`,
+    slotLabel: "Voorgesteld tijdslot:",
+    distanceLabel: "Afstand:",
+    roomLabel: "Duelkamer:",
+    pinLabel: "Garmin-horlogepin:",
+    deadlineHtml:
+      `⏱️ <strong>Reactietermijn: je hebt 72 uur</strong> om dit duel te accepteren of te weigeren. Daarna verloopt de uitdaging automatisch.`,
+    ctaLeadHtml: "Ga rechtstreeks naar de duelkamer hieronder om de uitdaging te accepteren of te weigeren:",
+    ctaWeb: "Duel bevestigen",
+    ctaMobile: "Open duel in de app",
+    text: (p) =>
+      `Hallo ${p.challengedName},\n\n${p.challengerName} (@${p.challengerLogin}) heeft je uitgedaagd voor een 1v1-duel op Rower Race!\n\nVoorgesteld tijdslot: ${p.slot}\nAfstand: ${p.dist} m\n${p.code ? `Kamer: ${p.code}\n` : ""}${p.pin ? `Garmin-horlogepin: ${p.pin}\n` : ""}\n⏱️ REACTIETERMIJN: Je hebt 72 uur om te reageren (accepteren of weigeren). Daarna verloopt de uitdaging automatisch.\n\nGa naar de duelkamer om te reageren:\n${p.url}\n\n${p.guideText}`,
+  },
+  duelInviteNewUser: {
+    subject: (c) => `⚔️ ${c} daagt je uit voor een duel op Rower Race!`,
+    preheader: (c, d) => `Ga de uitdaging van ${c} aan over ${d}m!`,
+    calTitle: (c, d) => `⚔️ Rower Race-duel: ${c} (${d}m)`,
+    calDescription: (p) =>
+      `1v1-dueluitdaging op Rower Race (${p.dist}m) van ${p.challenger} (@${p.login}).${p.code ? `\nKamer: ${p.code}` : ""}${p.pin ? ` | Garmin-pin: ${p.pin}` : ""}\nAccount aanmaken & accepteren: ${p.url}`,
+    calHeader: "📅 Toevoegen aan je agenda",
+    calGoogleLabel: "📅 Google Agenda",
+    icsNoteHtml: "📎 Een <strong>.ics</strong>-agendabestand is bijgevoegd om dit duel direct aan je agenda toe te voegen.",
+    badge: "⚔️ 1v1-dueluitdaging",
+    headingHtml: (c) => `<span style="color: #00f0ff;">${c}</span> heeft je uitgedaagd!`,
+    introHtml: (c, login) =>
+      `Je vriend(in) <strong>${c}</strong> (<code style="color: #00f0ff;">${login}</code>) nodigt je uit op <strong>Rower Race</strong>, het platform voor verbonden indoorroeien en live regatta's!`,
+    detailsTitle: "Details van het voorgestelde duel",
+    distanceLabel: "Afstand:",
+    slotLabel: "Voorgesteld tijdslot:",
+    tzLabel: "Tijdzone:",
+    roomLabel: "Duelkamer:",
+    pinLabel: "Garmin-horlogepin:",
+    signupNoteHtml:
+      "🚀 Maak in 1 klik je gratis account aan om je plek vast te leggen en live tegen je vriend(in) te racen.",
+    ctaText: "Account aanmaken en duel bevestigen",
+    securityNote: (to, url) => `Deze persoonlijke uitnodiging is bestemd voor ${to}. Directe aanmeldlink: ${url}`,
+    text: (p) =>
+      `Hallo,\n\nJe vriend(in) ${p.challenger} (${p.login}) nodigt je uit voor een duel op Rower Race!\n\nAfstand: ${p.dist} m\nVoorgesteld tijdslot: ${p.dateStr} (${p.slotTimeStr})\nTijdzone: ${p.tz}\n${p.code ? `Kamer: ${p.code}\n` : ""}${p.pin ? `Garmin-horlogepin: ${p.pin}\n` : ""}\nMaak je gratis account aan om mee te doen:\n${p.url}${p.gCal ? `\n\nGoogle Agenda: ${p.gCal}` : ""}${p.oCal ? `\nOutlook: ${p.oCal}` : ""}\n\n${p.guideText}\n\nHet Rower Race-team`,
+  },
+  duelResponse: {
+    subjectAccepted: (c) => `✅ Rower Race - ${c} heeft je dueluitdaging geaccepteerd!`,
+    subjectDeclined: (c) => `❌ Rower Race - ${c} heeft je dueluitdaging geweigerd`,
+    greeting: (name) => `Hallo <span style="color: #00f0ff;">${name}</span>,`,
+    introHtml: (c, login, acc, slot, dist) =>
+      `<strong>${c}</strong> (<code>${login}</code>) heeft je 1v1-dueluitdaging voor <strong>${slot}</strong> (${dist}m) <strong>${acc ? "geaccepteerd" : "geweigerd"}</strong>.`,
+    acceptedNoteHtml: (pin) =>
+      `Het tijdslot is nu voor jullie beiden gereserveerd. ${pin ? `Garmin-horlogepin: <strong>${pin}</strong>.` : ""}`,
+    declinedNoteHtml: "Het tijdslot blijft vrij. Je kunt op elk moment een andere speler uitdagen.",
+    ctaWeb: "Open Rower Race",
+    ctaMobile: "Open in de app",
+    text: (p) =>
+      `Hallo ${p.challenger},\n\n${p.challenged} (${p.login}) heeft je dueluitdaging op ${p.slot} (${p.dist}m) ${p.accepted ? "geaccepteerd" : "geweigerd"}.`,
+  },
+  duelCancelled: {
+    subjectForfeit: (by) => `🏆 Rower Race - Duel binnen 24 uur geannuleerd (Opgaaf door ${by})`,
+    subjectNormal: (by) => `🚫 Rower Race - Duel geannuleerd door ${by} (Tijdslot vrijgegeven)`,
+    greeting: (name) => `Hallo <span style="color: #00f0ff;">${name}</span>,`,
+    introHtml: (by, login, slot) =>
+      `<strong>${by}</strong> (<code>${login}</code>) heeft het duel gepland op <strong>${slot}</strong> geannuleerd.`,
+    forfeitNoteHtml: (pts) =>
+      `Omdat de annulering binnen 24 uur voor het duel plaatsvond, telt dit als een <strong>reglementaire opgave</strong>: jij wint (+${pts} punten) en je tijdslot is vrijgegeven.`,
+    normalNoteHtml: "Je tijdslot is weer vrijgegeven en opnieuw beschikbaar.",
+    ctaWeb: "Open Rower Race",
+    ctaMobile: "Open in de app",
+    text: (p) =>
+      `Hallo ${p.recipient},\n\n${p.by} (${p.login}) heeft het duel op ${p.slot} geannuleerd. Je tijdslot is vrijgegeven.${p.isForfeit ? ` Reglementaire winst (+${p.points} punten).` : ""}`,
+  },
+  trialReminder: {
+    subject: (plan) => `Rower Race - Je gratis proefmaand ${plan} loopt bijna af`,
+    greeting: (name) => `Hallo <span style="color: #00f0ff;">${name}</span>,`,
+    introHtml: (plan, date) =>
+      `Je gratis proefmaand voor het <strong>${plan}</strong>-abonnement loopt af op <strong>${date}</strong>.`,
+    detailHtml:
+      `Sluit nu een abonnement af via Mijn account om al je voordelen zonder onderbreking te behouden. Anders schakelt je account automatisch terug naar het gratis pakket <strong>Ontdekking</strong>.`,
+    ctaWeb: "Kies een abonnement",
+    ctaMobile: "Bekijk abonnement in de app",
+    text: (name, plan, date) =>
+      `Hallo ${name},\n\nJe gratis proefmaand ${plan} eindigt op ${date}. Sluit een abonnement af om je voordelen te behouden, anders keert je account terug naar het Ontdekking-pakket.`,
+  },
+  trialExpired: {
+    subject: (plan) => `Rower Race - Je gratis proefmaand ${plan} is afgelopen`,
+    greeting: (name) => `Hallo <span style="color: #00f0ff;">${name}</span>,`,
+    introHtml: (plan) => `Je gratis proefmaand voor het <strong>${plan}</strong>-abonnement is verlopen.`,
+    detailHtml:
+      `Je account is teruggezet naar het gratis pakket <strong>Ontdekking</strong>. Je kunt op elk moment een Competitor- of Club / Elite-abonnement afsluiten vanuit je account.`,
+    ctaWeb: "Bekijk abonnementen",
+    ctaMobile: "Bekijk pakketten in de app",
+    text: (name, plan, url) =>
+      `Hallo ${name},\n\nJe gratis proefmaand ${plan} is afgelopen. Je account staat weer op het Ontdekking-pakket. Je kunt op elk moment een abonnement afsluiten via ${url}.`,
+  },
+  friendRequest: {
+    subject: (req) => `Rower Race - ${req} heeft je een vriendschapsverzoek gestuurd`,
+    greeting: (rec) => `Hallo <span style="color: #00f0ff;">${rec}</span>,`,
+    introHtml: (req, suffix) =>
+      `<strong>${req}</strong>${suffix} wil je toevoegen als vriend op <strong>Rower Race</strong>.`,
+    detailHtml:
+      "Accepteer dit verzoek om jullie vriendenranglijst te vergelijken, onderlinge statistieken te bekijken en met één klik duels te starten.",
+    ctaWeb: "Uitnodigingen bekijken",
+    ctaMobile: "Bekijk uitnodigingen in de app",
+    text: (rec, req, suffix, url) =>
+      `Hallo ${rec},\n\n${req}${suffix} wil je toevoegen als vriend op Rower Race.\n\nBekijk en beheer je uitnodigingen: ${url}`,
+  },
+};
+
 export const EMAIL_TRANSLATIONS: Record<EmailLang, EmailTranslations> = {
   fr: FR_COPY,
   en: EN_COPY,
@@ -2242,6 +2540,7 @@ export const EMAIL_TRANSLATIONS: Record<EmailLang, EmailTranslations> = {
   es: ES_COPY,
   it: IT_COPY,
   pt: PT_COPY,
+  nl: NL_COPY,
 };
 
 export function getEmailTranslations(lang?: string | null): {

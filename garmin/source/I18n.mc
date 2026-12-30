@@ -1,3 +1,6 @@
+import Toybox.Application;
+import Toybox.Application.Properties;
+import Toybox.Application.Storage;
 import Toybox.System;
 import Toybox.Lang;
 
@@ -9,16 +12,29 @@ module I18n {
     const LANG_ES = 3;
     const LANG_IT = 4;
     const LANG_PT = 5;
+    const LANG_NL = 6;
+
+    const LANG_MODE_AUTO  = 0;
+    const LANG_MODE_FR    = 1;
+    const LANG_MODE_EN    = 2;
+    const LANG_MODE_DE    = 3;
+    const LANG_MODE_ES    = 4;
+    const LANG_MODE_IT    = 5;
+    const LANG_MODE_PT    = 6;
+    const LANG_MODE_NL    = 7;
+    const LANG_MODE_COUNT = 8;
+
+    const PROP_APP_LANGUAGE = "appLanguage";
 
     var _currentLang as Number = LANG_EN;
+    var _languageMode as Number = LANG_MODE_AUTO;
     var _initialized as Boolean = false;
 
     function init() as Void {
         if (_initialized) {
             return;
         }
-        _currentLang = detectLanguage();
-        _initialized = true;
+        reloadLanguage();
     }
 
     function detectLanguage() as Number {
@@ -36,11 +52,141 @@ module I18n {
                     return LANG_IT;
                 } else if (lang == System.LANGUAGE_POR) {
                     return LANG_PT;
+                } else if (lang == System.LANGUAGE_DUT) {
+                    return LANG_NL;
                 }
             }
         } catch (ex) {
         }
         return LANG_EN;
+    }
+
+    function resolveLanguageFromMode(mode as Number) as Number {
+        if (mode == LANG_MODE_FR) {
+            return LANG_FR;
+        } else if (mode == LANG_MODE_EN) {
+            return LANG_EN;
+        } else if (mode == LANG_MODE_DE) {
+            return LANG_DE;
+        } else if (mode == LANG_MODE_ES) {
+            return LANG_ES;
+        } else if (mode == LANG_MODE_IT) {
+            return LANG_IT;
+        } else if (mode == LANG_MODE_PT) {
+            return LANG_PT;
+        } else if (mode == LANG_MODE_NL) {
+            return LANG_NL;
+        }
+        return detectLanguage();
+    }
+
+    function normalizeMode(raw as Object?) as Number {
+        var n = LANG_MODE_AUTO;
+        if (raw != null) {
+            if (raw instanceof Number) {
+                n = raw as Number;
+            } else if (raw instanceof Float) {
+                n = (raw as Float).toNumber();
+            }
+        }
+        if (n >= LANG_MODE_AUTO && n < LANG_MODE_COUNT) {
+            return n;
+        }
+        return LANG_MODE_AUTO;
+    }
+
+    function reloadLanguage() as Void {
+        var raw = null;
+        try {
+            if (Toybox.Application has :Properties) {
+                raw = Properties.getValue(PROP_APP_LANGUAGE);
+            }
+        } catch (ex) {
+        }
+        if (raw == null) {
+            try {
+                raw = Storage.getValue(PROP_APP_LANGUAGE);
+            } catch (ex2) {
+            }
+        }
+        var mode = normalizeMode(raw);
+        _languageMode = mode;
+        _currentLang = resolveLanguageFromMode(mode);
+        _initialized = true;
+    }
+
+    function getLanguageMode() as Number {
+        if (!_initialized) {
+            init();
+        }
+        return _languageMode;
+    }
+
+    function getCurrentLanguage() as Number {
+        if (!_initialized) {
+            init();
+        }
+        return _currentLang;
+    }
+
+    function setLanguageMode(mode as Number) as Void {
+        var m = normalizeMode(mode);
+        _languageMode = m;
+        _currentLang = resolveLanguageFromMode(m);
+        _initialized = true;
+        try {
+            if (Toybox.Application has :Properties) {
+                Properties.setValue(PROP_APP_LANGUAGE, m);
+            }
+        } catch (ex) {
+        }
+        try {
+            Storage.setValue(PROP_APP_LANGUAGE, m);
+        } catch (ex2) {
+        }
+    }
+
+    function cycleLanguageMode() as Number {
+        if (!_initialized) {
+            init();
+        }
+        var nextMode = (_languageMode + 1) % LANG_MODE_COUNT;
+        setLanguageMode(nextMode);
+        return nextMode;
+    }
+
+    function getLanguageCode(lang as Number) as String {
+        if (lang == LANG_FR) { return "FR"; }
+        if (lang == LANG_DE) { return "DE"; }
+        if (lang == LANG_ES) { return "ES"; }
+        if (lang == LANG_IT) { return "IT"; }
+        if (lang == LANG_PT) { return "PT"; }
+        if (lang == LANG_NL) { return "NL"; }
+        return "EN";
+    }
+
+    function getLanguageModeLabel() as String {
+        if (!_initialized) {
+            init();
+        }
+        if (_languageMode == LANG_MODE_AUTO) {
+            return "Auto (" + getLanguageCode(_currentLang) + ")";
+        } else if (_languageMode == LANG_MODE_FR) {
+            return "Francais";
+        } else if (_languageMode == LANG_MODE_EN) {
+            return "English";
+        } else if (_languageMode == LANG_MODE_DE) {
+            return "Deutsch";
+        } else if (_languageMode == LANG_MODE_ES) {
+            return "Espanol";
+        } else if (_languageMode == LANG_MODE_IT) {
+            return "Italiano";
+        } else if (_languageMode == LANG_MODE_PT) {
+            return "Portugues";
+        } else if (_languageMode == LANG_MODE_NL) {
+            return "Nederlands";
+        }
+        return "Auto (" + getLanguageCode(_currentLang) + ")";
     }
 
     function getText(key as String) as String {
@@ -62,6 +208,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Inicia sesion en"; }
             if (_currentLang == LANG_IT) { return "Accedi su"; }
             if (_currentLang == LANG_PT) { return "Inicie sessao em"; }
+            if (_currentLang == LANG_NL) { return "Log in op"; }
             return "Log in to";
         }
         if (key.equals("WELCOME_URL")) {
@@ -73,6 +220,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "para participar"; }
             if (_currentLang == LANG_IT) { return "per partecipare"; }
             if (_currentLang == LANG_PT) { return "para participar"; }
+            if (_currentLang == LANG_NL) { return "om mee te doen"; }
             return "to participate in";
         }
         if (key.equals("WELCOME_MSG_3")) {
@@ -81,6 +229,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "en una carrera!"; }
             if (_currentLang == LANG_IT) { return "a una gara!"; }
             if (_currentLang == LANG_PT) { return "numa corrida!"; }
+            if (_currentLang == LANG_NL) { return "aan een race!"; }
             return "a live race!";
         }
         if (key.equals("WELCOME_CTA")) {
@@ -89,6 +238,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "START > Continuar"; }
             if (_currentLang == LANG_IT) { return "START > Continua"; }
             if (_currentLang == LANG_PT) { return "START > Continuar"; }
+            if (_currentLang == LANG_NL) { return "START > Verder"; }
             return "START > Continue";
         }
 
@@ -99,6 +249,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "BUSCANDO REMO"; }
             if (_currentLang == LANG_IT) { return "RICERCA VOGATORE"; }
             if (_currentLang == LANG_PT) { return "BUSCANDO REMO"; }
+            if (_currentLang == LANG_NL) { return "ZOEKEN ROEIER"; }
             return "SEARCHING ROWER";
         }
         if (key.equals("PRE_CONNECTING")) {
@@ -107,6 +258,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "CONECTANDO BLE..."; }
             if (_currentLang == LANG_IT) { return "CONNESSIONE BLE..."; }
             if (_currentLang == LANG_PT) { return "CONECTANDO BLE..."; }
+            if (_currentLang == LANG_NL) { return "VERBINDEN BLE..."; }
             return "CONNECTING BLE...";
         }
         if (key.equals("PRE_SEARCH_SUB")) {
@@ -118,6 +270,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Reme para activar BLE"; }
             if (_currentLang == LANG_IT) { return "Voga per attivare BLE"; }
             if (_currentLang == LANG_PT) { return "Reme para ativar BLE"; }
+            if (_currentLang == LANG_NL) { return "Roei om BLE te activeren"; }
             return "Pull handle to wake BLE";
         }
         if (key.equals("PRE_READY_TITLE")) {
@@ -126,6 +279,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "REMO LISTO"; }
             if (_currentLang == LANG_IT) { return "VOGATORE PRONTO"; }
             if (_currentLang == LANG_PT) { return "REMO PRONTO"; }
+            if (_currentLang == LANG_NL) { return "ROEIER KLAAR"; }
             return "ROWER READY";
         }
         if (key.equals("PRE_START_BTN")) {
@@ -134,6 +288,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "CONTINUAR"; }
             if (_currentLang == LANG_IT) { return "CONTINUA"; }
             if (_currentLang == LANG_PT) { return "CONTINUAR"; }
+            if (_currentLang == LANG_NL) { return "VERDER"; }
             return "CONTINUE";
         }
         if (key.equals("PRE_START_PROMPT")) {
@@ -142,6 +297,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "START : Menu Carrera"; }
             if (_currentLang == LANG_IT) { return "START : Menu Gara"; }
             if (_currentLang == LANG_PT) { return "START : Menu Corrida"; }
+            if (_currentLang == LANG_NL) { return "START : Racemenu"; }
             return "START : Race Menu";
         }
 
@@ -152,6 +308,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "MODO CARRERA"; }
             if (_currentLang == LANG_IT) { return "MODALITA GARA"; }
             if (_currentLang == LANG_PT) { return "MODO CORRIDA"; }
+            if (_currentLang == LANG_NL) { return "RACEMODUS"; }
             return "RACE MODE";
         }
         if (key.equals("MENU_ENTER_CODE")) {
@@ -160,6 +317,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Introducir codigo"; }
             if (_currentLang == LANG_IT) { return "Inserisci codice"; }
             if (_currentLang == LANG_PT) { return "Introduzir codigo"; }
+            if (_currentLang == LANG_NL) { return "Code invoeren"; }
             return "Enter a code";
         }
         if (key.equals("MENU_PUBLIC")) {
@@ -168,6 +326,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Carrera Publica"; }
             if (_currentLang == LANG_IT) { return "Gara Pubblica"; }
             if (_currentLang == LANG_PT) { return "Corrida Publica"; }
+            if (_currentLang == LANG_NL) { return "Publieke Race"; }
             return "Public Race";
         }
         if (key.equals("MENU_PRIVATE_RACE")) {
@@ -176,6 +335,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Carrera privada"; }
             if (_currentLang == LANG_IT) { return "Gara privata"; }
             if (_currentLang == LANG_PT) { return "Corrida privada"; }
+            if (_currentLang == LANG_NL) { return "Prive race"; }
             return "Private Race";
         }
         if (key.equals("PRIVATE_WAIT_TITLE")) {
@@ -184,6 +344,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "CARRERA PRIVADA"; }
             if (_currentLang == LANG_IT) { return "GARA PRIVATA"; }
             if (_currentLang == LANG_PT) { return "CORRIDA PRIVADA"; }
+            if (_currentLang == LANG_NL) { return "PRIVE RACE"; }
             return "PRIVATE RACE";
         }
         if (key.equals("PRIVATE_WAIT_MSG")) {
@@ -192,6 +353,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Esperando conexion en app.rowerrace.com o la app movil..."; }
             if (_currentLang == LANG_IT) { return "In attesa di connessione su app.rowerrace.com o sull'app mobile..."; }
             if (_currentLang == LANG_PT) { return "A aguardar ligacao em app.rowerrace.com ou na app movel..."; }
+            if (_currentLang == LANG_NL) { return "Wachten op verbinding via app.rowerrace.com of de mobiele app..."; }
             return "Waiting for connection on app.rowerrace.com or mobile app...";
         }
         if (key.equals("PRIVATE_WAIT_FOOTER")) {
@@ -200,6 +362,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "BACK : Cancelar"; }
             if (_currentLang == LANG_IT) { return "BACK : Annulla"; }
             if (_currentLang == LANG_PT) { return "BACK : Cancelar"; }
+            if (_currentLang == LANG_NL) { return "BACK : Annuleren"; }
             return "BACK: Cancel";
         }
         if (key.equals("PRIVATE_NOT_PAIRED_TITLE")) {
@@ -208,6 +371,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Reloj no vinculado"; }
             if (_currentLang == LANG_IT) { return "Orologio non associato"; }
             if (_currentLang == LANG_PT) { return "Relogio nao associado"; }
+            if (_currentLang == LANG_NL) { return "Horloge niet gekoppeld"; }
             return "Watch not paired";
         }
         if (key.equals("PRIVATE_NOT_PAIRED_MSG")) {
@@ -216,6 +380,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Vincula tu reloj o introduce un PIN"; }
             if (_currentLang == LANG_IT) { return "Associa l'orologio o inserisci un PIN"; }
             if (_currentLang == LANG_PT) { return "Associe o relogio ou insira um PIN"; }
+            if (_currentLang == LANG_NL) { return "Koppel je horloge of voer een PIN in"; }
             return "Pair your watch or enter a PIN";
         }
         if (key.equals("PRIVATE_ACTION_PAIR")) {
@@ -224,6 +389,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Vincular reloj"; }
             if (_currentLang == LANG_IT) { return "Associa orologio"; }
             if (_currentLang == LANG_PT) { return "Associar relogio"; }
+            if (_currentLang == LANG_NL) { return "Horloge koppelen"; }
             return "Pair Watch";
         }
         if (key.equals("PRIVATE_ACTION_PIN")) {
@@ -232,6 +398,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Introducir codigo PIN"; }
             if (_currentLang == LANG_IT) { return "Inserisci codice PIN"; }
             if (_currentLang == LANG_PT) { return "Introduzir codigo PIN"; }
+            if (_currentLang == LANG_NL) { return "PIN-code invoeren"; }
             return "Enter a PIN code";
         }
         if (key.equals("MENU_PRIVATE")) {
@@ -240,6 +407,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Introducir codigo PIN"; }
             if (_currentLang == LANG_IT) { return "Inserisci codice PIN"; }
             if (_currentLang == LANG_PT) { return "Introduzir codigo PIN"; }
+            if (_currentLang == LANG_NL) { return "PIN-code invoeren"; }
             return "Enter a PIN code";
         }
         if (key.equals("PRIVATE_ROOM_DETECTED")) {
@@ -248,6 +416,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Sala privada detectada"; }
             if (_currentLang == LANG_IT) { return "Stanza privata rilevata"; }
             if (_currentLang == LANG_PT) { return "Sala privada detetada"; }
+            if (_currentLang == LANG_NL) { return "Privekamer gevonden"; }
             return "Private Room Detected";
         }
         if (key.equals("PRIVATE_ROOM_JOIN_NOW")) {
@@ -256,6 +425,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Unirse ahora"; }
             if (_currentLang == LANG_IT) { return "Unisciti ora"; }
             if (_currentLang == LANG_PT) { return "Entrar agora"; }
+            if (_currentLang == LANG_NL) { return "Nu deelnemen"; }
             return "Join now";
         }
         if (key.equals("PRIVATE_ROOM_OTHER_PIN")) {
@@ -264,6 +434,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Introducir otro PIN"; }
             if (_currentLang == LANG_IT) { return "Inserisci altro PIN"; }
             if (_currentLang == LANG_PT) { return "Inserir outro PIN"; }
+            if (_currentLang == LANG_NL) { return "Andere PIN invoeren"; }
             return "Enter another PIN";
         }
         if (key.equals("PRIVATE_ROOM_PROMPT_FOOTER")) {
@@ -272,6 +443,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "START: OK | DOWN: Otro PIN"; }
             if (_currentLang == LANG_IT) { return "START: OK | DOWN: Altro PIN"; }
             if (_currentLang == LANG_PT) { return "START: OK | DOWN: Outro PIN"; }
+            if (_currentLang == LANG_NL) { return "START: OK | DOWN: Andere PIN"; }
             return "START: Join | DOWN: Other PIN";
         }
         if (key.equals("MENU_SOLO")) {
@@ -280,6 +452,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Remar offline"; }
             if (_currentLang == LANG_IT) { return "Voga offline"; }
             if (_currentLang == LANG_PT) { return "Remar offline"; }
+            if (_currentLang == LANG_NL) { return "Offline roeien"; }
             return "Row Offline";
         }
         if (key.equals("MENU_MORE")) {
@@ -288,6 +461,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Otras opciones"; }
             if (_currentLang == LANG_IT) { return "Altre opzioni"; }
             if (_currentLang == LANG_PT) { return "Outras opcoes"; }
+            if (_currentLang == LANG_NL) { return "Meer opties"; }
             return "More Options";
         }
         if (key.equals("MODE_CHOICE_TITLE")) {
@@ -296,6 +470,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "REMO CONECTADO ?"; }
             if (_currentLang == LANG_IT) { return "VOGATORE BLE ?"; }
             if (_currentLang == LANG_PT) { return "REMO CONECTADO ?"; }
+            if (_currentLang == LANG_NL) { return "BLE ROEIER?"; }
             return "CONNECTED ROWER?";
         }
         if (key.equals("MODE_CHOICE_BLE")) {
@@ -304,6 +479,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Remo conectado BLE"; }
             if (_currentLang == LANG_IT) { return "Vogatore BLE"; }
             if (_currentLang == LANG_PT) { return "Remo conectado BLE"; }
+            if (_currentLang == LANG_NL) { return "BLE-roeitrainer"; }
             return "BLE Connected Rower";
         }
         if (key.equals("MODE_CHOICE_WRIST")) {
@@ -312,6 +488,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Remo no conectado"; }
             if (_currentLang == LANG_IT) { return "Vogatore non BLE"; }
             if (_currentLang == LANG_PT) { return "Remo nao conectado"; }
+            if (_currentLang == LANG_NL) { return "Roeier zonder BLE"; }
             return "Non-connected Rower";
         }
         if (key.equals("REMEMBER_CHOICE_TITLE")) {
@@ -320,6 +497,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "RECORDAR ELECCION ?"; }
             if (_currentLang == LANG_IT) { return "RICORDARE SCELTA ?"; }
             if (_currentLang == LANG_PT) { return "LEMBRAR ESCOLHA ?"; }
+            if (_currentLang == LANG_NL) { return "KEUZE ONTHOUDEN?"; }
             return "REMEMBER CHOICE?";
         }
         if (key.equals("REMEMBER_YES")) {
@@ -328,6 +506,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Si, recordar"; }
             if (_currentLang == LANG_IT) { return "Si, ricorda"; }
             if (_currentLang == LANG_PT) { return "Sim, lembrar"; }
+            if (_currentLang == LANG_NL) { return "Ja, onthouden"; }
             return "Yes, remember";
         }
         if (key.equals("REMEMBER_NO")) {
@@ -336,6 +515,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "No, solo esta vez"; }
             if (_currentLang == LANG_IT) { return "No, solo ora"; }
             if (_currentLang == LANG_PT) { return "Nao, so desta vez"; }
+            if (_currentLang == LANG_NL) { return "Nee, alleen nu"; }
             return "No, this time";
         }
         if (key.equals("MENU_RESET_ROWER_MODE")) {
@@ -344,7 +524,26 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Modo remo / BLE"; }
             if (_currentLang == LANG_IT) { return "Modalita voga / BLE"; }
             if (_currentLang == LANG_PT) { return "Modo remo / BLE"; }
+            if (_currentLang == LANG_NL) { return "Roeimodus / BLE"; }
             return "Rower Mode / BLE";
+        }
+        if (key.equals("MENU_LANGUAGE")) {
+            if (_currentLang == LANG_FR) { return "Langue: "; }
+            if (_currentLang == LANG_DE) { return "Sprache: "; }
+            if (_currentLang == LANG_ES) { return "Idioma: "; }
+            if (_currentLang == LANG_IT) { return "Lingua: "; }
+            if (_currentLang == LANG_PT) { return "Idioma: "; }
+            if (_currentLang == LANG_NL) { return "Taal: "; }
+            return "Language: ";
+        }
+        if (key.equals("LANG_SAVED_PREFIX")) {
+            if (_currentLang == LANG_FR) { return "Langue: "; }
+            if (_currentLang == LANG_DE) { return "Sprache: "; }
+            if (_currentLang == LANG_ES) { return "Idioma: "; }
+            if (_currentLang == LANG_IT) { return "Lingua: "; }
+            if (_currentLang == LANG_PT) { return "Idioma: "; }
+            if (_currentLang == LANG_NL) { return "Taal: "; }
+            return "Language: ";
         }
         if (key.equals("TAG_WRIST_MODE")) {
             if (_currentLang == LANG_FR) { return "[Montre Est.]"; }
@@ -352,6 +551,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "[Reloj Est.]"; }
             if (_currentLang == LANG_IT) { return "[Orologio Est.]"; }
             if (_currentLang == LANG_PT) { return "[Relogio Est.]"; }
+            if (_currentLang == LANG_NL) { return "[Horloge Sch.]"; }
             return "[Watch Est.]";
         }
         if (key.equals("SUBMENU_MORE_TITLE")) {
@@ -360,6 +560,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "OTRAS OPCIONES"; }
             if (_currentLang == LANG_IT) { return "ALTRE OPZIONI"; }
             if (_currentLang == LANG_PT) { return "OUTRAS OPCOES"; }
+            if (_currentLang == LANG_NL) { return "MEER OPTIES"; }
             return "MORE OPTIONS";
         }
         if (key.equals("SUBMENU_KAYAK")) {
@@ -371,6 +572,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Vincular reloj"; }
             if (_currentLang == LANG_IT) { return "Associa orologio"; }
             if (_currentLang == LANG_PT) { return "Emparelhar relogio"; }
+            if (_currentLang == LANG_NL) { return "Horloge koppelen"; }
             return "Pair Watch";
         }
         if (key.equals("MENU_PAIRED")) {
@@ -379,6 +581,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Estado: Vinculado"; }
             if (_currentLang == LANG_IT) { return "Stato: Associato"; }
             if (_currentLang == LANG_PT) { return "Status: Emparelhado"; }
+            if (_currentLang == LANG_NL) { return "Status: Gekoppeld"; }
             return "Status: Paired";
         }
         if (key.equals("MENU_RESET_PAIRING")) {
@@ -387,6 +590,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Restablecer vinculacion"; }
             if (_currentLang == LANG_IT) { return "Reimposta associazione"; }
             if (_currentLang == LANG_PT) { return "Redefinir emparelhamento"; }
+            if (_currentLang == LANG_NL) { return "Koppeling resetten"; }
             return "Reset Pairing";
         }
         if (key.equals("MENU_HISTORY")) {
@@ -395,6 +599,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Historial Local"; }
             if (_currentLang == LANG_IT) { return "Storico Locale"; }
             if (_currentLang == LANG_PT) { return "Historico Local"; }
+            if (_currentLang == LANG_NL) { return "Lokale Historie"; }
             return "Local History";
         }
         if (key.equals("MENU_FOOTER")) {
@@ -403,6 +608,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "UP/DN: Elegir | START: OK"; }
             if (_currentLang == LANG_IT) { return "UP/DN: Scelta | START: OK"; }
             if (_currentLang == LANG_PT) { return "UP/DN: Opcao | START: OK"; }
+            if (_currentLang == LANG_NL) { return "UP/DN: Kies | START: OK"; }
             return "UP/DN: Select | START: OK";
         }
 
@@ -412,6 +618,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Jugador :"; }
             if (_currentLang == LANG_IT) { return "Giocatore :"; }
             if (_currentLang == LANG_PT) { return "Jogador :"; }
+            if (_currentLang == LANG_NL) { return "Speler :"; }
             return "Player :";
         }
 
@@ -422,6 +629,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "CODIGO VINCULACION"; }
             if (_currentLang == LANG_IT) { return "CODICE ASSOCIAZIONE"; }
             if (_currentLang == LANG_PT) { return "CODIGO EMPARELHAMENTO"; }
+            if (_currentLang == LANG_NL) { return "WEB KOPPELCODE"; }
             return "WEB PAIRING CODE";
         }
         if (key.equals("PAIR_INPUT_SUB")) {
@@ -430,6 +638,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Codigo de 6 car.:"; }
             if (_currentLang == LANG_IT) { return "Codice a 6 caratteri:"; }
             if (_currentLang == LANG_PT) { return "Codigo de 6 caracteres:"; }
+            if (_currentLang == LANG_NL) { return "6-teken code:"; }
             return "6-character code:";
         }
         if (key.equals("PAIR_SUCCESS_TITLE")) {
@@ -438,6 +647,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Reloj vinculado con exito!"; }
             if (_currentLang == LANG_IT) { return "Orologio associato!"; }
             if (_currentLang == LANG_PT) { return "Relogio emparelhado!"; }
+            if (_currentLang == LANG_NL) { return "Horloge gekoppeld!"; }
             return "Watch Paired Successfully!";
         }
         if (key.equals("PAIR_FAIL_TITLE")) {
@@ -446,6 +656,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Codigo invalido o caducado"; }
             if (_currentLang == LANG_IT) { return "Codice non valido o scaduto"; }
             if (_currentLang == LANG_PT) { return "Codigo invalido ou expirado"; }
+            if (_currentLang == LANG_NL) { return "Ongeldige/verlopen code"; }
             return "Invalid or Expired Code";
         }
         if (key.equals("PAIR_STATUS_TITLE")) {
@@ -454,6 +665,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "ESTADO VINCULACION"; }
             if (_currentLang == LANG_IT) { return "STATO ASSOCIAZIONE"; }
             if (_currentLang == LANG_PT) { return "STATUS EMPARELHAMENTO"; }
+            if (_currentLang == LANG_NL) { return "KOPPELSTATUS"; }
             return "PAIRING STATUS";
         }
         if (key.equals("PAIR_CONFIRM_PROMPT")) {
@@ -462,6 +674,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "START: Validar | BACK: Volver"; }
             if (_currentLang == LANG_IT) { return "START: Conferma | BACK: Indietro"; }
             if (_currentLang == LANG_PT) { return "START: Confirmar | BACK: Voltar"; }
+            if (_currentLang == LANG_NL) { return "START: OK | BACK: Terug"; }
             return "START: Confirm | BACK: Back";
         }
         if (key.equals("ID_SCREEN_FOOTER")) {
@@ -470,6 +683,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "START / BACK : Volver"; }
             if (_currentLang == LANG_IT) { return "START / BACK : Indietro"; }
             if (_currentLang == LANG_PT) { return "START / BACK : Voltar"; }
+            if (_currentLang == LANG_NL) { return "START / BACK : Terug"; }
             return "START / BACK : Return";
         }
 
@@ -480,6 +694,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "INTRODUCIR CODIGO PIN"; }
             if (_currentLang == LANG_IT) { return "INSERISCI CODICE PIN"; }
             if (_currentLang == LANG_PT) { return "INTRODUZIR CODIGO PIN"; }
+            if (_currentLang == LANG_NL) { return "PIN-CODE INVOEREN"; }
             return "ENTER PIN CODE";
         }
         if (key.equals("PIN_SUB")) {
@@ -488,6 +703,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Codigo PIN alfanum. (5 car.)"; }
             if (_currentLang == LANG_IT) { return "PIN alfanumerico (5 car.)"; }
             if (_currentLang == LANG_PT) { return "PIN alfanumerico (5 car.)"; }
+            if (_currentLang == LANG_NL) { return "5-teken alfanum. PIN"; }
             return "5-char alphanumeric PIN";
         }
         if (key.equals("PIN_HELP_1")) {
@@ -496,6 +712,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "UP / DOWN : Caracter"; }
             if (_currentLang == LANG_IT) { return "UP / DOWN : Carattere"; }
             if (_currentLang == LANG_PT) { return "UP / DOWN : Caractere"; }
+            if (_currentLang == LANG_NL) { return "UP / DOWN : Teken"; }
             return "UP / DOWN : Character";
         }
         if (key.equals("PIN_HELP_2")) {
@@ -504,6 +721,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "START: Sig | BACK: Atras"; }
             if (_currentLang == LANG_IT) { return "START: Avan | BACK: Ind"; }
             if (_currentLang == LANG_PT) { return "START: Prox | BACK: Volt"; }
+            if (_currentLang == LANG_NL) { return "START: Volg | BACK: Terug"; }
             return "START: Next | BACK: Back";
         }
         if (key.equals("PIN_INVALID")) {
@@ -512,6 +730,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "PIN INVALIDO"; }
             if (_currentLang == LANG_IT) { return "PIN NON VALIDO"; }
             if (_currentLang == LANG_PT) { return "PIN INVALIDO"; }
+            if (_currentLang == LANG_NL) { return "ONGELDIGE PIN"; }
             return "INVALID PIN";
         }
 
@@ -522,6 +741,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "EN ESPERA"; }
             if (_currentLang == LANG_IT) { return "IN ATTESA"; }
             if (_currentLang == LANG_PT) { return "EM ESPERA"; }
+            if (_currentLang == LANG_NL) { return "IN AFWACHTING"; }
             return "PENDING";
         }
         if (key.equals("PENDING_SUB")) {
@@ -530,6 +750,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Validacion del anfitrion..."; }
             if (_currentLang == LANG_IT) { return "Convalida dall'host..."; }
             if (_currentLang == LANG_PT) { return "Validacao pelo host..."; }
+            if (_currentLang == LANG_NL) { return "Wachten op host..."; }
             return "Waiting host approval...";
         }
         if (key.equals("PENDING_HINT")) {
@@ -538,6 +759,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Espere en su reloj"; }
             if (_currentLang == LANG_IT) { return "Attendi sul tuo orologio"; }
             if (_currentLang == LANG_PT) { return "Aguarde no seu relogio"; }
+            if (_currentLang == LANG_NL) { return "Even geduld op horloge"; }
             return "Please wait on your watch";
         }
         if (key.equals("PENDING_REJECTED")) {
@@ -546,6 +768,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "ACCESO DENEGADO"; }
             if (_currentLang == LANG_IT) { return "ACCESSO NEGATO"; }
             if (_currentLang == LANG_PT) { return "ACESSO NEGADO"; }
+            if (_currentLang == LANG_NL) { return "TOEGANG GEWEIGERD"; }
             return "ACCESS DENIED";
         }
         if (key.equals("PENDING_APPROVED")) {
@@ -554,6 +777,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "ACCESO VALIDADO !"; }
             if (_currentLang == LANG_IT) { return "ACCESSO APPROVATO !"; }
             if (_currentLang == LANG_PT) { return "ACESSO APROVADO !"; }
+            if (_currentLang == LANG_NL) { return "TOEGANG GOEDGEKEURD !"; }
             return "ACCESS APPROVED !";
         }
 
@@ -564,6 +788,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Esperando al rival..."; }
             if (_currentLang == LANG_IT) { return "In attesa dell'avversario..."; }
             if (_currentLang == LANG_PT) { return "Aguardando adversario..."; }
+            if (_currentLang == LANG_NL) { return "Wachten op tegenstander..."; }
             return "Waiting for opponent...";
         }
         if (key.equals("WAITING_HOST_SIGNAL")) {
@@ -572,6 +797,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Esperando senal de salida..."; }
             if (_currentLang == LANG_IT) { return "In attesa del segnale di partenza..."; }
             if (_currentLang == LANG_PT) { return "Aguardando sinal de largada..."; }
+            if (_currentLang == LANG_NL) { return "Wachten op startsignaal..."; }
             return "Waiting for start signal...";
         }
         if (key.equals("WAITING_SCHEDULED")) {
@@ -580,6 +806,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Salida programada..."; }
             if (_currentLang == LANG_IT) { return "Partenza programmata..."; }
             if (_currentLang == LANG_PT) { return "Largada programada..."; }
+            if (_currentLang == LANG_NL) { return "Geplande start..."; }
             return "Scheduled start...";
         }
         if (key.equals("LOBBY_TITLE")) {
@@ -588,6 +815,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "SALIDA EN"; }
             if (_currentLang == LANG_IT) { return "PARTENZA TRA"; }
             if (_currentLang == LANG_PT) { return "LARGADA EM"; }
+            if (_currentLang == LANG_NL) { return "START OVER"; }
             return "STARTS IN";
         }
         if (key.equals("GET_READY")) {
@@ -596,6 +824,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "A REMAR !"; }
             if (_currentLang == LANG_IT) { return "AI REMI !"; }
             if (_currentLang == LANG_PT) { return "AOS REMOS !"; }
+            if (_currentLang == LANG_NL) { return "KLAAR VOOR START !"; }
             return "GET READY !";
         }
         if (key.equals("CELL_RACERS")) {
@@ -604,6 +833,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "REMEROS"; }
             if (_currentLang == LANG_IT) { return "ATLETI"; }
             if (_currentLang == LANG_PT) { return "ATLETAS"; }
+            if (_currentLang == LANG_NL) { return "ROEIERS"; }
             return "RACERS";
         }
         if (key.equals("CELL_TARGET")) {
@@ -612,6 +842,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "META m"; }
             if (_currentLang == LANG_IT) { return "META m"; }
             if (_currentLang == LANG_PT) { return "META m"; }
+            if (_currentLang == LANG_NL) { return "DOEL m"; }
             return "TARGET m";
         }
         if (key.equals("CELL_RANK_PTS")) {
@@ -620,6 +851,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "CLAS / PTS"; }
             if (_currentLang == LANG_IT) { return "POS / PTI"; }
             if (_currentLang == LANG_PT) { return "POS / PTS"; }
+            if (_currentLang == LANG_NL) { return "RANG / PTN"; }
             return "RANK / PTS";
         }
         if (key.equals("CELL_LAST_BEST")) {
@@ -628,6 +860,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "ULT / REC"; }
             if (_currentLang == LANG_IT) { return "ULT / REC"; }
             if (_currentLang == LANG_PT) { return "ULT / REC"; }
+            if (_currentLang == LANG_NL) { return "LAATST / REC"; }
             return "LAST / BEST";
         }
         if (key.equals("BTN_VS_BOTS")) {
@@ -636,6 +869,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "START: Bots | BACK: Menu"; }
             if (_currentLang == LANG_IT) { return "START: Bot | BACK: Menu"; }
             if (_currentLang == LANG_PT) { return "START: Bots | BACK: Menu"; }
+            if (_currentLang == LANG_NL) { return "START: Bots | BACK: Menu"; }
             return "START: Bots | BACK: Menu";
         }
         if (key.equals("AUTO_START_AT_ZERO")) {
@@ -644,6 +878,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Salida auto a 00:00"; }
             if (_currentLang == LANG_IT) { return "Partenza auto 00:00"; }
             if (_currentLang == LANG_PT) { return "Largada auto 00:00"; }
+            if (_currentLang == LANG_NL) { return "Autostart op 00:00"; }
             return "Auto start at 00:00";
         }
 
@@ -654,6 +889,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "ATENCION"; }
             if (_currentLang == LANG_IT) { return "ATTENZIONE"; }
             if (_currentLang == LANG_PT) { return "ATENCAO"; }
+            if (_currentLang == LANG_NL) { return "OPGELET"; }
             return "READY";
         }
         if (key.equals("COUNTDOWN_HOLD")) {
@@ -662,6 +898,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "ESPERE AL CERO"; }
             if (_currentLang == LANG_IT) { return "ATTENDI IL VIA"; }
             if (_currentLang == LANG_PT) { return "AGUARDE A LARGADA"; }
+            if (_currentLang == LANG_NL) { return "WACHT TOT START"; }
             return "HOLD UNTIL START";
         }
 
@@ -672,6 +909,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "RITMO /500"; }
             if (_currentLang == LANG_IT) { return "PASSO /500"; }
             if (_currentLang == LANG_PT) { return "RITMO /500"; }
+            if (_currentLang == LANG_NL) { return "TEMPO /500"; }
             return "PACE /500";
         }
         if (key.equals("GRID_POWER")) {
@@ -680,6 +918,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "POTEN. W"; }
             if (_currentLang == LANG_IT) { return "POTEN. W"; }
             if (_currentLang == LANG_PT) { return "POTEN. W"; }
+            if (_currentLang == LANG_NL) { return "VERM. W"; }
             return "POWER W";
         }
         if (key.equals("GRID_DIST")) {
@@ -691,6 +930,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "POS."; }
             if (_currentLang == LANG_IT) { return "POS."; }
             if (_currentLang == LANG_PT) { return "POS."; }
+            if (_currentLang == LANG_NL) { return "RANG"; }
             return "RANK";
         }
         if (key.equals("GRID_GAP")) {
@@ -699,6 +939,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "DIF. m"; }
             if (_currentLang == LANG_IT) { return "DISTAC. m"; }
             if (_currentLang == LANG_PT) { return "DIF. m"; }
+            if (_currentLang == LANG_NL) { return "VERSCH. m"; }
             return "GAP m";
         }
         if (key.equals("GRID_REM")) {
@@ -707,6 +948,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "FALTA m"; }
             if (_currentLang == LANG_IT) { return "RESTA m"; }
             if (_currentLang == LANG_PT) { return "FALTA m"; }
+            if (_currentLang == LANG_NL) { return "REST m"; }
             return "REM. m";
         }
         if (key.equals("GRID_PREV")) {
@@ -715,6 +957,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "DELANTE m"; }
             if (_currentLang == LANG_IT) { return "DAVANTI m"; }
             if (_currentLang == LANG_PT) { return "FRENTE m"; }
+            if (_currentLang == LANG_NL) { return "VOOR m"; }
             return "AHEAD m";
         }
         if (key.equals("GRID_NEXT")) {
@@ -723,6 +966,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "DETRAS m"; }
             if (_currentLang == LANG_IT) { return "DIETRO m"; }
             if (_currentLang == LANG_PT) { return "ATRAS m"; }
+            if (_currentLang == LANG_NL) { return "ACHTER m"; }
             return "BEHIND m";
         }
         if (key.equals("GRID_AVG_PACE")) {
@@ -731,6 +975,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "MED /500"; }
             if (_currentLang == LANG_IT) { return "MED /500"; }
             if (_currentLang == LANG_PT) { return "MED /500"; }
+            if (_currentLang == LANG_NL) { return "GEM /500"; }
             return "AVG /500";
         }
         if (key.equals("GRID_AVG_POWER")) {
@@ -739,6 +984,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "MED W"; }
             if (_currentLang == LANG_IT) { return "MED W"; }
             if (_currentLang == LANG_PT) { return "MED W"; }
+            if (_currentLang == LANG_NL) { return "GEM W"; }
             return "AVG W";
         }
         if (key.equals("GRID_WORK")) {
@@ -747,6 +993,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "TRABAJO J"; }
             if (_currentLang == LANG_IT) { return "LAVORO J"; }
             if (_currentLang == LANG_PT) { return "TRAB. J"; }
+            if (_currentLang == LANG_NL) { return "ARBEID J"; }
             return "WORK J";
         }
         if (key.equals("GRID_FORCE")) {
@@ -755,6 +1002,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "FUERZA N"; }
             if (_currentLang == LANG_IT) { return "FORZA N"; }
             if (_currentLang == LANG_PT) { return "FORCA N"; }
+            if (_currentLang == LANG_NL) { return "KRACHT N"; }
             return "FORCE N";
         }
         if (key.equals("GRID_AVG_FORCE")) {
@@ -763,6 +1011,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "FUERZ. MED"; }
             if (_currentLang == LANG_IT) { return "FORZA MED"; }
             if (_currentLang == LANG_PT) { return "FORCA MED"; }
+            if (_currentLang == LANG_NL) { return "GEM KRACHT"; }
             return "AVG FORCE";
         }
         if (key.equals("GRID_SPEED")) {
@@ -771,6 +1020,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "VELOC. km/h"; }
             if (_currentLang == LANG_IT) { return "VELOC. km/h"; }
             if (_currentLang == LANG_PT) { return "VELOC. km/h"; }
+            if (_currentLang == LANG_NL) { return "SNELH. km/h"; }
             return "SPEED km/h";
         }
         if (key.equals("GRID_AVG_SPEED")) {
@@ -779,6 +1029,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "VEL. MED km/h"; }
             if (_currentLang == LANG_IT) { return "VEL. MED km/h"; }
             if (_currentLang == LANG_PT) { return "VEL. MED km/h"; }
+            if (_currentLang == LANG_NL) { return "GEM km/h"; }
             return "AVG SPEED";
         }
         if (key.equals("GRID_DPS")) {
@@ -787,6 +1038,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "DIST/PAL m"; }
             if (_currentLang == LANG_IT) { return "DIST/COLP m"; }
             if (_currentLang == LANG_PT) { return "DIST/REM m"; }
+            if (_currentLang == LANG_NL) { return "AFST/SLAG m"; }
             return "DPS m";
         }
         if (key.equals("GRID_MAX_POWER")) {
@@ -795,6 +1047,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "MAX W"; }
             if (_currentLang == LANG_IT) { return "MAX W"; }
             if (_currentLang == LANG_PT) { return "MAX W"; }
+            if (_currentLang == LANG_NL) { return "MAX W"; }
             return "MAX W";
         }
         if (key.equals("GRID_CALORIES")) {
@@ -809,6 +1062,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "CADENCIA"; }
             if (_currentLang == LANG_IT) { return "CADENZA"; }
             if (_currentLang == LANG_PT) { return "CADENCIA"; }
+            if (_currentLang == LANG_NL) { return "SLAG/MIN"; }
             return "SPM";
         }
         if (key.equals("GRID_AVG_SPM")) {
@@ -817,6 +1071,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "CAD. MED"; }
             if (_currentLang == LANG_IT) { return "CAD. MED"; }
             if (_currentLang == LANG_PT) { return "CAD. MED"; }
+            if (_currentLang == LANG_NL) { return "GEM SPM"; }
             return "AVG SPM";
         }
         if (key.equals("GRID_STROKES")) {
@@ -825,6 +1080,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "PALADAS"; }
             if (_currentLang == LANG_IT) { return "COLPI"; }
             if (_currentLang == LANG_PT) { return "REMADAS"; }
+            if (_currentLang == LANG_NL) { return "SLAGEN"; }
             return "STROKES";
         }
         if (key.equals("GRID_ELAPSED")) {
@@ -833,6 +1089,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "TIEMPO"; }
             if (_currentLang == LANG_IT) { return "TEMPO"; }
             if (_currentLang == LANG_PT) { return "TEMPO"; }
+            if (_currentLang == LANG_NL) { return "TIJD"; }
             return "TIME";
         }
         if (key.equals("GRID_REM_TIME")) {
@@ -841,6 +1098,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "TPO REST."; }
             if (_currentLang == LANG_IT) { return "TEMPO RES."; }
             if (_currentLang == LANG_PT) { return "TEMPO RES."; }
+            if (_currentLang == LANG_NL) { return "RESTTIJD"; }
             return "REM TIME";
         }
         if (key.equals("GRID_PROJECTED")) {
@@ -849,6 +1107,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "ESTIMACION"; }
             if (_currentLang == LANG_IT) { return "PREVISIONE"; }
             if (_currentLang == LANG_PT) { return "PROJECAO"; }
+            if (_currentLang == LANG_NL) { return "PROGNOSE"; }
             return "EST. FINISH";
         }
         if (key.equals("GRID_CLOCK")) {
@@ -857,10 +1116,12 @@ module I18n {
             if (_currentLang == LANG_ES) { return "HORA"; }
             if (_currentLang == LANG_IT) { return "ORA"; }
             if (_currentLang == LANG_PT) { return "HORA"; }
+            if (_currentLang == LANG_NL) { return "KLOK"; }
             return "CLOCK";
         }
         if (key.equals("GRID_HR")) {
             if (_currentLang == LANG_DE) { return "HF bpm"; }
+            if (_currentLang == LANG_NL) { return "HF bpm"; }
             if (_currentLang == LANG_EN) { return "HR bpm"; }
             return "FC bpm";
         }
@@ -870,6 +1131,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "FC MED"; }
             if (_currentLang == LANG_IT) { return "FC MED"; }
             if (_currentLang == LANG_PT) { return "FC MED"; }
+            if (_currentLang == LANG_NL) { return "HF GEM"; }
             return "AVG HR";
         }
         if (key.equals("GRID_MAX_HR")) {
@@ -878,6 +1140,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "FC MAX"; }
             if (_currentLang == LANG_IT) { return "FC MAX"; }
             if (_currentLang == LANG_PT) { return "FC MAX"; }
+            if (_currentLang == LANG_NL) { return "HF MAX"; }
             return "MAX HR";
         }
         if (key.equals("GRID_HR_ZONE")) {
@@ -886,6 +1149,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "ZONA FC"; }
             if (_currentLang == LANG_IT) { return "ZONA FC"; }
             if (_currentLang == LANG_PT) { return "ZONA FC"; }
+            if (_currentLang == LANG_NL) { return "HF ZONE"; }
             return "HR ZONE";
         }
         if (key.equals("GRID_LEADER")) {
@@ -894,6 +1158,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "LIDER m"; }
             if (_currentLang == LANG_IT) { return "LEADER m"; }
             if (_currentLang == LANG_PT) { return "LIDER m"; }
+            if (_currentLang == LANG_NL) { return "LEIDER m"; }
             return "LEADER m";
         }
         if (key.equals("GRID_PROGRESS")) {
@@ -902,6 +1167,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "PROG. %"; }
             if (_currentLang == LANG_IT) { return "PROG. %"; }
             if (_currentLang == LANG_PT) { return "PROG. %"; }
+            if (_currentLang == LANG_NL) { return "VOORTG. %"; }
             return "PROGRESS %";
         }
         if (key.equals("MENU_DATA_SCREENS")) {
@@ -910,6 +1176,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Pantallas datos"; }
             if (_currentLang == LANG_IT) { return "Schermate dati"; }
             if (_currentLang == LANG_PT) { return "Telas de dados"; }
+            if (_currentLang == LANG_NL) { return "Gegevensschermen"; }
             return "Data Screens";
         }
         if (key.equals("CONFIG_PAGE1")) {
@@ -918,6 +1185,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Pagina 1 (Carrera)"; }
             if (_currentLang == LANG_IT) { return "Pagina 1 (Gara)"; }
             if (_currentLang == LANG_PT) { return "Pagina 1 (Corrida)"; }
+            if (_currentLang == LANG_NL) { return "Pagina 1 (Race)"; }
             return "Page 1 (Race)";
         }
         if (key.equals("CONFIG_PAGE2")) {
@@ -926,6 +1194,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Pagina 2 (Tactica)"; }
             if (_currentLang == LANG_IT) { return "Pagina 2 (Tattica)"; }
             if (_currentLang == LANG_PT) { return "Pagina 2 (Tatica)"; }
+            if (_currentLang == LANG_NL) { return "Pagina 2 (Tactiek)"; }
             return "Page 2 (Tactical)";
         }
         if (key.equals("CONFIG_SLOT_TL")) {
@@ -934,6 +1203,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Arriba Izq"; }
             if (_currentLang == LANG_IT) { return "Alto Sinistra"; }
             if (_currentLang == LANG_PT) { return "Superior Esq"; }
+            if (_currentLang == LANG_NL) { return "Linksboven"; }
             return "Top Left";
         }
         if (key.equals("CONFIG_SLOT_TR")) {
@@ -942,6 +1212,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Arriba Der"; }
             if (_currentLang == LANG_IT) { return "Alto Destra"; }
             if (_currentLang == LANG_PT) { return "Superior Dir"; }
+            if (_currentLang == LANG_NL) { return "Rechtsboven"; }
             return "Top Right";
         }
         if (key.equals("CONFIG_SLOT_BL")) {
@@ -950,6 +1221,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Abajo Izq"; }
             if (_currentLang == LANG_IT) { return "Basso Sinistra"; }
             if (_currentLang == LANG_PT) { return "Inferior Esq"; }
+            if (_currentLang == LANG_NL) { return "Linksonder"; }
             return "Bottom Left";
         }
         if (key.equals("CONFIG_SLOT_BR")) {
@@ -958,6 +1230,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Abajo Der"; }
             if (_currentLang == LANG_IT) { return "Basso Destra"; }
             if (_currentLang == LANG_PT) { return "Inferior Dir"; }
+            if (_currentLang == LANG_NL) { return "Rechtsonder"; }
             return "Bottom Right";
         }
         if (key.equals("CONFIG_SLOT_FOOT")) {
@@ -966,6 +1239,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Pie de pagina"; }
             if (_currentLang == LANG_IT) { return "Pie di pagina"; }
             if (_currentLang == LANG_PT) { return "Rodape"; }
+            if (_currentLang == LANG_NL) { return "Voettekst"; }
             return "Footer";
         }
         if (key.equals("CONFIG_RESET")) {
@@ -974,6 +1248,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Restablecer"; }
             if (_currentLang == LANG_IT) { return "Ripristina predef."; }
             if (_currentLang == LANG_PT) { return "Restaurar padrao"; }
+            if (_currentLang == LANG_NL) { return "Standaard herstellen"; }
             return "Reset to Default";
         }
         if (key.equals("HUD_LEADER")) {
@@ -982,6 +1257,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "1ro"; }
             if (_currentLang == LANG_IT) { return "1o"; }
             if (_currentLang == LANG_PT) { return "1o"; }
+            if (_currentLang == LANG_NL) { return "1e"; }
             return "1st";
         }
         if (key.equals("FOOT_STROKES")) {
@@ -990,6 +1266,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "pal"; }
             if (_currentLang == LANG_IT) { return "col"; }
             if (_currentLang == LANG_PT) { return "rem"; }
+            if (_currentLang == LANG_NL) { return "slg"; }
             return "stk";
         }
 
@@ -1000,6 +1277,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "DEJE DE REMAR ! SALIDA PARADA"; }
             if (_currentLang == LANG_IT) { return "FERMATI ! PARTENZA DA FERMO"; }
             if (_currentLang == LANG_PT) { return "PARE DE REMAR ! LARGADA PARADA"; }
+            if (_currentLang == LANG_NL) { return "STOP MET ROEIEN ! STAANDE START"; }
             return "STOP ROWING ! STANDING START";
         }
         if (key.equals("WARN_MISSED_START")) {
@@ -1008,6 +1286,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "SALIDA NULA - PARE EL REMO PARA SALIR"; }
             if (_currentLang == LANG_IT) { return "PARTENZA FALSA - FERMA IL REMO PER PARTIRE"; }
             if (_currentLang == LANG_PT) { return "LARGADA QUEIMADA - PARE O REMO PARA SAIR"; }
+            if (_currentLang == LANG_NL) { return "VALSE START - STOP ROEIER OM TE STARTEN"; }
             return "MISSED START - STOP ROWER TO START";
         }
         if (key.equals("MENU_PROFILE")) {
@@ -1016,6 +1295,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Mi Perfil e ID"; }
             if (_currentLang == LANG_IT) { return "Mio Profilo e ID"; }
             if (_currentLang == LANG_PT) { return "Meu Perfil e ID"; }
+            if (_currentLang == LANG_NL) { return "Mijn Profiel & ID"; }
             return "My Profile & ID";
         }
         if (key.equals("MENU_PSEUDO")) {
@@ -1024,6 +1304,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Cambiar apodo"; }
             if (_currentLang == LANG_IT) { return "Modifica nickname"; }
             if (_currentLang == LANG_PT) { return "Mudar apelido"; }
+            if (_currentLang == LANG_NL) { return "Bijnaam wijzigen"; }
             return "Edit Nickname";
         }
         if (key.equals("PROFILE_SYNCED_WEB")) {
@@ -1032,6 +1313,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Apodo sincronizado con tu cuenta web"; }
             if (_currentLang == LANG_IT) { return "Nickname sincronizzato con account web"; }
             if (_currentLang == LANG_PT) { return "Apelido sincronizado com conta web"; }
+            if (_currentLang == LANG_NL) { return "Bijnaam gesynchroniseerd met webaccount"; }
             return "Nickname synced with your web account";
         }
         if (key.equals("PROFILE_EDIT_PSEUDO")) {
@@ -1040,6 +1322,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Editar apodo invitado"; }
             if (_currentLang == LANG_IT) { return "Modifica nick ospite"; }
             if (_currentLang == LANG_PT) { return "Editar apelido convidado"; }
+            if (_currentLang == LANG_NL) { return "Gastnaam wijzigen"; }
             return "Edit guest nickname";
         }
         if (key.equals("BLE_WAIT_WAKE")) {
@@ -1048,6 +1331,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Da una palada para activar el remo"; }
             if (_currentLang == LANG_IT) { return "Fai una vogata per attivare il remo"; }
             if (_currentLang == LANG_PT) { return "De uma remada para ativar o remo"; }
+            if (_currentLang == LANG_NL) { return "Geef 1 haal om roeier te wekken"; }
             return "Pull handle once to wake rower";
         }
         if (key.equals("BLE_READY_WAIT_START")) {
@@ -1056,6 +1340,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Remo listo - Esperando salida"; }
             if (_currentLang == LANG_IT) { return "Vogatore pronto - Attesa partenza"; }
             if (_currentLang == LANG_PT) { return "Remo pronto - Aguardando largada"; }
+            if (_currentLang == LANG_NL) { return "Roeier klaar - Wachten op start"; }
             return "Rower ready - Waiting for start";
         }
         if (key.equals("POST_RACE_PAUSE_LABEL")) {
@@ -1064,6 +1349,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Prox. regata : "; }
             if (_currentLang == LANG_IT) { return "Prossima regata : "; }
             if (_currentLang == LANG_PT) { return "Prox. regata : "; }
+            if (_currentLang == LANG_NL) { return "Volgende race : "; }
             return "Next race : ";
         }
         if (key.equals("WARN_NO_ROW")) {
@@ -1072,6 +1358,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "NO REME AUN"; }
             if (_currentLang == LANG_IT) { return "NON VOGARE"; }
             if (_currentLang == LANG_PT) { return "NAO REME"; }
+            if (_currentLang == LANG_NL) { return "NIET ROEIEN"; }
             return "DO NOT ROW";
         }
         if (key.equals("WARN_ZERO_SPEED")) {
@@ -1080,6 +1367,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Parada requerida"; }
             if (_currentLang == LANG_IT) { return "Fermati per partire"; }
             if (_currentLang == LANG_PT) { return "Pare para largar"; }
+            if (_currentLang == LANG_NL) { return "Volledig stoppen"; }
             return "Full stop required";
         }
         if (key.equals("WARN_WAIT_START")) {
@@ -1088,6 +1376,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Espere la salida"; }
             if (_currentLang == LANG_IT) { return "Attendi partenza"; }
             if (_currentLang == LANG_PT) { return "Aguarde largada"; }
+            if (_currentLang == LANG_NL) { return "Wacht op start"; }
             return "Wait for start";
         }
         if (key.equals("WARN_FINALIZING")) {
@@ -1096,6 +1385,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Finalizando..."; }
             if (_currentLang == LANG_IT) { return "Finalizzazione..."; }
             if (_currentLang == LANG_PT) { return "Finalizando..."; }
+            if (_currentLang == LANG_NL) { return "Afronden..."; }
             return "Finalizing...";
         }
 
@@ -1106,6 +1396,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "EN PAUSA"; }
             if (_currentLang == LANG_IT) { return "IN PAUSA"; }
             if (_currentLang == LANG_PT) { return "EM PAUSA"; }
+            if (_currentLang == LANG_NL) { return "GEPAUZEERD"; }
             return "PAUSED";
         }
         if (key.equals("MENU_RESUME")) {
@@ -1114,6 +1405,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Reanudar"; }
             if (_currentLang == LANG_IT) { return "Riprendi"; }
             if (_currentLang == LANG_PT) { return "Continuar"; }
+            if (_currentLang == LANG_NL) { return "Hervatten"; }
             return "Resume";
         }
         if (key.equals("MENU_RECONNECT_BLE")) {
@@ -1122,6 +1414,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Reiniciar Bluetooth"; }
             if (_currentLang == LANG_IT) { return "Riavvia Bluetooth"; }
             if (_currentLang == LANG_PT) { return "Reiniciar Bluetooth"; }
+            if (_currentLang == LANG_NL) { return "Bluetooth herstarten"; }
             return "Reconnect Bluetooth";
         }
         if (key.equals("BLE_RECONNECTING")) {
@@ -1130,6 +1423,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Reconectando..."; }
             if (_currentLang == LANG_IT) { return "Riconnessione..."; }
             if (_currentLang == LANG_PT) { return "Reconectando..."; }
+            if (_currentLang == LANG_NL) { return "Herverbinden..."; }
             return "Reconnecting...";
         }
         if (key.equals("MENU_SAVE_EXIT")) {
@@ -1138,6 +1432,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Guardar y Salir"; }
             if (_currentLang == LANG_IT) { return "Salva ed Esci"; }
             if (_currentLang == LANG_PT) { return "Salvar e Sair"; }
+            if (_currentLang == LANG_NL) { return "Opslaan & Stoppen"; }
             return "Save & Exit";
         }
         if (key.equals("MENU_ABANDON")) {
@@ -1146,7 +1441,26 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Abandonar"; }
             if (_currentLang == LANG_IT) { return "Abbandona"; }
             if (_currentLang == LANG_PT) { return "Abandonar"; }
+            if (_currentLang == LANG_NL) { return "Opgeven"; }
             return "Abandon";
+        }
+        if (key.equals("SAVE_MENU_SAVE")) {
+            if (_currentLang == LANG_FR) { return "Sauvegarder"; }
+            if (_currentLang == LANG_DE) { return "Speichern"; }
+            if (_currentLang == LANG_ES) { return "Guardar"; }
+            if (_currentLang == LANG_IT) { return "Salva"; }
+            if (_currentLang == LANG_PT) { return "Salvar"; }
+            if (_currentLang == LANG_NL) { return "Opslaan"; }
+            return "Save";
+        }
+        if (key.equals("SAVE_MENU_CANCEL")) {
+            if (_currentLang == LANG_FR) { return "Annuler"; }
+            if (_currentLang == LANG_DE) { return "Verwerfen"; }
+            if (_currentLang == LANG_ES) { return "Cancelar"; }
+            if (_currentLang == LANG_IT) { return "Annulla"; }
+            if (_currentLang == LANG_PT) { return "Cancelar"; }
+            if (_currentLang == LANG_NL) { return "Annuleren"; }
+            return "Discard";
         }
         if (key.equals("FINISHED_TITLE")) {
             if (_currentLang == LANG_FR) { return "TERMINE"; }
@@ -1154,6 +1468,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "TERMINADO"; }
             if (_currentLang == LANG_IT) { return "TERMINATO"; }
             if (_currentLang == LANG_PT) { return "CONCLUIDO"; }
+            if (_currentLang == LANG_NL) { return "VOLTOOID"; }
             return "FINISHED";
         }
         if (key.equals("CELL_TIME")) {
@@ -1162,6 +1477,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "TIEMPO"; }
             if (_currentLang == LANG_IT) { return "TEMPO"; }
             if (_currentLang == LANG_PT) { return "TEMPO"; }
+            if (_currentLang == LANG_NL) { return "TIJD"; }
             return "TIME";
         }
         if (key.equals("PODIUM_TITLE")) {
@@ -1170,6 +1486,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "PODIO OFICIAL"; }
             if (_currentLang == LANG_IT) { return "PODIO UFFICIALE"; }
             if (_currentLang == LANG_PT) { return "PODIO OFICIAL"; }
+            if (_currentLang == LANG_NL) { return "OFFICIEEL PODIUM"; }
             return "OFFICIAL PODIUM";
         }
         if (key.equals("PODIUM_EMPTY")) {
@@ -1178,6 +1495,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Calculando podio..."; }
             if (_currentLang == LANG_IT) { return "Calcolo podio..."; }
             if (_currentLang == LANG_PT) { return "Calculando podio..."; }
+            if (_currentLang == LANG_NL) { return "Podium laden..."; }
             return "Syncing podium...";
         }
         if (key.equals("FINISH_FOOTER")) {
@@ -1186,6 +1504,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "UP/DN: Pag | START: Menu"; }
             if (_currentLang == LANG_IT) { return "UP/DN: Pag | START: Menu"; }
             if (_currentLang == LANG_PT) { return "UP/DN: Pag | START: Menu"; }
+            if (_currentLang == LANG_NL) { return "UP/DN: Pag | START: Menu"; }
             return "UP/DN: Page | START: Menu";
         }
 
@@ -1196,6 +1515,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "HISTORIAL"; }
             if (_currentLang == LANG_IT) { return "STORICO"; }
             if (_currentLang == LANG_PT) { return "HISTORICO"; }
+            if (_currentLang == LANG_NL) { return "HISTORIE"; }
             return "HISTORY";
         }
         if (key.equals("HIST_EMPTY")) {
@@ -1204,6 +1524,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Sin carreras guardadas"; }
             if (_currentLang == LANG_IT) { return "Nessuna gara salvata"; }
             if (_currentLang == LANG_PT) { return "Nenhuma corrida salva"; }
+            if (_currentLang == LANG_NL) { return "Nog geen races opgeslagen"; }
             return "No saved races yet";
         }
         if (key.equals("HIST_FOOTER")) {
@@ -1212,6 +1533,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "START / BACK : Menu"; }
             if (_currentLang == LANG_IT) { return "START / BACK : Menu"; }
             if (_currentLang == LANG_PT) { return "START / BACK : Menu"; }
+            if (_currentLang == LANG_NL) { return "START / BACK : Menu"; }
             return "START / BACK : Menu";
         }
 
@@ -1222,6 +1544,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "CARRERA EN CURSO"; }
             if (_currentLang == LANG_IT) { return "GARA IN CORSO"; }
             if (_currentLang == LANG_PT) { return "CORRIDA ATIVA"; }
+            if (_currentLang == LANG_NL) { return "RACE BEZIG"; }
             return "RACE IN PROGRESS";
         }
         if (key.equals("LATE_OPT_JOIN")) {
@@ -1230,6 +1553,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Unirse ahora"; }
             if (_currentLang == LANG_IT) { return "Unisciti ora"; }
             if (_currentLang == LANG_PT) { return "Entrar agora"; }
+            if (_currentLang == LANG_NL) { return "Nu deelnemen"; }
             return "Join race late";
         }
         if (key.equals("LATE_OPT_WAIT")) {
@@ -1238,6 +1562,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Esperar proxima"; }
             if (_currentLang == LANG_IT) { return "Attendi prossima"; }
             if (_currentLang == LANG_PT) { return "Aguardar proxima"; }
+            if (_currentLang == LANG_NL) { return "Wacht op volgende"; }
             return "Wait next race";
         }
 
@@ -1248,6 +1573,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "ANADIR BOTS ?"; }
             if (_currentLang == LANG_IT) { return "AGGIUNGI BOT ?"; }
             if (_currentLang == LANG_PT) { return "ADICIONAR BOTS ?"; }
+            if (_currentLang == LANG_NL) { return "BOTS TOEVOEGEN?"; }
             return "ADD BOT RACERS?";
         }
         if (key.equals("BTN_YES_BOTS")) {
@@ -1256,6 +1582,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Si, 3 bots"; }
             if (_currentLang == LANG_IT) { return "Si, 3 bot"; }
             if (_currentLang == LANG_PT) { return "Sim, 3 bots"; }
+            if (_currentLang == LANG_NL) { return "Ja, 3 bots starten"; }
             return "Yes, add 3 bots";
         }
         if (key.equals("BTN_NO_SOLO")) {
@@ -1264,6 +1591,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "No, sin bots"; }
             if (_currentLang == LANG_IT) { return "No, senza bot"; }
             if (_currentLang == LANG_PT) { return "Nao, sem bots"; }
+            if (_currentLang == LANG_NL) { return "Nee, zonder bots"; }
             return "No, keep human only";
         }
 
@@ -1274,6 +1602,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "BACK : Cancelar"; }
             if (_currentLang == LANG_IT) { return "BACK : Annulla"; }
             if (_currentLang == LANG_PT) { return "BACK : Cancelar"; }
+            if (_currentLang == LANG_NL) { return "BACK : Annuleren"; }
             return "BACK : Cancel";
         }
         if (key.equals("NAV_CHOICE_OK")) {
@@ -1282,6 +1611,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "UP/DN: Elegir | START: OK"; }
             if (_currentLang == LANG_IT) { return "UP/DN: Scegli | START: OK"; }
             if (_currentLang == LANG_PT) { return "UP/DN: Escolha | START: OK"; }
+            if (_currentLang == LANG_NL) { return "UP/DN: Kies | START: OK"; }
             return "UP/DN: Choice | START: OK";
         }
         if (key.equals("NAV_CONTINUE")) {
@@ -1290,6 +1620,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "START / BACK : Continuar"; }
             if (_currentLang == LANG_IT) { return "START / BACK : Continua"; }
             if (_currentLang == LANG_PT) { return "START / BACK : Continuar"; }
+            if (_currentLang == LANG_NL) { return "START / BACK : Verder"; }
             return "START / BACK : Continue";
         }
         if (key.equals("PAIR_SUCCESS")) {
@@ -1298,6 +1629,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "VINCULACION EXITOSA"; }
             if (_currentLang == LANG_IT) { return "ACCOPPIAMENTO RIUSCITO"; }
             if (_currentLang == LANG_PT) { return "EMPARELHADO COM SUCESSO"; }
+            if (_currentLang == LANG_NL) { return "KOPPELING GELUKT"; }
             return "PAIRING SUCCESS";
         }
         if (key.equals("PAIR_ERROR")) {
@@ -1306,6 +1638,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "ERROR VINCULACION"; }
             if (_currentLang == LANG_IT) { return "ERRORE ACCOPPIAMENTO"; }
             if (_currentLang == LANG_PT) { return "ERRO EMPARELHAMENTO"; }
+            if (_currentLang == LANG_NL) { return "KOPPELFOUT"; }
             return "PAIRING FAILED";
         }
         if (key.equals("PICKER_NAV")) {
@@ -1314,6 +1647,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "START: OK | BACK: Volver"; }
             if (_currentLang == LANG_IT) { return "START: OK | BACK: Indietro"; }
             if (_currentLang == LANG_PT) { return "START: OK | BACK: Voltar"; }
+            if (_currentLang == LANG_NL) { return "START: OK | BACK: Terug"; }
             return "START: OK | BACK: Back";
         }
         if (key.equals("CONFIG_NAV_PAGE")) {
@@ -1322,6 +1656,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "START: Elegir | BACK: Salir"; }
             if (_currentLang == LANG_IT) { return "START: Scegli | BACK: Esci"; }
             if (_currentLang == LANG_PT) { return "START: Escolher | BACK: Sair"; }
+            if (_currentLang == LANG_NL) { return "START: Kies | BACK: Stop"; }
             return "START: Select | BACK: Exit";
         }
         if (key.equals("CONFIG_NAV_SLOT")) {
@@ -1330,6 +1665,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "START: Validar | BACK: Volver"; }
             if (_currentLang == LANG_IT) { return "START: Conferma | BACK: Indietro"; }
             if (_currentLang == LANG_PT) { return "START: Validar | BACK: Voltar"; }
+            if (_currentLang == LANG_NL) { return "START: Opsl | BACK: Terug"; }
             return "START: Save | BACK: Back";
         }
         // Footer menu presets in RaceDataFieldManager
@@ -1339,6 +1675,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Por defecto"; }
             if (_currentLang == LANG_IT) { return "Predefinito"; }
             if (_currentLang == LANG_PT) { return "Padrao"; }
+            if (_currentLang == LANG_NL) { return "Standaard"; }
             return "Default";
         }
         if (key.equals("FOOT_MENU_SPM_HR")) {
@@ -1347,6 +1684,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Cadencia & FC"; }
             if (_currentLang == LANG_IT) { return "Cadenza & FC"; }
             if (_currentLang == LANG_PT) { return "Cadencia & FC"; }
+            if (_currentLang == LANG_NL) { return "Tempo & HF"; }
             return "Cadence & HR";
         }
         if (key.equals("FOOT_MENU_LANE_STROKES")) {
@@ -1355,6 +1693,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Carril & Golpes"; }
             if (_currentLang == LANG_IT) { return "Corsia & Palette"; }
             if (_currentLang == LANG_PT) { return "Raia & Remadas"; }
+            if (_currentLang == LANG_NL) { return "Baan & Slagen"; }
             return "Lane & Strokes";
         }
         if (key.equals("FOOT_MENU_TIME_SPEED")) {
@@ -1363,6 +1702,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Tiempo & Velocidad"; }
             if (_currentLang == LANG_IT) { return "Tempo & Velocita"; }
             if (_currentLang == LANG_PT) { return "Tempo & Velocidade"; }
+            if (_currentLang == LANG_NL) { return "Tijd & Snelheid"; }
             return "Time & Speed";
         }
         if (key.equals("FOOT_MENU_CAL_WORK")) {
@@ -1371,6 +1711,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Calorias & Trabajo"; }
             if (_currentLang == LANG_IT) { return "Calorie & Lavoro"; }
             if (_currentLang == LANG_PT) { return "Calorias & Trabalho"; }
+            if (_currentLang == LANG_NL) { return "Calorieen & Arbeid"; }
             return "Calories & Work";
         }
         if (key.equals("FOOT_MENU_REM_PROJ")) {
@@ -1379,6 +1720,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Restante & Meta"; }
             if (_currentLang == LANG_IT) { return "Rimanente & Arrivo"; }
             if (_currentLang == LANG_PT) { return "Restante & Chegada"; }
+            if (_currentLang == LANG_NL) { return "Rest & Eindtijd"; }
             return "Rem & Finish";
         }
         if (key.equals("FOOT_MENU_POWER_HR")) {
@@ -1387,6 +1729,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Potencia & FC"; }
             if (_currentLang == LANG_IT) { return "Potenza & FC"; }
             if (_currentLang == LANG_PT) { return "Potencia & FC"; }
+            if (_currentLang == LANG_NL) { return "Vermogen & HF"; }
             return "Power & HR";
         }
         if (key.equals("FOOT_LBL_REST")) {
@@ -1395,6 +1738,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Rest: "; }
             if (_currentLang == LANG_IT) { return "Rim: "; }
             if (_currentLang == LANG_PT) { return "Rest: "; }
+            if (_currentLang == LANG_NL) { return "Rest: "; }
             return "Rem: ";
         }
         if (key.equals("FOOT_LBL_FIN")) {
@@ -1403,6 +1747,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Meta: "; }
             if (_currentLang == LANG_IT) { return "Arr: "; }
             if (_currentLang == LANG_PT) { return "Cheg: "; }
+            if (_currentLang == LANG_NL) { return "Eind: "; }
             return "Fin: ";
         }
 
@@ -1413,6 +1758,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "INTRODUCIR CODIGO"; }
             if (_currentLang == LANG_IT) { return "INSERISCI CODICE"; }
             if (_currentLang == LANG_PT) { return "INTRODUZIR CODIGO"; }
+            if (_currentLang == LANG_NL) { return "CODE INVOEREN"; }
             return "ENTER CODE";
         }
         if (key.equals("PICKER_MY_PSEUDO")) {
@@ -1421,6 +1767,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "MI APODO"; }
             if (_currentLang == LANG_IT) { return "MIO NICK"; }
             if (_currentLang == LANG_PT) { return "MEU APELIDO"; }
+            if (_currentLang == LANG_NL) { return "MIJN BIJNAAM"; }
             return "MY NICKNAME";
         }
         if (key.equals("PAIR_RESET_DONE")) {
@@ -1429,6 +1776,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Vinculacion reiniciada!"; }
             if (_currentLang == LANG_IT) { return "Associazione reimpostata!"; }
             if (_currentLang == LANG_PT) { return "Emparelhamento reiniciado!"; }
+            if (_currentLang == LANG_NL) { return "Koppeling gewist!"; }
             return "Pairing reset!";
         }
         if (key.equals("PAIR_WELCOME_TITLE")) {
@@ -1437,6 +1785,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "BIENVENIDO"; }
             if (_currentLang == LANG_IT) { return "BENVENUTO"; }
             if (_currentLang == LANG_PT) { return "BEM-VINDO"; }
+            if (_currentLang == LANG_NL) { return "WELKOM"; }
             return "WELCOME";
         }
         if (key.equals("PROFILE_GUEST_MODE")) {
@@ -1445,6 +1794,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Modo Invitado (editable)"; }
             if (_currentLang == LANG_IT) { return "Modo Ospite (modificabile)"; }
             if (_currentLang == LANG_PT) { return "Modo Convidado (editavel)"; }
+            if (_currentLang == LANG_NL) { return "Gastmodus (bewerkbaar)"; }
             return "Guest Mode (editable)";
         }
         if (key.equals("PROFILE_RESET_UNLINK")) {
@@ -1453,6 +1803,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Restablecer / Desvincular"; }
             if (_currentLang == LANG_IT) { return "Reimposta / Dissocia"; }
             if (_currentLang == LANG_PT) { return "Redefinir / Desvincular"; }
+            if (_currentLang == LANG_NL) { return "Resetten / Ontkoppelen"; }
             return "Reset / Unlink";
         }
         if (key.equals("PROFILE_BACK_MENU")) {
@@ -1461,6 +1812,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "< Volver al menu"; }
             if (_currentLang == LANG_IT) { return "< Torna al menu"; }
             if (_currentLang == LANG_PT) { return "< Voltar ao menu"; }
+            if (_currentLang == LANG_NL) { return "< Terug naar menu"; }
             return "< Back to menu";
         }
         if (key.equals("PROFILE_WEB_ACCOUNT")) {
@@ -1469,6 +1821,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Cuenta Web"; }
             if (_currentLang == LANG_IT) { return "Account Web"; }
             if (_currentLang == LANG_PT) { return "Conta Web"; }
+            if (_currentLang == LANG_NL) { return "Webaccount"; }
             return "Web Account";
         }
         if (key.equals("PROFILE_GUEST_TAG")) {
@@ -1477,6 +1830,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Invitado"; }
             if (_currentLang == LANG_IT) { return "Ospite"; }
             if (_currentLang == LANG_PT) { return "Convidado"; }
+            if (_currentLang == LANG_NL) { return "Gast"; }
             return "Guest";
         }
         if (key.equals("PROFILE_PSEUDO_SAVED")) {
@@ -1485,6 +1839,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Apodo : "; }
             if (_currentLang == LANG_IT) { return "Nick : "; }
             if (_currentLang == LANG_PT) { return "Apelido : "; }
+            if (_currentLang == LANG_NL) { return "Naam : "; }
             return "Name : ";
         }
         if (key.equals("DEFAULT_ROWER_NAME")) {
@@ -1493,6 +1848,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Remero"; }
             if (_currentLang == LANG_IT) { return "Vogatore"; }
             if (_currentLang == LANG_PT) { return "Remador"; }
+            if (_currentLang == LANG_NL) { return "Roeier"; }
             return "Rower";
         }
         if (key.equals("DEFAULT_ROWER_42")) {
@@ -1501,6 +1857,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Remero_42"; }
             if (_currentLang == LANG_IT) { return "Vogatore_42"; }
             if (_currentLang == LANG_PT) { return "Remador_42"; }
+            if (_currentLang == LANG_NL) { return "Roeier_42"; }
             return "Rower_42";
         }
 
@@ -1511,6 +1868,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Busc. BLE..."; }
             if (_currentLang == LANG_IT) { return "Ric. BLE..."; }
             if (_currentLang == LANG_PT) { return "Busc. BLE..."; }
+            if (_currentLang == LANG_NL) { return "BLE Scan..."; }
             return "BLE Scan...";
         }
         if (key.equals("BLE_ROWER_DEFAULT")) {
@@ -1519,6 +1877,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Remo BLE"; }
             if (_currentLang == LANG_IT) { return "Vogatore BLE"; }
             if (_currentLang == LANG_PT) { return "Remo BLE"; }
+            if (_currentLang == LANG_NL) { return "BLE-roeier"; }
             return "BLE Rower";
         }
         if (key.equals("BLE_CONNECTED_TOAST")) {
@@ -1527,6 +1886,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Remo conectado!"; }
             if (_currentLang == LANG_IT) { return "Vogatore connesso!"; }
             if (_currentLang == LANG_PT) { return "Remo conectado!"; }
+            if (_currentLang == LANG_NL) { return "Roeier verbonden!"; }
             return "Rower connected!";
         }
         if (key.equals("BLE_RECONNECTING_ROWER")) {
@@ -1535,6 +1895,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Reconectando remo..."; }
             if (_currentLang == LANG_IT) { return "Riconnessione remo..."; }
             if (_currentLang == LANG_PT) { return "Reconectando remo..."; }
+            if (_currentLang == LANG_NL) { return "Roeier herverbinden..."; }
             return "Reconnecting rower...";
         }
         if (key.equals("PROTO_WRIST_EST")) {
@@ -1543,6 +1904,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "RELOJ (EST.)"; }
             if (_currentLang == LANG_IT) { return "OROLOGIO (EST.)"; }
             if (_currentLang == LANG_PT) { return "RELOGIO (EST.)"; }
+            if (_currentLang == LANG_NL) { return "HORLOGE (SCH.)"; }
             return "WATCH (EST.)";
         }
         if (key.equals("WRIST_DEVICE_NAME")) {
@@ -1551,6 +1913,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Reloj Garmin (Est.)"; }
             if (_currentLang == LANG_IT) { return "Garmin Polso (Est.)"; }
             if (_currentLang == LANG_PT) { return "Garmin Pulso (Est.)"; }
+            if (_currentLang == LANG_NL) { return "Garmin Pols (Sch.)"; }
             return "Garmin Wrist (Est.)";
         }
         if (key.equals("KAYAK_LABEL")) {
@@ -1559,6 +1922,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Kayak : "; }
             if (_currentLang == LANG_IT) { return "Kayak : "; }
             if (_currentLang == LANG_PT) { return "Caiaque : "; }
+            if (_currentLang == LANG_NL) { return "Kajak : "; }
             return "Kayak : ";
         }
         if (key.equals("KAYAK_LANE_SHORT")) {
@@ -1567,6 +1931,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Kayak C."; }
             if (_currentLang == LANG_IT) { return "Kayak C."; }
             if (_currentLang == LANG_PT) { return "Caiaq R."; }
+            if (_currentLang == LANG_NL) { return "Kajak B."; }
             return "Kayak L.";
         }
         if (key.equals("KAYAK_LANE_FULL")) {
@@ -1575,6 +1940,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Kayak Carril "; }
             if (_currentLang == LANG_IT) { return "Kayak Corsia "; }
             if (_currentLang == LANG_PT) { return "Caiaque Raia "; }
+            if (_currentLang == LANG_NL) { return "Kajak Baan "; }
             return "Kayak Lane ";
         }
         if (key.equals("PIN_LABEL_PREFIX")) {
@@ -1588,6 +1954,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "LISTO PARA SALIR"; }
             if (_currentLang == LANG_IT) { return "PRONTO AL VIA"; }
             if (_currentLang == LANG_PT) { return "PRONTO P/ LARGAR"; }
+            if (_currentLang == LANG_NL) { return "KLAAR VOOR START"; }
             return "READY TO ROW";
         }
         if (key.equals("LOBBY_READY_SUB")) {
@@ -1596,6 +1963,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Da la 1ra palada"; }
             if (_currentLang == LANG_IT) { return "Fai la 1a vogata"; }
             if (_currentLang == LANG_PT) { return "De a 1a remada"; }
+            if (_currentLang == LANG_NL) { return "Geef 1e haal om te starten"; }
             return "Take 1st stroke to go";
         }
         if (key.equals("LOBBY_SOLO_TITLE")) {
@@ -1604,6 +1972,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "ENTRENO SOLO"; }
             if (_currentLang == LANG_IT) { return "ALLENAMENTO SOLO"; }
             if (_currentLang == LANG_PT) { return "TREINO SOLO"; }
+            if (_currentLang == LANG_NL) { return "SOLO TRAINING"; }
             return "SOLO TRAINING";
         }
         if (key.equals("LOBBY_FIRST_STROKE_GO")) {
@@ -1612,6 +1981,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "1ra palada = YA"; }
             if (_currentLang == LANG_IT) { return "1a vogata = VIA"; }
             if (_currentLang == LANG_PT) { return "1a remada = VAI"; }
+            if (_currentLang == LANG_NL) { return "1e haal = START"; }
             return "1st stroke = GO";
         }
         if (key.equals("LOBBY_BOT_DUEL_TITLE")) {
@@ -1620,6 +1990,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "DUELO VS BOT"; }
             if (_currentLang == LANG_IT) { return "DUELLO VS BOT"; }
             if (_currentLang == LANG_PT) { return "DUELO VS BOT"; }
+            if (_currentLang == LANG_NL) { return "DUEL VS BOT"; }
             return "DUEL VS BOT";
         }
         if (key.equals("LOBBY_DUEL_TITLE")) {
@@ -1628,6 +1999,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "DUELO 1 VS 1"; }
             if (_currentLang == LANG_IT) { return "DUELLO 1 VS 1"; }
             if (_currentLang == LANG_PT) { return "DUELO 1 VS 1"; }
+            if (_currentLang == LANG_NL) { return "DUEL 1 VS 1"; }
             return "1 VS 1 DUEL";
         }
         if (key.equals("LOBBY_WAIT_OPPONENT")) {
@@ -1636,6 +2008,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Esperando rival"; }
             if (_currentLang == LANG_IT) { return "Attesa avversario"; }
             if (_currentLang == LANG_PT) { return "Aguardando rival"; }
+            if (_currentLang == LANG_NL) { return "Wachten op tegenst."; }
             return "Waiting opponent";
         }
         if (key.equals("LOBBY_OPP_READY")) {
@@ -1644,6 +2017,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "RIVAL LISTO"; }
             if (_currentLang == LANG_IT) { return "AVVERSARIO PRONTO"; }
             if (_currentLang == LANG_PT) { return "RIVAL PRONTO"; }
+            if (_currentLang == LANG_NL) { return "TEGENSTANDER KLAAR"; }
             return "OPPONENT READY";
         }
         if (key.equals("LOBBY_START_SOON")) {
@@ -1652,6 +2026,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Salida en un instante"; }
             if (_currentLang == LANG_IT) { return "Partenza a breve"; }
             if (_currentLang == LANG_PT) { return "Largada em breve"; }
+            if (_currentLang == LANG_NL) { return "Start over enkele sec."; }
             return "Starting shortly";
         }
         if (key.equals("LOBBY_SCHEDULED_TITLE")) {
@@ -1660,6 +2035,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "SALIDA PROGRAMADA"; }
             if (_currentLang == LANG_IT) { return "PARTENZA PROGR."; }
             if (_currentLang == LANG_PT) { return "LARGADA PROGR."; }
+            if (_currentLang == LANG_NL) { return "GEPLANDE START"; }
             return "SCHEDULED START";
         }
         if (key.equals("LOBBY_IN_PREFIX")) {
@@ -1668,6 +2044,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "En "; }
             if (_currentLang == LANG_IT) { return "Tra "; }
             if (_currentLang == LANG_PT) { return "Em "; }
+            if (_currentLang == LANG_NL) { return "Over "; }
             return "In ";
         }
         if (key.equals("LOBBY_MIN_AUTO")) {
@@ -1676,6 +2053,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return " min (auto)"; }
             if (_currentLang == LANG_IT) { return " min (auto)"; }
             if (_currentLang == LANG_PT) { return " min (auto)"; }
+            if (_currentLang == LANG_NL) { return " min (auto)"; }
             return " min (auto)";
         }
         if (key.equals("LOBBY_SALON_TITLE")) {
@@ -1684,6 +2062,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "SALA"; }
             if (_currentLang == LANG_IT) { return "STANZA"; }
             if (_currentLang == LANG_PT) { return "SALA"; }
+            if (_currentLang == LANG_NL) { return "KAMER"; }
             return "ROOM";
         }
         if (key.equals("LOBBY_WAIT_HOST")) {
@@ -1692,6 +2071,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Esperando anfitrion"; }
             if (_currentLang == LANG_IT) { return "In attesa host"; }
             if (_currentLang == LANG_PT) { return "Aguardando host"; }
+            if (_currentLang == LANG_NL) { return "Wachten op host"; }
             return "Waiting for host";
         }
         if (key.equals("LOBBY_RACERS_SOLO")) {
@@ -1708,6 +2088,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "TARD P"; }
             if (_currentLang == LANG_IT) { return "RIT P"; }
             if (_currentLang == LANG_PT) { return "ATRA P"; }
+            if (_currentLang == LANG_NL) { return "LAAT P"; }
             return "LATE P";
         }
         if (key.equals("GRID_VAL_LEAD")) {
@@ -1716,6 +2097,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "LIDER"; }
             if (_currentLang == LANG_IT) { return "LEAD"; }
             if (_currentLang == LANG_PT) { return "LIDER"; }
+            if (_currentLang == LANG_NL) { return "KOP"; }
             return "LEAD";
         }
         if (key.equals("GRID_VAL_LAST")) {
@@ -1724,6 +2106,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "ULT."; }
             if (_currentLang == LANG_IT) { return "ULT."; }
             if (_currentLang == LANG_PT) { return "ULT."; }
+            if (_currentLang == LANG_NL) { return "LAATST"; }
             return "LAST";
         }
 
@@ -1734,6 +2117,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "[ORO]"; }
             if (_currentLang == LANG_IT) { return "[ORO]"; }
             if (_currentLang == LANG_PT) { return "[OURO]"; }
+            if (_currentLang == LANG_NL) { return "[GOUD]"; }
             return "[GOLD]";
         }
         if (key.equals("MEDAL_SILVER")) {
@@ -1742,6 +2126,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "[PLATA]"; }
             if (_currentLang == LANG_IT) { return "[ARGENTO]"; }
             if (_currentLang == LANG_PT) { return "[PRATA]"; }
+            if (_currentLang == LANG_NL) { return "[ZILVER]"; }
             return "[SILVER]";
         }
         if (key.equals("MEDAL_BRONZE")) {
@@ -1750,6 +2135,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "[BRONCE]"; }
             if (_currentLang == LANG_IT) { return "[BRONZO]"; }
             if (_currentLang == LANG_PT) { return "[BRONZE]"; }
+            if (_currentLang == LANG_NL) { return "[BRONS]"; }
             return "[BRONZE]";
         }
         if (key.equals("FINISH_BRAVO")) {
@@ -1758,6 +2144,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "BRAVO !"; }
             if (_currentLang == LANG_IT) { return "BRAVO !"; }
             if (_currentLang == LANG_PT) { return "PARABENS !"; }
+            if (_currentLang == LANG_NL) { return "GOED GEDAAN !"; }
             return "WELL DONE !";
         }
         if (key.equals("FINISH_ABANDONED")) {
@@ -1766,6 +2153,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "HASTA PRONTO !"; }
             if (_currentLang == LANG_IT) { return "A PRESTO !"; }
             if (_currentLang == LANG_PT) { return "ATE BREVE !"; }
+            if (_currentLang == LANG_NL) { return "TOT SNEL !"; }
             return "SEE YOU SOON !";
         }
         if (key.equals("PODIUM_DEFAULT_RACER")) {
@@ -1774,6 +2162,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Remero"; }
             if (_currentLang == LANG_IT) { return "Vogatore"; }
             if (_currentLang == LANG_PT) { return "Remador"; }
+            if (_currentLang == LANG_NL) { return "Roeier"; }
             return "Racer";
         }
 
@@ -1784,6 +2173,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Bienvenido!"; }
             if (_currentLang == LANG_IT) { return "Benvenuto!"; }
             if (_currentLang == LANG_PT) { return "Bem-vindo!"; }
+            if (_currentLang == LANG_NL) { return "Welkom!"; }
             return "Welcome!";
         }
         if (key.equals("WELCOME_TOAST_PREFIX")) {
@@ -1792,6 +2182,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Bienvenido "; }
             if (_currentLang == LANG_IT) { return "Benvenuto "; }
             if (_currentLang == LANG_PT) { return "Bem-vindo "; }
+            if (_currentLang == LANG_NL) { return "Welkom "; }
             return "Welcome ";
         }
 
@@ -1802,6 +2193,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Invalido"; }
             if (_currentLang == LANG_IT) { return "Non valido"; }
             if (_currentLang == LANG_PT) { return "Invalido"; }
+            if (_currentLang == LANG_NL) { return "Ongeldig"; }
             return "Invalid";
         }
         if (key.equals("PIN_ERR_FULL")) {
@@ -1810,6 +2202,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Lleno"; }
             if (_currentLang == LANG_IT) { return "Pieno"; }
             if (_currentLang == LANG_PT) { return "Lotado"; }
+            if (_currentLang == LANG_NL) { return "Vol"; }
             return "Full";
         }
         if (key.equals("PIN_ERR_DENIED")) {
@@ -1818,6 +2211,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Acceso denegado"; }
             if (_currentLang == LANG_IT) { return "Accesso negato"; }
             if (_currentLang == LANG_PT) { return "Acesso negado"; }
+            if (_currentLang == LANG_NL) { return "Geweigerd"; }
             return "Access denied";
         }
         if (key.equals("PIN_ERR_ENDED")) {
@@ -1826,6 +2220,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Terminado"; }
             if (_currentLang == LANG_IT) { return "Terminato"; }
             if (_currentLang == LANG_PT) { return "Encerrado"; }
+            if (_currentLang == LANG_NL) { return "Afgelopen"; }
             return "Ended";
         }
         if (key.equals("PIN_ERR_NOT_PAIRED")) {
@@ -1834,6 +2229,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "No vinculado"; }
             if (_currentLang == LANG_IT) { return "Non associato"; }
             if (_currentLang == LANG_PT) { return "Nao associado"; }
+            if (_currentLang == LANG_NL) { return "Niet gekoppeld"; }
             return "Not paired";
         }
         if (key.equals("PIN_ERR_BAD_CODE")) {
@@ -1842,6 +2238,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Codigo invalido"; }
             if (_currentLang == LANG_IT) { return "Codice invalido"; }
             if (_currentLang == LANG_PT) { return "Codigo invalido"; }
+            if (_currentLang == LANG_NL) { return "Ongeldige code"; }
             return "Invalid code";
         }
         if (key.equals("PIN_ERR_ROOM")) {
@@ -1850,6 +2247,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Error sala"; }
             if (_currentLang == LANG_IT) { return "Errore stanza"; }
             if (_currentLang == LANG_PT) { return "Erro sala"; }
+            if (_currentLang == LANG_NL) { return "Kamerfout"; }
             return "Room error";
         }
 
@@ -1860,10 +2258,11 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Sala privada"; }
             if (_currentLang == LANG_IT) { return "Stanza priv."; }
             if (_currentLang == LANG_PT) { return "Sala privada"; }
+            if (_currentLang == LANG_NL) { return "Privekamer"; }
             return "Private Room";
         }
         if (key.equals("STATUS_HR_PREFIX")) {
-            if (_currentLang == LANG_DE) { return "HF "; }
+            if (_currentLang == LANG_DE || _currentLang == LANG_NL) { return "HF "; }
             if (_currentLang == LANG_FR || _currentLang == LANG_ES || _currentLang == LANG_IT || _currentLang == LANG_PT) { return "FC "; }
             return "HR ";
         }
@@ -1873,6 +2272,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Rower Race - Carrera"; }
             if (_currentLang == LANG_IT) { return "Rower Race - Gara"; }
             if (_currentLang == LANG_PT) { return "Rower Race - Corrida"; }
+            if (_currentLang == LANG_NL) { return "Rower Race - Race"; }
             return "Rower Race - Race";
         }
         if (key.equals("ACTIVITY_NAME_SOLO")) {
@@ -1881,6 +2281,7 @@ module I18n {
             if (_currentLang == LANG_ES) { return "Rower Race - Solo"; }
             if (_currentLang == LANG_IT) { return "Rower Race - Solo"; }
             if (_currentLang == LANG_PT) { return "Rower Race - Solo"; }
+            if (_currentLang == LANG_NL) { return "Rower Race - Solo"; }
             return "Rower Race - Solo";
         }
 

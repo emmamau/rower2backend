@@ -65,6 +65,15 @@ const EXPECTED_LOCALES = {
     ergVocab: /erg[óô]metro/i,
     sportVocab: /desporto|esporte|cardio|fitness/i,
   },
+  nl: {
+    garminLocale: 'nl-NL',
+    ogLocale: 'nl_NL',
+    nonConnected: /niet-verbonden/i,
+    rules: /spelregels/i,
+    rowerVocab: /roeitrainer|indoor roeien/i,
+    ergVocab: /ergometer|\bergo\b/i,
+    sportVocab: /sport|cardio|fitness/i,
+  },
 };
 
 test('index.html exposes indoor rowing, ergometer, sport vocabulary, store URLs, JSON-LD, og:locale:alternate and noscript', () => {
@@ -81,7 +90,7 @@ test('index.html exposes indoor rowing, ergometer, sport vocabulary, store URLs,
   assert.match(indexHtml, /règles du jeu|barème des points/i, 'index.html must mention game rules/scoring');
   assert.match(indexHtml, /<noscript>[\s\S]*RowerRace[\s\S]*<\/noscript>/i, 'index.html must include crawlable noscript fallback');
 
-  for (const ogLocale of ['en_US', 'de_DE', 'es_ES', 'it_IT', 'pt_PT']) {
+  for (const ogLocale of ['en_US', 'de_DE', 'es_ES', 'it_IT', 'pt_PT', 'nl_NL']) {
     assert.ok(
       indexHtml.includes(`<meta property="og:locale:alternate" content="${ogLocale}">`),
       `index.html must include og:locale:alternate for ${ogLocale}`
@@ -95,11 +104,11 @@ test('index.html exposes indoor rowing, ergometer, sport vocabulary, store URLs,
   const appNode = jsonLd['@graph'].find((node) => node['@type'] === 'WebApplication');
   const faqNode = jsonLd['@graph'].find((node) => node['@type'] === 'FAQPage');
 
-  assert.ok(siteNode && Array.isArray(siteNode.inLanguage) && siteNode.inLanguage.length === 6, 'JSON-LD must include multilingual WebSite node');
+  assert.ok(siteNode && Array.isArray(siteNode.inLanguage) && siteNode.inLanguage.length === 7, 'JSON-LD must include multilingual WebSite node');
   assert.ok(appNode, 'JSON-LD must include WebApplication node');
   assert.deepEqual(appNode.downloadUrl, [PLAY_STORE_URL, `https://apps.garmin.com/fr-FR/apps/${GARMIN_APP_ID}`]);
   assert.deepEqual(appNode.installUrl, [PLAY_STORE_URL, `https://apps.garmin.com/fr-FR/apps/${GARMIN_APP_ID}`]);
-  assert.ok(Array.isArray(appNode.availableLanguage) && appNode.availableLanguage.length === 6, 'WebApplication must declare all 6 availableLanguage codes');
+  assert.ok(Array.isArray(appNode.availableLanguage) && appNode.availableLanguage.length === 7, 'WebApplication must declare all 7 availableLanguage codes');
   assert.match(appNode.keywords, /ergom[èe]tre/i, 'WebApplication JSON-LD keywords must include ergometer');
   assert.ok(Array.isArray(appNode.featureList) && appNode.featureList.length >= 4, 'WebApplication JSON-LD must expose featureList');
   assert.ok(faqNode && faqNode.mainEntity.length >= 6, 'JSON-LD FAQPage must include compatibility and rules Q&A');
@@ -190,7 +199,7 @@ test('sitemap.xml and manifest.webmanifest expose reciprocal hreflang links and 
 
   for (const lang of Object.keys(EXPECTED_LOCALES)) {
     const occurrences = sitemap.split(`hreflang="${lang}"`).length - 1;
-    assert.ok(occurrences >= 7, `sitemap.xml must include reciprocal hreflang="${lang}" on root and all 6 language URLs (found ${occurrences})`);
+    assert.ok(occurrences >= 8, `sitemap.xml must include reciprocal hreflang="${lang}" on root and all 7 language URLs (found ${occurrences})`);
   }
   assert.ok(Array.isArray(manifest.categories) && manifest.categories.includes('sports') && manifest.categories.includes('fitness'));
   assert.match(manifest.description, /ergom[èe]tre/i, 'manifest description must mention ergometer');

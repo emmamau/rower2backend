@@ -686,25 +686,26 @@ test('Mobile/Tablet SEO guide is replaced by interactive link and adapts dynamic
   // Desktop media query ensures link is hidden and guide body is displayed
   assert.match(appCss, /@media \(min-width:\s*1025px\) \{[\s\S]*?\.seo-mobile-link-wrapper[\s\S]*?display:\s*none\s*!important/);
 
-  // Dynamic localization: header dropdown change synchronizes activeSeoLang across all 6 supported languages
+  // Dynamic localization: header dropdown change synchronizes activeSeoLang across all 7 supported languages
   assert.match(appTs, /syncSeoLanguage\(langCode:\s*string\)/);
-  assert.match(appTs, /\['fr',\s*'en',\s*'de',\s*'es',\s*'it',\s*'pt'\]/);
+  assert.match(appTs, /\['fr',\s*'en',\s*'de',\s*'es',\s*'it',\s*'pt',\s*'nl'\]/);
 
-  // All 6 languages provide SEO_TAG, SEO_TITLE, SEO_LEAD, SEO_GUIDE_LINK and SEO_GUIDE_DESC
-  for (const lang of ['fr', 'en', 'de', 'es', 'it', 'pt']) {
+  // All 7 languages provide SEO_TAG, SEO_TITLE, SEO_LEAD, SEO_GUIDE_LINK and SEO_GUIDE_DESC
+  for (const lang of ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl']) {
     assert.match(i18nServiceTs, new RegExp(`(?:'${lang}'|\\b${lang}):\\s*\\{[\\s\\S]*?'SEO_GUIDE_LINK'`));
     assert.match(i18nServiceTs, new RegExp(`(?:'${lang}'|\\b${lang}):\\s*\\{[\\s\\S]*?'SEO_TAG'`));
     assert.match(i18nServiceTs, new RegExp(`(?:'${lang}'|\\b${lang}):\\s*\\{[\\s\\S]*?'SEO_TITLE'`));
     assert.match(i18nServiceTs, new RegExp(`(?:'${lang}'|\\b${lang}):\\s*\\{[\\s\\S]*?'SEO_LEAD'`));
   }
 
-  // Articles exist for fr, en, de, es, it, and pt
+  // Articles exist for fr, en, de, es, it, pt, and nl
   assert.match(appHtml, /<article class="seo-article" \*ngIf="activeSeoLang === 'fr'"/);
   assert.match(appHtml, /<article class="seo-article" \*ngIf="activeSeoLang === 'en'"/);
   assert.match(appHtml, /<article class="seo-article" \*ngIf="activeSeoLang === 'de'"/);
   assert.match(appHtml, /<article class="seo-article" \*ngIf="activeSeoLang === 'es'"/);
   assert.match(appHtml, /<article class="seo-article" \*ngIf="activeSeoLang === 'it'"/);
   assert.match(appHtml, /<article class="seo-article" \*ngIf="activeSeoLang === 'pt'"/);
+  assert.match(appHtml, /<article class="seo-article" \*ngIf="activeSeoLang === 'nl'"/);
 });
 
 test('Garmin Watch: Aberrant jump filtering, baseline healing, and physiological finish sanity checks', () => {

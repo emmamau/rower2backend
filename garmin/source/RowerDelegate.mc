@@ -177,6 +177,11 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
                 // 4. Annuler choix memorise / changer mode rameur (BLE vs Montre)
                 UserManager.clearSavedRowerMode();
                 _view.setAppState(RowerView.STATE_ROWER_MODE_CHOICE);
+            } else if (subIdx == 4) {
+                // 5. Changer la langue (Auto -> FR -> EN -> DE -> ES -> IT -> PT -> NL)
+                I18n.cycleLanguageMode();
+                _view.showSuccess(I18n.getText("LANG_SAVED_PREFIX") + I18n.getLanguageModeLabel(), 2);
+                WatchUi.requestUpdate();
             }
             return true;
         } else if (state == RowerView.STATE_PAIRING_INPUT) {

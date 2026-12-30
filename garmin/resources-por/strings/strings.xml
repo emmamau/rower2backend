@@ -1,8 +1,18 @@
 <resources>
     <string id="AppName">Rower Race</string>
-    <string id="AppVersion">2.0.9</string>
+    <string id="AppVersion">2.0.11</string>
     <string id="UserLoginTitle">Login / Apelido</string>
     <string id="UserLoginPrompt">Apelido do jogador ou ID convidado</string>
+    <string id="AppLanguageTitle">Idioma</string>
+    <string id="AppLanguagePrompt">Idioma do app (Auto segue o idioma do relogio)</string>
+    <string id="OptLangAuto">Auto (Idioma relogio)</string>
+    <string id="OptLangFr">Français</string>
+    <string id="OptLangEn">English</string>
+    <string id="OptLangDe">Deutsch</string>
+    <string id="OptLangEs">Español</string>
+    <string id="OptLangIt">Italiano</string>
+    <string id="OptLangPt">Português</string>
+    <string id="OptLangNl">Nederlands</string>
     <string id="WristDragTitle">Modo pulso - fator de arrasto</string>
     <string id="WristDragPrompt">Arrasto virtual do volante (60-250, padrao 120). Forcado a 120 em corrida.</string>
     <string id="WristPowerGainTitle">Modo pulso - ganho potencia (%)</string>

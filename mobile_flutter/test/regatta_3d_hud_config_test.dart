@@ -454,8 +454,8 @@ void main() {
     });
   });
 
-  test('new 2D/3D HUD settings i18n keys exist in all 6 languages', () {
-    for (final lang in ['fr', 'en', 'de', 'es', 'it', 'pt']) {
+  test('new 2D/3D HUD settings i18n keys exist in all 7 languages', () {
+    for (final lang in ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl']) {
       for (final key in [
         'race_settings_hud_tab_2d',
         'race_settings_hud_tab_3d',

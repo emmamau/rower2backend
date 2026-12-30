@@ -10,6 +10,8 @@ const Map<String, String> stringsEn = {
   'btn_refresh': 'Refresh',
   'language': 'Language',
   'language_subtitle': 'Choose application language',
+  'language_auto': 'Auto (System)',
+  'language_auto_subtitle': 'Detected: {lang}',
   'french': 'Français',
   'english': 'English',
   'btn_start_race': 'JOIN REGATTA',

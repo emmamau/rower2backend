@@ -96,9 +96,10 @@ class SecureStorageService {
     }
 
     final savedLang = (await _storage.read(key: _keyLanguage))?.trim().toLowerCase();
-    final effectiveLang = (savedLang != null && savedLang.isNotEmpty)
-        ? savedLang
-        : PlatformDispatcher.instance.locale.languageCode.toLowerCase();
+    final effectiveLang =
+        (savedLang != null && savedLang.isNotEmpty && savedLang != 'auto')
+            ? savedLang
+            : PlatformDispatcher.instance.locale.languageCode.toLowerCase();
     final prefix = AppStrings.get('guest_pseudo_prefix', effectiveLang);
     final suffix = 1000 + Random.secure().nextInt(9000);
     final generated = '$prefix-$suffix';
@@ -132,7 +133,13 @@ class SecureStorageService {
   Future<void> saveCustomApiUrl(String url) => _storage.write(key: _keyCustomApiUrl, value: url);
 
   Future<String?> getLanguage() => _storage.read(key: _keyLanguage);
-  Future<void> saveLanguage(String lang) => _storage.write(key: _keyLanguage, value: lang);
+  Future<void> saveLanguage(String lang) {
+    final normalized = lang.trim().toLowerCase();
+    if (normalized.isEmpty || normalized == 'auto') {
+      return _storage.delete(key: _keyLanguage);
+    }
+    return _storage.write(key: _keyLanguage, value: normalized);
+  }
 
   Future<String?> getCockpitMetrics() => _storage.read(key: _keyCockpitMetrics);
   Future<void> saveCockpitMetrics(String jsonStr) =>

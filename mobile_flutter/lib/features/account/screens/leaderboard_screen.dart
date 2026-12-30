@@ -287,7 +287,11 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
           tabs: [
             Tab(text: i18n.t('acct_lb_tab_general')),
             Tab(text: i18n.t('acct_lb_tab_duels')),
-            Tab(text: lang == 'fr' ? 'Amis' : 'Friends'),
+            Tab(
+              text: lang == 'fr'
+                  ? 'Amis'
+                  : (lang == 'nl' ? 'Vrienden' : 'Friends'),
+            ),
           ],
         ),
       ),

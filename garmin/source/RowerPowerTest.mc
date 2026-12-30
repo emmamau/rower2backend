@@ -591,22 +591,26 @@ function testDynamicMainMenuItems(logger as Logger) as Boolean {
     view.prevMainMenu(); // 1 -> 0
     Test.assertEqual(0, view.getMainMenuIndex());
 
-    // 4. Sub-menu: 4 items (Kayak, Ecrans de donnees, Historique, Mode rameur / BLE)
-    Test.assertEqual(4, view.getSubMenuItemCount());
+    // 4. Sub-menu: 5 items (Kayak, Ecrans de donnees, Historique, Mode rameur / BLE, Langue)
+    Test.assertEqual(5, view.getSubMenuItemCount());
     view.setAppState(RowerView.STATE_SUBMENU_MORE);
     Test.assertEqual(0, view.getSubMenuIndex());
 
-    // Cyclical navigation of nextSubMenu() and prevSubMenu() over all 4 items
+    // Cyclical navigation of nextSubMenu() and prevSubMenu() over all 5 items
     view.nextSubMenu(); // 0 -> 1
     Test.assertEqual(1, view.getSubMenuIndex());
     view.nextSubMenu(); // 1 -> 2
     Test.assertEqual(2, view.getSubMenuIndex());
     view.nextSubMenu(); // 2 -> 3
     Test.assertEqual(3, view.getSubMenuIndex());
-    view.nextSubMenu(); // 3 -> 0
+    view.nextSubMenu(); // 3 -> 4
+    Test.assertEqual(4, view.getSubMenuIndex());
+    view.nextSubMenu(); // 4 -> 0
     Test.assertEqual(0, view.getSubMenuIndex());
 
-    view.prevSubMenu(); // 0 -> 3
+    view.prevSubMenu(); // 0 -> 4
+    Test.assertEqual(4, view.getSubMenuIndex());
+    view.prevSubMenu(); // 4 -> 3
     Test.assertEqual(3, view.getSubMenuIndex());
     view.prevSubMenu(); // 3 -> 2
     Test.assertEqual(2, view.getSubMenuIndex());
@@ -614,6 +618,16 @@ function testDynamicMainMenuItems(logger as Logger) as Boolean {
     Test.assertEqual(1, view.getSubMenuIndex());
     view.prevSubMenu(); // 1 -> 0
     Test.assertEqual(0, view.getSubMenuIndex());
+
+    // 4b. Language mode selection & Dutch translations
+    I18n.setLanguageMode(I18n.LANG_MODE_NL);
+    Test.assertEqual(I18n.LANG_MODE_NL, I18n.getLanguageMode());
+    Test.assertEqual(I18n.LANG_NL, I18n.getCurrentLanguage());
+    Test.assertEqual("Nederlands", I18n.getLanguageModeLabel());
+    Test.assertEqual("Offline roeien", I18n.getText("MENU_SOLO"));
+    Test.assertEqual("Taal: ", I18n.getText("MENU_LANGUAGE"));
+    Test.assertEqual(I18n.LANG_MODE_AUTO, I18n.cycleLanguageMode());
+    Test.assertEqual(I18n.LANG_MODE_AUTO, I18n.getLanguageMode());
 
     // 5. Solo mode verification
     view.setRaceMode("solo");

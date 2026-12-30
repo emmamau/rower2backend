@@ -86,6 +86,7 @@
             {{ item.flag }} {{ item.label }} ({{ item.code.toUpperCase() }})
           </option>
         }
+        <option value="auto">🔄 Auto ({{ i18n.getDetectedBrowserLang().toUpperCase() }})</option>
       </select>
     </div>
   </div>
@@ -303,6 +304,7 @@
               {{ item.code.toUpperCase() }}
             </option>
           }
+          <option value="auto">AUTO</option>
         </select>
       </div>
 
@@ -431,6 +433,7 @@
                 {{ item.flag }} {{ item.code.toUpperCase() }}
               </option>
             }
+            <option value="auto">🔄 AUTO</option>
           </select>
         </div>
         <button
@@ -686,6 +689,7 @@
             {{ item.flag }} {{ item.label }} ({{ item.code.toUpperCase() }})
           </option>
         }
+        <option value="auto">🔄 Auto ({{ i18n.getDetectedBrowserLang().toUpperCase() }})</option>
       </select>
     </div>
   </div>

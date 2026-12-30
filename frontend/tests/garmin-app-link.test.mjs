@@ -29,7 +29,7 @@ test('Home dashboard and watch guidance modal include Garmin Connect IQ app inst
   }
 });
 
-test('All 6 locales define GARMIN_APP_URL and GARMIN_APP_INSTALL_LINK_TEXT', () => {
+test('All 7 locales define GARMIN_APP_URL and GARMIN_APP_INSTALL_LINK_TEXT', () => {
   const expectedLocales = {
     fr: 'fr-FR',
     en: 'en-US',
@@ -37,6 +37,7 @@ test('All 6 locales define GARMIN_APP_URL and GARMIN_APP_INSTALL_LINK_TEXT', () 
     es: 'es-ES',
     it: 'it-IT',
     pt: 'pt-PT',
+    nl: 'nl-NL',
   };
 
   for (const [lang, garminLocale] of Object.entries(expectedLocales)) {

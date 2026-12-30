@@ -1,8 +1,18 @@
 <resources>
     <string id="AppName">Rower Race</string>
-    <string id="AppVersion">2.0.9</string>
+    <string id="AppVersion">2.0.11</string>
     <string id="UserLoginTitle">Login / Name</string>
     <string id="UserLoginPrompt">Spielername oder Gast-ID</string>
+    <string id="AppLanguageTitle">Sprache</string>
+    <string id="AppLanguagePrompt">Sprache der App (Auto folgt der Uhrsprache)</string>
+    <string id="OptLangAuto">Auto (Uhrsprache)</string>
+    <string id="OptLangFr">Français</string>
+    <string id="OptLangEn">English</string>
+    <string id="OptLangDe">Deutsch</string>
+    <string id="OptLangEs">Español</string>
+    <string id="OptLangIt">Italiano</string>
+    <string id="OptLangPt">Português</string>
+    <string id="OptLangNl">Nederlands</string>
     <string id="WristDragTitle">Handgelenk-Modus - Luftwiderstand</string>
     <string id="WristDragPrompt">Virtueller Schwungrad-Widerstand (60-250, Standard 120). In Rennen auf 120 festgelegt.</string>
     <string id="WristPowerGainTitle">Handgelenk-Modus - Leistungsfaktor (%)</string>

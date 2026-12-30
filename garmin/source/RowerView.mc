@@ -484,6 +484,12 @@ class RowerView extends WatchUi.View {
                 lower.find("bienvenido") != null ||
                 lower.find("benvenuto") != null ||
                 lower.find("bem-vindo") != null ||
+                lower.find("verbonden") != null ||
+                lower.find("klaar") != null ||
+                lower.find("welkom") != null ||
+                lower.find("gekoppeld") != null ||
+                lower.find("goedgekeurd") != null ||
+                lower.find("herverbinden") != null ||
                 lower.find("ok") != null);
     }
 
@@ -559,7 +565,7 @@ class RowerView extends WatchUi.View {
     }
 
     public function getSubMenuItemCount() as Number {
-        return 4;
+        return 5;
     }
 
     public function nextPauseMenu() as Void {
@@ -806,6 +812,7 @@ class RowerView extends WatchUi.View {
             subItems.add(I18n.getText("MENU_DATA_SCREENS"));
             subItems.add(I18n.getText("MENU_HISTORY"));
             subItems.add(I18n.getText("MENU_RESET_ROWER_MODE"));
+            subItems.add(I18n.getText("MENU_LANGUAGE") + I18n.getLanguageModeLabel());
             if (_subMenuIndex >= subItems.size()) {
                 _subMenuIndex = 0;
             }
@@ -863,6 +870,7 @@ class RowerView extends WatchUi.View {
         } else if (_currentState == STATE_PAIRING_INPUT) {
             drawPairingInput(dc, w, h);
         } else if (_currentState == STATE_PSEUDO_INPUT) {
+            _pseudoPicker.setScreenTitle(I18n.getText("PICKER_MY_PSEUDO"));
             _pseudoPicker.renderToDc(dc, w, h);
         } else if (_currentState == STATE_PAIRING_STATUS) {
             drawPairingStatus(dc, w, h);
@@ -881,7 +889,10 @@ class RowerView extends WatchUi.View {
         } else if (_currentState == STATE_FINISHED) {
             drawG8Finished(dc, w, h);
         } else if (_currentState == STATE_SAVE_MENU) {
-            var saveItems = ["Sauvegarder", "Annuler"] as Array<String>;
+            var saveItems = [
+                I18n.getText("SAVE_MENU_SAVE"),
+                I18n.getText("SAVE_MENU_CANCEL")
+            ] as Array<String>;
             if (_saveMenuIndex >= saveItems.size()) {
                 _saveMenuIndex = 0;
             }
@@ -1736,6 +1747,7 @@ class RowerView extends WatchUi.View {
     // G3 : SAISIE CODE PIN ALPHANUMERIQUE 5 CARACTERES (0..9 + A..Z via UnifiedCodePickerView)
     // =========================================================================
     private function drawG3PinInput(dc as Graphics.Dc, w as Number, h as Number) as Void {
+        _roomPinPicker.setScreenTitle(I18n.getText("PICKER_ENTER_CODE"));
         _roomPinPicker.renderToDc(dc, w, h);
     }
 
@@ -2251,6 +2263,7 @@ class RowerView extends WatchUi.View {
     // ECRAN DE SAISIE DU CODE D'APPAIRAGE (6 CARACTERES via UnifiedCodePickerView)
     // =========================================================================
     private function drawPairingInput(dc as Graphics.Dc, w as Number, h as Number) as Void {
+        _pairingPicker.setScreenTitle(I18n.getText("PICKER_ENTER_CODE"));
         _pairingPicker.renderToDc(dc, w, h);
     }
 

@@ -1,6 +1,7 @@
 <resources>
     <properties>
         <property id="userLogin" type="string"></property>
+        <property id="appLanguage" type="number">0</property>
         <property id="wristDragFactor" type="number">120</property>
         <property id="wristPowerGainPct" type="number">100</property>
         <property id="wristCalibrationTrace" type="number">0</property>
@@ -23,6 +24,19 @@
     <settings>
         <setting propertyKey="@Properties.userLogin" title="@Strings.UserLoginTitle" prompt="@Strings.UserLoginPrompt">
             <settingConfig type="alphaNumeric" maxLength="32" />
+        </setting>
+
+        <setting propertyKey="@Properties.appLanguage" title="@Strings.AppLanguageTitle" prompt="@Strings.AppLanguagePrompt">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.OptLangAuto</listEntry>
+                <listEntry value="1">@Strings.OptLangFr</listEntry>
+                <listEntry value="2">@Strings.OptLangEn</listEntry>
+                <listEntry value="3">@Strings.OptLangDe</listEntry>
+                <listEntry value="4">@Strings.OptLangEs</listEntry>
+                <listEntry value="5">@Strings.OptLangIt</listEntry>
+                <listEntry value="6">@Strings.OptLangPt</listEntry>
+                <listEntry value="7">@Strings.OptLangNl</listEntry>
+            </settingConfig>
         </setting>
 
         <setting propertyKey="@Properties.wristDragFactor" title="@Strings.WristDragTitle" prompt="@Strings.WristDragPrompt">

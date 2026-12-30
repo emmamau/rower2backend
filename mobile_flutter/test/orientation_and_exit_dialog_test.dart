@@ -136,7 +136,7 @@ void main() {
         'orientation_lock_tooltip',
         'orientation_unlock_tooltip',
       ];
-      for (final lang in ['fr', 'en', 'de', 'es', 'it', 'pt']) {
+      for (final lang in ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl']) {
         for (final key in keys) {
           final value = AppStrings.get(key, lang);
           expect(value, isNotEmpty, reason: 'Missing $key for $lang');

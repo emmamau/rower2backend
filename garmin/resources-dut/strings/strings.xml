@@ -1,0 +1,163 @@
+<resources>
+    <string id="AppName">Rower Race</string>
+    <string id="AppVersion">2.0.11</string>
+    <string id="UserLoginTitle">Login / Bijnaam</string>
+    <string id="UserLoginPrompt">Spelersnaam of gast-ID</string>
+    <string id="AppLanguageTitle">Taal</string>
+    <string id="AppLanguagePrompt">Taal van de app (Auto volgt de horlogetaal)</string>
+    <string id="OptLangAuto">Auto (Horlogetaal)</string>
+    <string id="OptLangFr">Français</string>
+    <string id="OptLangEn">English</string>
+    <string id="OptLangDe">Deutsch</string>
+    <string id="OptLangEs">Español</string>
+    <string id="OptLangIt">Italiano</string>
+    <string id="OptLangPt">Português</string>
+    <string id="OptLangNl">Nederlands</string>
+    <string id="WristDragTitle">Polsmodus - weerstandsfactor</string>
+    <string id="WristDragPrompt">Virtuele vliegwielweerstand (60-250, standaard 120). Vast op 120 in races.</string>
+    <string id="WristPowerGainTitle">Polsmodus - vermogensfactor (%)</string>
+    <string id="WristPowerGainPrompt">Persoonlijke vermogenskalibratie (70-135%, standaard 100%).</string>
+    <string id="WristTraceTitle">Polskalibratie-trace (.fit)</string>
+    <string id="WristTracePrompt">Sla interne polssensordata op in het .fit-bestand voor offline kalibratie.</string>
+    <string id="OptWristTraceOff">Uit (standaard)</string>
+    <string id="OptWristTrace1Hz">1 Hz sensortrace (6 velden)</string>
+    <string id="OptWristTrace25Hz">1 Hz + ruwe 25 Hz versnellingsmeter</string>
+    <string id="StatusDisconnected">BLE: Losgekoppeld</string>
+    <string id="StatusScanning">BLE: Zoeken...</string>
+    <string id="StatusConnected">BLE: Verbonden</string>
+
+    <!-- FIT Contributions (Session Summary) -->
+    <string id="FitRaceRankLabel">Racerang</string>
+    <string id="FitRaceRankUnits">pos</string>
+    <string id="FitRacePointsLabel">Competitiepunten</string>
+    <string id="FitRacePointsUnits">pts</string>
+    <string id="FitOfficialDistLabel">Raceafstand</string>
+    <string id="FitOfficialDistUnits">m</string>
+    <string id="FitAvgPaceLabel">Gem. Split 500m</string>
+    <string id="FitAvgPaceUnits">mm:ss</string>
+    <string id="FitAvgPowerLabel">Gem. Vermogen</string>
+    <string id="FitAvgPowerUnits">W</string>
+    <string id="FitMaxPowerLabel">Max. Vermogen</string>
+    <string id="FitMaxPowerUnits">W</string>
+    <string id="FitAvgCadenceLabel">Gem. Slagtempo</string>
+    <string id="FitAvgCadenceUnits">spm</string>
+    <string id="FitMaxCadenceLabel">Max. Slagtempo</string>
+    <string id="FitMaxCadenceUnits">spm</string>
+    <string id="FitTargetDistLabel">Doelafstand</string>
+    <string id="FitTargetDistUnits">m</string>
+    <string id="FitAvgForceLabel">Gem. Kracht</string>
+    <string id="FitAvgForceUnits">N</string>
+    <string id="FitMaxForceLabel">Max. Kracht</string>
+    <string id="FitMaxForceUnits">N</string>
+    <string id="FitAvgWorkLabel">Gem. Slagarbeid</string>
+    <string id="FitAvgWorkUnits">J</string>
+    <string id="FitTotalEnergyLabel">Totale Arbeid</string>
+    <string id="FitTotalEnergyUnits">kJ</string>
+    <string id="FitAvgHandleLabel">Gem. Haallengte</string>
+    <string id="FitAvgHandleUnits">cm</string>
+    <string id="FitAvgQualityLabel">Gem. Slagkwaliteit</string>
+    <string id="FitAvgQualityUnits">%</string>
+    <string id="FitTotalStrokesLabel">Totaal Slagen</string>
+    <string id="FitTotalStrokesUnits">str</string>
+
+    <!-- FIT Contributions (Record Charts - IDs 8-17) -->
+    <string id="FitRecPowerLabel">Vermogen</string>
+    <string id="FitRecPowerUnits">W</string>
+    <string id="FitRecCadenceLabel">Slagtempo</string>
+    <string id="FitRecCadenceUnits">spm</string>
+    <string id="FitRecPaceLabel">Split 500m</string>
+    <string id="FitRecPaceUnits">s</string>
+    <string id="FitRecDistLabel">Afstand</string>
+    <string id="FitRecDistUnits">m</string>
+    <string id="FitRecStrokesLabel">Slagen</string>
+    <string id="FitRecStrokesUnits">str</string>
+    <string id="FitRecForceLabel">Piekkracht</string>
+    <string id="FitRecForceUnits">N</string>
+    <string id="FitRecWorkLabel">Slagarbeid</string>
+    <string id="FitRecWorkUnits">J</string>
+    <string id="FitRecHandleLabel">Haallengte</string>
+    <string id="FitRecHandleUnits">cm</string>
+    <string id="FitRecQualityLabel">Slagkwaliteit</string>
+    <string id="FitRecQualityUnits">%</string>
+    <string id="FitRecRankLabel">Racerang</string>
+    <string id="FitRecRankUnits">pos</string>
+
+    <!-- FIT Contributions (Optional Wrist Calibration Trace - IDs 26-31) -->
+    <string id="FitRecWristSpmLabel">Polstempo x10</string>
+    <string id="FitRecWristSpmUnits">0.1spm</string>
+    <string id="FitRecWristAEffLabel">Pols aEff x100</string>
+    <string id="FitRecWristAEffUnits">cm/s2</string>
+    <string id="FitRecWristImpulseLabel">Polsimpuls x100</string>
+    <string id="FitRecWristImpulseUnits">cm/s</string>
+    <string id="FitRecWristPeakLabel">Polspiek x100</string>
+    <string id="FitRecWristPeakUnits">cm/s2</string>
+    <string id="FitRecWristDriveMsLabel">Polshaalduur</string>
+    <string id="FitRecWristDriveMsUnits">ms</string>
+    <string id="FitRecWristTiltLabel">Polshelling</string>
+    <string id="FitRecWristTiltUnits">deg</string>
+
+    <!-- Data Screens Settings -->
+    <string id="P1TLTitle">Scherm 1 - Linksboven</string>
+    <string id="P1TLPrompt">Waarde linksboven op scherm 1</string>
+    <string id="P1TRTitle">Scherm 1 - Rechtsboven</string>
+    <string id="P1TRPrompt">Waarde rechtsboven op scherm 1</string>
+    <string id="P1BLTitle">Scherm 1 - Linksonder</string>
+    <string id="P1BLPrompt">Waarde linksonder op scherm 1</string>
+    <string id="P1BRTitle">Scherm 1 - Rechtsonder</string>
+    <string id="P1BRPrompt">Waarde rechtsonder op scherm 1</string>
+    <string id="P1FootTitle">Scherm 1 - Voettekst</string>
+    <string id="P1FootPrompt">Onderste balk op scherm 1</string>
+
+    <string id="P2TLTitle">Scherm 2 - Linksboven</string>
+    <string id="P2TLPrompt">Waarde linksboven op scherm 2</string>
+    <string id="P2TRTitle">Scherm 2 - Rechtsboven</string>
+    <string id="P2TRPrompt">Waarde rechtsboven op scherm 2</string>
+    <string id="P2BLTitle">Scherm 2 - Linksonder</string>
+    <string id="P2BLPrompt">Waarde linksonder op scherm 2</string>
+    <string id="P2BRTitle">Scherm 2 - Rechtsonder</string>
+    <string id="P2BRPrompt">Waarde rechtsonder op scherm 2</string>
+    <string id="P2FootTitle">Scherm 2 - Voettekst</string>
+    <string id="P2FootPrompt">Onderste balk op scherm 2</string>
+
+    <!-- Field Options -->
+    <string id="OptPaceInstant">Actueel tempo (/500m)</string>
+    <string id="OptPaceAvg">Gemiddeld tempo (/500m)</string>
+    <string id="OptSpeedInstant">Actuele snelheid (km/h)</string>
+    <string id="OptSpeedAvg">Gemiddelde snelheid (km/h)</string>
+    <string id="OptDPS">Afstand per slag (m/slag)</string>
+    <string id="OptPowerInstant">Actueel vermogen (W)</string>
+    <string id="OptPowerAvg">Gemiddeld vermogen (W)</string>
+    <string id="OptPowerMax">Max. vermogen (W)</string>
+    <string id="OptCalories">Totale energie (kcal)</string>
+    <string id="OptCalPerHour">Energieverbruik (kcal/h)</string>
+    <string id="OptSPMInstant">Actueel slagtempo (SPM)</string>
+    <string id="OptSPMAvg">Gemiddeld slagtempo (SPM)</string>
+    <string id="OptStrokeCount">Totaal aantal slagen</string>
+    <string id="OptPeakForce">Piekkracht (N)</string>
+    <string id="OptAvgForce">Gemiddelde kracht (N)</string>
+    <string id="OptStrokeWork">Arbeid per slag (J)</string>
+    <string id="OptDistance">Afgelegde afstand (m)</string>
+    <string id="OptRemDistance">Resterende afstand (m)</string>
+    <string id="OptElapsedTime">Verstreken tijd (mm:ss)</string>
+    <string id="OptRemTimeEst">Geschatte resttijd (mm:ss)</string>
+    <string id="OptProjectedTime">Verwachte eindtijd (mm:ss)</string>
+    <string id="OptTimeOfDay">Klok (hh:mm)</string>
+    <string id="OptHRInstant">Hartslag (bpm)</string>
+    <string id="OptHRAvg">Gemiddelde hartslag (bpm)</string>
+    <string id="OptHRMax">Max. hartslag (bpm)</string>
+    <string id="OptHRZone">Hartslagzone (Z1-Z5)</string>
+    <string id="OptRank">Rang (Race) / Rest (Solo)</string>
+    <string id="OptGapPrev">Afstand tot voorganger (m)</string>
+    <string id="OptGapNext">Afstand tot volger (m)</string>
+    <string id="OptGapLeader">Afstand tot leider (m)</string>
+    <string id="OptProgressPct">Voortgang (%)</string>
+
+    <!-- Footer Options -->
+    <string id="OptFootDefault">Standaard</string>
+    <string id="OptFootSPMHR">Slagtempo &amp; Hartslag</string>
+    <string id="OptFootKayakStrokes">Baan &amp; Slagen</string>
+    <string id="OptFootTimeSpeed">Tijd &amp; Snelheid</string>
+    <string id="OptFootCaloriesWork">Calorieen &amp; Arbeid</string>
+    <string id="OptFootSplitProjection">Rest &amp; Eindtijd</string>
+    <string id="OptFootPowerHR">Vermogen &amp; Hartslag</string>
+</resources>

@@ -1346,7 +1346,7 @@ export class AppComponent implements OnInit, OnDestroy {
   deleteAccountError = '';
 
   // Espace de contenu SEO multilingue
-  activeSeoLang: 'fr' | 'en' | 'de' | 'es' | 'it' | 'pt' = 'fr';
+  activeSeoLang: SupportedLang = 'fr';
   isSeoSectionExpanded = false;
 
   // Classement général
@@ -4297,7 +4297,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   private isSupportedLang(lang: string): lang is SupportedLang {
-    return ['fr', 'en', 'de', 'es', 'it', 'pt'].includes(lang);
+    return ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl'].includes(lang);
   }
 
   private applyUserLanguagePreference(language?: string): void {
@@ -4315,7 +4315,23 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   onLanguageSelectChange(event: Event): void {
-    const lang = (event.target as HTMLSelectElement)?.value as SupportedLang;
+    const select = event.target as HTMLSelectElement | null;
+    const rawValue = select?.value;
+    if (!rawValue) return;
+    if (rawValue === 'auto') {
+      const resolved = this.i18n.resetToAutoLanguage();
+      if (select) {
+        select.value = resolved;
+      }
+      this.syncSeoLanguage(resolved);
+      if (typeof document !== 'undefined') {
+        document.documentElement.lang = resolved;
+      }
+      this.formattedGameRemaining = this.i18n.formatDetailedCountdown(this.gameRemainingSeconds);
+      this.cdr.markForCheck();
+      return;
+    }
+    const lang = rawValue as SupportedLang;
     if (lang) {
       this.changeLanguage(lang);
     }
@@ -4402,9 +4418,9 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   syncSeoLanguage(langCode: string): void {
-    const validLangs: Array<'fr' | 'en' | 'de' | 'es' | 'it' | 'pt'> = ['fr', 'en', 'de', 'es', 'it', 'pt'];
-    if (validLangs.includes(langCode as any)) {
-      this.activeSeoLang = langCode as 'fr' | 'en' | 'de' | 'es' | 'it' | 'pt';
+    const validLangs: Array<SupportedLang> = ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl'];
+    if (validLangs.includes(langCode as SupportedLang)) {
+      this.activeSeoLang = langCode as SupportedLang;
     } else {
       this.activeSeoLang = 'en';
     }
@@ -5391,7 +5407,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  setSeoLang(lang: 'fr' | 'en' | 'de' | 'es' | 'it' | 'pt'): void {
+  setSeoLang(lang: SupportedLang): void {
     this.activeSeoLang = lang;
     this.i18n.setLang(lang);
     this.syncSeoLanguage(lang);

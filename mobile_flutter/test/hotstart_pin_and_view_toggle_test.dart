@@ -437,15 +437,16 @@ void main() {
     expect(find.descendant(of: modalToggle, matching: find.text('3D')), findsOneWidget);
   });
 
-  test('hotstart_join_public_cta is updated in all 6 languages and quick leagues key removed', () {
+  test('hotstart_join_public_cta is updated in all 7 languages and quick leagues key removed', () {
     expect(AppStrings.get('hotstart_join_public_cta', 'fr'), 'REJOINDRE LA COURSE PUBLIQUE');
     expect(AppStrings.get('hotstart_join_public_cta', 'en'), 'JOIN PUBLIC RACE');
     expect(AppStrings.get('hotstart_join_public_cta', 'de'), 'ÖFFENTLICHEM RENNEN BEITRETEN');
     expect(AppStrings.get('hotstart_join_public_cta', 'es'), 'UNIRSE A LA CARRERA PÚBLICA');
     expect(AppStrings.get('hotstart_join_public_cta', 'it'), 'PARTECIPA ALLA GARA PUBBLICA');
     expect(AppStrings.get('hotstart_join_public_cta', 'pt'), 'ENTRAR NA CORRIDA PÚBLICA');
+    expect(AppStrings.get('hotstart_join_public_cta', 'nl'), 'DEELNEMEN AAN PUBLIEKE RACE');
 
-    for (final lang in ['fr', 'en', 'de', 'es', 'it', 'pt']) {
+    for (final lang in ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl']) {
       expect(AppStrings.get('hotstart_quick_leagues', lang), 'hotstart_quick_leagues');
     }
   });
@@ -632,8 +633,8 @@ void main() {
     expect(joinCount, 0);
   });
 
-  test('spectator watch and join i18n keys exist in all 6 languages', () {
-    for (final lang in ['fr', 'en', 'de', 'es', 'it', 'pt']) {
+  test('spectator watch and join i18n keys exist in all 7 languages', () {
+    for (final lang in ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl']) {
       expect(
         AppStrings.get('hotstart_watch_public_cta', lang),
         isNot('hotstart_watch_public_cta'),

@@ -517,7 +517,7 @@ void main() {
         'room_favorite_mode_duel1v1',
         'hotstart_favorite_tooltip',
       ];
-      for (final lang in ['fr', 'en', 'de', 'es', 'it', 'pt']) {
+      for (final lang in ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl']) {
         for (final key in keys) {
           expect(AppStrings.get(key, lang), isNot(key), reason: '$lang missing $key');
         }

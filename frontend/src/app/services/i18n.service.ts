@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { fr } from '../i18n/locales/fr';
 
-export type SupportedLang = 'fr' | 'en' | 'de' | 'es' | 'it' | 'pt';
+export type SupportedLang = 'fr' | 'en' | 'de' | 'es' | 'it' | 'pt' | 'nl';
 
 export const SUPPORTED_LANGUAGES: { code: SupportedLang; label: string; flag: string }[] = [
   { code: 'fr', label: 'Français', flag: '🇫🇷' },
@@ -9,10 +9,11 @@ export const SUPPORTED_LANGUAGES: { code: SupportedLang; label: string; flag: st
   { code: 'de', label: 'Deutsch', flag: '🇩🇪' },
   { code: 'es', label: 'Español', flag: '🇪🇸' },
   { code: 'it', label: 'Italiano', flag: '🇮🇹' },
-  { code: 'pt', label: 'Português', flag: '🇵🇹' }
+  { code: 'pt', label: 'Português', flag: '🇵🇹' },
+  { code: 'nl', label: 'Nederlands', flag: '🇳🇱' }
 ];
 
-const SUPPORTED_LANG_CODES = new Set<SupportedLang>(['fr', 'en', 'de', 'es', 'it', 'pt']);
+const SUPPORTED_LANG_CODES = new Set<SupportedLang>(['fr', 'en', 'de', 'es', 'it', 'pt', 'nl']);
 
 const LOCALE_LOADERS: Record<SupportedLang, () => Promise<Record<string, string>>> = {
   fr: async () => fr,
@@ -20,7 +21,8 @@ const LOCALE_LOADERS: Record<SupportedLang, () => Promise<Record<string, string>
   de: () => import('../i18n/locales/de').then((m) => m.de),
   es: () => import('../i18n/locales/es').then((m) => m.es),
   it: () => import('../i18n/locales/it').then((m) => m.it),
-  pt: () => import('../i18n/locales/pt').then((m) => m.pt)
+  pt: () => import('../i18n/locales/pt').then((m) => m.pt),
+  nl: () => import('../i18n/locales/nl').then((m) => m.nl)
 };
 
 interface ErrorMessageRule {
@@ -148,31 +150,107 @@ export class I18nService {
     de: 'Private Räume',
     es: 'Salas Privadas',
     it: 'Stanze Private',
-    pt: 'Salas Privadas'
+    pt: 'Salas Privadas',
+    nl: 'Privékamers'
   };
 
   private preferredLang: SupportedLang = 'fr';
+  private autoModeSignal = signal<boolean>(true);
 
   constructor() {
+    if (typeof window !== 'undefined' && window.location?.search) {
+      try {
+        const queryLang = this.normalizeLangTag(new URLSearchParams(window.location.search).get('lang'));
+        if (queryLang) {
+          this.preferredLang = queryLang;
+          this.autoModeSignal.set(false);
+          if (this.translations[queryLang]) {
+            this.currentLangSignal.set(queryLang);
+          }
+          return;
+        }
+      } catch {
+        // Ignore malformed URL search strings
+      }
+    }
     if (typeof localStorage !== 'undefined') {
-      const saved = localStorage.getItem('rower_app_lang') as SupportedLang;
-      if (saved && SUPPORTED_LANG_CODES.has(saved)) {
+      const saved = this.normalizeLangTag(localStorage.getItem('rower_app_lang'));
+      if (saved) {
         this.preferredLang = saved;
+        this.autoModeSignal.set(false);
         if (this.translations[saved]) {
           this.currentLangSignal.set(saved);
         }
         return;
       }
     }
+    const detected = this.detectBrowserLang();
+    this.preferredLang = detected;
+    this.autoModeSignal.set(true);
+    if (this.translations[detected]) {
+      this.currentLangSignal.set(detected);
+    }
+  }
+
+  /** Normalizes any BCP 47 tag (e.g. 'nl', 'nl-NL', 'nl-BE') into a supported language code or null. */
+  normalizeLangTag(raw?: string | null): SupportedLang | null {
+    if (!raw || typeof raw !== 'string') return null;
+    const primary = raw.trim().toLowerCase().split(/[-_]/)[0] as SupportedLang;
+    return SUPPORTED_LANG_CODES.has(primary) ? primary : null;
+  }
+
+  /** Detects the best supported language from the browser's navigator.languages / navigator.language list. */
+  detectBrowserLang(): SupportedLang {
     if (typeof navigator !== 'undefined') {
-      const browserLang = navigator.language?.slice(0, 2).toLowerCase() as SupportedLang;
-      if (SUPPORTED_LANG_CODES.has(browserLang)) {
-        this.preferredLang = browserLang;
-        if (this.translations[browserLang]) {
-          this.currentLangSignal.set(browserLang);
+      const candidates: string[] = [];
+      if (Array.isArray(navigator.languages)) {
+        candidates.push(...navigator.languages);
+      }
+      if (navigator.language) {
+        candidates.push(navigator.language);
+      }
+      for (const candidate of candidates) {
+        const matched = this.normalizeLangTag(candidate);
+        if (matched) {
+          return matched;
         }
       }
     }
+    return 'fr';
+  }
+
+  /** Returns the currently detected browser language (useful for displaying Auto mode labels). */
+  getDetectedBrowserLang(): SupportedLang {
+    return this.detectBrowserLang();
+  }
+
+  /** Returns true when language is following automatic browser detection (no manual localStorage override). */
+  isAutoLanguage(): boolean {
+    return this.autoModeSignal();
+  }
+
+  /** Clears the manual language override in localStorage and switches back to the browser-detected language. */
+  resetToAutoLanguage(): SupportedLang {
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem('rower_app_lang');
+      } catch {
+        // Ignore storage errors in restricted contexts
+      }
+    }
+    const detected = this.detectBrowserLang();
+    this.autoModeSignal.set(true);
+    this.preferredLang = detected;
+    if (this.translations[detected]) {
+      this.currentLangSignal.set(detected);
+    } else {
+      void this.ensureLocaleLoaded(detected).then(() => {
+        if (this.preferredLang === detected) {
+          this.currentLangSignal.set(detected);
+        }
+      });
+    }
+    return detected;
   }
 
   /** Preloads the initial preferred locale (saved or browser language) before first render. */
@@ -214,7 +292,8 @@ export class I18nService {
       de: 'de-DE',
       es: 'es-ES',
       it: 'it-IT',
-      pt: 'pt-PT'
+      pt: 'pt-PT',
+      nl: 'nl-NL'
     };
     return map[this.currentLangSignal()] || 'en-US';
   }
@@ -226,20 +305,22 @@ export class I18nService {
 
   /** Updates the active language signal (lazy-loading the dictionary if needed) and persists the choice in localStorage. */
   setLang(lang: SupportedLang): void {
-    if (!SUPPORTED_LANG_CODES.has(lang)) {
+    const normalized = this.normalizeLangTag(lang);
+    if (!normalized) {
       return;
     }
-    this.preferredLang = lang;
+    this.preferredLang = normalized;
+    this.autoModeSignal.set(false);
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('rower_app_lang', lang);
+      localStorage.setItem('rower_app_lang', normalized);
     }
-    if (this.translations[lang]) {
-      this.currentLangSignal.set(lang);
+    if (this.translations[normalized]) {
+      this.currentLangSignal.set(normalized);
       return;
     }
-    void this.ensureLocaleLoaded(lang).then(() => {
-      if (this.preferredLang === lang) {
-        this.currentLangSignal.set(lang);
+    void this.ensureLocaleLoaded(normalized).then(() => {
+      if (this.preferredLang === normalized) {
+        this.currentLangSignal.set(normalized);
       }
     });
   }

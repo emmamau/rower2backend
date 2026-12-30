@@ -60,6 +60,11 @@ class _RowerRaceAppState extends ConsumerState<RowerRaceApp>
   }
 
   @override
+  void didChangeLocales(List<Locale>? locales) {
+    ref.read(i18nProvider.notifier).refreshSystemLanguage();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final lang = ref.watch(i18nProvider);
     ref.watch(bleFtmsBroadcasterProvider);

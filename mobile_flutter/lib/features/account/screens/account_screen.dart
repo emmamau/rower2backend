@@ -327,10 +327,16 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
               accentColor: AppColors.cyan,
               title: currentLang == 'fr'
                   ? 'Autoriser les demandes d\'amitié'
-                  : 'Allow friend requests',
+                  : (currentLang == 'nl'
+                      ? 'Vriendschapsverzoeken toestaan'
+                      : 'Allow friend requests'),
               subtitle: user.allowFriendRequests
-                  ? (currentLang == 'fr' ? 'Activé' : 'Enabled')
-                  : (currentLang == 'fr' ? 'Désactivé' : 'Disabled'),
+                  ? (currentLang == 'fr'
+                      ? 'Activé'
+                      : (currentLang == 'nl' ? 'Ingeschakeld' : 'Enabled'))
+                  : (currentLang == 'fr'
+                      ? 'Désactivé'
+                      : (currentLang == 'nl' ? 'Uitgeschakeld' : 'Disabled')),
               subtitleColor: user.allowFriendRequests
                   ? Colors.greenAccent
                   : Colors.orangeAccent,
