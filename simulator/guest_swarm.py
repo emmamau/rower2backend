@@ -414,19 +414,115 @@ class GuestSwarmSimulator:
             await self.session.close()
             self.session = None
 
+    async def _provision_public_device_token(self, guest: GuestRacer) -> bool:
+        """
+        Provisionne un jeton de montre temporaire (deviceToken) via le parcours officiel
+        POST /api/session/code (guest_cockpit) -> POST /api/session/claim afin que
+        POST /api/garmin/boost soit authentifié par verifyDeviceToken sur la course publique.
+        """
+        assert self.session is not None
+        code_url = f"{self.backend_url}/api/session/code"
+        code_payload: Dict[str, Any] = {
+            "type": "guest_cockpit",
+            "playerName": guest.user_name,
+        }
+        session_code = ""
+        last_exc: Optional[Exception] = None
+        for attempt in range(2):
+            try:
+                t0 = time.perf_counter()
+                async with self.session.post(code_url, json=code_payload, headers=self._headers(guest)) as resp:
+                    rtt = (time.perf_counter() - t0) * 1000
+                    data = await resp.json(content_type=None)
+                    msg = str(data.get("message") or data.get("error") or "") if isinstance(data, dict) else ""
+                    self.metrics.record_http(resp.status, rtt, msg)
+                    if resp.status == 200 and isinstance(data, dict) and data.get("success", True):
+                        session_code = str(data.get("code") or "").strip().upper()
+                        if session_code:
+                            break
+                    guest.state = "ERROR"
+                    guest.error_message = msg or f"HTTP {resp.status} (/api/session/code)"
+                    return False
+            except Exception as exc:
+                last_exc = exc
+                if attempt == 0 and not self.stop_event.is_set():
+                    await asyncio.sleep(0.4)
+                    continue
+                self.metrics.record_http_exception(exc)
+                guest.state = "ERROR"
+                guest.error_message = str(exc)[:60] or type(exc).__name__
+                return False
+
+        if not session_code:
+            if last_exc is not None:
+                self.metrics.record_http_exception(last_exc)
+            guest.state = "ERROR"
+            guest.error_message = "Code session invité manquant (/api/session/code)"
+            return False
+
+        claim_url = f"{self.backend_url}/api/session/claim"
+        claim_payload: Dict[str, Any] = {
+            "code": session_code,
+            "deviceId": guest.device_id,
+            "pseudo": guest.user_name,
+            "playerName": guest.user_name,
+        }
+        last_exc = None
+        for attempt in range(2):
+            try:
+                t0 = time.perf_counter()
+                async with self.session.post(claim_url, json=claim_payload, headers=self._headers(guest)) as resp:
+                    rtt = (time.perf_counter() - t0) * 1000
+                    data = await resp.json(content_type=None)
+                    msg = str(data.get("message") or data.get("error") or "") if isinstance(data, dict) else ""
+                    self.metrics.record_http(resp.status, rtt, msg)
+                    if resp.status == 200 and isinstance(data, dict) and data.get("success", True):
+                        device_token = str(data.get("deviceToken") or "").strip()
+                        if device_token:
+                            guest.device_token = device_token
+                            if data.get("userId"):
+                                guest.user_id = str(data["userId"])
+                            claimed_name = data.get("userName") or data.get("playerName")
+                            if claimed_name:
+                                guest.user_name = str(claimed_name)
+                            return True
+                    guest.state = "ERROR"
+                    guest.error_message = msg or f"HTTP {resp.status} (/api/session/claim)"
+                    return False
+            except Exception as exc:
+                last_exc = exc
+                if attempt == 0 and not self.stop_event.is_set():
+                    await asyncio.sleep(0.4)
+                    continue
+                self.metrics.record_http_exception(exc)
+                guest.state = "ERROR"
+                guest.error_message = str(exc)[:60] or type(exc).__name__
+                return False
+
+        if last_exc is not None:
+            self.metrics.record_http_exception(last_exc)
+        guest.state = "ERROR"
+        guest.error_message = "Jeton deviceToken manquant (/api/session/claim)"
+        return False
+
     async def _join_public_guest(self, guest: GuestRacer) -> bool:
-        """Étape 1 (Course publique) : engagement direct via POST /api/race/join."""
+        """Étape 1 (Course publique) : appairage invité (deviceToken) puis engagement via POST /api/race/join."""
         assert self.session is not None
         if self.capacity_reached:
             guest.state = "ERROR"
             guest.error_message = "Capacité maximale atteinte pour la course publique"
             return False
         guest.state = "CREATING"
+        if not guest.device_token:
+            ok_pair = await self._provision_public_device_token(guest)
+            if not ok_pair:
+                return False
         url = f"{self.backend_url}/api/race/join"
         payload: Dict[str, Any] = {
             "userId": guest.user_id,
             "userName": guest.user_name,
             "deviceId": guest.device_id,
+            "deviceToken": guest.device_token,
             "action": "join",
         }
         if guest.country:
@@ -787,9 +883,7 @@ class GuestSwarmSimulator:
 
     async def _send_ftms(self, guest: GuestRacer, status: str) -> None:
         """Envoie un paquet FTMS temps réel sur POST /api/garmin/boost."""
-        if self.session is None or not guest.race_id:
-            return
-        if not self.is_public_race and not guest.device_token:
+        if self.session is None or not guest.race_id or not guest.device_token:
             return
         url = f"{self.backend_url}/api/garmin/boost"
         send_dist = float(guest.target_distance) if (status == "finished" or guest.current_distance >= guest.target_distance) else guest.current_distance
@@ -851,7 +945,8 @@ class GuestSwarmSimulator:
                         guest.current_distance = float(guest.target_distance)
                         guest.state = "FINISHED"
                         guest.finish_event.set()
-                elif resp.status in (403, 410):
+                elif resp.status in (401, 403, 410):
+                    guest.state = "ERROR"
                     guest.error_message = msg or f"HTTP {resp.status}"
                     guest.abort_event.set()
         except Exception as exc:
@@ -972,12 +1067,12 @@ class GuestSwarmSimulator:
                 guest.sio = None
                 guest.ws_connected = False
 
-            if not guest.created or self.session is None:
+            if self.session is None:
                 return
 
-            # 2. Quitter le salon via HTTP UNIQUEMENT si le kayak n'a PAS déjà terminé officiellement
+            # 2. Quitter le salon via HTTP UNIQUEMENT si le kayak a été créé et n'a PAS déjà terminé officiellement
             #    (un kayak qui a franchi la ligne doit rester classé FINISHED sur le podium sans risquer un DNF).
-            if guest.race_id and not guest.server_finished:
+            if guest.created and guest.race_id and not guest.server_finished:
                 try:
                     url = f"{self.backend_url}/api/rooms/leave"
                     payload = {

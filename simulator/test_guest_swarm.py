@@ -348,7 +348,7 @@ class TestGuestSwarm(unittest.TestCase):
 
         asyncio.run(_run())
 
-    def test_public_race_default_join_poll_and_boost_without_device_token(self):
+    def test_public_race_default_provisions_device_token_joins_polls_and_boosts(self):
         async def _run():
             sim = GuestSwarmSimulator(
                 pin_code="PUBLIC",
@@ -362,7 +362,9 @@ class TestGuestSwarm(unittest.TestCase):
             self.assertEqual(sim.guests[0].target_split, 150.0)
 
             called_urls = []
+            join_payloads = []
             boost_payloads = []
+            boost_headers = []
 
             class _Resp:
                 def __init__(self, status, data):
@@ -378,10 +380,36 @@ class TestGuestSwarm(unittest.TestCase):
                 async def json(self, content_type=None):
                     return self._data
 
+                async def read(self):
+                    return b"{}"
+
             class _FakeSession:
                 def post(self, url, json=None, headers=None):
                     called_urls.append(("POST", url))
+                    if url.endswith("/api/session/code"):
+                        self.assert_body_type = json.get("type")
+                        return _Resp(
+                            200,
+                            {
+                                "success": True,
+                                "code": "K8F2M",
+                                "type": "guest_cockpit",
+                                "playerName": json["playerName"],
+                            },
+                        )
+                    if url.endswith("/api/session/claim"):
+                        return _Resp(
+                            200,
+                            {
+                                "success": True,
+                                "deviceToken": "tok_public_guest_1",
+                                "userId": "guest_k8f2m",
+                                "userName": json["pseudo"],
+                                "playerName": json["pseudo"],
+                            },
+                        )
                     if url.endswith("/api/race/join"):
+                        join_payloads.append((dict(json), dict(headers or {})))
                         return _Resp(
                             200,
                             {
@@ -389,6 +417,7 @@ class TestGuestSwarm(unittest.TestCase):
                                 "raceId": "RACE_PUB_1",
                                 "userId": json["userId"],
                                 "userName": json["userName"],
+                                "deviceToken": json["deviceToken"],
                                 "lane": 2,
                                 "race": {
                                     "id": "RACE_PUB_1",
@@ -399,8 +428,11 @@ class TestGuestSwarm(unittest.TestCase):
                             },
                         )
                     if url.endswith("/api/garmin/boost"):
-                        boost_payloads.append(json)
+                        boost_payloads.append(dict(json))
+                        boost_headers.append(dict(headers or {}))
                         return _Resp(200, {"normDistM": 500, "isFinished": False})
+                    if url.endswith("/api/rooms/leave") or url.endswith("/api/garmin/reset"):
+                        return _Resp(200, {"success": True})
                     raise AssertionError(f"Unexpected POST {url}")
 
                 def get(self, url, headers=None):
@@ -424,21 +456,68 @@ class TestGuestSwarm(unittest.TestCase):
 
             ok = await sim._claim_guest(guest)
             self.assertTrue(ok)
+            self.assertEqual(guest.device_token, "tok_public_guest_1")
+            self.assertEqual(guest.user_id, "guest_k8f2m")
             self.assertEqual(guest.race_id, "RACE_PUB_1")
             self.assertEqual(guest.lane, 2)
             self.assertEqual(guest.state, "WAITING")
-            self.assertIsNone(guest.device_token)
+            self.assertEqual(len(join_payloads), 1)
+            self.assertEqual(join_payloads[0][0]["deviceToken"], "tok_public_guest_1")
+            self.assertEqual(join_payloads[0][1]["x-device-token"], "tok_public_guest_1")
+            self.assertEqual(join_payloads[0][1]["Authorization"], "Bearer tok_public_guest_1")
 
             info = await sim._poll_race_status(guest)
             self.assertEqual(info["status"], "RUNNING")
             self.assertEqual(info["raceId"], "RACE_PUB_1")
 
-            # Must send FTMS boost even when device_token is None on public race
             guest.current_distance = 500.0
             await sim._send_ftms(guest, status="in_progress")
             self.assertEqual(len(boost_payloads), 1)
             self.assertEqual(boost_payloads[0]["raceId"], "RACE_PUB_1")
-            self.assertNotIn("deviceToken", boost_payloads[0])
+            self.assertEqual(boost_payloads[0]["deviceToken"], "tok_public_guest_1")
+            self.assertEqual(boost_payloads[0]["userId"], "guest_k8f2m")
+            self.assertEqual(boost_headers[0]["x-device-token"], "tok_public_guest_1")
+
+            await sim._cleanup_guest(guest)
+            self.assertTrue(any(u.endswith("/api/garmin/reset") for _m, u in called_urls))
+
+        asyncio.run(_run())
+
+    def test_send_ftms_aborts_and_marks_error_on_401(self):
+        async def _run():
+            sim = GuestSwarmSimulator(
+                pin_code="PUBLIC",
+                guest_count=1,
+                max_pace_sec=150.0,
+                min_pace_sec=150.0,
+                backend_url="http://fake-backend",
+            )
+            guest = sim.guests[0]
+            guest.race_id = "RACE_PUB_1"
+            guest.device_token = "expired_tok"
+            guest.state = "RACING"
+
+            class _Resp401:
+                status = 401
+
+                async def __aenter__(self):
+                    return self
+
+                async def __aexit__(self, *args):
+                    return False
+
+                async def json(self, content_type=None):
+                    return {"error": "Unauthorized", "message": "Jeton de montre invalide"}
+
+            class _FakeSession:
+                def post(self, url, json=None, headers=None):
+                    return _Resp401()
+
+            sim.session = _FakeSession()
+            await sim._send_ftms(guest, status="in_progress")
+            self.assertTrue(guest.abort_event.is_set())
+            self.assertEqual(guest.state, "ERROR")
+            self.assertIn("Jeton de montre invalide", guest.error_message)
 
         asyncio.run(_run())
 
