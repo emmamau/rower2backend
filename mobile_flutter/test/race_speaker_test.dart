@@ -179,7 +179,7 @@ void main() {
       // Clear any initial announcement
       engine.tick(11000);
 
-      // Me overtakes Bob to become 2nd -> rankSecond (84) beats overtook (76)
+      // Me overtakes Bob by only 5m (< 10m threshold) -> MUST NOT announce yet
       engine.ingest(
         session: _session(
           targetDistance: 1000,
@@ -193,25 +193,57 @@ void main() {
         myUserId: 'me',
         nowMs: 12000,
       );
-      expect(engine.currentEvent?.type, SpeakerEventType.rankSecond);
-      engine.tick(18000);
+      expect(engine.currentEvent, isNull);
 
-      // Me overtakes Alice to become leader -> leader (90) wins
+      // Me pulls 11m ahead of Bob (>= 10m) to confirm 2nd -> rankSecond (84) beats overtook (76)
+      engine.ingest(
+        session: _session(
+          targetDistance: 1000,
+          racers: [
+            _racer(id: 'alice', name: 'Alice', dist: 185, lane: 1),
+            _racer(id: 'me', name: 'Manu', dist: 166, lane: 3),
+            _racer(id: 'bob', name: 'Bob', dist: 155, lane: 2),
+            _racer(id: 'charlie', name: 'Charlie', dist: 135, lane: 4),
+          ],
+        ),
+        myUserId: 'me',
+        nowMs: 13000,
+      );
+      expect(engine.currentEvent?.type, SpeakerEventType.rankSecond);
+      engine.tick(19000);
+
+      // Me passes Alice by only 5m (< 10m) -> MUST NOT announce leader yet
       engine.ingest(
         session: _session(
           targetDistance: 1000,
           racers: [
             _racer(id: 'me', name: 'Manu', dist: 210, lane: 3),
             _racer(id: 'alice', name: 'Alice', dist: 205, lane: 1),
-            _racer(id: 'bob', name: 'Bob', dist: 190, lane: 2),
-            _racer(id: 'charlie', name: 'Charlie', dist: 170, lane: 4),
+            _racer(id: 'bob', name: 'Bob', dist: 185, lane: 2),
+            _racer(id: 'charlie', name: 'Charlie', dist: 165, lane: 4),
           ],
         ),
         myUserId: 'me',
         nowMs: 20000,
       );
+      expect(engine.currentEvent, isNull);
+
+      // Me pulls 10m ahead of Alice (>= 10m) -> leader (90) wins
+      engine.ingest(
+        session: _session(
+          targetDistance: 1000,
+          racers: [
+            _racer(id: 'me', name: 'Manu', dist: 225, lane: 3),
+            _racer(id: 'alice', name: 'Alice', dist: 215, lane: 1),
+            _racer(id: 'bob', name: 'Bob', dist: 195, lane: 2),
+            _racer(id: 'charlie', name: 'Charlie', dist: 175, lane: 4),
+          ],
+        ),
+        myUserId: 'me',
+        nowMs: 21000,
+      );
       expect(engine.currentEvent?.type, SpeakerEventType.leader);
-      engine.tick(26000);
+      engine.tick(27000);
 
       // Me reaches 510m -> halfway
       engine.ingest(
@@ -245,6 +277,202 @@ void main() {
         nowMs: 40000,
       );
       expect(engine.currentEvent?.type, SpeakerEventType.last100m);
+    });
+
+    test('waits for >= 10m gap for overtook, overtakenBy, podium, lastPlace, and leader hysteresis', () {
+      final engine = RaceSpeakerEngine(
+        displayDurationMs: 3000,
+        pauseDurationMs: 2000,
+      );
+
+      // 5 racers: me starts 4th (behind Alice, Bob, Charlie; ahead of Dave)
+      engine.ingest(
+        session: _session(
+          targetDistance: 2000,
+          racers: [
+            _racer(id: 'alice', name: 'Alice', dist: 140, lane: 1),
+            _racer(id: 'bob', name: 'Bob', dist: 120, lane: 2),
+            _racer(id: 'charlie', name: 'Charlie', dist: 100, lane: 3),
+            _racer(id: 'me', name: 'Manu', dist: 80, lane: 4),
+            _racer(id: 'dave', name: 'Dave', dist: 60, lane: 5),
+          ],
+        ),
+        myUserId: 'me',
+        nowMs: 5000,
+      );
+      expect(engine.currentEvent, isNull);
+
+      // Dave passes me by 6m (< 10m) -> me is provisionally 5th (last), MUST NOT announce overtakenBy or lastPlace
+      engine.ingest(
+        session: _session(
+          targetDistance: 2000,
+          racers: [
+            _racer(id: 'alice', name: 'Alice', dist: 170, lane: 1),
+            _racer(id: 'bob', name: 'Bob', dist: 150, lane: 2),
+            _racer(id: 'charlie', name: 'Charlie', dist: 130, lane: 3),
+            _racer(id: 'dave', name: 'Dave', dist: 106, lane: 5),
+            _racer(id: 'me', name: 'Manu', dist: 100, lane: 4),
+          ],
+        ),
+        myUserId: 'me',
+        nowMs: 8000,
+      );
+      expect(engine.currentEvent, isNull);
+
+      // Dave pulls 11m ahead (>= 10m) -> overtakenBy (75) wins over lastPlace (70)
+      engine.ingest(
+        session: _session(
+          targetDistance: 2000,
+          racers: [
+            _racer(id: 'alice', name: 'Alice', dist: 200, lane: 1),
+            _racer(id: 'bob', name: 'Bob', dist: 180, lane: 2),
+            _racer(id: 'charlie', name: 'Charlie', dist: 160, lane: 3),
+            _racer(id: 'dave', name: 'Dave', dist: 131, lane: 5),
+            _racer(id: 'me', name: 'Manu', dist: 120, lane: 4),
+          ],
+        ),
+        myUserId: 'me',
+        nowMs: 10000,
+      );
+      expect(engine.currentEvent?.type, SpeakerEventType.overtakenBy);
+      expect(engine.currentEvent?.params['name'], 'Dave');
+      engine.tick(16000);
+
+      // Me passes Dave by 12m (4th) -> announces overtook(Dave) once >= 10m
+      engine.ingest(
+        session: _session(
+          targetDistance: 2000,
+          racers: [
+            _racer(id: 'alice', name: 'Alice', dist: 260, lane: 1),
+            _racer(id: 'bob', name: 'Bob', dist: 240, lane: 2),
+            _racer(id: 'charlie', name: 'Charlie', dist: 220, lane: 3),
+            _racer(id: 'me', name: 'Manu', dist: 202, lane: 4),
+            _racer(id: 'dave', name: 'Dave', dist: 190, lane: 5),
+          ],
+        ),
+        myUserId: 'me',
+        nowMs: 20000,
+      );
+      expect(engine.currentEvent?.type, SpeakerEventType.overtook);
+      expect(engine.currentEvent?.params['name'], 'Dave');
+      engine.tick(26000);
+
+      // Me passes Charlie by only 9m (< 10m) into 3rd -> MUST NOT announce podium yet
+      engine.ingest(
+        session: _session(
+          targetDistance: 2000,
+          racers: [
+            _racer(id: 'alice', name: 'Alice', dist: 340, lane: 1),
+            _racer(id: 'bob', name: 'Bob', dist: 320, lane: 2),
+            _racer(id: 'me', name: 'Manu', dist: 299, lane: 4),
+            _racer(id: 'charlie', name: 'Charlie', dist: 290, lane: 3),
+            _racer(id: 'dave', name: 'Dave', dist: 260, lane: 5),
+          ],
+        ),
+        myUserId: 'me',
+        nowMs: 27000,
+      );
+      expect(engine.currentEvent, isNull);
+
+      // Me reaches 10m ahead of Charlie -> announces podium (83 > overtook 76)
+      engine.ingest(
+        session: _session(
+          targetDistance: 2000,
+          racers: [
+            _racer(id: 'alice', name: 'Alice', dist: 360, lane: 1),
+            _racer(id: 'bob', name: 'Bob', dist: 340, lane: 2),
+            _racer(id: 'me', name: 'Manu', dist: 315, lane: 4),
+            _racer(id: 'charlie', name: 'Charlie', dist: 305, lane: 3),
+            _racer(id: 'dave', name: 'Dave', dist: 275, lane: 5),
+          ],
+        ),
+        myUserId: 'me',
+        nowMs: 28000,
+      );
+      expect(engine.currentEvent?.type, SpeakerEventType.podium);
+    });
+
+    test('announces lastPlace only once >= 10m behind second-to-last, and applies 10m hysteresis on leader', () {
+      final engine = RaceSpeakerEngine(
+        displayDurationMs: 3000,
+        pauseDurationMs: 2000,
+      );
+
+      // Start last by only 4m (< 10m) -> must NOT announce lastPlace yet
+      engine.ingest(
+        session: _session(
+          targetDistance: 2000,
+          racers: [
+            _racer(id: 'alice', name: 'Alice', dist: 80, lane: 1),
+            _racer(id: 'bob', name: 'Bob', dist: 54, lane: 2),
+            _racer(id: 'me', name: 'Manu', dist: 50, lane: 3),
+          ],
+        ),
+        myUserId: 'me',
+        nowMs: 5000,
+      );
+      expect(engine.currentEvent, isNull);
+
+      // Gap grows to 11m (>= 10m) behind Bob -> announces lastPlace
+      engine.ingest(
+        session: _session(
+          targetDistance: 2000,
+          racers: [
+            _racer(id: 'alice', name: 'Alice', dist: 120, lane: 1),
+            _racer(id: 'bob', name: 'Bob', dist: 91, lane: 2),
+            _racer(id: 'me', name: 'Manu', dist: 80, lane: 3),
+          ],
+        ),
+        myUserId: 'me',
+        nowMs: 7000,
+      );
+      expect(engine.currentEvent?.type, SpeakerEventType.lastPlace);
+      engine.tick(13000);
+
+      // Jump to leader by 12m -> announces leader
+      engine.ingest(
+        session: _session(
+          targetDistance: 2000,
+          racers: [
+            _racer(id: 'me', name: 'Manu', dist: 212, lane: 3),
+            _racer(id: 'alice', name: 'Alice', dist: 200, lane: 1),
+            _racer(id: 'bob', name: 'Bob', dist: 180, lane: 2),
+          ],
+        ),
+        myUserId: 'me',
+        nowMs: 14000,
+      );
+      expect(engine.currentEvent?.type, SpeakerEventType.leader);
+      engine.tick(20000);
+
+      // Alice edges ahead by 5m (< 10m), then me pulls back ahead by 12m -> NO duplicate leader spam
+      engine.ingest(
+        session: _session(
+          targetDistance: 2000,
+          racers: [
+            _racer(id: 'alice', name: 'Alice', dist: 265, lane: 1),
+            _racer(id: 'me', name: 'Manu', dist: 260, lane: 3),
+            _racer(id: 'bob', name: 'Bob', dist: 220, lane: 2),
+          ],
+        ),
+        myUserId: 'me',
+        nowMs: 21000,
+      );
+      expect(engine.currentEvent, isNull);
+
+      engine.ingest(
+        session: _session(
+          targetDistance: 2000,
+          racers: [
+            _racer(id: 'me', name: 'Manu', dist: 312, lane: 3),
+            _racer(id: 'alice', name: 'Alice', dist: 300, lane: 1),
+            _racer(id: 'bob', name: 'Bob', dist: 250, lane: 2),
+          ],
+        ),
+        myUserId: 'me',
+        nowMs: 29000,
+      );
+      expect(engine.currentEvent, isNull);
     });
   });
 

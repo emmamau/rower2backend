@@ -62,10 +62,12 @@ class RaceSpeakerEngine {
   static const int defaultOpponentOvertakeCooldownMs = 8000;
   static const int defaultRankEventCooldownMs = 6000;
   static const double overtakeWarmupMeters = 20.0;
+  static const double defaultPlacementGapMeters = 10.0;
 
   final int displayDurationMs;
   final int pauseDurationMs;
   final int pendingExpiryMs;
+  final double placementGapMeters;
 
   String _activeRaceId = '';
   bool _wasRacing = false;
@@ -76,8 +78,8 @@ class RaceSpeakerEngine {
   bool _announcedThreeQuarters = false;
   bool _announcedLast100m = false;
 
-  // Suivi d'état relatif des concurrents
-  int? _lastMyRank;
+  // Suivi d'état relatif des concurrents (confirmé uniquement avec >= 10m d'écart)
+  int? _confirmedRank;
   bool _wasLeader = false;
   bool _wasLast = false;
   final Map<String, bool> _wasOpponentAhead = <String, bool>{};
@@ -96,6 +98,7 @@ class RaceSpeakerEngine {
     this.displayDurationMs = defaultDisplayDurationMs,
     this.pauseDurationMs = defaultPauseDurationMs,
     this.pendingExpiryMs = defaultPendingExpiryMs,
+    this.placementGapMeters = defaultPlacementGapMeters,
   });
 
   SpeakerEvent? get currentEvent => _currentEvent;
@@ -110,7 +113,7 @@ class RaceSpeakerEngine {
     _announcedHalf = false;
     _announcedThreeQuarters = false;
     _announcedLast100m = false;
-    _lastMyRank = null;
+    _confirmedRank = null;
     _wasLeader = false;
     _wasLast = false;
     _wasOpponentAhead.clear();
@@ -199,7 +202,6 @@ class RaceSpeakerEngine {
         ? math.max(myRacer.exactDist, myRacer.dist.toDouble())
         : session.myMetrics.totalDistance.toDouble();
 
-    final activeCount = sorted.where((r) => !r.isAbandoned).length;
     final candidates = <SpeakerEvent>[];
 
     // 1. Jalons de distance du joueur (1/4, 1/2, 3/4, 100m restants)
@@ -319,32 +321,41 @@ class RaceSpeakerEngine {
       );
     }
 
-    // 3. Position au classement & dépassements (après zone de départ >= 20m pour éviter le bruit à 0m)
+    // 3. Position au classement & dépassements (après zone de départ >= 20m,
+    // avec un écart confirmé d'au moins [placementGapMeters] = 10m)
     if (!session.isSpectatorOnly && myRacer != null && !myRacer.isAbandoned) {
-      final myRank = myIndex + 1;
+      final activeSorted = sorted.where((r) => !r.isAbandoned).toList();
+      final myActiveIdx = activeSorted
+          .indexWhere((r) => r.userId.trim().toLowerCase() == myNorm);
+      final myRank = myActiveIdx >= 0 ? myActiveIdx + 1 : myIndex + 1;
       final pastWarmup = myDist >= overtakeWarmupMeters;
 
-      // Dépassements directs (uniquement si les deux bateaux sont actifs et pastWarmup)
+      double distOf(LiveRacerMetric r) =>
+          math.max(r.exactDist, r.dist.toDouble());
+
+      // Dépassements directs (uniquement si les deux bateaux sont actifs,
+      // pastWarmup, et écart >= 10m pour éviter les annonces trop réactives)
       LiveRacerMetric? overtookOpp;
       LiveRacerMetric? overtakenByOpp;
-      for (var i = 0; i < sorted.length; i++) {
-        final r = sorted[i];
+      for (var i = 0; i < activeSorted.length; i++) {
+        final r = activeSorted[i];
         final key = r.userId.trim().toLowerCase();
-        if (key.isEmpty || key == myNorm || r.isAbandoned) continue;
+        if (key.isEmpty || key == myNorm) continue;
 
-        final isNowAhead = i < myIndex;
+        final isNowAhead = myActiveIdx >= 0 ? i < myActiveIdx : i < myIndex;
         final prevAhead = _wasOpponentAhead[key];
-        final distGap = (r.exactDist - myDist).abs();
+        final distGap = (distOf(r) - myDist).abs();
 
         if (prevAhead == null) {
           _wasOpponentAhead[key] = isNowAhead;
         } else if (prevAhead != isNowAhead) {
-          // Hystérésis 1.5m pour éviter le ping-pong bord à bord
-          if (distGap >= 1.5 || r.isFinished) {
+          // Ne confirmer et n'annoncer un dépassement qu'à partir de >= 10m d'écart
+          if (distGap >= placementGapMeters) {
             _wasOpponentAhead[key] = isNowAhead;
             final cooldownUntil = _opponentOvertakeCooldownUntilMs[key] ?? 0;
             if (pastWarmup && nowMs >= cooldownUntil) {
-              _opponentOvertakeCooldownUntilMs[key] = nowMs + defaultOpponentOvertakeCooldownMs;
+              _opponentOvertakeCooldownUntilMs[key] =
+                  nowMs + defaultOpponentOvertakeCooldownMs;
               if (prevAhead && !isNowAhead) {
                 overtookOpp ??= r;
               } else if (!prevAhead && isNowAhead) {
@@ -382,72 +393,114 @@ class RaceSpeakerEngine {
       }
 
       // Changements clés de rang (Leader, 2e, Podium 3e, Dernier)
-      if (pastWarmup && activeCount >= 2) {
-        final canAnnounceRank =
-            _lastRankAnnouncementMs == 0 || (nowMs - _lastRankAnnouncementMs) >= defaultRankEventCooldownMs;
+      // Tous soumis à un écart confirmé >= 10m avec le concurrent frontalier
+      if (activeSorted.length >= 2 && myActiveIdx >= 0) {
+        final activeTotal = activeSorted.length;
         final isNowLeader = myRank == 1;
-        final isNowLast = activeCount >= 3 && myRank == activeCount;
+        final isNowLast = activeTotal >= 3 && myRank == activeTotal;
 
-        if (isNowLeader && !_wasLeader && canAnnounceRank) {
-          _lastRankAnnouncementMs = nowMs;
-          candidates.add(
-            SpeakerEvent(
-              type: SpeakerEventType.leader,
-              priority: 90,
-              tone: SpeakerEventTone.gold,
-              icon: '👑',
-              i18nKey: 'race_speaker_leader',
-              createdAtMs: nowMs,
-            ),
-          );
-        } else if (myRank == 2 && _lastMyRank != null && _lastMyRank != 2 && canAnnounceRank) {
-          _lastRankAnnouncementMs = nowMs;
-          candidates.add(
-            SpeakerEvent(
-              type: SpeakerEventType.rankSecond,
-              priority: 84,
-              tone: SpeakerEventTone.gold,
-              icon: '🥈',
-              i18nKey: 'race_speaker_rank_2',
-              createdAtMs: nowMs,
-            ),
-          );
-        } else if (myRank == 3 &&
-            activeCount >= 4 &&
-            _lastMyRank != null &&
-            _lastMyRank! > 3 &&
-            canAnnounceRank) {
-          _lastRankAnnouncementMs = nowMs;
-          candidates.add(
-            SpeakerEvent(
-              type: SpeakerEventType.podium,
-              priority: 83,
-              tone: SpeakerEventTone.gold,
-              icon: '🏅',
-              i18nKey: 'race_speaker_podium',
-              params: {'rank': myRank},
-              createdAtMs: nowMs,
-            ),
-          );
-        } else if (isNowLast && !_wasLast && canAnnounceRank) {
-          _lastRankAnnouncementMs = nowMs;
-          candidates.add(
-            SpeakerEvent(
-              type: SpeakerEventType.lastPlace,
-              priority: 70,
-              tone: SpeakerEventTone.orange,
-              icon: '💪',
-              i18nKey: 'race_speaker_last',
-              createdAtMs: nowMs,
-            ),
-          );
+        // Initialisation du rang de référence sans déclencher de fausse annonce
+        if (_confirmedRank == null && !isNowLeader && !isNowLast) {
+          _confirmedRank = myRank;
         }
 
-        _wasLeader = isNowLeader;
-        _wasLast = isNowLast;
-      }
+        // Hystérésis >= 10m pour réinitialiser les états leader / dernier
+        if (_wasLeader && !isNowLeader) {
+          final gapBehindLeader = distOf(activeSorted.first) - myDist;
+          if (gapBehindLeader >= placementGapMeters) {
+            _wasLeader = false;
+          }
+        }
+        if (_wasLast && !isNowLast) {
+          final gapAheadOfLast = myDist - distOf(activeSorted.last);
+          if (gapAheadOfLast >= placementGapMeters) {
+            _wasLast = false;
+          }
+        }
 
-      _lastMyRank = myRank;
+        final isRankConfirmed = _isRankTransitionConfirmed(
+          myRank: myRank,
+          previousConfirmedRank: _confirmedRank,
+          myDist: myDist,
+          activeSorted: activeSorted,
+        );
+
+        if (pastWarmup && isRankConfirmed) {
+          final canAnnounceRank = _lastRankAnnouncementMs == 0 ||
+              (nowMs - _lastRankAnnouncementMs) >= defaultRankEventCooldownMs;
+          final prevRank = _confirmedRank;
+
+          if (isNowLeader && !_wasLeader && canAnnounceRank) {
+            _lastRankAnnouncementMs = nowMs;
+            _wasLeader = true;
+            _confirmedRank = 1;
+            candidates.add(
+              SpeakerEvent(
+                type: SpeakerEventType.leader,
+                priority: 90,
+                tone: SpeakerEventTone.gold,
+                icon: '👑',
+                i18nKey: 'race_speaker_leader',
+                createdAtMs: nowMs,
+              ),
+            );
+          } else if (myRank == 2 &&
+              prevRank != null &&
+              prevRank != 2 &&
+              canAnnounceRank) {
+            _lastRankAnnouncementMs = nowMs;
+            _confirmedRank = 2;
+            candidates.add(
+              SpeakerEvent(
+                type: SpeakerEventType.rankSecond,
+                priority: 84,
+                tone: SpeakerEventTone.gold,
+                icon: '🥈',
+                i18nKey: 'race_speaker_rank_2',
+                createdAtMs: nowMs,
+              ),
+            );
+          } else if (myRank == 3 &&
+              activeTotal >= 4 &&
+              prevRank != null &&
+              prevRank > 3 &&
+              canAnnounceRank) {
+            _lastRankAnnouncementMs = nowMs;
+            _confirmedRank = 3;
+            candidates.add(
+              SpeakerEvent(
+                type: SpeakerEventType.podium,
+                priority: 83,
+                tone: SpeakerEventTone.gold,
+                icon: '🏅',
+                i18nKey: 'race_speaker_podium',
+                params: {'rank': myRank},
+                createdAtMs: nowMs,
+              ),
+            );
+          } else if (isNowLast && !_wasLast && canAnnounceRank) {
+            _lastRankAnnouncementMs = nowMs;
+            _wasLast = true;
+            _confirmedRank = myRank;
+            candidates.add(
+              SpeakerEvent(
+                type: SpeakerEventType.lastPlace,
+                priority: 70,
+                tone: SpeakerEventTone.orange,
+                icon: '💪',
+                i18nKey: 'race_speaker_last',
+                createdAtMs: nowMs,
+              ),
+            );
+          } else if (prevRank == null || prevRank != myRank) {
+            // Met à jour le rang confirmé même pour les rangs intermédiaires (ex. 5e -> 4e)
+            // ou pendant le cooldown, uniquement lorsque l'écart >= 10m est atteint.
+            _confirmedRank = myRank;
+            if (isNowLeader) _wasLeader = true;
+            if (isNowLast) _wasLast = true;
+          }
+        }
+      }
     }
 
     // 4. Sélection stricte anti-cascade : un seul gagnant (priorité maximale)
@@ -458,6 +511,39 @@ class RaceSpeakerEngine {
     }
 
     return !identical(before, _currentEvent);
+  }
+
+  bool _isRankTransitionConfirmed({
+    required int myRank,
+    required int? previousConfirmedRank,
+    required double myDist,
+    required List<LiveRacerMetric> activeSorted,
+  }) {
+    final activeCount = activeSorted.length;
+    if (activeCount < 2 || myRank < 1 || myRank > activeCount) return false;
+
+    double distOf(LiveRacerMetric r) =>
+        math.max(r.exactDist, r.dist.toDouble());
+
+    if (myRank == 1) {
+      // Leader confirmé uniquement avec >= 10m d'avance sur le 2e
+      return (myDist - distOf(activeSorted[1])) >= placementGapMeters;
+    }
+    if (myRank == activeCount) {
+      // Dernière place (ou 2e en duel 1v1) confirmée uniquement avec >= 10m de retard sur le bateau devant
+      return (distOf(activeSorted[activeCount - 2]) - myDist) >=
+          placementGapMeters;
+    }
+
+    if (previousConfirmedRank == null || previousConfirmedRank == myRank) {
+      return false;
+    }
+    if (myRank < previousConfirmedRank) {
+      // Gain de place (ex. 3e -> 2e, 4e -> 3e podium) : au moins 10m d'avance sur le bateau juste derrière
+      return (myDist - distOf(activeSorted[myRank])) >= placementGapMeters;
+    }
+    // Perte de place (ex. 1er -> 2e, 2e -> 3e) : au moins 10m de retard sur le bateau juste devant
+    return (distOf(activeSorted[myRank - 2]) - myDist) >= placementGapMeters;
   }
 
   void _offer(SpeakerEvent candidate, int nowMs) {
