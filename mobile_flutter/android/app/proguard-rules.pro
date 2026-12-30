@@ -9,3 +9,6 @@
     public static int v(...);
     public static int d(...);
 }
+
+# Export merged R8 configuration (app + all plugins/AARs) for CI audit.
+-printconfiguration ../../build/r8-merged-config.txt

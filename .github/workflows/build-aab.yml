@@ -144,6 +144,9 @@ jobs:
             --dart-define=WEB_URL=https://rowerrace.com \
             --dart-define=APP_VERSION="$APP_VERSION"
 
+      - name: Audit R8 configuration and metadata (r8.json)
+        run: python3 mobile_flutter/tool/audit_r8.py mobile_flutter/build
+
       - name: Clean up signing files
         if: always()
         run: |
