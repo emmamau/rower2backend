@@ -11,6 +11,9 @@ jobs:
   build:
     name: Build Signed Release AAB
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout repository
@@ -153,13 +156,52 @@ jobs:
           rm -f "${{ github.workspace }}/mobile_flutter/android/upload-keystore.jks"
           rm -f "${{ github.workspace }}/mobile_flutter/android/key.properties"
 
+      - name: Clean up old AAB & debug symbol artifacts (keep 3 most recent)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const artifacts = await github.paginate(
+              github.rest.actions.listArtifactsForRepo,
+              { owner, repo, per_page: 100 }
+            );
+
+            const byName = new Map();
+            for (const artifact of artifacts) {
+              if (artifact.expired) continue;
+              const list = byName.get(artifact.name) || [];
+              list.push(artifact);
+              byName.set(artifact.name, list);
+            }
+
+            let deleted = 0;
+            let freedBytes = 0;
+            for (const [name, list] of byName.entries()) {
+              list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+              const keep = name.startsWith('RowerRace-Mobile-APK') ? 1 : 2;
+              for (const artifact of list.slice(keep)) {
+                try {
+                  await github.rest.actions.deleteArtifact({
+                    owner,
+                    repo,
+                    artifact_id: artifact.id,
+                  });
+                  deleted++;
+                  freedBytes += artifact.size_in_bytes || 0;
+                } catch (err) {
+                  console.log(`Skipping artifact ${artifact.id} (${name}): ${err.message}`);
+                }
+              }
+            }
+            console.log(`Cleanup finished: ${deleted} artifact(s) deleted (${(freedBytes / 1048576).toFixed(1)} MB freed).`);
+
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
         with:
           name: RowerRace-Mobile-AAB
           path: mobile_flutter/build/app/outputs/bundle/prodRelease/app-prod-release.aab
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
       - name: Upload R8 mapping & Dart debug symbols
         uses: actions/upload-artifact@v4
@@ -169,4 +211,4 @@ jobs:
             mobile_flutter/build/app/outputs/mapping/prodRelease/mapping.txt
             mobile_flutter/build/app/outputs/symbols
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 7

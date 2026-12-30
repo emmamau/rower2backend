@@ -163,38 +163,53 @@ jobs:
       - name: Audit R8 configuration and metadata
         run: python3 mobile_flutter/tool/audit_r8.py mobile_flutter/build
 
-      - name: Clean up APK artifacts older than 3 days
+      - name: Clean up old GitHub Actions artifacts (keep storage under 500 MB)
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v7
         with:
           script: |
             const { owner, repo } = context.repo;
-            const cutoffMs = Date.now() - 3 * 24 * 60 * 60 * 1000;
             const artifacts = await github.paginate(
               github.rest.actions.listArtifactsForRepo,
-              {
-                owner,
-                repo,
-                name: 'RowerRace-Mobile-APK',
-                per_page: 100,
-              }
+              { owner, repo, per_page: 100 }
             );
 
-            let deleted = 0;
+            // Group active artifacts by name, newest first
+            const byName = new Map();
             for (const artifact of artifacts) {
               if (artifact.expired) continue;
-              const createdMs = new Date(artifact.created_at).getTime();
-              if (createdMs < cutoffMs) {
-                console.log(`Deleting artifact ${artifact.id} (${artifact.created_at})`);
-                await github.rest.actions.deleteArtifact({
-                  owner,
-                  repo,
-                  artifact_id: artifact.id,
-                });
-                deleted++;
+              const list = byName.get(artifact.name) || [];
+              list.push(artifact);
+              byName.set(artifact.name, list);
+            }
+
+            const keepCountByPrefix = (name) => {
+              if (name.startsWith('RowerRace-Mobile-AAB')) return 3;
+              if (name.startsWith('RowerRace-Mobile-Debug-Symbols')) return 3;
+              if (name.startsWith('RowerRace-Mobile-APK')) return 1;
+              return 2;
+            };
+
+            let deleted = 0;
+            let freedBytes = 0;
+            for (const [name, list] of byName.entries()) {
+              list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+              const keep = keepCountByPrefix(name);
+              for (const artifact of list.slice(keep)) {
+                try {
+                  await github.rest.actions.deleteArtifact({
+                    owner,
+                    repo,
+                    artifact_id: artifact.id,
+                  });
+                  deleted++;
+                  freedBytes += artifact.size_in_bytes || 0;
+                } catch (err) {
+                  console.log(`Skipping artifact ${artifact.id} (${name}): ${err.message}`);
+                }
               }
             }
-            console.log(`Cleanup finished: ${deleted} APK artifact(s) deleted.`);
+            console.log(`Cleanup finished: ${deleted} artifact(s) deleted (${(freedBytes / 1048576).toFixed(1)} MB freed).`);
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
