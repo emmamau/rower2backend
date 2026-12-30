@@ -1103,7 +1103,18 @@ export class TelemetryController {
       }
 
       if (matchedRace && userId !== "anonymous" && matchedRace.participants) {
-        const existingP = matchedRace.participants.get(userId);
+        let existingP = raceManager.findParticipantCaseInsensitive(matchedRace, userId)?.participant;
+        if (!existingP && matchedRace.type === "PUBLIC_HOURLY" && body.status !== "abandoned") {
+          raceManager.ensurePublicParticipantLane(
+            userId,
+            effectiveUserName,
+            rawDeviceId || undefined,
+            rawToken || undefined,
+            isTelemetryPaired,
+            matchedRace
+          );
+          existingP = raceManager.findParticipantCaseInsensitive(matchedRace, userId)?.participant;
+        }
         if (existingP) {
           // Ne jamais écraser un vrai pseudo par un identifiant Garmin technique
           if ((!existingP.userName || existingP.userName.startsWith("Garmin_")) && effectiveUserName) {
@@ -1203,7 +1214,7 @@ export class TelemetryController {
       }
 
       if (matchedRace && userId !== "anonymous" && matchedRace.participants) {
-        const existingP = matchedRace.participants.get(userId);
+        const existingP = raceManager.findParticipantCaseInsensitive(matchedRace, userId)?.participant;
         if (existingP) {
           existingP.lastElapsedSec = (wasAlreadyFinished && prevPersistedElapsed > 0)
             ? prevPersistedElapsed

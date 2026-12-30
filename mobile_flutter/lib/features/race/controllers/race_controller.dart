@@ -66,6 +66,28 @@ int compareRacersForRanking(LiveRacerMetric a, LiveRacerMetric b) {
   return a.lane.compareTo(b.lane);
 }
 
+/// Garantit qu'aucun couple de kayaks dans la liste ne partage la même ligne d'eau (`lane >= 1`).
+/// Préserve l'ordre et la ligne attribuée de chaque bateau tant qu'elle est libre,
+/// et réalloue uniquement les collisions ou les lignes invalides (`<= 0`).
+List<LiveRacerMetric> ensureUniqueRacerLanes(List<LiveRacerMetric> racers) {
+  final usedLanes = <int>{};
+  final result = <LiveRacerMetric>[];
+  for (final r in racers) {
+    var lane = r.lane;
+    if (lane <= 0 || usedLanes.contains(lane)) {
+      lane = 1;
+      while (usedLanes.contains(lane)) {
+        lane++;
+      }
+      result.add(r.copyWith(lane: lane));
+    } else {
+      result.add(r);
+    }
+    usedLanes.add(lane);
+  }
+  return result;
+}
+
 /// Calcule l'allure moyenne (/500m en secondes) depuis la distance réelle et le temps écoulé,
 /// avec repli sur l'allure moyenne matérielle si disponible.
 int computeEffectiveAvgPaceSeconds({
@@ -473,7 +495,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
         }
       }
     }
-    return _deduplicateRacers(result);
+    return ensureUniqueRacerLanes(_deduplicateRacers(result));
   }
 
   /// Rejoint la course publique (ou passe en spectateur pré-inscrit si une course est déjà RUNNING)
@@ -2410,18 +2432,19 @@ class RaceController extends StateNotifier<RaceSessionState> {
     bool forceNonSpectator = false,
     bool forceZeroMetrics = false,
   }) {
+    final normalizedList = ensureUniqueRacerLanes(list);
     final trimmedUid = myUserId.trim();
-    if (trimmedUid.isEmpty || (!forceNonSpectator && state.isSpectatorOnly)) return list;
+    if (trimmedUid.isEmpty || (!forceNonSpectator && state.isSpectatorOnly)) return normalizedList;
     if (_containsLocalPlayerOrServerAlias(
-      list,
+      normalizedList,
       myUserId: trimmedUid,
       myAssignedLane: myAssignedLane,
     )) {
-      return list;
+      return normalizedList;
     }
 
     final usedLanes = <int>{
-      for (final r in list)
+      for (final r in normalizedList)
         if (r.lane > 0) r.lane,
     };
     var resolvedLane = myAssignedLane > 0 ? myAssignedLane : 1;
@@ -2436,7 +2459,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final safeDist = targetDist > 0 ? math.min(targetDist, localDist) : localDist;
 
     return [
-      ...list,
+      ...normalizedList,
       LiveRacerMetric(
         lane: resolvedLane,
         userId: trimmedUid,
@@ -2820,9 +2843,14 @@ class RaceController extends StateNotifier<RaceSessionState> {
     final preserveOfficialRanking =
         state.phase == RacePhase.finished && state.finalLeaderboard.isNotEmpty;
 
+    final resolvedMyLane = (localIdx >= 0 && merged[localIdx].lane > 0)
+        ? merged[localIdx].lane
+        : state.myAssignedLane;
+
     state = state.copyWith(
       phase: nextPhase,
       myUserId: resolvedMyUserId,
+      myAssignedLane: resolvedMyLane,
       isAbandoned: nextPhase == RacePhase.finished ? false : state.isAbandoned,
       localElapsedSeconds: frozenElapsed ?? state.localElapsedSeconds,
       racers: merged,

@@ -164,6 +164,7 @@ export async function buildPublicRacePayload(): Promise<any> {
   const rawParts = state.participants
     ? Array.from(state.participants.values()).filter((p: any) => !p.hasLeft && p.status !== "abandoned")
     : [];
+  const usedPublicLanes = new Set<number>();
   const participantsList = rawParts.map((p: any) => {
     const isBot = Boolean(p.isBot) || String(p.userId || "").startsWith("bot_");
     const isPaired = !isBot && Boolean(
@@ -171,8 +172,18 @@ export async function buildPublicRacePayload(): Promise<any> {
       p.deviceToken ||
       pairingService.isParticipantPaired({ userId: p.userId, deviceToken: p.deviceToken, deviceId: p.deviceId })
     );
+    let safeLane = Number(p.lane) || 0;
+    if (safeLane <= 0 || usedPublicLanes.has(safeLane)) {
+      safeLane = 1;
+      while (usedPublicLanes.has(safeLane)) {
+        safeLane++;
+      }
+      p.lane = safeLane;
+    }
+    usedPublicLanes.add(safeLane);
     return {
       ...p,
+      lane: safeLane,
       isBot,
       isPaired,
     };
@@ -434,6 +445,16 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
       }
     }
 
+    // Garantir une ligne d'eau strictement unique pour ce participant (jamais de fallback aveugle sur 1)
+    const assignedLane = raceManager.ensurePublicParticipantLane(
+      userId,
+      cleanUserName,
+      deviceId,
+      deviceToken,
+      identity.isPaired,
+      state
+    );
+
     // Le statut de départ : en attente si en LOBBY/COUNTDOWN, ou in_progress si reconnexion d'un joueur déjà engagé
     const playerStatus = isRunning ? "in_progress" : "waiting";
 
@@ -447,6 +468,7 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
         activityId: actualRaceId,
         userId,
         userName: finalName,
+        lane: assignedLane,
         country,
         raceMode: "race",
         targetDistance: state.targetDistance || 10000,
@@ -483,6 +505,15 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
       }
     } else {
       const finalName = cleanUserName || activity.userName || activity.get?.("userName");
+      userStore.recordActivity({
+        ...(typeof activity.toJSON === "function" ? activity.toJSON() : activity),
+        id: compositeId,
+        activityId: actualRaceId,
+        userId,
+        userName: finalName,
+        lane: assignedLane,
+        status: playerStatus,
+      });
       try {
         await activity.update({
           status: playerStatus,
@@ -490,8 +521,6 @@ export const joinRace = async (req: Request, res: Response): Promise<void> => {
         });
       } catch {}
     }
-
-    const assignedLane = state.participants?.get(userId)?.lane || 1;
 
     // Diffuser immédiatement la liste des kayaks mise à jour (mémoire + DB) aux clients web via WebSocket
     try {

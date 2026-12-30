@@ -374,6 +374,22 @@ class _RegattaWaterViewState extends State<RegattaWaterView> with SingleTickerPr
       }
       return true;
     });
+
+    // Garantir qu'aucun kayak conservé ne partage la même ligne d'eau qu'un kayak actif.
+    for (final entry in _boatsMap.entries) {
+      if (activeIds.contains(_normId(entry.key))) continue;
+      final retained = entry.value;
+      var safeLane = retained.assignedLane > 0 ? retained.assignedLane : 1;
+      if (usedLanes.contains(safeLane)) {
+        safeLane = 1;
+        while (usedLanes.contains(safeLane)) {
+          safeLane++;
+        }
+        retained.lane = safeLane;
+        retained.assignedLane = safeLane;
+      }
+      usedLanes.add(safeLane);
+    }
     _visibleLanePos.removeWhere((id, _) => !_boatsMap.containsKey(_normId(id)));
   }
 

@@ -1037,7 +1037,7 @@ export class RaceManager {
 
     if (race?.participants) {
       for (const [uid, p] of race.participants.entries()) {
-        if (p.lane && p.lane > 0 && !p.hasLeft && p.status !== "abandoned" && !usedLanes.has(p.lane)) {
+        if (p.lane && p.lane > 0 && !p.hasLeft && !usedLanes.has(p.lane)) {
           preassignedLanes.set(uid, p.lane);
           preassignedLanes.set(uid.toLowerCase(), p.lane);
           if (p.userId) {
@@ -1046,6 +1046,23 @@ export class RaceManager {
           }
           usedLanes.add(p.lane);
         }
+      }
+    }
+
+    // Réserver également les lignes explicites présentes sur les lignes d'activité
+    // (ex. joueur abandonné déjà retiré de race.participants) afin qu'aucun autre
+    // participant ne puisse se voir attribuer la même ligne.
+    for (const r of sortedRows) {
+      const getVal = (f: string) => (typeof r.get === "function" ? r.get(f) : r[f]);
+      const uid = String(getVal("userId") || "").trim();
+      if (!uid) continue;
+      const lower = uid.toLowerCase();
+      if (preassignedLanes.has(uid) || preassignedLanes.has(lower)) continue;
+      const rowLane = Number(getVal("lane") || 0);
+      if (rowLane > 0 && !usedLanes.has(rowLane)) {
+        preassignedLanes.set(uid, rowLane);
+        preassignedLanes.set(lower, rowLane);
+        usedLanes.add(rowLane);
       }
     }
 
@@ -2793,7 +2810,7 @@ export class RaceManager {
           pending.isPaired
         );
         if (accepted) {
-          const assignedLane = this.currentPublicRace.participants?.get(pending.userId)?.lane || 1;
+          const assignedLane = this.getPublicParticipantLane(pending.userId) || 1;
           const compositeId = `${raceId}_${pending.userId}`;
           const finalName = pending.userName || `Racer_${String(pending.userId).slice(-4)}`;
           const actRecord = {
@@ -2801,6 +2818,7 @@ export class RaceManager {
             activityId: raceId,
             userId: pending.userId,
             userName: finalName,
+            lane: assignedLane,
             raceMode: "race",
             targetDistance,
             status: "waiting",
@@ -2970,6 +2988,113 @@ export class RaceManager {
     });
   }
 
+  public findParticipantCaseInsensitive(
+    race: RaceState | null | undefined,
+    userId: string
+  ): { key: string; participant: PrivateParticipantInfo } | null {
+    if (!race?.participants || !userId) return null;
+    const direct = race.participants.get(userId);
+    if (direct) return { key: userId, participant: direct };
+    const targetLower = String(userId).trim().toLowerCase();
+    if (!targetLower) return null;
+    for (const [k, p] of race.participants.entries()) {
+      if (k.trim().toLowerCase() === targetLower || String(p.userId || "").trim().toLowerCase() === targetLower) {
+        return { key: k, participant: p };
+      }
+    }
+    return null;
+  }
+
+  public getPublicParticipantLane(userId: string, race?: RaceState | null): number {
+    const targetRace = race || this.currentPublicRace;
+    const found = this.findParticipantCaseInsensitive(targetRace, userId);
+    return found?.participant?.lane && found.participant.lane > 0 ? found.participant.lane : 0;
+  }
+
+  public allocateUniqueLaneForRace(
+    race: RaceState,
+    userId: string,
+    preferredLane?: number
+  ): number {
+    const targetLower = String(userId || "").trim().toLowerCase();
+    const usedLanes = new Set<number>();
+    const preserveAbandonedLanes = race.status === "RUNNING";
+
+    if (race.participants) {
+      for (const [k, p] of race.participants.entries()) {
+        const kLower = k.trim().toLowerCase();
+        const pLower = String(p.userId || "").trim().toLowerCase();
+        if (kLower === targetLower || pLower === targetLower) continue;
+        const isInactive = Boolean(p.hasLeft) || (!preserveAbandonedLanes && p.status === "abandoned");
+        if (p.lane && p.lane > 0 && !isInactive) {
+          usedLanes.add(p.lane);
+        }
+      }
+    }
+    if (race.pendingParticipants) {
+      for (const [k, p] of race.pendingParticipants.entries()) {
+        if (k.trim().toLowerCase() === targetLower) continue;
+        if (p.lane && p.lane > 0) usedLanes.add(p.lane);
+      }
+    }
+    for (const act of userStore.findActivitiesByRaceId(race.id)) {
+      const actUidLower = String(act?.userId || "").trim().toLowerCase();
+      const actLane = Number(act?.lane || 0);
+      const actAbandoned = act?.status === "abandoned";
+      if (actUidLower && actUidLower !== targetLower && actLane > 0 && (!actAbandoned || preserveAbandonedLanes)) {
+        usedLanes.add(actLane);
+      }
+    }
+
+    let assignedLane = preferredLane && preferredLane > 0 ? preferredLane : 0;
+    if (!assignedLane || usedLanes.has(assignedLane)) {
+      assignedLane = 1;
+      while (usedLanes.has(assignedLane)) {
+        assignedLane++;
+      }
+    }
+    return assignedLane;
+  }
+
+  public ensurePublicParticipantLane(
+    userId: string,
+    userName?: string,
+    deviceId?: string,
+    deviceToken?: string,
+    isPaired?: boolean,
+    race?: RaceState | null
+  ): number {
+    const targetRace = race || this.currentPublicRace;
+    if (!targetRace || !userId || userId === "anonymous") return 1;
+    if (!targetRace.participants) {
+      targetRace.participants = new Map();
+    }
+    const found = this.findParticipantCaseInsensitive(targetRace, userId);
+    const existing = found?.participant;
+    const assignedLane = this.allocateUniqueLaneForRace(targetRace, userId, existing?.lane);
+    if (existing) {
+      existing.lane = assignedLane;
+      if (found && found.key !== userId) {
+        targetRace.participants.delete(found.key);
+        targetRace.participants.set(userId, { ...existing, userId, lane: assignedLane });
+      }
+      return assignedLane;
+    }
+    const cleanName = userName && userName.trim().length > 0 && userName.trim() !== "Rameur_42"
+      ? userName.trim()
+      : `Racer_${userId.slice(-4)}`;
+    targetRace.participants.set(userId, {
+      userId,
+      userName: cleanName,
+      joinedAt: new Date(),
+      lane: assignedLane,
+      deviceId: deviceId ? String(deviceId).trim() : undefined,
+      deviceToken: deviceToken ? String(deviceToken).trim() : undefined,
+      isPaired: Boolean(isPaired),
+    });
+    return assignedLane;
+  }
+
   public notifyPlayerJoinedPublic(userId: string, userName?: string, deviceId?: string, deviceToken?: string, isPaired?: boolean): boolean {
     if (!this.currentPublicRace || !userId) return false;
     if (this.currentPublicRace.status === "LOBBY" || this.currentPublicRace.status === "COUNTDOWN") {
@@ -2983,16 +3108,18 @@ export class RaceManager {
       const cleanName = userName && userName.trim().length > 0 && userName.trim() !== "Rameur_42"
         ? userName.trim()
         : `Racer_${userId.slice(-4)}`;
+      const targetLower = String(userId).trim().toLowerCase();
 
       let freedLane: number | undefined;
-      // Recherche d'un éventuel doublon antérieur pour cette même montre physique ou ce même utilisateur
-      for (const [existingId, p] of this.currentPublicRace.participants.entries()) {
+      // Recherche d'un éventuel doublon antérieur pour cette même montre physique ou ce même utilisateur (insensible à la casse)
+      for (const [existingId, p] of Array.from(this.currentPublicRace.participants.entries())) {
+        const sameUidIgnoreCase = existingId !== userId && existingId.trim().toLowerCase() === targetLower;
         if (existingId !== userId) {
           const matchDevice = Boolean(cleanDeviceId && p.deviceId && p.deviceId === cleanDeviceId);
           const matchToken = Boolean(cleanDeviceToken && p.deviceToken && p.deviceToken === cleanDeviceToken);
-          // Si même montre physique ou même token de session/device
-          if (matchDevice || matchToken) {
-            console.log(`[RaceManager] Détection tentative multiple pour montre ${cleanDeviceId}. Remplacement de ${existingId} par ${userId}`);
+          // Si même utilisateur (casse différente), même montre physique ou même token de session/device
+          if (sameUidIgnoreCase || matchDevice || matchToken) {
+            console.log(`[RaceManager] Détection tentative multiple pour montre ${cleanDeviceId || existingId}. Remplacement de ${existingId} par ${userId}`);
             freedLane = p.lane;
             this.currentPublicRace.participants.delete(existingId);
             userStore.deleteActivityById(`${this.currentPublicRace.id}_${existingId}`);
@@ -3014,26 +3141,11 @@ export class RaceManager {
         return false;
       }
 
-      let assignedLane = existingPart?.lane || freedLane || 0;
-      const usedLanes = new Set<number>();
-      for (const p of this.currentPublicRace.participants.values()) {
-        if (p.userId !== userId && p.lane && p.lane > 0 && !p.hasLeft && p.status !== "abandoned") {
-          usedLanes.add(p.lane);
-        }
-      }
-      for (const act of userStore.findActivitiesByRaceId(this.currentPublicRace.id)) {
-        const actUid = String(act?.userId || "");
-        const actLane = Number(act?.lane || 0);
-        if (actUid !== userId && actLane > 0 && act?.status !== "abandoned") {
-          usedLanes.add(actLane);
-        }
-      }
-      if (!assignedLane || assignedLane <= 0 || usedLanes.has(assignedLane)) {
-        assignedLane = 1;
-        while (usedLanes.has(assignedLane)) {
-          assignedLane++;
-        }
-      }
+      const assignedLane = this.allocateUniqueLaneForRace(
+        this.currentPublicRace,
+        userId,
+        existingPart?.lane || freedLane
+      );
 
       this.currentPublicRace.participants.set(userId, {
         userId,

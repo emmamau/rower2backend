@@ -444,6 +444,25 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
       }
       return true;
     });
+
+    // Garantir qu'aucun kayak conservé (ex. joueur local ou abandonné absent du dernier paquet)
+    // ne partage la même ligne d'eau qu'un autre kayak actif.
+    for (final entry in _boats.entries) {
+      if (activeIds.contains(_normId(entry.key))) continue;
+      final retained = entry.value;
+      var safeLane = retained.lane > 0 ? retained.lane : 1;
+      if (usedLanes.contains(safeLane)) {
+        safeLane = 1;
+        while (usedLanes.contains(safeLane)) {
+          safeLane++;
+        }
+        retained.lane = safeLane;
+      }
+      usedLanes.add(safeLane);
+      if (safeLane > maxAssigned) {
+        maxAssigned = safeLane;
+      }
+    }
     _maxLanes = maxAssigned;
   }
 

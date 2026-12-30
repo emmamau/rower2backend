@@ -1457,9 +1457,11 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
     }
     const now = performance.now();
     const activeIds = new Set<string>();
+    const usedLanes = new Set<number>();
 
     this.racers.forEach((r, idx) => {
-      activeIds.add(r.userId);
+      const incomingUidLower = String(r.userId || '').trim().toLowerCase();
+      if (!incomingUidLower) return;
       const rawDistVal = Number(r.exactDist ?? r.dist ?? 0);
       const safeRawDist = Number.isFinite(rawDistVal) ? Math.max(0, rawDistVal) : 0;
       const clampedDist = this.targetDistance > 0
@@ -1467,7 +1469,7 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         : safeRawDist;
       const isFinished = r.status === 'finished' || (r.status as string) === 'completed' || (this.targetDistance > 0 && clampedDist >= this.targetDistance);
       const effectiveDist = isFinished && this.targetDistance > 0 ? this.targetDistance : clampedDist;
-      const isBot = Boolean(r.isBot || String(r.userId || '').toLowerCase().startsWith('bot_') || /\(bot\)/i.test(String(r.name || '')));
+      const isBot = Boolean(r.isBot || incomingUidLower.startsWith('bot_') || /\(bot\)/i.test(String(r.name || '')));
       const targetSpeedMs = isFinished
         ? 0
         : this.computeFtmsTargetSpeedMs({
@@ -1483,20 +1485,27 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       let boat = this.boatsMap.get(r.userId);
       let resolvedBoatKey = r.userId;
       if (!boat) {
-        const lowerUid = String(r.userId || '').trim().toLowerCase();
         for (const [k, b] of this.boatsMap.entries()) {
-          if (String(k || '').trim().toLowerCase() === lowerUid) {
+          if (String(k || '').trim().toLowerCase() === incomingUidLower) {
             boat = b;
             resolvedBoatKey = k;
             break;
           }
         }
       }
+      if (activeIds.has(resolvedBoatKey)) return;
       activeIds.add(resolvedBoatKey);
       const racerKayak = (r.userId === this.activeUserId && this.myKayakCustomization)
         ? this.myKayakCustomization
         : r.kayak;
-      const assignedLane = Number(r.lane) || (idx + 1);
+      let assignedLane = Number(r.lane) > 0 ? Number(r.lane) : (boat?.assignedLane || 0);
+      if (assignedLane <= 0 || usedLanes.has(assignedLane)) {
+        assignedLane = 1;
+        while (usedLanes.has(assignedLane)) {
+          assignedLane++;
+        }
+      }
+      usedLanes.add(assignedLane);
       const initialLaneIdx = Math.max(0, assignedLane - 1);
 
       if (!boat) {
@@ -1536,9 +1545,9 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
         if (r.name && (!boat.name || !isGarminTech(r.name) || isGarminTech(boat.name))) {
           boat.name = r.name;
         }
-        if (r.lane && Number(r.lane) > 0) {
-          boat.lane = Number(r.lane);
-          boat.assignedLane = Number(r.lane);
+        if (assignedLane > 0) {
+          boat.lane = assignedLane;
+          boat.assignedLane = assignedLane;
         }
         boat.isBot = isBot;
         boat.isPaired = Boolean(r.isPaired);
@@ -1617,11 +1626,32 @@ export class RegattaCanvasComponent implements AfterViewInit, OnDestroy, OnChang
       if (!activeIds.has(existingId)) {
         // Ne jamais supprimer le kayak du joueur actif ni un kayak abandonné pendant une course active
         if (this.isRaceActive && (this.isSameUserId(existingId, this.activeUserId) || boat.status === 'abandoned')) {
+          let safeRetainedLane = Number(boat.assignedLane || boat.lane) || 1;
+          if (usedLanes.has(safeRetainedLane)) {
+            safeRetainedLane = 1;
+            while (usedLanes.has(safeRetainedLane)) {
+              safeRetainedLane++;
+            }
+            boat.lane = safeRetainedLane;
+            boat.assignedLane = safeRetainedLane;
+          }
+          usedLanes.add(safeRetainedLane);
           continue;
         }
         const timeSinceLastPacket = now - (boat.lastPacketTime || 0);
         if (timeSinceLastPacket > gracePeriodMs) {
           this.boatsMap.delete(existingId);
+        } else {
+          let safeGraceLane = Number(boat.assignedLane || boat.lane) || 1;
+          if (usedLanes.has(safeGraceLane)) {
+            safeGraceLane = 1;
+            while (usedLanes.has(safeGraceLane)) {
+              safeGraceLane++;
+            }
+            boat.lane = safeGraceLane;
+            boat.assignedLane = safeGraceLane;
+          }
+          usedLanes.add(safeGraceLane);
         }
       }
     }

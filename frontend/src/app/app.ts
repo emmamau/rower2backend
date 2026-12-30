@@ -6468,6 +6468,27 @@ export class AppComponent implements OnInit, OnDestroy {
     const isRaceActive = Boolean(this.isRaceActive || this.activePrivateRoom?.race?.status === 'RUNNING');
     this.lastSocketUpdateAtMs = Date.now();
 
+    const targetUidLower = String(targetUserId || '').trim().toLowerCase();
+
+    // Résoudre une ligne strictement libre (ne jamais superposer un humain à un bot ni écraser un autre joueur)
+    const usedLanesForInstall = new Set<number>();
+    for (const m of this.liveMetricsList) {
+      if (String(m.userId || '').trim().toLowerCase() === targetUidLower) continue;
+      const ml = Number(m.lane) || 0;
+      if (ml > 0) usedLanesForInstall.add(ml);
+    }
+    const existingSelfMetric = this.liveMetricsList.find(
+      (m) => String(m.userId || '').trim().toLowerCase() === targetUidLower
+    );
+    let safeAssignedLane = assigned > 0 ? assigned : (Number(existingSelfMetric?.lane) || 1);
+    if (safeAssignedLane <= 0 || usedLanesForInstall.has(safeAssignedLane)) {
+      safeAssignedLane = 1;
+      while (usedLanesForInstall.has(safeAssignedLane)) {
+        safeAssignedLane++;
+      }
+    }
+    this.myAssignedLane = safeAssignedLane;
+
     // Synchroniser également la liste locale des participants du salon privé pour que les polls HTTP / WebSocket ultérieurs conservent le kayak engagé
     const syncRoomParticipants = (roomObj: any) => {
       if (!roomObj?.race) return;
@@ -6476,14 +6497,14 @@ export class AppComponent implements OnInit, OnDestroy {
       }
       const parts: any[] = roomObj.race.participants;
       const existingPartIdx = parts.findIndex((p: any) =>
-        p && (p.userId === targetUserId || (!this.isBotRacer(p) && Number(p.lane) === assigned))
+        p && String(p.userId || '').trim().toLowerCase() === targetUidLower
       );
       const updatedPart = {
         ...(existingPartIdx >= 0 ? parts[existingPartIdx] : {}),
         userId: targetUserId,
         userName: displayName,
         name: displayName,
-        lane: assigned,
+        lane: safeAssignedLane,
         ready: true,
         pinValidated: true,
         connectionState: 'READY',
@@ -6507,9 +6528,11 @@ export class AppComponent implements OnInit, OnDestroy {
     }
 
     // Mettre à jour ou insérer dans liveMetricsList pour affichage immédiat sur le plan d'eau
-    const existingIndex = this.liveMetricsList.findIndex(m => m.userId === targetUserId || (!this.isBotRacer(m) && m.lane === assigned));
+    const existingIndex = this.liveMetricsList.findIndex(
+      (m) => String(m.userId || '').trim().toLowerCase() === targetUidLower
+    );
     const metricEntry: LiveRacerMetric = {
-      lane: assigned,
+      lane: safeAssignedLane,
       userId: targetUserId,
       name: displayName,
       dist: 0,
@@ -8088,13 +8111,19 @@ export class AppComponent implements OnInit, OnDestroy {
         (this.activePrivateRoom.race?.id === update.raceId || this.activePrivateRoom.code === update.raceId)
       );
       if (isOtherParticipantJoinedActiveRoom) {
-        const usedLanes = new Set(this.liveMetricsList.map(m => Number(m.lane) || 0).filter(l => l > 0));
+        const otherUidLower = updateUserId.toLowerCase();
+        const usedLanes = new Set(
+          this.liveMetricsList
+            .filter(m => String(m.userId || '').trim().toLowerCase() !== otherUidLower)
+            .map(m => Number(m.lane) || 0)
+            .filter(l => l > 0)
+        );
         let resolvedOtherLane = assignedLaneVal > 0 ? assignedLaneVal : 1;
-        if (assignedLaneVal <= 0) {
+        if (resolvedOtherLane <= 0 || usedLanes.has(resolvedOtherLane)) {
+          resolvedOtherLane = 1;
           while (usedLanes.has(resolvedOtherLane)) resolvedOtherLane++;
         }
         const otherDisplayName = updateUserName || updateUserId || `Kayakiste L${resolvedOtherLane}`;
-        const otherUidLower = updateUserId.toLowerCase();
         const isOtherReady = update?.['ready'] === true || update?.['connectionState'] === 'READY';
         this.lastSocketUpdateAtMs = Date.now();
         const syncOtherInRoom = (roomObj: any) => {
