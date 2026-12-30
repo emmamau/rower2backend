@@ -2,6 +2,7 @@ package com.rowerrace.appmobile
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.bluetooth.*
 import android.bluetooth.le.AdvertiseCallback
 import android.bluetooth.le.AdvertiseData
@@ -16,14 +17,13 @@ import android.os.ParcelUuid
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import io.flutter.embedding.android.FlutterActivity
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-class FtmsBlePeripheral(private val activity: FlutterActivity) :
+class FtmsBlePeripheral(private val activity: Activity) :
     MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
 
     companion object {
