@@ -197,9 +197,11 @@ class _Regatta3DHudOverlayState extends ConsumerState<Regatta3DHudOverlay> {
       180.0,
       screenSize.width - cutoutPadding.left - cutoutPadding.right - 24.0,
     );
+    // Largeur réduite d'au moins 1/4 par rapport à la demi-largeur (50% -> 36%)
+    // afin de laisser le rameur central parfaitement visible dans la vue 3D.
     final powerChartWidth = math.min(
       availableWidth,
-      math.max(180.0, screenSize.width * 0.50),
+      math.max(180.0, screenSize.width * 0.36),
     );
     final powerChartHeight = math.max(76.0, screenSize.height * 0.20);
     final activeChartMetrics =

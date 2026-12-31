@@ -294,7 +294,6 @@ class FtmsBlePeripheral(private val activity: Activity) :
             gattServer?.close()
         } catch (_: Exception) {
         }
-        FtmsBroadcastForegroundService.stop(activity.applicationContext)
         gattServer = null
         rowerDataChar = null
         trainingStatusChar = null
@@ -359,7 +358,6 @@ class FtmsBlePeripheral(private val activity: Activity) :
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings?) {
             Log.d(TAG, "onStartSuccess: advertising active")
             isAdvertising = true
-            FtmsBroadcastForegroundService.start(activity.applicationContext)
             emitStatus()
             val pending = pendingStartResult
             pendingStartResult = null

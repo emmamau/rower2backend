@@ -176,6 +176,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
+    final cardFinder = find.byKey(const Key('floating_leaderboard_card'));
+    expect(cardFinder, findsOneWidget);
+    final cardDeco = tester.widget<Container>(cardFinder).decoration as BoxDecoration;
+    expect(cardDeco.color!.opacity, lessThan(0.70));
+    expect(cardDeco.color!.opacity, greaterThanOrEqualTo(0.45));
     expect(find.text('06:42'), findsOneWidget);
     expect(find.text('1:05:12'), findsOneWidget);
     expect(find.text('1650m'), findsOneWidget);

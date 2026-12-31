@@ -9,8 +9,6 @@
     <!-- Permissions Notifications (Android 13+ API 33+) & Rappels locaux -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
     <!-- Permissions Bluetooth Low Energy (Android 12+ API 31+) -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
@@ -88,10 +86,6 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
-        <service
-            android:name=".FtmsBroadcastForegroundService"
-            android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

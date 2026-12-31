@@ -362,17 +362,18 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
       child: Material(
         color: Colors.transparent,
         child: Container(
+          key: const Key('floating_leaderboard_card'),
           width: widget.showPlayerMeta ? 324 : 272,
           constraints: const BoxConstraints(maxHeight: 260),
           decoration: BoxDecoration(
-            color: const Color(0xEB0A1426),
+            color: const Color(0xFF0A1426).withOpacity(0.56),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.cyan.withOpacity(0.55), width: 1.2),
+            border: Border.all(color: AppColors.cyan.withOpacity(0.45), width: 1.1),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.65),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
+                color: Colors.black.withOpacity(0.30),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
@@ -390,7 +391,7 @@ class _RegattaFloatingLeaderboardState extends ConsumerState<RegattaFloatingLead
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF10203A),
+                    color: const Color(0xFF10203A).withOpacity(0.62),
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(11)),
                     border: Border(
                       bottom: BorderSide(color: AppColors.cyan.withOpacity(0.25)),

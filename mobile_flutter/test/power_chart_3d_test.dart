@@ -278,7 +278,7 @@ void main() {
 
   group('Regatta3DHudOverlay single multi-metric chart popup', () {
     testWidgets(
-      'displays toggle icons on power/pace/spm/hr, cumulates all 4 on one popup (50% x 20% above HUD) and switches scale/type without overflow',
+      'displays toggle icons on power/pace/spm/hr, cumulates all 4 on one compact translucent popup (36% x 20% above HUD) and switches scale/type without overflow',
       (tester) async {
         const viewport = Size(844, 390);
         tester.view.physicalSize = viewport;
@@ -402,15 +402,20 @@ void main() {
         expect(find.byKey(const Key('power_chart_3d_popup')), findsOneWidget);
         expect(find.byKey(const Key('power_chart_3d_canvas')), findsOneWidget);
 
-        final popupRect = tester.getRect(find.byKey(const Key('power_chart_3d_popup')));
+        final popupFinder = find.byKey(const Key('power_chart_3d_popup'));
+        final popupRect = tester.getRect(popupFinder);
+        final popupContainer = tester.widget<Container>(popupFinder);
+        final popupDecoration = popupContainer.decoration as BoxDecoration;
         final leftHudTop = tester.getRect(find.byKey(const Key('hud_3d_left_card'))).top;
         final rightHudTop = tester.getRect(find.byKey(const Key('hud_3d_right_card'))).top;
         final hudTop = leftHudTop < rightHudTop ? leftHudTop : rightHudTop;
 
-        expect(popupRect.width, closeTo(viewport.width * 0.50, 2.0));
+        expect(popupRect.width, closeTo(viewport.width * 0.36, 2.0));
         expect(popupRect.height, closeTo(viewport.height * 0.20, 2.0));
-        expect(popupRect.left, greaterThanOrEqualTo(viewport.width * 0.45));
+        expect(popupRect.left, greaterThanOrEqualTo(viewport.width * 0.60));
         expect(popupRect.bottom, lessThanOrEqualTo(hudTop));
+        expect(popupDecoration.color!.opacity, lessThan(0.70));
+        expect(popupDecoration.color!.opacity, greaterThanOrEqualTo(0.45));
 
         // Cumulate Power, SPM and Heart Rate onto the same single popup
         await tester.tap(powerToggle);

@@ -67,8 +67,8 @@ String formatChart3DAxisTick(RegattaMetricKey metric, double value) {
 
 /// Popup unique de suivi des métriques instantanées coup par coup dans la vue 3D
 /// (Puissance, Allure /500m, Cadence SPM, Cardio BPM — individuel ou cumulé).
-/// Affiché sur la moitié droite de l'écran, juste au-dessus du HUD inférieur,
-/// sur une hauteur d'un cinquième de l'écran.
+/// Affiché à droite juste au-dessus du HUD inférieur sur une largeur compacte (36 %)
+/// avec un fond semi-transparent pour garder le rameur et le plan d'eau visibles.
 class PowerChart3DOverlay extends ConsumerWidget {
   final List<StrokePowerSample> samples;
   final RowingMetrics liveMetrics;
@@ -160,16 +160,16 @@ class PowerChart3DOverlay extends ConsumerWidget {
       height: height,
       padding: const EdgeInsets.fromLTRB(7, 4, 7, 4),
       decoration: BoxDecoration(
-        color: const Color(0xFF070F1F).withOpacity(0.84),
+        color: const Color(0xFF070F1F).withOpacity(0.56),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: borderAccent.withOpacity(0.55),
-          width: 1.2,
+          color: borderAccent.withOpacity(0.45),
+          width: 1.1,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.50),
-            blurRadius: 12,
+            color: Colors.black.withOpacity(0.28),
+            blurRadius: 10,
             offset: const Offset(0, 2),
           ),
         ],
