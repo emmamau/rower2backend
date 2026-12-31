@@ -262,6 +262,11 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         } else if (state == RowerView.STATE_COUNTDOWN_5S) {
             return true;
         } else if (state == RowerView.STATE_RACING || state == RowerView.STATE_LATE_JOIN) {
+            if (_bleDelegate.isFlutterLiveIdle()) {
+                // Mode 2 : aucun chrono demarre par Flutter -> sortie directe vers le menu
+                _bleDelegate.exitFlutterFtmsReceiverToMenu();
+                return true;
+            }
             _bleDelegate.pauseSession();
             return true;
         } else if (state == RowerView.STATE_PAUSED) {
@@ -520,6 +525,11 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             _bleDelegate.leaveCurrentRaceOrSalon();
             return true;
         } else if (state == RowerView.STATE_RACING || state == RowerView.STATE_LATE_JOIN) {
+            if (_bleDelegate.isFlutterLiveIdle()) {
+                // Mode 2 : aucun chrono demarre par Flutter -> sortie directe vers le menu
+                _bleDelegate.exitFlutterFtmsReceiverToMenu();
+                return true;
+            }
             _bleDelegate.pauseSession();
             return true;
         } else if (state == RowerView.STATE_PAUSED) {

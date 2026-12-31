@@ -2452,6 +2452,9 @@ class _BleScannerSheetState extends ConsumerState<BleScannerSheet> {
     if (broadcast.errorMessage != null) {
       accentColor = Colors.redAccent;
       statusText = broadcast.errorMessage!;
+    } else if (!broadcast.isEnabled && ref.watch(garminPairingProvider).isPaired) {
+      accentColor = AppColors.textMuted;
+      statusText = i18n.t('ble_broadcast_off_paired');
     } else if (!broadcast.isEnabled) {
       accentColor = AppColors.textMuted;
       statusText = i18n.t('ble_broadcast_off');

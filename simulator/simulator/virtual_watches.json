@@ -4,6 +4,8 @@
   "spoof_garmin_signature": true,
   "auto_sync_on_engage": true,
   "first_stroke_auto_delay_sec": 3.0,
+  "telegram_bot_token": "9007052715:AAGWWk2ty4WqSfbl8pBGq3BN1qyu_T4J1iQ",
+  "telegram_allowed_chat_ids": "9241651502",
   "watches": {
     "1": {
       "user_id": "lea_01",

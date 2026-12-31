@@ -1150,6 +1150,7 @@ const Map<String, String> stringsNl = {
   'ble_broadcast_connected': 'Horloge verbonden ({count})',
   'ble_broadcast_active': 'Actief ({name})',
   'ble_broadcast_err_start': 'Kan BLE FTMS-uitzending niet starten.',
+  'ble_broadcast_off_paired': 'Uitzending uit: horloge gekoppeld via PIN (Modus 1). Ontkoppel het horloge in de app voor Modus 2.',
   'ble_broadcast_err_code': 'Bluetooth-fout ({code})',
   'ble_broadcast_err_unavailable': 'BLE-uitzending is niet beschikbaar op dit apparaat.',
   'garmin_pin_err_generate': 'Kan geen Garmin PIN-code genereren.',

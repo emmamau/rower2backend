@@ -1150,6 +1150,7 @@ const Map<String, String> stringsDe = {
   'ble_broadcast_connected': 'Uhr verbunden ({count})',
   'ble_broadcast_active': 'Aktiv ({name})',
   'ble_broadcast_err_start': 'BLE FTMS-Übertragung konnte nicht gestartet werden.',
+  'ble_broadcast_off_paired': 'Übertragung deaktiviert : Uhr per PIN gekoppelt (Modus 1). Uhr in der App entkoppeln, um Modus 2 zu nutzen.',
   'ble_broadcast_err_code': 'Bluetooth-Fehler ({code})',
   'ble_broadcast_err_unavailable': 'BLE-Übertragung ist auf diesem Gerät nicht verfügbar.',
   'garmin_pin_err_generate': 'Garmin-PIN konnte nicht erstellt werden.',

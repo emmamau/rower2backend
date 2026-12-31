@@ -1150,6 +1150,7 @@ const Map<String, String> stringsIt = {
   'ble_broadcast_connected': 'Orologio connesso ({count})',
   'ble_broadcast_active': 'Attivo ({name})',
   'ble_broadcast_err_start': 'Impossibile avviare la trasmissione BLE FTMS.',
+  'ble_broadcast_off_paired': 'Trasmissione disattivata: orologio abbinato con PIN (Modo 1). Scollega l\'orologio nell\'app per usare il Modo 2.',
   'ble_broadcast_err_code': 'Errore Bluetooth ({code})',
   'ble_broadcast_err_unavailable': 'Trasmissione BLE non disponibile su questo dispositivo.',
   'garmin_pin_err_generate': 'Impossibile generare il codice PIN Garmin.',
