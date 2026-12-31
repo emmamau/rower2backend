@@ -87,6 +87,15 @@ class _FakeApiClient implements ApiClient {
   }
 
   @override
+  Future<Response> getWaterBrandingSettings() async {
+    return Response(
+      requestOptions: RequestOptions(path: '/api/race/water-branding'),
+      statusCode: 200,
+      data: {'success': true, 'waterBrandingEnabled': true},
+    );
+  }
+
+  @override
   Future<Response> getGarminPairingStatus({
     String? userId,
     String? pairingCode,
@@ -196,6 +205,9 @@ class _FakeSocketService implements RealtimeSocketService {
 
   @override
   Stream<Map<String, dynamic>> get garminPairedStream => garminPairedController.stream;
+
+  @override
+  Stream<Map<String, dynamic>> get platformSettingsUpdatedStream => const Stream.empty();
 
   @override
   String? get socketId => 'sock_exit_test';

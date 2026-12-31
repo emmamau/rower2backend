@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -198,7 +199,12 @@ class SubmergedWaterBrandingCache {
         built,
         ui.TileMode.clamp,
         ui.TileMode.clamp,
-        Matrix4.identity().storage,
+        Float64List.fromList(const <double>[
+          1.0, 0.0, 0.0, 0.0,
+          0.0, 1.0, 0.0, 0.0,
+          0.0, 0.0, 1.0, 0.0,
+          0.0, 0.0, 0.0, 1.0,
+        ]),
       );
       onReady?.call();
     } catch (_) {

@@ -163,6 +163,9 @@ class _FakeSocketService implements RealtimeSocketService {
   Stream<Map<String, dynamic>> get falseStartStream => falseStartController.stream;
 
   @override
+  Stream<Map<String, dynamic>> get platformSettingsUpdatedStream => const Stream.empty();
+
+  @override
   Stream<Map<String, dynamic>> get garminPairedStream => garminPairedController.stream;
 
   @override
