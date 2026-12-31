@@ -25,6 +25,11 @@ import {
   normalizeEmailLang,
   resolveRecipientEmailLang,
 } from "../utils/email-i18n.util";
+import {
+  ADMIN_EMAIL_CONTACT_ADDRESS,
+  getAdminEmailSignatureCopy,
+  sanitizeAdminEmailCtaUrl,
+} from "../utils/admin-email-templates.util";
 
 export {
   EmailLang,
@@ -43,10 +48,36 @@ export interface EmailAttachment {
 export interface EmailPayload {
   to: string;
   bcc?: string | string[];
+  replyTo?: string;
   subject: string;
   text: string;
   html?: string;
   attachments?: EmailAttachment[];
+}
+
+export interface AdminDirectEmailParams {
+  to: string;
+  recipientName: string;
+  subject: string;
+  message: string;
+  lang?: string;
+  includeGreeting?: boolean;
+  ctaText?: string;
+  ctaUrl?: string;
+  isTest?: boolean;
+  bccAddress?: string;
+}
+
+export interface RenderedAdminDirectEmail {
+  to: string;
+  bcc?: string;
+  replyTo: string;
+  lang: EmailLang;
+  subject: string;
+  html: string;
+  text: string;
+  ctaText?: string;
+  ctaUrl?: string;
 }
 
 export interface RoomInvitationEmailParams {
@@ -331,16 +362,29 @@ export class EmailService {
   public async sendEmail(payload: EmailPayload): Promise<{ success: boolean; messageId: string }> {
     const messageId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
+    const normalizedTo = (payload.to || "").trim().toLowerCase();
     let effectiveBcc: string | string[] | undefined = payload.bcc;
-    if (!effectiveBcc && this.bccEnabled && this.bccAddress) {
-      const normalizedTo = (payload.to || "").trim().toLowerCase();
+    if (effectiveBcc) {
+      if (Array.isArray(effectiveBcc)) {
+        const filtered = effectiveBcc
+          .map((addr) => String(addr || "").trim())
+          .filter((addr) => addr.length > 0 && addr.toLowerCase() !== normalizedTo);
+        effectiveBcc = filtered.length > 0 ? filtered : undefined;
+      } else {
+        const trimmedBcc = String(effectiveBcc).trim();
+        effectiveBcc =
+          trimmedBcc.length > 0 && trimmedBcc.toLowerCase() !== normalizedTo
+            ? trimmedBcc
+            : undefined;
+      }
+    } else if (this.bccEnabled && this.bccAddress) {
       const normalizedBcc = this.bccAddress.trim().toLowerCase();
       if (normalizedBcc && normalizedTo !== normalizedBcc) {
         effectiveBcc = this.bccAddress.trim();
       }
     }
 
-    const loggedPayload: EmailPayload = effectiveBcc ? { ...payload, bcc: effectiveBcc } : payload;
+    const loggedPayload: EmailPayload = effectiveBcc ? { ...payload, bcc: effectiveBcc } : { ...payload, bcc: undefined };
     this.sentEmailsLog.push(loggedPayload);
 
     const config = getEmailConfig();
@@ -356,6 +400,9 @@ export class EmailService {
         };
         if (effectiveBcc) {
           reqBody.bcc = effectiveBcc;
+        }
+        if (payload.replyTo) {
+          reqBody.reply_to = payload.replyTo;
         }
         if (payload.attachments && payload.attachments.length > 0) {
           reqBody.attachments = payload.attachments.map((att) => ({
@@ -1541,6 +1588,118 @@ export class EmailService {
 
     const res = await this.sendEmail({ to: params.to, subject, text, html });
     return res.success;
+  }
+
+  /**
+   * Prépare le rendu HTML (gabarit Cyber/Sport + logo RowerRace) et texte d'un e-mail
+   * envoyé directement par l'administrateur à un joueur, avec signature Emma et CCI contact@rowerrace.com.
+   */
+  public renderAdminDirectEmail(params: AdminDirectEmailParams): RenderedAdminDirectEmail {
+    const config = getEmailConfig();
+    const resolvedLang = normalizeEmailLang(params.lang);
+    const sig = getAdminEmailSignatureCopy(resolvedLang);
+    const includeGreeting = params.includeGreeting !== false;
+    const rawRecipientName = (params.recipientName || "").trim() || getDefaultRowerLabel(resolvedLang);
+    const safeRecipientName = escapeHtml(rawRecipientName);
+
+    const cleanSubject = String(params.subject || "").trim();
+    const finalSubject = params.isTest ? `[TEST] ${cleanSubject}` : cleanSubject;
+    const normalizedMessage = String(params.message || "").replace(/\r\n/g, "\n").trim();
+
+    const paragraphs = normalizedMessage
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0);
+
+    const messageHtml = paragraphs
+      .map(
+        (p) =>
+          `<p style="margin: 0 0 16px 0; color: #e2e8f0; line-height: 1.65;">${escapeHtml(p).replace(/\n/g, "<br>")}</p>`
+      )
+      .join("\n");
+
+    const greetingHtml = includeGreeting
+      ? `<h2 style="color: #ffffff; font-size: 20px; margin-top: 0; margin-bottom: 18px;">${sig.greetingHtml(safeRecipientName)}</h2>`
+      : "";
+
+    const signatureHtml = `
+      <div style="margin-top: 26px; padding-top: 18px; border-top: 1px solid rgba(0, 240, 255, 0.22);">
+        <p style="margin: 0 0 6px 0; color: #94a3b8; font-size: 14px;">${escapeHtml(sig.closing)}</p>
+        <p style="margin: 0; color: #ffffff; font-size: 16px; font-weight: 800; letter-spacing: 0.4px;">
+          ${escapeHtml(sig.signerName)}
+        </p>
+        <p style="margin: 2px 0 0 0; color: ${BRAND_COLORS.cyan}; font-size: 13px; font-weight: 600;">
+          ${escapeHtml(sig.signerRole)}
+        </p>
+      </div>
+    `;
+
+    const safeCtaText = String(params.ctaText || "").trim();
+    const safeCtaUrl = sanitizeAdminEmailCtaUrl(params.ctaUrl, config.frontendUrl);
+    const hasCta = Boolean(safeCtaText && safeCtaUrl);
+
+    const preheaderText = normalizedMessage.replace(/\s+/g, " ").slice(0, 140) || cleanSubject;
+    const html = renderCyberEmailHtml({
+      title: finalSubject,
+      preheader: preheaderText,
+      bodyContentHtml: `${greetingHtml}${messageHtml}${signatureHtml}`,
+      ctaText: hasCta ? escapeHtml(safeCtaText) : undefined,
+      ctaUrl: hasCta && safeCtaUrl ? safeCtaUrl : undefined,
+      securityNote: escapeHtml(sig.replyNote),
+      lang: resolvedLang,
+    });
+
+    const textParts: string[] = [];
+    if (includeGreeting) {
+      textParts.push(sig.greeting(rawRecipientName));
+    }
+    textParts.push(normalizedMessage);
+    if (hasCta && safeCtaUrl) {
+      textParts.push(`${safeCtaText}: ${safeCtaUrl}`);
+    }
+    textParts.push(`${sig.closing}\n${sig.signerName}\n${sig.signerRole}`);
+    const text = textParts.join("\n\n");
+
+    const targetContact = (params.bccAddress || ADMIN_EMAIL_CONTACT_ADDRESS).trim() || ADMIN_EMAIL_CONTACT_ADDRESS;
+    const effectiveTo = params.isTest ? targetContact : params.to.trim();
+    const effectiveBcc =
+      params.isTest || effectiveTo.toLowerCase() === targetContact.toLowerCase()
+        ? undefined
+        : targetContact;
+
+    return {
+      to: effectiveTo,
+      bcc: effectiveBcc,
+      replyTo: targetContact,
+      lang: resolvedLang,
+      subject: finalSubject,
+      html,
+      text,
+      ctaText: hasCta ? safeCtaText : undefined,
+      ctaUrl: hasCta && safeCtaUrl ? safeCtaUrl : undefined,
+    };
+  }
+
+  /**
+   * Envoie un e-mail personnalisé de l'administrateur vers un joueur (avec CCI contact@rowerrace.com).
+   */
+  public async sendAdminDirectEmail(
+    params: AdminDirectEmailParams
+  ): Promise<{ success: boolean; messageId: string; rendered: RenderedAdminDirectEmail }> {
+    const rendered = this.renderAdminDirectEmail(params);
+    const res = await this.sendEmail({
+      to: rendered.to,
+      bcc: rendered.bcc,
+      replyTo: rendered.replyTo,
+      subject: rendered.subject,
+      text: rendered.text,
+      html: rendered.html,
+    });
+    return {
+      success: res.success,
+      messageId: res.messageId,
+      rendered,
+    };
   }
 
   public getSentEmails(): EmailPayload[] {

@@ -75,7 +75,68 @@ export interface AdminUserDetailsResponse {
       model?: string;
       pairedAt?: string;
     } | null;
+    sentEmails?: AdminSentEmailItem[];
   };
+}
+
+export type AdminEmailLang = 'fr' | 'en' | 'de' | 'es' | 'it' | 'pt' | 'nl';
+
+export interface AdminSentEmailItem {
+  id?: number;
+  userId: string;
+  recipientEmail: string;
+  bccEmail?: string | null;
+  lang: string;
+  subject: string;
+  bodyPreview: string;
+  ctaText?: string | null;
+  ctaUrl?: string | null;
+  templateKey?: string | null;
+  isTest: boolean;
+  sentByAdminId?: string | null;
+  resendMessageId?: string | null;
+  createdAt?: string | null;
+}
+
+export interface AdminEmailTemplateItem {
+  key: string;
+  label: string;
+  subject: string;
+  message: string;
+  ctaText?: string;
+  ctaUrl?: string;
+}
+
+export interface AdminDirectEmailPayload {
+  subject: string;
+  message: string;
+  lang: AdminEmailLang;
+  includeGreeting: boolean;
+  ctaText?: string;
+  ctaUrl?: string;
+  templateKey?: string;
+  isTest?: boolean;
+}
+
+export interface AdminEmailPreviewResponse {
+  success: boolean;
+  preview: {
+    to: string;
+    bcc: string | null;
+    replyTo: string;
+    lang: AdminEmailLang;
+    subject: string;
+    html: string;
+    text: string;
+  };
+}
+
+export interface AdminSendEmailResponse {
+  success: boolean;
+  isTest: boolean;
+  messageId: string;
+  sentEmail: AdminSentEmailItem;
+  message: string;
 }
 
 export interface AdminActiveRoomParticipant {
@@ -359,6 +420,44 @@ export class AdminService {
   deleteUser(userId: string): Observable<{ success: boolean; message: string; deletedUserId: string }> {
     return this.http.delete<{ success: boolean; message: string; deletedUserId: string }>(
       `${this.apiUrl}/api/admin/users/${encodeURIComponent(userId)}`,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  getAdminEmailTemplates(): Observable<{
+    success: boolean;
+    contactAddress: string;
+    templates: Record<AdminEmailLang, AdminEmailTemplateItem[]>;
+  }> {
+    return this.http.get<{
+      success: boolean;
+      contactAddress: string;
+      templates: Record<AdminEmailLang, AdminEmailTemplateItem[]>;
+    }>(
+      `${this.apiUrl}/api/admin/email/templates`,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  getUserSentEmails(userId: string): Observable<{ success: boolean; emails: AdminSentEmailItem[] }> {
+    return this.http.get<{ success: boolean; emails: AdminSentEmailItem[] }>(
+      `${this.apiUrl}/api/admin/users/${encodeURIComponent(userId)}/emails`,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  previewUserEmail(userId: string, payload: AdminDirectEmailPayload): Observable<AdminEmailPreviewResponse> {
+    return this.http.post<AdminEmailPreviewResponse>(
+      `${this.apiUrl}/api/admin/users/${encodeURIComponent(userId)}/preview-email`,
+      payload,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  sendUserEmail(userId: string, payload: AdminDirectEmailPayload): Observable<AdminSendEmailResponse> {
+    return this.http.post<AdminSendEmailResponse>(
+      `${this.apiUrl}/api/admin/users/${encodeURIComponent(userId)}/send-email`,
+      payload,
       { headers: this.getAuthHeaders() }
     );
   }

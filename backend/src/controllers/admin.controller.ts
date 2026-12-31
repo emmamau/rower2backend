@@ -9,10 +9,16 @@ import userStore from "../services/user-store.service";
 import { ensureCurrentWeek } from "../services/league-db.service";
 import antiCheatService from "../services/anti-cheat.service";
 import subscriptionController from "./subscription.controller";
-import emailService from "../services/email.service";
+import emailService, { resolveRecipientEmailLang } from "../services/email.service";
 import platformSettingsService from "../services/platform-settings.service";
 import permanentRoomService from "../services/permanent-room.service";
 import { DEFAULT_EMAIL_BCC_ADDRESS } from "../models/platform-settings.model";
+import {
+  ADMIN_EMAIL_CONTACT_ADDRESS,
+  getAllAdminEmailTemplates,
+  sanitizeAdminEmailCtaUrl,
+} from "../utils/admin-email-templates.util";
+import { parseExplicitEmailLang } from "../utils/email-i18n.util";
 
 const Users = db.users;
 const PublicRaceSettings = db.publicRaceSettings;
@@ -22,6 +28,46 @@ const Races = db.races;
 const Activities = db.activities;
 const Pairings = db.pairings;
 const DuelChallenges = db.duelChallenges;
+const AdminSentEmails = db.adminSentEmails;
+
+// Anti-double-envoi : mémorise le dernier horodatage d'envoi réel par (adminId:userId)
+const adminEmailCooldownMap = new Map<string, number>();
+const ADMIN_EMAIL_COOLDOWN_MS = 10_000;
+const BASIC_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function findTargetUserForAdmin(targetId: string): Promise<any> {
+  let user: any = null;
+  try {
+    user = await Users.findByPk(targetId);
+    if (!user) {
+      user = await Users.findOne({ where: { login: targetId } });
+    }
+  } catch {}
+  if (!user) {
+    user = await userStore.findUser(targetId);
+  }
+  return user;
+}
+
+function serializeAdminSentEmail(row: any): Record<string, any> {
+  const plain = typeof row.toJSON === "function" ? row.toJSON() : { ...row };
+  return {
+    id: plain.id,
+    userId: plain.userId ?? plain.user_id,
+    recipientEmail: plain.recipientEmail ?? plain.recipient_email,
+    bccEmail: plain.bccEmail ?? plain.bcc_email ?? null,
+    lang: plain.lang || "en",
+    subject: plain.subject || "",
+    bodyPreview: plain.bodyPreview ?? plain.body_preview ?? "",
+    ctaText: plain.ctaText ?? plain.cta_text ?? null,
+    ctaUrl: plain.ctaUrl ?? plain.cta_url ?? null,
+    templateKey: plain.templateKey ?? plain.template_key ?? null,
+    isTest: Boolean(plain.isTest ?? plain.is_test ?? false),
+    sentByAdminId: plain.sentByAdminId ?? plain.sent_by_admin_id ?? null,
+    resendMessageId: plain.resendMessageId ?? plain.resend_message_id ?? null,
+    createdAt: plain.createdAt ?? plain.created_at ?? null,
+  };
+}
 
 function sanitizeAdminUser(user: any): Record<string, any> {
   const plain = typeof user.toJSON === "function" ? user.toJSON() : { ...user };
@@ -877,6 +923,21 @@ export class AdminController {
         }
       } catch {}
 
+      // Historique des e-mails envoyés par l'administrateur à ce joueur
+      let sentEmails: Record<string, any>[] = [];
+      try {
+        if (AdminSentEmails) {
+          const rows = await AdminSentEmails.findAll({
+            where: {
+              [Op.or]: [{ userId: uid }, ...(ulogin ? [{ userId: ulogin }] : [])],
+            },
+            order: [["createdAt", "DESC"]],
+            limit: 20,
+          });
+          sentEmails = rows.map(serializeAdminSentEmail);
+        }
+      } catch {}
+
       res.status(200).json({
         success: true,
         user: {
@@ -889,6 +950,7 @@ export class AdminController {
             model: pairingInfo.model,
             pairedAt: pairingInfo.createdAt,
           } : null,
+          sentEmails,
         },
       });
     } catch (err: unknown) {
@@ -2164,6 +2226,256 @@ export class AdminController {
     } catch (err: any) {
       const status = Number(err?.statusCode) || 500;
       res.status(status).json({ success: false, message: err?.message || "Erreur reprogrammation." });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 12. Envoi d'e-mails personnalisés administrateur vers un joueur
+  // ---------------------------------------------------------------------------
+
+  public static async getAdminEmailTemplates(_req: Request, res: Response): Promise<void> {
+    res.status(200).json({
+      success: true,
+      contactAddress: ADMIN_EMAIL_CONTACT_ADDRESS,
+      templates: getAllAdminEmailTemplates(),
+    });
+  }
+
+  public static async getUserSentEmails(req: Request, res: Response): Promise<void> {
+    try {
+      const targetId = String(req.params.id || "").trim();
+      const user = await findTargetUserForAdmin(targetId);
+      if (!user) {
+        res.status(404).json({ success: false, message: "Utilisateur introuvable." });
+        return;
+      }
+      const uid = String(user.id || targetId);
+      const ulogin = String(user.login || "");
+
+      let emails: Record<string, any>[] = [];
+      try {
+        if (AdminSentEmails) {
+          const rows = await AdminSentEmails.findAll({
+            where: {
+              [Op.or]: [{ userId: uid }, ...(ulogin ? [{ userId: ulogin }] : [])],
+            },
+            order: [["createdAt", "DESC"]],
+            limit: 30,
+          });
+          emails = rows.map(serializeAdminSentEmail);
+        }
+      } catch {}
+
+      res.status(200).json({ success: true, emails });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: `Erreur chargement historique e-mails: ${message}` });
+    }
+  }
+
+  public static async previewUserEmail(req: Request, res: Response): Promise<void> {
+    try {
+      const targetId = String(req.params.id || "").trim();
+      const user = await findTargetUserForAdmin(targetId);
+      if (!user) {
+        res.status(404).json({ success: false, message: "Utilisateur introuvable." });
+        return;
+      }
+
+      const body = req.body || {};
+      const subject = String(body.subject || "").trim();
+      const message = String(body.message || "").trim();
+      const ctaText = String(body.ctaText || "").trim();
+      const ctaUrl = String(body.ctaUrl || "").trim();
+      const includeGreeting = body.includeGreeting !== false;
+      const isTest = Boolean(body.isTest);
+      const explicitLang = parseExplicitEmailLang(body.lang);
+      const resolvedLang = explicitLang || resolveRecipientEmailLang(user);
+
+      if (ctaUrl && !sanitizeAdminEmailCtaUrl(ctaUrl, process.env.FRONTEND_URL || "https://rowerrace.com")) {
+        res.status(400).json({
+          success: false,
+          message: "L'URL du bouton d'action doit commencer par https://, http:// ou /.",
+        });
+        return;
+      }
+
+      const recipientName = String(user.firstName || user.prenom || user.name || user.login || "").trim();
+      const rendered = emailService.renderAdminDirectEmail({
+        to: String(user.email || ADMIN_EMAIL_CONTACT_ADDRESS).trim(),
+        recipientName,
+        subject: subject || "(Sans objet)",
+        message: message || "...",
+        lang: resolvedLang,
+        includeGreeting,
+        ctaText: ctaText || undefined,
+        ctaUrl: ctaUrl || undefined,
+        isTest,
+        bccAddress: ADMIN_EMAIL_CONTACT_ADDRESS,
+      });
+
+      res.status(200).json({
+        success: true,
+        preview: {
+          to: rendered.to,
+          bcc: rendered.bcc || null,
+          replyTo: rendered.replyTo,
+          lang: rendered.lang,
+          subject: rendered.subject,
+          html: rendered.html,
+          text: rendered.text,
+        },
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: `Erreur prévisualisation e-mail: ${message}` });
+    }
+  }
+
+  public static async sendUserEmail(req: Request, res: Response): Promise<void> {
+    try {
+      const targetId = String(req.params.id || "").trim();
+      const user = await findTargetUserForAdmin(targetId);
+      if (!user) {
+        res.status(404).json({ success: false, message: "Utilisateur introuvable." });
+        return;
+      }
+
+      const body = req.body || {};
+      const isTest = Boolean(body.isTest);
+      const recipientEmail = String(user.email || "").trim();
+      if (!isTest && (!recipientEmail || !BASIC_EMAIL_REGEX.test(recipientEmail))) {
+        res.status(400).json({
+          success: false,
+          message: "Ce joueur ne dispose pas d'une adresse e-mail valide.",
+        });
+        return;
+      }
+
+      const subject = String(body.subject || "").trim();
+      const message = String(body.message || "").trim();
+      if (!subject || subject.length > 200) {
+        res.status(400).json({
+          success: false,
+          message: "L'objet du mail est obligatoire (200 caractères maximum).",
+        });
+        return;
+      }
+      if (!message || message.length > 10000) {
+        res.status(400).json({
+          success: false,
+          message: "Le message est obligatoire (10 000 caractères maximum).",
+        });
+        return;
+      }
+
+      const ctaText = String(body.ctaText || "").trim();
+      const ctaUrl = String(body.ctaUrl || "").trim();
+      if ((ctaText && !ctaUrl) || (!ctaText && ctaUrl)) {
+        res.status(400).json({
+          success: false,
+          message: "Veuillez renseigner à la fois le libellé et le lien du bouton d'action.",
+        });
+        return;
+      }
+      if (ctaUrl && !sanitizeAdminEmailCtaUrl(ctaUrl, process.env.FRONTEND_URL || "https://rowerrace.com")) {
+        res.status(400).json({
+          success: false,
+          message: "L'URL du bouton d'action doit commencer par https://, http:// ou /.",
+        });
+        return;
+      }
+
+      const currentAdmin = (req as any).adminUser || (req as any).user;
+      const adminId = String(currentAdmin?.id || currentAdmin?.login || "admin");
+      const uid = String(user.id || targetId);
+
+      // Protection anti-double-envoi (10 secondes par joueur pour les envois réels)
+      if (!isTest) {
+        const cooldownKey = `${adminId}:${uid}`;
+        const lastSentAt = adminEmailCooldownMap.get(cooldownKey) || 0;
+        const now = Date.now();
+        if (now - lastSentAt < ADMIN_EMAIL_COOLDOWN_MS) {
+          const waitSec = Math.ceil((ADMIN_EMAIL_COOLDOWN_MS - (now - lastSentAt)) / 1000);
+          res.status(429).json({
+            success: false,
+            message: `Un e-mail vient déjà d'être envoyé à ce joueur. Patientez ${waitSec}s avant un nouvel envoi.`,
+          });
+          return;
+        }
+        adminEmailCooldownMap.set(cooldownKey, now);
+      }
+
+      const explicitLang = parseExplicitEmailLang(body.lang);
+      const resolvedLang = explicitLang || resolveRecipientEmailLang(user);
+      const includeGreeting = body.includeGreeting !== false;
+      const templateKey = body.templateKey ? String(body.templateKey).trim().slice(0, 64) : null;
+      const recipientName = String(user.firstName || user.prenom || user.name || user.login || "").trim();
+
+      const result = await emailService.sendAdminDirectEmail({
+        to: recipientEmail || ADMIN_EMAIL_CONTACT_ADDRESS,
+        recipientName,
+        subject,
+        message,
+        lang: resolvedLang,
+        includeGreeting,
+        ctaText: ctaText || undefined,
+        ctaUrl: ctaUrl || undefined,
+        isTest,
+        bccAddress: ADMIN_EMAIL_CONTACT_ADDRESS,
+      });
+
+      const bodyPreview = message.length > 500 ? `${message.slice(0, 497)}...` : message;
+      let savedRecord: Record<string, any> = {
+        userId: uid,
+        recipientEmail: result.rendered.to,
+        bccEmail: result.rendered.bcc || null,
+        lang: result.rendered.lang,
+        subject: result.rendered.subject,
+        bodyPreview,
+        ctaText: result.rendered.ctaText || null,
+        ctaUrl: result.rendered.ctaUrl || null,
+        templateKey,
+        isTest,
+        sentByAdminId: adminId,
+        resendMessageId: result.messageId,
+        createdAt: new Date().toISOString(),
+      };
+
+      try {
+        if (AdminSentEmails) {
+          const created = await AdminSentEmails.create({
+            userId: uid,
+            recipientEmail: result.rendered.to,
+            bccEmail: result.rendered.bcc || null,
+            lang: result.rendered.lang,
+            subject: result.rendered.subject,
+            bodyPreview,
+            ctaText: result.rendered.ctaText || null,
+            ctaUrl: result.rendered.ctaUrl || null,
+            templateKey,
+            isTest,
+            sentByAdminId: adminId,
+            resendMessageId: result.messageId,
+          });
+          savedRecord = serializeAdminSentEmail(created);
+        }
+      } catch (dbErr) {
+        console.warn("[AdminController.sendUserEmail] Persistence historique ignorée:", dbErr);
+      }
+
+      res.status(200).json({
+        success: true,
+        isTest,
+        messageId: result.messageId,
+        sentEmail: savedRecord,
+        message: isTest
+          ? `E-mail de test envoyé à ${ADMIN_EMAIL_CONTACT_ADDRESS}.`
+          : `E-mail envoyé à ${result.rendered.to} (CCI : ${ADMIN_EMAIL_CONTACT_ADDRESS}).`,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: `Erreur lors de l'envoi de l'e-mail: ${message}` });
     }
   }
 

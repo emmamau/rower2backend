@@ -18,6 +18,9 @@ export default (app: Application): void => {
   router.get("/users", AdminController.getUsers);
   router.post("/users/purge-anonymous", AdminController.purgeAnonymousUsers);
   router.get("/users/:id/details", AdminController.getUserDetails);
+  router.get("/users/:id/emails", AdminController.getUserSentEmails);
+  router.post("/users/:id/preview-email", AdminController.previewUserEmail);
+  router.post("/users/:id/send-email", AdminController.sendUserEmail);
   router.delete("/users/:id", AdminController.deleteUser);
   router.patch("/users/:id/revoke", AdminController.revokeUser);
   router.patch("/users/:id/password", AdminController.resetUserPassword);
@@ -35,10 +38,6 @@ export default (app: Application): void => {
   // 4. Supervision globale & Système
   router.get("/system/metrics", AdminController.getSystemMetrics);
   router.post("/system/trigger-league-cycle", AdminController.triggerLeagueCycle);
-  router.get("/email/settings", AdminController.getEmailSettings);
-  router.put("/email/settings", AdminController.updateEmailSettings);
-  router.get("/email/settings", AdminController.getEmailSettings);
-  router.put("/email/settings", AdminController.updateEmailSettings);
 
   // 5. Statistiques & Analyse Plateforme
   router.get("/stats", AdminController.getPlatformStats);
@@ -57,9 +56,10 @@ export default (app: Application): void => {
   router.post("/anti-cheat/toggle", AdminController.toggleAntiCheat);
   router.post("/anti-cheat/reset-stats", AdminController.resetAntiCheatStats);
 
-  // 8. Configuration des e-mails (Copie cachée BCC)
+  // 8. Configuration des e-mails (Copie cachée BCC & modèles admin)
   router.get("/email/settings", AdminController.getEmailSettings);
   router.put("/email/settings", AdminController.updateEmailSettings);
+  router.get("/email/templates", AdminController.getAdminEmailTemplates);
 
   // 9. Mode Test de la plateforme (Rameur virtuel)
   router.get("/test-mode/settings", AdminController.getTestModeSettings);

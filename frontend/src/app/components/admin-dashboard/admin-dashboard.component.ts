@@ -1,6 +1,7 @@
 import { Component, OnInit, Output, EventEmitter, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import {
   AdminService,
   AdminPublicRaceSettings,
@@ -15,6 +16,9 @@ import {
   AdminPioneerStatsResponse,
   PioneerUserItem,
   AdminEmailSettings,
+  AdminEmailLang,
+  AdminEmailTemplateItem,
+  AdminSentEmailItem,
   PermanentRoomItem,
   PermanentRoomPayload
 } from '../../services/admin.service';
@@ -177,6 +181,40 @@ export class AdminDashboardComponent implements OnInit {
   isDeleteUserModalOpen = false;
   isDeletingUser = false;
 
+  // Modale Envoi d'e-mail Administrateur vers un joueur
+  readonly adminEmailLanguages: { code: AdminEmailLang; label: string }[] = [
+    { code: 'fr', label: '🇫🇷 Français (FR)' },
+    { code: 'en', label: '🇬🇧 English (EN)' },
+    { code: 'de', label: '🇩🇪 Deutsch (DE)' },
+    { code: 'es', label: '🇪🇸 Español (ES)' },
+    { code: 'it', label: '🇮🇹 Italiano (IT)' },
+    { code: 'pt', label: '🇵🇹 Português (PT)' },
+    { code: 'nl', label: '🇳🇱 Nederlands (NL)' }
+  ];
+  isEmailUserModalOpen = false;
+  userToEmail: (AdminUserItem & { firstName?: string; language?: string }) | null = null;
+  emailComposerTab: 'compose' | 'preview' = 'compose';
+  emailTemplatesByLang: Record<AdminEmailLang, AdminEmailTemplateItem[]> | null = null;
+  emailContactAddress = 'contact@rowerrace.com';
+  emailSelectedLang: AdminEmailLang = 'en';
+  emailUserDefaultLang: AdminEmailLang = 'en';
+  emailSelectedTemplateKey = 'custom';
+  emailSubjectInput = '';
+  emailMessageInput = '';
+  emailIncludeGreeting = true;
+  emailShowCtaSection = false;
+  emailCtaTextInput = '';
+  emailCtaUrlInput = '';
+  emailPreviewSafeHtml: SafeHtml | null = null;
+  emailPreviewSubject = '';
+  emailPreviewTo = '';
+  emailPreviewBcc: string | null = null;
+  isLoadingEmailPreview = false;
+  isSendingUserEmail = false;
+  isSendingTestEmail = false;
+  emailModalError = '';
+  emailModalSuccess = '';
+
   // Purge des comptes invités orphelins
   isPurgeModalOpen = false;
   isPurgingUsers = false;
@@ -221,7 +259,8 @@ export class AdminDashboardComponent implements OnInit {
     private adminService: AdminService,
     private cdr: ChangeDetectorRef,
     public i18n: I18nService,
-    private canvasModeService: RaceCanvasModeService
+    private canvasModeService: RaceCanvasModeService,
+    private sanitizer: DomSanitizer
   ) {}
 
   ngOnInit(): void {
@@ -727,6 +766,221 @@ export class AdminDashboardComponent implements OnInit {
     this.isDeleteUserModalOpen = false;
     this.userToDelete = null;
     this.isDeletingUser = false;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Envoi d'e-mail Administrateur vers un joueur (Modale + Modèles + Aperçu)
+  // ---------------------------------------------------------------------------
+
+  normalizeAdminEmailLang(raw?: string | null): AdminEmailLang {
+    const clean = String(raw || '').toLowerCase().trim().split(/[-_]/)[0];
+    if (clean === 'fr' || clean === 'en' || clean === 'de' || clean === 'es' || clean === 'it' || clean === 'pt' || clean === 'nl') {
+      return clean;
+    }
+    return 'en';
+  }
+
+  getEmailTemplatesForCurrentLang(): AdminEmailTemplateItem[] {
+    if (!this.emailTemplatesByLang) return [];
+    return this.emailTemplatesByLang[this.emailSelectedLang] || this.emailTemplatesByLang.en || [];
+  }
+
+  getAdminSignaturePreview(): string {
+    const roles: Record<AdminEmailLang, string> = {
+      fr: 'Emma — Webmaster de rowerrace.com',
+      en: 'Emma — Webmaster of rowerrace.com',
+      de: 'Emma — Webmaster von rowerrace.com',
+      es: 'Emma — Webmaster de rowerrace.com',
+      it: 'Emma — Webmaster di rowerrace.com',
+      pt: 'Emma — Webmaster de rowerrace.com',
+      nl: 'Emma — Webmaster van rowerrace.com'
+    };
+    return roles[this.emailSelectedLang] || roles.en;
+  }
+
+  openSendEmailModal(user: (AdminUserItem & { firstName?: string; language?: string }) | null): void {
+    if (!user || !user.email) return;
+    this.userToEmail = user;
+    this.emailUserDefaultLang = this.normalizeAdminEmailLang(user.language);
+    this.emailSelectedLang = this.emailUserDefaultLang;
+    this.emailSelectedTemplateKey = 'custom';
+    this.emailSubjectInput = '';
+    this.emailMessageInput = '';
+    this.emailIncludeGreeting = true;
+    this.emailShowCtaSection = false;
+    this.emailCtaTextInput = '';
+    this.emailCtaUrlInput = '';
+    this.emailComposerTab = 'compose';
+    this.emailPreviewSafeHtml = null;
+    this.emailPreviewSubject = '';
+    this.emailPreviewTo = user.email;
+    this.emailPreviewBcc = this.emailContactAddress;
+    this.emailModalError = '';
+    this.emailModalSuccess = '';
+    this.isSendingUserEmail = false;
+    this.isSendingTestEmail = false;
+    this.isEmailUserModalOpen = true;
+
+    if (!this.emailTemplatesByLang) {
+      this.adminService.getAdminEmailTemplates().subscribe({
+        next: (res) => {
+          if (res.success && res.templates) {
+            this.emailTemplatesByLang = res.templates;
+            if (res.contactAddress) {
+              this.emailContactAddress = res.contactAddress;
+            }
+          }
+          this.cdr.markForCheck();
+        },
+        error: () => {}
+      });
+    }
+    this.cdr.markForCheck();
+  }
+
+  closeSendEmailModal(): void {
+    this.isEmailUserModalOpen = false;
+    this.userToEmail = null;
+    this.emailModalError = '';
+    this.emailModalSuccess = '';
+    this.emailPreviewSafeHtml = null;
+    this.isLoadingEmailPreview = false;
+    this.isSendingUserEmail = false;
+    this.isSendingTestEmail = false;
+  }
+
+  onEmailLanguageChanged(): void {
+    if (this.emailSelectedTemplateKey && this.emailSelectedTemplateKey !== 'custom') {
+      this.applySelectedEmailTemplate(this.emailSelectedTemplateKey);
+    }
+    if (this.emailComposerTab === 'preview') {
+      this.loadEmailPreview();
+    }
+  }
+
+  applySelectedEmailTemplate(templateKey: string): void {
+    this.emailSelectedTemplateKey = templateKey;
+    const list = this.getEmailTemplatesForCurrentLang();
+    const tpl = list.find((t) => t.key === templateKey);
+    if (!tpl) return;
+    if (templateKey === 'custom') {
+      return;
+    }
+    this.emailSubjectInput = tpl.subject || '';
+    this.emailMessageInput = tpl.message || '';
+    if (tpl.ctaText && tpl.ctaUrl) {
+      this.emailShowCtaSection = true;
+      this.emailCtaTextInput = tpl.ctaText;
+      this.emailCtaUrlInput = tpl.ctaUrl;
+    } else {
+      this.emailShowCtaSection = false;
+      this.emailCtaTextInput = '';
+      this.emailCtaUrlInput = '';
+    }
+    this.emailModalError = '';
+    if (this.emailComposerTab === 'preview') {
+      this.loadEmailPreview();
+    }
+  }
+
+  switchEmailComposerTab(tab: 'compose' | 'preview'): void {
+    this.emailComposerTab = tab;
+    if (tab === 'preview') {
+      this.loadEmailPreview();
+    }
+  }
+
+  loadEmailPreview(): void {
+    if (!this.userToEmail) return;
+    this.isLoadingEmailPreview = true;
+    this.emailModalError = '';
+    this.adminService.previewUserEmail(this.userToEmail.id, {
+      subject: this.emailSubjectInput.trim(),
+      message: this.emailMessageInput.trim(),
+      lang: this.emailSelectedLang,
+      includeGreeting: this.emailIncludeGreeting,
+      ctaText: this.emailShowCtaSection ? this.emailCtaTextInput.trim() : undefined,
+      ctaUrl: this.emailShowCtaSection ? this.emailCtaUrlInput.trim() : undefined,
+      templateKey: this.emailSelectedTemplateKey
+    }).subscribe({
+      next: (res) => {
+        this.isLoadingEmailPreview = false;
+        if (res.success && res.preview) {
+          this.emailPreviewSafeHtml = this.sanitizer.bypassSecurityTrustHtml(res.preview.html);
+          this.emailPreviewSubject = res.preview.subject;
+          this.emailPreviewTo = res.preview.to;
+          this.emailPreviewBcc = res.preview.bcc;
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isLoadingEmailPreview = false;
+        this.emailModalError = err?.error?.message || this.i18n.t('ADMIN_EMAIL_ERR_PREVIEW');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  submitAdminUserEmail(isTest: boolean): void {
+    if (!this.userToEmail || this.isSendingUserEmail || this.isSendingTestEmail) return;
+    const subject = this.emailSubjectInput.trim();
+    const message = this.emailMessageInput.trim();
+    if (!subject || !message) {
+      this.emailModalError = this.i18n.t('ADMIN_EMAIL_ERR_REQUIRED');
+      return;
+    }
+
+    const ctaText = this.emailShowCtaSection ? this.emailCtaTextInput.trim() : '';
+    const ctaUrl = this.emailShowCtaSection ? this.emailCtaUrlInput.trim() : '';
+    if ((ctaText && !ctaUrl) || (!ctaText && ctaUrl)) {
+      this.emailModalError = this.i18n.t('ADMIN_EMAIL_ERR_CTA_INCOMPLETE');
+      return;
+    }
+
+    this.emailModalError = '';
+    this.emailModalSuccess = '';
+    if (isTest) {
+      this.isSendingTestEmail = true;
+    } else {
+      this.isSendingUserEmail = true;
+    }
+
+    const targetId = this.userToEmail.id;
+    this.adminService.sendUserEmail(targetId, {
+      subject,
+      message,
+      lang: this.emailSelectedLang,
+      includeGreeting: this.emailIncludeGreeting,
+      ctaText: ctaText || undefined,
+      ctaUrl: ctaUrl || undefined,
+      templateKey: this.emailSelectedTemplateKey,
+      isTest
+    }).subscribe({
+      next: (res) => {
+        this.isSendingUserEmail = false;
+        this.isSendingTestEmail = false;
+        if (res.success && res.sentEmail && this.selectedUserDetail && this.selectedUserDetail.id === targetId) {
+          const prev: AdminSentEmailItem[] = this.selectedUserDetail.sentEmails || [];
+          this.selectedUserDetail = {
+            ...this.selectedUserDetail,
+            sentEmails: [res.sentEmail, ...prev].slice(0, 20)
+          };
+        }
+        if (isTest) {
+          this.emailModalSuccess = res.message || this.i18n.t('ADMIN_EMAIL_TEST_SENT');
+        } else {
+          this.feedbackMessage = res.message || this.i18n.t('ADMIN_EMAIL_SENT_SUCCESS');
+          this.closeSendEmailModal();
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isSendingUserEmail = false;
+        this.isSendingTestEmail = false;
+        this.emailModalError = err?.error?.message || this.i18n.t('ADMIN_EMAIL_ERR_SEND');
+        this.cdr.markForCheck();
+      }
+    });
   }
 
   confirmDeleteUser(): void {

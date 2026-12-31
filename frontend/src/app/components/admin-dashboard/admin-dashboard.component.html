@@ -2275,9 +2275,38 @@
           </div>
         </div>
 
+        <!-- Historique des e-mails envoyés par l'administrateur -->
+        <div class="detail-section">
+          <h4 class="detail-section-title">✉️ {{ i18n.t('ADMIN_EMAIL_HISTORY_TITLE') }}</h4>
+          <div *ngIf="!selectedUserDetail.sentEmails || selectedUserDetail.sentEmails.length === 0" class="admin-email-history-empty">
+            {{ i18n.t('ADMIN_EMAIL_HISTORY_EMPTY') }}
+          </div>
+          <div *ngIf="selectedUserDetail.sentEmails && selectedUserDetail.sentEmails.length > 0" class="admin-email-history-list">
+            <div *ngFor="let item of selectedUserDetail.sentEmails" class="admin-email-history-item">
+              <div class="admin-email-history-top">
+                <span class="admin-email-history-subject">{{ item.subject }}</span>
+                <div class="admin-email-history-badges">
+                  <span *ngIf="item.isTest" class="admin-email-badge-test">TEST</span>
+                  <span class="admin-email-badge-lang">{{ (item.lang || 'en').toUpperCase() }}</span>
+                  <span class="admin-email-history-date">{{ item.createdAt | date:'dd/MM/yyyy HH:mm' }}</span>
+                </div>
+              </div>
+              <div class="admin-email-history-preview">{{ item.bodyPreview }}</div>
+            </div>
+          </div>
+        </div>
+
         <!-- Actions Rapides -->
         <div class="modal-actions user-details-footer">
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button
+              class="btn-action btn-action-email"
+              (click)="openSendEmailModal(selectedUserDetail)"
+              [disabled]="!selectedUserDetail.email"
+              [title]="selectedUserDetail.email ? i18n.t('ADMIN_EMAIL_BTN_TIP') : i18n.t('ADMIN_EMAIL_NO_ADDRESS_TIP')"
+            >
+              ✉️ {{ i18n.t('ADMIN_USERS_BTN_EMAIL') }}
+            </button>
             <button class="btn-action btn-action-pwd" (click)="openPasswordModal(selectedUserDetail)">
               🔑 {{ i18n.t('ADMIN_USERS_BTN_PWD') }}
             </button>
@@ -2365,6 +2394,213 @@
         >
           {{ isPurgingUsers ? i18n.t('ADMIN_PURGE_BTN_PURGING') : i18n.t('ADMIN_PURGE_BTN_CONFIRM') }}
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale Envoi d'e-mail Administrateur vers un joueur -->
+  <div class="modal-overlay modal-secondary" *ngIf="isEmailUserModalOpen && userToEmail">
+    <div class="modal-dialog admin-email-modal">
+      <div class="admin-email-modal-header">
+        <h3 class="modal-title" style="margin: 0; color: #00f0ff;">✉️ {{ i18n.t('ADMIN_EMAIL_MODAL_TITLE') }}</h3>
+        <div class="admin-email-tabs">
+          <button
+            type="button"
+            class="admin-email-tab-btn"
+            [class.active]="emailComposerTab === 'compose'"
+            (click)="switchEmailComposerTab('compose')"
+          >
+            ✏️ {{ i18n.t('ADMIN_EMAIL_TAB_COMPOSE') }}
+          </button>
+          <button
+            type="button"
+            class="admin-email-tab-btn"
+            [class.active]="emailComposerTab === 'preview'"
+            (click)="switchEmailComposerTab('preview')"
+          >
+            👁️ {{ i18n.t('ADMIN_EMAIL_TAB_PREVIEW') }}
+          </button>
+        </div>
+      </div>
+
+      <div class="admin-email-meta-bar">
+        <div class="admin-email-meta-row">
+          <span class="admin-email-meta-label">{{ i18n.t('ADMIN_EMAIL_TO_LBL') }}</span>
+          <strong class="admin-email-meta-val">{{ userToEmail.name || userToEmail.login }} &lt;{{ userToEmail.email }}&gt;</strong>
+        </div>
+        <div class="admin-email-meta-row">
+          <span class="admin-email-meta-label">{{ i18n.t('ADMIN_EMAIL_BCC_LBL') }}</span>
+          <span class="admin-email-meta-chip">{{ emailContactAddress }}</span>
+          <span class="admin-email-meta-label" style="margin-left: 10px;">Reply-To :</span>
+          <span class="admin-email-meta-chip">{{ emailContactAddress }}</span>
+        </div>
+      </div>
+
+      <div *ngIf="emailModalError" class="alert-banner alert-error" style="margin: 10px 0; padding: 10px 14px; font-size: 0.85rem;">
+        ⚠️ {{ emailModalError }}
+      </div>
+      <div *ngIf="emailModalSuccess" class="alert-banner alert-success" style="margin: 10px 0; padding: 10px 14px; font-size: 0.85rem;">
+        ✅ {{ emailModalSuccess }}
+      </div>
+
+      <!-- Onglet Rédaction -->
+      <div *ngIf="emailComposerTab === 'compose'" class="admin-email-body">
+        <div class="admin-email-controls-grid">
+          <div class="admin-email-field">
+            <label class="admin-email-label">
+              🌐 {{ i18n.t('ADMIN_EMAIL_LANG_LBL') }}
+              <span
+                class="admin-email-player-lang-badge"
+                [class.mismatch]="emailSelectedLang !== emailUserDefaultLang"
+              >
+                {{ i18n.t('ADMIN_EMAIL_PLAYER_LANG_BADGE', { lang: emailUserDefaultLang.toUpperCase() }) }}
+              </span>
+            </label>
+            <select
+              class="admin-email-select"
+              [(ngModel)]="emailSelectedLang"
+              (ngModelChange)="onEmailLanguageChanged()"
+            >
+              <option *ngFor="let l of adminEmailLanguages" [value]="l.code">{{ l.label }}</option>
+            </select>
+          </div>
+
+          <div class="admin-email-field">
+            <label class="admin-email-label">📋 {{ i18n.t('ADMIN_EMAIL_TEMPLATE_LBL') }}</label>
+            <select
+              class="admin-email-select"
+              [ngModel]="emailSelectedTemplateKey"
+              (ngModelChange)="applySelectedEmailTemplate($event)"
+            >
+              <option *ngFor="let tpl of getEmailTemplatesForCurrentLang()" [value]="tpl.key">{{ tpl.label }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div *ngIf="emailSelectedLang !== 'fr'" class="admin-email-lang-hint">
+          ℹ️ {{ i18n.t('ADMIN_EMAIL_LANG_REMINDER', { lang: emailSelectedLang.toUpperCase() }) }}
+        </div>
+
+        <div class="admin-email-field">
+          <label class="admin-email-label">
+            {{ i18n.t('ADMIN_EMAIL_SUBJECT_LBL') }}
+            <span class="admin-email-counter">{{ emailSubjectInput.length }}/200</span>
+          </label>
+          <input
+            type="text"
+            class="admin-email-input"
+            [(ngModel)]="emailSubjectInput"
+            maxlength="200"
+            [placeholder]="i18n.t('ADMIN_EMAIL_SUBJECT_PLACEHOLDER')"
+          />
+        </div>
+
+        <div class="admin-email-field">
+          <label class="admin-email-label">
+            {{ i18n.t('ADMIN_EMAIL_MESSAGE_LBL') }}
+            <span class="admin-email-counter">{{ emailMessageInput.length }}/10000</span>
+          </label>
+          <textarea
+            class="admin-email-textarea"
+            rows="6"
+            [(ngModel)]="emailMessageInput"
+            maxlength="10000"
+            [placeholder]="i18n.t('ADMIN_EMAIL_MESSAGE_PLACEHOLDER')"
+          ></textarea>
+        </div>
+
+        <div class="admin-email-options-row">
+          <label class="admin-email-checkbox">
+            <input type="checkbox" [(ngModel)]="emailIncludeGreeting" />
+            <span>{{ i18n.t('ADMIN_EMAIL_INCLUDE_GREETING') }}</span>
+          </label>
+
+          <label class="admin-email-checkbox">
+            <input type="checkbox" [(ngModel)]="emailShowCtaSection" />
+            <span>{{ i18n.t('ADMIN_EMAIL_ADD_CTA') }}</span>
+          </label>
+        </div>
+
+        <div *ngIf="emailShowCtaSection" class="admin-email-cta-box">
+          <div class="admin-email-controls-grid">
+            <div class="admin-email-field">
+              <label class="admin-email-label">{{ i18n.t('ADMIN_EMAIL_CTA_TEXT_LBL') }}</label>
+              <input
+                type="text"
+                class="admin-email-input"
+                [(ngModel)]="emailCtaTextInput"
+                maxlength="120"
+                [placeholder]="i18n.t('ADMIN_EMAIL_CTA_TEXT_PLACEHOLDER')"
+              />
+            </div>
+            <div class="admin-email-field">
+              <label class="admin-email-label">{{ i18n.t('ADMIN_EMAIL_CTA_URL_LBL') }}</label>
+              <input
+                type="url"
+                class="admin-email-input"
+                [(ngModel)]="emailCtaUrlInput"
+                maxlength="500"
+                placeholder="https://rowerrace.com"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-email-signature-box">
+          <span class="admin-email-sig-label">{{ i18n.t('ADMIN_EMAIL_SIGNATURE_LBL') }}</span>
+          <strong class="admin-email-sig-val">{{ getAdminSignaturePreview() }}</strong>
+        </div>
+      </div>
+
+      <!-- Onglet Aperçu HTML réel -->
+      <div *ngIf="emailComposerTab === 'preview'" class="admin-email-preview-pane">
+        <div *ngIf="isLoadingEmailPreview" class="admin-email-preview-loading">
+          ⏳ {{ i18n.t('ADMIN_EMAIL_PREVIEW_LOADING') }}
+        </div>
+        <ng-container *ngIf="!isLoadingEmailPreview && emailPreviewSafeHtml">
+          <div class="admin-email-preview-header">
+            <div><strong>{{ i18n.t('ADMIN_EMAIL_SUBJECT_LBL') }}</strong> {{ emailPreviewSubject }}</div>
+            <div>
+              <strong>{{ i18n.t('ADMIN_EMAIL_TO_LBL') }}</strong> {{ emailPreviewTo }}
+              <span *ngIf="emailPreviewBcc"> &nbsp;|&nbsp; <strong>{{ i18n.t('ADMIN_EMAIL_BCC_LBL') }}</strong> {{ emailPreviewBcc }}</span>
+            </div>
+          </div>
+          <iframe
+            class="admin-email-preview-iframe"
+            sandbox=""
+            [srcdoc]="emailPreviewSafeHtml"
+            title="Email Preview"
+          ></iframe>
+        </ng-container>
+      </div>
+
+      <div class="modal-actions admin-email-footer">
+        <button
+          type="button"
+          class="btn-close"
+          (click)="closeSendEmailModal()"
+          [disabled]="isSendingUserEmail || isSendingTestEmail"
+        >
+          {{ i18n.t('ADMIN_MODAL_CANCEL') }}
+        </button>
+        <div class="admin-email-footer-right">
+          <button
+            type="button"
+            class="btn-action btn-action-email-test"
+            (click)="submitAdminUserEmail(true)"
+            [disabled]="isSendingUserEmail || isSendingTestEmail || !emailSubjectInput.trim() || !emailMessageInput.trim()"
+          >
+            🧪 {{ isSendingTestEmail ? i18n.t('ADMIN_EMAIL_SENDING') : i18n.t('ADMIN_EMAIL_BTN_TEST') }}
+          </button>
+          <button
+            type="button"
+            class="btn-action btn-action-email-send"
+            (click)="submitAdminUserEmail(false)"
+            [disabled]="isSendingUserEmail || isSendingTestEmail || !emailSubjectInput.trim() || !emailMessageInput.trim()"
+          >
+            📨 {{ isSendingUserEmail ? i18n.t('ADMIN_EMAIL_SENDING') : i18n.t('ADMIN_EMAIL_BTN_SEND') }}
+          </button>
+        </div>
       </div>
     </div>
   </div>
