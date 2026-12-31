@@ -386,6 +386,11 @@ class ApiClient {
     return _dio.get('/api/race/next');
   }
 
+  /// Récupère l'état d'affichage du marquage immergé 3D `rowerrace.com` (GET /api/race/water-branding)
+  Future<Response> getWaterBrandingSettings() async {
+    return _dio.get('/api/race/water-branding');
+  }
+
   /// Rejoint la course publique en attente ou en cours (POST /api/race/join)
   Future<Response> joinPublicRace({
     required String userId,

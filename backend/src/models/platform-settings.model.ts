@@ -9,6 +9,7 @@ export interface PlatformSettingsAttributes {
   testModeEnabled?: boolean;
   welcomeClubEnabled?: boolean;
   welcomeCompetEnabled?: boolean;
+  waterBrandingEnabled?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -51,6 +52,12 @@ export default (sequelize: Sequelize, _DataTypesInstance: typeof DataTypes): Pla
       welcomeCompetEnabled: {
         type: DataTypes.BOOLEAN,
         field: "welcome_compet_enabled",
+        allowNull: false,
+        defaultValue: true,
+      },
+      waterBrandingEnabled: {
+        type: DataTypes.BOOLEAN,
+        field: "water_branding_enabled",
         allowNull: false,
         defaultValue: true,
       },

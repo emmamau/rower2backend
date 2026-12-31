@@ -11,6 +11,9 @@ export default (app: Application): void => {
   // GET /api/race/canvas-mode (mode de rendu du canevas, public)
   router.get("/canvas-mode", raceController.getCanvasMode);
 
+  // GET /api/race/water-branding (affichage marque rowerrace.com au fond de l'eau 3D, public)
+  router.get("/water-branding", raceController.getWaterBrandingSettings);
+
   // POST /api/race/join (Rejoindre la prochaine course et lancer l'attente avec vérification Anti-Triche)
   router.post("/join", verifyAntiCheat, raceController.joinRace);
 

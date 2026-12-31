@@ -46,6 +46,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
   final _playerFinishedController = StreamController<Map<String, dynamic>>.broadcast();
   final _falseStartController = StreamController<Map<String, dynamic>>.broadcast();
   final _roomListUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _platformSettingsUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<bool> get isConnectedStream => _connectionStateController.stream;
   Stream<NetworkQualitySnapshot> get networkQualityStream => _networkQualityController.stream;
@@ -60,6 +61,8 @@ class RealtimeSocketService with WidgetsBindingObserver {
   Stream<Map<String, dynamic>> get playerFinishedStream => _playerFinishedController.stream;
   Stream<Map<String, dynamic>> get falseStartStream => _falseStartController.stream;
   Stream<Map<String, dynamic>> get roomListUpdatedStream => _roomListUpdatedController.stream;
+  Stream<Map<String, dynamic>> get platformSettingsUpdatedStream =>
+      _platformSettingsUpdatedController.stream;
 
   bool get isConnected => _socket?.connected ?? false;
   String? get socketId => _socket?.id;
@@ -268,6 +271,13 @@ class RealtimeSocketService with WidgetsBindingObserver {
       }
     });
 
+    // Écoute des mises à jour globales de paramètres plateforme (ex: marquage eau 3D)
+    _socket!.on('settings:updated', (data) {
+      if (data is Map) {
+        _platformSettingsUpdatedController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
     _socket!.on('session_claimed', (data) {
       if (data is Map && data['deviceToken'] != null) {
         final mapped = Map<String, dynamic>.from(data);
@@ -382,6 +392,7 @@ class RealtimeSocketService with WidgetsBindingObserver {
     _playerFinishedController.close();
     _falseStartController.close();
     _roomListUpdatedController.close();
+    _platformSettingsUpdatedController.close();
   }
 }
 

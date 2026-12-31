@@ -6,6 +6,7 @@ class PlatformSettingsService {
   private testModeEnabled = false;
   private welcomeClubEnabled = true;
   private welcomeCompetEnabled = true;
+  private waterBrandingEnabled = true;
 
   public isTestModeEnabled(): boolean {
     return this.testModeEnabled;
@@ -29,6 +30,14 @@ class PlatformSettingsService {
 
   public setWelcomeCompetEnabled(enabled: boolean): void {
     this.welcomeCompetEnabled = Boolean(enabled);
+  }
+
+  public isWaterBrandingEnabled(): boolean {
+    return this.waterBrandingEnabled;
+  }
+
+  public setWaterBrandingEnabled(enabled: boolean): void {
+    this.waterBrandingEnabled = Boolean(enabled);
   }
 }
 

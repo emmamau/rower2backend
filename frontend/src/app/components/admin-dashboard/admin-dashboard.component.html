@@ -1231,6 +1231,36 @@
         </div>
       </div>
 
+      <!-- Marquage immergé rowerrace.com + logo au fond de l'eau (Vue 3D Flutter) -->
+      <div class="admin-card" style="margin-top: 20px; border: 1px solid rgba(0, 240, 255, 0.28);">
+        <h4 style="margin: 0 0 8px 0; color: #00f0ff; display: flex; align-items: center; gap: 8px;">
+          {{ i18n.t('ADMIN_WATER_BRANDING_TITLE') }}
+        </h4>
+        <p style="margin: 0 0 16px 0; color: #94a3b8; font-size: 0.85rem;">
+          {{ i18n.t('ADMIN_WATER_BRANDING_DESC') }}
+        </p>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+          <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; color: #e2e8f0; font-size: 0.95rem;">
+            <input
+              type="checkbox"
+              [ngModel]="waterBrandingEnabled"
+              (ngModelChange)="toggleWaterBranding($event)"
+              [disabled]="isLoadingWaterBranding || isSavingWaterBranding"
+              style="width: 18px; height: 18px; accent-color: #00f0ff; cursor: pointer;"
+            />
+            <span>{{ waterBrandingEnabled ? i18n.t('ADMIN_WATER_BRANDING_ENABLED_LBL') : i18n.t('ADMIN_WATER_BRANDING_DISABLED_LBL') }}</span>
+          </label>
+          <span
+            class="table-badge"
+            [style.background]="waterBrandingEnabled ? 'rgba(0, 240, 255, 0.18)' : 'rgba(148, 163, 184, 0.15)'"
+            [style.color]="waterBrandingEnabled ? '#00f0ff' : '#94a3b8'"
+          >
+            {{ waterBrandingEnabled ? i18n.t('ADMIN_STATUS_ACTIVE_UPPER') : i18n.t('ADMIN_STATUS_INACTIVE_UPPER') }}
+          </span>
+        </div>
+      </div>
+
       <div class="card" style="margin-top: 20px;">
         <h3 style="margin-top: 0; margin-bottom: 8px; display: flex; align-items: center; gap: 8px;">
           🎁 {{ i18n.t('ADMIN_PROMO_CODES_TITLE') }}

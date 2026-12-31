@@ -65,6 +65,10 @@ export default (app: Application): void => {
   router.get("/test-mode/settings", AdminController.getTestModeSettings);
   router.put("/test-mode/settings", AdminController.updateTestModeSettings);
 
+  // 9b. Marquage immergé rowerrace.com + logo au fond de l'eau (Vue 3D Flutter)
+  router.get("/water-branding/settings", AdminController.getWaterBrandingSettings);
+  router.put("/water-branding/settings", AdminController.updateWaterBrandingSettings);
+
   // 10. Codes promo de bienvenue (WELCOME_CLUB, WELCOME_COMPET)
   router.get("/promo-codes/settings", AdminController.getPromoCodeSettings);
   router.put("/promo-codes/settings", AdminController.updatePromoCodeSettings);

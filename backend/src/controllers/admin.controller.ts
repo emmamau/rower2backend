@@ -2035,6 +2035,83 @@ export class AdminController {
   }
 
   /**
+   * 9b. Marquage immergé rowerrace.com + logo sur le fond de l'eau 3D (Vue Flutter)
+   * GET /api/admin/water-branding/settings
+   */
+  public static async getWaterBrandingSettings(_req: Request, res: Response): Promise<void> {
+    try {
+      let setting: any = null;
+      try {
+        setting = await PlatformSettings.findByPk(1);
+      } catch {}
+
+      if (setting) {
+        const plain = typeof setting.toJSON === "function" ? setting.toJSON() : setting;
+        const enabled =
+          plain.waterBrandingEnabled !== undefined
+            ? Boolean(plain.waterBrandingEnabled)
+            : (plain.water_branding_enabled !== undefined ? Boolean(plain.water_branding_enabled) : true);
+        platformSettingsService.setWaterBrandingEnabled(enabled);
+        res.status(200).json({ success: true, settings: { waterBrandingEnabled: enabled } });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        settings: { waterBrandingEnabled: platformSettingsService.isWaterBrandingEnabled() },
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: `Erreur lecture marquage eau 3D: ${message}` });
+    }
+  }
+
+  /**
+   * PUT /api/admin/water-branding/settings
+   */
+  public static async updateWaterBrandingSettings(req: Request, res: Response): Promise<void> {
+    try {
+      const body = req.body || {};
+      const nextEnabled =
+        body.waterBrandingEnabled !== undefined
+          ? Boolean(body.waterBrandingEnabled)
+          : body.water_branding_enabled !== undefined
+            ? Boolean(body.water_branding_enabled)
+            : platformSettingsService.isWaterBrandingEnabled();
+
+      try {
+        const [setting] = await PlatformSettings.findOrCreate({
+          where: { id: 1 },
+          defaults: {
+            id: 1,
+            emailBccEnabled: false,
+            emailBccAddress: DEFAULT_EMAIL_BCC_ADDRESS,
+            testModeEnabled: platformSettingsService.isTestModeEnabled(),
+            waterBrandingEnabled: nextEnabled,
+          },
+        });
+        await setting.update({ waterBrandingEnabled: nextEnabled });
+      } catch {}
+
+      platformSettingsService.setWaterBrandingEnabled(nextEnabled);
+      socketGateway.broadcast("settings:updated", {
+        waterBrandingEnabled: nextEnabled,
+      });
+
+      res.status(200).json({
+        success: true,
+        message: nextEnabled
+          ? "Marquage immergé rowerrace.com activé sur la vue 3D."
+          : "Marquage immergé rowerrace.com désactivé sur la vue 3D.",
+        settings: { waterBrandingEnabled: nextEnabled },
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ success: false, message: `Erreur mise à jour marquage eau 3D: ${message}` });
+    }
+  }
+
+  /**
    * 10. Configuration des codes promo d'inscription (WELCOME_CLUB, WELCOME_COMPET)
    * GET /api/admin/promo-codes/settings
    */

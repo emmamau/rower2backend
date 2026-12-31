@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/i18n_service.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/realtime_socket_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
@@ -92,6 +94,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   bool _showGoFlash = false;
   Timer? _goFlashTimer;
   bool _webGl3DUnsupported = false;
+  bool _waterBrandingEnabled = true;
+  StreamSubscription<Map<String, dynamic>>? _platformSettingsSub;
   bool _isLandscapeLockedFor3D = false;
   bool _isJoiningPublic = false;
   bool _isWatchingPublic = false;
@@ -128,6 +132,19 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     _wakelockService = ref.read(wakelockServiceProvider);
     unawaited(_wakelockService!.enterRaceScreen());
     unawaited(SystemUiHelper.applyImmersiveSticky());
+    _loadWaterBrandingSetting();
+    _platformSettingsSub = ref
+        .read(realtimeSocketServiceProvider)
+        .platformSettingsUpdatedStream
+        .listen((data) {
+      if (!mounted) return;
+      if (data.containsKey('waterBrandingEnabled')) {
+        final next = data['waterBrandingEnabled'] == true;
+        if (next != _waterBrandingEnabled) {
+          setState(() => _waterBrandingEnabled = next);
+        }
+      }
+    });
     _syncOrientationFor3D(
       !_isOffline &&
           ref.read(regattaPreferencesProvider).enable3DView &&
@@ -177,8 +194,27 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     });
   }
 
+  Future<void> _loadWaterBrandingSetting() async {
+    try {
+      final res = await ref.read(apiClientProvider).getWaterBrandingSettings();
+      if (!mounted) return;
+      if (res.statusCode == 200 && res.data is Map) {
+        final data = Map<String, dynamic>.from(res.data as Map);
+        if (data.containsKey('waterBrandingEnabled')) {
+          final next = data['waterBrandingEnabled'] == true;
+          if (next != _waterBrandingEnabled) {
+            setState(() => _waterBrandingEnabled = next);
+          }
+        }
+      }
+    } catch (_) {
+      // Conserve l'affichage par défaut en cas d'indisponibilité réseau ponctuelle
+    }
+  }
+
   @override
   void dispose() {
+    _platformSettingsSub?.cancel();
     _goFlashTimer?.cancel();
     if (_isLandscapeLockedFor3D) {
       OrientationHelper.set3DLandscapeDesired(false);
@@ -1070,6 +1106,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       dnfLabel: i18n.t('water_dnf'),
                       allowFinishCelebration:
                           !sessionState.isDnf && !sessionState.wasHydratedAsEnded,
+                      waterBrandingEnabled: _waterBrandingEnabled,
                       zoomLevel: regattaPrefs.zoomLevel,
                       onZoomChanged: (z) {
                         ref.read(regattaPreferencesProvider.notifier).setZoomLevel(z);

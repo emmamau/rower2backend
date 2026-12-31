@@ -184,6 +184,7 @@ export class AdminInitService {
           testModeEnabled: false,
           welcomeClubEnabled: true,
           welcomeCompetEnabled: true,
+          waterBrandingEnabled: true,
         },
       });
       if (created) {
@@ -207,6 +208,11 @@ export class AdminInitService {
           plain.welcomeCompetEnabled !== undefined
             ? Boolean(plain.welcomeCompetEnabled)
             : (plain.welcome_compet_enabled !== undefined ? Boolean(plain.welcome_compet_enabled) : true)
+        );
+        platformSettingsService.setWaterBrandingEnabled(
+          plain.waterBrandingEnabled !== undefined
+            ? Boolean(plain.waterBrandingEnabled)
+            : (plain.water_branding_enabled !== undefined ? Boolean(plain.water_branding_enabled) : true)
         );
       }
     } catch (err: unknown) {

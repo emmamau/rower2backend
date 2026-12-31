@@ -8,6 +8,7 @@ import 'race_camera.dart';
 import 'regatta_3d_boat_renderer.dart';
 import 'regatta_3d_scenery_renderer.dart';
 import 'regatta_3d_ultra_pipeline.dart';
+import 'regatta_3d_water_branding.dart';
 import 'regatta_3d_water_ultra_renderer.dart';
 import 'stroke_animation_controller.dart';
 
@@ -29,6 +30,7 @@ class RegattaWater3DView extends StatefulWidget {
   final String finishLabel;
   final String dnfLabel;
   final bool allowFinishCelebration;
+  final bool waterBrandingEnabled;
   final double zoomLevel;
   final ValueChanged<double>? onZoomChanged;
   final VoidCallback onWebGlUnsupported;
@@ -50,6 +52,7 @@ class RegattaWater3DView extends StatefulWidget {
     this.finishLabel = 'FINISH',
     this.dnfLabel = 'DNF',
     this.allowFinishCelebration = true,
+    this.waterBrandingEnabled = true,
     this.zoomLevel = 1.0,
     this.onZoomChanged,
     required this.onWebGlUnsupported,
@@ -161,6 +164,8 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
   bool _autoPerfThrottled = false;
   final Ultra3DDrsController _ultraDrs = Ultra3DDrsController();
   final Ultra3DResourceController _ultraResources = Ultra3DResourceController();
+  final SubmergedWaterBrandingCache _waterBrandingCache =
+      SubmergedWaterBrandingCache();
 
   void _spawnRipple({
     required double x,
@@ -241,12 +246,22 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
     super.initState();
     _zoomLevel = widget.zoomLevel.clamp(1.0, 3.0);
     _syncBoatsFromWidget();
+    if (widget.waterBrandingEnabled) {
+      _waterBrandingCache.ensureLoaded(onReady: () {
+        if (mounted) setState(() {});
+      });
+    }
     _ticker = createTicker(_onTick)..start();
   }
 
   @override
   void didUpdateWidget(covariant RegattaWater3DView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.waterBrandingEnabled && !_waterBrandingCache.isReady) {
+      _waterBrandingCache.ensureLoaded(onReady: () {
+        if (mounted) setState(() {});
+      });
+    }
     if (oldWidget.regattaPreferences.quality3D !=
         widget.regattaPreferences.quality3D) {
       if (widget.regattaPreferences.quality3D != Regatta3DQuality.ultra) {
@@ -292,6 +307,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
 
   @override
   void dispose() {
+    _waterBrandingCache.dispose();
     _ultraResources.release();
     _ticker.dispose();
     super.dispose();
@@ -792,6 +808,8 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
             ultraResources: widget.regattaPreferences.quality3D == Regatta3DQuality.ultra
                 ? _ultraResources
                 : null,
+            waterBrandingCache:
+                widget.waterBrandingEnabled ? _waterBrandingCache : null,
             ultraDrsScale: widget.regattaPreferences.quality3D == Regatta3DQuality.ultra
                 ? _ultraDrs.resolutionScale
                 : 1.0,
@@ -847,6 +865,7 @@ class _Regatta3DPainter extends CustomPainter {
   final List<SplashDropParticle> droplets;
   final bool perfThrottled;
   final Ultra3DResourceController? ultraResources;
+  final SubmergedWaterBrandingCache? waterBrandingCache;
   final double ultraDrsScale;
   final bool ultraAllowSecondaryFoam;
 
@@ -884,6 +903,7 @@ class _Regatta3DPainter extends CustomPainter {
     required this.droplets,
     this.perfThrottled = false,
     this.ultraResources,
+    this.waterBrandingCache,
     this.ultraDrsScale = 1.0,
     this.ultraAllowSecondaryFoam = false,
   });
@@ -1009,6 +1029,25 @@ class _Regatta3DPainter extends CustomPainter {
       ).createShader(waterRect);
       canvas.drawRect(waterRect, _fillPaint);
       _fillPaint.shader = null;
+    }
+
+    // 3b. Marquage immergé `rowerrace.com` + logo circulaire en filigrane (Option A)
+    // Dessiné AVANT `_drawWaterDetails()` pour que vagues, reflets, couloirs et kayaks passent par-dessus.
+    if (waterBrandingCache != null && waterBrandingCache!.isReady) {
+      drawSubmergedWaterBranding(
+        canvas: canvas,
+        cache: waterBrandingCache!,
+        project: _project,
+        camPos: camPos,
+        targetDistance: targetDistance,
+        maxLanes: maxLanes,
+        scenery: scenery,
+        theme: theme,
+        cameraMode: prefs.cameraMode3D,
+        elapsed: elapsed,
+        enableRipple:
+            prefs.quality3D != Regatta3DQuality.eco && !perfThrottled,
+      );
     }
 
     // 4. Reflets des berges/soleil, lignes de couloirs & ondulations/courants animés

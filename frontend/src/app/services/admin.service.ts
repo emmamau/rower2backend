@@ -657,6 +657,21 @@ export class AdminService {
     );
   }
 
+  getWaterBrandingSettings(): Observable<{ success: boolean; settings: AdminWaterBrandingSettings }> {
+    return this.http.get<{ success: boolean; settings: AdminWaterBrandingSettings }>(
+      `${this.apiUrl}/api/admin/water-branding/settings`,
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
+  updateWaterBrandingSettings(waterBrandingEnabled: boolean): Observable<{ success: boolean; message: string; settings: AdminWaterBrandingSettings }> {
+    return this.http.put<{ success: boolean; message: string; settings: AdminWaterBrandingSettings }>(
+      `${this.apiUrl}/api/admin/water-branding/settings`,
+      { waterBrandingEnabled },
+      { headers: this.getAuthHeaders() }
+    );
+  }
+
   getPromoCodeSettings(): Observable<{ success: boolean; settings: AdminPromoCodeSettings }> {
     return this.http.get<{ success: boolean; settings: AdminPromoCodeSettings }>(
       `${this.apiUrl}/api/admin/promo-codes/settings`,
@@ -769,6 +784,10 @@ export interface PermanentRoomItem extends PermanentRoomPayload {
 
 export interface AdminTestModeSettings {
   testModeEnabled: boolean;
+}
+
+export interface AdminWaterBrandingSettings {
+  waterBrandingEnabled: boolean;
 }
 
 export interface AdminPromoCodeSettings {

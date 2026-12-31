@@ -133,6 +133,11 @@ export class AdminDashboardComponent implements OnInit {
   isLoadingTestMode = false;
   isSavingTestMode = false;
 
+  // Onglet 5 : Système - Marquage immergé rowerrace.com (Vue 3D Flutter)
+  waterBrandingEnabled = true;
+  isLoadingWaterBranding = false;
+  isSavingWaterBranding = false;
+
   // Onglet 5 : Système - Codes promo de bienvenue
   welcomeClubEnabled = true;
   welcomeCompetEnabled = true;
@@ -310,6 +315,7 @@ export class AdminDashboardComponent implements OnInit {
       this.loadSystemMetrics();
       this.loadEmailSettings();
       this.loadTestModeSettings();
+      this.loadWaterBrandingSettings();
       this.loadPromoCodeSettings();
     } else if (tab === 'stats') {
       this.loadStats();
@@ -1433,6 +1439,47 @@ export class AdminDashboardComponent implements OnInit {
       },
       error: (err) => {
         this.isSavingTestMode = false;
+        this.errorMessage = this.formatAdminError(err, 'ADMIN_ERR_GENERIC');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  loadWaterBrandingSettings(): void {
+    this.isLoadingWaterBranding = true;
+    this.adminService.getWaterBrandingSettings().subscribe({
+      next: (res) => {
+        this.isLoadingWaterBranding = false;
+        if (res.success && res.settings) {
+          this.waterBrandingEnabled = Boolean(res.settings.waterBrandingEnabled);
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.isLoadingWaterBranding = false;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  toggleWaterBranding(nextValue: boolean): void {
+    this.isSavingWaterBranding = true;
+    this.clearMessages();
+    this.adminService.updateWaterBrandingSettings(nextValue).subscribe({
+      next: (res) => {
+        this.isSavingWaterBranding = false;
+        if (res.success && res.settings) {
+          this.waterBrandingEnabled = Boolean(res.settings.waterBrandingEnabled);
+          this.feedbackMessage =
+            res.message ||
+            (this.waterBrandingEnabled
+              ? this.i18n.t('ADMIN_WATER_BRANDING_SAVED_ON')
+              : this.i18n.t('ADMIN_WATER_BRANDING_SAVED_OFF'));
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isSavingWaterBranding = false;
         this.errorMessage = this.formatAdminError(err, 'ADMIN_ERR_GENERIC');
         this.cdr.markForCheck();
       }

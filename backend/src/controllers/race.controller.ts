@@ -11,6 +11,7 @@ import { IpGeoService } from "../services/ip-geo.service";
 import { generateRealisticBotPace, calculateBotPhysics, getLeagueByPoints, calculateRacePoints } from "../utils/league.util";
 import pairingService from "../services/pairing.service";
 import socketGateway from "../websocket/socket.gateway";
+import platformSettingsService from "../services/platform-settings.service";
 import { resolveRequestUserId, getUserParticipatedActivities, getActField } from "../services/user-history.service";
 
 const Activities = db.activities;
@@ -1593,11 +1594,23 @@ export const stopRace = async (req: Request, res: Response): Promise<void> => {
 };
 
 export const getCanvasMode = async (_req: Request, res: Response): Promise<void> => {
-  res.status(200).json({ success: true, raceCanvasMode: raceManager.raceCanvasMode });
+  res.status(200).json({
+    success: true,
+    raceCanvasMode: raceManager.raceCanvasMode,
+    waterBrandingEnabled: platformSettingsService.isWaterBrandingEnabled(),
+  });
+};
+
+export const getWaterBrandingSettings = async (_req: Request, res: Response): Promise<void> => {
+  res.status(200).json({
+    success: true,
+    waterBrandingEnabled: platformSettingsService.isWaterBrandingEnabled(),
+  });
 };
 
 export default {
   getCanvasMode,
+  getWaterBrandingSettings,
   getNextRace,
   joinRace,
   getRaceHistory,
