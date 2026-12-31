@@ -2284,6 +2284,86 @@ module I18n {
             if (_currentLang == LANG_NL) { return "Rower Race - Solo"; }
             return "Rower Race - Solo";
         }
+        if (key.equals("ACTIVITY_NAME_FTMS_RX")) {
+            if (_currentLang == LANG_FR) { return "Rower Race - FTMS"; }
+            if (_currentLang == LANG_DE) { return "Rower Race - FTMS"; }
+            if (_currentLang == LANG_ES) { return "Rower Race - FTMS"; }
+            if (_currentLang == LANG_IT) { return "Rower Race - FTMS"; }
+            if (_currentLang == LANG_PT) { return "Rower Race - FTMS"; }
+            if (_currentLang == LANG_NL) { return "Rower Race - FTMS"; }
+            return "Rower Race - FTMS";
+        }
+
+        // --- AUTOMATIC DUAL-MODE (MODE 1 PIN / WRIST vs MODE 2 FLUTTER FTMS RECEIVER) ---
+        if (key.equals("TAG_MODE1_PIN")) {
+            if (_currentLang == LANG_FR) { return "PIN | Autonome"; }
+            if (_currentLang == LANG_DE) { return "PIN | Autonom"; }
+            if (_currentLang == LANG_ES) { return "PIN | Autonomo"; }
+            if (_currentLang == LANG_IT) { return "PIN | Autonomo"; }
+            if (_currentLang == LANG_PT) { return "PIN | Autonomo"; }
+            if (_currentLang == LANG_NL) { return "PIN | Zelfstandig"; }
+            return "PIN | Standalone";
+        }
+        if (key.equals("TAG_MODE2_FTMS")) {
+            return "BT FTMS";
+        }
+        if (key.equals("TAG_MODE2_RECONNECT")) {
+            if (_currentLang == LANG_FR) { return "BT... Reconn."; }
+            if (_currentLang == LANG_DE) { return "BT... Verbind."; }
+            if (_currentLang == LANG_ES) { return "BT... Reconec."; }
+            if (_currentLang == LANG_IT) { return "BT... Riconn."; }
+            if (_currentLang == LANG_PT) { return "BT... Reconec."; }
+            if (_currentLang == LANG_NL) { return "BT... Herverb."; }
+            return "BT... Reconn.";
+        }
+        if (key.equals("MODE2_FTMS_CONNECTED")) {
+            if (_currentLang == LANG_FR) { return "FTMS RowerRace OK"; }
+            if (_currentLang == LANG_DE) { return "FTMS RowerRace OK"; }
+            if (_currentLang == LANG_ES) { return "FTMS RowerRace OK"; }
+            if (_currentLang == LANG_IT) { return "FTMS RowerRace OK"; }
+            if (_currentLang == LANG_PT) { return "FTMS RowerRace OK"; }
+            if (_currentLang == LANG_NL) { return "FTMS RowerRace OK"; }
+            return "FTMS RowerRace OK";
+        }
+        if (key.equals("MODE2_WAIT_TITLE")) {
+            return "FTMS RECEIVER";
+        }
+        if (key.equals("MODE2_WAIT_READY")) {
+            if (_currentLang == LANG_FR) { return "Attente depart app"; }
+            if (_currentLang == LANG_DE) { return "Warte auf App-Start"; }
+            if (_currentLang == LANG_ES) { return "Esperando inicio app"; }
+            if (_currentLang == LANG_IT) { return "Attesa avvio app"; }
+            if (_currentLang == LANG_PT) { return "Aguardando inicio"; }
+            if (_currentLang == LANG_NL) { return "Wacht op app-start"; }
+            return "Waiting app start";
+        }
+        if (key.equals("MODE2_WAIT_COUNTDOWN")) {
+            if (_currentLang == LANG_FR) { return "Depart imminent..."; }
+            if (_currentLang == LANG_DE) { return "Start steht bevor..."; }
+            if (_currentLang == LANG_ES) { return "Salida inminente..."; }
+            if (_currentLang == LANG_IT) { return "Partenza imminente..."; }
+            if (_currentLang == LANG_PT) { return "Partida iminente..."; }
+            if (_currentLang == LANG_NL) { return "Start bijna..."; }
+            return "Starting soon...";
+        }
+        if (key.equals("MODE2_WAIT_FOOTER")) {
+            if (_currentLang == LANG_FR) { return "Auto .FIT | START libre"; }
+            if (_currentLang == LANG_DE) { return "Auto .FIT | START frei"; }
+            if (_currentLang == LANG_ES) { return "Auto .FIT | START libre"; }
+            if (_currentLang == LANG_IT) { return "Auto .FIT | START libero"; }
+            if (_currentLang == LANG_PT) { return "Auto .FIT | START livre"; }
+            if (_currentLang == LANG_NL) { return "Auto .FIT | START vrij"; }
+            return "Auto .FIT | START free";
+        }
+        if (key.equals("MODE2_FIT_SAVED")) {
+            if (_currentLang == LANG_FR) { return "Activite .FIT sauvee"; }
+            if (_currentLang == LANG_DE) { return ".FIT gespeichert"; }
+            if (_currentLang == LANG_ES) { return "Actividad .FIT guard."; }
+            if (_currentLang == LANG_IT) { return "Attivita .FIT salvata"; }
+            if (_currentLang == LANG_PT) { return "Atividade .FIT salva"; }
+            if (_currentLang == LANG_NL) { return ".FIT opgeslagen"; }
+            return ".FIT activity saved";
+        }
 
         return key;
     }

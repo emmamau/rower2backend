@@ -25,13 +25,15 @@ class RowerApp extends Application.AppBase {
         // Generate or load persistent 6-char player ID
         UserManager.getUserId();
 
-        // Register FTMS (0x1826) & SmartRow Direct (0x1234) profiles, or activate wrist mode if saved
+        // Double mode automatique (Mode 1 Autonome/PIN vs Mode 2 Récepteur FTMS Flutter) :
+        // Si l'utilisateur a explicitement mémorisé un rameur BLE physique direct ("ble"), on le conserve,
+        // sinon on démarre en détection automatique silencieuse non-bloquante (prêt en Mode 1 + scan Flutter).
         BluetoothLowEnergy.setDelegate(_bleDelegate);
         var savedMode = UserManager.getSavedRowerMode();
-        if (savedMode != null && savedMode.equals("wrist")) {
-            _bleDelegate.activateWristMode();
-        } else if (savedMode != null && savedMode.equals("ble")) {
+        if (savedMode != null && savedMode.equals("ble")) {
             _bleDelegate.registerProfiles();
+        } else {
+            _bleDelegate.startAutoDetectMode();
         }
 
         // Enable internal optical / ANT+ heart rate sensor (with BLE HR fallback)

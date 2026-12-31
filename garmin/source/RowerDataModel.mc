@@ -8,12 +8,14 @@ class RowerDataModel {
     public static const STATE_DISCONNECTED       = 0;
     public static const STATE_SCANNING           = 1;
     public static const STATE_CONNECTING         = 2;
-    public static const STATE_CONNECTED_FTMS     = 3;
-    public static const STATE_CONNECTED_SMARTROW = 4;
-    public static const STATE_CONNECTED_WRIST    = 5;
+    public static const STATE_CONNECTED_FTMS         = 3;
+    public static const STATE_CONNECTED_SMARTROW     = 4;
+    public static const STATE_CONNECTED_WRIST        = 5;
+    public static const STATE_CONNECTED_FLUTTER_FTMS = 6;
 
     public var connectionState as Number = STATE_DISCONNECTED;
     public var deviceName as String = I18n.getText("BLE_SCAN_SHORT");
+    public var isFlutterReceiverReconnecting as Boolean = false;
 
     // Unified real-time & session rowing metrics
     public var strokeRate as Float = 0.0f;       // strokes/min (SPM)
@@ -105,17 +107,36 @@ class RowerDataModel {
     public function isConnected() as Boolean {
         return (connectionState == STATE_CONNECTED_FTMS ||
                 connectionState == STATE_CONNECTED_SMARTROW ||
-                connectionState == STATE_CONNECTED_WRIST);
+                connectionState == STATE_CONNECTED_WRIST ||
+                connectionState == STATE_CONNECTED_FLUTTER_FTMS);
     }
 
     public function isWristMode() as Boolean {
         return connectionState == STATE_CONNECTED_WRIST;
     }
 
+    public function isFlutterFtmsMode() as Boolean {
+        return connectionState == STATE_CONNECTED_FLUTTER_FTMS;
+    }
+
     public function setWristModeConnected() as Void {
         connectionState = STATE_CONNECTED_WRIST;
+        isFlutterReceiverReconnecting = false;
         deviceName = I18n.getText("WRIST_DEVICE_NAME");
         onBleConnected();
+    }
+
+    public function setFlutterFtmsConnected(name as String?) as Void {
+        connectionState = STATE_CONNECTED_FLUTTER_FTMS;
+        isFlutterReceiverReconnecting = false;
+        deviceName = (name != null && name.length() > 0) ? name : "RowerRace FTMS";
+        if (!workoutStarted) {
+            onBleConnected();
+        } else {
+            // Reconnexion transparente après micro-coupure BLE : conserver l'activité .fit et les compteurs
+            _secondsSinceLastPacket = 0;
+            _isFirstPacketAfterConnect = false;
+        }
     }
 
     //! Update rowing telemetry from 25 Hz wrist accelerometer stroke estimation
@@ -344,11 +365,17 @@ class RowerDataModel {
         _lastSmartRowWork = 0.0f;
         _lastSmartRowHandleCm = 0;
 
-        if (_lastRawDistance > 0) {
-            _baselineRawDistance = _lastRawDistance;
-        }
-        if (_lastRawStrokes > 0) {
-            _baselineRawStrokes = _lastRawStrokes;
+        if (connectionState == STATE_CONNECTED_FLUTTER_FTMS) {
+            // En Mode 2 (Récepteur FTMS Flutter), Flutter diffuse déjà la distance tarée de la course
+            _baselineRawDistance = 0;
+            _baselineRawStrokes = 0;
+        } else {
+            if (_lastRawDistance > 0) {
+                _baselineRawDistance = _lastRawDistance;
+            }
+            if (_lastRawStrokes > 0) {
+                _baselineRawStrokes = _lastRawStrokes;
+            }
         }
         _distanceOffset = 0;
         _strokesOffset = 0;
@@ -595,6 +622,7 @@ class RowerDataModel {
         var rawStrokes = _lastRawStrokes;
         var rawDistance = _lastRawDistance;
         var rawRemaining = remainingTime;
+        var parsedElapsed = -1;
 
         var hasPacketSpm = false;
         var hasPacketWatts = false;
@@ -602,6 +630,7 @@ class RowerDataModel {
         var hasPacketAvgSpm = false;
         var hasPacketAvgPace = false;
         var hasPacketAvgWatts = false;
+        var hasPacketElapsed = false;
 
         var packetSpm = 0.0f;
         var packetPace = 0;
@@ -724,18 +753,107 @@ class RowerDataModel {
             offset += 1;
         }
 
-        // Bit 10: Elapsed Time present (uint16, seconds)
-        if ((flags & 0x0400) != 0 && (offset + 2) <= size) {
+        // Bit 10: Metabolic Equivalent present (uint8, 0.1 MET)
+        if ((flags & 0x0400) != 0 && (offset + 1) <= size) {
+            metabolicEq = (bytes[offset] & 0xFF).toFloat() * 0.1f;
+            offset += 1;
+        }
+
+        // Bit 11: Elapsed Time present (uint16 LE, seconds - Bluetooth SIG FTMS 0x2AD1)
+        if ((flags & 0x0800) != 0 && (offset + 2) <= size) {
+            var pElap = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
+            if (pElap != 0xFFFF) {
+                parsedElapsed = pElap;
+                hasPacketElapsed = true;
+            }
             offset += 2;
         }
 
-        // Bit 11: Remaining Time present (uint16, seconds)
-        if ((flags & 0x0800) != 0 && (offset + 2) <= size) {
+        // Bit 12: Remaining Time present (uint16 LE, seconds)
+        if ((flags & 0x1000) != 0 && (offset + 2) <= size) {
             var parsedRem = (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
             if (parsedRem != 0xFFFF) {
                 rawRemaining = parsedRem;
             }
             offset += 2;
+        }
+
+        // Mode 2 (Récepteur FTMS Flutter RowerRace) : passthrough exact des données FTMS réelles diffusées par Flutter
+        if (connectionState == STATE_CONNECTED_FLUTTER_FTMS) {
+            _secondsSinceLastPacket = 0;
+            _isFirstPacketAfterConnect = false;
+            liveMovementDetected = (packetWatts > 0) || (packetSpm > 0.0f) || (packetPace > 0 && packetPace < 600);
+            if (!workoutStarted) {
+                instantPower = hasPacketWatts ? packetWatts : 0;
+                strokeRate = hasPacketSpm ? packetSpm : 0.0f;
+                instantPace = hasPacketPace ? packetPace : 0;
+                speedCmS = (instantPace > 0) ? (50000 / instantPace).toNumber() : 0;
+                if (hasPacketElapsed && parsedElapsed >= 0) {
+                    elapsedTime = parsedElapsed;
+                }
+                return;
+            }
+            if (isPaused) {
+                return;
+            }
+            hasStartedRowing = true;
+            isHalted = false;
+            _haltedByTimeout = false;
+            _secondsSinceLastStrokeOrDist = 0;
+            if (_hasHardwareDistance && rawDistance >= totalDistance) {
+                totalDistance = rawDistance;
+                _accumulatedDistanceMetersFloat = totalDistance.toFloat();
+            }
+            if (rawStrokes >= strokeCount) {
+                strokeCount = rawStrokes;
+            }
+            _lastRawDistance = rawDistance;
+            _lastRawStrokes = rawStrokes;
+            if (hasPacketElapsed && parsedElapsed >= 0) {
+                if (parsedElapsed >= _sessionTimerSec || (_sessionTimerSec == 0 && parsedElapsed > 0)) {
+                    _sessionTimerSec = parsedElapsed;
+                    elapsedTime = parsedElapsed;
+                }
+            }
+            if (hasPacketSpm) {
+                strokeRate = packetSpm;
+                if (strokeRate > maxStrokeRate) {
+                    maxStrokeRate = strokeRate;
+                }
+            }
+            if (hasPacketWatts) {
+                instantPower = packetWatts;
+                if (instantPower > maxPower) {
+                    maxPower = instantPower;
+                }
+            }
+            if (hasPacketPace) {
+                instantPace = packetPace;
+            } else if (instantPower > 0) {
+                var crFl = Math.pow(2.80f / instantPower.toFloat(), 1.0f / 3.0f).toFloat();
+                var dpFl = ((500.0f * crFl) + 0.5f).toNumber();
+                if (dpFl >= 60 && dpFl < 600) {
+                    instantPace = dpFl;
+                }
+            }
+            speedCmS = (instantPace > 0) ? (50000 / instantPace).toNumber() : 0;
+            if (!hasPacketAvgWatts && instantPower > 0) {
+                _wattsSum += instantPower.toLong();
+                _wattsSamples += 1;
+                avgPower = (_wattsSum / _wattsSamples.toLong()).toNumber();
+            }
+            if (!hasPacketAvgSpm && strokeRate > 0.0f) {
+                _spmSum += strokeRate;
+                _spmSamples += 1;
+                avgStrokeRate = _spmSum / _spmSamples.toFloat();
+            }
+            if (!hasPacketAvgPace && instantPace > 0 && instantPace < 600) {
+                _paceSum += instantPace.toLong();
+                _paceSamples += 1;
+                avgPace = (_paceSum / _paceSamples.toLong()).toNumber();
+            }
+            remainingTime = rawRemaining;
+            return;
         }
 
         // Detect and correct decimeter distance scaling (0.1m units) commonly sent by MERACH rowers

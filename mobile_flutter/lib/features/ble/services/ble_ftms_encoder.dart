@@ -1,7 +1,42 @@
 import 'dart:typed_data';
 import '../models/rowing_metrics.dart';
 
-/// Encodeur binaire Bluetooth SIG FTMS Rower Data (UUID 0x2AD1).
+/// État du cycle de vie de course diffusé sur FTMS Training Status (UUID 0x2AD3)
+/// afin de piloter automatiquement l'enregistrement .fit sur la montre Garmin (Mode 2).
+enum FtmsRaceLifecycleState {
+  waiting(0, 0x01), // FTMS Idle
+  countdown(1, 0x0D), // FTMS Pre-Workout
+  racing(2, 0x0F), // FTMS Manual Mode / Active
+  paused(3, 0x00), // FTMS Other / Paused
+  finished(4, 0x0E), // FTMS Post-Workout
+  abandoned(5, 0x0E); // FTMS Post-Workout (stopped early)
+
+  final int code;
+  final int ftmsTrainingStatusByte;
+  const FtmsRaceLifecycleState(this.code, this.ftmsTrainingStatusByte);
+
+  static FtmsRaceLifecycleState fromCode(int code) {
+    for (final v in values) {
+      if (v.code == code) return v;
+    }
+    return FtmsRaceLifecycleState.waiting;
+  }
+}
+
+/// Charge utile décodée de la caractéristique FTMS Training Status (0x2AD3).
+class FtmsTrainingStatusFrame {
+  final FtmsRaceLifecycleState lifecycleState;
+  final int targetDistance;
+  final int rank;
+
+  const FtmsTrainingStatusFrame({
+    required this.lifecycleState,
+    this.targetDistance = 0,
+    this.rank = 0,
+  });
+}
+
+/// Encodeur binaire Bluetooth SIG FTMS Rower Data (UUID 0x2AD1) & Training Status (UUID 0x2AD3).
 ///
 /// Génère une trame compacte de 19 octets compatible avec le MTU BLE par défaut
 /// de 23 octets (20 octets de payload utile) des montres Garmin Connect IQ.
@@ -19,6 +54,52 @@ class BleFtmsEncoder {
 
   /// Longueur exacte de la trame générée (octets).
   static const int frameLength = 19;
+
+  /// Longueur exacte de la trame Training Status / Cycle de vie (0x2AD3).
+  static const int trainingStatusFrameLength = 6;
+
+  /// Signature binaire diffusée en Service Data (0x1826) et Manufacturer Data (0xFFFF)
+  /// pour identifier sans ambiguïté le broadcast Flutter RowerRace face à un rameur FTMS physique.
+  static const List<int> rowerraceAdvertisingSignature = <int>[0x52, 0x52, 0x01]; // "RR" + v1
+
+  /// Encode l'état du cycle de vie de course RowerRace sur FTMS Training Status (0x2AD3).
+  /// Format compact (6 octets <= 20 octets MTU Garmin CIQ) :
+  /// - Byte 0 : Flags FTMS 0x2AD3 = 0x00 (pas de chaîne UTF-8)
+  /// - Byte 1 : Standard Bluetooth SIG Training Status
+  /// - Byte 2 : Code cycle de vie RowerRace (0=waiting, 1=countdown, 2=racing, 3=paused, 4=finished, 5=abandoned)
+  /// - Bytes 3..4 : Distance cible de la course en mètres (uint16 LE, 0 si libre)
+  /// - Byte 5 : Rang courant en course (uint8, 0 si N/A ou solo)
+  static Uint8List encodeTrainingStatus({
+    required FtmsRaceLifecycleState lifecycleState,
+    int targetDistance = 0,
+    int rank = 0,
+  }) {
+    final data = ByteData(trainingStatusFrameLength);
+    data.setUint8(0, 0x00);
+    data.setUint8(1, lifecycleState.ftmsTrainingStatusByte);
+    data.setUint8(2, lifecycleState.code);
+    data.setUint16(3, targetDistance.clamp(0, 0xFFFF), Endian.little);
+    data.setUint8(5, rank.clamp(0, 255));
+    return data.buffer.asUint8List();
+  }
+
+  /// Décode une trame FTMS Training Status (0x2AD3) RowerRace.
+  static FtmsTrainingStatusFrame decodeTrainingStatus(Uint8List bytes) {
+    if (bytes.length < 3) {
+      return const FtmsTrainingStatusFrame(
+        lifecycleState: FtmsRaceLifecycleState.waiting,
+      );
+    }
+    final data = ByteData.sublistView(bytes);
+    final lifecycle = FtmsRaceLifecycleState.fromCode(data.getUint8(2));
+    final targetDist = bytes.length >= 5 ? data.getUint16(3, Endian.little) : 0;
+    final rank = bytes.length >= 6 ? data.getUint8(5) : 0;
+    return FtmsTrainingStatusFrame(
+      lifecycleState: lifecycle,
+      targetDistance: targetDist,
+      rank: rank,
+    );
+  }
 
   /// Encode [metrics] en trame binaire FTMS Rower Data (0x2AD1).
   static Uint8List encodeRowerData(RowingMetrics metrics) {

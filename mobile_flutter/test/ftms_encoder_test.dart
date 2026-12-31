@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rower_race_mobile/features/ble/models/rowing_metrics.dart';
+import 'package:rower_race_mobile/features/ble/services/ble_ftms_broadcaster_service.dart';
 import 'package:rower_race_mobile/features/ble/services/ble_ftms_decoder.dart';
 import 'package:rower_race_mobile/features/ble/services/ble_ftms_encoder.dart';
+import 'package:rower_race_mobile/features/race/models/race_session_state.dart';
 
 void main() {
   group('BleFtmsEncoder', () {
@@ -67,6 +69,68 @@ void main() {
       expect(bytes[6], equals(0xFF));
       expect(bytes[7], equals(0xFF));
       expect(bytes[8], equals(0xFF));
+    });
+
+    test('encodes and decodes FTMS Training Status (0x2AD3) lifecycle frames cleanly', () {
+      for (final lifecycle in FtmsRaceLifecycleState.values) {
+        final bytes = BleFtmsEncoder.encodeTrainingStatus(
+          lifecycleState: lifecycle,
+          targetDistance: 2000,
+          rank: 3,
+        );
+        expect(bytes.length, equals(BleFtmsEncoder.trainingStatusFrameLength));
+        expect(bytes.length, lessThanOrEqualTo(20));
+        expect(bytes[0], equals(0x00));
+        expect(bytes[1], equals(lifecycle.ftmsTrainingStatusByte));
+        expect(bytes[2], equals(lifecycle.code));
+
+        final decoded = BleFtmsEncoder.decodeTrainingStatus(bytes);
+        expect(decoded.lifecycleState, equals(lifecycle));
+        expect(decoded.targetDistance, equals(2000));
+        expect(decoded.rank, equals(3));
+      }
+    });
+
+    test('maps Flutter RaceSessionState phases to FtmsRaceLifecycleState accurately', () {
+      expect(
+        BleFtmsBroadcasterService.resolveLifecycleState(
+          const RaceSessionState(phase: RacePhase.lobbyWaiting),
+        ),
+        equals(FtmsRaceLifecycleState.waiting),
+      );
+      expect(
+        BleFtmsBroadcasterService.resolveLifecycleState(
+          const RaceSessionState(phase: RacePhase.countdown15s),
+        ),
+        equals(FtmsRaceLifecycleState.countdown),
+      );
+      expect(
+        BleFtmsBroadcasterService.resolveLifecycleState(
+          const RaceSessionState(phase: RacePhase.racing),
+        ),
+        equals(FtmsRaceLifecycleState.racing),
+      );
+      expect(
+        BleFtmsBroadcasterService.resolveLifecycleState(
+          const RaceSessionState(
+            phase: RacePhase.solo,
+            offlineStatus: OfflineSessionStatus.paused,
+          ),
+        ),
+        equals(FtmsRaceLifecycleState.paused),
+      );
+      expect(
+        BleFtmsBroadcasterService.resolveLifecycleState(
+          const RaceSessionState(phase: RacePhase.finished),
+        ),
+        equals(FtmsRaceLifecycleState.finished),
+      );
+      expect(
+        BleFtmsBroadcasterService.resolveLifecycleState(
+          const RaceSessionState(phase: RacePhase.abandoned),
+        ),
+        equals(FtmsRaceLifecycleState.abandoned),
+      );
     });
   });
 }

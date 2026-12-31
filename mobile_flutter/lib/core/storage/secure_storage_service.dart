@@ -145,9 +145,16 @@ class SecureStorageService {
   Future<void> saveCockpitMetrics(String jsonStr) =>
       _storage.write(key: _keyCockpitMetrics, value: jsonStr);
 
-  Future<bool> getFtmsBroadcastEnabled() async {
+  Future<bool?> getFtmsBroadcastPreference() async {
     final val = await _storage.read(key: _keyFtmsBroadcastEnabled);
+    if (val == null) return null;
     return val == 'true';
+  }
+
+  Future<bool> getFtmsBroadcastEnabled() async {
+    final pref = await getFtmsBroadcastPreference();
+    // Actif automatiquement par défaut dès qu'un rameur physique est connecté, sauf désactivation explicite
+    return pref ?? true;
   }
 
   Future<void> saveFtmsBroadcastEnabled(bool enabled) =>

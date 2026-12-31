@@ -41,11 +41,16 @@ import UserNotifications
 class FtmsBlePeripheralManager: NSObject, CBPeripheralManagerDelegate, FlutterStreamHandler {
   private let ftmsServiceUUID = CBUUID(string: "1826")
   private let rowerDataCharUUID = CBUUID(string: "2AD1")
+  private let trainingStatusCharUUID = CBUUID(string: "2AD3")
   private let controlPointCharUUID = CBUUID(string: "2AD9")
 
   private var peripheralManager: CBPeripheralManager?
   private var rowerDataChar: CBMutableCharacteristic?
+  private var trainingStatusChar: CBMutableCharacteristic?
   private var subscribedCentrals: [CBCentral] = []
+  private var statusSubscribedCentrals: [CBCentral] = []
+  private var lastTrainingStatusData: Data = Data([0x00, 0x01, 0x00, 0x00, 0x00, 0x00])
+  private var pendingTrainingStatusRetry: Data?
   private var eventSink: FlutterEventSink?
 
   private var isAdvertising = false
@@ -80,10 +85,18 @@ class FtmsBlePeripheralManager: NSObject, CBPeripheralManagerDelegate, FlutterSt
         return
       }
       result(notifyRowerData(typedData.data))
+    case "updateRaceStatus":
+      guard let args = call.arguments as? [String: Any],
+            let typedData = args["data"] as? FlutterStandardTypedData else {
+        result(false)
+        return
+      }
+      lastTrainingStatusData = typedData.data
+      result(notifyTrainingStatus(typedData.data))
     case "getStatus":
       result([
         "isAdvertising": isAdvertising,
-        "subscribedCount": subscribedCentrals.count
+        "subscribedCount": uniqueSubscribedCount()
       ])
     default:
       result(FlutterMethodNotImplemented)
@@ -114,10 +127,18 @@ class FtmsBlePeripheralManager: NSObject, CBPeripheralManagerDelegate, FlutterSt
     manager.stopAdvertising()
     manager.removeAllServices()
     subscribedCentrals.removeAll()
+    statusSubscribedCentrals.removeAll()
+    pendingTrainingStatusRetry = nil
 
     let dataChar = CBMutableCharacteristic(
       type: rowerDataCharUUID,
       properties: [.notify],
+      value: nil,
+      permissions: [.readable]
+    )
+    let statusChar = CBMutableCharacteristic(
+      type: trainingStatusCharUUID,
+      properties: [.read, .notify],
       value: nil,
       permissions: [.readable]
     )
@@ -129,8 +150,9 @@ class FtmsBlePeripheralManager: NSObject, CBPeripheralManagerDelegate, FlutterSt
     )
 
     let service = CBMutableService(type: ftmsServiceUUID, primary: true)
-    service.characteristics = [dataChar, ctrlChar]
+    service.characteristics = [dataChar, statusChar, ctrlChar]
     rowerDataChar = dataChar
+    trainingStatusChar = statusChar
 
     manager.add(service)
     manager.startAdvertising([
@@ -143,9 +165,20 @@ class FtmsBlePeripheralManager: NSObject, CBPeripheralManagerDelegate, FlutterSt
     peripheralManager?.stopAdvertising()
     peripheralManager?.removeAllServices()
     subscribedCentrals.removeAll()
+    statusSubscribedCentrals.removeAll()
+    pendingTrainingStatusRetry = nil
     rowerDataChar = nil
+    trainingStatusChar = nil
     isAdvertising = false
     emitStatus()
+  }
+
+  private func uniqueSubscribedCount() -> Int {
+    var ids = Set(subscribedCentrals.map { $0.identifier })
+    for c in statusSubscribedCentrals {
+      ids.insert(c.identifier)
+    }
+    return ids.count
   }
 
   private func notifyRowerData(_ data: Data) -> Bool {
@@ -155,6 +188,21 @@ class FtmsBlePeripheralManager: NSObject, CBPeripheralManagerDelegate, FlutterSt
       return false
     }
     return manager.updateValue(data, for: char, onSubscribedCentrals: subscribedCentrals)
+  }
+
+  private func notifyTrainingStatus(_ data: Data) -> Bool {
+    guard let manager = peripheralManager,
+          let char = trainingStatusChar,
+          !statusSubscribedCentrals.isEmpty else {
+      return false
+    }
+    let ok = manager.updateValue(data, for: char, onSubscribedCentrals: statusSubscribedCentrals)
+    if !ok {
+      pendingTrainingStatusRetry = data
+    } else {
+      pendingTrainingStatusRetry = nil
+    }
+    return ok
   }
 
   func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
@@ -187,17 +235,44 @@ class FtmsBlePeripheralManager: NSObject, CBPeripheralManagerDelegate, FlutterSt
     }
   }
 
+  func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveRead request: CBATTRequest) {
+    if request.characteristic.uuid == trainingStatusCharUUID {
+      if request.offset > lastTrainingStatusData.count {
+        peripheral.respond(to: request, withResult: .invalidOffset)
+        return
+      }
+      request.value = lastTrainingStatusData.subdata(in: request.offset..<lastTrainingStatusData.count)
+      peripheral.respond(to: request, withResult: .success)
+    } else {
+      peripheral.respond(to: request, withResult: .attributeNotFound)
+    }
+  }
+
+  func peripheralManagerIsReady(toUpdateSubscribers peripheral: CBPeripheralManager) {
+    if let pending = pendingTrainingStatusRetry {
+      _ = notifyTrainingStatus(pending)
+    }
+  }
+
   func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
     if characteristic.uuid == rowerDataCharUUID &&
        !subscribedCentrals.contains(where: { $0.identifier == central.identifier }) {
       subscribedCentrals.append(central)
       emitStatus()
+    } else if characteristic.uuid == trainingStatusCharUUID &&
+              !statusSubscribedCentrals.contains(where: { $0.identifier == central.identifier }) {
+      statusSubscribedCentrals.append(central)
+      emitStatus()
+      _ = notifyTrainingStatus(lastTrainingStatusData)
     }
   }
 
   func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didUnsubscribeFrom characteristic: CBCharacteristic) {
     if characteristic.uuid == rowerDataCharUUID {
       subscribedCentrals.removeAll { $0.identifier == central.identifier }
+      emitStatus()
+    } else if characteristic.uuid == trainingStatusCharUUID {
+      statusSubscribedCentrals.removeAll { $0.identifier == central.identifier }
       emitStatus()
     }
   }
@@ -211,7 +286,7 @@ class FtmsBlePeripheralManager: NSObject, CBPeripheralManagerDelegate, FlutterSt
   private func emitStatus(error: String? = nil) {
     let payload: [String: Any?] = [
       "isAdvertising": isAdvertising,
-      "subscribedCount": subscribedCentrals.count,
+      "subscribedCount": uniqueSubscribedCount(),
       "error": error
     ]
     DispatchQueue.main.async { [weak self] in

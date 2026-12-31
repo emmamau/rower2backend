@@ -136,7 +136,7 @@ class _FakeBroadcasterService extends BleFtmsBroadcasterService {
   }
 
   @override
-  Future<void> setEnabled(bool enabled) async {
+  Future<void> setEnabled(bool enabled, {bool persistPreference = true}) async {
     lastSetEnabledValue = enabled;
     state = state.copyWith(isEnabled: enabled, clearError: true);
   }

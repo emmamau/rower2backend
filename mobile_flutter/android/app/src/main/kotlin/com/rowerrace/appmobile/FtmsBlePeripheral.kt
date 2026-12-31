@@ -34,8 +34,13 @@ class FtmsBlePeripheral(private val activity: Activity) :
 
         val FTMS_SERVICE_UUID: UUID = UUID.fromString("00001826-0000-1000-8000-00805f9b34fb")
         val ROWER_DATA_CHAR_UUID: UUID = UUID.fromString("00002ad1-0000-1000-8000-00805f9b34fb")
+        val TRAINING_STATUS_CHAR_UUID: UUID = UUID.fromString("00002ad3-0000-1000-8000-00805f9b34fb")
         val CONTROL_POINT_CHAR_UUID: UUID = UUID.fromString("00002ad9-0000-1000-8000-00805f9b34fb")
         val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+
+        // Signature explicite "RR" + v1 pour identifier le broadcast RowerRace Flutter face aux rameurs FTMS physiques
+        const val ROWERRACE_MANUFACTURER_ID = 0xFFFF
+        val ROWERRACE_SIGNATURE: ByteArray = byteArrayOf(0x52, 0x52, 0x01)
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -46,8 +51,12 @@ class FtmsBlePeripheral(private val activity: Activity) :
     private var advertiser: BluetoothLeAdvertiser? = null
     private var gattServer: BluetoothGattServer? = null
     private var rowerDataChar: BluetoothGattCharacteristic? = null
+    private var trainingStatusChar: BluetoothGattCharacteristic? = null
 
     private val subscribedDevices = ConcurrentHashMap<String, BluetoothDevice>()
+    private val statusSubscribedDevices = ConcurrentHashMap<String, BluetoothDevice>()
+    @Volatile
+    private var lastTrainingStatusBytes: ByteArray = byteArrayOf(0x00, 0x01, 0x00, 0x00, 0x00, 0x00)
     private var isAdvertising = false
     private var pendingStartResult: MethodChannel.Result? = null
     private var pendingDeviceName: String = "RowerRace FTMS"
@@ -80,11 +89,20 @@ class FtmsBlePeripheral(private val activity: Activity) :
                 }
                 result.success(notifyRowerData(bytes))
             }
+            "updateRaceStatus" -> {
+                val bytes = call.argument<ByteArray>("data")
+                if (bytes == null) {
+                    result.success(false)
+                    return
+                }
+                lastTrainingStatusBytes = bytes
+                result.success(notifyTrainingStatus(bytes))
+            }
             "getStatus" -> {
                 result.success(
                     mapOf(
                         "isAdvertising" to isAdvertising,
-                        "subscribedCount" to subscribedDevices.size
+                        "subscribedCount" to getUniqueSubscribedCount()
                     )
                 )
             }
@@ -184,6 +202,22 @@ class FtmsBlePeripheral(private val activity: Activity) :
         service.addCharacteristic(dataChar)
         rowerDataChar = dataChar
 
+        val statusChar = BluetoothGattCharacteristic(
+            TRAINING_STATUS_CHAR_UUID,
+            BluetoothGattCharacteristic.PROPERTY_READ or BluetoothGattCharacteristic.PROPERTY_NOTIFY,
+            BluetoothGattCharacteristic.PERMISSION_READ
+        )
+        val statusCccd = BluetoothGattDescriptor(
+            CCCD_UUID,
+            BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE
+        )
+        statusCccd.value = BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
+        statusChar.addDescriptor(statusCccd)
+        @Suppress("DEPRECATION")
+        statusChar.value = lastTrainingStatusBytes
+        service.addCharacteristic(statusChar)
+        trainingStatusChar = statusChar
+
         val ctrlChar = BluetoothGattCharacteristic(
             CONTROL_POINT_CHAR_UUID,
             BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_INDICATE,
@@ -221,24 +255,26 @@ class FtmsBlePeripheral(private val activity: Activity) :
             .setConnectable(true)
             .build()
 
-        // Inclure le nom dans advData s'il tient dans les 31 octets avec l'UUID 0x1826 (<= 20 octets)
+        // Paquet primaire (<= 21/31 octets) : UUID 0x1826 + Service Data "RR\x01" + Manufacturer Data 0xFFFF "RR\x01"
+        // Garantit une identification 100% fiable côté Garmin même si l'OEM bloque le renommage Bluetooth du téléphone.
+        val advData = AdvertiseData.Builder()
+            .setIncludeDeviceName(false)
+            .addServiceUuid(ParcelUuid(FTMS_SERVICE_UUID))
+            .addServiceData(ParcelUuid(FTMS_SERVICE_UUID), ROWERRACE_SIGNATURE)
+            .addManufacturerData(ROWERRACE_MANUFACTURER_ID, ROWERRACE_SIGNATURE)
+            .build()
+
         val adapterNameBytes = try {
             (adapter?.name ?: "").toByteArray(Charsets.UTF_8).size
         } catch (_: SecurityException) {
             999
         }
-        val includeNameInPrimary = adapterNameBytes in 1..20
-
-        val advData = AdvertiseData.Builder()
-            .setIncludeDeviceName(includeNameInPrimary)
-            .addServiceUuid(ParcelUuid(FTMS_SERVICE_UUID))
-            .build()
-
+        val includeNameInScanResponse = adapterNameBytes in 1..28
         val scanResponse = AdvertiseData.Builder()
-            .setIncludeDeviceName(!includeNameInPrimary)
+            .setIncludeDeviceName(includeNameInScanResponse)
             .build()
 
-        Log.d(TAG, "startAdvertising(includeNameInPrimary=$includeNameInPrimary, adapterName=${adapter?.name})")
+        Log.d(TAG, "startAdvertising(includeNameInScanResp=$includeNameInScanResponse, adapterName=${adapter?.name})")
         bleAdvertiser.startAdvertising(settings, advData, scanResponse, advertiseCallback)
     }
 
@@ -258,12 +294,21 @@ class FtmsBlePeripheral(private val activity: Activity) :
             gattServer?.close()
         } catch (_: Exception) {
         }
+        FtmsBroadcastForegroundService.stop(activity.applicationContext)
         gattServer = null
         rowerDataChar = null
+        trainingStatusChar = null
         advertiser = null
         subscribedDevices.clear()
+        statusSubscribedDevices.clear()
         isAdvertising = false
         emitStatus()
+    }
+
+    private fun getUniqueSubscribedCount(): Int {
+        val addresses = HashSet<String>(subscribedDevices.keys)
+        addresses.addAll(statusSubscribedDevices.keys)
+        return addresses.size
     }
 
     @SuppressLint("MissingPermission")
@@ -288,10 +333,33 @@ class FtmsBlePeripheral(private val activity: Activity) :
         return sentAny
     }
 
+    @SuppressLint("MissingPermission")
+    private fun notifyTrainingStatus(bytes: ByteArray): Boolean {
+        val server = gattServer ?: return false
+        val char = trainingStatusChar ?: return false
+        @Suppress("DEPRECATION")
+        char.value = bytes
+        if (statusSubscribedDevices.isEmpty()) return false
+
+        var sentAny = false
+        for (device in statusSubscribedDevices.values) {
+            val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                server.notifyCharacteristicChanged(device, char, false, bytes) ==
+                    BluetoothStatusCodes.SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                server.notifyCharacteristicChanged(device, char, false)
+            }
+            if (ok) sentAny = true
+        }
+        return sentAny
+    }
+
     private val advertiseCallback = object : AdvertiseCallback() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings?) {
             Log.d(TAG, "onStartSuccess: advertising active")
             isAdvertising = true
+            FtmsBroadcastForegroundService.start(activity.applicationContext)
             emitStatus()
             val pending = pendingStartResult
             pendingStartResult = null
@@ -333,7 +401,24 @@ class FtmsBlePeripheral(private val activity: Activity) :
             Log.d(TAG, "onConnectionStateChange: device=${device.address}, status=$status, newState=$newState")
             if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 subscribedDevices.remove(device.address)
+                statusSubscribedDevices.remove(device.address)
                 emitStatus()
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        override fun onCharacteristicReadRequest(
+            device: BluetoothDevice,
+            requestId: Int,
+            offset: Int,
+            characteristic: BluetoothGattCharacteristic
+        ) {
+            if (characteristic.uuid == TRAINING_STATUS_CHAR_UUID) {
+                val payload = lastTrainingStatusBytes
+                val slice = if (offset >= payload.size) ByteArray(0) else payload.copyOfRange(offset, payload.size)
+                gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, slice)
+            } else {
+                gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null)
             }
         }
 
@@ -345,7 +430,12 @@ class FtmsBlePeripheral(private val activity: Activity) :
             descriptor: BluetoothGattDescriptor
         ) {
             if (descriptor.uuid == CCCD_UUID) {
-                val value = if (subscribedDevices.containsKey(device.address)) {
+                val isSub = when (descriptor.characteristic?.uuid) {
+                    ROWER_DATA_CHAR_UUID -> subscribedDevices.containsKey(device.address)
+                    TRAINING_STATUS_CHAR_UUID -> statusSubscribedDevices.containsKey(device.address)
+                    else -> false
+                }
+                val value = if (isSub) {
                     BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                 } else {
                     BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
@@ -369,17 +459,28 @@ class FtmsBlePeripheral(private val activity: Activity) :
             if (descriptor.uuid == CCCD_UUID) {
                 val enabled = value != null && value.isNotEmpty() &&
                     (value[0].toInt() and 0x03) != 0
-                Log.d(TAG, "onDescriptorWriteRequest: device=${device.address}, char=${descriptor.characteristic?.uuid}, enabled=$enabled")
-                if (descriptor.characteristic?.uuid == ROWER_DATA_CHAR_UUID) {
+                val charUuid = descriptor.characteristic?.uuid
+                Log.d(TAG, "onDescriptorWriteRequest: device=${device.address}, char=$charUuid, enabled=$enabled")
+                if (charUuid == ROWER_DATA_CHAR_UUID) {
                     if (enabled) {
                         subscribedDevices[device.address] = device
                     } else {
                         subscribedDevices.remove(device.address)
                     }
                     emitStatus()
+                } else if (charUuid == TRAINING_STATUS_CHAR_UUID) {
+                    if (enabled) {
+                        statusSubscribedDevices[device.address] = device
+                    } else {
+                        statusSubscribedDevices.remove(device.address)
+                    }
+                    emitStatus()
                 }
                 if (responseNeeded) {
                     gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value)
+                }
+                if (enabled && charUuid == TRAINING_STATUS_CHAR_UUID) {
+                    mainHandler.postDelayed({ notifyTrainingStatus(lastTrainingStatusBytes) }, 120L)
                 }
             } else if (responseNeeded) {
                 gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null)
@@ -405,7 +506,7 @@ class FtmsBlePeripheral(private val activity: Activity) :
     private fun emitStatus(error: String? = null) {
         val payload = hashMapOf<String, Any?>(
             "isAdvertising" to isAdvertising,
-            "subscribedCount" to subscribedDevices.size,
+            "subscribedCount" to getUniqueSubscribedCount(),
             "error" to error
         )
         mainHandler.post {

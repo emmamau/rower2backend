@@ -26,10 +26,12 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
     }
 
     public function onPairingCodeCompleted(code as String) as Void {
+        _bleDelegate.lockAutonomousMode1();
         _bleDelegate.submitPairingCode(code);
     }
 
     public function onRoomPinCompleted(pin as String) as Void {
+        _bleDelegate.lockAutonomousMode1();
         _bleDelegate.submitPinCode(pin);
     }
 
@@ -84,17 +86,22 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
     }
 
     private function proceedFromWelcome() as Void {
-        var savedMode = UserManager.getSavedRowerMode();
-        if (savedMode != null) {
-            if (savedMode.equals("wrist")) {
-                _bleDelegate.activateWristMode();
+        // Double mode automatique sans menu manuel bloquant :
+        // Si Mode 2 (Récepteur FTMS Flutter) est déjà connecté, ouvrir directement l'écran récepteur ;
+        // sinon entrer directement dans le menu principal (Mode 1 prêt + scan silencieux Flutter en fond).
+        if (_bleDelegate.isFlutterFtmsReceiverMode()) {
+            if (_bleDelegate.isSessionActive()) {
+                _view.setAppState(RowerView.STATE_RACING);
             } else {
-                _bleDelegate.activateBleMode();
+                _view.setAppState(RowerView.STATE_FLUTTER_FTMS_WAIT);
             }
-            _view.setAppState(RowerView.STATE_MENU);
-        } else {
-            _view.setAppState(RowerView.STATE_ROWER_MODE_CHOICE);
+            return;
         }
+        var savedMode = UserManager.getSavedRowerMode();
+        if (savedMode != null && savedMode.equals("ble")) {
+            _bleDelegate.activateBleMode();
+        }
+        _view.setAppState(RowerView.STATE_MENU);
     }
 
     // Section 5.1 : Neutralisation formelle du bouton START / STOP / ENTER durant l'attente et les 15s de compte à rebours
@@ -131,6 +138,9 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         } else if (state == RowerView.STATE_REMEMBER_CHOICE) {
             confirmRememberChoice();
             return true;
+        } else if (state == RowerView.STATE_FLUTTER_FTMS_WAIT) {
+            _bleDelegate.exitFlutterFtmsReceiverToMenu();
+            return true;
         } else if (state == RowerView.STATE_SCANNING) {
             if (_bleDelegate.getModel().isConnected()) {
                 _view.setAppState(RowerView.STATE_MENU);
@@ -141,7 +151,8 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
         } else if (state == RowerView.STATE_MENU) {
             var menuIdx = _view.getMainMenuIndex();
             if (menuIdx == 0) {
-                // 1. Course Publique -> Rejoint directement la file d'attente / lobby si appairé, sinon saisie code appairage
+                // 1. Course Publique -> Verrouille Mode 1 (Autonome/Poignet) si auto-détection en cours
+                _bleDelegate.lockAutonomousMode1();
                 _view.setRaceMode("race");
                 if (UserManager.isPaired()) {
                     _bleDelegate.joinNextRaceWaiting();
@@ -150,16 +161,22 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
                     _view.setAppState(RowerView.STATE_PAIRING_INPUT);
                 }
             } else if (menuIdx == 1) {
-                // 2. Entrer un code PIN (saisie manuelle conservee)
+                // 2. Entrer un code PIN -> Verrouille immédiatement le Mode 1 (Autonome/Poignet)
+                _bleDelegate.lockAutonomousMode1();
                 _view.resetRoomPinDigits();
                 _view.setAppState(RowerView.STATE_PIN_INPUT);
             } else if (menuIdx == 2) {
-                // 3. Ramer off-line -> Rameur uniquement, sans connexion a la plateforme
+                // 3. Ramer off-line -> Verrouille Mode 1 (Autonome/Poignet)
+                _bleDelegate.lockAutonomousMode1();
                 _bleDelegate.startSoloSession();
             } else if (menuIdx == 3) {
                 // 4. Autres choix -> Sous-menu (Kayak, Ecrans de donnees, Historique, Mode rameur)
                 _view.setAppState(RowerView.STATE_SUBMENU_MORE);
             }
+            return true;
+        } else if (state == RowerView.STATE_FLUTTER_FTMS_WAIT) {
+            // Mode 2 : démarrage manuel d'une séance .fit libre si l'utilisateur appuie sur START
+            _bleDelegate.startManualFlutterFtmsRecording();
             return true;
         } else if (state == RowerView.STATE_SUBMENU_MORE) {
             var subIdx = _view.getSubMenuIndex();
@@ -443,6 +460,9 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
             return true;
         } else if (state == RowerView.STATE_REMEMBER_CHOICE) {
             _view.setAppState(RowerView.STATE_ROWER_MODE_CHOICE);
+            return true;
+        } else if (state == RowerView.STATE_FLUTTER_FTMS_WAIT) {
+            _bleDelegate.exitFlutterFtmsReceiverToMenu();
             return true;
         } else if (state == RowerView.STATE_SCANNING) {
             _bleDelegate.disconnect();

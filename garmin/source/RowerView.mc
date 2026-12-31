@@ -34,6 +34,7 @@ class RowerView extends WatchUi.View {
     public static const STATE_PRIVATE_ROOM_WAIT   = 23; // Attente active de reception automatique du PIN
     public static const STATE_PRIVATE_PAIRING_REQUIRED = 24; // Invite appairage ou PIN si montre non appairee
     public static const STATE_SAVE_MENU                = 25; // Menu fin de course : Sauvegarder ou Annuler
+    public static const STATE_FLUTTER_FTMS_WAIT        = 26; // Mode 2 : Recepteur FTMS Flutter connecte, pret pour .fit auto
 
     // Garmin Pro Dark Carbon Palette (64-color MIP & AMOLED compatible)
     private static const COL_BG        = Graphics.COLOR_BLACK;
@@ -119,6 +120,7 @@ class RowerView extends WatchUi.View {
     private var _privateGameMode as String = "";
     private var _startMode as String = "manual";
     private var _pendingRowerMode as String = "ble";
+    private var _flutterLifecycleState as Number = 0; // 0=waiting, 1=countdown, 2=racing, 3=paused, 4=finished, 5=abandoned
 
     public function initialize(model as RowerDataModel) {
         View.initialize();
@@ -494,12 +496,23 @@ class RowerView extends WatchUi.View {
     }
 
     public function getBleProtocolColor() as Number {
-        if (_model.isConnected()) {
+        if (_model.connectionState == RowerDataModel.STATE_CONNECTED_FLUTTER_FTMS) {
+            return _model.isFlutterReceiverReconnecting ? COL_WARN : COL_CYAN;
+        } else if (_model.isConnected()) {
             return COL_GOOD;
         } else if (_model.connectionState == RowerDataModel.STATE_CONNECTING) {
             return COL_ACCENT;
         }
         return COL_MUTED;
+    }
+
+    public function setFlutterLifecycleState(code as Number) as Void {
+        _flutterLifecycleState = code;
+        WatchUi.requestUpdate();
+    }
+
+    public function getFlutterLifecycleState() as Number {
+        return _flutterLifecycleState;
     }
 
     public function setFalseStartLocked(locked as Boolean) as Void {
@@ -783,6 +796,8 @@ class RowerView extends WatchUi.View {
             drawWelcomeScreen(dc, w, h);
         } else if (_currentState == STATE_SCANNING) {
             drawG1ConnectionScreen(dc, w, h);
+        } else if (_currentState == STATE_FLUTTER_FTMS_WAIT) {
+            drawMode2FlutterFtmsWaitScreen(dc, w, h);
         } else if (_currentState == STATE_MENU) {
             var menuItems = [] as Array<String>;
             menuItems.add(I18n.getText("MENU_PUBLIC"));
@@ -1186,8 +1201,13 @@ class RowerView extends WatchUi.View {
     }
 
     private function getBleProtocolTag() as String {
-        if (_model.connectionState == RowerDataModel.STATE_CONNECTED_WRIST) {
-            return I18n.getText("TAG_WRIST_MODE");
+        if (_model.connectionState == RowerDataModel.STATE_CONNECTED_FLUTTER_FTMS) {
+            if (_model.isFlutterReceiverReconnecting) {
+                return I18n.getText("TAG_MODE2_RECONNECT");
+            }
+            return I18n.getText("TAG_MODE2_FTMS");
+        } else if (_model.connectionState == RowerDataModel.STATE_CONNECTED_WRIST) {
+            return I18n.getText("TAG_MODE1_PIN");
         } else if (_model.connectionState == RowerDataModel.STATE_CONNECTED_SMARTROW) {
             return "[SmartRow] " + _model.deviceName;
         } else if (_model.connectionState == RowerDataModel.STATE_CONNECTED_FTMS) {
@@ -1197,7 +1217,72 @@ class RowerView extends WatchUi.View {
         } else if (_model.connectionState == RowerDataModel.STATE_SCANNING) {
             return I18n.getText("BLE_SCAN_SHORT");
         }
-        return "BLE";
+        return I18n.getText("TAG_MODE1_PIN");
+    }
+
+    // =========================================================================
+    // MODE 2 : ECRAN D'ATTENTE RECEPTEUR FTMS ROWERRACE (AUTO .FIT)
+    // =========================================================================
+    private function drawMode2FlutterFtmsWaitScreen(dc as Graphics.Dc, w as Number, h as Number) as Void {
+        var cx = w / 2;
+
+        // 1. Badge mode discret BT FTMS en haut (Y ~ 7%..15% h)
+        var badgeY = (h * 7) / 100;
+        var badgeStr = _model.isFlutterReceiverReconnecting
+            ? I18n.getText("TAG_MODE2_RECONNECT")
+            : I18n.getText("TAG_MODE2_FTMS");
+        var badgeCol = _model.isFlutterReceiverReconnecting ? COL_WARN : COL_CYAN;
+        var badgeW = dc.getTextWidthInPixels(badgeStr, Graphics.FONT_XTINY) + 18;
+        var badgeH = (h * 10) / 100;
+        if (badgeH < 18) { badgeH = 18; }
+        dc.setColor(COL_PILL_BG, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(cx - (badgeW / 2), badgeY, badgeW, badgeH, 8);
+        dc.setColor(badgeCol, Graphics.COLOR_TRANSPARENT);
+        dc.drawRoundedRectangle(cx - (badgeW / 2), badgeY, badgeW, badgeH, 8);
+        dc.drawText(cx, badgeY + (badgeH / 2), Graphics.FONT_XTINY, badgeStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        // 2. Titre RowerRace FTMS (Y ~ 22% h)
+        var titleY = (h * 22) / 100;
+        var titleStr = I18n.getText("MODE2_WAIT_TITLE");
+        var titleMaxW = getSafeWidthAtY(w, h, titleY, titleY + 22);
+        var titleFont = fitFontToBox(dc, titleStr, [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontDefinition>, titleMaxW, 22);
+        dc.setColor(COL_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, titleY, titleFont, titleStr, Graphics.TEXT_JUSTIFY_CENTER);
+
+        // 3. Carte d'état centrale (Y ~ 33%..74% h)
+        var cardTop = (h * 33) / 100;
+        var cardH = (h * 41) / 100;
+        var cardW = (w * 84) / 100;
+        dc.setColor(COL_PILL_BG, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(cx - (cardW / 2), cardTop, cardW, cardH, 8);
+        dc.setColor(badgeCol, Graphics.COLOR_TRANSPARENT);
+        dc.drawRoundedRectangle(cx - (cardW / 2), cardTop, cardW, cardH, 8);
+
+        var statusStr = (_flutterLifecycleState == 1)
+            ? I18n.getText("MODE2_WAIT_COUNTDOWN")
+            : I18n.getText("MODE2_WAIT_READY");
+        var statusCol = (_flutterLifecycleState == 1) ? COL_ACCENT : COL_GOOD;
+        dc.setColor(statusCol, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, cardTop + (cardH * 16) / 100, Graphics.FONT_TINY, truncateToWidth(dc, statusStr, Graphics.FONT_TINY, cardW - 14), Graphics.TEXT_JUSTIFY_CENTER);
+
+        var distLabel = (_targetDistance > 0) ? (_targetDistance.format("%d") + " m") : "FTMS";
+        var hrStr = (_model.heartRate > 0)
+            ? (I18n.getText("STATUS_HR_PREFIX") + _model.heartRate.format("%d") + " bpm")
+            : (I18n.getText("STATUS_HR_PREFIX") + "--");
+        dc.setColor(COL_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, cardTop + (cardH * 48) / 100, Graphics.FONT_SMALL, truncateToWidth(dc, distLabel + "  |  " + hrStr, Graphics.FONT_SMALL, cardW - 14), Graphics.TEXT_JUSTIFY_CENTER);
+
+        var livePreview = (_model.instantPower > 0 || _model.strokeRate > 0.0f)
+            ? (_model.instantPower.format("%d") + "W  " + _model.strokeRate.format("%.0f") + " spm")
+            : _model.deviceName;
+        dc.setColor(COL_MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, cardTop + (cardH * 78) / 100, Graphics.FONT_XTINY, truncateToWidth(dc, livePreview, Graphics.FONT_XTINY, cardW - 14), Graphics.TEXT_JUSTIFY_CENTER);
+
+        // 4. Pied de page discret (Y ~ 82% h)
+        var footY = (h * 82) / 100;
+        var footMaxW = getSafeWidthAtY(w, h, footY, footY + 18);
+        dc.setColor(COL_MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, footY, Graphics.FONT_XTINY, truncateToWidth(dc, I18n.getText("MODE2_WAIT_FOOTER"), Graphics.FONT_XTINY, footMaxW), Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     // =========================================================================
@@ -2038,7 +2123,22 @@ class RowerView extends WatchUi.View {
         var hdrMaxW = getSafeWidthAtY(w, h, hdrTop, hdrBot) - 18;
 
         var modePrefix = "P" + _currentRank + "/" + _totalRacers;
-        if (_raceMode.equals("solo")) {
+        var dotColor = COL_GOOD;
+        if (_model.isFlutterFtmsMode()) {
+            if (_model.isFlutterReceiverReconnecting) {
+                modePrefix = "BT..";
+                dotColor = COL_WARN;
+            } else {
+                modePrefix = (_currentRank > 0 && !_raceMode.equals("solo"))
+                    ? ("BT P" + _currentRank)
+                    : "BT FTMS";
+                dotColor = COL_CYAN;
+            }
+        } else if (_model.isWristMode()) {
+            modePrefix = _raceMode.equals("solo")
+                ? "PIN"
+                : ("PIN P" + _currentRank);
+        } else if (_raceMode.equals("solo")) {
             modePrefix = "SOLO";
         } else if (_isLateJoiner) {
             modePrefix = I18n.getText("RACE_LATE_PREFIX") + _currentRank;
@@ -2048,12 +2148,14 @@ class RowerView extends WatchUi.View {
             remSec = remSec - _model.elapsedTime;
         }
         if (remSec < 0) { remSec = 0; }
-        var headerStr = modePrefix + "  " + _model.formatTime(_model.elapsedTime) + "  " + _model.formatTime(remSec);
+        var headerStr = _model.isFlutterFtmsMode()
+            ? (modePrefix + "  " + _model.formatTime(_model.elapsedTime))
+            : (modePrefix + "  " + _model.formatTime(_model.elapsedTime) + "  " + _model.formatTime(remSec));
         var hdrFont = fitFontToBox(dc, headerStr, [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontDefinition>, hdrMaxW, hdrBot - hdrTop);
 
         var textW = dc.getTextWidthInPixels(headerStr, hdrFont);
         var dotX = cx - (textW / 2) - 8;
-        dc.setColor(COL_GOOD, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(dotColor, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(dotX, hdrCy, 4);
 
         dc.setColor(COL_PRIMARY, Graphics.COLOR_TRANSPARENT);

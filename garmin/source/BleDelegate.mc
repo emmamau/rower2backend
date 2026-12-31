@@ -15,11 +15,29 @@ import Toybox.Application.Properties;
 
 class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
-    // Standard Bluetooth SIG FTMS Service & Characteristics (0x1826, 0x2AD1, 0x2AD9)
-    // Covers Concept2 PM5, WaterRower ComModule/S4, Merach, VOWVIT, Domyos, Skillrow, EXR, RP3, etc.
-    public static const FTMS_SERVICE_UUID       = BluetoothLowEnergy.stringToUuid("00001826-0000-1000-8000-00805F9B34FB");
-    public static const FTMS_ROWER_DATA_UUID    = BluetoothLowEnergy.stringToUuid("00002AD1-0000-1000-8000-00805F9B34FB");
-    public static const FTMS_CONTROL_POINT_UUID = BluetoothLowEnergy.stringToUuid("00002AD9-0000-1000-8000-00805F9B34FB");
+    // Standard Bluetooth SIG FTMS Service & Characteristics (0x1826, 0x2AD1, 0x2AD3, 0x2AD9)
+    // Covers Concept2 PM5, WaterRower ComModule/S4, Merach, VOWVIT, Domyos, Skillrow, EXR, RP3, Flutter RowerRace Broadcast, etc.
+    public static const FTMS_SERVICE_UUID         = BluetoothLowEnergy.stringToUuid("00001826-0000-1000-8000-00805F9B34FB");
+    public static const FTMS_ROWER_DATA_UUID      = BluetoothLowEnergy.stringToUuid("00002AD1-0000-1000-8000-00805F9B34FB");
+    public static const FTMS_TRAINING_STATUS_UUID = BluetoothLowEnergy.stringToUuid("00002AD3-0000-1000-8000-00805F9B34FB");
+    public static const FTMS_CONTROL_POINT_UUID   = BluetoothLowEnergy.stringToUuid("00002AD9-0000-1000-8000-00805F9B34FB");
+
+    // Automatic dual-mode states (no manual selection menu required)
+    public static const OP_MODE_AUTO_DETECT  = 0; // Silent background BLE scan for Flutter RowerRace broadcast (PIN ready)
+    public static const OP_MODE_1_AUTONOMOUS = 1; // Mode 1 locked by PIN entry / standalone start (wrist + REST sync)
+    public static const OP_MODE_2_FLUTTER_RX = 2; // Mode 2 locked by Flutter FTMS broadcast (real FTMS + auto .fit, no wrist/REST)
+
+    // Flutter FTMS Training Status (0x2AD3) race lifecycle codes
+    public static const FLUTTER_STATE_WAITING   = 0;
+    public static const FLUTTER_STATE_COUNTDOWN = 1;
+    public static const FLUTTER_STATE_RACING    = 2;
+    public static const FLUTTER_STATE_PAUSED    = 3;
+    public static const FLUTTER_STATE_FINISHED  = 4;
+    public static const FLUTTER_STATE_ABANDONED = 5;
+
+    // Silent background auto-scan timeout (seconds) so battery is preserved and PIN flow is never blocked
+    public static const AUTO_SCAN_TIMEOUT_SEC = 30;
+    public static const ROWERRACE_MANUFACTURER_ID = 0xFFFF;
 
     // WaterRower SmartRow Direct Pulley Service & Characteristics (0x1234, 0x1235 Write, 0x1236 Notify)
     public static const SMARTROW_SERVICE_UUID   = BluetoothLowEnergy.stringToUuid("00001234-0000-1000-8000-00805F9B34FB");
@@ -30,6 +48,9 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         :uuid => FTMS_SERVICE_UUID,
         :characteristics => [{
             :uuid => FTMS_ROWER_DATA_UUID,
+            :descriptors => [BluetoothLowEnergy.cccdUuid()]
+        }, {
+            :uuid => FTMS_TRAINING_STATUS_UUID,
             :descriptors => [BluetoothLowEnergy.cccdUuid()]
         }, {
             :uuid => FTMS_CONTROL_POINT_UUID
@@ -56,17 +77,27 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _device as BluetoothLowEnergy.Device?;
     private var _srWriteChar as BluetoothLowEnergy.Characteristic?;
     private var _ftmsCtrlChar as BluetoothLowEnergy.Characteristic?;
+    private var _ftmsTrainingStatusChar as BluetoothLowEnergy.Characteristic?;
     private var _activeDataChar as BluetoothLowEnergy.Characteristic?;
     private var _isManualDisconnect as Boolean = false;
     private var _lastPairedName as String? = null;
     private var _bleWriteBusy as Boolean = false;
     private var _bleBusyTicks as Number = 0;
     private var _cccdSubscribed as Boolean = false;
+    private var _statusCccdSubscribed as Boolean = false;
     private var _secondsWithoutData as Number = 0;
     private var _stateWatchdogTicks as Number = 0;
     private var _pendingProfiles as Number = 0;
     private var _profileWaitTicks as Number = 0;
     private var _noCharTicks as Number = 0;
+
+    // Automatic dual-mode state (Mode 1 Autonomous/PIN vs Mode 2 Flutter FTMS Receiver)
+    private var _operatingMode as Number = OP_MODE_AUTO_DETECT;
+    private var _autoScanActive as Boolean = false;
+    private var _autoScanElapsedSec as Number = 0;
+    private var _connectingToFlutterBroadcast as Boolean = false;
+    private var _flutterReconnectActive as Boolean = false;
+    private var _flutterLifecycleState as Number = FLUTTER_STATE_WAITING;
 
     // SmartRow V3 handshake & TX packet queue
     private var _srPacketQueue as Array<ByteArray> = [] as Array<ByteArray>;
@@ -183,6 +214,143 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         return _isWristMode;
     }
 
+    public function getOperatingMode() as Number {
+        return _operatingMode;
+    }
+
+    public function isFlutterFtmsReceiverMode() as Boolean {
+        return _operatingMode == OP_MODE_2_FLUTTER_RX;
+    }
+
+    public function isAutoDetectScanning() as Boolean {
+        return _autoScanActive;
+    }
+
+    public function getFlutterLifecycleState() as Number {
+        return _flutterLifecycleState;
+    }
+
+    //! Demarrage automatique sans menu manuel :
+    //! - Pret immediatement en Mode 1 (Autonome/Poignet) pour la saisie PIN sans jamais bloquer l'UI.
+    //! - Lance un scan BLE silencieux en arriere-plan ciblant exclusivement le broadcast FTMS Flutter RowerRace.
+    public function startAutoDetectMode() as Void {
+        _operatingMode = OP_MODE_AUTO_DETECT;
+        _isWristMode = true;
+        _isManualDisconnect = false;
+        _autoScanActive = true;
+        _autoScanElapsedSec = 0;
+        _connectingToFlutterBroadcast = false;
+        _flutterReconnectActive = false;
+        _flutterLifecycleState = FLUTTER_STATE_WAITING;
+        _wristEstimator.stop();
+        _model.setWristModeConnected();
+        registerProfilesInternal(true);
+        WatchUi.requestUpdate();
+    }
+
+    //! Verrouille explicitement le Mode 1 (Autonome / Poignet) des la saisie d'un code PIN ou lancement d'une course autonome.
+    //! Arrete immediatement le scan silencieux Flutter afin de ne jamais perturber la course Mode 1 ni consommer de batterie.
+    public function lockAutonomousMode1() as Void {
+        if (_operatingMode == OP_MODE_2_FLUTTER_RX) {
+            return;
+        }
+        _operatingMode = OP_MODE_1_AUTONOMOUS;
+        _autoScanActive = false;
+        _autoScanElapsedSec = 0;
+        _connectingToFlutterBroadcast = false;
+        _flutterReconnectActive = false;
+        if (_isWristMode) {
+            stopScan();
+            if (_device != null) {
+                try {
+                    BluetoothLowEnergy.unpairDevice(_device as BluetoothLowEnergy.Device);
+                } catch (e) {
+                }
+                _device = null;
+            }
+            _model.setWristModeConnected();
+        }
+        WatchUi.requestUpdate();
+    }
+
+    //! Quitte proprement le Mode 2 (Recepteur FTMS Flutter) vers le menu principal et re-arme la detection automatique.
+    public function exitFlutterFtmsReceiverToMenu() as Void {
+        if (_session != null) {
+            try {
+                if ((_session as ActivityRecording.Session).isRecording()) {
+                    (_session as ActivityRecording.Session).stop();
+                }
+                (_session as ActivityRecording.Session).discard();
+            } catch (e) {
+            }
+            _session = null;
+            _sensorLogger = null;
+            clearWristFitFields();
+        }
+        disconnect();
+        resetRaceState();
+        startAutoDetectMode();
+        if (_view != null) {
+            (_view as RowerView).setAppState(RowerView.STATE_MENU);
+        }
+    }
+
+    //! Permet a l'athlete de demarrer manuellement un enregistrement .fit libre en Mode 2 depuis l'ecran d'attente.
+    public function startManualFlutterFtmsRecording() as Void {
+        if (_operatingMode != OP_MODE_2_FLUTTER_RX) {
+            return;
+        }
+        if (_session == null) {
+            startFlutterFtmsFitSession();
+        } else if (_activityStatus.equals("paused")) {
+            resumeSession();
+        }
+    }
+
+    //! Test pur sur la signature binaire "RR" (0x52, 0x52) du broadcast Flutter RowerRace.
+    public static function isRowerRaceSignatureBytes(bytes as ByteArray?) as Boolean {
+        if (bytes == null || bytes.size() < 2) {
+            return false;
+        }
+        return ((bytes[0] & 0xFF) == 0x52 && (bytes[1] & 0xFF) == 0x52);
+    }
+
+    //! Identifie sans ambiguite le broadcast BLE FTMS emis par l'app Flutter RowerRace
+    //! (exclut formellement les rameurs physiques FTMS Concept2 / WaterRower / Domyos / Merach).
+    public static function isRowerRaceFlutterBroadcast(sr as BluetoothLowEnergy.ScanResult) as Boolean {
+        // 1. Service Data sur UUID 0x1826 = "RR..." (Android 100% independant du nom OEM)
+        try {
+            if (sr has :getServiceData) {
+                var srvData = sr.getServiceData(FTMS_SERVICE_UUID);
+                if (srvData instanceof ByteArray && isRowerRaceSignatureBytes(srvData as ByteArray)) {
+                    return true;
+                }
+            }
+        } catch (e) {
+        }
+
+        // 2. Manufacturer Specific Data 0xFFFF = "RR..." (Android secours)
+        try {
+            if (sr has :getManufacturerSpecificData) {
+                var mfgData = sr.getManufacturerSpecificData(ROWERRACE_MANUFACTURER_ID);
+                if (mfgData instanceof ByteArray && isRowerRaceSignatureBytes(mfgData as ByteArray)) {
+                    return true;
+                }
+            }
+        } catch (e2) {
+        }
+
+        // 3. Nom local BLE explicite "RowerRace FTMS" (iOS CBPeripheralManager + Android)
+        var name = sr.getDeviceName();
+        if (name != null) {
+            var upper = name.toUpper();
+            if (upper.find("ROWERRACE") != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function getWristEstimator() as WristRowerEstimator {
         return _wristEstimator;
     }
@@ -212,6 +380,10 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function activateWristMode() as Void {
+        _operatingMode = OP_MODE_1_AUTONOMOUS;
+        _autoScanActive = false;
+        _flutterReconnectActive = false;
+        _connectingToFlutterBroadcast = false;
         _isWristMode = true;
         disconnect();
         _model.setWristModeConnected();
@@ -273,8 +445,26 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
-    //! Called when leaving STATE_FINISHED back to STATE_MENU.
+    //! Called when leaving STATE_FINISHED back to STATE_MENU (or STATE_FLUTTER_FTMS_WAIT in Mode 2).
     public function exitFinishedToMenu() as Void {
+        if (_operatingMode == OP_MODE_2_FLUTTER_RX) {
+            resetRaceState();
+            _raceMode = "solo";
+            if (_device != null && !_model.isFlutterReceiverReconnecting) {
+                _model.connectionState = RowerDataModel.STATE_CONNECTED_FLUTTER_FTMS;
+                if (_view != null) {
+                    (_view as RowerView).setFlutterLifecycleState(_flutterLifecycleState);
+                    (_view as RowerView).setAppState(RowerView.STATE_FLUTTER_FTMS_WAIT);
+                }
+                return;
+            }
+            disconnect();
+            startAutoDetectMode();
+            if (_view != null) {
+                (_view as RowerView).setAppState(RowerView.STATE_MENU);
+            }
+            return;
+        }
         resetRaceState();
         _raceMode = "race";
         if (_view != null) {
@@ -283,10 +473,15 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function activateBleMode() as Void {
+        _operatingMode = OP_MODE_1_AUTONOMOUS;
+        _autoScanActive = false;
+        _flutterReconnectActive = false;
+        _connectingToFlutterBroadcast = false;
         _isWristMode = false;
         _wristEstimator.stop();
         _isManualDisconnect = false;
-        if (_model.connectionState == RowerDataModel.STATE_CONNECTED_WRIST) {
+        if (_model.connectionState == RowerDataModel.STATE_CONNECTED_WRIST ||
+            _model.connectionState == RowerDataModel.STATE_CONNECTED_FLUTTER_FTMS) {
             _model.connectionState = RowerDataModel.STATE_DISCONNECTED;
             _model.deviceName = I18n.getText("BLE_SCAN_SHORT");
         }
@@ -310,13 +505,19 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     // 1. BLE PROFILE REGISTRATION, SCANNING & SMARTROW V3 HANDSHAKE (rower.iq)
     // =========================================================================
 
-    //! Register FTMS (0x1826) and SmartRow Direct (0x1234) BLE profiles (2 profiles max)
+    //! Register FTMS (0x1826 + 0x2AD1 + 0x2AD3) and SmartRow Direct (0x1234) BLE profiles (2 profiles max)
     public function registerProfiles() as Void {
-        if (_isWristMode) {
+        if (_isWristMode && !_autoScanActive && !_flutterReconnectActive) {
             return;
         }
+        registerProfilesInternal(false);
+    }
+
+    private function registerProfilesInternal(silentAutoScan as Boolean) as Void {
         if (_profilesRegistered) {
-            if (_model.connectionState == RowerDataModel.STATE_DISCONNECTED && !_isManualDisconnect) {
+            if (silentAutoScan) {
+                startSilentFlutterScan();
+            } else if (_model.connectionState == RowerDataModel.STATE_DISCONNECTED && !_isManualDisconnect) {
                 startScan();
             }
             return;
@@ -336,6 +537,13 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             _pendingProfiles -= 1;
         }
         _profilesRegistered = true;
+        if (_pendingProfiles <= 0) {
+            if (silentAutoScan) {
+                startSilentFlutterScan();
+            } else if (!_isWristMode && _model.connectionState == RowerDataModel.STATE_DISCONNECTED && !_isManualDisconnect) {
+                startScan();
+            }
+        }
     }
 
     //! Start scanning only after GATT profiles are registered
@@ -343,8 +551,25 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         if (_pendingProfiles > 0) {
             _pendingProfiles -= 1;
         }
-        if (_pendingProfiles <= 0 && _model.connectionState == RowerDataModel.STATE_DISCONNECTED && !_isManualDisconnect) {
-            startScan();
+        if (_pendingProfiles <= 0 && !_isManualDisconnect) {
+            if (_autoScanActive || _flutterReconnectActive) {
+                startSilentFlutterScan();
+            } else if (!_isWristMode && _model.connectionState == RowerDataModel.STATE_DISCONNECTED) {
+                startScan();
+            }
+        }
+    }
+
+    //! Scan BLE silencieux en arriere-plan vers le broadcast FTMS Flutter (ne bloque jamais l'UI ni la saisie PIN,
+    //! et ne perturbe pas un enregistrement .fit en cours lors d'une micro-coupure Mode 2).
+    private function startSilentFlutterScan() as Void {
+        _bleWriteBusy = false;
+        _bleBusyTicks = 0;
+        _stateWatchdogTicks = 0;
+        try {
+            BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
+        } catch (e) {
+            System.println("BLE silent Flutter scan error: " + e.getErrorMessage());
         }
     }
 
@@ -368,8 +593,10 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             _device = null;
             _srWriteChar = null;
             _ftmsCtrlChar = null;
+            _ftmsTrainingStatusChar = null;
             _activeDataChar = null;
         }
+        _statusCccdSubscribed = false;
         _model.connectionState = RowerDataModel.STATE_SCANNING;
         _model.deviceName = I18n.getText("PRE_SEARCH_SUB");
         try {
@@ -390,10 +617,14 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     public function disconnect() as Void {
         stopPrivateRoomWaitTimer();
         _isManualDisconnect = true;
+        _autoScanActive = false;
+        _flutterReconnectActive = false;
+        _connectingToFlutterBroadcast = false;
         _lastPairedName = null;
         _bleWriteBusy = false;
         _bleBusyTicks = 0;
         _cccdSubscribed = false;
+        _statusCccdSubscribed = false;
         stopScan();
         if (_device != null) {
             try {
@@ -403,8 +634,10 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             _device = null;
             _srWriteChar = null;
             _ftmsCtrlChar = null;
+            _ftmsTrainingStatusChar = null;
             _activeDataChar = null;
         }
+        _model.isFlutterReceiverReconnecting = false;
         if (!_isWristMode) {
             _model.connectionState = RowerDataModel.STATE_DISCONNECTED;
         }
@@ -415,6 +648,22 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function onScanResults(scanResults as BluetoothLowEnergy.Iterator) as Void {
+        // 1. Mode detection automatique silencieuse ou reconnexion Mode 2 :
+        //    filtrage STRICT sur le broadcast Flutter RowerRace (ignore les rameurs physiques FTMS)
+        if (_autoScanActive || _flutterReconnectActive || _operatingMode == OP_MODE_2_FLUTTER_RX) {
+            for (var fRes = scanResults.next(); fRes != null; fRes = scanResults.next()) {
+                if (fRes instanceof BluetoothLowEnergy.ScanResult) {
+                    var fsr = fRes as BluetoothLowEnergy.ScanResult;
+                    if (isRowerRaceFlutterBroadcast(fsr)) {
+                        connectToFlutterBroadcast(fsr);
+                        return;
+                    }
+                }
+            }
+            return;
+        }
+
+        // 2. Mode rameur BLE physique classique (Concept2 / SmartRow / Domyos...)
         var firstMatch = null;
         for (var res = scanResults.next(); res != null; res = scanResults.next()) {
             if (res instanceof BluetoothLowEnergy.ScanResult) {
@@ -445,6 +694,28 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         if (firstMatch != null) {
             connectToScanResult(firstMatch as BluetoothLowEnergy.ScanResult);
         }
+    }
+
+    private function connectToFlutterBroadcast(sr as BluetoothLowEnergy.ScanResult) as Void {
+        if (_operatingMode == OP_MODE_1_AUTONOMOUS) {
+            stopScan();
+            return;
+        }
+        stopScan();
+        _connectingToFlutterBroadcast = true;
+        _stateWatchdogTicks = 0;
+        var name = sr.getDeviceName();
+        _lastPairedName = (name != null && name.length() > 0) ? name : "RowerRace FTMS";
+        try {
+            _device = BluetoothLowEnergy.pairDevice(sr);
+        } catch (e) {
+            System.println("BLE pair Flutter broadcast error: " + e.getErrorMessage());
+            _connectingToFlutterBroadcast = false;
+            if (_autoScanActive || _flutterReconnectActive) {
+                startSilentFlutterScan();
+            }
+        }
+        WatchUi.requestUpdate();
     }
 
     private function connectToScanResult(sr as BluetoothLowEnergy.ScanResult) as Void {
@@ -558,13 +829,52 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     public function onConnectedStateChanged(device as BluetoothLowEnergy.Device, state as BluetoothLowEnergy.ConnectionState) as Void {
         if (state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED) {
             stopScan();
+
+            // Priorite absolue au Mode 1 si l'utilisateur a verrouille un PIN pendant la connexion BLE
+            if (_connectingToFlutterBroadcast && _operatingMode == OP_MODE_1_AUTONOMOUS) {
+                _connectingToFlutterBroadcast = false;
+                try {
+                    BluetoothLowEnergy.unpairDevice(device);
+                } catch (eUnpair) {
+                }
+                return;
+            }
+
             _device = device;
             _bleWriteBusy = false;
             _bleBusyTicks = 0;
             _cccdSubscribed = false;
+            _statusCccdSubscribed = false;
             _secondsWithoutData = 0;
             _stateWatchdogTicks = 0;
             _noCharTicks = 0;
+
+            // Bascule automatique en Mode 2 : Recepteur FTMS RowerRace (desactive poignet + REST sync)
+            if (_connectingToFlutterBroadcast || _operatingMode == OP_MODE_2_FLUTTER_RX) {
+                var wasReconnecting = _flutterReconnectActive;
+                _connectingToFlutterBroadcast = false;
+                _autoScanActive = false;
+                _flutterReconnectActive = false;
+                _operatingMode = OP_MODE_2_FLUTTER_RX;
+                _isWristMode = false;
+                _wristEstimator.stop();
+                stopPrivateRoomWaitTimer();
+                _syncManager.resetSyncState();
+                _raceMode = "solo";
+                _model.setFlutterFtmsConnected(_lastPairedName);
+                setupConnectedDevice(device);
+                if (!wasReconnecting && _view != null && !isSessionActive()) {
+                    triggerApprovalVibe();
+                    var v2 = _view as RowerView;
+                    v2.setRaceMode("solo");
+                    v2.setFlutterLifecycleState(_flutterLifecycleState);
+                    v2.showSuccess(I18n.getText("MODE2_FTMS_CONNECTED"), 2);
+                    v2.setAppState(RowerView.STATE_FLUTTER_FTMS_WAIT);
+                }
+                WatchUi.requestUpdate();
+                return;
+            }
+
             _model.onBleConnected();
             setupConnectedDevice(device);
 
@@ -575,15 +885,38 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             _device = null;
             _srWriteChar = null;
             _ftmsCtrlChar = null;
+            _ftmsTrainingStatusChar = null;
             _activeDataChar = null;
             _bleWriteBusy = false;
             _bleBusyTicks = 0;
             _cccdSubscribed = false;
+            _statusCccdSubscribed = false;
             _srPacketQueue = [] as Array<ByteArray>;
             _srHandshakeState = 0;
             _srChallengeRequested = false;
             _srRxBuffer = "";
             _srV3LockTicks = 0;
+
+            // Resilience aux micro-coupures BLE en Mode 2 : NE PAS interrompre l'enregistrement .fit !
+            if (_operatingMode == OP_MODE_2_FLUTTER_RX && !_isManualDisconnect) {
+                _connectingToFlutterBroadcast = false;
+                _flutterReconnectActive = true;
+                _model.isFlutterReceiverReconnecting = true;
+                startSilentFlutterScan();
+                WatchUi.requestUpdate();
+                return;
+            }
+
+            // Si echec de connexion pendant l'auto-detection silencieuse : rester transparent en Mode 1
+            if (_autoScanActive && _connectingToFlutterBroadcast) {
+                _connectingToFlutterBroadcast = false;
+                if (_autoScanElapsedSec < AUTO_SCAN_TIMEOUT_SEC) {
+                    startSilentFlutterScan();
+                }
+                WatchUi.requestUpdate();
+                return;
+            }
+
             _model.connectionState = RowerDataModel.STATE_DISCONNECTED;
             if (!_isManualDisconnect) {
                 startScan();
@@ -622,9 +955,14 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
         // 1. Process FTMS Service (0x1826)
         if (ftmsService != null) {
-            _model.connectionState = RowerDataModel.STATE_CONNECTED_FTMS;
+            if (_operatingMode == OP_MODE_2_FLUTTER_RX) {
+                _model.connectionState = RowerDataModel.STATE_CONNECTED_FLUTTER_FTMS;
+            } else {
+                _model.connectionState = RowerDataModel.STATE_CONNECTED_FTMS;
+            }
             var dataChar = ftmsService.getCharacteristic(FTMS_ROWER_DATA_UUID);
-            if (dataChar == null) {
+            var statusChar = ftmsService.getCharacteristic(FTMS_TRAINING_STATUS_UUID);
+            if (dataChar == null || statusChar == null) {
                 try {
                     var chars = ftmsService.getCharacteristics();
                     if (chars != null) {
@@ -632,9 +970,13 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                             if (c instanceof BluetoothLowEnergy.Characteristic) {
                                 var ch = c as BluetoothLowEnergy.Characteristic;
                                 var cu = ch.getUuid();
-                                if (cu != null && (cu.equals(FTMS_ROWER_DATA_UUID) || cu.toString().toUpper().find("2AD1") != null)) {
-                                    dataChar = ch;
-                                    break;
+                                if (cu != null) {
+                                    var cuStr = cu.toString().toUpper();
+                                    if (dataChar == null && (cu.equals(FTMS_ROWER_DATA_UUID) || cuStr.find("2AD1") != null)) {
+                                        dataChar = ch;
+                                    } else if (statusChar == null && (cu.equals(FTMS_TRAINING_STATUS_UUID) || cuStr.find("2AD3") != null)) {
+                                        statusChar = ch;
+                                    }
                                 }
                             }
                         }
@@ -643,6 +985,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
                 }
             }
             _activeDataChar = dataChar;
+            _ftmsTrainingStatusChar = statusChar;
             _ftmsCtrlChar = ftmsService.getCharacteristic(FTMS_CONTROL_POINT_UUID);
             if (_activeDataChar != null) {
                 enableDataNotifications();
@@ -723,11 +1066,63 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
+    private function enableTrainingStatusNotifications() as Void {
+        if (_ftmsTrainingStatusChar == null || _bleWriteBusy) {
+            return;
+        }
+        var cccd = (_ftmsTrainingStatusChar as BluetoothLowEnergy.Characteristic).getDescriptor(BluetoothLowEnergy.cccdUuid());
+        if (cccd != null) {
+            try {
+                _bleWriteBusy = true;
+                _bleBusyTicks = 0;
+                cccd.requestWrite([0x01, 0x00]b);
+            } catch (e) {
+                _bleWriteBusy = false;
+                System.println("TrainingStatus CCCD write error: " + e.getErrorMessage());
+            }
+        }
+    }
+
+    private function requestFlutterTrainingStatusRead() as Void {
+        if (_ftmsTrainingStatusChar == null || _bleWriteBusy) {
+            return;
+        }
+        try {
+            _bleWriteBusy = true;
+            _bleBusyTicks = 0;
+            (_ftmsTrainingStatusChar as BluetoothLowEnergy.Characteristic).requestRead();
+        } catch (e) {
+            _bleWriteBusy = false;
+            System.println("TrainingStatus read error: " + e.getErrorMessage());
+        }
+    }
+
     public function onDescriptorWrite(descriptor as BluetoothLowEnergy.Descriptor, status as BluetoothLowEnergy.Status) as Void {
         _bleWriteBusy = false;
         _bleBusyTicks = 0;
         if (status == BluetoothLowEnergy.STATUS_SUCCESS) {
+            var parentChar = descriptor.getCharacteristic();
+            var parentUuid = (parentChar != null) ? parentChar.getUuid() : null;
+            var isTrainingStatus = (parentUuid != null &&
+                (parentUuid.equals(FTMS_TRAINING_STATUS_UUID) || parentUuid.toString().toUpper().find("2AD3") != null));
+
+            if (isTrainingStatus) {
+                _statusCccdSubscribed = true;
+                // Lire immediatement l'etat courant de la course Flutter (utile en cas de connexion ou reconnexion en plein milieu)
+                requestFlutterTrainingStatusRead();
+                return;
+            }
+
             _cccdSubscribed = true;
+
+            // Mode 2 : apres abonnement a 0x2AD1 (Rower Data), s'abonner a 0x2AD3 (Training Status / cycle de vie)
+            if (_operatingMode == OP_MODE_2_FLUTTER_RX) {
+                if (_ftmsTrainingStatusChar != null && !_statusCccdSubscribed) {
+                    enableTrainingStatusNotifications();
+                }
+                return;
+            }
+
             // Send initial SmartRow wake/init sequence once notifications are enabled (ported from rower.iq)
             if (_model.connectionState == RowerDataModel.STATE_CONNECTED_SMARTROW) {
                 initSmartRowDirect();
@@ -750,6 +1145,19 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             }
         } else {
             _cccdSubscribed = false;
+        }
+    }
+
+    public function onCharacteristicRead(char as BluetoothLowEnergy.Characteristic, status as BluetoothLowEnergy.Status, value as ByteArray) as Void {
+        _bleWriteBusy = false;
+        _bleBusyTicks = 0;
+        if (status != BluetoothLowEnergy.STATUS_SUCCESS) {
+            return;
+        }
+        var uuid = char.getUuid();
+        var uuidStr = (uuid != null) ? uuid.toString().toUpper() : "";
+        if ((uuid != null && uuid.equals(FTMS_TRAINING_STATUS_UUID)) || uuidStr.find("2AD3") != null) {
+            handleFlutterTrainingStatus(value);
         }
     }
 
@@ -827,11 +1235,152 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             if ((uuid != null && uuid.equals(FTMS_ROWER_DATA_UUID)) || uuidStr.find("2AD1") != null) {
                 _model.parseFtmsRowerData(value);
                 onModelUpdated();
+            } else if ((uuid != null && uuid.equals(FTMS_TRAINING_STATUS_UUID)) || uuidStr.find("2AD3") != null) {
+                handleFlutterTrainingStatus(value);
             } else if ((uuid != null && uuid.equals(SMARTROW_DATA_UUID)) || uuidStr.find("1236") != null) {
                 handleSmartRowNotification(value);
             }
         } catch (e) {
             System.println("BLE packet parse error: " + e.getErrorMessage());
+        }
+    }
+
+    //! Synchronise automatiquement le cycle de vie de l'activite .fit sur la montre en Mode 2
+    //! a partir des trames FTMS Training Status (0x2AD3) diffusees par l'application Flutter RowerRace.
+    public function handleFlutterTrainingStatus(value as ByteArray) as Void {
+        if (_operatingMode != OP_MODE_2_FLUTTER_RX || value.size() < 3) {
+            return;
+        }
+        var nextLifecycle = value[2] & 0xFF;
+        var targetDist = 0;
+        if (value.size() >= 5) {
+            targetDist = (value[3] & 0xFF) | ((value[4] & 0xFF) << 8);
+        }
+        var liveRank = (value.size() >= 6) ? (value[5] & 0xFF) : 0;
+
+        _flutterLifecycleState = nextLifecycle;
+        if (targetDist > 0) {
+            _targetDistance = targetDist;
+        }
+        if (_view != null) {
+            var v = _view as RowerView;
+            v.setFlutterLifecycleState(nextLifecycle);
+            if (_targetDistance > 0) {
+                v.setLobbyInfo(0, 1, _targetDistance);
+            }
+            if (liveRank > 0) {
+                v.setRaceMode("race");
+                v.setLiveRank(liveRank, 1, 0, 0, 0);
+            } else {
+                v.setRaceMode("solo");
+            }
+        }
+
+        if (nextLifecycle == FLUTTER_STATE_RACING) {
+            if (_session == null && !_activityStatus.equals("in_progress")) {
+                startFlutterFtmsFitSession();
+            } else if (_activityStatus.equals("paused")) {
+                resumeSession();
+            }
+        } else if (nextLifecycle == FLUTTER_STATE_PAUSED) {
+            if (_activityStatus.equals("in_progress")) {
+                pauseSession();
+            }
+        } else if (nextLifecycle == FLUTTER_STATE_FINISHED) {
+            if (_session != null || _activityStatus.equals("in_progress") || _activityStatus.equals("paused")) {
+                finishAndAutoSaveFlutterFtmsSession();
+            }
+        } else if (nextLifecycle == FLUTTER_STATE_ABANDONED) {
+            if (_session != null || _activityStatus.equals("in_progress") || _activityStatus.equals("paused")) {
+                if (_model.totalDistance > 0 || _model.elapsedTime >= 5) {
+                    enterFinishSaveMenu();
+                } else {
+                    discardSession();
+                    if (_view != null) {
+                        (_view as RowerView).setAppState(RowerView.STATE_FLUTTER_FTMS_WAIT);
+                    }
+                }
+            }
+        } else {
+            // FLUTTER_STATE_WAITING / FLUTTER_STATE_COUNTDOWN
+            if (!isSessionActive() && _view != null && (_view as RowerView).getAppState() != RowerView.STATE_FINISHED) {
+                (_view as RowerView).setAppState(RowerView.STATE_FLUTTER_FTMS_WAIT);
+            }
+        }
+        WatchUi.requestUpdate();
+    }
+
+    //! Demarre automatiquement la session ActivityRecording (.fit) en Mode 2 sans estimation poignet ni synchro REST.
+    private function startFlutterFtmsFitSession() as Void {
+        _wristEstimator.stop();
+        _activityStatus = "in_progress";
+        _progressPercent = 0.0f;
+        _model.startWorkout();
+        _activityId = "ftms_rx_" + Time.now().value();
+
+        if (_session != null) {
+            try {
+                if ((_session as ActivityRecording.Session).isRecording()) {
+                    (_session as ActivityRecording.Session).stop();
+                }
+                (_session as ActivityRecording.Session).discard();
+            } catch (exClean) {
+            }
+            _session = null;
+            _sensorLogger = null;
+            clearWristFitFields();
+        }
+
+        try {
+            _wristTraceLevel = 0;
+            _sensorLogger = null;
+            var sessionOpts = {
+                :name => I18n.getText("ACTIVITY_NAME_FTMS_RX"),
+                :sport => Activity.SPORT_ROWING,
+                :subSport => Activity.SUB_SPORT_INDOOR_ROWING
+            } as Dictionary<Symbol, Object>;
+            _session = ActivityRecording.createSession(sessionOpts as Dictionary);
+            createFitFields();
+            (_session as ActivityRecording.Session).start();
+        } catch (ex) {
+            System.println("Mode 2 ActivityRecording start error: " + ex.getErrorMessage());
+        }
+
+        vibrateGo();
+        if (_view != null) {
+            var view = _view as RowerView;
+            view.resetRacePages();
+            view.updateRowerData(_model, _model.totalDistance, 0.0f);
+            view.setAppState(RowerView.STATE_RACING);
+        }
+    }
+
+    //! Arrete et sauvegarde automatiquement l'activite .fit a la ligne d'arrivee en Mode 2.
+    private function finishAndAutoSaveFlutterFtmsSession() as Void {
+        populateFitSessionFields();
+        if (_session != null) {
+            try {
+                if ((_session as ActivityRecording.Session).isRecording()) {
+                    (_session as ActivityRecording.Session).stop();
+                }
+                (_session as ActivityRecording.Session).save();
+            } catch (e) {
+                System.println("Mode 2 FIT save error: " + e.getErrorMessage());
+            }
+            _session = null;
+            _sensorLogger = null;
+            clearWristFitFields();
+        }
+        _model.workoutStarted = false;
+        _model.isPaused = false;
+        _activityStatus = "completed";
+        _activityId = "";
+        triggerApprovalVibe();
+        if (_view != null) {
+            var view = _view as RowerView;
+            var finalRank = (view.getCurrentRank() > 0) ? view.getCurrentRank() : 1;
+            view.showSuccess(I18n.getText("MODE2_FIT_SAVED"), 3);
+            view.setFinishResultsEx(finalRank, [] as Array<Dictionary>, false);
         }
     }
 
@@ -1019,6 +1568,47 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
     //! 1Hz BLE health & SmartRow keep-alive watchdog (ported from rower.iq)
     private function onBleWatchdogTick() as Void {
+        // 1. Timeout silencieux du scan d'auto-detection Flutter (preserve la batterie et ne bloque jamais le PIN)
+        if (_autoScanActive && _operatingMode == OP_MODE_AUTO_DETECT) {
+            _autoScanElapsedSec += 1;
+            if (_autoScanElapsedSec >= AUTO_SCAN_TIMEOUT_SEC) {
+                _autoScanActive = false;
+                stopScan();
+            }
+            return;
+        }
+
+        // 2. Watchdog Mode 2 (Recepteur FTMS Flutter) : reconnexion transparente sans interrompre .fit + CCCD 0x2AD3
+        if (_operatingMode == OP_MODE_2_FLUTTER_RX) {
+            if (_bleWriteBusy) {
+                _bleBusyTicks += 1;
+                if (_bleBusyTicks >= 2) {
+                    _bleWriteBusy = false;
+                    _bleBusyTicks = 0;
+                }
+            }
+            if (_flutterReconnectActive && _device == null && !_isManualDisconnect) {
+                _stateWatchdogTicks += 1;
+                if (_stateWatchdogTicks >= 15) {
+                    _stateWatchdogTicks = 0;
+                    stopScan();
+                    startSilentFlutterScan();
+                }
+                return;
+            }
+            if (_device != null) {
+                _secondsWithoutData += 1;
+                if (_activeDataChar == null) {
+                    setupConnectedDevice(_device as BluetoothLowEnergy.Device);
+                } else if (!_cccdSubscribed && (_secondsWithoutData % 3 == 0) && !_bleWriteBusy) {
+                    enableDataNotifications();
+                } else if (_cccdSubscribed && _ftmsTrainingStatusChar != null && !_statusCccdSubscribed && (_secondsWithoutData % 3 == 0) && !_bleWriteBusy) {
+                    enableTrainingStatusNotifications();
+                }
+            }
+            return;
+        }
+
         if (_isWristMode) {
             return;
         }
@@ -1183,6 +1773,34 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
     public function onOneSecondTick() as Void {
         _tickCounter += 1;
+        // Mode 2 (Recepteur FTMS Flutter) : ni estimation poignet, ni shadow mode, ni synchro REST backend
+        if (_operatingMode == OP_MODE_2_FLUTTER_RX) {
+            if (_wristEstimator.isRunning()) {
+                _wristEstimator.stop();
+            }
+            _model.onOneSecondTick();
+            onBleWatchdogTick();
+            if (_view != null) {
+                var vMode2 = _view as RowerView;
+                var st2 = vMode2.getAppState();
+                if (st2 == RowerView.STATE_RACING && _activityStatus.equals("in_progress")) {
+                    if (_session != null && (_session as ActivityRecording.Session).isRecording()) {
+                        populateFitRecordFields();
+                        if ((_tickCounter % 5) == 0) {
+                            populateFitSessionFields();
+                        }
+                    }
+                    var netD2 = _model.totalDistance;
+                    var prog2 = (_targetDistance > 0) ? (netD2.toFloat() / _targetDistance.toFloat()) : 0.0f;
+                    if (prog2 > 1.0f) { prog2 = 1.0f; }
+                    _progressPercent = prog2;
+                    vMode2.updateRowerData(_model, netD2, prog2);
+                }
+            }
+            WatchUi.requestUpdate();
+            return;
+        }
+
         _syncManager.onOneSecondTick();
         // Same drag factor for everybody in a race (fair power); player setting applies in solo
         _wristEstimator.setRaceLocked(_raceMode.equals("race"));
@@ -1845,6 +2463,17 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         }
         var view = _view as RowerView;
         var state = view.getAppState();
+
+        // Mode 2 (Recepteur FTMS Flutter) : rafraichissement temps reel sans envoi REST ni logique serveur
+        if (_operatingMode == OP_MODE_2_FLUTTER_RX) {
+            var netD = _model.totalDistance;
+            var prog = (_targetDistance > 0) ? (netD.toFloat() / _targetDistance.toFloat()) : 0.0f;
+            if (prog > 1.0f) { prog = 1.0f; }
+            _progressPercent = prog;
+            view.updateRowerData(_model, netD, prog);
+            WatchUi.requestUpdate();
+            return;
+        }
 
         // Détection automatique d'un salon privé ouvert (toutes les 3s dès l'ouverture sur accueil/menu)
         if (UserManager.isPaired() && !UserManager.isGuestSession() &&
@@ -2631,7 +3260,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             (_view as RowerView).resetSaveMenu();
             (_view as RowerView).setAppState(RowerView.STATE_SAVE_MENU);
         }
-        if ((_raceMode.equals("race") || isInPrivateRace()) && actId.length() > 0) {
+        if (_operatingMode != OP_MODE_2_FLUTTER_RX && (_raceMode.equals("race") || isInPrivateRace()) && actId.length() > 0) {
             _syncManager.syncActivity(
                 actId, _userId, UserManager.getDisplayPseudo(), _raceMode,
                 "completed", _targetDistance, _model,
@@ -2707,7 +3336,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
         var actId = _activityId;
 
-        if ((_raceMode.equals("race") || isInPrivateRace()) && actId.length() > 0) {
+        if (_operatingMode != OP_MODE_2_FLUTTER_RX && (_raceMode.equals("race") || isInPrivateRace()) && actId.length() > 0) {
             _syncManager.syncActivity(
                 actId, _userId, UserManager.getDisplayPseudo(), _raceMode,
                 "completed", _targetDistance, _model,
@@ -2716,7 +3345,10 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         } else {
             _activityId = "";
             if (_view != null) {
-                (_view as RowerView).setFinishResults(1, [] as Array<Dictionary>);
+                var fRank = (_operatingMode == OP_MODE_2_FLUTTER_RX && (_view as RowerView).getCurrentRank() > 0)
+                    ? (_view as RowerView).getCurrentRank()
+                    : 1;
+                (_view as RowerView).setFinishResults(fRank, [] as Array<Dictionary>);
             }
         }
     }
@@ -2743,7 +3375,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
         var actId = _activityId;
 
-        if (_raceMode.equals("race") && actId.length() > 0) {
+        if (_operatingMode != OP_MODE_2_FLUTTER_RX && _raceMode.equals("race") && actId.length() > 0) {
             _syncManager.leaveRoom(actId, _userId);
         }
         _activityId = "";
@@ -2780,6 +3412,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
 
     // Garmin Pairing Handlers - Code Unique Universel à 5 Caractères
     public function submitPairingCode(pairingCode as String) as Void {
+        lockAutonomousMode1();
         if (pairingCode != null && pairingCode.length() == 5) {
             _syncManager.claimSessionCode(pairingCode);
         } else {
@@ -3023,6 +3656,7 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     public function submitPinCode(pin as String) as Void {
+        lockAutonomousMode1();
         if (pin != null && pin.length() == 5) {
             _syncManager.claimSessionCode(pin);
         } else {

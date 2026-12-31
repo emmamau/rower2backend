@@ -2752,4 +2752,74 @@ function testWristLaunchBoostImmediateDistanceAndSteadyConvergence(logger as Log
     return true;
 }
 
+//! Regression test 78: Mode 2 Flutter FTMS broadcast signature detection ("RR" bytes)
+//! and exact 19-byte 0x2AD1 passthrough (with Bit 11 elapsed time + monotonic reconnect resilience).
+(:test)
+function testMode2FlutterFtmsSignatureAndPassthrough(logger as Logger) as Boolean {
+    // 1. Signature binaire "RR\x01" reconnue, autres octets rejetes
+    Test.assert(BleDelegate.isRowerRaceSignatureBytes([0x52, 0x52, 0x01]b));
+    Test.assert(!BleDelegate.isRowerRaceSignatureBytes([0x43, 0x32, 0x01]b)); // "C2"
+    Test.assert(!BleDelegate.isRowerRaceSignatureBytes([0x52]b));
+    Test.assert(!BleDelegate.isRowerRaceSignatureBytes(null));
+
+    // 2. Trame exacte 19 octets emise par BleFtmsEncoder.encodeRowerData (flags 0x087E)
+    var model = new RowerDataModel();
+    model.setFlutterFtmsConnected("RowerRace FTMS");
+    Test.assert(model.isFlutterFtmsMode());
+    Test.assert(model.isConnected());
+    model.startWorkout();
+
+    // Flags 0x087E LE = [0x7E, 0x08], 28.5 spm (57), 146 strokes, 27.0 avgSpm (54),
+    // 1542m dist, 118s pace, 122s avgPace, 215W, 198W avg, 365s elapsed
+    var flutterFrame = [
+        0x7E, 0x08,
+        57,
+        146, 0,
+        54,
+        0x06, 0x06, 0x00,
+        118, 0,
+        122, 0,
+        215, 0,
+        198, 0,
+        0x6D, 0x01
+    ]b;
+    model.parseFtmsRowerData(flutterFrame);
+
+    Test.assertEqual(1542, model.totalDistance);
+    Test.assertEqual(146, model.strokeCount);
+    Test.assertEqual(215, model.instantPower);
+    Test.assertEqual(198, model.avgPower);
+    Test.assertEqual(118, model.instantPace);
+    Test.assertEqual(122, model.avgPace);
+    Test.assertEqual(365, model.elapsedTime);
+
+    // 3. Reconnexion apres micro-coupure BLE : ne doit PAS remettre totalDistance a 0
+    model.isFlutterReceiverReconnecting = true;
+    model.setFlutterFtmsConnected("RowerRace FTMS");
+    Test.assert(!model.isFlutterReceiverReconnecting);
+    Test.assertEqual(1542, model.totalDistance);
+    return true;
+}
+
+//! Regression test 79: Automatic dual-mode priority — PIN entry locks Mode 1 and stops Flutter auto-scan.
+(:test)
+function testDualModePinLocksAutonomousMode1(logger as Logger) as Boolean {
+    var model = new RowerDataModel();
+    var ble = new BleDelegate(model);
+
+    ble.startAutoDetectMode();
+    Test.assertEqual(BleDelegate.OP_MODE_AUTO_DETECT, ble.getOperatingMode());
+    Test.assert(ble.isAutoDetectScanning());
+    Test.assert(model.isWristMode());
+
+    // Saisie PIN verrouille immediatement le Mode 1 et coupe le scan silencieux Flutter
+    ble.lockAutonomousMode1();
+    Test.assertEqual(BleDelegate.OP_MODE_1_AUTONOMOUS, ble.getOperatingMode());
+    Test.assert(!ble.isAutoDetectScanning());
+    Test.assert(ble.isWristMode());
+    Test.assert(!ble.isFlutterFtmsReceiverMode());
+    return true;
+}
+
+
 
