@@ -1,3 +1,4 @@
+import 'locales/strings_buoy_hunt.dart';
 import 'locales/strings_de.dart';
 import 'locales/strings_en.dart';
 import 'locales/strings_es.dart';
@@ -20,7 +21,10 @@ class AppStrings {
 
   static String get(String key, String languageCode, [Map<String, dynamic>? params]) {
     final lang = _localizedValues.containsKey(languageCode) ? languageCode : 'en';
-    var template = _localizedValues[lang]?[key] ?? _localizedValues['en']?[key] ?? key;
+    var template = _localizedValues[lang]?[key] ??
+        stringsBuoyHunt[lang]?[key] ??
+        _localizedValues['en']?[key] ??
+        key;
     if (params != null && params.isNotEmpty) {
       params.forEach((paramKey, value) {
         template = template.replaceAll('{$paramKey}', value.toString());

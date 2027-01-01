@@ -25,6 +25,7 @@ import '../../ble/services/garmin_pairing_service.dart';
 import '../../ble/widgets/ble_diagnostic_panel.dart';
 import '../../ble/widgets/ble_scanner_sheet.dart';
 import '../../ble/widgets/ble_status_button.dart';
+import '../../buoy_hunt/screens/buoy_hunt_screen.dart';
 import '../../private_rooms/models/private_room_models.dart';
 import '../../private_rooms/screens/private_room_manager_screen.dart';
 import '../../splash/controllers/startup_bootstrap_service.dart';
@@ -1404,6 +1405,28 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                                   child: NetworkQualityBadge(),
                                 ),
                               const NetworkQualityAlertBanner(),
+                              // Chasse aux balises : salon Solo uniquement, pour ne pas
+                              // détourner une course contre d'autres joueurs.
+                              if (sessionState.isPrivateSalon &&
+                                  sessionState.gameMode == 'solo' &&
+                                  !sessionState.isSpectatorOnly &&
+                                  (sessionState.phase == RacePhase.lobbyWaiting ||
+                                      sessionState.phase == RacePhase.racing))
+                                Positioned(
+                                  right: 10,
+                                  bottom: 10,
+                                  child: FloatingActionButton.extended(
+                                    heroTag: 'buoy_hunt',
+                                    backgroundColor: Colors.orange,
+                                    icon: const Icon(Icons.sailing),
+                                    label: Text(i18n.t('buoy_title')),
+                                    onPressed: () => Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => const BuoyHuntScreen(),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               if (sessionState.phase == RacePhase.lobbyWaiting &&
                                   sessionState.isFirstStrokeMode &&
                                   !sessionState.isSpectatorOnly)

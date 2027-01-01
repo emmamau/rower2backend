@@ -277,6 +277,16 @@ class ApiClient {
     );
   }
 
+  /// Chasse aux balises : envoie les watts de chaque balise attrapée (POST /api/buoy-game/scores).
+  Future<Response> submitBuoyRun(List<List<int>> levels) async {
+    return _dio.post('/api/buoy-game/scores', data: {'levels': levels});
+  }
+
+  /// Chasse aux balises : top 100 et rang du joueur (GET /api/buoy-game/leaderboard).
+  Future<Response> getBuoyLeaderboard() async {
+    return _dio.get('/api/buoy-game/leaderboard');
+  }
+
   /// Statistiques détaillées et historique de courses (GET /api/user/statistics/:userId)
   Future<Response> getUserStatistics(
     String userId, {

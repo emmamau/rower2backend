@@ -16,6 +16,7 @@ import coachRoutes from "./coach.routes";
 import notificationRoutes from "./notification.routes";
 import friendRoutes from "./friend.routes";
 import stravaRoutes from "./strava.routes";
+import buoyGameRoutes from "./buoy-game.routes";
 
 export default (app: Application): void => {
   authRoutes(app);
@@ -35,4 +36,5 @@ export default (app: Application): void => {
   notificationRoutes(app);
   friendRoutes(app);
   stravaRoutes(app);
+  buoyGameRoutes(app);
 };

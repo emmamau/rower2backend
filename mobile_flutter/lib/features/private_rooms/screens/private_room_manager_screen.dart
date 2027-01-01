@@ -17,6 +17,7 @@ import '../../ble/services/ble_ftms_service.dart';
 import '../../ble/services/garmin_pairing_service.dart';
 import '../../ble/widgets/ble_scanner_sheet.dart';
 import '../../ble/widgets/ble_status_button.dart';
+import '../../buoy_hunt/screens/buoy_hunt_screen.dart';
 import '../../race/controllers/race_controller.dart';
 import '../../race/screens/race_screen.dart';
 import '../models/private_room_models.dart';
@@ -316,6 +317,38 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
     return confirmed == true &&
         (bleService.isHardwareReady(allowTestMode: canUseTestMode) ||
             ref.read(garminPairingProvider).isPaired);
+  }
+
+  /// Avec la montre, ses métriques passent par un salon : le jeu se lance depuis
+  /// un salon Solo. On n'ouvre pas le scanner BLE, pour garder la montre connectée.
+  Future<void> _openBuoyHunt() async {
+    final authNotifier = ref.read(authControllerProvider.notifier);
+    final user = ref.read(authControllerProvider).valueOrNull;
+    final canUseTestMode =
+        authNotifier.isAuthenticatedMember && (user?.canUseVirtualRower ?? false);
+    final bleService = ref.read(bleFtmsServiceProvider);
+    if (!canUseTestMode && bleService.isVirtualRower) {
+      await bleService.disconnect();
+    }
+    if (!bleService.isHardwareReady(allowTestMode: canUseTestMode)) {
+      if (!mounted) return;
+      if (ref.read(garminPairingProvider).isPaired) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ref.read(i18nProvider.notifier).t('buoy_watch_hint'))),
+        );
+        return;
+      }
+      await BleScannerSheet.show(
+        context,
+        requireValidationToEnter: true,
+        enterButtonLabel: ref.read(i18nProvider.notifier).t('ble_enter_room_cta'),
+      );
+      if (!bleService.isHardwareReady(allowTestMode: canUseTestMode)) return;
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const BuoyHuntScreen()),
+    );
   }
 
   Future<void> _openJoinWithPin(UserProfile user) async {
@@ -696,6 +729,11 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
               titleSpacing: 0,
               actions: [
                 IconButton(
+                  icon: const Icon(Icons.sailing, color: Colors.orange),
+                  tooltip: i18n.t('buoy_title'),
+                  onPressed: _openBuoyHunt,
+                ),
+                IconButton(
                   icon: const Icon(Icons.pin_rounded, color: AppColors.cyan),
                   tooltip: i18n.t('room_mgr_join_pin_tooltip'),
                   onPressed: () => _openJoinWithPin(user),
@@ -787,7 +825,26 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
                 ],
               ),
             ),
-      body: TabBarView(
+      body: Column(
+        children: [
+          // En paysage compact, l'accès au jeu est dans la barre du haut.
+          if (!isCompactLandscape)
+            ListTile(
+              tileColor: const Color(0xFF141A28),
+              leading: const Icon(Icons.sailing, color: Colors.orange),
+              title: Text(
+                i18n.t('buoy_title'),
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+              ),
+              subtitle: Text(
+                i18n.t('buoy_entry_subtitle'),
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
+              ),
+              trailing: const Icon(Icons.play_circle_fill, color: AppColors.cyan, size: 32),
+              onTap: _openBuoyHunt,
+            ),
+          Expanded(
+            child: TabBarView(
         controller: _tabController,
         children: [
           CreateRoomTab(
@@ -857,6 +914,9 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
               unawaited(_refreshMyRoomsList());
               _tabController.animateTo(2);
             },
+          ),
+        ],
+            ),
           ),
         ],
       ),

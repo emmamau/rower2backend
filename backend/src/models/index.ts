@@ -17,6 +17,7 @@ import definePermanentRooms, { PermanentRoomModel } from "./permanent-room.model
 import defineFriendships, { FriendshipModel } from "./friendship.model";
 import defineStravaConnections, { StravaConnectionModel } from "./strava-connection.model";
 import defineAdminSentEmails, { AdminSentEmailModel } from "./admin-sent-email.model";
+import defineBuoyScores, { BuoyScoreModel } from "./buoy-score.model";
 
 const connectionUrl =
   process.env.DATABASE_URL ||
@@ -70,6 +71,7 @@ export interface Database {
   friendships: FriendshipModel;
   stravaConnections: StravaConnectionModel;
   adminSentEmails: AdminSentEmailModel;
+  buoyScores: BuoyScoreModel;
 }
 
 export const db: Database = {
@@ -92,6 +94,7 @@ export const db: Database = {
   friendships: defineFriendships(sequelize, DataTypes),
   stravaConnections: defineStravaConnections(sequelize, DataTypes),
   adminSentEmails: defineAdminSentEmails(sequelize, DataTypes),
+  buoyScores: defineBuoyScores(sequelize, DataTypes),
 };
 
 export default db;
