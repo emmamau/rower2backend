@@ -244,11 +244,11 @@ class Regatta3DBoatRenderer {
       final easeOut = 1.0 - (1.0 - t) * (1.0 - t);
       final radius = r.startRadius + (r.endRadius - r.startRadius) * easeOut;
       final fogFade = (1.0 - (p.depth / 130.0)).clamp(0.0, 1.0);
-      final alpha = (1.0 - t) * 0.56 * r.strength * fogFade;
+      final alpha = (1.0 - t) * 0.40 * r.strength * fogFade;
       if (alpha <= 0.02) continue;
 
-      final rx = (p.scale * radius).clamp(2.5, 30.0);
-      final ry = (rx * 0.34).clamp(1.2, 11.0);
+      final rx = (p.scale * radius).clamp(2.5, 20.0);
+      final ry = (rx * 0.26).clamp(1.0, 5.5);
       _strokePaint
         ..color = Colors.white.withOpacity(alpha)
         ..strokeWidth = (p.scale * 0.055 * (1.0 - t * 0.45)).clamp(0.7, 2.0);

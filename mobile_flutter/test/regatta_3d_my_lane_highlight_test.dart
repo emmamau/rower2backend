@@ -34,9 +34,17 @@ class _FakeApiClient extends ApiClient {
 
 void main() {
   group('3D player water lane highlight preferences', () {
-    test('defaults to disabled with cyan highlight color and round-trips via map', () {
+    test('defaults to enabled with cyan highlight color and round-trips via map', () {
       const defaults = RegattaPreferences();
-      expect(defaults.highlightMyLane3D, isFalse);
+      expect(defaults.highlightMyLane3D, isTrue);
+      expect(defaults.enableSpeaker3D, isTrue);
+      expect(defaults.showLeaderboardPlayerMeta3D, isTrue);
+      // Réglage absent (ancien stockage) -> actif ; désactivation explicite conservée
+      expect(RegattaPreferences.fromMap(const {}).showLeaderboardPlayerMeta3D, isTrue);
+      expect(
+        RegattaPreferences.fromMap(const {'highlightMyLane3D': false}).highlightMyLane3D,
+        isFalse,
+      );
       expect(defaults.myLaneHighlightColor3D, const Color(0xFF00E5FF));
 
       final custom = defaults.copyWith(
@@ -115,6 +123,7 @@ void main() {
       final api = _FakeApiClient(storage);
       final notifier = RegattaPreferencesNotifier(storage, api);
       await notifier.ensureLoaded();
+      notifier.setHighlightMyLane3D(false);
 
       await tester.pumpWidget(
         ProviderScope(

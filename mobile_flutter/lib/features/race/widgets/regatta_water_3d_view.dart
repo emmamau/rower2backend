@@ -1357,7 +1357,7 @@ class _Regatta3DPainter extends CustomPainter {
           if (pRefl == null || pRefl.pt.dy <= horizonY + 2) continue;
           final fogFade = (1.0 - (pRefl.depth / 220.0)).clamp(0.0, 1.0);
           final rw = (pRefl.scale * 4.8).clamp(8.0, 62.0);
-          final rh = (pRefl.scale * 0.65).clamp(2.0, 11.0);
+          final rh = (pRefl.scale * 0.22).clamp(1.0, 3.0);
           _fillPaint.color = bankTone.withOpacity((theme.isNight ? 0.14 : 0.18) * fogFade);
           canvas.drawOval(
             Rect.fromCenter(center: pRefl.pt, width: rw, height: rh),

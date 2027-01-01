@@ -447,10 +447,7 @@ class Regatta3DWaterUltraRenderer {
     // 5. Reflets verticaux ondulés des façades urbaines & lampadaires (ancrés en coordonnées monde)
     _drawCityBankReflections(canvas, horizonY);
 
-    // 6. Zones de vent : grandes nappes plus sombres ou plus claires
-    _drawWindPatches(canvas, size, horizonY);
-
-    // 7. Voile spéculaire du soleil / de la lune, sous le relief des vagues
+    // 6. Voile spéculaire du soleil / de la lune, sous le relief des vagues
     if (sunProj != null) {
       _drawUltraSunPath(canvas, size, horizonY, waterH, sunProj);
     }
@@ -660,13 +657,12 @@ class Regatta3DWaterUltraRenderer {
           final pSlice = project(Vec3(rx + rippleDx, 0.0, zOff));
           if (pSlice == null || pSlice.pt.dy <= horizonY + 2) continue;
 
-          final sw = (pSlice.scale * (2.6 - frac * 0.6)).clamp(5.0, 38.0);
-          final sh = (pSlice.scale * (0.24 + frac * 0.10)).clamp(1.2, 5.2);
-          _fillPaint.color = baseCol.withOpacity((colAlpha * (1.0 - frac * 0.45)).clamp(0.01, 0.16));
-          canvas.drawOval(
-            Rect.fromCenter(center: pSlice.pt, width: sw, height: sh),
-            _fillPaint,
-          );
+          final sw = (pSlice.scale * (2.6 - frac * 0.6)).clamp(5.0, 28.0);
+          _strokePaint
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = (pSlice.scale * 0.07).clamp(0.8, 1.8)
+            ..color = baseCol.withOpacity((colAlpha * (1.0 - frac * 0.45)).clamp(0.01, 0.16));
+          canvas.drawLine(pSlice.pt.translate(-sw * 0.5, 0), pSlice.pt.translate(sw * 0.5, 0), _strokePaint);
         }
 
         // Colonnes lumineuses douces la nuit et au coucher
@@ -680,14 +676,13 @@ class Regatta3DWaterUltraRenderer {
             if (pLamp == null || pLamp.pt.dy <= horizonY + 2) continue;
 
             final lw = (pLamp.scale * (0.70 + kf * 0.65)).clamp(3.0, 18.0);
-            final lh = (pLamp.scale * (0.13 + kf * 0.07)).clamp(1.1, 3.2);
             final lAlpha = ((theme.isNight ? 0.28 : 0.18) * (1.0 - kf * 0.50) * fogFade)
                 .clamp(0.02, 0.30);
-            _fillPaint.color = lampCol.withOpacity(lAlpha);
-            canvas.drawOval(
-              Rect.fromCenter(center: pLamp.pt, width: lw, height: lh),
-              _fillPaint,
-            );
+            _strokePaint
+              ..strokeCap = StrokeCap.round
+              ..strokeWidth = (pLamp.scale * 0.06).clamp(0.9, 2.0)
+              ..color = lampCol.withOpacity(lAlpha);
+            canvas.drawLine(pLamp.pt.translate(-lw * 0.5, 0), pLamp.pt.translate(lw * 0.5, 0), _strokePaint);
           }
         }
       }
@@ -701,36 +696,9 @@ class Regatta3DWaterUltraRenderer {
     return ((h ^ (h >> 16)) & 1023) / 1024.0;
   }
 
-  /// Grandes nappes douces (risées) qui cassent l'uniformité du dégradé.
-  void _drawWindPatches(Canvas canvas, Size size, double horizonY) {
-    const cell = 26.0;
-    final drift = elapsed * 0.9;
-    final first = ((camPos.x - 20.0 - drift) / cell).floor();
-    final dark = Path();
-    final light = Path();
-
-    for (int ix = first; ix < first + 7; ix++) {
-      for (int iz = -2; iz <= 1; iz++) {
-        final x = ix * cell + drift + _noise(ix, iz, 1) * cell;
-        final z = (iz + _noise(ix, iz, 2)) * _shoreZ * 0.5;
-        final p = project(Vec3(x, 0.0, z));
-        if (p == null || p.pt.dy <= horizonY + 6 || p.depth > 150.0) continue;
-
-        final w = (p.scale * (7.0 + _noise(ix, iz, 3) * 9.0)).clamp(12.0, size.width * 0.55);
-        final h = (w * 0.14).clamp(3.0, 30.0);
-        final target = _noise(ix, iz, 4) > 0.5 ? dark : light;
-        target.addOval(Rect.fromCenter(center: p.pt, width: w, height: h));
-      }
-    }
-
-    _fillPaint.color = theme.waterDeep.withOpacity(theme.isNight ? 0.20 : 0.16);
-    canvas.drawPath(dark, _fillPaint);
-    _fillPaint.color = theme.skyHorizon.withOpacity(theme.isNight ? 0.06 : 0.11);
-    canvas.drawPath(light, _fillPaint);
-  }
-
-  /// Texture de vaguelettes ancrée en coordonnées monde. Les formes sont
-  /// regroupées par bande de profondeur pour limiter le nombre d'appels de dessin.
+  /// Texture de vaguelettes ancrée en coordonnées monde : de fins traits
+  /// ouverts (aucune forme fermée, qui se lirait comme une bulle), regroupés
+  /// par bande de profondeur pour limiter le nombre d'appels de dessin.
   void _drawWaveTexture(Canvas canvas, Size size, double horizonY, Proj3D? sunProj) {
     // Maille élargie quand la résolution dynamique signale une charge élevée.
     final coarse = drsScale < 0.9 ? 1.35 : 1.0;
@@ -765,44 +733,38 @@ class Regatta3DWaterUltraRenderer {
         if (center.pt.dy <= horizonY + 2 || center.pt.dy > size.height + 12) continue;
         if (center.pt.dx < -50 || center.pt.dx > size.width + 50) continue;
 
-        final halfW = (0.55 + seed * 0.85) * (0.8 + 0.2 * chop);
-        final left = project(Vec3(x, 0.0, z - halfW));
-        final right = project(Vec3(x, 0.0, z + halfW));
-        if (left == null || right == null) continue;
-
         // Chaque vague se soulève et retombe avec sa propre phase.
         final swell = 0.5 + 0.5 * math.sin(elapsed * (1.6 + seed) + seed * 40.0);
-        final lift = (center.scale * 0.17 * chop * (0.35 + 0.65 * swell)).clamp(0.5, 13.0);
+        // Longueur et relief plafonnés : les vagues proches restent discrètes.
+        final halfLen = (center.scale * (0.22 + seed * 0.42)).clamp(2.0, 24.0);
+        final lift = (center.scale * 0.05 * chop * (0.35 + 0.65 * swell)).clamp(0.3, 3.2);
         final mid = center.pt;
-        final l = left.pt;
-        final r = right.pt;
 
         final band = center.depth < bandLimits[0] ? 0 : (center.depth < bandLimits[1] ? 1 : 2);
         crests[band]
-          ..moveTo(l.dx, l.dy)
-          ..quadraticBezierTo(mid.dx, mid.dy - lift * 1.5, r.dx, r.dy)
-          ..quadraticBezierTo(mid.dx, mid.dy - lift * 0.45, l.dx, l.dy);
+          ..moveTo(mid.dx - halfLen, mid.dy)
+          ..quadraticBezierTo(mid.dx, mid.dy - lift * 1.6, mid.dx + halfLen, mid.dy);
         troughs[band]
-          ..moveTo(l.dx, l.dy)
-          ..quadraticBezierTo(mid.dx, mid.dy + lift * 1.9, r.dx, r.dy)
-          ..quadraticBezierTo(mid.dx, mid.dy + lift * 0.2, l.dx, l.dy);
+          ..moveTo(mid.dx - halfLen * 0.75, mid.dy + lift + 1.2)
+          ..quadraticBezierTo(
+              mid.dx, mid.dy + lift * 0.2 + 1.2, mid.dx + halfLen * 0.75, mid.dy + lift + 1.2);
 
         // Scintillement dans l'axe du soleil / de la lune
         if (sunX != null && swell > 0.62) {
           final reach = size.width * (0.07 + 0.16 * ((mid.dy - horizonY) / size.height));
           if ((mid.dx - sunX).abs() < reach * (0.4 + seed)) {
-            final gw = (center.scale * 0.34).clamp(1.2, 11.0);
-            glints.addOval(Rect.fromCenter(
-              center: Offset(mid.dx, mid.dy - lift),
-              width: gw * 2.2,
-              height: (gw * 0.55).clamp(0.9, 3.2),
-            ));
+            final gw = (center.scale * 0.22).clamp(1.0, 7.0);
+            glints
+              ..moveTo(mid.dx - gw, mid.dy - lift)
+              ..lineTo(mid.dx + gw, mid.dy - lift);
           }
         }
         // Éclats épars : ciel le jour, éclairage des quais la nuit
         if (seed > 0.94 && swell > 0.8 && center.depth < bandLimits[1]) {
-          final sr = (center.scale * 0.07).clamp(0.7, 2.4);
-          sparks.addOval(Rect.fromCircle(center: Offset(mid.dx, mid.dy - lift), radius: sr));
+          final sr = (center.scale * 0.05).clamp(0.6, 2.0);
+          sparks
+            ..moveTo(mid.dx - sr, mid.dy - lift)
+            ..lineTo(mid.dx + sr, mid.dy - lift);
         }
       }
     }
@@ -814,20 +776,25 @@ class Regatta3DWaterUltraRenderer {
     )!;
     final troughColor = Color.lerp(theme.waterDeep, Colors.black, theme.isNight ? 0.35 : 0.18)!;
 
-    _fillPaint.shader = null;
+    const bandWidth = [1.8, 1.3, 0.9];
+    _strokePaint.strokeCap = StrokeCap.round;
     // Du plus lointain au plus proche
     for (int band = 2; band >= 0; band--) {
-      _fillPaint.color = troughColor.withOpacity((theme.isNight ? 0.34 : 0.28) * bandAlpha[band]);
-      canvas.drawPath(troughs[band], _fillPaint);
-      _fillPaint.color = crestColor.withOpacity((theme.isNight ? 0.20 : 0.34) * bandAlpha[band]);
-      canvas.drawPath(crests[band], _fillPaint);
+      _strokePaint
+        ..strokeWidth = bandWidth[band]
+        ..color = troughColor.withOpacity((theme.isNight ? 0.32 : 0.24) * bandAlpha[band]);
+      canvas.drawPath(troughs[band], _strokePaint);
+      _strokePaint.color = crestColor.withOpacity((theme.isNight ? 0.18 : 0.34) * bandAlpha[band]);
+      canvas.drawPath(crests[band], _strokePaint);
     }
 
-    _fillPaint.color = theme.sunColor.withOpacity(theme.isNight ? 0.46 : 0.72);
-    canvas.drawPath(glints, _fillPaint);
-    _fillPaint.color = (theme.lightsOn ? profile.nightLampPalette.first : Colors.white)
-        .withOpacity(theme.isNight ? 0.55 : 0.62);
-    canvas.drawPath(sparks, _fillPaint);
+    _strokePaint
+      ..strokeWidth = 1.6
+      ..color = theme.sunColor.withOpacity(theme.isNight ? 0.46 : 0.70);
+    canvas.drawPath(glints, _strokePaint);
+    _strokePaint.color = (theme.lightsOn ? profile.nightLampPalette.first : Colors.white)
+        .withOpacity(theme.isNight ? 0.50 : 0.55);
+    canvas.drawPath(sparks, _strokePaint);
   }
 
   void _drawShorelineMeniscus(Canvas canvas, double horizonY) {

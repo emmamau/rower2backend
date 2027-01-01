@@ -35,6 +35,7 @@ void main() {
           final items = <RenderItem3D>[];
 
           renderer.drawHorizonBackdrop(canvas, const Size(400, 240), 100);
+          renderer.drawGroundAndBanks(canvas, const Size(400, 240), 100);
           renderer.collectSceneryItems(items);
           for (final item in items) {
             item.draw(canvas);

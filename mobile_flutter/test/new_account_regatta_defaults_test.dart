@@ -152,7 +152,9 @@ void main() {
       await container.read(authControllerProvider.notifier).initializationDone;
       await container.read(regattaPreferencesProvider.notifier).ensureLoaded();
 
-      // Avant création de compte, les valeurs de base restent désactivées
+      // Options coupées en invité : la création de compte doit les réactiver
+      container.read(regattaPreferencesProvider.notifier).setHighlightMyLane3D(false);
+      container.read(regattaPreferencesProvider.notifier).setEnableSpeaker3D(false);
       expect(container.read(regattaPreferencesProvider).highlightMyLane3D, isFalse);
       expect(container.read(regattaPreferencesProvider).enableSpeaker3D, isFalse);
 

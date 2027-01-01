@@ -362,10 +362,10 @@ class RegattaPreferences {
     this.showNetworkIndicator = true,
     this.showFloatingLeaderboard = false,
     this.followPlayerInFloatingLeaderboard = false,
-    this.highlightMyLane3D = false,
+    this.highlightMyLane3D = true,
     this.myLaneHighlightColor3D = const Color(0xFF00E5FF),
-    this.enableSpeaker3D = false,
-    this.showLeaderboardPlayerMeta3D = false,
+    this.enableSpeaker3D = true,
+    this.showLeaderboardPlayerMeta3D = true,
     this.showPowerChart3D = false,
     this.powerChartStrokes3D = 20,
     this.powerChartType3D = PowerChartType3D.area,
@@ -599,13 +599,13 @@ class RegattaPreferences {
       showFloatingLeaderboard: map['showFloatingLeaderboard'] == true,
       followPlayerInFloatingLeaderboard:
           map['followPlayerInFloatingLeaderboard'] == true,
-      highlightMyLane3D: map['highlightMyLane3D'] == true,
+      highlightMyLane3D: map['highlightMyLane3D'] != false,
       myLaneHighlightColor3D: KayakCustomization.parseHexColor(
         map['myLaneHighlightColor3D']?.toString(),
         const Color(0xFF00E5FF),
       ),
-      enableSpeaker3D: map['enableSpeaker3D'] == true,
-      showLeaderboardPlayerMeta3D: map['showLeaderboardPlayerMeta3D'] == true,
+      enableSpeaker3D: map['enableSpeaker3D'] != false,
+      showLeaderboardPlayerMeta3D: map['showLeaderboardPlayerMeta3D'] != false,
       showPowerChart3D: map['showPowerChart3D'] == true,
       powerChartStrokes3D: normalizePowerChartStrokes(map['powerChartStrokes3D']),
       powerChartType3D: PowerChartType3D.fromString(map['powerChartType3D']?.toString()),
@@ -1120,11 +1120,16 @@ class RegattaPreferencesNotifier extends StateNotifier<RegattaPreferences> {
   /// d'un nouveau compte sur l'application Flutter :
   /// - mise en évidence de la ligne d'eau (`highlightMyLane3D`)
   /// - Speaker Live 3D (`enableSpeaker3D`)
+  /// - informations des joueurs au classement (`showLeaderboardPlayerMeta3D`)
+  ///
+  /// Ces options sont actives par défaut ; un nouveau compte les réactive même
+  /// si elles avaient été coupées en tant qu'invité.
   Future<void> applyNewAccountDefaults() async {
     await _loadFuture;
     state = state.copyWith(
       highlightMyLane3D: true,
       enableSpeaker3D: true,
+      showLeaderboardPlayerMeta3D: true,
     );
     await _enqueueLocalWrite(state.toMap());
   }

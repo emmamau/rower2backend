@@ -456,6 +456,10 @@ class Regatta3DSceneryRenderer {
     ..style = PaintingStyle.stroke;
   final Path _quadPath = Path();
 
+  /// Couleur du dessus du quai de la ville courante (null en décor Nature) :
+  /// sert à redessiner le parapet devant les jambes des spectateurs.
+  Color? _quayCap;
+
   Regatta3DSceneryRenderer({
     required this.scenery,
     required this.quality,
@@ -558,6 +562,63 @@ class Regatta3DSceneryRenderer {
       _drawNatureBanksAndTulips(canvas, size, horizonY);
     } else if (scenery == Regatta3DScenery.delft) {
       _drawDelftGroundAndPolders(canvas, size, horizonY);
+    } else {
+      _drawCityPromenade(canvas, size, horizonY);
+    }
+  }
+
+  /// Sol continu des villes sous les quais. Les tronçons de quai qui passent
+  /// derrière la caméra ne sont pas dessinés : sans ce fond, les spectateurs
+  /// et le mobilier proches semblent flotter au-dessus de l'eau.
+  void _drawCityPromenade(Canvas canvas, Size size, double horizonY) {
+    final stone = switch (scenery) {
+      Regatta3DScenery.paris => const Color(0xFFD1C7B7),
+      Regatta3DScenery.newYork => const Color(0xFF7B8591),
+      Regatta3DScenery.venice => const Color(0xFFECE7DD),
+      Regatta3DScenery.cairo => const Color(0xFFDFC7A0),
+      Regatta3DScenery.london => const Color(0xFFA2A7AC),
+      Regatta3DScenery.istanbul => const Color(0xFFDDD3C0),
+      Regatta3DScenery.budapest => const Color(0xFFD9C9B0),
+      _ => const Color(0xFFD9C39E),
+    };
+    const samples = <double>[420, 320, 240, 180, 140, 105, 80, 60, 44, 32, 22, 14, 8, 4, 1.8, 0.8, -4, -10];
+    final ground = _faceShade(stone, const Vec3(0, 1, 0), 0.94);
+
+    for (final side in const [-1.0, 1.0]) {
+      final top = <Offset>[];
+      final water = <Offset>[];
+      for (final d in samples) {
+        final wx = camPos.x + d;
+        final pTop = project(Vec3(wx, 1.35, side * _shoreZ));
+        final pWater = project(Vec3(wx, -0.1, side * _shoreZ));
+        if (pTop == null || pWater == null) continue;
+        top.add(Offset(pTop.pt.dx, math.max(horizonY, pTop.pt.dy)));
+        water.add(Offset(pWater.pt.dx, math.max(horizonY, pWater.pt.dy)));
+      }
+      if (top.length < 2) continue;
+
+      final outerX = side < 0 ? -4.0 : size.width + 4.0;
+      final plateau = Path()..moveTo(outerX, horizonY - 0.5);
+      for (final pt in top) {
+        plateau.lineTo(pt.dx, pt.dy);
+      }
+      plateau
+        ..lineTo(top.last.dx, size.height + 2)
+        ..lineTo(outerX, size.height + 2)
+        ..close();
+      _fillPaint.color = theme.applyFog(ground, 120.0);
+      canvas.drawPath(plateau, _fillPaint);
+
+      final wall = Path()..moveTo(top.first.dx, top.first.dy);
+      for (final pt in top.skip(1)) {
+        wall.lineTo(pt.dx, pt.dy);
+      }
+      for (final pt in water.reversed) {
+        wall.lineTo(pt.dx, pt.dy);
+      }
+      wall.close();
+      _fillPaint.color = theme.applyFog(Ultra3DDetails.darken(ground, 0.30), 70.0);
+      canvas.drawPath(wall, _fillPaint);
     }
   }
 
@@ -1591,6 +1652,7 @@ class Regatta3DSceneryRenderer {
     required bool withLamp,
     required Color lampColor,
   }) {
+    _quayCap = capColor;
     final zEdge = side * _shoreZ;
     final pCenter = project(Vec3(x + lengthX * 0.5, 0.8, zEdge));
     if (pCenter == null) return;
@@ -1700,16 +1762,21 @@ class Regatta3DSceneryRenderer {
             // Reflet scintillant dans l'eau
             final pRefl = project(Vec3(lx, 0.0, zEdge - side * 1.5));
             if (pRefl != null && quality != Regatta3DQuality.eco) {
-              final shimmer = 0.85 + 0.15 * math.sin(elapsed * 3.2 + lx);
-              _fillPaint.color = lampColor.withOpacity(0.20 * shimmer);
-              canvas.drawOval(
-                Rect.fromCenter(
-                  center: pRefl.pt,
-                  width: r * 2.5,
-                  height: r * 5.6,
-                ),
-                _fillPaint,
-              );
+              // Traînée brisée par le clapot plutôt qu'une pastille pleine
+              _strokePaint
+                ..strokeWidth = (r * 0.38).clamp(0.8, 2.0)
+                ..strokeCap = StrokeCap.round;
+              for (int k = 0; k < 5; k++) {
+                final wobble = math.sin(elapsed * 3.2 + lx + k * 1.9) * r * 0.5;
+                final half = r * (1.3 - k * 0.16);
+                final dy = (k - 2) * r * 1.1;
+                _strokePaint.color = lampColor.withOpacity(0.34 - k * 0.05);
+                canvas.drawLine(
+                  pRefl.pt.translate(wobble - half, dy),
+                  pRefl.pt.translate(wobble + half, dy),
+                  _strokePaint,
+                );
+              }
             }
           } else {
             _fillPaint.color = theme.applyFog(const Color(0xFFE2E8F0), pCenter.depth);
@@ -5941,9 +6008,14 @@ class Regatta3DSceneryRenderer {
     final pFoot = project(Vec3(x, y, z));
     final pHead = project(Vec3(x, y + 1.65, z));
     if (pFoot == null || pHead == null) return;
-    items.add(RenderItem3D(pFoot.depth, (canvas) {
-      final h = (pFoot.pt.dy - pHead.pt.dy).abs().clamp(4.0, 26.0);
-      final w = (h * 0.36).clamp(1.8, 9.0);
+    // Dessiné après le tronçon de quai sur lequel il se tient (trié sur son milieu).
+    final quayCap = _quayCap;
+    final sortDepth = quayCap == null ? pFoot.depth : pFoot.depth - 18.0;
+
+    void drawPerson(Canvas canvas) {
+      // Hauteur suivant la perspective, pour rester à l'échelle du parapet.
+      final h = (pFoot.pt.dy - pHead.pt.dy).abs().clamp(4.0, 110.0);
+      final w = (h * 0.36).clamp(1.8, 40.0);
       final fogShirt = theme.applyFog(theme.shade(shirt), pFoot.depth);
       final fogHead =
           theme.applyFog(theme.shade(const Color(0xFFF3C6A5)), pFoot.depth);
@@ -5979,7 +6051,7 @@ class Regatta3DSceneryRenderer {
       _fillPaint.color = fogHead;
       canvas.drawCircle(
         Offset(pFoot.pt.dx, pHead.pt.dy + h * 0.16),
-        (w * 0.36).clamp(1.2, 4.0),
+        (w * 0.36).clamp(1.2, 14.0),
         _fillPaint,
       );
       // Bras levés qui encouragent
@@ -5987,7 +6059,7 @@ class Regatta3DSceneryRenderer {
       final armY = pHead.pt.dy + h * (0.38 - 0.28 * cheer);
       _strokePaint
         ..color = fogShirt
-        ..strokeWidth = (w * 0.26).clamp(1.0, 2.8);
+        ..strokeWidth = (w * 0.26).clamp(1.0, 10.0);
       canvas.drawLine(
         Offset(pFoot.pt.dx - w * 0.4, pHead.pt.dy + h * 0.38),
         Offset(pFoot.pt.dx - w * 0.85, armY),
@@ -5997,6 +6069,29 @@ class Regatta3DSceneryRenderer {
         Offset(pFoot.pt.dx + w * 0.4, pHead.pt.dy + h * 0.38),
         Offset(pFoot.pt.dx + w * 0.85, armY),
         _strokePaint,
+      );
+    }
+
+    items.add(RenderItem3D(sortDepth, (canvas) {
+      drawPerson(canvas);
+      if (quayCap == null || pFoot.depth >= 155) return;
+      // Le parapet passe devant les jambes : la personne est derrière le muret.
+      final zFace = (z >= 0 ? 1.0 : -1.0) * (_shoreZ + 0.08);
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 0.7, 1.35, zFace),
+        Vec3(x + 0.7, 1.35, zFace),
+        Vec3(x + 0.7, 2.02, zFace),
+        Vec3(x - 0.7, 2.02, zFace),
+        _faceShade(Color.lerp(quayCap, Colors.white, 0.14)!, Vec3(0, 0, z >= 0 ? -1.0 : 1.0), 1.02),
+      );
+      _drawQuad3D(
+        canvas,
+        Vec3(x - 0.7, 2.02, zFace),
+        Vec3(x + 0.7, 2.02, zFace),
+        Vec3(x + 0.7, 2.16, zFace),
+        Vec3(x - 0.7, 2.16, zFace),
+        _faceShade(Color.lerp(quayCap, Colors.white, 0.28)!, const Vec3(0, 1, 0), 1.08),
       );
     }));
   }

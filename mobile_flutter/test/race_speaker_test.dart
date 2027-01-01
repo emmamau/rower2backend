@@ -477,27 +477,27 @@ void main() {
   });
 
   group('3D Speaker setting & overlay widget', () {
-    test('enableSpeaker3D defaults to false and persists across restarts', () async {
+    test('enableSpeaker3D defaults to true and persists across restarts', () async {
       final storage = _FakeStorage();
       final api = _FakeApiClient(storage);
 
       final first = RegattaPreferencesNotifier(storage, api);
       await first.ensureLoaded();
-      expect(first.state.enableSpeaker3D, isFalse);
+      expect(first.state.enableSpeaker3D, isTrue);
 
-      first.setEnableSpeaker3D(true);
+      first.setEnableSpeaker3D(false);
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       final reloaded = RegattaPreferencesNotifier(storage, api);
       await reloaded.ensureLoaded();
-      expect(reloaded.state.enableSpeaker3D, isTrue);
+      expect(reloaded.state.enableSpeaker3D, isFalse);
 
-      reloaded.setEnableSpeaker3D(false);
+      reloaded.setEnableSpeaker3D(true);
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       final third = RegattaPreferencesNotifier(storage, api);
       await third.ensureLoaded();
-      expect(third.state.enableSpeaker3D, isFalse);
+      expect(third.state.enableSpeaker3D, isTrue);
     });
 
     testWidgets('speaker switch is shown only when 3D view is enabled in RegattaSettingsSheet', (tester) async {
