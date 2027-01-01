@@ -2551,17 +2551,21 @@ export class TelemetryController {
         }
       }
 
-      const isPinValidatedOnWatch = Boolean(
+      // Le PIN peut être validé depuis le téléphone ; la montre, elle, n'est engagée que si elle a réellement rejoint
+      const isPinValidated = Boolean(
         playerParticipant &&
         playerParticipant.pinValidated === true &&
         playerParticipant.connectionState !== "PENDING_PIN"
+      );
+      const isPinValidatedOnWatch = Boolean(
+        isPinValidated && (playerParticipant?.watchJoinedAt || playerParticipant?.lastGarminAtMs)
       );
 
       const isWaterLaneAssigned = Boolean(
         playerParticipant &&
         playerParticipant.lane !== undefined &&
         playerParticipant.lane > 0 &&
-        (isPinValidatedOnWatch || playerParticipant.isPaired || playerParticipant.deviceToken || playerParticipant.deviceId)
+        (isPinValidated || playerParticipant.isPaired || playerParticipant.deviceToken || playerParticipant.deviceId)
       );
 
       const isAwaitingWatchPin = !isWaterLaneAssigned;

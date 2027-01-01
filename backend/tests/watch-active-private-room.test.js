@@ -115,6 +115,7 @@ test('GET /api/watch/active-private-room: detects open private room for paired w
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'x-garmin-signature': 'CIQ_OFFICIAL_ROWER_V1',
         Authorization: `Bearer ${deviceToken}`,
       },
       body: JSON.stringify({
@@ -226,11 +227,25 @@ test('GET /api/watch/active-private-room: detects open private room for paired w
     assert.equal(dataWebLaneDetected.roomId, webLaneRoom.id);
     assert.equal(dataWebLaneDetected.pin, webLaneRoom.pinCode);
 
+    // Le téléphone rejoint en transmettant le jeton de la montre : la montre doit toujours voir le salon
+    const phoneJoinRes = await fetch(`${baseUrl}/api/rooms/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-client-platform': 'mobile' },
+      body: JSON.stringify({ code: webLaneRoom.code, userId, deviceToken }),
+    });
+    assert.equal(phoneJoinRes.status, 200);
+
+    const resAfterPhoneJoin = await fetch(`${baseUrl}/api/watch/active-private-room`, {
+      headers: { Authorization: `Bearer ${deviceToken}` },
+    });
+    assert.equal((await resAfterPhoneJoin.json()).hasPrivateRoom, true);
+
     // Once the watch actually joins with its deviceToken, hasPrivateRoom turns false
     const watchJoinWebLaneRes = await fetch(`${baseUrl}/api/rooms/join`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'x-garmin-signature': 'CIQ_OFFICIAL_ROWER_V1',
         Authorization: `Bearer ${deviceToken}`,
       },
       body: JSON.stringify({

@@ -463,7 +463,9 @@ export class RoomController {
           ready: explicitReady,
           socketId: body.socketId ? String(body.socketId) : undefined,
           deviceToken: deviceToken ? String(deviceToken) : undefined,
-          deviceId: rawDeviceId
+          deviceId: rawDeviceId,
+          // Le téléphone envoie lui aussi le jeton de la montre : seule la signature Garmin prouve que la montre a rejoint
+          viaWatch: Boolean(req.headers["x-garmin-signature"])
         }
       );
 
@@ -608,6 +610,7 @@ export class RoomController {
         pinCode: race.pinCode,
         ticketPin: viaPin ? rawCode.toUpperCase() : undefined,
         pinValidated: Boolean(viaPin || isDeviceAuthenticated),
+        watchJoined: Boolean(req.headers["x-garmin-signature"]),
         lane: assignedLane,
         botLane: race.isBotDuel ? 2 : undefined,
         raceId: race.id,

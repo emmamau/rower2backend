@@ -304,6 +304,7 @@ export class SessionService {
           deviceToken,
           deviceId: cleanDeviceId,
           bypassApproval: true,
+          viaWatch: true,
         });
 
         if ("error" in joinRes) {
@@ -398,6 +399,7 @@ export class SessionService {
           socketGateway.broadcastPrivateRoomUpdate(race.id, {
             type: "PARTICIPANT_JOINED",
             ticketClaimed: Boolean(ticket),
+            watchJoined: true,
             ticketPin: cleanCode,
             code: race.code,
             socketId: ticket?.socketId,

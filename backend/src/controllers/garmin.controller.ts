@@ -323,7 +323,8 @@ export class GarminController {
         socketId,
         deviceToken: paired.deviceToken,
         deviceId,
-        bypassApproval: true
+        bypassApproval: true,
+        viaWatch: true
       });
 
       if ("error" in joinRes) {
@@ -604,6 +605,7 @@ export class GarminController {
 
           if (matchesUser && !p.hasLeft && p.status !== "abandoned") {
             const watchEngaged =
+              Boolean(p.watchJoinedAt) &&
               p.pinValidated === true &&
               p.connectionState !== "PENDING_PIN" &&
               Boolean(

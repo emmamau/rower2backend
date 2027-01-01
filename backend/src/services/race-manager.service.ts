@@ -25,6 +25,8 @@ export interface PrivateParticipantInfo {
   guestName?: string;
   joinedAt: Date;
   pinClaimedAt?: Date;
+  /** Renseigné uniquement quand la montre Garmin a elle-même rejoint le salon. */
+  watchJoinedAt?: Date;
   country?: string;
   lane?: number;
   ready?: boolean;
@@ -4911,6 +4913,7 @@ export class RaceManager {
       deviceToken?: string;
       deviceId?: string;
       bypassApproval?: boolean;
+      viaWatch?: boolean;
     }
   ): { race: RaceState; lane: number; alreadyJoined: boolean; pending?: boolean; rejected?: boolean; ready?: boolean; connectionState?: "CONNECTED" | "READY" | "PENDING_PIN" } | { error: string; statusCode: number } {
     const race = this.findPrivateRace(identifier);
@@ -5221,6 +5224,7 @@ export class RaceManager {
       userName: cleanName || existingBeforeSet?.userName || cleanUserId,
       joinedAt: existingBeforeSet?.joinedAt || nowDate,
       pinClaimedAt: options?.viaPin ? nowDate : existingBeforeSet?.pinClaimedAt,
+      watchJoinedAt: options?.viaWatch ? nowDate : existingBeforeSet?.watchJoinedAt,
       country: country || existingBeforeSet?.country,
       lane: assignedLane,
       ready: isReady,

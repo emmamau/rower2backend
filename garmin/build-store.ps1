@@ -26,6 +26,7 @@ param(
     [string]$Device = "",
     [switch]$RunTests,
     [switch]$AllowUntaggedProd,
+    [switch]$Force,
     [int]$Optimization = 2,
     [string]$SdkBin = "",
     [string]$KeyPath = ""
@@ -74,6 +75,17 @@ if (-not (Test-Path $MonkeyC)) {
     throw "monkeyc.bat not found at $MonkeyC"
 }
 
+# One build at a time: concurrent builds would share garmin\bin and AppEnvConfig.mc.
+# Windows releases the handle when the process ends, so a killed build leaves no stale lock.
+if (-not (Test-Path $BinDir)) {
+    New-Item -ItemType Directory -Path $BinDir | Out-Null
+}
+try {
+    $BuildLock = [System.IO.File]::Open((Join-Path $BinDir ".build-store.lock"), "OpenOrCreate", "ReadWrite", "None")
+} catch {
+    throw "REFUSED: another build-store.ps1 build is already running."
+}
+
 # Read or update version in manifest.xml
 [xml]$ManifestXml = Get-Content -Path $ManifestPath -Raw -Encoding UTF8
 $AppNode = $ManifestXml.manifest.application
@@ -117,10 +129,6 @@ if (-not [string]::IsNullOrWhiteSpace($Version)) {
     }
 } else {
     $AppVersion = $AppNode.version
-}
-
-if (-not (Test-Path $BinDir)) {
-    New-Item -ItemType Directory -Path $BinDir | Out-Null
 }
 
 # Environment isolation guard: DEV builds NEVER package a Store .iq bundle
@@ -209,13 +217,43 @@ if (-not [string]::IsNullOrWhiteSpace($Device)) {
 } else {
     $VersionedIq = Join-Path $BinDir "RowerApp-${AppVersion}.iq"
     $LatestIq = Join-Path $BinDir "RowerApp.iq"
-    Write-Host "[build-store] Packaging Connect IQ Store bundle (.iq)..." -ForegroundColor Yellow
-    & $MonkeyC -e -f $JunglePath -o $VersionedIq -y $KeyPath -r -O $Optimization -w
-    if ($LASTEXITCODE -ne 0) {
-        throw "Store packaging failed (exit code $LASTEXITCODE)"
+
+    # Fingerprint of everything that goes into the package: a finished .iq is only
+    # reused when none of it changed since that version was built.
+    $Inputs = @($ManifestPath, $JunglePath, $KeyPath)
+    $InputDirs = Get-ChildItem -Path $GarminDir -Directory |
+        Where-Object { $_.Name -eq "source" -or $_.Name -like "resources*" }
+    $Inputs += $InputDirs | ForEach-Object { Get-ChildItem -Path $_.FullName -Recurse -File } |
+        ForEach-Object { $_.FullName }
+    $Lines = @("sdk=$SdkBin", "optimization=$Optimization")
+    $Lines += $Inputs | Sort-Object | ForEach-Object { "$_=$((Get-FileHash -LiteralPath $_).Hash)" }
+    $Sha = [System.Security.Cryptography.SHA256]::Create()
+    $Fingerprint = [System.BitConverter]::ToString(
+        $Sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($Lines -join "`n")))
+    $FingerprintPath = "$VersionedIq.fingerprint"
+
+    $AlreadyBuilt = -not $Force -and (Test-Path $VersionedIq) -and (Test-Path $FingerprintPath) -and
+        ((Get-Content -Path $FingerprintPath -Raw).Trim() -eq $Fingerprint)
+
+    if (-not $AlreadyBuilt) {
+        # Build aside, so an interrupted build never leaves a truncated .iq behind
+        $PartialDir = Join-Path $BinDir ".partial"
+        New-Item -ItemType Directory -Path $PartialDir -Force | Out-Null
+        $PartialIq = Join-Path $PartialDir "RowerApp-${AppVersion}.iq"
+        Write-Host "[build-store] Packaging Connect IQ Store bundle (.iq)..." -ForegroundColor Yellow
+        & $MonkeyC -e -f $JunglePath -o $PartialIq -y $KeyPath -r -O $Optimization -w
+        if ($LASTEXITCODE -ne 0) {
+            throw "Store packaging failed (exit code $LASTEXITCODE)"
+        }
+        Move-Item -Path $PartialIq -Destination $VersionedIq -Force
+        Set-Content -Path $FingerprintPath -Value $Fingerprint -Encoding ASCII
     }
+
     Copy-Item -Path $VersionedIq -Destination $LatestIq -Force
     $SizeMB = [math]::Round((Get-Item $VersionedIq).Length / 1MB, 2)
+    if ($AlreadyBuilt) {
+        Write-Host "[build-store] $AppVersion already packaged from the same sources (use -Force to rebuild)." -ForegroundColor Cyan
+    }
     Write-Host "[build-store] SUCCESS: $VersionedIq ($SizeMB MB)" -ForegroundColor Green
     Write-Host "[build-store] Copied to: $LatestIq" -ForegroundColor Green
 }

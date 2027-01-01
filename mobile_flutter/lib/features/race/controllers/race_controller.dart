@@ -1008,7 +1008,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
           : state.myMetrics,
       privateRoomPin: pin,
       privateRoomCode: code,
-      isWatchConnectedInRoom: data['isPinValidatedOnWatch'] == true || data['hasPlayerJoinedWaterLane'] == true,
+      isWatchConnectedInRoom: data['isPinValidatedOnWatch'] == true,
       startMode: startMode,
       scheduledStartTime: sched,
       clearScheduledStartTime: sched == null || sched.isEmpty,
@@ -1097,7 +1097,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
 
         final isWatchNowConnected = state.isWatchConnectedInRoom ||
             d['isPinValidatedOnWatch'] == true ||
-            d['hasPlayerJoinedWaterLane'] == true ||
             raceObj['isPinValidatedOnWatch'] == true;
 
         final hydratedParticipants = _parseParticipantsList(
@@ -3302,10 +3301,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
     }
     final evType = data['type']?.toString() ?? '';
     final evUserId = data['userId']?.toString() ?? '';
+    // `pinValidated` est aussi vrai quand seul le téléphone a rejoint
     final isWatchValidated =
-        data['pinValidated'] == true ||
-        data['connectionState']?.toString().toUpperCase() == 'CONNECTED' ||
-        data['ticketClaimed'] == true;
+        data['watchJoined'] == true || data['ticketClaimed'] == true;
     if (evType == 'PARTICIPANT_JOINED' && evUserId.isNotEmpty) {
       final isMe = state.myUserId.isNotEmpty && _isSameUserId(evUserId, state.myUserId);
       final parsed = LiveRacerMetric.fromMap({
