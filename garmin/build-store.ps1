@@ -243,7 +243,9 @@ if (-not [string]::IsNullOrWhiteSpace($Device)) {
         Write-Host "[build-store] Packaging Connect IQ Store bundle (.iq)..." -ForegroundColor Yellow
         & $MonkeyC -e -f $JunglePath -o $PartialIq -y $KeyPath -r -O $Optimization -w
         if ($LASTEXITCODE -ne 0) {
-            throw "Store packaging failed (exit code $LASTEXITCODE)"
+            $PackagingExitCode = $LASTEXITCODE
+            & (Join-Path $GarminDir "notify-build.ps1") -Message "Garmin $AppVersion : echec du packaging .iq (code $PackagingExitCode)."
+            throw "Store packaging failed (exit code $PackagingExitCode)"
         }
         Move-Item -Path $PartialIq -Destination $VersionedIq -Force
         Set-Content -Path $FingerprintPath -Value $Fingerprint -Encoding ASCII
@@ -256,4 +258,5 @@ if (-not [string]::IsNullOrWhiteSpace($Device)) {
     }
     Write-Host "[build-store] SUCCESS: $VersionedIq ($SizeMB MB)" -ForegroundColor Green
     Write-Host "[build-store] Copied to: $LatestIq" -ForegroundColor Green
+    & (Join-Path $GarminDir "notify-build.ps1") -Message "Garmin $AppVersion : fichier .iq disponible ($SizeMB MB)`ngarmin\bin\RowerApp-${AppVersion}.iq"
 }
