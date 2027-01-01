@@ -7,6 +7,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
+import '../../race/widgets/race_charts_screen.dart';
 import '../models/coaching_analytics.dart';
 import '../services/strava_service.dart';
 import 'subscription_screen.dart';
@@ -156,6 +157,15 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
             style: const TextStyle(fontWeight: FontWeight.w900),
           ),
           actions: [
+            IconButton(
+              tooltip: i18n.t('race_charts_saved_list'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const SavedRaceChartsScreen(),
+                ),
+              ),
+              icon: const Icon(Icons.show_chart, color: AppColors.cyan),
+            ),
             IconButton(
               onPressed: _fetchStats,
               icon: const Icon(Icons.refresh, color: AppColors.cyan),

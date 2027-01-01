@@ -58,13 +58,35 @@ class RadarSnapshot {
   final bool hasReferenceBoat;
   final int closeCount;
 
+  /// Distance parcourue par le bateau de référence (celui au centre du radar).
+  final double referenceDistanceM;
+
+  /// Distance cible de la course. `0` (rame libre) masque la jauge.
+  final double targetDistanceM;
+
   const RadarSnapshot({
     required this.blips,
     required this.rangeMeters,
     required this.referenceIsMe,
     required this.hasReferenceBoat,
     required this.closeCount,
+    this.referenceDistanceM = 0.0,
+    this.targetDistanceM = 0.0,
   });
+
+  /// Avancement 0..1 vers la cible, ou `null` quand il n'y a rien à jauger.
+  double? get progress {
+    if (!hasReferenceBoat || !targetDistanceM.isFinite || targetDistanceM <= 0) {
+      return null;
+    }
+    return (referenceDistanceM / targetDistanceM).clamp(0.0, 1.0).toDouble();
+  }
+
+  /// Pourcentage entier, tronqué pour n'afficher 100 qu'à l'arrivée.
+  int? get progressPercent {
+    final p = progress;
+    return p == null ? null : (p * 100).floor();
+  }
 
   static bool _isSameUserId(String a, String b) {
     final ca = a.trim().toLowerCase();
@@ -80,6 +102,7 @@ class RadarSnapshot {
     String? followedUserId,
     required int rangeMeters,
     double closeThresholdM = 20.0,
+    double targetDistanceM = 0.0,
   }) {
     final safeRange = rangeMeters > 0 ? rangeMeters : 150;
     final activeRacers = <LiveRacerMetric>[];
@@ -209,6 +232,8 @@ class RadarSnapshot {
       referenceIsMe: refIsMe,
       hasReferenceBoat: true,
       closeCount: closeCount,
+      referenceDistanceM: refDist,
+      targetDistanceM: targetDistanceM,
     );
   }
 
@@ -217,6 +242,10 @@ class RadarSnapshot {
         referenceIsMe != other.referenceIsMe ||
         hasReferenceBoat != other.hasReferenceBoat ||
         closeCount != other.closeCount ||
+        progressPercent != other.progressPercent ||
+        // Pas de 1/360 de tour : en dessous, l'arc ne bouge pas visiblement
+        ((progress ?? 0) * 360).floor() !=
+            ((other.progress ?? 0) * 360).floor() ||
         blips.length != other.blips.length) {
       return false;
     }
@@ -235,6 +264,10 @@ class RaceRadarWidget extends StatelessWidget {
   final String? followedUserId;
   final int rangeMeters;
   final VoidCallback onCycleRange;
+  final double targetDistanceM;
+
+  /// Largeur ajoutée de chaque côté du radar pour la jauge de progression.
+  static const double gaugeInset = 8.0;
 
   const RaceRadarWidget({
     super.key,
@@ -243,6 +276,7 @@ class RaceRadarWidget extends StatelessWidget {
     this.followedUserId,
     this.rangeMeters = 150,
     required this.onCycleRange,
+    this.targetDistanceM = 0.0,
   });
 
   @override
@@ -257,17 +291,20 @@ class RaceRadarWidget extends StatelessWidget {
       myUserId: myUserId,
       followedUserId: followedUserId,
       rangeMeters: rangeMeters,
+      targetDistanceM: targetDistanceM,
     );
+    final outerDiameter =
+        snapshot.progress == null ? diameter : diameter + gaugeInset * 2;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onCycleRange,
       child: SizedBox(
-        width: diameter,
-        height: diameter,
+        width: outerDiameter,
+        height: outerDiameter,
         child: RepaintBoundary(
           child: CustomPaint(
-            size: Size(diameter, diameter),
+            size: Size(outerDiameter, outerDiameter),
             painter: _RaceRadarPainter(snapshot: snapshot),
           ),
         ),
@@ -357,6 +394,25 @@ class _RaceRadarPainter extends CustomPainter {
     ..color = const Color(0xB8060D1D)
     ..style = PaintingStyle.fill;
 
+  static final Paint _gaugeTrackPaint = Paint()
+    ..color = const Color(0xB30B132B)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 5.0;
+
+  static final Paint _gaugeCyanPaint = Paint()
+    ..color = const Color(0xFF22D3EE)
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 5.0;
+
+  static final Paint _gaugeGoldPaint = Paint()
+    ..color = const Color(0xFFFACC15)
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 5.0;
+
+  static final Map<int, TextPainter> _percentCache = {};
+
   static final Map<String, TextPainter> _textCache = {};
 
   _RaceRadarPainter({required this.snapshot});
@@ -408,9 +464,31 @@ class _RaceRadarPainter extends CustomPainter {
     return tp;
   }
 
+  static TextPainter _cachedPercent(int percent) {
+    return _percentCache.putIfAbsent(
+      percent,
+      () => TextPainter(
+        text: TextSpan(
+          text: '$percent%',
+          style: const TextStyle(
+            color: Color(0xE6E2E8F0),
+            fontSize: 9.0,
+            fontWeight: FontWeight.w900,
+            fontFamily: 'monospace',
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(),
+    );
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    final radius = math.min(size.width, size.height) * 0.5;
+    final progress = snapshot.progress;
+    final outerRadius = math.min(size.width, size.height) * 0.5;
+    final radius = progress == null
+        ? outerRadius
+        : outerRadius - RaceRadarWidget.gaugeInset;
     if (radius <= 4.0) return;
 
     final center = Offset(size.width * 0.5, size.height * 0.5);
@@ -448,6 +526,41 @@ class _RaceRadarPainter extends CustomPainter {
     // 4. Bordure cyan lumineuse
     canvas.drawCircle(center, innerRadius, _outerGlowPaint);
     canvas.drawCircle(center, innerRadius, _borderPaint);
+
+    // Jauge de progression : anneau autour du radar, départ à midi, sens horaire.
+    // Dessinée avant les pastilles pour que le % ne masque jamais un concurrent.
+    if (progress != null) {
+      final gaugeRadius = outerRadius - 3.0;
+      canvas.drawCircle(center, gaugeRadius, _gaugeTrackPaint);
+      if (progress > 0) {
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: gaugeRadius),
+          -math.pi * 0.5,
+          math.pi * 2 * progress,
+          false,
+          snapshot.referenceIsMe ? _gaugeCyanPaint : _gaugeGoldPaint,
+        );
+      }
+
+      final percent = _cachedPercent(snapshot.progressPercent!);
+      final percentTop = center.dy - innerRadius + 5.0;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(
+            center.dx - percent.width * 0.5 - 5.0,
+            percentTop,
+            percent.width + 10.0,
+            percent.height + 3.0,
+          ),
+          const Radius.circular(6.0),
+        ),
+        _pillBgPaint,
+      );
+      percent.paint(
+        canvas,
+        Offset(center.dx - percent.width * 0.5, percentTop + 1.5),
+      );
+    }
 
     // 5. Pastilles des concurrents
     for (final blip in snapshot.blips) {

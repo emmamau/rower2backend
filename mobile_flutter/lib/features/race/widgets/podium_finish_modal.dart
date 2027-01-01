@@ -370,10 +370,14 @@ class PodiumFinishModal extends ConsumerWidget {
   final RaceSessionState sessionState;
   final VoidCallback onQuit;
 
+  /// `null` quand aucun coup de rame n'a été enregistré : le bouton est masqué.
+  final VoidCallback? onShowCharts;
+
   const PodiumFinishModal({
     super.key,
     required this.sessionState,
     required this.onQuit,
+    this.onShowCharts,
   });
 
   String _formatPace(int paceSeconds) {
@@ -747,6 +751,23 @@ class PodiumFinishModal extends ConsumerWidget {
                               ),
                             );
                           },
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    if (onShowCharts != null) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: onShowCharts,
+                          icon: const Icon(Icons.show_chart),
+                          label: Text(i18n.t('race_charts_button')),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.cyanAccent,
+                            side: const BorderSide(color: Colors.cyanAccent),
+                            minimumSize: const Size(double.infinity, 44),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 16),

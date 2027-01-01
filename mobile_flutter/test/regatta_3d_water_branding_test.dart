@@ -10,19 +10,18 @@ void main() {
         targetDistance: 2000,
         maxLanes: 8,
       );
-      expect(bands.length, 2);
+      expect(bands.length, 4);
 
-      final start = bands.first;
-      final finish = bands.last;
-      expect(start.isFinish, isFalse);
-      expect(start.startX, equals(4.0));
-      expect(start.endX, equals(18.0));
-      expect(start.halfWidthZ, closeTo(24.5, 0.01));
+      // Départ : texte puis logo. Arrivée : logo puis texte.
+      expect(bands.map((b) => b.isLogo), [false, true, true, false]);
+      expect(bands.map((b) => b.isFinish), [false, false, true, true]);
+      expect(bands.map((b) => b.startX), [4.0, 30.0, 1956.0, 1982.0]);
+      expect(bands.map((b) => b.endX), [18.0, 44.0, 1970.0, 1996.0]);
 
-      expect(finish.isFinish, isTrue);
-      expect(finish.startX, equals(1982.0));
-      expect(finish.endX, equals(1996.0));
-      expect(finish.halfWidthZ, equals(start.halfWidthZ));
+      // Texte sur trois couloirs entiers, logo rond
+      expect(bands.first.widthM, closeTo(18.5, 0.01));
+      expect(bands.first.centerZ, closeTo(-3.25, 0.01));
+      expect(bands[1].widthM, closeTo(bands[1].depthM, 0.01));
     });
 
     test('prevents overlap on very short races', () {
@@ -30,8 +29,16 @@ void main() {
         targetDistance: 30,
         maxLanes: 6,
       );
-      expect(shortBands.length, 2);
-      expect(shortBands.first.endX, lessThan(shortBands.last.startX));
+      expect(shortBands.length, 1);
+
+      final sprintBands = computeSubmergedBrandingBands(
+        targetDistance: 60,
+        maxLanes: 6,
+      );
+      expect(sprintBands.length, 4);
+      for (var i = 1; i < sprintBands.length; i++) {
+        expect(sprintBands[i - 1].endX, lessThan(sprintBands[i].startX));
+      }
 
       final tinyBands = computeSubmergedBrandingBands(
         targetDistance: 14,
@@ -53,8 +60,8 @@ void main() {
 
       // u=0 -> -Z (left), u=1 -> +Z (right)
       expect(topLeft.dy, lessThan(topRight.dy));
-      expect(topLeft.dy, closeTo(-band.halfWidthZ, 0.01));
-      expect(topRight.dy, closeTo(band.halfWidthZ, 0.01));
+      expect(topLeft.dy, closeTo(band.centerZ - band.halfWidthZ, 0.01));
+      expect(topRight.dy, closeTo(band.centerZ + band.halfWidthZ, 0.01));
       // v=0 -> far X (endX), v=1 -> near X (startX)
       expect(topLeft.dx, closeTo(band.endX, 0.01));
       expect(bottomLeft.dx, closeTo(band.startX, 0.01));
@@ -66,14 +73,14 @@ void main() {
         maxLanes: 8,
       );
       expect(isBrandingBandVisible(band: bands[0], camX: -9.5), isTrue);
-      expect(isBrandingBandVisible(band: bands[1], camX: -9.5), isFalse);
+      expect(isBrandingBandVisible(band: bands.last, camX: -9.5), isFalse);
 
       // Mid-race: neither band visible
       expect(isBrandingBandVisible(band: bands[0], camX: 1000.0), isFalse);
-      expect(isBrandingBandVisible(band: bands[1], camX: 1000.0), isFalse);
+      expect(isBrandingBandVisible(band: bands.last, camX: 1000.0), isFalse);
 
       // Approaching finish: finish band visible
-      expect(isBrandingBandVisible(band: bands[1], camX: 1850.0), isTrue);
+      expect(isBrandingBandVisible(band: bands.last, camX: 1850.0), isTrue);
     });
 
     test('scales underwater opacity by water clarity, lighting, and camera angle', () {

@@ -17,20 +17,31 @@ class SubmergedBrandingBand {
   final double halfWidthZ;
   final bool isFinish;
 
+  /// `true` pour le logo seul, `false` pour l'inscription `rowerrace.com`.
+  final bool isLogo;
+  final double centerZ;
+
   const SubmergedBrandingBand({
     required this.startX,
     required this.endX,
     required this.halfWidthZ,
     required this.isFinish,
+    this.isLogo = false,
+    this.centerZ = 0.0,
   });
 
   double get depthM => endX - startX;
   double get centerX => (startX + endX) * 0.5;
   double get widthM => halfWidthZ * 2.0;
+
+  /// Zone de l'atlas de texture peinte sur cette bande.
+  Rect get textureRect => isLogo
+      ? SubmergedWaterBrandingCache.logoTextureRect
+      : SubmergedWaterBrandingCache.textTextureRect;
 }
 
-/// Calcule les bandes immergées de départ (devant les kayaks à x = 0)
-/// et d'arrivée (juste devant la ligne à x = targetDistance).
+/// Calcule les bandes immergées sur les trois couloirs centraux :
+/// au départ `rowerrace.com` puis le logo plus loin, à l'arrivée l'inverse.
 ///
 /// S'adapte automatiquement aux courses très courtes pour éviter tout chevauchement.
 List<SubmergedBrandingBand> computeSubmergedBrandingBands({
@@ -40,67 +51,71 @@ List<SubmergedBrandingBand> computeSubmergedBrandingBands({
 }) {
   final safeLanes = maxLanes > 0 ? maxLanes : 8;
   final safeDist = targetDistance > 0 ? targetDistance.toDouble() : 0.0;
-  final halfWidthZ = math.max(10.0, (safeLanes * laneWidth * 0.5) - 1.5);
+
+  // Trois couloirs entiers, calés sur les lignes d'eau et au plus près de l'axe
+  final spanLanes = math.min(3, safeLanes);
+  final firstLane = (safeLanes - spanLanes) ~/ 2;
+  final centerZ = (firstLane + spanLanes * 0.5 - safeLanes * 0.5) * laneWidth;
+  final halfWidthZ = spanLanes * laneWidth * 0.5 - 0.5;
 
   const double startGapM = 4.0;
   const double finishGapM = 4.0;
-  const double defaultBandLenM = 14.0;
+  const double textLenM = 14.0;
+  const double logoGapM = 12.0;
+  const double logoLenM = 14.0;
+  const double pairLenM = textLenM + logoGapM + logoLenM;
 
-  if (safeDist <= 0.0) {
-    return [
+  // Courses courtes : réduire les deux paires pour qu'elles tiennent entre les lignes
+  final scale = safeDist <= 0.0
+      ? 1.0
+      : ((safeDist - startGapM - finishGapM - 2.0) / (pairLenM * 2))
+          .clamp(0.0, 1.0)
+          .toDouble();
+
+  SubmergedBrandingBand text(double startX, double len, bool isFinish) =>
       SubmergedBrandingBand(
-        startX: startGapM,
-        endX: startGapM + defaultBandLenM,
+        startX: startX,
+        endX: startX + len,
         halfWidthZ: halfWidthZ,
-        isFinish: false,
-      ),
-    ];
+        centerZ: centerZ,
+        isFinish: isFinish,
+      );
+
+  // Le logo reste rond : autant de largeur que de profondeur
+  SubmergedBrandingBand logo(double startX, double len, bool isFinish) {
+    final side = math.min(len, halfWidthZ * 2);
+    return SubmergedBrandingBand(
+      startX: startX + (len - side) * 0.5,
+      endX: startX + (len + side) * 0.5,
+      halfWidthZ: side * 0.5,
+      centerZ: centerZ,
+      isFinish: isFinish,
+      isLogo: true,
+    );
   }
 
-  // Course très courte : réduire proportionnellement pour éviter tout chevauchement
-  if (safeDist < 42.0) {
-    final usable = safeDist - (startGapM + finishGapM + 2.0);
-    if (usable < 8.0) {
-      return [
-        SubmergedBrandingBand(
-          startX: startGapM,
-          endX: math.max(startGapM + 4.0, safeDist * 0.55),
-          halfWidthZ: halfWidthZ,
-          isFinish: false,
-        ),
-      ];
-    }
-    final shortLen = math.min(defaultBandLenM, usable * 0.5);
-    return [
-      SubmergedBrandingBand(
-        startX: startGapM,
-        endX: startGapM + shortLen,
-        halfWidthZ: halfWidthZ,
-        isFinish: false,
-      ),
-      SubmergedBrandingBand(
-        startX: safeDist - finishGapM - shortLen,
-        endX: safeDist - finishGapM,
-        halfWidthZ: halfWidthZ,
-        isFinish: true,
-      ),
-    ];
+  // Trop court pour deux éléments lisibles : le texte seul au départ
+  if (scale < 0.3) {
+    final endX = math.max(startGapM + 4.0, safeDist * 0.55);
+    return [text(startGapM, endX - startGapM, false)];
   }
 
-  return [
-    SubmergedBrandingBand(
-      startX: startGapM,
-      endX: startGapM + defaultBandLenM,
-      halfWidthZ: halfWidthZ,
-      isFinish: false,
-    ),
-    SubmergedBrandingBand(
-      startX: safeDist - finishGapM - defaultBandLenM,
-      endX: safeDist - finishGapM,
-      halfWidthZ: halfWidthZ,
-      isFinish: true,
-    ),
+  final textLen = textLenM * scale;
+  final logoLen = logoLenM * scale;
+  final gap = logoGapM * scale;
+
+  final bands = [
+    text(startGapM, textLen, false),
+    logo(startGapM + textLen + gap, logoLen, false),
   ];
+  if (safeDist > 0.0) {
+    final finishEnd = safeDist - finishGapM;
+    bands.addAll([
+      logo(finishEnd - textLen - gap - logoLen, logoLen, true),
+      text(finishEnd - textLen, textLen, true),
+    ]);
+  }
+  return bands;
 }
 
 /// Vérifie rapidement si la bande est potentiellement visible depuis `camX`.
@@ -155,15 +170,17 @@ Offset mapBrandingUvToWorldXZ({
   required double vNorm,
 }) {
   final x = band.endX - vNorm * band.depthM;
-  final z = -band.halfWidthZ + uNorm * band.widthM;
+  final z = band.centerZ - band.halfWidthZ + uNorm * band.widthM;
   return Offset(x, z);
 }
 
-/// Cache hors-écran de la texture composite `rowerrace.com` + logo circulaire en filigrane (Option A).
+/// Cache hors-écran de l'atlas `rowerrace.com` (en haut) + logo circulaire (en bas).
 class SubmergedWaterBrandingCache {
   static const String logoAssetPath = 'assets/images/rowerrace-logo.png';
   static const int textureWidth = 1024;
-  static const int textureHeight = 320;
+  static const int textureHeight = 640;
+  static const Rect textTextureRect = Rect.fromLTWH(0, 0, 1024, 320);
+  static const Rect logoTextureRect = Rect.fromLTWH(0, 320, 320, 320);
 
   ui.Image? _compositeImage;
   ui.ImageShader? _shader;
@@ -221,13 +238,12 @@ class SubmergedWaterBrandingCache {
       recorder,
       Rect.fromLTWH(0, 0, textureWidth.toDouble(), textureHeight.toDouble()),
     );
-    const cx = textureWidth * 0.5;
-    const cy = textureHeight * 0.5;
+    final logoCenter = logoTextureRect.center;
 
-    // 1. Logo circulaire RowerRace centré EN ARRIÈRE-PLAN (filigrane Option A)
-    const double logoSize = 278.0;
+    // 1. Logo circulaire RowerRace dans sa propre zone de l'atlas
+    const double logoSize = 300.0;
     final logoRect = Rect.fromCenter(
-      center: const Offset(cx, cy),
+      center: logoCenter,
       width: logoSize,
       height: logoSize,
     );
@@ -251,7 +267,7 @@ class SubmergedWaterBrandingCache {
 
     // 2. Halo circulaire discret autour du logo pour l'intégrer au fond marin
     canvas.drawCircle(
-      const Offset(cx, cy),
+      logoCenter,
       logoSize * 0.505,
       Paint()
         ..isAntiAlias = true
@@ -260,7 +276,7 @@ class SubmergedWaterBrandingCache {
         ..color = const Color(0xFF00F0FF).withOpacity(0.42),
     );
 
-    // 3. Inscription `rowerrace.com` pleine largeur au premier plan du filigrane
+    // 3. Inscription `rowerrace.com` étirée sur toute la largeur de sa zone
     const textLabel = 'rowerrace.com';
     final outlinePainter = TextPainter(
       text: TextSpan(
@@ -294,12 +310,17 @@ class SubmergedWaterBrandingCache {
       maxLines: 1,
     )..layout();
 
+    final textScale = (textTextureRect.width - 24) / fillPainter.width;
+    canvas.save();
+    canvas.translate(textTextureRect.center.dx, textTextureRect.center.dy);
+    canvas.scale(textScale);
     final textOffset = Offset(
-      cx - fillPainter.width * 0.5,
-      cy - fillPainter.height * 0.5,
+      -fillPainter.width * 0.5,
+      -fillPainter.height * 0.5,
     );
     outlinePainter.paint(canvas, textOffset);
     fillPainter.paint(canvas, textOffset);
+    canvas.restore();
 
     final picture = recorder.endRecording();
     final image = picture.toImageSync(textureWidth, textureHeight);
@@ -354,11 +375,9 @@ void drawSubmergedWaterBranding({
 
   const int cols = 10;
   const int rows = 3;
-  final double texW = SubmergedWaterBrandingCache.textureWidth.toDouble();
-  final double texH = SubmergedWaterBrandingCache.textureHeight.toDouble();
-
   for (final band in bands) {
     if (!isBrandingBandVisible(band: band, camX: camPos.x)) continue;
+    final tex = band.textureRect;
 
     final grid = List<Proj3D?>.filled((cols + 1) * (rows + 1), null);
     for (int r = 0; r <= rows; r++) {
@@ -398,10 +417,10 @@ void drawSubmergedWaterBranding({
         final pBR = grid[(r + 1) * (cols + 1) + c + 1];
         if (pTL == null || pTR == null || pBL == null || pBR == null) continue;
 
-        final uvTL = Offset(u0 * texW, v0 * texH);
-        final uvTR = Offset(u1 * texW, v0 * texH);
-        final uvBL = Offset(u0 * texW, v1 * texH);
-        final uvBR = Offset(u1 * texW, v1 * texH);
+        final uvTL = Offset(tex.left + u0 * tex.width, tex.top + v0 * tex.height);
+        final uvTR = Offset(tex.left + u1 * tex.width, tex.top + v0 * tex.height);
+        final uvBL = Offset(tex.left + u0 * tex.width, tex.top + v1 * tex.height);
+        final uvBR = Offset(tex.left + u1 * tex.width, tex.top + v1 * tex.height);
 
         // Triangle 1 : TL - TR - BR
         positions.add(pTL.pt);

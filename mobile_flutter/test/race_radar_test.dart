@@ -145,6 +145,36 @@ void main() {
     });
   });
 
+  group('RadarSnapshot distance gauge', () {
+    RadarSnapshot build(double dist, double target, {String? followed}) =>
+        RadarSnapshot.fromRacers(
+          racers: [
+            _racer(id: 'me', lane: 2, dist: dist),
+            _racer(id: 'other', lane: 3, dist: 1500),
+          ],
+          myUserId: 'me',
+          followedUserId: followed,
+          rangeMeters: 150,
+          targetDistanceM: target,
+        );
+
+    test('measures the reference boat against the target distance', () {
+      expect(build(500, 2000).progress, closeTo(0.25, 0.001));
+      expect(build(500, 2000, followed: 'other').progressPercent, 75);
+      expect(build(1999, 2000).progressPercent, 99);
+      expect(build(2100, 2000).progress, 1.0);
+    });
+
+    test('is hidden without a target distance', () {
+      expect(build(500, 0).progress, isNull);
+      expect(build(500, 0).progressPercent, isNull);
+    });
+
+    test('repaints when only the progress moves', () {
+      expect(build(500, 2000).sameVisualStateAs(build(520, 2000)), isFalse);
+    });
+  });
+
   group('RegattaPreferences radar settings', () {
     test('serializes and normalizes radar preferences', () {
       const defaults = RegattaPreferences();

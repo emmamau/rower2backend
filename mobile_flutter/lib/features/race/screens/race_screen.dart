@@ -42,6 +42,9 @@ import '../widgets/hot_start_context_overlay.dart';
 import '../widgets/network_quality_overlay.dart';
 import '../widgets/offline_history_sheet.dart';
 import '../widgets/podium_finish_modal.dart';
+import '../widgets/race_charts_screen.dart';
+import '../models/stroke_power_tracker.dart';
+import '../services/race_charts_archive.dart';
 import '../widgets/post_race_conversion_screen.dart';
 import '../widgets/pre_start_countdown_overlay.dart';
 import '../widgets/private_room_waiting_overlay.dart';
@@ -83,6 +86,11 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   late bool _isCockpitView;
   bool _showPodiumModal = false;
   bool _podiumTriggerScheduled = false;
+
+  /// Coups de rame de toute la course, quelle que soit la vue affichée.
+  final StrokePowerHistoryTracker _raceHistory =
+      StrokePowerHistoryTracker(maxStoredStrokes: 3000);
+  SavedRaceCharts? _raceCharts;
   final Set<String> _dismissedLeaderboardRaceIds = <String>{};
   Offset _coachHudOffset = Offset.zero;
   bool _isPrivateBannerCollapsed = false;
@@ -709,6 +717,39 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
     }
   }
 
+  void _recordRaceCharts(RaceSessionState? prev, RaceSessionState next) {
+    _raceHistory.syncRaceContext(raceId: next.raceId, phase: next.phase);
+    if (next.isRacing && !next.isDnf) {
+      _raceCharts = null;
+      final m = next.myMetrics;
+      _raceHistory.recordMetrics(
+        instantPower: m.instantPower,
+        instantPace: m.instantPace,
+        strokeCount: m.strokeCount,
+        strokeRate: m.strokeRate,
+        heartRate: m.heartRate,
+        elapsedSeconds: next.elapsedTimeSeconds,
+      );
+      return;
+    }
+    final justEnded = (next.isFinished && !(prev?.isFinished ?? false)) ||
+        (next.isDnf && !(prev?.isDnf ?? false));
+    if (!justEnded || _raceHistory.totalStrokesRecorded < 2) return;
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final charts = SavedRaceCharts(
+      raceId: next.raceId.isNotEmpty ? next.raceId : 'local_$now',
+      savedAtMs: now,
+      targetDistance: next.targetDistance,
+      samples: List.of(_raceHistory.allSamples),
+    );
+    _raceCharts = charts;
+    ref
+        .read(raceChartsArchiveProvider)
+        .save(ref.read(authControllerProvider).valueOrNull, charts)
+        .catchError((_) {});
+  }
+
   Future<void> _handlePodiumQuit(RaceSessionState sessionState) async {
     final storage = ref.read(secureStorageServiceProvider);
     final endStateStore = RaceEndStateStore(storage);
@@ -764,6 +805,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen<RaceSessionState>(raceControllerProvider, (prev, next) {
+      _recordRaceCharts(prev, next);
       if (prev?.raceId != next.raceId ||
           (prev?.phase == RacePhase.lobbyWaiting &&
               next.phase != RacePhase.lobbyWaiting)) {
@@ -1179,6 +1221,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           myUserId: myUserId,
                           followedUserId: _followedUserId,
                           rangeMeters: regattaPrefs.radarRangeMeters,
+                          targetDistanceM: sessionState.targetDistance.toDouble(),
                           onCycleRange: () {
                             ref
                                 .read(regattaPreferencesProvider.notifier)
@@ -1244,12 +1287,6 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                           ),
                         ),
                       ),
-                    if (!showHotStartOverlay && regattaPrefs.enableSpeaker3D)
-                      RaceSpeakerOverlay(
-                        sessionState: sessionState,
-                        myUserId: myUserId,
-                        enabled: regattaPrefs.enableSpeaker3D,
-                      ),
                     if (!showHotStartOverlay && regattaPrefs.showFloatingLeaderboard)
                       RegattaFloatingLeaderboard(
                         racers: sessionState.racers,
@@ -1260,6 +1297,15 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                         onClose: () => ref
                             .read(regattaPreferencesProvider.notifier)
                             .setShowFloatingLeaderboard(false),
+                      ),
+                    // Dernier de la pile : l'annonce reste au premier plan, sans bloquer les taps.
+                    // La clé conserve l'état du speaker quand le classement s'ouvre ou se ferme.
+                    if (!showHotStartOverlay && regattaPrefs.enableSpeaker3D)
+                      RaceSpeakerOverlay(
+                        key: const ValueKey('race_speaker_overlay'),
+                        sessionState: sessionState,
+                        myUserId: myUserId,
+                        enabled: regattaPrefs.enableSpeaker3D,
                       ),
                   ],
                 ),
@@ -1587,6 +1633,14 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 child: PodiumFinishModal(
                   sessionState: sessionState,
                   onQuit: () => _handlePodiumQuit(sessionState),
+                  onShowCharts: _raceCharts == null
+                      ? null
+                      : () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  RaceChartsScreen(race: _raceCharts!),
+                            ),
+                          ),
                 ),
               ),
 
