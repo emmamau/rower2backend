@@ -524,7 +524,6 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
         if (_view != null) {
             (_view as RowerView).setAppState(RowerView.STATE_MENU);
         }
-        rearmAutoDetectIfIdle();
     }
 
     public function activateBleMode() as Void {
@@ -3480,7 +3479,6 @@ class BleDelegate extends BluetoothLowEnergy.BleDelegate {
             view.setBotsEnabled(false);
             view.setAppState(RowerView.STATE_MENU);
         }
-        rearmAutoDetectIfIdle();
     }
 
     public function isSessionActive() as Boolean {

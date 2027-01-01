@@ -86,22 +86,17 @@ class RowerDelegate extends WatchUi.BehaviorDelegate {
     }
 
     private function proceedFromWelcome() as Void {
-        // Double mode automatique sans menu manuel bloquant :
-        // Si Mode 2 (Récepteur FTMS Flutter) est déjà connecté, ouvrir directement l'écran récepteur ;
-        // sinon entrer directement dans le menu principal (Mode 1 prêt + scan silencieux Flutter en fond).
-        if (_bleDelegate.isFlutterFtmsReceiverMode()) {
-            if (_bleDelegate.isSessionActive()) {
-                _view.setAppState(RowerView.STATE_RACING);
-            } else {
-                _view.setAppState(RowerView.STATE_FLUTTER_FTMS_WAIT);
-            }
-            return;
-        }
         var savedMode = UserManager.getSavedRowerMode();
-        if (savedMode != null && savedMode.equals("ble")) {
-            _bleDelegate.activateBleMode();
+        if (savedMode != null) {
+            if (savedMode.equals("wrist")) {
+                _bleDelegate.activateWristMode();
+            } else {
+                _bleDelegate.activateBleMode();
+            }
+            _view.setAppState(RowerView.STATE_MENU);
+        } else {
+            _view.setAppState(RowerView.STATE_ROWER_MODE_CHOICE);
         }
-        _view.setAppState(RowerView.STATE_MENU);
     }
 
     // Section 5.1 : Neutralisation formelle du bouton START / STOP / ENTER durant l'attente et les 15s de compte à rebours

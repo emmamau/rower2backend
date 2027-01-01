@@ -1207,7 +1207,7 @@ class RowerView extends WatchUi.View {
             }
             return I18n.getText("TAG_MODE2_FTMS");
         } else if (_model.connectionState == RowerDataModel.STATE_CONNECTED_WRIST) {
-            return I18n.getText("TAG_MODE1_PIN");
+            return I18n.getText("TAG_WRIST_MODE");
         } else if (_model.connectionState == RowerDataModel.STATE_CONNECTED_SMARTROW) {
             return "[SmartRow] " + _model.deviceName;
         } else if (_model.connectionState == RowerDataModel.STATE_CONNECTED_FTMS) {
@@ -1217,7 +1217,7 @@ class RowerView extends WatchUi.View {
         } else if (_model.connectionState == RowerDataModel.STATE_SCANNING) {
             return I18n.getText("BLE_SCAN_SHORT");
         }
-        return I18n.getText("TAG_MODE1_PIN");
+        return "BLE";
     }
 
     // =========================================================================
@@ -2134,10 +2134,6 @@ class RowerView extends WatchUi.View {
                     : "BT FTMS";
                 dotColor = COL_CYAN;
             }
-        } else if (_model.isWristMode()) {
-            modePrefix = _raceMode.equals("solo")
-                ? "PIN"
-                : ("PIN P" + _currentRank);
         } else if (_raceMode.equals("solo")) {
             modePrefix = "SOLO";
         } else if (_isLateJoiner) {
