@@ -121,6 +121,18 @@ class RaceChartsArchive {
     await _write(_savedKey(owner), next.take(maxSavedRaces).toList());
   }
 
+  /// Graphiques disponibles sur l'appareil, indexés par identifiant de course en
+  /// minuscules. Sans abonnement, seule la dernière course en attente y figure.
+  Future<Map<String, SavedRaceCharts>> loadByRaceId(UserProfile? user) async {
+    final races = canKeepRaceCharts(user)
+        ? await load(user)
+        : [
+            if (user != null) ...await _read(_pendingKey(user.id)),
+            ...await _read(_pendingKey(_guest)),
+          ];
+    return {for (final race in races) race.raceId.toLowerCase(): race};
+  }
+
   /// Courses conservées, de la plus récente à la plus ancienne.
   Future<List<SavedRaceCharts>> load(UserProfile? user) async {
     if (user == null || !canKeepRaceCharts(user)) return [];

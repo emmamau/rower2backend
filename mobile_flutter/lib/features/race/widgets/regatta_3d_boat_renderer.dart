@@ -945,6 +945,24 @@ class Regatta3DBoatRenderer {
       canvas.drawLine(pDeckFore2.pt, pDeckFore1.pt, _strokePaint);
     }
 
+    // Laque ULTRA : long reflet qui suit le galbe du pont
+    if (useUltraPbr && pDeckFore1 != null && pDeckAft1 != null) {
+      final foreEdge = Offset.lerp(pFore1L.pt, pDeckFore1.pt, 0.42)!;
+      final midEdge = Offset.lerp(pMidL.pt, pDeckMid.pt, 0.34)!;
+      final aftEdge = Offset.lerp(pAft1L.pt, pDeckAft1.pt, 0.42)!;
+      _strokePaint
+        ..color = Colors.white
+            .withOpacity((theme.isNight ? 0.20 : 0.42) * opacity)
+        ..strokeWidth = (pMidL.scale * 0.055).clamp(0.9, 2.6)
+        ..strokeCap = StrokeCap.round;
+      canvas.drawPath(
+        Path()
+          ..moveTo(foreEdge.dx, foreEdge.dy)
+          ..quadraticBezierTo(midEdge.dx, midEdge.dy, aftEdge.dx, aftEdge.dy),
+        _strokePaint,
+      );
+    }
+
     // 4. Contour de coque (mise en avant nette du joueur local / alerte abandon)
     _path
       ..reset()
@@ -1097,8 +1115,65 @@ class Regatta3DBoatRenderer {
 
     // 2. Tête + casquette / visière sport
     final headR = (pHead.scale * 0.135).clamp(2.2, 8.5);
+    final ultraPaddler =
+        quality == Regatta3DQuality.ultra && !perfThrottled && detailed;
+
+    // ULTRA : gilet d'aide à la flottaison, bande réfléchissante, épaules et cou
+    if (ultraPaddler && pShL != null && pShR != null) {
+      final waistW = (pSeat.scale * 0.11).clamp(1.8, 6.5);
+      final vestTopL = Offset.lerp(pShL.pt, pShR.pt, 0.16)!;
+      final vestTopR = Offset.lerp(pShL.pt, pShR.pt, 0.84)!;
+      final waistL = pSeat.pt.translate(-waistW, -waistW * 0.35);
+      final waistR = pSeat.pt.translate(waistW, -waistW * 0.35);
+      _path
+        ..reset()
+        ..moveTo(vestTopL.dx, vestTopL.dy)
+        ..lineTo(vestTopR.dx, vestTopR.dy)
+        ..lineTo(waistR.dx, waistR.dy)
+        ..lineTo(waistL.dx, waistL.dy)
+        ..close();
+      _fillPaint.color =
+          Color.lerp(bladeCol, Colors.black, 0.34)!.withOpacity(opacity);
+      canvas.drawPath(_path, _fillPaint);
+
+      _strokePaint
+        ..color = Colors.white.withOpacity(0.78 * opacity)
+        ..strokeWidth = (pHead.scale * 0.030).clamp(0.7, 1.8)
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset.lerp(vestTopL, waistL, 0.62)!,
+        Offset.lerp(vestTopR, waistR, 0.62)!,
+        _strokePaint,
+      );
+
+      _fillPaint.color = jerseyLit;
+      canvas.drawCircle(pShL.pt, headR * 0.46, _fillPaint);
+      canvas.drawCircle(pShR.pt, headR * 0.46, _fillPaint);
+
+      _strokePaint
+        ..color = skinCol
+        ..strokeWidth = headR * 0.72;
+      canvas.drawLine(
+        Offset.lerp(pShL.pt, pShR.pt, 0.5)!,
+        pHead.pt,
+        _strokePaint,
+      );
+    }
+
     _fillPaint.color = skinCol;
+    if (ultraPaddler) {
+      _fillPaint.shader = RadialGradient(
+        center: const Alignment(-0.35, -0.35),
+        colors: [
+          Color.lerp(skinCol, Colors.white, 0.28)!.withOpacity(opacity),
+          skinCol,
+          Color.lerp(skinCol, Colors.black, 0.30)!.withOpacity(opacity),
+        ],
+        stops: const [0.0, 0.55, 1.0],
+      ).createShader(Rect.fromCircle(center: pHead.pt, radius: headR));
+    }
     canvas.drawCircle(pHead.pt, headR, _fillPaint);
+    _fillPaint.shader = null;
 
     _fillPaint.color = bladeCol;
     canvas.drawArc(

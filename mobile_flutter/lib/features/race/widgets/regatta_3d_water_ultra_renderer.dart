@@ -447,16 +447,19 @@ class Regatta3DWaterUltraRenderer {
     // 5. Reflets verticaux ondulés des façades urbaines & lampadaires (ancrés en coordonnées monde)
     _drawCityBankReflections(canvas, horizonY);
 
-    // 6. Ondulations subtiles de surface ancrées en coordonnées monde (zéro saut/téléportation)
-    _drawShadedWaveFacets(canvas, horizonY);
+    // 6. Zones de vent : grandes nappes plus sombres ou plus claires
+    _drawWindPatches(canvas, size, horizonY);
 
-    // 7. Liseré discret le long des quais / berges (ancré en coordonnées monde)
-    _drawShorelineMeniscus(canvas, horizonY);
-
-    // 8. Reflet spéculaire naturel du soleil / de la lune
+    // 7. Voile spéculaire du soleil / de la lune, sous le relief des vagues
     if (sunProj != null) {
       _drawUltraSunPath(canvas, size, horizonY, waterH, sunProj);
     }
+
+    // 8. Texture de surface : vaguelettes (creux + crête) et scintillements
+    _drawWaveTexture(canvas, size, horizonY, sunProj);
+
+    // 9. Liseré discret le long des quais / berges (ancré en coordonnées monde)
+    _drawShorelineMeniscus(canvas, horizonY);
   }
 
   void _drawShallowTransparencyBands(Canvas canvas, double horizonY) {
@@ -691,43 +694,140 @@ class Regatta3DWaterUltraRenderer {
     }
   }
 
-  void _drawShadedWaveFacets(Canvas canvas, double horizonY) {
-    const spacing = 11.0;
-    final baseCell = (camPos.x / spacing).floor();
-    const waveCount = 18;
-    final halfSpanZ = _shoreZ - 1.8;
+  /// Bruit entier déterministe d'une cellule du plan d'eau, dans [0, 1[.
+  double _noise(int ix, int iz, int salt) {
+    var h = (ix * 374761 + iz * 668265 + salt * 982451) & 0x7fffffff;
+    h = ((h ^ (h >> 13)) * 1274) & 0x7fffffff;
+    return ((h ^ (h >> 16)) & 1023) / 1024.0;
+  }
+
+  /// Grandes nappes douces (risées) qui cassent l'uniformité du dégradé.
+  void _drawWindPatches(Canvas canvas, Size size, double horizonY) {
+    const cell = 26.0;
+    final drift = elapsed * 0.9;
+    final first = ((camPos.x - 20.0 - drift) / cell).floor();
+    final dark = Path();
+    final light = Path();
+
+    for (int ix = first; ix < first + 7; ix++) {
+      for (int iz = -2; iz <= 1; iz++) {
+        final x = ix * cell + drift + _noise(ix, iz, 1) * cell;
+        final z = (iz + _noise(ix, iz, 2)) * _shoreZ * 0.5;
+        final p = project(Vec3(x, 0.0, z));
+        if (p == null || p.pt.dy <= horizonY + 6 || p.depth > 150.0) continue;
+
+        final w = (p.scale * (7.0 + _noise(ix, iz, 3) * 9.0)).clamp(12.0, size.width * 0.55);
+        final h = (w * 0.14).clamp(3.0, 30.0);
+        final target = _noise(ix, iz, 4) > 0.5 ? dark : light;
+        target.addOval(Rect.fromCenter(center: p.pt, width: w, height: h));
+      }
+    }
+
+    _fillPaint.color = theme.waterDeep.withOpacity(theme.isNight ? 0.20 : 0.16);
+    canvas.drawPath(dark, _fillPaint);
+    _fillPaint.color = theme.skyHorizon.withOpacity(theme.isNight ? 0.06 : 0.11);
+    canvas.drawPath(light, _fillPaint);
+  }
+
+  /// Texture de vaguelettes ancrée en coordonnées monde. Les formes sont
+  /// regroupées par bande de profondeur pour limiter le nombre d'appels de dessin.
+  void _drawWaveTexture(Canvas canvas, Size size, double horizonY, Proj3D? sunProj) {
+    // Maille élargie quand la résolution dynamique signale une charge élevée.
+    final coarse = drsScale < 0.9 ? 1.35 : 1.0;
+    final cellX = 3.4 * coarse;
+    final cellZ = 2.7 * coarse;
+    final chop = profile.chopAmplitude;
+    final drift = elapsed * (0.35 + 0.35 * chop);
+
+    const bandLimits = [28.0, 58.0, 105.0];
+    const bandAlpha = [1.0, 0.72, 0.42];
+    final troughs = List.generate(3, (_) => Path());
+    final crests = List.generate(3, (_) => Path());
+    final glints = Path();
+    final sparks = Path();
+
+    final sunX = sunProj?.pt.dx;
+    final halfSpanZ = _shoreZ - 0.8;
+    final firstIx = ((camPos.x - 24.0 - drift) / cellX).floor();
+    final lastIx = ((camPos.x + bandLimits.last - drift) / cellX).ceil();
+    final firstIz = (-halfSpanZ / cellZ).floor();
+    final lastIz = (halfSpanZ / cellZ).ceil();
+
+    for (int ix = firstIx; ix <= lastIx; ix++) {
+      for (int iz = firstIz; iz <= lastIz; iz++) {
+        final seed = _noise(ix, iz, 5);
+        final x = ix * cellX + drift + _noise(ix, iz, 6) * cellX;
+        final z = (iz + _noise(ix, iz, 7)) * cellZ;
+        if (z.abs() > halfSpanZ) continue;
+
+        final center = project(Vec3(x, 0.0, z));
+        if (center == null || center.depth > bandLimits.last) continue;
+        if (center.pt.dy <= horizonY + 2 || center.pt.dy > size.height + 12) continue;
+        if (center.pt.dx < -50 || center.pt.dx > size.width + 50) continue;
+
+        final halfW = (0.55 + seed * 0.85) * (0.8 + 0.2 * chop);
+        final left = project(Vec3(x, 0.0, z - halfW));
+        final right = project(Vec3(x, 0.0, z + halfW));
+        if (left == null || right == null) continue;
+
+        // Chaque vague se soulève et retombe avec sa propre phase.
+        final swell = 0.5 + 0.5 * math.sin(elapsed * (1.6 + seed) + seed * 40.0);
+        final lift = (center.scale * 0.17 * chop * (0.35 + 0.65 * swell)).clamp(0.5, 13.0);
+        final mid = center.pt;
+        final l = left.pt;
+        final r = right.pt;
+
+        final band = center.depth < bandLimits[0] ? 0 : (center.depth < bandLimits[1] ? 1 : 2);
+        crests[band]
+          ..moveTo(l.dx, l.dy)
+          ..quadraticBezierTo(mid.dx, mid.dy - lift * 1.5, r.dx, r.dy)
+          ..quadraticBezierTo(mid.dx, mid.dy - lift * 0.45, l.dx, l.dy);
+        troughs[band]
+          ..moveTo(l.dx, l.dy)
+          ..quadraticBezierTo(mid.dx, mid.dy + lift * 1.9, r.dx, r.dy)
+          ..quadraticBezierTo(mid.dx, mid.dy + lift * 0.2, l.dx, l.dy);
+
+        // Scintillement dans l'axe du soleil / de la lune
+        if (sunX != null && swell > 0.62) {
+          final reach = size.width * (0.07 + 0.16 * ((mid.dy - horizonY) / size.height));
+          if ((mid.dx - sunX).abs() < reach * (0.4 + seed)) {
+            final gw = (center.scale * 0.34).clamp(1.2, 11.0);
+            glints.addOval(Rect.fromCenter(
+              center: Offset(mid.dx, mid.dy - lift),
+              width: gw * 2.2,
+              height: (gw * 0.55).clamp(0.9, 3.2),
+            ));
+          }
+        }
+        // Éclats épars : ciel le jour, éclairage des quais la nuit
+        if (seed > 0.94 && swell > 0.8 && center.depth < bandLimits[1]) {
+          final sr = (center.scale * 0.07).clamp(0.7, 2.4);
+          sparks.addOval(Rect.fromCircle(center: Offset(mid.dx, mid.dy - lift), radius: sr));
+        }
+      }
+    }
 
     final crestColor = Color.lerp(
       theme.waterShallow,
-      theme.isSunset ? theme.sunColor : Colors.white,
-      theme.isNight ? 0.20 : 0.38,
+      theme.isSunset ? theme.sunColor : theme.skyHorizon,
+      theme.isNight ? 0.45 : 0.78,
     )!;
-    _strokePaint.strokeCap = StrokeCap.round;
+    final troughColor = Color.lerp(theme.waterDeep, Colors.black, theme.isNight ? 0.35 : 0.18)!;
 
-    for (int i = 0; i < waveCount; i++) {
-      // Toutes les coordonnées et phases dépendent de `cell` (monde) -> zéro téléportation !
-      final cell = baseCell + i;
-      final wx = cell * spacing + math.sin(elapsed * 1.1 + cell * 0.85) * 0.65;
-      final hashZ = ((cell * 37 + 13) % 97 + 97) % 97;
-      final wz = -halfSpanZ + (hashZ / 97.0) * (halfSpanZ * 2.0);
-
-      final pCenter = project(Vec3(wx, 0.0, wz));
-      if (pCenter == null || pCenter.pt.dy <= horizonY + 3 || pCenter.depth > 155.0) {
-        continue;
-      }
-      final fogFade = (1.0 - (pCenter.depth / 155.0)).clamp(0.0, 1.0);
-      if (fogFade <= 0.06) continue;
-
-      final facetW = (pCenter.scale * (1.35 + (cell.abs() % 3) * 0.35)).clamp(6.0, 36.0);
-      _strokePaint
-        ..color = crestColor.withOpacity(((theme.isNight ? 0.10 : 0.18) * fogFade).clamp(0.01, 0.20))
-        ..strokeWidth = (pCenter.scale * 0.048).clamp(0.7, 1.7);
-      canvas.drawLine(
-        Offset(pCenter.pt.dx - facetW * 0.45, pCenter.pt.dy),
-        Offset(pCenter.pt.dx + facetW * 0.45, pCenter.pt.dy),
-        _strokePaint,
-      );
+    _fillPaint.shader = null;
+    // Du plus lointain au plus proche
+    for (int band = 2; band >= 0; band--) {
+      _fillPaint.color = troughColor.withOpacity((theme.isNight ? 0.34 : 0.28) * bandAlpha[band]);
+      canvas.drawPath(troughs[band], _fillPaint);
+      _fillPaint.color = crestColor.withOpacity((theme.isNight ? 0.20 : 0.34) * bandAlpha[band]);
+      canvas.drawPath(crests[band], _fillPaint);
     }
+
+    _fillPaint.color = theme.sunColor.withOpacity(theme.isNight ? 0.46 : 0.72);
+    canvas.drawPath(glints, _fillPaint);
+    _fillPaint.color = (theme.lightsOn ? profile.nightLampPalette.first : Colors.white)
+        .withOpacity(theme.isNight ? 0.55 : 0.62);
+    canvas.drawPath(sparks, _fillPaint);
   }
 
   void _drawShorelineMeniscus(Canvas canvas, double horizonY) {
@@ -773,7 +873,8 @@ class Regatta3DWaterUltraRenderer {
   ) {
     final sunX = sunProj.pt.dx.clamp(size.width * 0.05, size.width * 0.95);
 
-    // 1. Voile spéculaire doux dans l'axe du soleil / de la lune
+    // Voile spéculaire doux dans l'axe du soleil / de la lune
+    // (les scintillements sont portés par les vaguelettes)
     final pathRect = Rect.fromLTWH(
       sunX - size.width * 0.15,
       horizonY,
@@ -790,24 +891,5 @@ class Regatta3DWaterUltraRenderer {
     ).createShader(pathRect);
     canvas.drawRect(pathRect, _fillPaint);
     _fillPaint.shader = null;
-
-    // 2. Scintillements d'eau naturels et calmes (14 bandes douces)
-    const glintRows = 14;
-    for (int i = 0; i < glintRows; i++) {
-      final t = (i + 0.5) / glintRows;
-      final perspectiveT = t * t;
-      final gy = horizonY + 3.0 + perspectiveT * (waterH * 0.74);
-      final spread = (5.0 + perspectiveT * 18.0) * profile.chopAmplitude.clamp(0.6, 1.1);
-      final jitter = math.sin(elapsed * 1.9 + i * 2.17) * spread;
-      final gw = (12.0 + perspectiveT * 48.0) * (0.76 + 0.24 * math.sin(elapsed * 2.3 + i * 1.4));
-      final gh = (1.1 + perspectiveT * 2.0).clamp(1.1, 3.0);
-      final alpha = ((theme.isNight ? 0.14 : 0.22) * (1.0 - perspectiveT * 0.55)).clamp(0.03, 0.24);
-
-      _fillPaint.color = theme.sunColor.withOpacity(alpha);
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset(sunX + jitter, gy), width: gw, height: gh),
-        _fillPaint,
-      );
-    }
   }
 }

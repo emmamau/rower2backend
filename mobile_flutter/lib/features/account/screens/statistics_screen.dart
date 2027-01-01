@@ -7,6 +7,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
 import '../../auth/controllers/auth_controller.dart';
+import '../../race/services/race_charts_archive.dart';
 import '../../race/widgets/race_charts_screen.dart';
 import '../models/coaching_analytics.dart';
 import '../services/strava_service.dart';
@@ -25,6 +26,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   Map<String, dynamic>? _statsData;
   bool _filterDemographic = false;
   String _historyFilter = 'all';
+  Map<String, SavedRaceCharts> _chartsByRaceId = const {};
 
   @override
   void initState() {
@@ -57,6 +59,8 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       _error = null;
     });
 
+    _loadCharts();
+
     try {
       final res = await ref.read(apiClientProvider).getUserStatistics(
             user.id,
@@ -81,6 +85,15 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       }
     }
   }
+
+  Future<void> _loadCharts() async {
+    final user = ref.read(authControllerProvider).valueOrNull;
+    final charts = await ref.read(raceChartsArchiveProvider).loadByRaceId(user);
+    if (mounted) setState(() => _chartsByRaceId = charts);
+  }
+
+  SavedRaceCharts? _chartsFor(Map<String, dynamic> act) =>
+      _chartsByRaceId[(act['activityId'] ?? '').toString().toLowerCase()];
 
   String _formatDuration(num? seconds) {
     final s = (seconds ?? 0).round();
@@ -1181,11 +1194,13 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       formatDuration: _formatDuration,
       formatPace: _formatPace,
       modeLabel: modeLabel,
+      hasCharts: _chartsFor(act) != null,
       onTap: () => _openActivityDetail(act, i18n),
     );
   }
 
   void _openActivityDetail(Map<String, dynamic> act, I18nNotifier i18n) {
+    final charts = _chartsFor(act);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1196,7 +1211,15 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
         modeLabel: _modeLabel((act['raceMode'] ?? 'race').toString(), i18n),
         formatDuration: _formatDuration,
         formatPace: _formatPace,
+        onShowCharts: charts == null
+            ? null
+            : () => Navigator.of(ctx).push(
+                  MaterialPageRoute(
+                    builder: (_) => RaceChartsScreen(race: charts),
+                  ),
+                ),
         labels: {
+          'charts': i18n.t('race_charts_button'),
           'title': i18n.t('acct_stats_detail_title'),
           'distance': i18n.t('acct_stats_distance'),
           'duration': i18n.t('acct_stats_duration'),
@@ -1568,6 +1591,7 @@ class StatisticsActivityTile extends StatelessWidget {
   final String Function(num? paceSec) formatPace;
   final String? modeLabel;
   final VoidCallback? onTap;
+  final bool hasCharts;
 
   const StatisticsActivityTile({
     super.key,
@@ -1577,6 +1601,7 @@ class StatisticsActivityTile extends StatelessWidget {
     required this.formatPace,
     this.modeLabel,
     this.onTap,
+    this.hasCharts = false,
   });
 
   static double _parseDouble(dynamic value) {
@@ -1813,6 +1838,10 @@ class StatisticsActivityTile extends StatelessWidget {
                     ],
                   ),
                 ],
+                if (hasCharts) ...[
+                  const SizedBox(width: 6),
+                  const Icon(Icons.show_chart, size: 16, color: AppColors.cyan),
+                ],
                 if (onTap != null) ...[
                   const SizedBox(width: 4),
                   const Icon(Icons.chevron_right, size: 16, color: Colors.white24),
@@ -1834,6 +1863,7 @@ class StatisticsActivityDetailSheet extends StatelessWidget {
   final String Function(num? seconds) formatDuration;
   final String Function(num? paceSec) formatPace;
   final Map<String, String> labels;
+  final VoidCallback? onShowCharts;
 
   const StatisticsActivityDetailSheet({
     super.key,
@@ -1843,6 +1873,7 @@ class StatisticsActivityDetailSheet extends StatelessWidget {
     required this.formatDuration,
     required this.formatPace,
     required this.labels,
+    this.onShowCharts,
   });
 
   @override
@@ -2057,6 +2088,24 @@ class StatisticsActivityDetailSheet extends StatelessWidget {
                         ),
                       ),
                     ],
+                  ),
+                ],
+                if (onShowCharts != null) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: onShowCharts,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.cyan,
+                        side: const BorderSide(color: AppColors.cyan),
+                      ),
+                      icon: const Icon(Icons.show_chart, size: 18),
+                      label: Text(
+                        labels['charts'] ?? 'Charts',
+                        style: const TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                    ),
                   ),
                 ],
                 StravaActivityUploadRow(activity: activity),

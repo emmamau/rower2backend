@@ -7,6 +7,7 @@ import 'boat_progression_physics.dart';
 import 'race_camera.dart';
 import 'regatta_3d_boat_renderer.dart';
 import 'regatta_3d_scenery_renderer.dart';
+import 'regatta_3d_ultra_details.dart';
 import 'regatta_3d_ultra_pipeline.dart';
 import 'regatta_3d_water_branding.dart';
 import 'regatta_3d_water_ultra_renderer.dart';
@@ -707,7 +708,7 @@ class _RegattaWater3DViewState extends State<RegattaWater3DView>
         desiredLookZ = 0.0;
         break;
       case Regatta3DCameraMode.chase:
-        desiredCamX = targetX - 9.5;
+        desiredCamX = targetX - 11.0;
         desiredCamY = 3.6;
         desiredCamZ = targetZ + 1.6;
         desiredLookX = targetX + 16.0;
@@ -916,7 +917,10 @@ class _Regatta3DPainter extends CustomPainter {
     final cy = d.dot(_up);
     final scale = _focal / cz;
     final sx = _size.width * 0.5 + cx * scale;
-    final sy = _size.height * 0.5 - cy * scale;
+    // En poursuite, le centre optique est remonté pour que le kayak ne passe
+    // pas sous le HUD du bas.
+    final centerY = prefs.cameraMode3D == Regatta3DCameraMode.chase ? 0.43 : 0.5;
+    final sy = _size.height * centerY - cy * scale;
     return _Proj(Offset(sx, sy), cz, scale);
   }
 
@@ -940,6 +944,7 @@ class _Regatta3DPainter extends CustomPainter {
       maxLanes: maxLanes,
       elapsed: elapsed,
       targetDistance: targetDistance.toDouble(),
+      perfThrottled: perfThrottled,
     );
     final horizonProj = _project(
       _Vec3(camPos.x + _forward.x * 1200, 0, camPos.z + _forward.z * 1200),
@@ -981,6 +986,9 @@ class _Regatta3DPainter extends CustomPainter {
 
       _fillPaint.color = theme.sunColor.withOpacity(0.94);
       canvas.drawCircle(sunProj.pt, theme.isNight ? 13 : 17, _fillPaint);
+      if (prefs.quality3D == Regatta3DQuality.ultra && !perfThrottled && !theme.isNight) {
+        Ultra3DDetails.sunRays(canvas, size, sunProj.pt, horizonY, theme.sunColor, elapsed);
+      }
     }
 
     // 2. Horizon & Skyline (Montagnes, Paris, New York, Venise, Le Caire, Londres, Istanbul)
@@ -1110,6 +1118,10 @@ class _Regatta3DPainter extends CustomPainter {
       ).createShader(fogRect);
       canvas.drawRect(fogRect, _fillPaint);
       _fillPaint.shader = null;
+    }
+
+    if (useUltraWater) {
+      Ultra3DDetails.vignette(canvas, size, isNight: theme.isNight);
     }
 
     if (finishFxRemaining > 0) {
@@ -1615,6 +1627,28 @@ class _Regatta3DPainter extends CustomPainter {
       if (archX < camPos.x - 15 || archX > camPos.x + 260) continue;
       final isFinish = archX > 0;
       final halfW = maxLanes * laneWidth * 0.5 + (isFinish ? 4.2 : 3.0);
+      final ultraLine =
+          prefs.quality3D == Regatta3DQuality.ultra && !perfThrottled;
+      if (ultraLine) {
+        final mid = _project(_Vec3(archX, 0.05, 0));
+        if (mid != null) {
+          // Damier sur l'eau, dessiné juste avant les kayaks alignés dessus
+          items.add(_RenderItem(mid.depth + 3.0, (canvas) {
+            Ultra3DDetails.checkered(
+              canvas,
+              at: (u, v) => _project(
+                _Vec3(archX - 0.7 + 1.4 * v, 0.05, -halfW + 2 * halfW * u),
+              )?.pt,
+              columns: (halfW * 2 / 0.7).round().clamp(12, 80),
+              rows: 2,
+              light: theme.applyFog(Colors.white, mid.depth).withOpacity(0.72),
+              dark: theme
+                  .applyFog(const Color(0xFF111827), mid.depth)
+                  .withOpacity(0.62),
+            );
+          }));
+        }
+      }
       if (!isFinish) {
         final pBL = _project(_Vec3(archX, 0, -halfW));
         final pBR = _project(_Vec3(archX, 0, halfW));
@@ -1637,6 +1671,23 @@ class _Regatta3DPainter extends CustomPainter {
               ..strokeWidth = (pBL.scale * 0.9).clamp(4.0, 18.0)
               ..strokeCap = StrokeCap.butt;
             canvas.drawLine(pTL.pt, pTR.pt, _strokePaint);
+
+            if (ultraLine) {
+              Ultra3DDetails.checkered(
+                canvas,
+                at: (u, v) => _project(
+                  _Vec3(archX, 5.75 - 0.75 * v, -halfW + 2 * halfW * u),
+                )?.pt,
+                columns: (halfW * 2 / 0.8).round().clamp(12, 60),
+                rows: 2,
+                light: theme.applyFog(Colors.white, avgDepth),
+                dark: theme.applyFog(const Color(0xFF111827), avgDepth),
+              );
+              final width = (pBL.scale * 0.35).clamp(2.0, 9.0);
+              const cap = Color(0xFF00E5FF);
+              Ultra3DDetails.pylonFinish(canvas, pBL.pt, pTL.pt, width, cap);
+              Ultra3DDetails.pylonFinish(canvas, pBR.pt, pTR.pt, width, cap);
+            }
           }));
         }
       } else {
@@ -1730,6 +1781,23 @@ class _Regatta3DPainter extends CustomPainter {
               _fillPaint.color =
                   theme.applyFog(const Color(0xFFFF3D00), avgDepth);
               canvas.drawPath(flagPath, _fillPaint);
+            }
+
+            if (ultraLine) {
+              const cap = Color(0xFFFFD600);
+              Ultra3DDetails.pylonFinish(canvas, pBL.pt, pTL.pt, pillarW, cap);
+              Ultra3DDetails.pylonFinish(canvas, pBR.pt, pTR.pt, pillarW, cap);
+              // Frise à damier sous le bandeau d'arrivée
+              Ultra3DDetails.checkered(
+                canvas,
+                at: (u, v) => _project(
+                  _Vec3(archX, 5.7 - 0.7 * v, -halfW * 0.94 + 1.88 * halfW * u),
+                )?.pt,
+                columns: (halfW * 2 / 0.75).round().clamp(12, 64),
+                rows: 2,
+                light: theme.applyFog(Colors.white, avgDepth),
+                dark: theme.applyFog(const Color(0xFF111827), avgDepth),
+              );
             }
 
             // Bandeau suspendu

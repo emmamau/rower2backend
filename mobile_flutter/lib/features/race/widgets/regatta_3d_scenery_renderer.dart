@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/regatta_preferences.dart';
+import 'regatta_3d_ultra_details.dart';
+
+part 'regatta_3d_monuments_ultra.dart';
 
 class Vec3 {
   final double x;
@@ -440,6 +443,10 @@ class Regatta3DSceneryRenderer {
   final int maxLanes;
   final double elapsed;
   final double targetDistance;
+  final bool perfThrottled;
+
+  bool get _ultra => quality == Regatta3DQuality.ultra && !perfThrottled;
+  double get _sunSide => theme.sunDir.z >= 0 ? 1.0 : -1.0;
 
   final Paint _fillPaint = Paint()
     ..isAntiAlias = true
@@ -458,6 +465,7 @@ class Regatta3DSceneryRenderer {
     required this.maxLanes,
     required this.elapsed,
     this.targetDistance = 2000.0,
+    this.perfThrottled = false,
   });
 
   double get _shoreZ => maxLanes * 6.5 * 0.5 + 5.5;
@@ -539,6 +547,7 @@ class Regatta3DSceneryRenderer {
         _drawDelftHorizon(canvas, size, horizonY);
         break;
     }
+    if (_ultra) _horizonLandmarksUltra(canvas, size, horizonY);
   }
 
   /// Masque de sol continu et berges (appelé après `_drawWaterDetails`).
@@ -594,6 +603,26 @@ class Regatta3DSceneryRenderer {
   // ===========================================================================
 
   void _drawNatureMountains(Canvas canvas, Size size, double horizonY) {
+    if (_ultra) {
+      final far = Path()..moveTo(0, horizonY + 1);
+      for (int i = 0; i <= 24; i++) {
+        final t = i / 24;
+        final phase = t * 11.0 + camPos.x * 0.0008 + 1.7;
+        final h = 26.0 +
+            (math.sin(phase) * 0.5 + 0.5) * 30.0 +
+            (math.sin(phase * 2.7) * 0.5 + 0.5) * 12.0;
+        far.lineTo(t * size.width, horizonY - h);
+      }
+      far.lineTo(size.width, horizonY + 1);
+      far.close();
+      canvas.drawPath(
+        far,
+        Paint()
+          ..color = Color.lerp(theme.mountainColor, theme.skyHorizon, 0.55)!
+              .withOpacity(0.70),
+      );
+    }
+
     final path = Path()..moveTo(0, horizonY + 1);
     const steps = 16;
     for (int i = 0; i <= steps; i++) {
@@ -976,7 +1005,7 @@ class Regatta3DSceneryRenderer {
   }
 
   void _drawQuad3D(Canvas canvas, Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color,
-      {Color? strokeColor, double strokeWidth = 0.8}) {
+      {Color? strokeColor, double strokeWidth = 0.8, bool occlusion = false}) {
     final pa = project(a);
     final pb = project(b);
     final pc = project(c);
@@ -994,7 +1023,23 @@ class Regatta3DSceneryRenderer {
       ..lineTo(pd.pt.dx, pd.pt.dy)
       ..close();
     _fillPaint.color = fogged;
+    if (occlusion && _ultra && avgDepth < 150) {
+      final bounds = _quadPath.getBounds();
+      if (bounds.height > 10) {
+        _fillPaint.shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.0, 0.55, 1.0],
+          colors: [
+            Ultra3DDetails.lighten(fogged, 0.10),
+            fogged,
+            Ultra3DDetails.darken(fogged, 0.24),
+          ],
+        ).createShader(bounds);
+      }
+    }
     canvas.drawPath(_quadPath, _fillPaint);
+    _fillPaint.shader = null;
     if (strokeColor != null) {
       _strokePaint
         ..color = theme.applyFog(strokeColor, avgDepth)
@@ -1032,6 +1077,7 @@ class Regatta3DSceneryRenderer {
       _faceShade(sideColor, sideNormal, 0.94),
       strokeColor: strokeColor,
       strokeWidth: 0.55,
+      occlusion: true,
     );
 
     // Face principale (donnant sur le fleuve)
@@ -1044,6 +1090,7 @@ class Regatta3DSceneryRenderer {
       _faceShade(frontColor, frontNormal),
       strokeColor: strokeColor,
       strokeWidth: 0.65,
+      occlusion: true,
     );
 
     // Toit / face supérieure
@@ -1057,6 +1104,18 @@ class Regatta3DSceneryRenderer {
       strokeColor: strokeColor,
       strokeWidth: 0.5,
     );
+
+    // Arête sommitale qui accroche la lumière
+    if (_ultra) {
+      final a = project(Vec3(x0, y1, zFront));
+      final b = project(Vec3(x1, y1, zFront));
+      if (a != null && b != null && a.depth < 140) {
+        _strokePaint
+          ..color = theme.sunColor.withOpacity(theme.isNight ? 0.18 : 0.46)
+          ..strokeWidth = (a.scale * 0.07).clamp(0.6, 2.0);
+        canvas.drawLine(a.pt, b.pt, _strokePaint);
+      }
+    }
   }
 
   /// Dessine un bâtiment 3D détaillé (volume complet, ombrage solaire, corniches,
@@ -1386,6 +1445,18 @@ class Regatta3DSceneryRenderer {
               );
             }
 
+            // Halo des fenêtres allumées
+            if (_ultra && theme.lightsOn && lit && centerProj.depth < 90) {
+              _drawQuad3D(
+                canvas,
+                Vec3(wx0 - 0.28, wy0 - 0.28, zFront - side * 0.04),
+                Vec3(wx1 + 0.28, wy0 - 0.28, zFront - side * 0.04),
+                Vec3(wx1 + 0.28, wy1 + 0.28, zFront - side * 0.04),
+                Vec3(wx0 - 0.28, wy1 + 0.28, zFront - side * 0.04),
+                winColor.withOpacity(0.22),
+              );
+            }
+
             _drawQuad3D(
               canvas,
               Vec3(wx0, wy0, zFront - side * 0.05),
@@ -1409,6 +1480,18 @@ class Regatta3DSceneryRenderer {
                 Vec3(wx0 + 0.04, wy1 - 0.04, zFront - side * 0.06),
                 theme.skyHorizon.withOpacity(glassTower ? 0.34 : 0.24),
               );
+            }
+
+            // Reflet diagonal sur les vitres proches
+            if (_ultra && !(theme.lightsOn && lit) && centerProj.depth < 80) {
+              final g0 = project(Vec3(wx0 + (wx1 - wx0) * 0.18, wy0 + 0.1, zFront - side * 0.07));
+              final g1 = project(Vec3(wx0 + (wx1 - wx0) * 0.62, wy1 - 0.1, zFront - side * 0.07));
+              if (g0 != null && g1 != null) {
+                _strokePaint
+                  ..color = Colors.white.withOpacity(theme.isNight ? 0.10 : 0.30)
+                  ..strokeWidth = (g0.scale * 0.07).clamp(0.6, 2.2);
+                canvas.drawLine(g0.pt, g1.pt, _strokePaint);
+              }
             }
 
             // Garde-corps / balcon en fer forgé
@@ -1847,6 +1930,23 @@ class Regatta3DSceneryRenderer {
             _fillPaint,
           );
 
+          if (_ultra && h > 12) {
+            Ultra3DDetails.pineTree(
+              canvas,
+              base: base.pt,
+              top: top.pt,
+              height: h,
+              foliage: theme.applyFog(
+                side > 0 ? theme.treeLight : theme.treeDark,
+                base.depth,
+              ),
+              trunk: theme.applyFog(theme.shade(const Color(0xFF4E342E)), base.depth),
+              sunSide: _sunSide,
+              sway: math.sin(elapsed * 1.2 + tx) * h * 0.010,
+            );
+            return;
+          }
+
           final trunkW = (h * 0.11).clamp(1.2, 6.0);
           _strokePaint
             ..color = theme.applyFog(theme.shade(const Color(0xFF4E342E)), base.depth)
@@ -1981,11 +2081,15 @@ class Regatta3DSceneryRenderer {
       if (mx < 40 || mx < camPos.x - 30) continue;
       final slot = ((mx - 60) / 160).round().abs() % 3;
       if (slot == 0) {
-        _addEiffelTower(items, mx, -(_shoreZ + 18.0));
+        final z = -(_shoreZ + 18.0);
+        _landmark(items, () => _addEiffelTower(items, mx, z), (c, d) => _eiffelUltra(c, mx, z, d), replace: true);
       } else if (slot == 1) {
-        _addNotreDame(items, mx, _shoreZ + 12.0);
+        final z = _shoreZ + 12.0;
+        _landmark(items, () => _addNotreDame(items, mx, z), (c, d) => _notreDameUltra(c, mx, z, d));
       } else {
-        _addArcDeTriomphe(items, mx, -(_shoreZ + 15.0), -1.0);
+        final z = -(_shoreZ + 15.0);
+        _landmark(items, () => _addArcDeTriomphe(items, mx, z, -1.0),
+            (c, d) => _arcDeTriompheUltra(c, mx, z, -1.0, d));
       }
     }
 
@@ -1995,9 +2099,14 @@ class Regatta3DSceneryRenderer {
       if (bx <= 40) continue;
       final bIdx = (bx / 240).round().abs();
       if (bIdx.isOdd) {
-        _addAlexandreIIIBridge(items, bx);
+        _landmark(items, () => _addAlexandreIIIBridge(items, bx),
+            (c, d) => _alexandreUltra(c, bx, _shoreZ + 2.0, d));
       } else {
-        _addParisBridge(items, bx);
+        _landmark(
+            items,
+            () => _addParisBridge(items, bx),
+            (c, d) => _bridgeUltra(c,
+                x: bx, deckY: 7.4, halfW: _shoreZ + 2.0, rail: const Color(0xFFC9A648), depth: d, lamps: 6));
       }
     }
 
@@ -2155,6 +2264,19 @@ class Regatta3DSceneryRenderer {
     final pxH = (base.pt.dy - top.pt.dy).abs();
     if (pxH < 3) return;
     items.add(RenderItem3D(base.depth, (canvas) {
+      if (_ultra && pxH > 12) {
+        Ultra3DDetails.roundTree(
+          canvas,
+          base: base.pt,
+          height: pxH,
+          light: theme.applyFog(theme.treeLight, base.depth),
+          dark: theme.applyFog(theme.treeDark, base.depth),
+          trunk: theme.applyFog(theme.shade(const Color(0xFF5D4037)), base.depth),
+          sunSide: _sunSide,
+          sway: math.sin(elapsed * 1.3 + x) * pxH * 0.012,
+        );
+        return;
+      }
       canvas.drawLine(
         base.pt,
         Offset(base.pt.dx, base.pt.dy - pxH * 0.48),
@@ -2457,11 +2579,15 @@ class Regatta3DSceneryRenderer {
       if (mx < 40 || mx < camPos.x - 30) continue;
       final slot = ((mx - 60) / 165).round().abs() % 3;
       if (slot == 0) {
-        _addStatueOfLiberty(items, mx, -(_shoreZ + 8.5));
+        final z = -(_shoreZ + 8.5);
+        _landmark(items, () => _addStatueOfLiberty(items, mx, z), (c, d) => _libertyUltra(c, mx, z, d),
+            replace: true);
       } else if (slot == 1) {
-        _addEmpireState(items, mx, _shoreZ + 14.0);
+        final z = _shoreZ + 14.0;
+        _landmark(items, () => _addEmpireState(items, mx, z), (c, d) => _empireStateUltra(c, mx, z, d));
       } else {
-        _addOneWTC(items, mx, -(_shoreZ + 16.0), -1.0);
+        final z = -(_shoreZ + 16.0);
+        _landmark(items, () => _addOneWTC(items, mx, z, -1.0), (c, d) => _oneWtcUltra(c, mx, z, -1.0, d));
       }
     }
 
@@ -2471,9 +2597,9 @@ class Regatta3DSceneryRenderer {
       if (bx <= 50) continue;
       final bIdx = (bx / 260).round().abs();
       if (bIdx.isOdd) {
-        _addBrooklynBridge(items, bx);
+        _landmark(items, () => _addBrooklynBridge(items, bx), (c, d) => _brooklynUltra(c, bx, _shoreZ + 3.0, d));
       } else {
-        _addManhattanBridge(items, bx);
+        _landmark(items, () => _addManhattanBridge(items, bx), (c, d) => _manhattanUltra(c, bx, _shoreZ + 2.0, d));
       }
     }
 
@@ -2794,9 +2920,11 @@ class Regatta3DSceneryRenderer {
       if (sx < 40 || sx < camPos.x - 30) continue;
       final slot = ((sx - 55) / 155).round().abs() % 2;
       if (slot == 0) {
-        _addSanMarcoCampanile(items, sx, -(_shoreZ + 12.0));
+        final z = -(_shoreZ + 12.0);
+        _landmark(items, () => _addSanMarcoCampanile(items, sx, z), (c, d) => _campanileUltra(c, sx, z, d));
       } else {
-        _addDogesPalace(items, sx, _shoreZ + 11.0, 1.0);
+        final z = _shoreZ + 11.0;
+        _landmark(items, () => _addDogesPalace(items, sx, z, 1.0), (c, d) => _dogesPalaceUltra(c, sx, z, 1.0, d));
       }
     }
 
@@ -2806,9 +2934,9 @@ class Regatta3DSceneryRenderer {
       if (rx <= 40) continue;
       final bIdx = (rx / 230).round().abs();
       if (bIdx.isOdd) {
-        _addRialtoBridge(items, rx);
+        _landmark(items, () => _addRialtoBridge(items, rx), (c, d) => _rialtoUltra(c, rx, _shoreZ + 2.0, d));
       } else {
-        _addBridgeOfSighs(items, rx);
+        _landmark(items, () => _addBridgeOfSighs(items, rx), (c, d) => _sighsUltra(c, rx, _shoreZ + 2.0, d));
       }
     }
 
@@ -3076,11 +3204,15 @@ class Regatta3DSceneryRenderer {
       if (mx < 40 || mx < camPos.x - 30) continue;
       final slot = ((mx - 60) / 160).round().abs() % 3;
       if (slot == 0) {
-        _addCairoMosque(items, mx, -(_shoreZ + 14.0));
+        final z = -(_shoreZ + 14.0);
+        _landmark(items, () => _addCairoMosque(items, mx, z), (c, d) => _mosqueUltra(c, mx, z, d), replace: true);
       } else if (slot == 1) {
-        _addCairoTower(items, mx, _shoreZ + 14.0);
+        final z = _shoreZ + 14.0;
+        _landmark(items, () => _addCairoTower(items, mx, z), (c, d) => _cairoTowerUltra(c, mx, z, d));
       } else {
-        _addGizaPyramids3D(items, mx, -(_shoreZ + 26.0), -1.0);
+        final z = -(_shoreZ + 26.0);
+        _landmark(items, () => _addGizaPyramids3D(items, mx, z, -1.0),
+            (c, d) => _pyramidsUltra(c, mx, z, -1.0, d), replace: true);
       }
     }
 
@@ -3088,7 +3220,7 @@ class Regatta3DSceneryRenderer {
     final firstBridge = ((camPos.x - 20) / 240).ceil() * 240;
     for (double bx = firstBridge.toDouble(); bx <= camPos.x + 250; bx += 240) {
       if (bx <= 50) continue;
-      _addQasrElNilBridge(items, bx);
+      _landmark(items, () => _addQasrElNilBridge(items, bx), (c, d) => _qasrElNilUltra(c, bx, _shoreZ + 2.0, d));
     }
 
     _collectBirds(items);
@@ -3233,6 +3365,25 @@ class Regatta3DSceneryRenderer {
           ..moveTo(top.pt.dx, top.pt.dy)
           ..quadraticBezierTo(ctrl.dx, ctrl.dy, end.dx, end.dy);
         canvas.drawPath(fp, frondPaint);
+      }
+      if (_ultra && pxH > 14) {
+        final upper = Paint()
+          ..color = theme.shade(const Color(0xFF66A64F))
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (pxH * 0.030).clamp(0.8, 1.8)
+          ..strokeCap = StrokeCap.round;
+        for (int i = 0; i < 7; i++) {
+          final ang = -math.pi + i * (math.pi / 6.0);
+          final end = Offset(top.pt.dx + math.cos(ang) * r * 0.86, top.pt.dy + math.sin(ang) * r * 0.5 + r * 0.16);
+          final fp = Path()
+            ..moveTo(top.pt.dx, top.pt.dy)
+            ..quadraticBezierTo(top.pt.dx + math.cos(ang) * r * 0.45, top.pt.dy + math.sin(ang) * r * 0.75 - r * 0.22, end.dx, end.dy);
+          canvas.drawPath(fp, upper);
+        }
+        final nut = Paint()..color = theme.shade(const Color(0xFF6D4C2F));
+        final nr = (pxH * 0.028).clamp(1.0, 3.2);
+        canvas.drawCircle(top.pt.translate(-nr, nr * 0.8), nr, nut);
+        canvas.drawCircle(top.pt.translate(nr, nr), nr, nut);
       }
     }));
   }
@@ -3404,11 +3555,14 @@ class Regatta3DSceneryRenderer {
       if (mx < 40 || mx < camPos.x - 30) continue;
       final slot = ((mx - 55) / 155).round().abs() % 3;
       if (slot == 0) {
-        _addBigBen(items, mx, -(_shoreZ + 14.0), -1.0);
+        final z = -(_shoreZ + 14.0);
+        _landmark(items, () => _addBigBen(items, mx, z, -1.0), (c, d) => _bigBenUltra(c, mx, z, -1.0, d));
       } else if (slot == 1) {
-        _addLondonEye(items, mx, _shoreZ + 11.5);
+        final z = _shoreZ + 11.5;
+        _landmark(items, () => _addLondonEye(items, mx, z), (c, d) => _londonEyeUltra(c, mx, z, d));
       } else {
-        _addTheShard(items, mx, -(_shoreZ + 17.0), -1.0);
+        final z = -(_shoreZ + 17.0);
+        _landmark(items, () => _addTheShard(items, mx, z, -1.0), (c, d) => _shardUltra(c, mx, z, -1.0, d));
       }
     }
 
@@ -3418,9 +3572,10 @@ class Regatta3DSceneryRenderer {
       if (bx <= 40) continue;
       final bIdx = (bx / 240).round().abs();
       if (bIdx.isOdd) {
-        _addTowerBridge(items, bx);
+        _landmark(items, () => _addTowerBridge(items, bx), (c, d) => _towerBridgeUltra(c, bx, d));
       } else {
-        _addWestminsterBridge(items, bx);
+        _landmark(items, () => _addWestminsterBridge(items, bx),
+            (c, d) => _westminsterUltra(c, bx, _shoreZ + 2.0, d));
       }
     }
 
@@ -4135,11 +4290,15 @@ class Regatta3DSceneryRenderer {
       if (mx < 40 || mx < camPos.x - 30) continue;
       final slot = ((mx - 55) / 155).round().abs() % 3;
       if (slot == 0) {
-        _addHagiaSophia(items, mx, -(_shoreZ + 16.0), -1.0);
+        final z = -(_shoreZ + 16.0);
+        _landmark(items, () => _addHagiaSophia(items, mx, z, -1.0),
+            (c, d) => _hagiaSophiaUltra(c, mx, z, -1.0, d));
       } else if (slot == 1) {
-        _addGalataTower(items, mx, _shoreZ + 14.0, 1.0);
+        final z = _shoreZ + 14.0;
+        _landmark(items, () => _addGalataTower(items, mx, z, 1.0), (c, d) => _galataUltra(c, mx, z, 1.0, d));
       } else {
-        _addMaidensTower(items, mx, -(_shoreZ - 2.2), -1.0);
+        final z = -(_shoreZ - 2.2);
+        _landmark(items, () => _addMaidensTower(items, mx, z, -1.0), (c, d) => _maidensTowerUltra(c, mx, z, d));
       }
     }
 
@@ -4149,9 +4308,11 @@ class Regatta3DSceneryRenderer {
       if (bx <= 40) continue;
       final bIdx = (bx / 250).round().abs();
       if (bIdx.isOdd) {
-        _addBosphorusBridge(items, bx);
+        _landmark(items, () => _addBosphorusBridge(items, bx),
+            (c, d) => _bosphorusUltra(c, bx, _shoreZ + 2.5, d));
       } else {
-        _addGalataBridge(items, bx);
+        _landmark(items, () => _addGalataBridge(items, bx),
+            (c, d) => _galataBridgeUltra(c, bx, _shoreZ + 2.0, d));
       }
     }
 
@@ -4173,6 +4334,14 @@ class Regatta3DSceneryRenderer {
         ..quadraticBezierTo(base.pt.dx + w, (base.pt.dy + top.pt.dy) * 0.55, top.pt.dx, top.pt.dy)
         ..close();
       canvas.drawPath(tree, Paint()..color = theme.shade(theme.treeDark));
+      if (_ultra && pxH > 12) {
+        final lit = Path()
+          ..moveTo(top.pt.dx, top.pt.dy)
+          ..quadraticBezierTo(base.pt.dx + _sunSide * w, (base.pt.dy + top.pt.dy) * 0.55, base.pt.dx + _sunSide * w * 0.4, base.pt.dy)
+          ..quadraticBezierTo(base.pt.dx + _sunSide * w * 0.2, (base.pt.dy + top.pt.dy) * 0.5, top.pt.dx, top.pt.dy)
+          ..close();
+        canvas.drawPath(lit, Paint()..color = theme.shade(theme.treeLight));
+      }
     }));
   }
 
@@ -4603,9 +4772,12 @@ class Regatta3DSceneryRenderer {
     for (double mx = firstCycle; mx <= camPos.x + 250; mx += 170.0) {
       final cycleIdx = (mx / 170.0).round();
       if (cycleIdx % 2 == 0) {
-        _addBudapestParliament(items, mx, -(_shoreZ + 12.0));
+        final z = -(_shoreZ + 12.0);
+        _landmark(items, () => _addBudapestParliament(items, mx, z), (c, d) => _parliamentUltra(c, mx, z, d),
+            replace: true);
       } else {
-        _addChainBridge(items, mx + 35);
+        _landmark(items, () => _addChainBridge(items, mx + 35),
+            (c, d) => _chainBridgeUltra(c, mx + 35, _shoreZ + 2.5, d));
       }
     }
 
@@ -4886,7 +5058,9 @@ class Regatta3DSceneryRenderer {
     for (double px = firstPagoda; px <= camPos.x + 240; px += 140.0) {
       final pIdx = (px / 140.0).round();
       final side = pIdx.isEven ? -1.0 : 1.0;
-      _addMekongPagoda(items, px, side * (_shoreZ + 11.0), side);
+      final z = side * (_shoreZ + 11.0);
+      _landmark(items, () => _addMekongPagoda(items, px, z, side), (c, d) => _pagodaUltra(c, px, z, d),
+          replace: true);
     }
 
     _collectBirds(items);
@@ -5243,11 +5417,15 @@ class Regatta3DSceneryRenderer {
     for (double mx = firstMon; mx <= camPos.x + 250; mx += 150.0) {
       final slot = (mx / 150.0).round().abs() % 3;
       if (slot == 0) {
-        _addDutchWindmill(items, mx, -(_shoreZ + 17.5), -1.0);
+        final z = -(_shoreZ + 17.5);
+        _landmark(items, () => _addDutchWindmill(items, mx, z, -1.0), (c, d) => _windmillUltra(c, mx, z, -1.0, d));
       } else if (slot == 1) {
-        _addDelftNieuweKerk(items, mx, _shoreZ + 17.0, 1.0);
+        final z = _shoreZ + 17.0;
+        _landmark(items, () => _addDelftNieuweKerk(items, mx, z, 1.0),
+            (c, d) => _nieuweKerkUltra(c, mx, z, 1.0, d));
       } else {
-        _addDelftOudeKerk(items, mx, -(_shoreZ + 17.0), -1.0);
+        final z = -(_shoreZ + 17.0);
+        _landmark(items, () => _addDelftOudeKerk(items, mx, z, -1.0), (c, d) => _oudeKerkUltra(c, mx, z, -1.0, d));
       }
     }
 
@@ -5255,7 +5433,7 @@ class Regatta3DSceneryRenderer {
     final firstBridge = ((camPos.x - 20) / 220.0).ceil() * 220.0;
     for (double bx = firstBridge; bx <= camPos.x + 240; bx += 220.0) {
       if (bx <= 45) continue;
-      _addDelftCanalBridge(items, bx);
+      _landmark(items, () => _addDelftCanalBridge(items, bx), (c, d) => _canalBridgeUltra(c, bx, d));
     }
 
     _collectBirds(items);
@@ -5769,6 +5947,19 @@ class Regatta3DSceneryRenderer {
       final fogShirt = theme.applyFog(theme.shade(shirt), pFoot.depth);
       final fogHead =
           theme.applyFog(theme.shade(const Color(0xFFF3C6A5)), pFoot.depth);
+
+      if (_ultra && h > 9) {
+        Ultra3DDetails.spectator(
+          canvas,
+          foot: pFoot.pt,
+          height: h,
+          shirt: fogShirt,
+          skin: fogHead,
+          cheer: 0.5 + 0.5 * math.sin(elapsed * 5.2 + phase),
+          sunSide: _sunSide,
+        );
+        return;
+      }
 
       // Corps
       _fillPaint.color = fogShirt;

@@ -57,6 +57,21 @@ void main() {
     expect(saved.last.raceId, 'r2');
   });
 
+  test('charts are found by race id, whatever its case', () async {
+    final archive = RaceChartsArchive(_MemoryStorage());
+    await archive.save(subscriber, _race('ABC', 1));
+
+    expect((await archive.loadByRaceId(subscriber)).keys, ['abc']);
+  });
+
+  test('a free player only finds the pending race', () async {
+    final archive = RaceChartsArchive(_MemoryStorage());
+    await archive.save(free, _race('a', 1));
+    await archive.save(free, _race('b', 2));
+
+    expect((await archive.loadByRaceId(free)).keys, ['b']);
+  });
+
   test('long races are downsampled and keep both ends', () {
     final restored =
         SavedRaceCharts.fromJson(_race('long', 1, strokes: 1500).toJson());
