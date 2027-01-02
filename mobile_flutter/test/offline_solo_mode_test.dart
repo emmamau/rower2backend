@@ -86,28 +86,28 @@ void main() {
       var startCalled = 0;
       var stopCalled = 0;
 
-      final state = RaceSessionState(
-        phase: RacePhase.solo,
-        raceId: 'offline_solo',
-        offlineStatus: OfflineSessionStatus.ready,
-        offlineCountdown: 3,
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
+      Widget buildCockpit(OfflineSessionStatus status) {
+        return ProviderScope(
           child: MaterialApp(
             home: Scaffold(
               body: FullscreenCockpitView(
                 metrics: const RowingMetrics(),
-                raceState: state,
+                raceState: RaceSessionState(
+                  phase: RacePhase.solo,
+                  raceId: 'offline_solo',
+                  offlineStatus: status,
+                  offlineCountdown: 3,
+                ),
                 onToggleRegatta: () {},
                 onStartOffline: () => startCalled++,
                 onStopOffline: () => stopCalled++,
               ),
             ),
           ),
-        ),
-      );
+        );
+      }
+
+      await tester.pumpWidget(buildCockpit(OfflineSessionStatus.ready));
       await tester.pump();
       final lang = ProviderScope.containerOf(
         tester.element(find.byType(FullscreenCockpitView)),
@@ -122,6 +122,8 @@ void main() {
       await tester.tap(find.text(AppStrings.get('race_cockpit_start', lang)));
       expect(startCalled, 1);
 
+      await tester.pumpWidget(buildCockpit(OfflineSessionStatus.running));
+      await tester.pump();
       await tester.tap(find.text(AppStrings.get('race_cockpit_stop', lang)));
       expect(stopCalled, 1);
     });
