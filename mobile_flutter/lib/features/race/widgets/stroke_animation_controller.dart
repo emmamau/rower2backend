@@ -110,8 +110,10 @@ StrokeCycleState stepStrokeCycle({
       instantForce > 55.0 && current.lastForce <= 25.0 && progress > 0.45;
 
   if (triggeredByEvent || forceCatch) {
-    // Bascule immédiate vers l'attaque du coup suivant (côté opposé)
-    sideIndex = (sideIndex + 1) & 1;
+    // Bascule vers l'attaque du coup suivant : si piloté par strokeCount réel,
+    // la parité (strokeCount & 1) évite tout double-basculement si progress >= 1.0
+    // vient juste de tourner avant l'arrivée du paquet.
+    sideIndex = triggeredByEvent ? (nextStrokeCount & 1) : ((sideIndex + 1) & 1);
     progress = 0.04;
     driveSurge = 1.0;
   } else {

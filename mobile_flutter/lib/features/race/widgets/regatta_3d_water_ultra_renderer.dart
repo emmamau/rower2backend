@@ -522,22 +522,26 @@ class Regatta3DWaterUltraRenderer {
     canvas.drawRect(bandRect, _fillPaint);
     _fillPaint.shader = null;
 
-    // Bandes horizontales scintillantes reflétant la skyline lointaine
-    const slices = 7;
+    // Bandes horizontales fines et fondues reflétant la skyline lointaine (zéro ovale)
+    const slices = 9;
+    _strokePaint.strokeCap = StrokeCap.round;
     for (int i = 0; i < slices; i++) {
       final t = (i + 0.5) / slices;
-      final sy = horizonY + 2.0 + t * t * bandH * 0.88;
-      final waveShift = math.sin(elapsed * (2.2 + profile.chopAmplitude) + i * 1.6) * (6.0 + t * 14.0);
+      final sy = horizonY + 1.5 + t * t * bandH * 0.86;
+      final waveShift = math.sin(elapsed * (1.8 + profile.chopAmplitude * 0.7) + i * 1.9) * (5.0 + t * 12.0);
       final col = theme.lightsOn
           ? profile.nightLampPalette[i % profile.nightLampPalette.length]
           : profile.reflectionPalette[i % profile.reflectionPalette.length];
-      final sw = size.width * (0.14 + ((i * 19) % 16) / 100.0);
-      final sx = (((i * 173.0 + camPos.x * 0.15) % (size.width * 0.92)) + size.width * 0.04) + waveShift;
-      final alpha = ((theme.lightsOn ? 0.16 : 0.11) * (1.0 - t * 0.75) * profile.mirrorStrength).clamp(0.0, 0.20);
-      _fillPaint.color = col.withOpacity(alpha);
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset(sx, sy), width: sw, height: 1.8 + t * 2.4),
-        _fillPaint,
+      final sw = size.width * (0.12 + ((i * 23) % 18) / 100.0);
+      final sx = (((i * 173.0 + camPos.x * 0.12) % (size.width * 0.90)) + size.width * 0.05) + waveShift;
+      final alpha = ((theme.lightsOn ? 0.14 : 0.09) * (1.0 - t * 0.82) * profile.mirrorStrength).clamp(0.0, 0.16);
+      _strokePaint
+        ..strokeWidth = (1.1 + t * 1.6)
+        ..color = col.withOpacity(alpha);
+      canvas.drawLine(
+        Offset(sx - sw * 0.5, sy),
+        Offset(sx + sw * 0.5, sy),
+        _strokePaint,
       );
     }
   }
@@ -696,75 +700,93 @@ class Regatta3DWaterUltraRenderer {
     return ((h ^ (h >> 16)) & 1023) / 1024.0;
   }
 
-  /// Texture de vaguelettes ancrée en coordonnées monde : de fins traits
-  /// ouverts (aucune forme fermée, qui se lirait comme une bulle), regroupés
-  /// par bande de profondeur pour limiter le nombre d'appels de dessin.
+  /// Texture d'eau organique ancrée en coordonnées monde :
+  /// ondulations continues multi-fréquences en perspective (sans arcs symétriques
+  /// artificiels) + micro-scintillements solaires modulés par la pente des vagues.
   void _drawWaveTexture(Canvas canvas, Size size, double horizonY, Proj3D? sunProj) {
-    // Maille élargie quand la résolution dynamique signale une charge élevée.
     final coarse = drsScale < 0.9 ? 1.35 : 1.0;
-    final cellX = 3.4 * coarse;
-    final cellZ = 2.7 * coarse;
+    final rowSpacing = 4.6 * coarse;
     final chop = profile.chopAmplitude;
-    final drift = elapsed * (0.35 + 0.35 * chop);
+    final drift = elapsed * (0.45 + 0.30 * chop);
 
-    const bandLimits = [28.0, 58.0, 105.0];
-    const bandAlpha = [1.0, 0.72, 0.42];
+    const bandLimits = [26.0, 56.0, 108.0];
+    const bandAlpha = [0.95, 0.65, 0.34];
     final troughs = List.generate(3, (_) => Path());
     final crests = List.generate(3, (_) => Path());
     final glints = Path();
     final sparks = Path();
 
     final sunX = sunProj?.pt.dx;
-    final halfSpanZ = _shoreZ - 0.8;
-    final firstIx = ((camPos.x - 24.0 - drift) / cellX).floor();
-    final lastIx = ((camPos.x + bandLimits.last - drift) / cellX).ceil();
-    final firstIz = (-halfSpanZ / cellZ).floor();
-    final lastIz = (halfSpanZ / cellZ).ceil();
+    final halfSpanZ = _shoreZ - 0.6;
+    final firstIx = ((camPos.x - 18.0 - drift) / rowSpacing).floor();
+    final lastIx = ((camPos.x + bandLimits.last - drift) / rowSpacing).ceil();
+
+    // Échantillonnage latéral en rubans continus avec micro-interruptions organiques
+    const zSegStep = 3.2;
 
     for (int ix = firstIx; ix <= lastIx; ix++) {
-      for (int iz = firstIz; iz <= lastIz; iz++) {
-        final seed = _noise(ix, iz, 5);
-        final x = ix * cellX + drift + _noise(ix, iz, 6) * cellX;
-        final z = (iz + _noise(ix, iz, 7)) * cellZ;
-        if (z.abs() > halfSpanZ) continue;
+      final baseX = ix * rowSpacing + drift;
+      final rowSeed = _noise(ix, 0, 11);
+      final zOffset = (rowSeed - 0.5) * 2.2;
 
-        final center = project(Vec3(x, 0.0, z));
-        if (center == null || center.depth > bandLimits.last) continue;
-        if (center.pt.dy <= horizonY + 2 || center.pt.dy > size.height + 12) continue;
-        if (center.pt.dx < -50 || center.pt.dx > size.width + 50) continue;
+      for (double z0 = -halfSpanZ + zOffset; z0 < halfSpanZ; z0 += zSegStep) {
+        final iz = (z0 / zSegStep).floor();
+        final segSeed = _noise(ix, iz, 19);
+        // Laisse respirer ~32% des segments pour éviter des lignes continues rigides
+        if (segSeed < 0.32) continue;
 
-        // Chaque vague se soulève et retombe avec sa propre phase.
-        final swell = 0.5 + 0.5 * math.sin(elapsed * (1.6 + seed) + seed * 40.0);
-        // Longueur et relief plafonnés : les vagues proches restent discrètes.
-        final halfLen = (center.scale * (0.22 + seed * 0.42)).clamp(2.0, 24.0);
-        final lift = (center.scale * 0.05 * chop * (0.35 + 0.65 * swell)).clamp(0.3, 3.2);
-        final mid = center.pt;
+        final segLen = zSegStep * (0.55 + segSeed * 0.50);
+        final zMid = z0 + segLen * 0.5;
+        if (zMid.abs() > halfSpanZ) continue;
 
-        final band = center.depth < bandLimits[0] ? 0 : (center.depth < bandLimits[1] ? 1 : 2);
-        crests[band]
-          ..moveTo(mid.dx - halfLen, mid.dy)
-          ..quadraticBezierTo(mid.dx, mid.dy - lift * 1.6, mid.dx + halfLen, mid.dy);
-        troughs[band]
-          ..moveTo(mid.dx - halfLen * 0.75, mid.dy + lift + 1.2)
-          ..quadraticBezierTo(
-              mid.dx, mid.dy + lift * 0.2 + 1.2, mid.dx + halfLen * 0.75, mid.dy + lift + 1.2);
+        // Ondulation multi-fréquence (houle longue + clapot croisé)
+        final phaseA = baseX * 0.32 + zMid * 0.24 - elapsed * (1.35 + 0.35 * chop);
+        final phaseB = baseX * 0.71 - zMid * 0.53 + elapsed * 1.95;
+        final waveH = math.sin(phaseA) * 0.62 + math.sin(phaseB) * 0.38;
+        final xRipple = waveH * 0.28 * chop;
 
-        // Scintillement dans l'axe du soleil / de la lune
-        if (sunX != null && swell > 0.62) {
-          final reach = size.width * (0.07 + 0.16 * ((mid.dy - horizonY) / size.height));
-          if ((mid.dx - sunX).abs() < reach * (0.4 + seed)) {
-            final gw = (center.scale * 0.22).clamp(1.0, 7.0);
+        final pA = project(Vec3(baseX + xRipple, 0.0, z0));
+        final pB = project(Vec3(baseX - xRipple * 0.6, 0.0, (z0 + segLen).clamp(-halfSpanZ, halfSpanZ)));
+        if (pA == null || pB == null) continue;
+        final avgDepth = (pA.depth + pB.depth) * 0.5;
+        if (avgDepth > bandLimits.last) continue;
+        if (pA.pt.dy <= horizonY + 2 || pB.pt.dy <= horizonY + 2) continue;
+        if (pA.pt.dy > size.height + 10 && pB.pt.dy > size.height + 10) continue;
+
+        final midX = (pA.pt.dx + pB.pt.dx) * 0.5;
+        final midY = (pA.pt.dy + pB.pt.dy) * 0.5;
+        if (midX < -60 || midX > size.width + 60) continue;
+
+        final scale = (pA.scale + pB.scale) * 0.5;
+        final lift = (scale * 0.028 * chop * waveH).clamp(-2.2, 2.2);
+        final band = avgDepth < bandLimits[0] ? 0 : (avgDepth < bandLimits[1] ? 1 : 2);
+
+        if (waveH >= -0.05) {
+          crests[band]
+            ..moveTo(pA.pt.dx, pA.pt.dy - lift * 0.4)
+            ..quadraticBezierTo(midX, midY - lift, pB.pt.dx, pB.pt.dy - lift * 0.4);
+        } else {
+          troughs[band]
+            ..moveTo(pA.pt.dx, pA.pt.dy + 0.8)
+            ..quadraticBezierTo(midX, midY + 1.2 - lift * 0.5, pB.pt.dx, pB.pt.dy + 0.8);
+        }
+
+        // Scintillements solaires / lunaires modulés par la pente des vagues
+        if (sunX != null && waveH > 0.38) {
+          final reach = size.width * (0.06 + 0.17 * ((midY - horizonY) / size.height));
+          if ((midX - sunX).abs() < reach * (0.35 + segSeed * 0.8)) {
+            final gw = (scale * (0.12 + 0.14 * waveH)).clamp(0.8, 5.5);
             glints
-              ..moveTo(mid.dx - gw, mid.dy - lift)
-              ..lineTo(mid.dx + gw, mid.dy - lift);
+              ..moveTo(midX - gw, midY - lift * 0.6)
+              ..lineTo(midX + gw, midY - lift * 0.6);
           }
         }
-        // Éclats épars : ciel le jour, éclairage des quais la nuit
-        if (seed > 0.94 && swell > 0.8 && center.depth < bandLimits[1]) {
-          final sr = (center.scale * 0.05).clamp(0.6, 2.0);
+        // Micro-reflets épars sur les crêtes proches
+        if (segSeed > 0.93 && waveH > 0.55 && avgDepth < bandLimits[1]) {
+          final sr = (scale * 0.04).clamp(0.5, 1.6);
           sparks
-            ..moveTo(mid.dx - sr, mid.dy - lift)
-            ..lineTo(mid.dx + sr, mid.dy - lift);
+            ..moveTo(midX - sr, midY - lift * 0.6)
+            ..lineTo(midX + sr, midY - lift * 0.6);
         }
       }
     }
@@ -772,28 +794,28 @@ class Regatta3DWaterUltraRenderer {
     final crestColor = Color.lerp(
       theme.waterShallow,
       theme.isSunset ? theme.sunColor : theme.skyHorizon,
-      theme.isNight ? 0.45 : 0.78,
+      theme.isNight ? 0.38 : 0.72,
     )!;
-    final troughColor = Color.lerp(theme.waterDeep, Colors.black, theme.isNight ? 0.35 : 0.18)!;
+    final troughColor = Color.lerp(theme.waterDeep, Colors.black, theme.isNight ? 0.32 : 0.15)!;
 
-    const bandWidth = [1.8, 1.3, 0.9];
+    const bandWidth = [1.45, 1.05, 0.75];
     _strokePaint.strokeCap = StrokeCap.round;
     // Du plus lointain au plus proche
     for (int band = 2; band >= 0; band--) {
       _strokePaint
         ..strokeWidth = bandWidth[band]
-        ..color = troughColor.withOpacity((theme.isNight ? 0.32 : 0.24) * bandAlpha[band]);
+        ..color = troughColor.withOpacity((theme.isNight ? 0.24 : 0.16) * bandAlpha[band]);
       canvas.drawPath(troughs[band], _strokePaint);
-      _strokePaint.color = crestColor.withOpacity((theme.isNight ? 0.18 : 0.34) * bandAlpha[band]);
+      _strokePaint.color = crestColor.withOpacity((theme.isNight ? 0.14 : 0.24) * bandAlpha[band]);
       canvas.drawPath(crests[band], _strokePaint);
     }
 
     _strokePaint
-      ..strokeWidth = 1.6
-      ..color = theme.sunColor.withOpacity(theme.isNight ? 0.46 : 0.70);
+      ..strokeWidth = 1.4
+      ..color = theme.sunColor.withOpacity(theme.isNight ? 0.42 : 0.65);
     canvas.drawPath(glints, _strokePaint);
     _strokePaint.color = (theme.lightsOn ? profile.nightLampPalette.first : Colors.white)
-        .withOpacity(theme.isNight ? 0.50 : 0.55);
+        .withOpacity(theme.isNight ? 0.42 : 0.48);
     canvas.drawPath(sparks, _strokePaint);
   }
 

@@ -271,6 +271,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
   int _offlinePausedDistanceOffset = 0;
   int _offlinePausedStrokesOffset = 0;
   int _lastGarminMetricMs = 0;
+  int _lastGarminNonZeroMs = 0;
   double _garminStrokeAccumulator = 0.0;
   int _garminSyntheticStrokeCount = 0;
   int _lastZeroDistDiagMs = 0;
@@ -838,6 +839,21 @@ class RaceController extends StateNotifier<RaceSessionState> {
           _lastLeaderboardUpdateMs = DateTime.now().millisecondsSinceEpoch;
           final merged = _mergeWithExistingRacers(parsed);
           final rankData = computeLiveRankAndGaps(merged, state.myUserId);
+          RowingMetrics? nextMyMetrics;
+          String? nextSource;
+          bool? nextReadOnly;
+          final localIdx = state.isSpectatorOnly ? -1 : _findLocalPlayerIndex(merged);
+          if (localIdx >= 0) {
+            final r = merged[localIdx];
+            if (_isGarminTelemetrySource(r)) {
+              final playerReachedFinish = !r.isAbandoned &&
+                  (r.isFinished ||
+                      (state.targetDistance > 0 && r.exactDist >= state.targetDistance));
+              nextReadOnly = true;
+              nextSource = (r.telemetrySource == 'garmin_wrist') ? 'garmin_wrist' : 'garmin';
+              nextMyMetrics = _buildGarminMyMetrics(r, playerReachedFinish: playerReachedFinish);
+            }
+          }
           state = state.copyWith(
             racers: merged,
             myRank: rankData.myRank,
@@ -845,6 +861,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
             distToLeader: rankData.distToLeader,
             distToPrev: rankData.distToPrev,
             distToNext: rankData.distToNext,
+            isReadOnlyViewer: nextReadOnly ?? state.isReadOnlyViewer,
+            activeTelemetrySource: nextSource ?? state.activeTelemetrySource,
+            myMetrics: nextMyMetrics ?? state.myMetrics,
           );
         }
       }
@@ -1427,6 +1446,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
     _lastLeaderboardSeq = 0;
     _lastLeaderboardServerTsMs = 0;
     _lastGarminMetricMs = 0;
+    _lastGarminNonZeroMs = 0;
     _garminStrokeAccumulator = 0.0;
     _garminSyntheticStrokeCount = 0;
     _lastZeroDistDiagMs = 0;
@@ -2675,6 +2695,91 @@ class RaceController extends StateNotifier<RaceSessionState> {
     );
   }
 
+  bool _isGarminTelemetrySource(LiveRacerMetric r) {
+    final localRowerActive =
+        _bleService.isPhysicalRowerConnected || _bleService.isVirtualRower;
+    if (localRowerActive) return false;
+    final bleConnected =
+        _bleService.currentStatus == BleConnectionStatus.connected ||
+            _bleService.isVirtualRower;
+    final garminPairedLocal = _isGarminPaired?.call() ?? false;
+    final srcLower = (r.telemetrySource ?? '').trim().toLowerCase();
+    final stateSrcLower = (state.activeTelemetrySource ?? '').trim().toLowerCase();
+    return srcLower == 'garmin' ||
+        srcLower == 'garmin_wrist' ||
+        (srcLower.isEmpty &&
+            !bleConnected &&
+            (garminPairedLocal ||
+                state.isWatchConnectedInRoom ||
+                stateSrcLower == 'garmin' ||
+                stateSrcLower == 'garmin_wrist'));
+  }
+
+  RowingMetrics _buildGarminMyMetrics(
+    LiveRacerMetric r, {
+    required bool playerReachedFinish,
+  }) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final hasActiveStrokeData = r.watts > 0 || r.spm > 0;
+    if (hasActiveStrokeData) {
+      _lastGarminNonZeroMs = nowMs;
+    }
+
+    // Maintient brièvement (< 3.5 s) les métriques instantanées si la montre
+    // envoie un paquet transitoire à 0 entre deux trames FTMS en cours de course.
+    final bool holdTransientZero = !playerReachedFinish &&
+        !hasActiveStrokeData &&
+        r.split <= 0 &&
+        _lastGarminNonZeroMs > 0 &&
+        (nowMs - _lastGarminNonZeroMs) < 3500 &&
+        (state.myMetrics.instantPower > 0 || state.myMetrics.strokeRate > 0);
+
+    final int effWatts = holdTransientZero ? state.myMetrics.instantPower : r.watts;
+    final double effSpm = holdTransientZero ? state.myMetrics.strokeRate : r.spm;
+    final int effSplit = (holdTransientZero && r.split <= 0)
+        ? state.myMetrics.instantPace
+        : r.split;
+
+    if (effSpm > 0) {
+      if (_lastGarminMetricMs > 0) {
+        final dtSec = ((nowMs - _lastGarminMetricMs) / 1000.0).clamp(0.0, 5.0);
+        _garminStrokeAccumulator += (effSpm / 60.0) * dtSec;
+        if (_garminStrokeAccumulator >= 1.0) {
+          final whole = _garminStrokeAccumulator.floor();
+          _garminSyntheticStrokeCount += whole;
+          _garminStrokeAccumulator -= whole;
+        }
+      }
+      _lastGarminMetricMs = nowMs;
+    } else {
+      _lastGarminMetricMs = nowMs;
+    }
+
+    final effectiveElapsed = (r.elapsedTime != null && r.elapsedTime! > 0)
+        ? r.elapsedTime!
+        : state.elapsedTimeSeconds;
+    final effectiveDist = (playerReachedFinish && state.targetDistance > 0)
+        ? state.targetDistance
+        : r.dist;
+    final computedAvgPace = computeEffectiveAvgPaceSeconds(
+      elapsedSeconds: effectiveElapsed,
+      distanceMeters: effectiveDist,
+      fallbackAvgPace: effSplit > 0 ? effSplit : state.myMetrics.avgPace,
+    );
+
+    return state.myMetrics.copyWith(
+      instantPower: effWatts,
+      strokeRate: effSpm,
+      instantPace: effSplit,
+      avgPace: computedAvgPace,
+      totalDistance: effectiveDist,
+      elapsedTime: effectiveElapsed,
+      heartRate: r.heartRate ?? state.myMetrics.heartRate,
+      strokeCount: math.max(state.myMetrics.strokeCount, _garminSyntheticStrokeCount),
+      isMoving: !playerReachedFinish && (effWatts > 0 || effSpm > 0),
+    );
+  }
+
   void _onLeaderboardReceived(LeaderboardPayload payload) {
     if (!mounted) return;
     final incomingRaceId = payload.raceId.trim().toLowerCase();
@@ -2719,7 +2824,6 @@ class RaceController extends StateNotifier<RaceSessionState> {
     int? frozenElapsed;
     bool newlyFinishedByServer = false;
     final myClientId = _socketService.socketId ?? '';
-    final garminPairedLocal = _isGarminPaired?.call() ?? false;
     final bleConnected =
         _bleService.currentStatus == BleConnectionStatus.connected ||
             _bleService.isVirtualRower;
@@ -2732,56 +2836,15 @@ class RaceController extends StateNotifier<RaceSessionState> {
         if (r.exactDist > _lastServerExactDistM) {
           _lastServerExactDistM = r.exactDist;
         }
-        final isGarminSource = !localRowerActive &&
-            (r.telemetrySource == 'garmin' ||
-                ((r.telemetrySource == null || r.telemetrySource!.isEmpty) &&
-                    garminPairedLocal &&
-                    !bleConnected));
+        final isGarminSource = _isGarminTelemetrySource(r);
         final playerReachedFinish = !r.isAbandoned &&
             (r.isFinished ||
                 (state.targetDistance > 0 && r.exactDist >= state.targetDistance));
 
         if (isGarminSource) {
           nextReadOnly = true;
-          nextSource = 'garmin';
-          final nowMs = DateTime.now().millisecondsSinceEpoch;
-          if (r.spm > 0) {
-            if (_lastGarminMetricMs > 0) {
-              final dtSec = ((nowMs - _lastGarminMetricMs) / 1000.0).clamp(0.0, 5.0);
-              _garminStrokeAccumulator += (r.spm / 60.0) * dtSec;
-              if (_garminStrokeAccumulator >= 1.0) {
-                final whole = _garminStrokeAccumulator.floor();
-                _garminSyntheticStrokeCount += whole;
-                _garminStrokeAccumulator -= whole;
-              }
-            }
-            _lastGarminMetricMs = nowMs;
-          } else {
-            _lastGarminMetricMs = nowMs;
-          }
-          final effectiveElapsed = (r.elapsedTime != null && r.elapsedTime! > 0)
-              ? r.elapsedTime!
-              : state.elapsedTimeSeconds;
-          final effectiveDist = (playerReachedFinish && state.targetDistance > 0)
-              ? state.targetDistance
-              : r.dist;
-          final computedAvgPace = computeEffectiveAvgPaceSeconds(
-            elapsedSeconds: effectiveElapsed,
-            distanceMeters: effectiveDist,
-            fallbackAvgPace: r.split > 0 ? r.split : state.myMetrics.avgPace,
-          );
-
-          nextMyMetrics = state.myMetrics.copyWith(
-            instantPower: r.watts,
-            strokeRate: r.spm,
-            instantPace: r.split,
-            avgPace: computedAvgPace,
-            totalDistance: effectiveDist,
-            elapsedTime: effectiveElapsed,
-            heartRate: r.heartRate ?? state.myMetrics.heartRate,
-            strokeCount: math.max(state.myMetrics.strokeCount, _garminSyntheticStrokeCount),
-            isMoving: !playerReachedFinish && (r.watts > 0 || r.spm > 0),
-          );
+          nextSource = (r.telemetrySource == 'garmin_wrist') ? 'garmin_wrist' : 'garmin';
+          nextMyMetrics = _buildGarminMyMetrics(r, playerReachedFinish: playerReachedFinish);
         } else if (!localRowerActive &&
             r.telemetrySource != null &&
             r.activeTelemetryClientId != null &&

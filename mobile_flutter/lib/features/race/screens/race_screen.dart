@@ -1273,7 +1273,10 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                       scenery: sessionState.isPrivateSalon
                           ? sessionState.scenery
                           : Regatta3DScenery.nature,
-                      myStrokeCount: sessionState.myMetrics.strokeCount,
+                      myStrokeCount: (sessionState.activeTelemetrySource == 'garmin' ||
+                              sessionState.activeTelemetrySource == 'garmin_wrist')
+                          ? 0
+                          : sessionState.myMetrics.strokeCount,
                       myInstantForce: sessionState.myMetrics.instantForce,
                       finishLabel: i18n.t('race_3d_finish_banner'),
                       dnfLabel: i18n.t('water_dnf'),

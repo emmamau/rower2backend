@@ -167,6 +167,7 @@ class LiveRacerMetric {
     final rawGender = (map['gender'] ?? map['sexe'])?.toString().trim();
     final rawAgeCat = (map['ageCategory'] ?? map['category'])?.toString().trim();
 
+    final rawHr = map['heartRate'] ?? map['lastHeartRate'];
     return LiveRacerMetric(
       lane: map['lane'] is num ? (map['lane'] as num).toInt() : 1,
       userId: uid,
@@ -177,7 +178,7 @@ class LiveRacerMetric {
       split: rawSplit is num ? rawSplit.round() : 120,
       watts: rawWatts is num ? rawWatts.round() : 0,
       spm: rawSpm is num ? rawSpm.toDouble() : 0.0,
-      heartRate: map['heartRate'] is num ? (map['heartRate'] as num).toInt() : null,
+      heartRate: rawHr is num ? rawHr.toInt() : null,
       country: map['country']?.toString(),
       gender: (rawGender != null && rawGender.isNotEmpty) ? rawGender : null,
       birthYear: (parsedBirthYear != null && parsedBirthYear >= 1900) ? parsedBirthYear : null,
