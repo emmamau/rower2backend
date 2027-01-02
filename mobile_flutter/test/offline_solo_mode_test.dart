@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rower_race_mobile/core/localization/app_strings.dart';
+import 'package:rower_race_mobile/core/localization/i18n_service.dart';
 import 'package:rower_race_mobile/core/storage/secure_storage_service.dart';
 import 'package:rower_race_mobile/features/ble/models/rowing_metrics.dart';
 import 'package:rower_race_mobile/features/race/models/offline_activity.dart';
@@ -108,17 +109,20 @@ void main() {
         ),
       );
       await tester.pump();
+      final lang = ProviderScope.containerOf(
+        tester.element(find.byType(FullscreenCockpitView)),
+      ).read(i18nProvider);
 
-      expect(find.text(AppStrings.get('race_cockpit_start', 'fr')), findsOneWidget);
-      expect(find.text(AppStrings.get('race_cockpit_first_stroke_to_start', 'fr')), findsNothing);
-      expect(find.text(AppStrings.get('race_cockpit_2d_course', 'fr')), findsNothing);
-      expect(find.text(AppStrings.get('race_cockpit_3d_view', 'fr')), findsNothing);
-      expect(find.text(AppStrings.get('race_cockpit_stop', 'fr')), findsOneWidget);
+      expect(find.text(AppStrings.get('race_cockpit_start', lang)), findsOneWidget);
+      expect(find.text(AppStrings.get('race_cockpit_first_stroke_to_start', lang)), findsNothing);
+      expect(find.text(AppStrings.get('race_cockpit_2d_course', lang)), findsNothing);
+      expect(find.text(AppStrings.get('race_cockpit_3d_view', lang)), findsNothing);
+      expect(find.text(AppStrings.get('race_cockpit_stop', lang)), findsOneWidget);
 
-      await tester.tap(find.text(AppStrings.get('race_cockpit_start', 'fr')));
+      await tester.tap(find.text(AppStrings.get('race_cockpit_start', lang)));
       expect(startCalled, 1);
 
-      await tester.tap(find.text(AppStrings.get('race_cockpit_stop', 'fr')));
+      await tester.tap(find.text(AppStrings.get('race_cockpit_stop', lang)));
       expect(stopCalled, 1);
     });
 
@@ -168,8 +172,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final lang = ProviderScope.containerOf(
+        tester.element(find.byType(OfflineHistorySheet)),
+      ).read(i18nProvider);
 
-      final chartsBtn = find.text(AppStrings.get('race_offline_history_charts_btn', 'fr'));
+      final chartsBtn = find.text(AppStrings.get('race_offline_history_charts_btn', lang));
       expect(chartsBtn, findsOneWidget);
 
       await tester.tap(chartsBtn);
