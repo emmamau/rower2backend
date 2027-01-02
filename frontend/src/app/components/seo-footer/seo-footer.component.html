@@ -648,6 +648,61 @@
           <a href="mailto:contact@rowerrace.com" class="seo-email-link">contact@rowerrace.com</a>
         </div>
       </article>
+
+      <!-- TUTORIELS MULTILINGUES (TOUTES LANGUES) : FTMS ANDROID, GARMIN + STRAVA, MODE AUTONOME & COACHING -->
+      <article class="seo-article seo-tutorials-article" [attr.lang]="activeSeoLang">
+        <h3>{{ i18n.t('SEO_TUTO_TITLE') }}</h3>
+        <p>{{ i18n.t('SEO_TUTO_LEAD') }}</p>
+        <div class="seo-features-grid">
+          <section class="seo-card seo-tuto-card">
+            <span class="seo-tuto-badge">01</span>
+            <h4>{{ i18n.t('SEO_TUTO_1_TITLE') }}</h4>
+            <p>{{ i18n.t('SEO_TUTO_1_BODY') }}</p>
+            <a
+              href="https://play.google.com/store/apps/details?id=com.rowerrace.appmobile"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="seo-email-link">
+              {{ i18n.t('APP_MOBILE_STORE_BTN') }} →
+            </a>
+          </section>
+          <section class="seo-card seo-tuto-card">
+            <span class="seo-tuto-badge">02</span>
+            <h4>{{ i18n.t('SEO_TUTO_2_TITLE') }}</h4>
+            <p>{{ i18n.t('SEO_TUTO_2_BODY') }}</p>
+            <a
+              [href]="i18n.t('GARMIN_APP_URL')"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="seo-email-link">
+              {{ i18n.t('APP_GARMIN_STORE_BTN') }} →
+            </a>
+          </section>
+          <section class="seo-card seo-tuto-card">
+            <span class="seo-tuto-badge">03</span>
+            <h4>{{ i18n.t('SEO_TUTO_3_TITLE') }}</h4>
+            <p>{{ i18n.t('SEO_TUTO_3_BODY') }}</p>
+            <a
+              [href]="i18n.t('GARMIN_APP_URL')"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="seo-email-link">
+              {{ i18n.t('APP_GARMIN_STORE_BTN') }} →
+            </a>
+          </section>
+          <section class="seo-card seo-tuto-card">
+            <span class="seo-tuto-badge">04</span>
+            <h4>{{ i18n.t('SEO_TUTO_4_TITLE') }}</h4>
+            <p>{{ i18n.t('SEO_TUTO_4_BODY') }}</p>
+            <button
+              type="button"
+              class="seo-tuto-action-btn"
+              (click)="openSubscriptionModalRequest.emit()">
+              {{ i18n.t('FOOTER_SUBSCRIPTIONS') }} →
+            </button>
+          </section>
+        </div>
+      </article>
     </div><!-- /.seo-guide-body -->
   </div>
 </section>

@@ -41,6 +41,11 @@ export interface SeoFaqItem {
   answer: string;
 }
 
+export interface SeoHowToStep {
+  name: string;
+  text: string;
+}
+
 export interface DocumentSeoMetaOptions {
   lang: string;
   title: string;
@@ -54,6 +59,8 @@ export interface DocumentSeoMetaOptions {
   garminAppUrl?: string;
   mobileAppUrl?: string;
   faqItems?: SeoFaqItem[];
+  howToTitle?: string;
+  howToSteps?: SeoHowToStep[];
 }
 
 export function syncDocumentSeoMeta(options: DocumentSeoMetaOptions): void {
@@ -117,6 +124,27 @@ export function syncDocumentSeoMeta(options: DocumentSeoMetaOptions): void {
             }));
             changed = true;
           }
+        }
+        if (options.howToSteps && options.howToSteps.length > 0) {
+          let howToNode = data['@graph'].find((n: any) => n?.['@type'] === 'HowTo');
+          if (!howToNode) {
+            howToNode = {
+              '@type': 'HowTo',
+              '@id': 'https://rowerrace.com/#tutorials'
+            };
+            data['@graph'].push(howToNode);
+          }
+          howToNode.inLanguage = options.lang;
+          if (options.howToTitle) {
+            howToNode.name = options.howToTitle;
+          }
+          howToNode.step = options.howToSteps.map((step, index) => ({
+            '@type': 'HowToStep',
+            position: index + 1,
+            name: step.name,
+            text: step.text
+          }));
+          changed = true;
         }
         if (changed) {
           ldScript.textContent = JSON.stringify(data, null, 2);

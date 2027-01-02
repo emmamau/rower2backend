@@ -122,6 +122,33 @@
   margin-top: 1rem;
 }
 
+.seo-tuto-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: var(--neon-cyan);
+  background: rgba(0, 240, 255, 0.12);
+  border: 1px solid rgba(0, 240, 255, 0.35);
+  border-radius: 6px;
+  padding: 0.15rem 0.45rem;
+  margin-bottom: 0.45rem;
+}
+
+.seo-tuto-action-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--neon-cyan);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.seo-tuto-action-btn:hover {
+  text-decoration: underline;
+}
+
 .seo-article h3 {
   font-size: 1.15rem;
   font-weight: 800;

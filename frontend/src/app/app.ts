@@ -4431,6 +4431,10 @@ export class AppComponent implements OnInit, OnDestroy {
         question: this.i18n.t(`SEO_FAQ_Q${idx}`),
         answer: this.i18n.t(`SEO_FAQ_A${idx}`)
       }));
+      const howToSteps = [1, 2, 3, 4].map((idx) => ({
+        name: this.i18n.t(`SEO_TUTO_${idx}_TITLE`),
+        text: this.i18n.t(`SEO_TUTO_${idx}_BODY`)
+      }));
       const queryLang = typeof window !== 'undefined' ? extractQueryLang(window.location.search) : null;
       const canonicalUrl = queryLang
         ? `https://rowerrace.com/?lang=${targetLang}`
@@ -4447,7 +4451,9 @@ export class AppComponent implements OnInit, OnDestroy {
         canonicalUrl,
         garminAppUrl: this.i18n.t('GARMIN_APP_URL'),
         mobileAppUrl: 'https://play.google.com/store/apps/details?id=com.rowerrace.appmobile',
-        faqItems
+        faqItems,
+        howToTitle: this.i18n.t('SEO_TUTO_TITLE'),
+        howToSteps
       });
       if (typeof document !== 'undefined' && !this.isLegalTermsPage && !this.activePrivateRoom) {
         this.updateDocumentTitle();
