@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
 import '../models/offline_activity.dart';
 import '../services/offline_history_service.dart';
+import 'race_charts_screen.dart';
 
 Future<void> showOfflineHistorySheet(BuildContext context) {
   return showModalBottomSheet<void>(
@@ -235,6 +236,40 @@ class _HistoryCard extends StatelessWidget {
               ),
             ],
           ),
+          if (activity.toSavedRaceCharts() != null) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  final charts = activity.toSavedRaceCharts();
+                  if (charts == null) return;
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => RaceChartsScreen(race: charts),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.show_chart, size: 18, color: AppColors.cyan),
+                label: Text(
+                  AppStrings.get('race_offline_history_charts_btn', lang),
+                  style: const TextStyle(
+                    color: AppColors.cyan,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(color: AppColors.cyan.withOpacity(0.4)),
+                  backgroundColor: AppColors.cyan.withOpacity(0.08),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

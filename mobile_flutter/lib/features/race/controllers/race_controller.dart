@@ -19,6 +19,7 @@ import '../models/live_racer_metric.dart';
 import '../models/offline_activity.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
+import '../models/stroke_power_tracker.dart';
 
 enum RaceEntryMode {
   hotStartLobby,
@@ -1311,7 +1312,9 @@ class RaceController extends StateNotifier<RaceSessionState> {
   }
 
   /// Construit l'entrée d'historique si la séance hors-ligne a une durée ou distance > 0
-  OfflineActivity? buildCurrentOfflineActivity() {
+  OfflineActivity? buildCurrentOfflineActivity({
+    List<StrokePowerSample> chartSamples = const [],
+  }) {
     if (state.phase != RacePhase.solo) return null;
     final dur = _sessionChronometerSec;
     final dist = state.myMetrics.totalDistance;
@@ -1323,6 +1326,7 @@ class RaceController extends StateNotifier<RaceSessionState> {
       distanceMeters: dist,
       avgPowerWatts: state.myMetrics.avgPower,
       strokeCount: state.myMetrics.strokeCount,
+      chartSamples: chartSamples,
     );
   }
 

@@ -31,6 +31,7 @@ import '../../private_rooms/screens/private_room_manager_screen.dart';
 import '../../splash/controllers/startup_bootstrap_service.dart';
 import '../controllers/race_controller.dart';
 import '../models/live_racer_metric.dart';
+import '../models/offline_activity.dart';
 import '../models/race_session_state.dart';
 import '../models/regatta_preferences.dart';
 import '../services/garmin_public_race_auto_join_service.dart';
@@ -720,7 +721,11 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
 
   void _recordRaceCharts(RaceSessionState? prev, RaceSessionState next) {
     _raceHistory.syncRaceContext(raceId: next.raceId, phase: next.phase);
-    if (next.isRacing && !next.isDnf) {
+    final isActivelyRowing = !next.isDnf &&
+        (next.phase == RacePhase.racing ||
+            (next.phase == RacePhase.solo &&
+                next.offlineStatus == OfflineSessionStatus.running));
+    if (isActivelyRowing) {
       _raceCharts = null;
       final m = next.myMetrics;
       _raceHistory.recordMetrics(
@@ -749,6 +754,142 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         .read(raceChartsArchiveProvider)
         .save(ref.read(authControllerProvider).valueOrNull, charts)
         .catchError((_) {});
+  }
+
+  Future<({OfflineActivity? activity, SavedRaceCharts? charts})>
+      _saveCurrentOfflineActivityAndCharts() async {
+    final notifier = ref.read(raceControllerProvider.notifier);
+    final samples = List<StrokePowerSample>.of(_raceHistory.allSamples);
+    final activity = notifier.buildCurrentOfflineActivity(chartSamples: samples);
+    if (activity == null) {
+      return (activity: null, charts: null);
+    }
+    await ref.read(offlineHistoryProvider.notifier).addActivity(activity);
+    final charts = activity.toSavedRaceCharts();
+    if (charts != null) {
+      _raceCharts = charts;
+      await ref
+          .read(raceChartsArchiveProvider)
+          .save(ref.read(authControllerProvider).valueOrNull, charts)
+          .catchError((_) {});
+    }
+    return (activity: activity, charts: charts);
+  }
+
+  Future<void> _confirmAndStopOfflineSession() async {
+    final i18n = ref.read(i18nProvider.notifier);
+    final shouldStop = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E2638),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          i18n.t('race_offline_stop_confirm_title'),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          i18n.t('race_offline_stop_confirm_body'),
+          style: const TextStyle(color: Colors.white70, fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              i18n.t('race_offline_stop_resume_btn'),
+              style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w700),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(i18n.t('race_offline_stop_confirm_btn')),
+          ),
+        ],
+      ),
+    );
+    if (shouldStop != true || !mounted) return;
+
+    final saved = await _saveCurrentOfflineActivityAndCharts();
+    if (!mounted) return;
+
+    if (saved.activity != null && saved.charts != null) {
+      await _showOfflineSummaryDialog(saved.activity!, saved.charts!);
+      if (!mounted) return;
+    }
+
+    ref.read(raceControllerProvider.notifier).reset();
+    if (_isOffline && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _isCockpitView = false);
+    }
+  }
+
+  Future<void> _showOfflineSummaryDialog(
+    OfflineActivity activity,
+    SavedRaceCharts charts,
+  ) async {
+    final i18n = ref.read(i18nProvider.notifier);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E2638),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text(
+          i18n.t('race_offline_summary_title'),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${activity.formattedDuration}  •  ${activity.formattedKm}  •  ${activity.avgPowerWatts} W',
+              style: const TextStyle(
+                color: AppColors.cyan,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.of(ctx).push(
+                    MaterialPageRoute(
+                      builder: (_) => RaceChartsScreen(race: charts),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.show_chart, size: 18),
+                label: Text(i18n.t('race_charts_button')),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.cyan,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(
+              i18n.t('race_offline_close_btn'),
+              style: const TextStyle(color: Colors.white70),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _handlePodiumQuit(RaceSessionState sessionState) async {
@@ -1010,12 +1151,8 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         canPop: true,
         onPopInvokedWithResult: (didPop, _) async {
           if (didPop) {
-            final notifier = ref.read(raceControllerProvider.notifier);
-            final activity = notifier.buildCurrentOfflineActivity();
-            if (activity != null) {
-              await ref.read(offlineHistoryProvider.notifier).addActivity(activity);
-            }
-            notifier.reset();
+            await _saveCurrentOfflineActivityAndCharts();
+            ref.read(raceControllerProvider.notifier).reset();
           }
         },
         child: Scaffold(
@@ -1036,17 +1173,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
             onOpenHistory: () {
               showOfflineHistorySheet(context);
             },
-            onStopOffline: () async {
-              final notifier = ref.read(raceControllerProvider.notifier);
-              final activity = notifier.buildCurrentOfflineActivity();
-              if (activity != null) {
-                await ref.read(offlineHistoryProvider.notifier).addActivity(activity);
-              }
-              notifier.reset();
-              if (context.mounted) {
-                Navigator.of(context).pop();
-              }
-            },
+            onStopOffline: _confirmAndStopOfflineSession,
           ),
         ),
       );
@@ -1372,6 +1499,35 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                             onToggleRegatta: () {
                               setState(() => _isCockpitView = false);
                             },
+                            onStartOffline: sessionState.phase == RacePhase.solo
+                                ? () {
+                                    ref
+                                        .read(raceControllerProvider.notifier)
+                                        .startOfflineCountdown();
+                                  }
+                                : null,
+                            onPauseOffline: sessionState.phase == RacePhase.solo
+                                ? () {
+                                    ref
+                                        .read(raceControllerProvider.notifier)
+                                        .pauseOfflineSession();
+                                  }
+                                : null,
+                            onResumeOffline: sessionState.phase == RacePhase.solo
+                                ? () {
+                                    ref
+                                        .read(raceControllerProvider.notifier)
+                                        .resumeOfflineSession();
+                                  }
+                                : null,
+                            onOpenHistory: sessionState.phase == RacePhase.solo
+                                ? () {
+                                    showOfflineHistorySheet(context);
+                                  }
+                                : null,
+                            onStopOffline: sessionState.phase == RacePhase.solo
+                                ? _confirmAndStopOfflineSession
+                                : null,
                           )
                         : Stack(
                             children: [
@@ -1935,22 +2091,36 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                 isInActiveSession: state.phase != RacePhase.idle,
               ),
               const SizedBox(width: 2),
-              IconButton(
-                icon: Icon(
-                  _isCockpitView ? Icons.water_outlined : Icons.speed,
-                  color: Colors.cyanAccent,
-                  size: 20,
+              if (state.phase == RacePhase.solo)
+                IconButton(
+                  icon: const Icon(
+                    Icons.stop_rounded,
+                    color: AppColors.red,
+                    size: 22,
+                  ),
+                  tooltip: i18n.t('race_cockpit_stop'),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _confirmAndStopOfflineSession,
+                )
+              else
+                IconButton(
+                  icon: Icon(
+                    _isCockpitView ? Icons.water_outlined : Icons.speed,
+                    color: Colors.cyanAccent,
+                    size: 20,
+                  ),
+                  tooltip: _isCockpitView
+                      ? i18n.t('race_tooltip_view_regatta')
+                      : i18n.t('race_tooltip_view_cockpit'),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    setState(() => _isCockpitView = !_isCockpitView);
+                  },
                 ),
-                tooltip: _isCockpitView
-                    ? i18n.t('race_tooltip_view_regatta')
-                    : i18n.t('race_tooltip_view_cockpit'),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                visualDensity: VisualDensity.compact,
-                onPressed: () {
-                  setState(() => _isCockpitView = !_isCockpitView);
-                },
-              ),
             ],
           ),
         ),

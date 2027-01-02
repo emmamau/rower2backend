@@ -623,9 +623,9 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
         child: Center(
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 28),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+            padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: AppColors.surface.withOpacity(0.9),
+              color: AppColors.surface.withOpacity(0.92),
               borderRadius: BorderRadius.circular(24),
               border: Border.all(color: AppColors.cyan.withOpacity(0.55), width: 1.5),
               boxShadow: [
@@ -636,44 +636,25 @@ class _FullscreenCockpitViewState extends ConsumerState<FullscreenCockpitView> {
                 ),
               ],
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('🚣', style: TextStyle(fontSize: 44)),
-                const SizedBox(height: 12),
-                Text(
-                  i18n.t('race_cockpit_first_stroke_to_start'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w900,
-                    height: 1.25,
-                    letterSpacing: 0.4,
-                  ),
+            child: ElevatedButton.icon(
+              onPressed: onStartOffline,
+              icon: const Icon(Icons.play_arrow_rounded, size: 30),
+              label: Text(
+                i18n.t('race_cockpit_start'),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.4,
                 ),
-                const SizedBox(height: 18),
-                TextButton.icon(
-                  onPressed: onStartOffline,
-                  icon: const Icon(Icons.timer_outlined, size: 16, color: AppColors.cyan),
-                  label: Text(
-                    i18n.t('race_cockpit_countdown_321'),
-                    style: const TextStyle(
-                      color: AppColors.cyan,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    backgroundColor: AppColors.cyan.withOpacity(0.12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      side: BorderSide(color: AppColors.cyan.withOpacity(0.35)),
-                    ),
-                  ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.cyan,
+                foregroundColor: Colors.black,
+                padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 18),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
                 ),
-              ],
+              ),
             ),
           ),
         ),
