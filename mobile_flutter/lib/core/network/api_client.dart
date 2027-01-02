@@ -736,6 +736,27 @@ class ApiClient {
     );
   }
 
+  /// Ajoute, met à jour ou retire les bots virtuels d'un salon privé (POST /api/race/bots)
+  Future<Response> toggleSalonBots({
+    required String raceId,
+    required String userId,
+    required int botCount,
+    int? botMinPace,
+    int? botMaxPace,
+  }) async {
+    return _dio.post(
+      '/api/race/bots',
+      data: {
+        'enable': botCount > 0,
+        'raceId': raceId.trim(),
+        'userId': userId.trim(),
+        'botCount': botCount,
+        if (botMinPace != null) 'botMinPace': botMinPace,
+        if (botMaxPace != null) 'botMaxPace': botMaxPace,
+      },
+    );
+  }
+
   /// Arrête une course active (organisateur/admin) (POST /api/race/stop)
   Future<Response> stopRace({required String raceId, String? userId}) async {
     return _dio.post(

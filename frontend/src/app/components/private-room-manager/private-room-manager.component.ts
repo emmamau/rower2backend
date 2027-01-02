@@ -223,13 +223,18 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
   }
 
   get maxBotsAllowed(): number {
+    if (this.isUserAdmin) return Math.max(10, Number(this.quotaInfo?.maxBots) || 10);
     if (this.quotaInfo?.maxBots !== undefined) return this.quotaInfo.maxBots;
-    const rawTier = String(this.userSubscriptionTier || (this.isSubscriber ? 'intermediate' : 'free')).toLowerCase().trim();
-    if (rawTier === 'pro' || rawTier === 'elite_pro' || rawTier === 'premium') return 5;
-    if (rawTier === 'club' || rawTier === 'standard' || rawTier === 'intermediate') return 3;
+    const rawTier = String(this.userSubscriptionTier || (this.isSubscriber ? 'competitor' : 'free')).toLowerCase().trim();
+    if (rawTier === 'pro' || rawTier === 'elite_pro' || rawTier === 'elite' || rawTier === 'premium' || rawTier === 'club_elite') return 5;
+    if (rawTier === 'club' || rawTier === 'standard' || rawTier === 'intermediate' || rawTier === 'competitor') return 3;
     if (rawTier === 'free') return 1;
-    if (this.isUserAdmin) return 20;
     return this.isSubscriber ? 3 : 1;
+  }
+
+  get activeLobbyBotOptions(): number[] {
+    const max = Math.max(1, this.maxBotsAllowed);
+    return Array.from({ length: max }, (_, idx) => idx + 1);
   }
 
   get multiBotCountOptions(): number[] {
@@ -322,8 +327,11 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       });
   }
 
-  addQuickBots(): void {
-    const target = Math.min(3, this.maxBotsAllowed);
+  selectedActiveBotCount = 0;
+
+  addQuickBots(count?: number): void {
+    const chosen = count !== undefined && count > 0 ? count : (this.selectedActiveBotCount > 0 ? this.selectedActiveBotCount : this.maxBotsAllowed);
+    const target = Math.min(this.maxBotsAllowed, Math.max(1, chosen));
     this.updateLobbyBots(target);
   }
 

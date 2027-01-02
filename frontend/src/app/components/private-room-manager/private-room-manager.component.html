@@ -1957,7 +1957,20 @@
                   (click)="triggerStart(15)">
                   {{ startButtonLabel }}
                 </button>
-                @if (!isBotDuelRoom && !isSoloRoom && !isDuel1v1Room && !isActiveRoomCountdownOrRunning) {
+                @if (!isBotDuelRoom && !isSoloRoom && !isDuel1v1Room && !isActiveRoomCountdownOrRunning && maxBotsAllowed > 0) {
+                  @if (activeRoomBotCount === 0) {
+                    <select
+                      class="priv-select"
+                      style="width: auto; min-width: 96px;"
+                      [ngModel]="selectedActiveBotCount > 0 ? selectedActiveBotCount : maxBotsAllowed"
+                      (ngModelChange)="selectedActiveBotCount = $event"
+                      name="activeLobbyBotCount"
+                      [disabled]="isActionBusy">
+                      @for (opt of activeLobbyBotOptions; track opt) {
+                        <option [ngValue]="opt">{{ opt }} bot{{ opt > 1 ? 's' : '' }}</option>
+                      }
+                    </select>
+                  }
                   <button
                     type="button"
                     class="priv-btn priv-btn-cyan"

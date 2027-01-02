@@ -2328,9 +2328,9 @@ export class TelemetryController {
         success: true,
         isWatchConnected: hasPairedWatch || isUserAdmin,
         isUserAdmin,
-        tier: (isUserAdmin && !user?.subscriptionTier) ? "admin" : tierId,
-        tierName: (isUserAdmin && !user?.subscriptionTier) ? "Administrateur" : tierConfig.name,
-        maxBots: (isUserAdmin && !user?.subscriptionTier) ? 20 : (tierConfig.maxBots || (tierId === "club_elite" ? 5 : (tierId === "competitor" ? 3 : 1))),
+        tier: isUserAdmin ? "admin" : tierId,
+        tierName: isUserAdmin ? "Administrateur" : tierConfig.name,
+        maxBots: isUserAdmin ? 10 : (tierConfig.maxBots || (tierId === "club_elite" ? 5 : (tierId === "competitor" ? 3 : 1))),
         maxParticipants: isUserAdmin
           ? 100
           : Math.min(30, tierConfig.maxParticipants || (tierId === "club_elite" ? 10 : (tierId === "competitor" ? 5 : 2))),

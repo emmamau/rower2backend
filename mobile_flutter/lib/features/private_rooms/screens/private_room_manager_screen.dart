@@ -873,6 +873,7 @@ class _PrivateRoomManagerScreenState extends ConsumerState<PrivateRoomManagerScr
           ShareManageRoomTab(
             user: user,
             activeRoom: _activeRoom,
+            maxBots: _quota.maxBots,
             onRoomUpdated: (updated) {
               setState(() => _activeRoom = updated);
               _loadMyRooms();

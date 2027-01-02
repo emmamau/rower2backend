@@ -13,6 +13,7 @@ import 'invitee_autocomplete_field.dart';
 class ShareManageRoomTab extends ConsumerStatefulWidget {
   final UserProfile user;
   final PrivateRoomSummary? activeRoom;
+  final int maxBots;
   final void Function(PrivateRoomSummary updated) onRoomUpdated;
   final void Function() onRoomClosed;
   final void Function(PrivateRoomSummary room) onJoinRegatta;
@@ -21,6 +22,7 @@ class ShareManageRoomTab extends ConsumerStatefulWidget {
     super.key,
     required this.user,
     required this.activeRoom,
+    this.maxBots = 1,
     required this.onRoomUpdated,
     required this.onRoomClosed,
     required this.onJoinRegatta,
@@ -94,6 +96,38 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
         _invitees = [];
         _statusMessage = i18n.t('room_share_invites_sent', {'count': sentCount});
       });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isBusy = false;
+          _isError = true;
+          _statusMessage = _extractError(e, i18n);
+        });
+      }
+    }
+  }
+
+  Future<void> _updateLobbyBots(PrivateRoomSummary room, int count) async {
+    final i18n = ref.read(i18nProvider.notifier);
+    setState(() {
+      _isBusy = true;
+      _statusMessage = null;
+    });
+    try {
+      final api = ref.read(apiClientProvider);
+      await api.toggleSalonBots(
+        raceId: room.id.isNotEmpty ? room.id : room.identifier,
+        userId: widget.user.id,
+        botCount: count,
+      );
+      final details = await api.getPrivateRoomDetails(room.identifier, userId: widget.user.id);
+      if (!mounted) return;
+      setState(() => _isBusy = false);
+      if (details.data is Map) {
+        widget.onRoomUpdated(
+          PrivateRoomSummary.fromJson(Map<String, dynamic>.from(details.data as Map)),
+        );
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -429,6 +463,39 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
                     i18n.t('room_share_host_controls'),
                     style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w800),
                   ),
+                  if (!room.isSolo &&
+                      !room.isBotDuel &&
+                      !room.isDuel1v1 &&
+                      widget.maxBots > 0 &&
+                      room.status.toUpperCase() != 'RUNNING' &&
+                      room.status.toUpperCase() != 'COUNTDOWN') ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '${i18n.t('room_create_additional_bots')} (${room.botCount} / ${widget.maxBots})',
+                      style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (int count = 0; count <= widget.maxBots.clamp(0, 20); count++)
+                          ChoiceChip(
+                            label: Text('$count'),
+                            selected: room.botCount == count,
+                            selectedColor: AppColors.cyan,
+                            backgroundColor: AppColors.background,
+                            labelStyle: TextStyle(
+                              color: room.botCount == count ? AppColors.background : Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
+                            onSelected: _isBusy ? null : (_) => _updateLobbyBots(room, count),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   if (!room.isSolo && !room.isBotDuel)
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,

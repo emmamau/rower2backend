@@ -211,7 +211,7 @@ class RoomCreationQuotaInfo {
     if (isAdmin) {
       fallbackDist = 100000;
       fallbackMaxP = 30;
-      fallbackMaxBots = 20;
+      fallbackMaxBots = 10;
       fallbackConcurrent = 999;
       fallbackWeekly = 999;
       fallbackTierName = 'Admin';
@@ -241,7 +241,9 @@ class RoomCreationQuotaInfo {
       isUserAdmin: isAdmin,
       tier: tier,
       tierName: resolvedTierName,
-      maxBots: (json['maxBots'] as num?)?.toInt() ?? fallbackMaxBots,
+      maxBots: isAdmin
+          ? ((json['maxBots'] as num?)?.toInt() ?? 10).clamp(10, 20)
+          : ((json['maxBots'] as num?)?.toInt() ?? fallbackMaxBots),
       maxParticipants: (json['maxParticipants'] as num?)?.toInt() ?? fallbackMaxP,
       maxDistance: (json['maxDistance'] as num?)?.toInt() ?? fallbackDist,
       canCreateDuel1v1: json['canCreateDuel1v1'] != false,
@@ -285,6 +287,7 @@ class PrivateRoomSummary {
   final int targetDistance;
   final int maxParticipants;
   final int activeParticipantsCount;
+  final int botCount;
   final String status;
   final String startMode;
   final String? scheduledStartTime;
@@ -334,6 +337,7 @@ class PrivateRoomSummary {
     required this.targetDistance,
     required this.maxParticipants,
     required this.activeParticipantsCount,
+    this.botCount = 0,
     required this.status,
     required this.startMode,
     this.scheduledStartTime,
@@ -468,6 +472,9 @@ class PrivateRoomSummary {
       targetDistance: dist,
       maxParticipants: maxP,
       activeParticipantsCount: activeCount,
+      botCount: (race['botCount'] as num?)?.toInt() ??
+          (json['botCount'] as num?)?.toInt() ??
+          0,
       status: (json['status'] ?? race['status'] ?? 'waiting').toString(),
       startMode: (race['startMode'] ?? json['startMode'] ?? 'manual').toString(),
       scheduledStartTime: (race['scheduledStartTime'] ?? json['scheduledStartTime'])?.toString(),
