@@ -6,6 +6,7 @@ import '../../../core/localization/i18n_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_helper.dart';
+import '../../../core/widgets/rower_race_logo.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../race/services/race_charts_archive.dart';
 import '../../race/widgets/race_charts_screen.dart';
@@ -1701,14 +1702,16 @@ class StatisticsActivityTile extends StatelessWidget {
                     color: rankColor.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(9),
                   ),
-                  child: Text(
-                    isDnf ? 'DNF' : (rank > 0 ? '#$rank' : '🚣'),
-                    style: TextStyle(
-                      color: rankColor,
-                      fontWeight: FontWeight.w900,
-                      fontSize: isDnf ? 10 : 12.5,
-                    ),
-                  ),
+                  child: (!isDnf && rank <= 0)
+                      ? const RowerRaceBrandIcon(size: 20)
+                      : Text(
+                          isDnf ? 'DNF' : '#$rank',
+                          style: TextStyle(
+                            color: rankColor,
+                            fontWeight: FontWeight.w900,
+                            fontSize: isDnf ? 10 : 12.5,
+                          ),
+                        ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -2004,14 +2007,16 @@ class StatisticsActivityDetailSheet extends StatelessWidget {
                         color: rankColor.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Text(
-                        isDnf ? 'DNF' : (rank > 0 ? '#$rank' : '🚣'),
-                        style: TextStyle(
-                          color: rankColor,
-                          fontWeight: FontWeight.w900,
-                          fontSize: isDnf ? 11 : 14,
-                        ),
-                      ),
+                      child: (!isDnf && rank <= 0)
+                          ? const RowerRaceBrandIcon(size: 22)
+                          : Text(
+                              isDnf ? 'DNF' : '#$rank',
+                              style: TextStyle(
+                                color: rankColor,
+                                fontWeight: FontWeight.w900,
+                                fontSize: isDnf ? 11 : 14,
+                              ),
+                            ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(

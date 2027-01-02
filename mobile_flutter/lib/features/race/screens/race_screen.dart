@@ -13,6 +13,7 @@ import '../../../core/utils/system_ui_helper.dart';
 import '../../../core/utils/wakelock_service.dart';
 import '../../../core/widgets/exit_app_dialog.dart';
 import '../../../core/widgets/rower_navigation_drawer.dart';
+import '../../../core/widgets/rower_race_logo.dart';
 import '../../account/screens/account_screen.dart';
 import '../../account/screens/leaderboard_screen.dart';
 import '../../account/screens/statistics_screen.dart';
@@ -438,7 +439,9 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
                   final isSelected = isSameRaceUserId(_followedUserId, r.userId);
                   return ListTile(
                     dense: true,
-                    leading: Text(r.isBot ? '🤖' : '🚣', style: const TextStyle(fontSize: 16)),
+                    leading: r.isBot
+                        ? const Text('🤖', style: TextStyle(fontSize: 16))
+                        : const RowerRaceBrandIcon(size: 20),
                     title: Text(
                       'L${r.lane} · ${r.name}',
                       style: TextStyle(
@@ -2155,7 +2158,7 @@ class _RaceScreenState extends ConsumerState<RaceScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('🚣', style: TextStyle(fontSize: 18)),
+            const RowerRaceBrandIcon(size: 22),
             const SizedBox(width: 8),
             Flexible(
               child: Text(

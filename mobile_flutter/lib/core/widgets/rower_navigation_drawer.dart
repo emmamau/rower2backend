@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'rower_race_logo.dart';
 import '../../features/account/screens/account_screen.dart';
 import '../../features/account/screens/leaderboard_screen.dart';
 import '../../features/account/screens/statistics_screen.dart';
@@ -71,12 +72,12 @@ class RowerNavigationDrawer extends ConsumerWidget {
                       border: Border.all(color: AppColors.cyan.withOpacity(0.5)),
                     ),
                     child: Center(
-                      child: Text(
-                        isMember && user != null
-                            ? user.league.badgeEmoji
-                            : '🚣',
-                        style: const TextStyle(fontSize: 22),
-                      ),
+                      child: isMember && user != null
+                          ? Text(
+                              user.league.badgeEmoji,
+                              style: const TextStyle(fontSize: 22),
+                            )
+                          : const RowerRaceBrandIcon(size: 28),
                     ),
                   ),
                   const SizedBox(width: 12),

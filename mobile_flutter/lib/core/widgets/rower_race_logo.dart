@@ -1,6 +1,30 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
+/// Icône circulaire officielle RowerRace basée sur `assets/images/rowerrace-logo.png`.
+class RowerRaceBrandIcon extends StatelessWidget {
+  final double size;
+
+  const RowerRaceBrandIcon({
+    super.key,
+    this.size = 20,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipOval(
+      child: Image.asset(
+        'assets/images/rowerrace-logo.png',
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+        semanticLabel: 'RowerRace',
+      ),
+    );
+  }
+}
+
 /// Logo vectoriel Rower Race fidèle à l'en-tête du frontweb.
 class RowerRaceLogo extends StatelessWidget {
   final double size;

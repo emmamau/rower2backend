@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rower_race_mobile/core/widgets/rower_race_logo.dart';
 import 'package:rower_race_mobile/features/account/models/coaching_analytics.dart';
 import 'package:rower_race_mobile/features/account/screens/statistics_screen.dart';
 
@@ -103,7 +104,7 @@ void main() {
 
     expect(find.text('2026-12-13 • — • —'), findsOneWidget);
     expect(find.text('112W'), findsOneWidget);
-    expect(find.text('🚣'), findsOneWidget);
+    expect(find.byType(RowerRaceBrandIcon), findsOneWidget);
     expect(find.textContaining('0m'), findsNothing);
   });
 
