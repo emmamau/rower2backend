@@ -4111,9 +4111,12 @@ export class AppComponent implements OnInit, OnDestroy {
       if (p?.hasLeft || p?.status === 'abandoned') return false;
       return Number(p?.lane) > 0;
     }).length;
-    const botParts = list.filter((p: any) => Boolean(p?.isBot) || String(p?.userId || '').startsWith('bot_')).length;
-    const configuredBots = Number(race?.botCount ?? (this.activePrivateRoom as any)?.botCount ?? (race?.isBotDuel ? 1 : 0)) || 0;
-    return engagedHumans + Math.max(botParts, configuredBots);
+    if (race?.isBotDuel || (this.activePrivateRoom as any)?.isBotDuel) {
+      const botParts = list.filter((p: any) => Boolean(p?.isBot) || String(p?.userId || '').startsWith('bot_')).length;
+      const configuredBots = Number(race?.botCount ?? (this.activePrivateRoom as any)?.botCount ?? 1) || 0;
+      return engagedHumans + Math.max(botParts, configuredBots);
+    }
+    return engagedHumans;
   }
 
   get canShowPrivateStartButton(): boolean {
@@ -7783,6 +7786,16 @@ export class AppComponent implements OnInit, OnDestroy {
       );
 
       if (!isPrivateTarget && !isPublicTarget) {
+        return;
+      }
+
+      if (update.status === 'CANCELLED') {
+        const msg = update.details?.message || this.i18n.t('ROOM_CANCELLED_TOAST_TITLE');
+        this.triggerFinishToast(msg);
+        if (isPrivateTarget) {
+          this.exitPrivateRoomToPublic(true);
+        }
+        this.cdr.markForCheck();
         return;
       }
 

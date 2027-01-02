@@ -1613,9 +1613,12 @@ export class PrivateRoomManagerComponent implements OnInit, OnChanges, OnDestroy
       if (p?.hasLeft || p?.status === 'abandoned') return false;
       return Number(p?.lane) > 0;
     }).length;
-    const botParts = list.filter((p: any) => Boolean(p?.isBot) || String(p?.userId || '').startsWith('bot_')).length;
-    const configuredBots = Number(race?.botCount ?? (this.activeRoom as any)?.botCount ?? (this.isBotDuelRoom ? 1 : 0)) || 0;
-    return engagedHumans + Math.max(botParts, configuredBots);
+    if (this.isBotDuelRoom) {
+      const botParts = list.filter((p: any) => Boolean(p?.isBot) || String(p?.userId || '').startsWith('bot_')).length;
+      const configuredBots = Number(race?.botCount ?? (this.activeRoom as any)?.botCount ?? 1) || 0;
+      return engagedHumans + Math.max(botParts, configuredBots);
+    }
+    return engagedHumans;
   }
 
   get minRequiredKayaksForStart(): number {

@@ -2464,25 +2464,76 @@ export class RaceManager {
         const msUntilStart = race.scheduledStartTime.getTime() - now.getTime();
         let allParticipantsReady: boolean;
 
+        const engagedHumansList = race.participants
+          ? Array.from(race.participants.values()).filter(
+              (p) =>
+                !RaceManager.isBotParticipant(p.userId, p) &&
+                !p.hasLeft &&
+                p.status !== "abandoned" &&
+                Boolean(p.lane && p.lane > 0)
+            )
+          : [];
+
         if (race.isDuel1v1) {
-          const engagedHumans = race.participants
-            ? Array.from(race.participants.values()).filter(
-                (p) =>
-                  !RaceManager.isBotParticipant(p.userId, p) &&
-                  !p.hasLeft &&
-                  p.status !== "abandoned" &&
-                  Boolean(p.lane && p.lane > 0)
-              )
-            : [];
-          allParticipantsReady = engagedHumans.length === 2;
+          allParticipantsReady = engagedHumansList.length === 2;
         } else {
-          const hasConnectedParticipants = Boolean(race.participants && race.participants.size > 0);
+          const hasConnectedParticipants = engagedHumansList.length >= 2;
           const anyConnectedWatchNotReady =
             hasConnectedParticipants &&
-            Array.from(race.participants!.values()).some(
-              (p) => !RaceManager.isBotParticipant(p.userId, p) && p.connectionState === "CONNECTED" && p.ready === false
+            engagedHumansList.some(
+              (p) => p.connectionState === "CONNECTED" && p.ready === false
             );
           allParticipantsReady = hasConnectedParticipants && !anyConnectedWatchNotReady;
+        }
+
+        // Départ programmé d'un salon multijoueur : si l'heure est atteinte et qu'il y a < 2 vrais joueurs, annuler faute de joueurs
+        if (
+          !race.isDuel1v1 &&
+          !race.isSolo &&
+          !race.isBotDuel &&
+          !race.isPermanent &&
+          msUntilStart <= 0 &&
+          engagedHumansList.length < 2
+        ) {
+          this.clearExactStartTimer(race.id);
+          race.status = "CANCELLED";
+          race.autoStart = false;
+          race.startAtServerMs = undefined;
+          race.endedAt = now;
+          const notifyIds = new Set<string>();
+          if (race.hostUserId) notifyIds.add(race.hostUserId);
+          if (race.participants) {
+            for (const p of race.participants.values()) {
+              if (!RaceManager.isBotParticipant(p.userId, p) && p.userId) {
+                notifyIds.add(p.userId);
+              }
+            }
+          }
+          userStore.updateActivitiesWhere(race.id, undefined, {
+            status: "abandoned",
+            isDnf: true,
+            updatedAt: now,
+          });
+          try {
+            await Races.update({ status: "cancelled" }, { where: { id: race.id } });
+          } catch {}
+          const cancelMsg = "Course annulée faute de joueurs (minimum 2 vrais joueurs requis).";
+          socketGateway.broadcastRaceStatus(race.id, "CANCELLED", {
+            reason: "INSUFFICIENT_PLAYERS",
+            message: cancelMsg,
+          });
+          for (const uid of notifyIds) {
+            socketGateway.emitToUser(uid, "room:cancelled", {
+              roomId: race.id,
+              roomCode: race.code,
+              title: race.title,
+              reason: "INSUFFICIENT_PLAYERS",
+              message: cancelMsg,
+            });
+          }
+          this.removePrivateRaceInternal(race);
+          this.clearActivePrivateRoomForRace(race.id);
+          continue;
         }
 
         if (race.status === "COUNTDOWN" && !allParticipantsReady) {
@@ -2525,16 +2576,23 @@ export class RaceManager {
               race.status === "COUNTDOWN" &&
               engagedHumans.length === 2;
           } else {
-            const hasParticipants =
-              (race.participants && race.participants.size > 0) ||
-              rows.some((r: any) => !r.get("isBot") && ["waiting", "in_progress"].includes(r.get("status")));
+            const engagedHumans = race.participants
+              ? Array.from(race.participants.values()).filter(
+                  (p) =>
+                    !RaceManager.isBotParticipant(p.userId, p) &&
+                    !p.hasLeft &&
+                    p.status !== "abandoned" &&
+                    Boolean(p.lane && p.lane > 0)
+                )
+              : [];
+            const hasEnoughHumans =
+              engagedHumans.length >= 2 ||
+              rows.filter((r: any) => !r.get("isBot") && ["waiting", "in_progress"].includes(r.get("status"))).length >= 2;
             const anyConnectedWatchNotReady =
-              Boolean(race.participants && race.participants.size > 0) &&
-              Array.from(race.participants!.values()).some(
-                (p) => !RaceManager.isBotParticipant(p.userId, p) && p.connectionState === "CONNECTED" && p.ready === false
+              engagedHumans.some(
+                (p) => p.connectionState === "CONNECTED" && p.ready === false
               );
-            const allParticipantsReady = Boolean(race.participants && race.participants.size > 0) && !anyConnectedWatchNotReady;
-            canAutoLaunch = hasParticipants && allParticipantsReady;
+            canAutoLaunch = hasEnoughHumans && !anyConnectedWatchNotReady;
           }
 
           if (!canAutoLaunch) {
@@ -5871,7 +5929,7 @@ export class RaceManager {
       return { race };
     }
 
-    // Verrouillage du démarrage à 15s (ou avec décompte > 0) tant que le nombre requis de kayaks n'est pas engagé sur une ligne d'eau
+    // Verrouillage du démarrage à 15s (ou avec décompte > 0) tant qu'au moins 2 vrais joueurs ne sont pas engagés (les bots ne comptent pas)
     if (countdownSec > 0) {
       const partsList = race.participants ? Array.from(race.participants.values()) : [];
       const engagedHumans = partsList.filter((p) => {
@@ -5880,16 +5938,13 @@ export class RaceManager {
         if (p.hasLeft || p.status === "abandoned") return false;
         return Boolean(p.lane && p.lane > 0);
       }).length;
-      const botPartsCount = partsList.filter((p) => Boolean((p as any).isBot) || String(p.userId || "").startsWith("bot_")).length;
-      const effectiveBots = Math.max(botPartsCount, Number(race.botCount || (race.isBotDuel ? 1 : 0)));
-      const totalEngagedKayaks = engagedHumans + effectiveBots;
-      const minRequiredKayaks = race.isSolo ? 1 : 2;
+      const minRequiredHumans = race.isSolo ? 1 : 2;
 
-      if (totalEngagedKayaks < minRequiredKayaks) {
+      if (engagedHumans < minRequiredHumans) {
         return {
           error: race.isSolo
             ? "Votre kayak doit être engagé sur une ligne d'eau avant de démarrer."
-            : `Au moins 2 kayaks doivent être engagés sur une ligne d'eau pour lancer le départ à 15s (actuellement ${totalEngagedKayaks}/2).`,
+            : `Au moins 2 vrais joueurs doivent être engagés sur une ligne d'eau pour lancer le départ à 15s (actuellement ${engagedHumans}/2).`,
           statusCode: 409
         };
       }

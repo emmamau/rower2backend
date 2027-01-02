@@ -222,8 +222,8 @@ class _PrivateRoomWaitingOverlayState
     final racers = state.racers;
     final botsCount = racers.where((r) => r.isBot).length;
     final engagedCount = racers.isNotEmpty
-        ? racers.length
-        : (state.totalRacers > 0 ? state.totalRacers : 1);
+        ? racers.where((r) => !r.isBot && r.status != 'abandoned').length
+        : (state.totalRacers > 0 ? 1 : 0);
 
     final isDuel1v1 = state.gameMode == 'duel_1v1';
     final isLockedBySchedule = !isDuel1v1 &&
@@ -864,10 +864,10 @@ class _PrivateRoomWaitingOverlayState
       );
     }
 
-    final activeEngagedCount = state.racers.isNotEmpty
-        ? state.racers.where((r) => r.status != 'abandoned').length
-        : state.totalRacers;
-    final hasEnoughKayaks = state.isFirstStrokeMode || activeEngagedCount >= 2;
+    final activeEngagedHumans = state.racers.isNotEmpty
+        ? state.racers.where((r) => !r.isBot && r.status != 'abandoned').length
+        : 0;
+    final hasEnoughKayaks = state.isFirstStrokeMode || activeEngagedHumans >= 2;
     final isStartDisabled = state.isStartingPrivateRace || isLockedBySchedule || !hasEnoughKayaks;
 
     final startButton = state.isOrganizer
@@ -906,7 +906,7 @@ class _PrivateRoomWaitingOverlayState
             label: Text(
               hasEnoughKayaks
                   ? i18n.t('race_wait_start_now_btn')
-                  : 'En attente du 2e joueur ($activeEngagedCount/2)',
+                  : 'En attente du 2e joueur ($activeEngagedHumans/2)',
               style: TextStyle(
                 fontWeight: FontWeight.w900,
                 fontSize: isCompactLandscape ? 12.5 : 13.5,

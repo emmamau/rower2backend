@@ -3107,6 +3107,20 @@ class RaceController extends StateNotifier<RaceSessionState> {
           isReadOnlyViewer: clearReadOnlyOnRun ? false : state.isReadOnlyViewer,
         );
       }
+    } else if (normalizedStatus == 'cancelled' || normalizedStatus == 'abandoned') {
+      _bleService.pauseVirtualRowerSimulation();
+      final details = data['details'] is Map
+          ? Map<String, dynamic>.from(data['details'] as Map)
+          : null;
+      final cancelMsg = (details?['message'] ?? data['message'])?.toString().trim();
+      state = state.copyWith(
+        phase: RacePhase.abandoned,
+        isAbandoned: true,
+        statusMessage: (cancelMsg != null && cancelMsg.isNotEmpty)
+            ? cancelMsg
+            : state.statusMessage,
+        myMetrics: state.myMetrics.copyWith(isMoving: false),
+      );
     } else if (normalizedStatus == 'finished' ||
         normalizedStatus == 'completed' ||
         normalizedStatus == 'stopped') {
