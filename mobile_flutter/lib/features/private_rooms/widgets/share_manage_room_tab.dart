@@ -120,7 +120,7 @@ class _ShareManageRoomTabState extends ConsumerState<ShareManageRoomTab> {
         userId: widget.user.id,
         botCount: count,
       );
-      final details = await api.getPrivateRoomDetails(room.identifier, userId: widget.user.id);
+      final details = await api.getPrivateRace(room.identifier);
       if (!mounted) return;
       setState(() => _isBusy = false);
       if (details.data is Map) {
