@@ -483,12 +483,12 @@ class Regatta3DSceneryRenderer {
     for (int i = 0; i < starCount; i++) {
       final sx = (((i * 197 + 31) % 1000) / 1000.0) * size.width;
       final sy = (((i * 353 + 17) % 1000) / 1000.0) * (horizonY * 0.86);
-      final twinkle = 0.45 + 0.55 * math.sin(elapsed * 2.2 + i * 1.7);
+      final twinkle = (0.45 + 0.55 * math.sin(elapsed * 2.2 + i * 1.7)).clamp(0.0, 1.0);
       final r = (i % 5 == 0) ? 1.5 : 0.95;
       canvas.drawCircle(
         Offset(sx, sy),
         r,
-        Paint()..color = Colors.white.withOpacity(0.75 * twinkle),
+        Paint()..color = Colors.white.withOpacity((0.75 * twinkle).clamp(0.0, 1.0)),
       );
     }
 
